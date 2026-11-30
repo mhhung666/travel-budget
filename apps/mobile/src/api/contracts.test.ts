@@ -40,6 +40,19 @@ describe('published backend contract', () => {
     expect(contract.servers).toEqual([{ url: '/api' }]);
     expect(Object.keys(contract.paths).every((path) => path.startsWith('/v2/'))).toBe(true);
   });
+  it('requires bearerAuth on every non-auth operation including batch activity deletions', () => {
+    for (const [path, methods] of Object.entries(contract.paths)) {
+      for (const [verb, spec] of Object.entries(methods as Record<string, unknown>)) {
+        if (!['get', 'post', 'patch', 'put', 'delete'].includes(verb)) continue;
+        const security = (spec as { security?: unknown }).security;
+        if (path.startsWith('/v2/auth/')) {
+          expect(security, `${verb.toUpperCase()} ${path}`).toEqual([]);
+        } else {
+          expect(security, `${verb.toUpperCase()} ${path}`).toEqual([{ bearerAuth: [] }]);
+        }
+      }
+    }
+  });
   it('documents account operations with their own descriptions and failures', () => {
     const { get, patch } = contract.paths['/v2/me/notification-preferences'];
     expect(patch.description).toContain('partial settings update');
@@ -80,9 +93,11 @@ describe('published backend contract', () => {
     V2ExpensePreviewInput: shared.expensePreviewV2Input,
     V2ExpenseCreateInput: shared.expenseCreateV2Input,
     V2ExpenseUpdateInput: shared.expenseUpdateV2Input,
+    V2ReceiptWriteCommand: shared.receiptWriteCommand,
   })) {
     it(`keeps ${name} fields in sync`, () => {
-      const actual = z.toJSONSchema(schema, { io: name.endsWith('Input') ? 'input' : 'output' });
+      const isInput = name.endsWith('Input') || name === 'V2ReceiptWriteCommand';
+      const actual = z.toJSONSchema(schema, { io: isInput ? 'input' : 'output' });
       delete actual.$schema;
       const expected = normalize(
         contract.components.schemas[name as keyof typeof contract.components.schemas]

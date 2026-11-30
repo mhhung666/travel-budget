@@ -8371,7 +8371,11 @@
       "post": {
         "operationId": "activityDeletionPreview",
         "description": "Admin read-only snapshot for 1–15 distinct same-day activities. Missing/changed targets are explicit. Opaque confirmation revision covers day date/title and selected activity/ticket references, not siblings. No storage keys in reply.",
-        "security": [],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -8489,7 +8493,11 @@
       "post": {
         "operationId": "activityDeletionWrite",
         "description": "Admin-only atomic batch and terminal receipt, shared actor/UUID namespace with single itinerary commands. All targets must match original revisions and confirmation context. Keeps day, expenses, photos and achievements; retires only unreferenced tickets. Persist frozen intent before sending; unknown results require original UUID lookup. not_found permits only explicit exact retry. Target order is canonicalized. No private text/keys in receipt.",
-        "security": [],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {

@@ -34,7 +34,6 @@ import {
   sessionSchema,
   logoutResultSchema,
   tripsSchema,
-  tripListQuerySchema,
   tripListMetadataSchema,
   landingSchema,
   itinerarySchema,
@@ -150,7 +149,6 @@ const schemas = Object.fromEntries(
     FriendMutation: friendMutationSchema,
     Session: sessionSchema,
     Trips: tripsSchema,
-    TripListQuery: tripListQuerySchema,
     TripListMetadata: tripListMetadataSchema,
     Landing: landingSchema,
     Itinerary: itinerarySchema,
@@ -172,8 +170,9 @@ const schemas = Object.fromEntries(
     Logout: logoutResultSchema,
     Error: z.object({ error: z.object({ code: z.string() }), requestId: z.string() }),
   }).map(([name, schema]) => {
+    const isInput = name.endsWith('Input') || name === 'V2ReceiptWriteCommand';
     const { $schema, ...json } = z.toJSONSchema(schema, {
-      io: name.endsWith('Input') ? 'input' : 'output',
+      io: isInput ? 'input' : 'output',
     });
     return [name, json];
   })
@@ -187,13 +186,8 @@ const response = (name) => ({
     },
   },
 });
-// Bodies of the sign-in routes are unauthenticated; authenticated writes opt in explicitly.
-const operation = (
-  id,
-  output,
-  input,
-  { authenticated = !input, errors = {}, description } = {}
-) => ({
+// Authenticated by default; only public or refresh-body /auth/* routes opt out explicitly.
+const operation = (id, output, input, { authenticated = true, errors = {}, description } = {}) => ({
   operationId: id,
   description,
   security: authenticated ? [{ bearerAuth: [] }] : [],
@@ -232,6 +226,7 @@ const templates = {
   '/auth/register': {
     post: {
       ...operation('register', 'User', 'RegisterInput', {
+        authenticated: false,
         errors: { 409: 'ACCOUNT_CONFLICT: username or email already in use.' },
       }),
       description:
@@ -240,21 +235,31 @@ const templates = {
   },
   '/auth/password-reset/request': {
     post: {
-      ...operation('requestPasswordReset', 'PasswordResetAccepted', 'PasswordResetRequestInput'),
+      ...operation('requestPasswordReset', 'PasswordResetAccepted', 'PasswordResetRequestInput', {
+        authenticated: false,
+      }),
       description:
         'Same accepted response for all emails; delivery is best effort. Per normalized email: once per 60 seconds, five per rolling hour. Trusted source: shared registration/send limit of twenty per rolling hour. 429 includes Retry-After.',
     },
   },
   '/auth/password-reset/confirm': {
     post: {
-      ...operation('resetPassword', 'PasswordResetResult', 'PasswordResetInput'),
+      ...operation('resetPassword', 'PasswordResetResult', 'PasswordResetInput', {
+        authenticated: false,
+      }),
       description:
         'Six-digit string, including leading zeros; valid 15 minutes, five incorrect attempts, ten verification requests per email per rolling 15 minutes. Password update and code consumption are atomic; one concurrent success. Resend invalidates the previous code. All previous Mobile sessions and Web cookies expire after password change. Timeout/5xx: try logging in with the new password.',
     },
   },
-  '/auth/login': { post: operation('login', 'Session', 'LoginInput') },
-  '/auth/refresh': { post: operation('refresh', 'Session', 'RefreshInput') },
-  '/auth/logout': { post: operation('logout', 'Logout', 'RefreshInput') },
+  '/auth/login': {
+    post: operation('login', 'Session', 'LoginInput', { authenticated: false }),
+  },
+  '/auth/refresh': {
+    post: operation('refresh', 'Session', 'RefreshInput', { authenticated: false }),
+  },
+  '/auth/logout': {
+    post: operation('logout', 'Logout', 'RefreshInput', { authenticated: false }),
+  },
   '/me': { get: operation('me', 'User') },
   '/me/email/request': {
     post: operation('requestEmailChange', 'EmailChangeSentSchema', 'EmailChangeRequestInput', {
