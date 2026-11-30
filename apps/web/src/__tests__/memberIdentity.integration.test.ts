@@ -69,6 +69,7 @@ describe.skipIf(!uri || !allowed)('member identity transactions in isolated Mong
         'trips',
         'users',
         ...TRIP_CHILD_COLLECTIONS,
+        'receiptwrites',
         'flightrecords',
         'stayrecords',
         'aiimportusages',
@@ -254,6 +255,8 @@ describe.skipIf(!uri || !allowed)('member identity transactions in isolated Mong
     }
     for (const name of ['flightrecords', 'stayrecords'])
       await db.collection(name).insertOne({ trip, user: real });
+    await db.collection('receiptwrites').insertOne({ trip: trip.toHexString() });
+    await db.collection('receiptwrites').insertOne({ trip: other.toHexString() });
     await db
       .collection('aiimportusages')
       .insertOne({ scope: 'trip', scopeKey: trip.toHexString() });
@@ -266,6 +269,12 @@ describe.skipIf(!uri || !allowed)('member identity transactions in isolated Mong
       expect(await db.collection(name).countDocuments({ trip })).toBe(0);
       expect(await db.collection(name).countDocuments({ trip: other })).toBeGreaterThan(0);
     }
+    expect(await db.collection('receiptwrites').countDocuments({ trip: trip.toHexString() })).toBe(
+      0
+    );
+    expect(await db.collection('receiptwrites').countDocuments({ trip: other.toHexString() })).toBe(
+      1
+    );
     for (const name of ['flightrecords', 'stayrecords'])
       expect(await db.collection(name).findOne({ user: real })).toMatchObject({ trip: null });
     expect(

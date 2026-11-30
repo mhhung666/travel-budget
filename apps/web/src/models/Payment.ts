@@ -23,6 +23,7 @@ const PaymentSchema = new Schema(
 );
 
 PaymentSchema.index({ trip: 1, createdAt: -1 });
+PaymentSchema.index({ trip: 1, baseCurrency: 1 });
 
 export type PaymentDoc = InferSchemaType<typeof PaymentSchema>;
 

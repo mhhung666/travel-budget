@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { baseCurrency, ledgerOf, LedgerError } from '@/lib/ledger';
 import { NextRequest, NextResponse } from 'next/server';
 import { dbConnect } from '@/lib/mongodb';
@@ -17,7 +18,9 @@ import { logger } from '@/lib/logger';
  * 記憶體分組（純函式 computeExpenseDigests，排除收件者自己新增的支出 + 已封存旅程）。
  */
 
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 /** 回看窗：過去 24 小時（與每日排程對齊，無重疊/缺口）。 */
 const LOOKBACK_MS = 24 * 60 * 60 * 1000;
@@ -53,7 +56,9 @@ export async function GET(req: NextRequest) {
       { status: 503 }
     );
   }
-  if (req.headers.get('authorization') !== `Bearer ${env.CRON_SECRET}`) {
+  const actual = Buffer.from(req.headers.get('authorization') ?? '');
+  const expected = Buffer.from(`Bearer ${env.CRON_SECRET}`);
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
   const resend = getResendConfig();
@@ -93,22 +98,31 @@ export async function GET(req: NextRequest) {
       .select('baseCurrency name members hashCode')
       .lean<LeanTrip[]>();
 
-    const tripInputs: TripExpenseDigestInput[] = trips.map((t) => {
+    const tripInputs: TripExpenseDigestInput[] = [];
+    for (const t of trips) {
       const id = t._id.toString();
-      const unit = baseCurrency(t);
-      if (expenses.some((e) => e.trip.toString() === id && ledgerOf(e).baseCurrency !== unit))
-        throw new LedgerError('LEDGER_DATA_INVALID');
-      return {
-        tripHashCode: t.hashCode,
-        tripName: t.name,
-        baseCurrency: unit,
-        members: (t.members || []).map((m) => ({
-          userId: m.user.toString(),
-          archivedAt: m.archivedAt ?? null,
-        })),
-        expenses: expByTrip.get(id) ?? [],
-      };
-    });
+      try {
+        const unit = baseCurrency(t);
+        if (expenses.some((e) => e.trip.toString() === id && ledgerOf(e).baseCurrency !== unit)) {
+          throw new LedgerError('LEDGER_DATA_INVALID');
+        }
+        tripInputs.push({
+          tripHashCode: t.hashCode,
+          tripName: t.name,
+          baseCurrency: unit,
+          members: (t.members || []).map((m) => ({
+            userId: m.user.toString(),
+            archivedAt: m.archivedAt ?? null,
+          })),
+          expenses: expByTrip.get(id) ?? [],
+        });
+      } catch (error) {
+        logger.error('Skipping trip with invalid ledger currency in expense digest', {
+          tripId: id,
+          errorCode: error instanceof LedgerError ? error.code : 'UNKNOWN',
+        });
+      }
+    }
 
     const digests = computeExpenseDigests(tripInputs);
     if (digests.size === 0) {

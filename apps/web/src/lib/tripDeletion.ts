@@ -6,6 +6,7 @@ export const TRIP_CHILD_COLLECTIONS = [
   'expenses',
   'expensecreaterequests',
   'itinerarydays',
+  'itinerarymutationrequests',
   'payments',
   'checklists',
   'notifications',
@@ -26,9 +27,11 @@ export async function clearTripChildren(
     await db.collection(name).deleteMany({ trip }, { session });
   for (const name of ['flightrecords', 'stayrecords'])
     await db.collection(name).updateMany({ trip }, { $set: { trip: null } }, { session });
+  const tripId = trip.toHexString();
+  await db.collection('receiptwrites').deleteMany({ trip: tripId }, { session });
   await db
     .collection('aiimportusages')
-    .deleteMany({ scope: 'trip', scopeKey: trip.toHexString() }, { session });
+    .deleteMany({ scope: 'trip', scopeKey: tripId }, { session });
 }
 
 export async function deleteTripAtomically(db: mongo.Db, tripId: string, actorId: string) {
