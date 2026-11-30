@@ -3,8 +3,7 @@ import { expenseDeliveryEventSchema } from './expenseDeliveryEvent';
 import { EXPENSE_PUSH_CHECKPOINT_LIMIT } from './expensePushCheckpoint';
 
 export type ExpensePushCandidatesResult =
-  | { status: 'stop' | 'capacity' }
-  | { status: 'ready'; subscriptionIds: string[] };
+  { status: 'stop' | 'capacity' } | { status: 'ready'; subscriptionIds: string[] };
 
 /**
  * Dormant, read-only candidate discovery, not delivery authorization or job completion.

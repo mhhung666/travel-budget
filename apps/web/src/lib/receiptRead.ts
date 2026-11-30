@@ -15,10 +15,7 @@ import { headObject, presignGet, GET_TTL_SECONDS } from './storage';
 export class ReceiptReadError extends Error {
   constructor(
     public readonly code:
-      | 'NOT_FOUND'
-      | 'EXPENSE_NOT_FOUND'
-      | 'ATTACHMENT_UNAVAILABLE'
-      | 'ATTACHMENT_DATA_INVALID'
+      'NOT_FOUND' | 'EXPENSE_NOT_FOUND' | 'ATTACHMENT_UNAVAILABLE' | 'ATTACHMENT_DATA_INVALID'
   ) {
     super(code);
   }

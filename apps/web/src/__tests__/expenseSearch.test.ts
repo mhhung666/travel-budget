@@ -13,28 +13,25 @@ const person = (id: string) => ({
   username: 'private',
   isVirtual: id === peer,
 });
-const rows = Array.from(
-  { length: 45 },
-  (_, i): ExpenseDtoInput => ({
-    _id: (100 - i).toString(16).padStart(24, '0'),
-    baseCurrency: 'USD',
-    amount: 100.01,
-    originalAmount: 3000.3,
-    currency: 'TWD',
-    exchangeRate: 1 / 30,
-    description: i === 44 ? '[Coffee].*' : 'Dinner',
-    category: i === 44 ? 'historic' : 'food',
-    date: new Date(i === 44 ? '2026-10-08T23:59:00Z' : '2026-10-09'),
-    createdAt: new Date('2026-10-09'),
-    payer: i === 43 ? null : person(i % 2 ? peer : actor),
-    splits: [
-      { user: person(actor), shareAmount: 33.335 },
-      { user: person(peer), shareAmount: 66.675 },
-    ],
-    tags: ['hidden-tag'],
-    attachments: [{ key: 'private-key', contentType: 'x', size: 3 }],
-  })
-);
+const rows = Array.from({ length: 45 }, (_, i): ExpenseDtoInput => ({
+  _id: (100 - i).toString(16).padStart(24, '0'),
+  baseCurrency: 'USD',
+  amount: 100.01,
+  originalAmount: 3000.3,
+  currency: 'TWD',
+  exchangeRate: 1 / 30,
+  description: i === 44 ? '[Coffee].*' : 'Dinner',
+  category: i === 44 ? 'historic' : 'food',
+  date: new Date(i === 44 ? '2026-10-08T23:59:00Z' : '2026-10-09'),
+  createdAt: new Date('2026-10-09'),
+  payer: i === 43 ? null : person(i % 2 ? peer : actor),
+  splits: [
+    { user: person(actor), shareAmount: 33.335 },
+    { user: person(peer), shareAmount: 66.675 },
+  ],
+  tags: ['hidden-tag'],
+  attachments: [{ key: 'private-key', contentType: 'x', size: 3 }],
+}));
 function search(
   input: Parameters<typeof searchExpenseRows>[3] = { keyword: '' },
   data = rows,

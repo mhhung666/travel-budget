@@ -90,10 +90,11 @@ export function PhotoUploadButton({
   };
   const handleFiles = (files: FileList | null) => {
     if (!files?.length || controller.current) return;
-    const selected = Array.from(
-      files,
-      (file): PhotoUploadTask => ({ id: crypto.randomUUID(), file, stage: 'waiting' })
-    );
+    const selected = Array.from(files, (file): PhotoUploadTask => ({
+      id: crypto.randomUUID(),
+      file,
+      stage: 'waiting',
+    }));
     setTasks(selected);
     if (inputRef.current) inputRef.current.value = '';
     void run(selected);

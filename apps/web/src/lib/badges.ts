@@ -10,13 +10,7 @@ import { HOTEL_BRANDS } from '@/constants/hotelBrands';
 
 /** 徽章的計數指標（也是進度條的分子來源）。 */
 export type BadgeMetric =
-  | 'flights'
-  | 'airlines'
-  | 'alliances'
-  | 'stays'
-  | 'brands'
-  | 'luxuryBrands'
-  | 'countries';
+  'flights' | 'airlines' | 'alliances' | 'stays' | 'brands' | 'luxuryBrands' | 'countries';
 
 export interface BadgeDef {
   /** 穩定識別碼（i18n key 與公開分享卡沿用，勿改既有值）。 */

@@ -22,6 +22,7 @@ apps/mobile/android/
 .env.*
 !.env.example
 .vercel/
+.claude/settings.local.json
 .DS_Store
 *.pem
 *.p8

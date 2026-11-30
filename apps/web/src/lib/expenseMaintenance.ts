@@ -428,10 +428,7 @@ export async function maintainExpense(
           const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
           const reject = (
             code:
-              | 'RESOURCE_GONE'
-              | 'RESOURCE_CHANGED'
-              | 'VALIDATION_ERROR'
-              | 'LEDGER_CURRENCY_MISMATCH'
+              'RESOURCE_GONE' | 'RESOURCE_CHANGED' | 'VALIDATION_ERROR' | 'LEDGER_CURRENCY_MISMATCH'
           ) => ({
             terminal: { status: 'rejected' as const, operation, tripId, code },
             keys: [],

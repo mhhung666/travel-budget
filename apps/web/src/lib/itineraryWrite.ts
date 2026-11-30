@@ -325,13 +325,11 @@ export async function writeItinerary(db: mongo.Db, actorId: string, tripId: stri
       try {
         result = await applyCommand(db, actorId, tripId, input, context);
       } catch (error) {
-        if (
-          !(
-            error instanceof ItineraryDayCreationError ||
-            error instanceof ItineraryDayUpdateError ||
-            error instanceof ItineraryDayDeletionError
-          )
-        )
+        if (!(
+          error instanceof ItineraryDayCreationError ||
+          error instanceof ItineraryDayUpdateError ||
+          error instanceof ItineraryDayDeletionError
+        ))
           throw error;
         result = { success: false, error: error.code, code: error.code };
       }

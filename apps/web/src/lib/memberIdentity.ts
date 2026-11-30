@@ -3,10 +3,7 @@ import { mongo } from 'mongoose';
 export class MemberIdentityError extends Error {
   constructor(
     public readonly code:
-      | 'NOT_TRIP_MEMBER'
-      | 'NOT_VIRTUAL'
-      | 'ALREADY_MEMBER'
-      | 'INVALID_CREDENTIALS',
+      'NOT_TRIP_MEMBER' | 'NOT_VIRTUAL' | 'ALREADY_MEMBER' | 'INVALID_CREDENTIALS',
     public readonly status: number
   ) {
     super(code);

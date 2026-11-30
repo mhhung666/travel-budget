@@ -7,14 +7,7 @@ export type ExpenseTextDraftEvaluationCase = {
 };
 
 type CoreField =
-  | 'payer'
-  | 'currency'
-  | 'date'
-  | 'participants'
-  | 'amount'
-  | 'split'
-  | 'category'
-  | 'warnings';
+  'payer' | 'currency' | 'date' | 'participants' | 'amount' | 'split' | 'category' | 'warnings';
 type FieldScore = { correct: number; total: number; accuracy: number };
 
 export type ExpenseTextDraftEvaluation = {

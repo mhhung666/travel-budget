@@ -156,11 +156,7 @@ export async function manageTripAccess(
         const target =
           'member_id' in input ? current.members.find((m) => m.id === input.member_id) : undefined;
         let rejection:
-          | 'FORBIDDEN'
-          | 'RESOURCE_GONE'
-          | 'RESOURCE_CHANGED'
-          | 'VALIDATION_ERROR'
-          | undefined;
+          'FORBIDDEN' | 'RESOURCE_GONE' | 'RESOURCE_CHANGED' | 'VALIDATION_ERROR' | undefined;
         if (input.action !== 'leave' && current.role !== 'admin') rejection = 'FORBIDDEN';
         else if ('member_id' in input && input.member_id === actorId)
           rejection = 'VALIDATION_ERROR';

@@ -16,11 +16,7 @@ export const ACCOUNT_ATTEMPTS = 'accountentryattempts';
 export class AccountEntryError extends Error {
   constructor(
     public code:
-      | 'ACCOUNT_CONFLICT'
-      | 'INVALID_CODE'
-      | 'CODE_EXPIRED'
-      | 'TOO_MANY_ATTEMPTS'
-      | 'RATE_LIMITED',
+      'ACCOUNT_CONFLICT' | 'INVALID_CODE' | 'CODE_EXPIRED' | 'TOO_MANY_ATTEMPTS' | 'RATE_LIMITED',
     public retryAfter?: number
   ) {
     super(code);

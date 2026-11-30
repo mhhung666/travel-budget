@@ -30,32 +30,31 @@ export function withAuth<TArgs extends unknown[], TResult>(
 export function withLedgerAuth<TArgs extends unknown[], TResult>(
   fn: (session: SessionPayload, ...args: TArgs) => Promise<ActionResult<TResult>>
 ) {
-  return withAuth<TArgs, TResult>(
-    (session, ...args: TArgs): Promise<ActionResult<TResult>> =>
-      withLedgerV2(async (): Promise<ActionResult<TResult>> => {
-        try {
-          return await fn(session, ...args);
-        } catch (error) {
-          const failure = ledgerActionFailure(error);
-          if (failure) return failure;
-          if (error instanceof z.ZodError)
-            return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
-          const code = (error as { code?: unknown })?.code;
-          if (typeof code === 'string' && code in ErrorCodes)
-            return {
-              success: false,
-              error: code,
-              code: code as ErrorCode,
-              ...(code === 'BUSY' ? { retryAfter: 1 } : {}),
-            };
-          if (
-            (error as { hasErrorLabel?: (label: string) => boolean })?.hasErrorLabel?.(
-              'TransientTransactionError'
-            )
+  return withAuth<TArgs, TResult>((session, ...args: TArgs): Promise<ActionResult<TResult>> =>
+    withLedgerV2(async (): Promise<ActionResult<TResult>> => {
+      try {
+        return await fn(session, ...args);
+      } catch (error) {
+        const failure = ledgerActionFailure(error);
+        if (failure) return failure;
+        if (error instanceof z.ZodError)
+          return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
+        const code = (error as { code?: unknown })?.code;
+        if (typeof code === 'string' && code in ErrorCodes)
+          return {
+            success: false,
+            error: code,
+            code: code as ErrorCode,
+            ...(code === 'BUSY' ? { retryAfter: 1 } : {}),
+          };
+        if (
+          (error as { hasErrorLabel?: (label: string) => boolean })?.hasErrorLabel?.(
+            'TransientTransactionError'
           )
-            return { success: false, error: 'BUSY', code: 'BUSY', retryAfter: 1 };
-          return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
-        }
-      })
+        )
+          return { success: false, error: 'BUSY', code: 'BUSY', retryAfter: 1 };
+        return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
+      }
+    })
   );
 }

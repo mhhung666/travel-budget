@@ -7,6 +7,7 @@
 ### 2026-11-30：P0 安全、索引、契約與工具鏈修復
 
 - Contracts：將 OpenAPI 操作預設改為需 `bearerAuth`（僅 `/v2/auth/*` 顯式匿名），修正活動批次刪除預覽與執行端點誤標為免驗證的規格，並顯式標註收據指令輸入 schema 與補上權限回歸測試。
+- Workspace／Web：將 Web 的 TypeScript 移回開發依賴並對齊 `~6.0.3` 與 Prettier `^3.9.9`，把 `scripts/*.test.mjs` 納入 `test:run`，並將 `.claude/settings.local.json` 加入忽略清單與取消追蹤。
 
 ### 2026-11-20：整併 Web／Mobile 支出維護交易
 
