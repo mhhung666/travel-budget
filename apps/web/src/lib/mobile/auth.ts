@@ -10,6 +10,7 @@ import {
   registerAccount,
   requestAccountReset,
   confirmAccountReset,
+  trustedAccountSource,
 } from '../accountEntry';
 import { accountEnvironment, deliverAccountReset } from '../accountAdapter';
 import { ApiError, readBody } from './http';
@@ -32,7 +33,7 @@ export async function mobileAuth(request: Request, operation: MobileAuthOperatio
   switch (operation) {
     case 'login': {
       const body = await readBody(request, loginInput);
-      return loginMobile(body.username, body.password);
+      return loginMobile(body.username, body.password, trustedAccountSource(request.headers));
     }
     case 'refresh':
       return refreshMobile((await readBody(request, refreshInput)).refreshToken);

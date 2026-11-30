@@ -8,6 +8,7 @@
 
 - Contracts：將 OpenAPI 操作預設改為需 `bearerAuth`（僅 `/v2/auth/*` 顯式匿名），修正活動批次刪除預覽與執行端點誤標為免驗證的規格，並顯式標註收據指令輸入 schema 與補上權限回歸測試。
 - Workspace／Web：將 Web 的 TypeScript 移回開發依賴並對齊 `~6.0.3` 與 Prettier `^3.9.9`，把 `scripts/*.test.mjs` 納入 `test:run`，並將 `.claude/settings.local.json` 加入忽略清單與取消追蹤。
+- Web 安全與配額：為 Web `login` 補上來源與帳號滑動時窗限流、Mobile 登入限流納入可信來源 IP 並支援 `x-vercel-forwarded-for`、登出時清除 Service Worker `'r2-images'` 快取，以及在下載 R2 收據檔案前先檢查並預扣 AI 配額（讀取失敗自動釋放）。
 
 ### 2026-11-20：整併 Web／Mobile 支出維護交易
 

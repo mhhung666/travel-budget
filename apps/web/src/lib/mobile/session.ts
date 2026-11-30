@@ -83,12 +83,15 @@ async function activeSession(sid: string, userId: string) {
   }
   return { session, user };
 }
-export async function loginMobile(username: string, password: string) {
+export async function loginMobile(username: string, password: string, source?: string) {
   await dbConnect();
   const windowMs = 15 * 60 * 1000;
   const bucket = Math.floor(Date.now() / windowMs);
+  const identity = source
+    ? `${username.toLowerCase()}:${source}:${bucket}`
+    : `${username.toLowerCase()}:${bucket}`;
   const attempt = await MobileLoginAttempt.findOneAndUpdate(
-    { _id: hash(`${username.toLowerCase()}:${bucket}`) },
+    { _id: hash(identity) },
     { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((bucket + 1) * windowMs) } },
     { upsert: true, returnDocument: 'after' }
   );

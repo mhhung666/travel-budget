@@ -140,10 +140,13 @@ describe('mobile device sessions', () => {
       status: 401,
     });
   });
-  it('limits login attempts before checking passwords', async () => {
+  it('limits login attempts before checking passwords and scopes buckets by trusted IP', async () => {
+    await loginMobile('travel', 'password', '192.0.2.10');
+    await loginMobile('travel', 'password', '192.0.2.11');
+    expect(mocks.throttle.mock.calls[0][0]._id).not.toBe(mocks.throttle.mock.calls[1][0]._id);
     mocks.throttle.mockResolvedValue({ count: 11 });
     await expect(loginMobile('travel', 'password')).rejects.toMatchObject({ status: 429 });
-    expect(mocks.credentials).not.toHaveBeenCalled();
+    expect(mocks.credentials).toHaveBeenCalledTimes(2);
   });
   it('rejects missing bearer credentials and invalid passwords', async () => {
     await expect(requireMobileUser(new Request('https://example.com'))).rejects.toMatchObject({

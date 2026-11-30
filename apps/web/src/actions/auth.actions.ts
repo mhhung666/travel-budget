@@ -14,6 +14,7 @@ import type { NotificationPreferences } from '@travel-budget/contracts';
 import { headers } from 'next/headers';
 import {
   AccountEntryError,
+  claimWebLoginLimit,
   registerAccount,
   requestAccountReset,
   confirmAccountReset,
@@ -113,6 +114,8 @@ export async function login(input: LoginInput): Promise<ActionResult<AuthUser>> 
     }
 
     const { username, password } = validation.data;
+    const { db, context } = await accountEnvironment(await headers());
+    await claimWebLoginLimit(db, username, context);
 
     const user = await verifyCredentials(username, password);
     if (!user) {
@@ -130,6 +133,14 @@ export async function login(input: LoginInput): Promise<ActionResult<AuthUser>> 
       },
     };
   } catch (error) {
+    if (error instanceof AccountEntryError) {
+      return {
+        success: false,
+        error: error.code,
+        code: 'RATE_LIMITED',
+        ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}),
+      };
+    }
     logger.error('Login error', error);
     return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
   }

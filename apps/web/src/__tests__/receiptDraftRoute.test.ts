@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   isReceiptKeyForTrip: vi.fn(),
   validateUpload: vi.fn(),
   parseDraft: vi.fn(),
+  releaseQuota: vi.fn(),
   reserveQuota: vi.fn(),
   settleQuota: vi.fn(),
   loggerInfo: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock('@/lib/ai/aiUsageQuota', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/ai/aiUsageQuota')>();
   return {
     ...actual,
+    releaseAiUsageQuota: mocks.releaseQuota,
     reserveAiUsageQuota: mocks.reserveQuota,
     settleAiUsageQuota: mocks.settleQuota,
   };
@@ -84,6 +86,7 @@ describe('POST /api/ai/receipt-draft', () => {
       reservedMicroUsd: 0,
       scopes: [],
     });
+    mocks.releaseQuota.mockResolvedValue(undefined);
     mocks.settleQuota.mockResolvedValue({ costMicroUsd: 12 });
     mocks.parseDraft.mockResolvedValue({
       draft: validDraft,
@@ -116,13 +119,15 @@ describe('POST /api/ai/receipt-draft', () => {
     expect(mocks.reserveQuota).not.toHaveBeenCalled();
   });
 
-  it('rejects invalid metadata and missing objects before reserving quota', async () => {
+  it('rejects invalid metadata before reserving quota and releases quota on missing object bytes', async () => {
     mocks.headObject.mockResolvedValueOnce({ contentType: 'application/pdf', size: 1000 });
     expect((await POST(request({ tripId: 'trip-1', key }))).status).toBe(400);
+    expect(mocks.reserveQuota).not.toHaveBeenCalled();
 
     mocks.getObjectBuffer.mockResolvedValueOnce(null);
     expect((await POST(request({ tripId: 'trip-1', key }))).status).toBe(400);
-    expect(mocks.reserveQuota).not.toHaveBeenCalled();
+    expect(mocks.reserveQuota).toHaveBeenCalledOnce();
+    expect(mocks.releaseQuota).toHaveBeenCalledOnce();
   });
 
   it('returns a normalized draft and settles actual provider usage', async () => {
@@ -138,11 +143,12 @@ describe('POST /api/ai/receipt-draft', () => {
     expect(JSON.stringify(mocks.loggerInfo.mock.calls)).not.toContain(key);
   });
 
-  it('rejects exhausted shared quota before calling the provider', async () => {
+  it('rejects exhausted shared quota before downloading object bytes or calling the provider', async () => {
     mocks.reserveQuota.mockRejectedValue(new AiUsageQuotaError('USAGE_LIMITED'));
     const response = await POST(request({ tripId: 'trip-1', key }));
     expect(response.status).toBe(429);
     expect(await responseBody(response)).toMatchObject({ error: { code: 'USAGE_LIMITED' } });
+    expect(mocks.getObjectBuffer).not.toHaveBeenCalled();
     expect(mocks.parseDraft).not.toHaveBeenCalled();
   });
 

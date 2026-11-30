@@ -212,6 +212,10 @@ async function releaseScopes(reservation: AiUsageQuotaReservation): Promise<void
   );
 }
 
+export async function releaseAiUsageQuota(reservation: AiUsageQuotaReservation): Promise<void> {
+  await releaseScopes(reservation);
+}
+
 export async function reserveAiUsageQuota(input: {
   userId: string;
   tripId: string;

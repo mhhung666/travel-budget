@@ -10,6 +10,7 @@ import { parseReceiptDraft } from '@/lib/ai/receiptDraftProvider';
 import { AiProviderError, type AiProviderErrorCode } from '@/lib/ai/aiProvider';
 import {
   AiUsageQuotaError,
+  releaseAiUsageQuota,
   reserveAiUsageQuota,
   settleAiUsageQuota,
   type AiUsageQuotaReservation,
@@ -75,7 +76,6 @@ async function draftForMember(request: NextRequest) {
   }
 
   let head: Awaited<ReturnType<typeof headObject>>;
-  let bytes: Buffer | null;
   try {
     head = await headObject('receipts', parsed.data.key);
     if (
@@ -85,11 +85,9 @@ async function draftForMember(request: NextRequest) {
     ) {
       return errorResponse('INVALID_IMAGE');
     }
-    bytes = await getObjectBuffer('receipts', parsed.data.key);
   } catch {
     return errorResponse('INTERNAL_ERROR');
   }
-  if (!bytes) return errorResponse('INVALID_IMAGE');
 
   let quotaReservation: AiUsageQuotaReservation;
   try {
@@ -105,6 +103,18 @@ async function draftForMember(request: NextRequest) {
       errorCode: code,
     });
     return errorResponse(code);
+  }
+
+  let bytes: Buffer | null;
+  try {
+    bytes = await getObjectBuffer('receipts', parsed.data.key);
+  } catch {
+    await releaseAiUsageQuota(quotaReservation).catch(() => undefined);
+    return errorResponse('INTERNAL_ERROR');
+  }
+  if (!bytes) {
+    await releaseAiUsageQuota(quotaReservation).catch(() => undefined);
+    return errorResponse('INVALID_IMAGE');
   }
 
   try {

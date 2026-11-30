@@ -29,6 +29,7 @@ const RESET_CODE_LIFETIME = 15 * MINUTE;
 const RESET_CODE_MAX_ATTEMPTS = 5;
 export const accountPolicy = {
   source: { windowMs: 60 * MINUTE, maximum: 20, gapMs: 0 },
+  login: { windowMs: 15 * MINUTE, maximum: 10, gapMs: 0 },
   register: { windowMs: 60 * MINUTE, maximum: 20, gapMs: 0 },
   // Anonymous requests must not invalidate a code that its owner can still use.
   // Locked codes have a 60-second recovery exception that still retains this hourly cap.
@@ -78,7 +79,7 @@ export function trustedAccountSource(
   vercel = process.env.VERCEL === '1'
 ) {
   if (!vercel) return undefined;
-  const value = headers.get('x-forwarded-for')?.trim();
+  const value = (headers.get('x-vercel-forwarded-for') ?? headers.get('x-forwarded-for'))?.trim();
   if (!value || !isIP(value)) return undefined;
   return isIP(value) === 6 ? new URL(`http://[${value}]/`).hostname : value;
 }
@@ -160,6 +161,12 @@ export async function claimAccountLimit(
 }
 async function sourceLimit(db: mongo.Db, context: AccountContext) {
   if (context.source) await claimAccountLimit(db, context, 'source', context.source);
+}
+export async function claimWebLoginLimit(db: mongo.Db, username: string, context: AccountContext) {
+  await sourceLimit(db, context);
+  const normalized = username.trim().toLowerCase();
+  const identity = context.source ? `${normalized}:${context.source}` : normalized;
+  await claimAccountLimit(db, context, 'login', identity);
 }
 export async function registerAccount(db: mongo.Db, raw: RegisterInput, context: AccountContext) {
   const input = registerInput.parse(raw);

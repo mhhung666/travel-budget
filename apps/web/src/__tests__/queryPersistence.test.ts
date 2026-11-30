@@ -11,7 +11,7 @@ describe('query persistence isolation', () => {
     expect(getQueryPersistKey('user:abc')).toContain('user%3Aabc');
   });
 
-  it('clears queries, queued mutations and persisted state on logout', async () => {
+  it('clears queries, queued mutations, persisted state and SW R2 image cache on logout', async () => {
     const client = new QueryClient();
     client.setQueryData(['trips'], [{ id: 'private-trip' }]);
     client.getMutationCache().build(client, {
@@ -20,11 +20,18 @@ describe('query persistence isolation', () => {
     });
     const removeClient = vi.fn().mockResolvedValue(undefined);
     const persister = { removeClient } as unknown as Persister;
+    const deleteCache = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal('caches', { delete: deleteCache });
 
-    await clearQueryState(client, persister);
+    try {
+      await clearQueryState(client, persister);
+    } finally {
+      vi.unstubAllGlobals();
+    }
 
     expect(client.getQueryCache().getAll()).toHaveLength(0);
     expect(client.getMutationCache().getAll()).toHaveLength(0);
     expect(removeClient).toHaveBeenCalledOnce();
+    expect(deleteCache).toHaveBeenCalledWith('r2-images');
   });
 });

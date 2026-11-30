@@ -73,6 +73,15 @@ describe('E2 shared account validation', () => {
     );
     for (const value of ['192.0.2.1, 192.0.2.2', 'fake', ''])
       expect(trustedAccountSource(new Headers({ 'x-forwarded-for': value }), true)).toBeUndefined();
+    expect(
+      trustedAccountSource(
+        new Headers({
+          'x-vercel-forwarded-for': '198.51.100.7',
+          'x-forwarded-for': '198.51.100.7, 172.68.0.1',
+        }),
+        true
+      )
+    ).toBe('198.51.100.7');
     expect(trustedAccountSource(new Headers({ 'x-forwarded-for': '2001:db8::1' }), true)).toBe(
       '[2001:db8::1]'
     );

@@ -1,9 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
+  loginLimit: vi.fn(),
   register: vi.fn(),
   request: vi.fn(),
   confirm: vi.fn(),
   cookie: vi.fn(),
+  credentials: vi.fn(),
 }));
 vi.mock('@/lib/accountAdapter', () => ({
   accountEnvironment: async () => ({ db: {}, context: {} }),
@@ -11,10 +13,12 @@ vi.mock('@/lib/accountAdapter', () => ({
 }));
 vi.mock('@/lib/accountEntry', async (load) => ({
   ...(await load<typeof import('@/lib/accountEntry')>()),
+  claimWebLoginLimit: mocks.loginLimit,
   registerAccount: mocks.register,
   requestAccountReset: mocks.request,
   confirmAccountReset: mocks.confirm,
 }));
+vi.mock('@/lib/credentials', () => ({ verifyCredentials: mocks.credentials }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@/lib/auth', () => ({
   createSession: mocks.cookie,
@@ -26,6 +30,7 @@ import { POST as v2Register } from '@/app/api/v2/auth/register/route';
 import { POST as v2Request } from '@/app/api/v2/auth/password-reset/request/route';
 import { POST as v2Confirm } from '@/app/api/v2/auth/password-reset/confirm/route';
 import {
+  login as loginWeb,
   register as registerWeb,
   requestPasswordReset,
   resetPassword,
@@ -113,4 +118,14 @@ it('Web returns localized limit token and retry seconds from the same service', 
   expect(
     await resetPassword({ email: input.email, code: '000007', new_password: input.password })
   ).toMatchObject({ success: false, error: 'CODE_EXPIRED', code: 'VALIDATION_ERROR' });
+});
+it('Web login enforces rolling rate limits before checking credentials', async () => {
+  mocks.loginLimit.mockRejectedValueOnce(new AccountEntryError('RATE_LIMITED', 42));
+  expect(await loginWeb({ username: input.username, password: input.password })).toEqual({
+    success: false,
+    error: 'RATE_LIMITED',
+    code: 'RATE_LIMITED',
+    retryAfter: 42,
+  });
+  expect(mocks.credentials).not.toHaveBeenCalled();
 });

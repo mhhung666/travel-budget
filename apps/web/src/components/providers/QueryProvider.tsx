@@ -53,6 +53,9 @@ export async function clearQueryState(
   await clearExpenseOutbox(queryClient);
   clearTripAccessModes();
   await persister.removeClient();
+  if (typeof caches !== 'undefined') {
+    await caches.delete('r2-images').catch(() => false);
+  }
 }
 
 function shouldPersistQuery(query: { queryKey: readonly unknown[]; state: { status: string } }) {
