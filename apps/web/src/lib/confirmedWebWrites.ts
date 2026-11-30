@@ -1,6 +1,7 @@
 import {
   bindWebWriteCoordination,
   claimWebTripWrite,
+  getWebReservedRequestIds,
   releaseWebTripWrite,
 } from './webWriteCoordination';
 import { readExpenseOutbox } from './expenseOutbox';
@@ -98,6 +99,19 @@ export interface ConfirmedWebEntry {
   savedAt: number;
 }
 export const confirmedWebKey = ['confirmedWebWrites'] as const;
+export const MAX_CONFIRMED_TERMINAL_ENTRIES = 50;
+export const CONFIRMED_TERMINAL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const KNOWN_OPERATIONS = new Set<ConfirmedWebWrite['operation']>([
+  'activities.delete',
+  'budget.set',
+  'currency.set',
+  'trip.create',
+  'trip.join',
+  'expense.update',
+  'expense.delete',
+  'payment.create',
+  'payment.delete',
+]);
 type Journal = Record<string, ConfirmedWebEntry>;
 const bindings = new WeakMap<QueryClient, { key: string; active: boolean; waitUntil?: number }>();
 export function bindConfirmedWebWrites(client: QueryClient, scope: string) {
@@ -138,16 +152,42 @@ export async function readConfirmedWebWrites(client: QueryClient): Promise<Journ
       entry.version !== 2 ||
       !['pending', 'done', 'rejected'].includes(entry.status) ||
       !Number.isFinite(entry.savedAt) ||
+      !KNOWN_OPERATIONS.has(entry.request?.operation) ||
       entry.request?.body?.client_request_id !== id
     )
       throw new Error('ledger.storageInvalid');
-    validateRequest(entry.request);
+    // Terminal entries never transmit again; only pending intents require full Zod schema validation.
+    if (entry.status === 'pending') validateRequest(entry.request);
   }
   return value;
 }
+
+function pruneTerminalEntries(
+  journal: Journal,
+  keepId: string,
+  reservedIds: Set<string>,
+  now = Date.now()
+): Journal {
+  const kept: [string, ConfirmedWebEntry][] = [];
+  const prunable: [string, ConfirmedWebEntry][] = [];
+  for (const [id, item] of Object.entries(journal)) {
+    if (item.status === 'pending' || id === keepId || reservedIds.has(id)) {
+      kept.push([id, item]);
+    } else if (now - item.savedAt <= CONFIRMED_TERMINAL_RETENTION_MS) {
+      prunable.push([id, item]);
+    }
+  }
+  const keptTerminalCount = kept.filter(([, item]) => item.status !== 'pending').length;
+  const remainingSlots = Math.max(0, MAX_CONFIRMED_TERMINAL_ENTRIES - keptTerminalCount);
+  prunable.sort(([, a], [, b]) => b.savedAt - a.savedAt);
+  return Object.fromEntries([...kept, ...prunable.slice(0, remainingSlots)]);
+}
+
 async function writeEntry(client: QueryClient, entry: ConfirmedWebEntry, initial = false) {
   const b = binding(client);
+  const reservedIds = await getWebReservedRequestIds(client);
   let result: Journal = {};
+  let existed = false;
   await update<Journal>(b.key, (old = {}) => {
     if (!b.active) throw new Error('UNAUTHORIZED');
     const id = entry.request.body.client_request_id;
@@ -165,17 +205,19 @@ async function writeEntry(client: QueryClient, entry: ConfirmedWebEntry, initial
     )
       throw new Error('ledger.pendingWrite');
     const existing = old[id];
+    existed = Boolean(existing);
     if (existing && JSON.stringify(existing.request) !== JSON.stringify(entry.request))
       throw new Error('CONFLICT');
-    result = {
+    const next = {
       ...old,
       [id]: existing?.status === 'done' || existing?.status === 'rejected' ? existing : entry,
     };
+    result = pruneTerminalEntries(next, id, reservedIds);
     return result;
   });
   if (!b.active) throw new Error('UNAUTHORIZED');
   client.setQueryData(confirmedWebKey, result);
-  return result[entry.request.body.client_request_id];
+  return { entry: result[entry.request.body.client_request_id], existed };
 }
 const definitiveWriteRefusals = new Set([
   'INVITATION_INVALID',
@@ -212,11 +254,10 @@ async function unwrap<T>(client: QueryClient, p: Promise<ActionResult<T>>) {
 export async function resumeConfirmedWebWrite(
   client: QueryClient,
   entry: ConfirmedWebEntry,
-  options: { retryNotFound?: boolean } = {}
+  options: { retryNotFound?: boolean; skipInitialLookup?: boolean } = {}
 ): Promise<unknown> {
   const b = binding(client);
   const request = entry.request;
-  validateRequest(request);
   if (entry.status === 'done') {
     await releaseWebTripWrite(client, request.body.client_request_id).catch(() => undefined);
     return entry.result;
@@ -225,6 +266,7 @@ export async function resumeConfirmedWebWrite(
     await releaseWebTripWrite(client, request.body.client_request_id).catch(() => undefined);
     throw new Error(entry.error);
   }
+  validateRequest(request);
   if (!onlineManager.isOnline()) throw new Error('ledger.onlineOnly');
   await assertCooldown(client);
   if ('tripId' in request)
@@ -261,18 +303,20 @@ export async function resumeConfirmedWebWrite(
       if (terminal.status === 'rejected') throw new Error(terminal.code);
       return terminal;
     };
-    // Recovery is lookup-only. A not_found receipt never silently resends a delete.
-    const receipt = await unwrap(
-      client,
-      lookupWebActivityDeletion(request.tripId, request.body.client_request_id)
-    );
-    if (!b.active) throw new Error('UNAUTHORIZED');
-    const found = await finish(receipt);
-    if (found) return found;
-    if (!options.retryNotFound) throw new Error('ledger.retryOriginal');
-    // Querying may have set a shared deadline; repeat the guard immediately before sending.
-    await assertCooldown(client);
-    if (!b.active) throw new Error('UNAUTHORIZED');
+    if (!options.skipInitialLookup) {
+      // Recovery is lookup-only. A not_found receipt never silently resends a delete.
+      const receipt = await unwrap(
+        client,
+        lookupWebActivityDeletion(request.tripId, request.body.client_request_id)
+      );
+      if (!b.active) throw new Error('UNAUTHORIZED');
+      const found = await finish(receipt);
+      if (found) return found;
+      if (!options.retryNotFound) throw new Error('ledger.retryOriginal');
+      // Querying may have set a shared deadline; repeat the guard immediately before sending.
+      await assertCooldown(client);
+      if (!b.active) throw new Error('UNAUTHORIZED');
+    }
     let result;
     try {
       result = await unwrap(client, writeWebActivityDeletion(request.tripId, request.body));
@@ -292,39 +336,41 @@ export async function resumeConfirmedWebWrite(
     if (!terminal) throw new Error('LEDGER_DATA_INVALID');
     return terminal;
   }
-  const receipt = await unwrap(client, getLedgerMutation(request.body.client_request_id));
-  if (!b.active) throw new Error('UNAUTHORIZED');
-  if (receipt.status !== 'not_found' && receipt.operation !== request.operation)
-    throw new Error('LEDGER_DATA_INVALID');
-  if (
-    receipt.status === 'committed' &&
-    'base_currency' in request.body &&
-    receipt.ledger?.baseCurrency !== request.body.base_currency
-  )
-    throw new Error('LEDGER_DATA_INVALID');
-  if (
-    receipt.status === 'committed' &&
-    'expenseId' in request &&
-    receipt.result &&
-    'expenseId' in receipt.result &&
-    receipt.result.expenseId !== request.expenseId
-  )
-    throw new Error('LEDGER_DATA_INVALID');
-  if (receipt.status === 'rejected') {
-    await writeEntry(client, { ...entry, status: 'rejected', error: receipt.code });
-    await releaseWebTripWrite(client, request.body.client_request_id).catch(() => undefined);
-    void client.invalidateQueries();
-    throw new Error(receipt.code);
-  }
-  if (receipt.status === 'committed') {
-    const result =
-      request.operation === 'trip.create' || request.operation === 'trip.join'
-        ? { id: receipt.result.tripId }
-        : receipt.result;
-    await writeEntry(client, { ...entry, status: 'done', result });
-    await releaseWebTripWrite(client, request.body.client_request_id).catch(() => undefined);
-    void client.invalidateQueries();
-    return result;
+  if (!options.skipInitialLookup) {
+    const receipt = await unwrap(client, getLedgerMutation(request.body.client_request_id));
+    if (!b.active) throw new Error('UNAUTHORIZED');
+    if (receipt.status !== 'not_found' && receipt.operation !== request.operation)
+      throw new Error('LEDGER_DATA_INVALID');
+    if (
+      receipt.status === 'committed' &&
+      'base_currency' in request.body &&
+      receipt.ledger?.baseCurrency !== request.body.base_currency
+    )
+      throw new Error('LEDGER_DATA_INVALID');
+    if (
+      receipt.status === 'committed' &&
+      'expenseId' in request &&
+      receipt.result &&
+      'expenseId' in receipt.result &&
+      receipt.result.expenseId !== request.expenseId
+    )
+      throw new Error('LEDGER_DATA_INVALID');
+    if (receipt.status === 'rejected') {
+      await writeEntry(client, { ...entry, status: 'rejected', error: receipt.code });
+      await releaseWebTripWrite(client, request.body.client_request_id).catch(() => undefined);
+      void client.invalidateQueries();
+      throw new Error(receipt.code);
+    }
+    if (receipt.status === 'committed') {
+      const result =
+        request.operation === 'trip.create' || request.operation === 'trip.join'
+          ? { id: receipt.result.tripId }
+          : receipt.result;
+      await writeEntry(client, { ...entry, status: 'done', result });
+      await releaseWebTripWrite(client, request.body.client_request_id).catch(() => undefined);
+      void client.invalidateQueries();
+      return result;
+    }
   }
   let result: unknown;
   try {
@@ -458,13 +504,16 @@ export async function confirmWebWrite(
       throw new Error('ledger.pendingWrite');
   }
   if (!owner()) throw new Error('UNAUTHORIZED');
-  const durable = await writeEntry(
+  const { entry: durable, existed } = await writeEntry(
     client,
     { version: 2, request: structuredClone(request), status: 'pending', savedAt: Date.now() },
     true
   );
   onPersisted?.(durable);
-  return resumeConfirmedWebWrite(client, durable, { retryNotFound: true });
+  return resumeConfirmedWebWrite(client, durable, {
+    retryNotFound: true,
+    skipInitialLookup: !existed,
+  });
 }
 export async function assertNoConfirmedWebWrite(client: QueryClient, tripId: string) {
   if (!bindings.has(client)) return; // Standalone clients have no durable application journal.

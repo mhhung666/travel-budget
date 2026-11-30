@@ -1,10 +1,10 @@
-import * as SQLite from 'expo-sqlite';
+import { openPreferencesDatabase } from './preferenceDatabase';
 import { createPreferenceStorage } from './preferenceSql';
 import type { PreferenceStorage } from '@/features/preferences/store';
 
 let opening: Promise<PreferenceStorage> | undefined;
 function open() {
-  opening ??= SQLite.openDatabaseAsync('travel-budget-preferences.db')
+  opening ??= openPreferencesDatabase()
     .then(createPreferenceStorage)
     .catch((error: unknown) => {
       opening = undefined;

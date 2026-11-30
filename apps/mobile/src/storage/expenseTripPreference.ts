@@ -1,9 +1,9 @@
-import * as SQLite from 'expo-sqlite';
 import { createLastExpenseTripStore, type LastExpenseTripStore } from './lastExpenseTrip';
+import { openPreferencesDatabase } from './preferenceDatabase';
 
 let opening: Promise<LastExpenseTripStore> | undefined;
 export function openLastExpenseTripStore() {
-  opening ??= SQLite.openDatabaseAsync('travel-budget-preferences.db')
+  opening ??= openPreferencesDatabase()
     .then(createLastExpenseTripStore)
     .catch((error: unknown) => {
       opening = undefined;

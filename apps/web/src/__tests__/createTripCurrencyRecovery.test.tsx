@@ -379,12 +379,11 @@ it('429 recovery pauses the account across reload instead of creating a replacem
 });
 
 it('changing account during a late receipt read neither sends nor routes the previous confirmation', async () => {
+  await loseResponse();
+  h.write.mockClear();
   const pending = deferred<ReturnType<typeof receipt>>();
-  mount();
-  await ready();
-  await userEvent.setup().type(name(), 'Account A intent');
   h.lookup.mockReturnValueOnce(pending.promise);
-  await userEvent.setup().click(create());
+  await userEvent.setup().click(screen.getByRole('button', { name: en.ledger.recover }));
   await waitFor(() => expect(h.lookup).toHaveBeenCalledOnce());
   const owner = captureConfirmedWebScope(client);
   act(() => {

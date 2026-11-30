@@ -2,17 +2,23 @@ import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { Action, DetailRow, Notice, Section } from '@/components/ui';
 import { RecoveryCard } from '@/components/RecoveryCard';
+import { useDraftCatalog } from '@/features/localDrafts/provider';
+import { receiptRecordVisible } from '@/features/recovery/visibility';
 import { useTripEntry } from '@/features/tripEntry/provider';
 import { useMessages } from '@/i18n/useMessages';
 import { openReceiptWriteStore } from '@/storage/receiptWriteDatabase';
 import type { LocalReceiptWrite } from '@/storage/receiptWrites';
 export function PendingReceipts() {
   const { scope } = useTripEntry();
+  const { catalog } = useDraftCatalog();
   const t = useMessages();
   const [revision, setRevision] = useState(0);
   const scopeKey = JSON.stringify([scope?.environment, scope?.accountId, revision]);
   const [loaded, setLoaded] = useState<{ key: string; records: LocalReceiptWrite[] } | null>(null);
-  const records = loaded?.key === scopeKey ? loaded.records : [];
+  const records =
+    loaded?.key === scopeKey
+      ? loaded.records.filter((r) => receiptRecordVisible(r, scope, catalog))
+      : [];
   const [failed, setFailed] = useState(false);
   useFocusEffect(
     useCallback(() => {
@@ -62,12 +68,13 @@ export function PendingReceipts() {
           <Action
             variant="secondary"
             label={t.receiptManage}
-            onPress={() =>
+            onPress={() => {
+              if (!receiptRecordVisible(r, scope, catalog)) return;
               router.push({
                 pathname: '/trips/[id]/expenses/[expenseId]/receipt-write',
                 params: { id: r.tripId, expenseId: r.expenseId },
-              })
-            }
+              });
+            }}
           />
         </RecoveryCard>
       ))}

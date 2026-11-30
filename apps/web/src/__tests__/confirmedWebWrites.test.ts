@@ -6,6 +6,9 @@ import {
   confirmWebWrite,
   readConfirmedWebWrites,
   resumeConfirmedWebWrite,
+  CONFIRMED_TERMINAL_RETENTION_MS,
+  MAX_CONFIRMED_TERMINAL_ENTRIES,
+  type ConfirmedWebEntry,
   type ConfirmedWebWrite,
 } from '@/lib/confirmedWebWrites';
 const h = vi.hoisted(() => ({
@@ -102,22 +105,38 @@ describe('confirmed Web ledger journal', () => {
     expect(await readConfirmedWebWrites(client('local:other'))).toEqual({});
     expect(await readConfirmedWebWrites(client('different-environment:actor'))).toEqual({});
   });
-  it('stops between receipt lookup and sending when the account logs out', async () => {
+  it('sends a brand-new UUID in one round-trip without a pre-flight receipt lookup', async () => {
     const c = client();
+    await confirmWebWrite(c, request());
+    expect(h.lookup).not.toHaveBeenCalled();
+    expect(h.write).toHaveBeenCalledOnce();
+  });
+  it('stops between receipt lookup and sending during recovery when the account logs out', async () => {
+    const c = client(),
+      r = request();
+    h.write.mockRejectedValueOnce(new TypeError('lost response'));
+    await expect(confirmWebWrite(c, r)).rejects.toThrow('lost response');
+    const entry = (await readConfirmedWebWrites(c))[r.body.client_request_id];
+    h.write.mockClear();
     h.lookup.mockImplementationOnce(async () => {
       stopConfirmedWebWrites(c);
       return { success: true, data: { status: 'not_found' } };
     });
-    await expect(confirmWebWrite(c, request())).rejects.toThrow('UNAUTHORIZED');
+    await expect(resumeConfirmedWebWrite(c, entry)).rejects.toThrow('UNAUTHORIZED');
     expect(h.write).not.toHaveBeenCalled();
   });
-  it('keeps a conflict terminal and permits a newly confirmed intent', async () => {
+  it('keeps a recovered conflict terminal and permits a newly confirmed intent', async () => {
+    const c = client(),
+      r = request();
+    h.write.mockRejectedValueOnce(new TypeError('lost response'));
+    await expect(confirmWebWrite(c, r)).rejects.toThrow('lost response');
+    const entry = (await readConfirmedWebWrites(c))[r.body.client_request_id];
     h.lookup.mockResolvedValueOnce({
       success: true,
       data: { status: 'rejected', operation: 'payment.create', code: 'SETTLEMENT_CHANGED' },
     });
-    const c = client();
-    await expect(confirmWebWrite(c, request())).rejects.toThrow('SETTLEMENT_CHANGED');
+    await expect(resumeConfirmedWebWrite(c, entry)).rejects.toThrow('SETTLEMENT_CHANGED');
+    h.write.mockClear();
     await confirmWebWrite(c, request());
     expect(h.write).toHaveBeenCalledOnce();
   });
@@ -134,13 +153,27 @@ it.each(['lookup', 'write'] as const)(
   async (origin) => {
     const r = request(),
       c = client();
-    h[origin].mockResolvedValueOnce({
-      success: false,
-      error: 'BUSY',
-      code: 'BUSY',
-      retryAfter: 120,
-    });
-    await expect(confirmWebWrite(c, r)).rejects.toThrow('BUSY');
+    if (origin === 'write') {
+      h.write.mockResolvedValueOnce({
+        success: false,
+        error: 'BUSY',
+        code: 'BUSY',
+        retryAfter: 120,
+      });
+      await expect(confirmWebWrite(c, r)).rejects.toThrow('BUSY');
+    } else {
+      h.write.mockRejectedValueOnce(new TypeError('lost response'));
+      await expect(confirmWebWrite(c, r)).rejects.toThrow('lost response');
+      h.write.mockClear();
+      const entry = (await readConfirmedWebWrites(c))[r.body.client_request_id];
+      h.lookup.mockResolvedValueOnce({
+        success: false,
+        error: 'BUSY',
+        code: 'BUSY',
+        retryAfter: 120,
+      });
+      await expect(resumeConfirmedWebWrite(c, entry)).rejects.toThrow('BUSY');
+    }
     const other = request();
     other.tripId = '0123456789abcdef01234570';
     await expect(confirmWebWrite(client(), other)).rejects.toThrow('ledger.wait');
@@ -148,18 +181,27 @@ it.each(['lookup', 'write'] as const)(
   }
 );
 it('retains the original wait in memory when saving the cooldown fails', async () => {
-  const c = client();
+  const c = client(),
+    r = request();
+  h.write.mockRejectedValueOnce(new TypeError('lost response'));
+  await expect(confirmWebWrite(c, r)).rejects.toThrow('lost response');
+  h.write.mockClear();
+  const entry = (await readConfirmedWebWrites(c))[r.body.client_request_id];
   h.lookup.mockImplementationOnce(async () => {
     h.save.mockRejectedValueOnce(new Error('quota'));
     return { success: false, error: 'BUSY', code: 'BUSY', retryAfter: 120 };
   });
-  await expect(confirmWebWrite(c, request())).rejects.toThrow('quota');
+  await expect(resumeConfirmedWebWrite(c, entry)).rejects.toThrow('quota');
   await expect(confirmWebWrite(c, request())).rejects.toThrow('ledger.wait');
   expect(h.write).not.toHaveBeenCalled();
 });
 it('refuses a receipt for a different operation or ledger without retiring the original UUID', async () => {
   const c = client(),
     r = request();
+  h.write.mockRejectedValueOnce(new TypeError('lost response'));
+  await expect(confirmWebWrite(c, r)).rejects.toThrow('lost response');
+  h.write.mockClear();
+  const pendingEntry = () => readConfirmedWebWrites(c).then((j) => j[r.body.client_request_id]);
   h.lookup.mockResolvedValueOnce({
     success: true,
     data: {
@@ -169,7 +211,9 @@ it('refuses a receipt for a different operation or ledger without retiring the o
       result: { tripId },
     },
   });
-  await expect(confirmWebWrite(c, r)).rejects.toThrow('LEDGER_DATA_INVALID');
+  await expect(resumeConfirmedWebWrite(c, await pendingEntry())).rejects.toThrow(
+    'LEDGER_DATA_INVALID'
+  );
   h.lookup.mockResolvedValueOnce({
     success: true,
     data: {
@@ -179,11 +223,11 @@ it('refuses a receipt for a different operation or ledger without retiring the o
       result: { tripId },
     },
   });
-  await expect(
-    resumeConfirmedWebWrite(c, Object.values(await readConfirmedWebWrites(c))[0])
-  ).rejects.toThrow('LEDGER_DATA_INVALID');
+  await expect(resumeConfirmedWebWrite(c, await pendingEntry())).rejects.toThrow(
+    'LEDGER_DATA_INVALID'
+  );
   expect(h.write).not.toHaveBeenCalled();
-  expect(Object.values(await readConfirmedWebWrites(c))[0].status).toBe('pending');
+  expect((await pendingEntry()).status).toBe('pending');
 });
 it('shares an atomic trip reservation with an existing create-expense sender across reload', async () => {
   const { claimWebTripWrite, releaseWebTripWrite } = await import('@/lib/webWriteCoordination');
@@ -409,7 +453,7 @@ describe('BD1 confirmed activity batch journal', () => {
     const restarted = client(),
       entry = Object.values(await readConfirmedWebWrites(restarted))[0];
     await expect(resumeConfirmedWebWrite(restarted, entry)).rejects.toThrow('ledger.wait');
-    expect(h.lookup).toHaveBeenCalledOnce();
+    expect(h.lookup).not.toHaveBeenCalled();
     expect(h.write).toHaveBeenCalledOnce();
   });
   it('only releases the reservation after rejected/committed results are durable', async () => {
@@ -438,5 +482,122 @@ describe('BD1 confirmed activity batch journal', () => {
     const next = batch();
     h.write.mockResolvedValueOnce({ success: true, data: terminal(next) });
     await confirmWebWrite(c, next);
+  });
+});
+
+describe('P1-B journal terminal pruning and lazy Zod validation', () => {
+  it('skips full Zod body reparsing on terminal entries during read while still validating pending entries', async () => {
+    const key = 'travel-budget-confirmed-v2:local%3Aactor';
+    const doneId = crypto.randomUUID();
+    const pendingId = crypto.randomUUID();
+    // Historical done entry with legacy/tightened body fields that would fail strict Zod schema parse:
+    h.storage.set(key, {
+      [doneId]: {
+        version: 2,
+        status: 'done',
+        savedAt: Date.now(),
+        result: { updated: true },
+        request: {
+          operation: 'budget.set',
+          tripId,
+          body: { client_request_id: doneId, amount_legacy_precision: 0.001 },
+        },
+      },
+    });
+    const loaded = await readConfirmedWebWrites(client());
+    expect(loaded[doneId]?.status).toBe('done');
+
+    // A pending entry with an invalid body still fails validation on load:
+    h.storage.set(key, {
+      ...(h.storage.get(key) as object),
+      [pendingId]: {
+        version: 2,
+        status: 'pending',
+        savedAt: Date.now(),
+        request: {
+          operation: 'budget.set',
+          tripId,
+          body: { client_request_id: pendingId, total: 0.001 },
+        },
+      },
+    });
+    await expect(readConfirmedWebWrites(client())).rejects.toThrow();
+  });
+
+  it('prunes unreserved terminal entries beyond retention age and max count while keeping pending and reserved entries', async () => {
+    const c = client();
+    const key = 'travel-budget-confirmed-v2:local%3Aactor';
+    const now = Date.now();
+    const expiredId = crypto.randomUUID();
+    const reservedExpiredId = crypto.randomUUID();
+    const pendingOtherTripId = crypto.randomUUID();
+    const { claimWebTripWrite } = await import('@/lib/webWriteCoordination');
+    await claimWebTripWrite(c, '0123456789abcdef01234599', reservedExpiredId);
+
+    const seed: Record<string, ConfirmedWebEntry> = {
+      [expiredId]: {
+        version: 2,
+        status: 'done',
+        savedAt: now - CONFIRMED_TERMINAL_RETENTION_MS - 1_000,
+        request: { ...request(), body: { ...request().body, client_request_id: expiredId } },
+      },
+      [reservedExpiredId]: {
+        version: 2,
+        status: 'done',
+        savedAt: now - CONFIRMED_TERMINAL_RETENTION_MS - 50_000,
+        request: {
+          ...request(),
+          tripId: '0123456789abcdef01234599',
+          body: { ...request().body, client_request_id: reservedExpiredId },
+        },
+      },
+      [pendingOtherTripId]: {
+        version: 2,
+        status: 'pending',
+        savedAt: now - CONFIRMED_TERMINAL_RETENTION_MS - 99_000,
+        request: {
+          ...request(),
+          tripId: '0123456789abcdef01234588',
+          body: { ...request().body, client_request_id: pendingOtherTripId },
+        },
+      },
+    };
+    for (let i = 0; i < MAX_CONFIRMED_TERMINAL_ENTRIES + 5; i++) {
+      const id = crypto.randomUUID();
+      seed[id] = {
+        version: 2,
+        status: i % 2 === 0 ? 'done' : 'rejected',
+        savedAt: now - (i + 1) * 1_000,
+        request: { ...request(), body: { ...request().body, client_request_id: id } },
+      };
+    }
+    h.storage.set(key, seed);
+
+    // 1) A trip.create write does not run claimWebTripWrite, so reservedExpiredId stays protected:
+    await confirmWebWrite(c, {
+      operation: 'trip.create',
+      body: {
+        client_request_id: crypto.randomUUID(),
+        base_currency: 'USD',
+        name: 'Prune check',
+        description: '',
+        start_date: null,
+        end_date: null,
+      },
+    });
+    const afterCreate = await readConfirmedWebWrites(c);
+    expect(afterCreate[expiredId]).toBeUndefined();
+    expect(afterCreate[reservedExpiredId]?.status).toBe('done');
+    expect(afterCreate[pendingOtherTripId]?.status).toBe('pending');
+
+    // 2) A subsequent trip write heals reservedExpiredId in write-coordination, then prunes it too:
+    const fresh = request();
+    await confirmWebWrite(c, fresh);
+    const after = await readConfirmedWebWrites(c);
+    expect(after[reservedExpiredId]).toBeUndefined();
+    expect(after[pendingOtherTripId]?.status).toBe('pending');
+    expect(after[fresh.body.client_request_id]?.status).toBe('done');
+    const terminals = Object.values(after).filter((e) => e.status !== 'pending');
+    expect(terminals.length).toBeLessThanOrEqual(MAX_CONFIRMED_TERMINAL_ENTRIES);
   });
 });

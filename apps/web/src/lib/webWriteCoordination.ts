@@ -52,3 +52,11 @@ export async function releaseWebTripWrite(client: QueryClient, requestId: string
     Object.fromEntries(Object.entries(old).filter(([, id]) => id !== requestId))
   );
 }
+
+/** Active trip reservation IDs that must retain their terminal journal entries until healed. */
+export async function getWebReservedRequestIds(client: QueryClient): Promise<Set<string>> {
+  const binding = scopes.get(client);
+  if (!binding) return new Set();
+  const current = await get<Record<string, string>>(binding.key);
+  return new Set(Object.values(current ?? {}));
+}

@@ -495,7 +495,7 @@ it.each(['FORBIDDEN', 'UNAUTHORIZED'])(
     const uuid = await savedUnknownBatch();
     h.lookup.mockResolvedValue({ success: false, code, error: code });
     render(tree());
-    await waitFor(() => expect(h.lookup).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(h.lookup).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryAllByRole('checkbox')).toHaveLength(0));
     await select();
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);

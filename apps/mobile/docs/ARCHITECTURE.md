@@ -293,7 +293,7 @@ ReceiptWriteScreen／ReceiptWriter 先存後送；receiptWrites.ts 使用獨立 
 
 receiptFiles 用 Expo picker／manipulator／filesystem：圖片最長邊 2400、JPEG quality 0.85，PDF 原檔，1 byte–8 MiB。檔案複製到 App 私有 document 子目錄，SQLite 只存隨機檔名，不存 URL／憑證。清理 picker 副本只限 App cache；未確認離頁刪檔，已確認不因離頁／登出／換帳號丟失，只讓原帳號恢復。無參照且超過 24 小時的本機孤兒於進入管理頁清理。PUT 限前景且有逾時／取消，不提供 OS 背景同步或照片庫寫入。
 
-「我的 → 本機工作 → 待確認附件」可回原操作，即使支出已刪除；仍須成員資格，撤權不繞過授權。本機待確認檔案不是閱讀快取，不承諾備份排除或卸載後恢復；原生生命週期見 LOCAL_ACCEPTANCE。
+「我的 → 本機工作 → 待確認附件」可回原操作，即使支出已刪除；列表與點擊依 `catalog.isVisible` 即時隱藏已撤權旅行並阻擋導航，仍須成員資格，撤權不繞過授權。本機待確認檔案不是閱讀快取，不承諾備份排除或卸載後恢復；原生生命週期見 LOCAL_ACCEPTANCE。
 
 ## M2 頭像與確認工作
 
@@ -345,6 +345,6 @@ schema 11 在 draft_trip 新增 nullable archived：null 為舊／未知，升�
 
 SelectTripScreen 按環境／帳號／登入世代重掛，候選每次進入重新讀取，只有掛載後的新鮮完整 metadata、前景線上與 catalog 可見性才採 directTripId。已驗證旅行內入口直接進原表單，options 仍須 fresh 成功；失權只在沒有未結案寫入且 options 驗證已結束時退回 manual 候選；fresh options 成功但 catalog 尚在保存不提前跳轉，保留原權限恢復流程。manual=1 只關閉自動選擇，selection 標記只區分是否記偏好，不授予權限或修改帳務。全域入口維持 replace 與原取消歷史；切換只帶原旅行 ID／本機模式供取消返回，不搬動表單內容、不更新偏好，同一次開啟同步防重複。
 
-上次使用保存於獨立本機 preferences DB 的 last_expense_trip 表，只有 environment／account_id／trip_id，不改 schema 11 或既有請求／草稿。SQL 排隊後重核世代與 access，讀取晚到、卸載／換帳號不套用；格式損壞／儲存失敗略過偏好。候選 query key 加入偏好 ID，HTTP preferred_trip_id 與 metadata echo 相符才使用。後端復用 rankQuickAddTrips 在全授權列表內排序後分頁；沒有逐卡查詢或本機複製日期排序算法。
+上次使用保存於獨立本機 preferences DB（由 `preferenceDatabase.ts` 單例開啟並啟用 `WAL`／`busy_timeout = 5000`，與裝置偏好共用同一連線及 `databaseTask` 佇列）的 last_expense_trip 表，只有 environment／account_id／trip_id，不改 schema 11 或既有請求／草稿。SQL 排隊後重核世代與 access，讀取晚到、卸載／換帳號不套用；格式損壞／儲存失敗略過偏好。候選 query key 加入偏好 ID，HTTP preferred_trip_id 與 metadata echo 相符才使用。後端復用 rankQuickAddTrips 在全授權列表內排序後分頁；沒有逐卡查詢或本機複製日期排序算法。
 
 切換由既有 DraftEditor.flush 保存原旅行的輸入、ID／revision；保存後再次核對帳號、世代、撤權與最新 revision，再 replace 到明確候選。對話框取消不導航，保存／版本失敗不離開；表單保存期間沿原 busy 鎖定輸入及送出，並不呼叫 preview／POST 或產生另一支出 UUID。待確認操作不因上下文失權而被跳過，C／D／E 的結果查詢與共用限速維持原流程。

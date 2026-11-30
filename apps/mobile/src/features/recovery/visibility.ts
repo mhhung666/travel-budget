@@ -2,6 +2,7 @@ import type { DraftCatalog } from '@/features/localDrafts/catalog';
 import type { QueuedExpense } from '@/storage/expenseQueue';
 import type { PendingMutation } from '@/storage/mutations';
 import type { PendingScope } from '@/storage/pendingExpenses';
+import type { LocalReceiptWrite } from '@/storage/receiptWrites';
 
 type VisibilityCatalog = Pick<DraftCatalog, 'isVisible'>;
 const sameScope = (record: PendingScope, scope: PendingScope | null) =>
@@ -30,4 +31,11 @@ export function operationRecordVisible(
         'exited' in record.result.result &&
         record.result.result.exited));
   return sameScope(record, scope) && (exitReceipt || !tripId || catalog.isVisible(record, tripId));
+}
+export function receiptRecordVisible(
+  record: Pick<LocalReceiptWrite, 'tripId'>,
+  scope: PendingScope | null,
+  catalog: VisibilityCatalog
+) {
+  return !!scope && catalog.isVisible(scope, record.tripId);
 }

@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-11-30：P1-B Web 寫入日誌瘦身與 Mobile SQLite／收據可見性修復
+
+- Web 確認寫入日誌：`confirmedWebWrites` 全新 UUID 初次送出省去多餘的 `getLedgerMutation`／`lookupWebActivityDeletion` 預查往返（恢復與重送維持先查收據），載入時僅對 `pending` 紀錄執行完整 Zod 驗證，並對未受旅行保留參照的已結案項目依 7 天期限與 50 筆上限自動修剪。
+- Mobile SQLite 與收據撤權隔離：新增 `preferenceDatabase.ts` 統一管理 `travel-budget-preferences.db` 單例連線、啟用 `WAL` 與 `busy_timeout = 5000` 並將 `device_preferences` 與 `last_expense_trip` 納入同一 `databaseTask` 佇列序列化；`PendingReceipts` 補上 `catalog.isVisible` 撤權過濾與導頁守衛。
+
 ### 2026-11-30：P1-A 後端查詢減負、Session 快取與唯讀快照收斂
 
 - Web 認證與連線池：`proxy` 先比對需導向路由再查詢使用者 Session，`getSession` 以 `React.cache` 去重同次請求的重複驗證，並為 Mongoose 連線設定 `maxPoolSize: 10` 與 `maxIdleTimeMS: 60_000`。
