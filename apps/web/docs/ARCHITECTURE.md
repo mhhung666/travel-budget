@@ -37,8 +37,8 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 - JWT 搭配 httpOnly cookie 驗證身分。每個旅程操作自行檢查成員與角色；Server Actions 回傳 `ActionResult<T>`，輸入由 Zod 驗證。
 - 公開分享採獨立資料邊界：不輸出私人預算、收據或成員限定筆記；公開相簿不輸出位置、EXIF 或內部 key。
 - 行程與跨資料集合的寫入使用交易及衝突檢查，需要支援交易的 MongoDB replica set 或 sharded cluster。刪除相關資料須明確處理，外部檔案清理由持久化工作補送。
-- AI 只產生可編輯草稿，使用者確認後才走既有寫入流程；行程匯入限 admin，支出草稿限成員。支出文字／收據草稿入口由伺服器啟用 v2 帳本授權，支援既有非 TWD 旅行，仍先核對成員與收據 key 歸屬、不寫帳務；三種 AI 入口共用每日使用量及成本限制；模型設定、格式相容性與正規化入口見 [AI 維護與測試](AI.md)。
-- Service worker 快取頁面與資源；查詢快取及離線新增支出保存於 IndexedDB。不可快取 Server Action POST 或 API 寫入；改變持久化快取格式時須更新 `PERSIST_BUSTER`。
+- AI 只產生可編輯草稿，使用者確認後才走既有寫入流程；行程匯入限 admin，支出草稿限成員。支出文字／收據草稿入口由伺服器啟用 v2 帳本授權，支援既有非 TWD 旅行，仍先核對成員與收據 key 歸屬、不寫帳務（收據於 `headObject` 驗證中繼資料後先預扣配額再下載檔案，讀取失敗時自動釋放額度）；三種 AI 入口共用每日使用量及成本限制；模型設定、格式相容性與正規化入口見 [AI 維護與測試](AI.md)。
+- Service worker 快取頁面與資源；查詢快取及離線新增支出保存於 IndexedDB，登出時一併清除查詢快取、離線佇列與 SW 的 `'r2-images'` 快取。不可快取 Server Action POST 或 API 寫入；改變持久化快取格式時須更新 `PERSIST_BUSTER`。
 - 新增介面字串須補齊四語。路由不帶語系前綴，路徑使用 [routes.ts](../src/constants/routes.ts) 的 builder。
 - PWA 需以 `pnpm build`（webpack）及 `pnpm start` 驗證；開發模式不啟用 service worker。
 
@@ -74,7 +74,7 @@ Web 畫面只透過在 v2 context 執行的 Server Action 身分（`withLedgerAu
 
 `accountEntry.ts` 供 Web cookie adapter 與 `/api/v2/auth` 匿名 adapter 共用註冊／寄碼／重設規則。`accountAdapter.ts` 只取得 DB、可信來源與寄信。註冊由既有 username／Email 的不分大小寫唯一索引防併發，Web cookie 副作用失敗不推翻已建立帳號；HTTP 不建 session。寄碼配額與 reset-code 建立、密碼更新／碼消耗使用 replica-set 交易，未到期且錯碼未滿五次的碼不得更換或延長期限（含舊部署建立的碼）；鎖死碼允許在上次寄碼 60 秒後更換，仍保留小時配額，錯誤嘗試也原子提交，寄信在提交後且不印驗證碼。
 
-`accountentryattempts` 以 HMAC key 原子保存滑動時窗與冷卻，註冊／寄碼來源共用限流、Email 與驗碼另限；寄碼間隔對齊 15 分鐘有效期，避免匿名請求換掉仍可使用的碼，鎖死碼的 60 秒例外仍受每小時五次配額限制。已知／未知 Email 的碼期限與錯誤計數一併保存於 HMAC 計數文件，確保恢復例外回應一致。拒絕不消耗寄碼配額或延長原期限，未知 Email 使用同樣間隔與計數；寄信失敗亦須等原期限後再寄。可信來源只解析 Vercel 覆寫的單一 IP header；其他部署保留帳號／Email 限制。Email 共用驗碼額度被耗盡的定向阻斷仍未解決，後續防護見 [E2 契約](../../mobile/docs/BACKEND_CONTRACT.md#e2-註冊與-email-驗證碼重設)。契約及 migration 見 [手機 API](MOBILE_API.md#e2-匿名帳號入口)。
+`accountentryattempts` 以 HMAC key 原子保存滑動時窗與冷卻，登入／註冊／寄碼來源共用限流，Web 登入另按帳號（具備可信來源時為帳號＋來源 IP）每 15 分鐘限 10 次、Email 與驗碼另限；寄碼間隔對齊 15 分鐘有效期，避免匿名請求換掉仍可使用的碼，鎖死碼的 60 秒例外仍受每小時五次配額限制。已知／未知 Email 的碼期限與錯誤計數一併保存於 HMAC 計數文件，確保恢復例外回應一致。拒絕不消耗寄碼配額或延長原期限，未知 Email 使用同樣間隔與計數；寄信失敗亦須等原期限後再寄。可信來源只解析 Vercel 覆寫的單一 IP header（優先 `x-vercel-forwarded-for`，退回單一 `x-forwarded-for`）；其他部署保留帳號／Email 限制。Email 共用驗碼額度被耗盡的定向阻斷仍未解決，後續防護見 [E2 契約](../../mobile/docs/BACKEND_CONTRACT.md#e2-註冊與-email-驗證碼重設)。契約及 migration 見 [手機 API](MOBILE_API.md#e2-匿名帳號入口)。
 
 ## E3 支出維護服務
 
@@ -96,7 +96,7 @@ Web 與 Mobile 的支出修改／刪除經 [expenseMaintenance.ts](../src/lib/ex
 
 ## G1c 存取管理
 
-`tripAccess.ts` 在父旅行交易內核對最新 HMAC／角色，角色寫入共用 Web 服務；移除／退出與刪除分別復用 `memberRemoval`／`tripDeletion` 的交易內業務，保留帳務或完整 cascade 的界線不變。角色／移除／刪除 Web action 的提交後 revalidate 失敗仍成功。最小成功退出／刪除 receipt 以操作者 UUID 保留、可於資格消失後讀／重播，沒有延伸其他 receipt 的撤權邊界。認領連結 adapter 重新授權 admin／虛擬成員，仍由 Web public 身分服務驗證對方憑證與遷移帳務。端點與邊界見 [G1c 契約](../../mobile/docs/BACKEND_CONTRACT.md#g1c-權限與危險操作)。
+`tripAccess.ts` 在父旅行交易內核對最新 HMAC／角色，角色寫入共用 Web 服務；移除／退出與刪除分別復用 `memberRemoval`／`tripDeletion` 的交易內業務，保留帳務或完整 cascade（含 `itinerarymutationrequests` 與 `receiptwrites`）的界線不變。角色／移除／刪除 Web action 的提交後 revalidate 失敗仍成功。最小成功退出／刪除 receipt 以操作者 UUID 保留、可於資格消失後讀／重播，沒有延伸其他 receipt 的撤權邊界。認領連結 adapter 重新授權 admin／虛擬成員，仍由 Web public 身分服務驗證對方憑證與遷移帳務。端點與邊界見 [G1c 契約](../../mobile/docs/BACKEND_CONTRACT.md#g1c-權限與危險操作)。
 
 ## G2a 幣別設定與參考匯率
 
@@ -114,7 +114,7 @@ Web 與 Mobile 的支出修改／刪除經 [expenseMaintenance.ts](../src/lib/ex
 
 `receiptRead.ts` 在 `withTripReadInDatabase` 授權快照中只讀 expense 附件投影，HTTP metadata mapper 去除 key，以 opaque id 定位。每次檢視重用 Web receipt key 規則、R2 strict HEAD 與 300 秒 `presignGet`；儲存等待後重讀授權與參照，避免發出已撤權／移除附件的連結。Mobile signer 選用 private no-store response override，Web signer 預設不變。沒有新模型／migration 或帳務寫入；端點與不能即時撤銷已交出 URL 的界線見 [G6a 契約](../../mobile/docs/BACKEND_CONTRACT.md#g6a-私人收據閱讀)。
 
-G6b receiptWrite.ts 新增私人附件意圖、短效 immutable PUT、HEAD 後參照提交與獨立原 UUID 終局。沿 Web MIME／大小、Trip fence、reference／retirement 及 blobcleanupjobs；不改 Web 上傳呼叫或財務欄位。trip-cleanup cron 加入過期附件工作。詳細契約與限制見 [G6b](../../mobile/docs/BACKEND_CONTRACT.md#g6b-收據附件寫入)。
+G6b receiptWrite.ts 新增私人附件意圖、短效 immutable PUT、HEAD 後參照提交與獨立原 UUID 終局。沿 Web MIME／大小、Trip fence、reference／retirement 及 blobcleanupjobs；不改 Web 上傳呼叫或財務欄位。trip-cleanup cron 加入過期附件工作；migration `20261130163000-p0-ledger-and-receipt-indexes.js` 預建 `receiptwrites`、`avatarwrites`、`itinerarymutationrequests` 集合及過期／旅程與 `{ trip, baseCurrency }` 複合索引。詳細契約與限制見 [G6b](../../mobile/docs/BACKEND_CONTRACT.md#g6b-收據附件寫入)。
 
 ## M1 本人資料服務
 

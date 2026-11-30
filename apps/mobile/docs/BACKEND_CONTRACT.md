@@ -123,7 +123,7 @@ E 的寫入／查詢與 C／D 共用 `expense_rate_limit`。429 先落盤絕對�
 
 `accountEntry.ts` 共用 Web／HTTP 規則；六位碼 15 分鐘有效，五次錯碼上限；錯誤嘗試、密碼更新／碼消耗與重新寄碼的競態在 MongoDB 交易內處理。同碼併發只成功一次；未到期且錯碼未滿五次時，重寄回 429 並保留原碼、次數與期限；已鎖死的碼可在上次寄碼 60 秒後更換，仍受每小時五次上限，新碼與尚存舊碼不同，副作用在提交後 best-effort；不印碼到本機／正式 log。現有 Mobile 密碼 fingerprint 檢查使舊 session 失效；重設同時遞增 authVersion，舊 Web cookie 下次驗證即失效。本機 C／D／E1 紀錄不刪。
 
-匿名限流為原子滑動時窗：每正規化 Email 寄碼預設每 15 分鐘一次、每小時五次；錯碼滿五次的恢復例外只把間隔縮為 60 秒，不清除寄碼或驗碼配額。`accountentryattempts` 以相同 HMAC key 保存已知／未知 Email 的錯碼次數與有效期限，與錯碼／寄碼交易一起提交，使例外的回應與等待一致；寄碼配額與新碼同交易，被拒絕不消耗配額或延長期限，寄信失敗亦須等原期限再寄；驗碼每 15 分鐘十次（未知 Email 同樣計數）；註冊另按帳號每小時二十次。零冷卻操作只限制時窗次數，請求逆序到達不另加時間間隔，亦不縮短原到期時間。可信來源的註冊／寄碼共用每小時二十次，只在 `VERCEL=1` 接受平台覆寫的單一 `x-forwarded-for` IP；其他環境忽略用戶轉送 header，仍保留 Email／帳號限制，需部署入口另做流量限制。政策集中 `accountPolicy`，adapter 不各自定義。計數 `_id` 用 JWT secret 的 domain-separated HMAC，不記明文 Email／IP，TTL 不取代期限判斷；與已登入帳務限流分開。
+匿名限流為原子滑動時窗：每正規化 Email 寄碼預設每 15 分鐘一次、每小時五次；錯碼滿五次的恢復例外只把間隔縮為 60 秒，不清除寄碼或驗碼配額。`accountentryattempts` 以相同 HMAC key 保存已知／未知 Email 的錯碼次數與有效期限，與錯碼／寄碼交易一起提交，使例外的回應與等待一致；寄碼配額與新碼同交易，被拒絕不消耗配額或延長期限，寄信失敗亦須等原期限再寄；驗碼每 15 分鐘十次（未知 Email 同樣計數）；註冊另按帳號每小時二十次，Web 登入按帳號（或帳號＋可信來源 IP）每 15 分鐘十次。零冷卻操作只限制時窗次數，請求逆序到達不另加時間間隔，亦不縮短原到期時間。可信來源的登入／註冊／寄碼共用每小時二十次，只在 `VERCEL=1` 接受平台覆寫的單一 `x-vercel-forwarded-for`（退回單一 `x-forwarded-for`）IP；其他環境忽略用戶轉送 header，仍保留 Email／帳號限制，需部署入口另做流量限制。政策集中 `accountPolicy`，adapter 不各自定義。計數 `_id` 用 JWT secret 的 domain-separated HMAC，不記明文 Email／IP，TTL 不取代期限判斷；與已登入帳務限流分開。
 
 手機按註冊、寄碼、驗碼分開保存記憶體中的等待期限；首次寄碼與重新寄碼共用寄碼期限。按鈕與送出守衛只套用該操作期限，寄碼受限仍可提交已有的有效碼，驗碼受限仍可明確重新寄碼；寄碼成功不解除驗碼等待。驗碼明確回 400 `TOO_MANY_ATTEMPTS` 時，解除舊的寄碼 UI／HTTP client 等待，僅允許使用者手動重試，由後端重查 60 秒及來源／小時配額；其他錯誤不解除。本機攔截不延長原期限，後端及 HTTP client 各自的限流仍保留。
 
@@ -291,7 +291,7 @@ expense-options／payment-context members 新增可選 isVirtual；結算 balanc
 
 upload 簽名 120 秒，須以相同 Content-Type、`If-None-Match: *` PUT，不攜帶 API token。獨立 signer 使用 WHEN_REQUIRED checksum，避免 SDK 簽入空檔案 checksum；conditional header 綁定簽名，舊連結不可覆寫已存在物件。412 仍需 finish／HEAD 核對，不直接當成功。支援依 [R2 官方表](https://developers.cloudflare.com/r2/api/s3/api/)，指定測試 bucket 的實際 PUT／HEAD／CORS 仍待驗。
 
-pending 固定 24 小時期限，最後 120 秒不再簽 PUT；取消／到期／支出已刪除／上限拒絕保存終局，無引用 key 交既有 blobcleanupjobs／trip-cleanup cron 雙次清理。cron 每次最多處理 25 筆過期操作，撤權或旅行消失也可清理；終局與 tombstone 不 TTL 刪除，避免重播復活。共用引用不刪其他支出仍使用的物件。沒有遠端 migration 或 R2 設定變更。
+pending 固定 24 小時期限，最後 120 秒不再簽 PUT；取消／到期／支出已刪除／上限拒絕保存終局，無引用 key 交既有 blobcleanupjobs／trip-cleanup cron 雙次清理。cron 每次最多處理 25 筆過期操作，撤權或旅行消失也可清理；終局與 tombstone 不 TTL 刪除，避免重播復活（旅行整體刪除時隨 `clearTripChildren` 清除該旅行的 `receiptwrites`）。共用引用不刪其他支出仍使用的物件。migration `20261130163000-p0-ledger-and-receipt-indexes.js` 補齊集合與過期／旅行索引；尚未執行遠端 migration 或 R2 設定變更。
 
 ## M1 本人資料
 

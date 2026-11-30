@@ -29,7 +29,7 @@ G1c 另提供成員管理 context／角色、移除、本人退出及旅行刪�
 - 手機 access JWT 15 分鐘、裝置 session 絕對期限 30 天；JWT key、issuer、audience 與 Web cookie 隔離。每次授權查詢 session 撤銷／期限與目前密碼 fingerprint。
 - refresh token 僅存雜湊，輪替採原子 compare-and-swap；有效舊 token 重放會撤銷該 session。原生端須合併併發 refresh，refresh 回應遺失時可能需要重新登入。
 - 登出使用 refresh token，因此 access token 過期仍能撤銷；登出不影響其他裝置或原有 Web cookie。密碼變更／重設會讓手機 session 失效。
-- 登入每帳號每 15 分鐘時段最多 10 次，429 提供 Retry-After。此限制不是全面的流量防護；部署時仍沿用平台流量管理。
+- 登入每帳號（於 Vercel 具備可信單一來源 IP 時為「帳號＋來源 IP」）每 15 分鐘時段最多 10 次，429 提供 Retry-After。此限制不是全面的流量防護；部署時仍沿用平台流量管理。
 - 旅行成員讀取介面只接受 bearer，拒絕 Web cookie 或 public share code。一般旅行摘要與帳務列表的白名單不含其他人的預算、分享碼或檔案 key；邀請與私人收據各有專用授權端點。`budgetTotal` 只屬於 viewer。
 - 日期為 `YYYY-MM-DD`，`date` query 表示手機當地日期。金額由現有服務算到分，以旅行的帳本基準幣別回傳；`myBalance` 正為應收、負為應付。
 - 旅行列表共用 Web 全列表讀取，HTTP 每頁 20 筆；DB 計算未改為游標分頁。省略參數保留正在旅行優先、已封存最後；T1 新增明確 archive／sort 與全量 metadata，見 [契約](../../mobile/docs/BACKEND_CONTRACT.md#t1-旅行列表篩選與排序)。T3b 支援 quick-add 的 preferred_trip_id：只依完整授權名單在同群前移、排序後分頁，metadata.preferredTripId 回應原參數，不變更唯一性；無效 scope／封存偏好不會授權或暴露其他旅行。分頁非快照，資料變更後從第一頁重讀。
@@ -67,7 +67,7 @@ migration `20261006100000-mutation-requests.js` 使用既有 Trip hashCode 唯�
 
 已加入 `POST /auth/register`、`POST /auth/password-reset/request`、`POST /auth/password-reset/confirm`；共用契約、完整限制與狀態碼見 [Mobile E2 契約](../../mobile/docs/BACKEND_CONTRACT.md#e2-註冊與-email-驗證碼重設)。三個入口不讀 Web cookie／bearer、不建 session，成功／錯誤均 no-store。Web action 透過相同 `accountEntry.ts`；新密碼 UTF-8 上限、單次碼消耗與匿名限流同步適用兩端。
 
-來源解析依 [Vercel request headers](https://vercel.com/docs/headers/request-headers#x-forwarded-for)，只在 Vercel 部署信任平台覆寫的單一 IP；本機／其他 hosting 不直接信任 client header。寄碼間隔預設 15 分鐘；碼錯誤滿五次鎖死後，可在上次寄碼 60 秒後更換，仍受小時／來源配額。拒絕不更換仍可用的碼或耗用寄碼配額，寄信失敗也須等待。已知／未知 Email 使用相同間隔，匿名限流不共用帳務帳號等待。migration `20261006120000-account-entry-limits.js` 確保 reset-code unique／TTL、新增計數 TTL；未執行遠端 migration。
+來源解析依 [Vercel request headers](https://vercel.com/docs/headers/request-headers#x-forwarded-for)，只在 Vercel 部署信任平台覆寫的單一 IP（優先 `x-vercel-forwarded-for`，退回單一 `x-forwarded-for`）；本機／其他 hosting 不直接信任 client header。寄碼間隔預設 15 分鐘；碼錯誤滿五次鎖死後，可在上次寄碼 60 秒後更換，仍受小時／來源配額。拒絕不更換仍可用的碼或耗用寄碼配額，寄信失敗也須等待。已知／未知 Email 使用相同間隔，匿名限流不共用帳務帳號等待。migration `20261006120000-account-entry-limits.js` 確保 reset-code unique／TTL、新增計數 TTL；未執行遠端 migration。
 
 `accountEntry.integration.test.ts` 使用 `MONGODB_MEMBER_TEST_URI` 加 `MONGODB_MEMBER_TEST_ALLOW_WRITES=1`，只建隨機獨立 DB 並清除；涵蓋正規化唯一衝突、UTF-8／空白密碼、同碼併發、第五次錯碼、到期／重寄競態、交易回滾、共用限流、Web／HTTP 互登入與舊手機憑證失效。CI 的交易工作已納入。`test:mobile-api` 另核對實際匿名 HTTP、一次重設及丟回應後登入恢復；寄信 adapter 使用 mock 或無正式寄信設定。兩平台 UI／SecureStore 由其他人驗收。
 
