@@ -71,7 +71,9 @@ async function signPhotoUrls(p: { key: string; thumbKey: string }) {
 export const getTripPhotos = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<TripPhoto[]>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -142,7 +144,9 @@ export const addTripPhotos = withAuth(
     input: AddPhotosInput
   ): Promise<ActionResult<TripPhoto[]>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -325,7 +329,9 @@ export const updatePhoto = withAuth(
     input: UpdatePhotoInput
   ): Promise<ActionResult<TripPhoto>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -436,7 +442,9 @@ export const deletePhotos = withAuth(
     input: DeletePhotosInput
   ): Promise<ActionResult<{ deleted: number }>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }

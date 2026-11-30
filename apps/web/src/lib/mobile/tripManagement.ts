@@ -26,7 +26,7 @@ function mapError(error: unknown) {
   return tripEntryError(error);
 }
 export async function mobileTripSettings(actorId: string, id: string) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   try {
     return await readTripSettings(mongoose.connection.db!, actorId, tripId, getEnv().JWT_SECRET);
   } catch (error) {
@@ -39,7 +39,7 @@ export async function mobileManageTrip(
   id: string,
   operation: 'trip.update' | 'trip.archive' | 'trip.currency'
 ) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   const body =
     operation === 'trip.currency'
       ? await readBody(request, tripCurrencyInput)
@@ -61,7 +61,7 @@ export async function mobileManageTrip(
 }
 
 export async function mobileTripCurrency(actorId: string, id: string) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   try {
     return await readTripCurrency(mongoose.connection.db!, actorId, tripId, getEnv().JWT_SECRET);
   } catch (error) {

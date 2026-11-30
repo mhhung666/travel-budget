@@ -23,6 +23,12 @@ const cached: MongooseCache = globalForMongoose._mongoose ?? {
 };
 globalForMongoose._mongoose = cached;
 
+export const MONGO_POOL_OPTIONS = {
+  bufferCommands: false,
+  maxPoolSize: 10,
+  maxIdleTimeMS: 60_000,
+} as const;
+
 /**
  * 取得一條已連線的 Mongoose 實例。
  * 所有 Server Action / API route 在存取資料庫前都應先 `await dbConnect()`。
@@ -35,9 +41,7 @@ export async function dbConnect(): Promise<typeof mongoose> {
   const { MONGODB_URI } = getEnv();
 
   if (!cached.promise) {
-    cached.promise = mongoose.connect(MONGODB_URI, {
-      bufferCommands: false,
-    });
+    cached.promise = mongoose.connect(MONGODB_URI, MONGO_POOL_OPTIONS);
   }
 
   try {

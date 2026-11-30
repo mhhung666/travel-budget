@@ -24,6 +24,8 @@ export async function readTripLanding(
   if (viewerId) {
     const result = await getMemberTrip<LandingTrip>(viewerId, id, `${projection} legacyBudget`);
     trip = result?.trip ?? null;
+    if (!trip) return null;
+    authorizeLedger(trip);
   } else {
     // The public capability is exclusively a short share code, never an ObjectId.
     if (!/^[a-z0-9]{6,10}$/.test(id)) return null;
@@ -31,13 +33,13 @@ export async function readTripLanding(
     trip = await TripModel.findOne({ hashCode: id })
       .select(`${projection} members.user baseCurrency`)
       .lean<LandingTrip | null>();
+    if (!trip) return null;
+    authorizeLedger(trip);
+    await validateLedgerChildren(mongoose.connection.db!, {
+      ...trip,
+      _id: new mongoose.mongo.ObjectId(trip._id.toString()),
+    });
   }
-  if (!trip) return null;
-  authorizeLedger(trip);
-  await validateLedgerChildren(mongoose.connection.db!, {
-    ...trip,
-    _id: new mongoose.mongo.ObjectId(trip._id.toString()),
-  });
   const tripId = trip._id.toString();
   const dto = toTripDto(trip, viewerId);
   const today =

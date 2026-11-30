@@ -5,7 +5,7 @@ import { expenseCategories } from '@travel-budget/contracts';
 import { EXPENSE_CATEGORIES } from '@/models/Expense';
 
 const mocks = vi.hoisted(() => ({ membership: vi.fn(), find: vi.fn(), findOne: vi.fn() }));
-vi.mock('@/lib/permissions', () => ({ getTripMembership: mocks.membership }));
+vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
 vi.mock('@/models', () => ({ Expense: { find: mocks.find, findOne: mocks.findOne } }));
 import * as reads from '@/lib/mobile/expenses';
 import { withLedgerV2 } from '@/lib/ledger';
@@ -21,13 +21,20 @@ const mobileExpenses = (...args: Parameters<typeof reads.mobileExpenses>) =>
 const mobileExpense = (...args: Parameters<typeof reads.mobileExpense>) =>
   withLedgerV2(() => reads.mobileExpense(...args));
 const { encodeExpenseCursor } = reads;
-// The authorization re-read finds a TWD trip whose children all match its ledger.
+// Single-pass authorization finds a TWD trip when `mocks.membership` allows the caller.
 const previousDb = Object.getOwnPropertyDescriptor(mongoose.connection, 'db');
 Object.defineProperty(mongoose.connection, 'db', {
   configurable: true,
   value: {
     collection: (name: string) => ({
-      findOne: async () => (name === 'trips' ? { _id: new Types.ObjectId(tripId) } : null),
+      findOne: async (filter: { _id: Types.ObjectId; 'members.user': Types.ObjectId }) => {
+        if (name !== 'trips') return null;
+        const membership = await mocks.membership(
+          filter['members.user'].toHexString(),
+          filter._id.toHexString()
+        );
+        return membership ? { _id: filter._id } : null;
+      },
     }),
   },
 });

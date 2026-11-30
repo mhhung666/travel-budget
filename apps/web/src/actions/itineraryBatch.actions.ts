@@ -11,7 +11,7 @@ import { withLedgerAuth } from './withAuth';
 import { TripWriteError } from '@/lib/tripWriteTransaction';
 
 async function tripFor(actor: string, id: string) {
-  const membership = await getTripMembership(actor, id);
+  const membership = await getTripMembership(actor, id, { validateChildren: false });
   if (membership?.role !== 'admin') throw new TripWriteError('FORBIDDEN');
   return membership.tripId;
 }

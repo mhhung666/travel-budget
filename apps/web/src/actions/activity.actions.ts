@@ -21,7 +21,9 @@ const MAX_ACTIVITY = 50;
 export const getActivityLog = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<ActivityLogItem[]>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }

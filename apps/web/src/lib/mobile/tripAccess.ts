@@ -8,7 +8,7 @@ import {
 import { dbConnect } from '@/lib/mongodb';
 import { getEnv } from '@/lib/env';
 import { readTripAccess, manageTripAccess } from '@/lib/tripAccess';
-import { withTripWriteInDatabase, TripWriteError } from '@/lib/tripWriteTransaction';
+import { withTripReadInDatabase, TripWriteError } from '@/lib/tripWriteTransaction';
 import { TripEntryError } from '@/lib/tripEntry';
 import { requireTripMember } from './access';
 import { ApiError, readBody } from './http';
@@ -25,7 +25,7 @@ function mapError(error: unknown) {
   return tripEntryError(error);
 }
 export async function mobileTripAccess(actorId: string, id: string) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   try {
     return tripAccessContextSchema.parse(
       await readTripAccess(mongoose.connection.db!, actorId, tripId, getEnv().JWT_SECRET)
@@ -46,10 +46,10 @@ export async function mobileManageTripAccess(request: Request, actorId: string, 
 }
 /** Existing Web claim capability; recipient supplies credentials on the Web, never on this device. */
 export async function mobileMemberClaimInvitation(actorId: string, id: string, memberId: string) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   if (!idSchema.safeParse(memberId).success) throw new ApiError(404, 'RESOURCE_GONE');
   try {
-    return await withTripWriteInDatabase(
+    return await withTripReadInDatabase(
       mongoose.connection.db!,
       tripId,
       actorId,

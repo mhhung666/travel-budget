@@ -21,7 +21,9 @@ import {
 export const getItinerary = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<ItineraryDayDto[]>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -81,7 +83,9 @@ export const deleteItineraryDay = withAuth((session, tripId: string, dayId: stri
 export const getItineraryAttachmentUrl = withAuth(
   async (session, tripIdOrCode: string, key: string): Promise<ActionResult<{ url: string }>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }

@@ -63,7 +63,9 @@ async function assigneeIsMember(
 export const getChecklists = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<ChecklistDto[]>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -84,7 +86,9 @@ export const createChecklist = withAuth(
     input: CreateChecklistInput
   ): Promise<ActionResult<ChecklistDto>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -143,7 +147,9 @@ export const createChecklistWithItems = withAuth(
     input: CreateChecklistWithItemsInput
   ): Promise<ActionResult<ChecklistDto>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -206,7 +212,9 @@ export interface CopyableChecklistSource {
 export const getCopyableChecklists = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<CopyableChecklistSource[]>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -268,7 +276,9 @@ export const updateChecklist = withAuth(
     input: UpdateChecklistInput
   ): Promise<ActionResult<ChecklistDto>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -329,7 +339,9 @@ export const deleteChecklist = withAuth(
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
 
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -366,7 +378,9 @@ export const addChecklistItem = withAuth(
     input: AddChecklistItemInput
   ): Promise<ActionResult<ChecklistDto>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -429,7 +443,9 @@ export const updateChecklistItem = withAuth(
     input: UpdateChecklistItemInput
   ): Promise<ActionResult<ChecklistDto>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -521,7 +537,9 @@ export const removeChecklistItem = withAuth(
     itemId: string
   ): Promise<ActionResult<ChecklistDto>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }

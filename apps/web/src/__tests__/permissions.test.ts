@@ -94,6 +94,13 @@ describe('getTripMembership', () => {
     mockFindOne(tripDoc(TRIP_1, [{ user: 'someone-else', role: 'admin' }]));
     expect(await getTripMembership('user-1', HASH_CODE)).toBeNull();
   });
+
+  it('skips child-unit DB probes when { validateChildren: false } is passed', async () => {
+    mockFindOne({ ...tripDoc(TRIP_1, [{ user: 'user-1', role: 'member' }]), baseCurrency: 'USD' });
+    const result = await getTripMembership('user-1', OBJECT_ID, { validateChildren: false });
+    expect(result).toEqual({ tripId: TRIP_1, role: 'member', baseCurrency: 'USD' });
+    expect(validateChildren).not.toHaveBeenCalled();
+  });
 });
 
 describe('getMemberTrip', () => {

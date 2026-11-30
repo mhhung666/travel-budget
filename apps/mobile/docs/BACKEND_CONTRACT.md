@@ -196,7 +196,7 @@ expense-options／payment-context members 新增可選 isVirtual；結算 balanc
 
 **原結果授權例外僅限成功退出／刪除**：操作者本人帳號命名空間中的原 UUID 可在資格消失後查詢／相同內容重播最小成功結果，其他操作和拒絕 receipt 仍重新授權目前成員。不能由 404 猜測成功，也不能換 UUID 重做。Mobile 只有這類退出意圖可略過 catalog 可見性查 receipt，登入世代、帳號、環境與 429 仍檢查；隱藏後寫入重試仍被守衛擋下。SQLite 在同一交易保存終局結果和 draft_trip denied，記憶體立即隱藏，即使本機保存失敗仍保留原意圖供只讀恢復。不新增 migration。
 
-管理員 `GET /trips/:id/members/:memberId/claim-invitation` 在同一旅行交易重新核對管理員／目前虛擬成員，只回 `{ url }`。URL 沿用 Web 的 `/link-virtual/:shareCode/:virtualUsername`，邀請能力是此端點明確的資料邊界例外；名冊及其他 DTO 不因此暴露 username／分享碼。認領／註冊仍由既有 public Web 路由及 `memberIdentity.ts` 完成、處理登入憑證、現成員拒絕及帳務遷移；Mobile 沒有新認領寫入／憑證持久化。被認領或移除的對象不產生新連結；降權回 403，不把一般成員資格誤當撤銷。
+管理員 `GET /trips/:id/members/:memberId/claim-invitation` 在同一旅行唯讀 snapshot 交易重新核對管理員／目前虛擬成員（不遞增父旅行 fence），只回 `{ url }`。URL 沿用 Web 的 `/link-virtual/:shareCode/:virtualUsername`，邀請能力是此端點明確的資料邊界例外；名冊及其他 DTO 不因此暴露 username／分享碼。認領／註冊仍由既有 public Web 路由及 `memberIdentity.ts` 完成、處理登入憑證、現成員拒絕及帳務遷移；Mobile 沒有新認領寫入／憑證持久化。被認領或移除的對象不產生新連結；降權回 403，不把一般成員資格誤當撤銷。
 
 ## 尚未實作
 

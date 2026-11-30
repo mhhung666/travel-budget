@@ -21,7 +21,7 @@ export async function mobileActivityDeletion(
   operation: 'preview' | 'write' | 'lookup',
   uuid?: string
 ) {
-  const tripId = await requireTripMember(actor, id);
+  const tripId = await requireTripMember(actor, id, { validateChildren: false });
   try {
     const db = mongoose.connection.db!;
     if (operation === 'preview')

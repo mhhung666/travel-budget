@@ -12,7 +12,7 @@ import { logger } from '@/lib/logger';
 export const getLedgerSettlement = withAuth(
   async (session, id: string): Promise<ActionResult<Settlement>> => {
     try {
-      const membership = await getTripMembership(session.userId, id);
+      const membership = await getTripMembership(session.userId, id, { validateChildren: false });
       if (!membership) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       return {
         success: true,

@@ -17,7 +17,7 @@ export async function mobileReceipts(
   expense: string,
   attachment?: string
 ) {
-  await requireTripMember(user, trip);
+  await requireTripMember(user, trip, { validateChildren: false });
   try {
     return attachment === undefined
       ? await receiptList(mongoose.connection.db!, user, trip, expense)
@@ -36,7 +36,7 @@ export async function mobileReceiptWrite(
   expense: string,
   uuid?: string
 ) {
-  await requireTripMember(user, trip);
+  await requireTripMember(user, trip, { validateChildren: false });
   if (!idSchema.safeParse(expense).success || (uuid && !z.uuid().safeParse(uuid).success))
     throw new ApiError(400, 'VALIDATION_ERROR');
   try {

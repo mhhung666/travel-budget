@@ -27,7 +27,9 @@ export interface AlbumShareStatus {
 export const getAlbumShareStatus = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<AlbumShareStatus>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -53,7 +55,9 @@ export const getAlbumShareStatus = withAuth(
 export const enableAlbumShare = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<AlbumShareStatus>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -87,7 +91,9 @@ export const enableAlbumShare = withAuth(
 export const disableAlbumShare = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<AlbumShareStatus>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }

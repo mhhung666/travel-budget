@@ -36,7 +36,7 @@ G1c 另提供成員管理 context／角色、移除、本人退出及旅行刪�
 - 支出清單 `GET /trips/:id/expenses?cursor=` 每頁 20 筆，依 `date`、`createdAt`、`_id` 降冪；游標 `<date ms>.<createdAt ms>.<id>` 編碼最後一筆的實際儲存值，查詢以 `$or` 取其後的資料（沿用 `{trip, date, createdAt}` 索引，不新增索引或 migration；以 `_id` 破同分需記憶體排序），同日同時間也不會漏筆或重複。無效或重複的游標回 400。分頁非快照，下拉更新從第一頁重讀。
 - 明細 `GET /trips/:id/expenses/:expenseId` 以旅行加支出 id 查詢，其他旅行的支出回 404。清單與明細重用 `toExpenseDto` 的到分取整與分攤正規化，再映射為明確白名單 DTO：只 populate 顯示名稱與 isVirtual，投影排除附件、標籤、行程關聯與送達狀態，不輸出登入帳號、Email 或分享碼。類別未知歸為 `other`；付款人或分攤成員參照已不存在時 id 為 `null`、名稱為空；授權清單／明細新增可選 `payerIsVirtual`、明細分攤可選 `isVirtual`（解析到的使用者旗標），不改 Web／public DTO 或 receipt，舊回應缺旗標仍可讀；不代表目前旅行成員資格。缺少原幣欄位的歷史資料以 TWD 金額、`TWD`、匯率 1 補齊。
 - 結算 `GET /trips/:id/settlement` 由 `readSettlementDetail` 提供：`readSettlement` 的原有輸出不變（公開路由仍只含原欄位；Web 成員頁以 `readMemberSettlement` 保留轉帳的成員 ID），另加以成員 id 標示的 `transfers`，因為 `transactions` 只有顯示名稱而同名成員無法辨識。`suggestedTransfers` 是已扣除還款後的建議、皆未付款；`status` 為 `empty`、`settled` 或 `outstanding`，任何餘額未歸零即為 `outstanding`。每次仍讀取整個旅行的支出與還款。
-- 上述端點只接受成員 ObjectId（`lib/mobile/access.ts`）：非成員、分享碼、格式錯誤、不存在與他旅行資源一律 404，授權先於讀取，失去成員資格立即生效。
+- 上述端點只接受成員 ObjectId（`lib/mobile/access.ts` 以單次投影查詢核對成員與刪除狀態，緊接進入 `withTripReadInDatabase`／`withTripWriteInDatabase` 快照交易的端點不重複執行子集合帳本掃描）：非成員、分享碼、格式錯誤、不存在與他旅行資源一律 404，授權先於讀取，失去成員資格立即生效。
 - 原生 API 無跨來源瀏覽器 CORS；現有 Web 不遷移至此認證流程。所有成功／錯誤回應均 no-store。
 
 ### 線上新增支出
@@ -59,7 +59,7 @@ Web／後端 workspace 名稱為 `@travel-budget/web`；在根目錄可用 `pnpm
 
 ## E1 旅行建立／加入
 
-新增 `POST /trips`、`POST /trips/join`、`GET /trips/:id/invitation` 與 `GET /mutation-requests/:uuid`，現行契約以共用 schema／OpenAPI 及 [Mobile 契約](../../mobile/docs/BACKEND_CONTRACT.md#e1-旅行入口與操作-receipt) 為準。`lib/tripEntry.ts` 抽離 cookie，Web／HTTP 共用交易；同帳號 UUID 的 receipt 保留終局結果，成功、成員變更與通知／動態原子提交，重播先重新授權。活動與各收件人通知使用獨立文件，整合測試涵蓋已有兩位正式成員再加入及原 UUID 重播。手機只接受有效邀請碼，Web adapter 保留 ObjectId 相容入口；已加入回成功。
+新增 `POST /trips`、`POST /trips/join`、`GET /trips/:id/invitation` 與 `GET /mutation-requests/:uuid`，現行契約以共用 schema／OpenAPI 及 [Mobile 契約](../../mobile/docs/BACKEND_CONTRACT.md#e1-旅行入口與操作-receipt) 為準。`lib/tripEntry.ts` 抽離 cookie，Web／HTTP 共用交易；同帳號 UUID 的 receipt 保留終局結果，成功、成員變更與通知／動態原子提交，`GET /mutation-requests/:uuid` 與重播以唯讀 snapshot 重新授權（不遞增父旅行 fence）。活動與各收件人通知使用獨立文件，整合測試涵蓋已有兩位正式成員再加入及原 UUID 重播。手機只接受有效邀請碼，Web adapter 保留 ObjectId 相容入口；已加入回成功。
 
 migration `20261006100000-mutation-requests.js` 使用既有 Trip hashCode 唯一索引及 account:uuid 的 `_id` 唯一約束，無 TTL，rollback 不丟 receipt。隔離 `test:mobile-api` 可重跑 migration，核對真 HTTP／交易與資料庫筆數；本次未執行遠端 migration。邀請 URL 由 `APP_URL` origin 產生，只在成員明確取邀請時輸出，列表／landing DTO 不增加碼。後端先部署相容能力與必要索引，再發手機。
 

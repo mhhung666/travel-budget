@@ -16,7 +16,7 @@ function mapError(error: unknown) {
   return tripEntryError(error);
 }
 export async function mobileTripMembers(actorId: string, id: string) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   try {
     return await readTripMembers(mongoose.connection.db!, actorId, tripId, getEnv().JWT_SECRET);
   } catch (error) {
@@ -29,7 +29,7 @@ export async function mobileManageMember(
   id: string,
   memberId?: string
 ) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   if (memberId !== undefined && !idSchema.safeParse(memberId).success)
     throw new ApiError(404, 'RESOURCE_GONE');
   const body = await readBody(request, virtualMemberCreateInput);

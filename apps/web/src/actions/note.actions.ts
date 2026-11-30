@@ -97,7 +97,9 @@ const PLAN_TITLE_MAX = 100;
 export const getNotes = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<TripNote[]>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -122,7 +124,9 @@ export const createNote = withAuth(
     input: CreateNoteInput
   ): Promise<ActionResult<TripNote>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -203,7 +207,9 @@ export const updateNote = withAuth(
     input: UpdateNoteInput
   ): Promise<ActionResult<TripNote>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -307,7 +313,9 @@ export const deleteNote = withAuth(
     noteId: string
   ): Promise<ActionResult<{ message: string }>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -366,7 +374,9 @@ export const planNote = withAuth(
     input: PlanNoteInput
   ): Promise<ActionResult<TripNote>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -473,7 +483,9 @@ export const planNote = withAuth(
 export const getNoteAttachmentUrl = withAuth(
   async (session, tripIdOrCode: string, key: string): Promise<ActionResult<{ url: string }>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }

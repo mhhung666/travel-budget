@@ -15,7 +15,7 @@ function mapError(error: unknown) {
   return tripEntryError(error);
 }
 export async function mobileBudget(actorId: string, id: string) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   try {
     return await readBudget(mongoose.connection.db!, actorId, tripId);
   } catch (error) {
@@ -23,7 +23,7 @@ export async function mobileBudget(actorId: string, id: string) {
   }
 }
 export async function mobileSetBudget(request: Request, actorId: string, id: string) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   const input = await readBody(request, budgetV2Input);
   try {
     const terminal = await writeWebSettings(

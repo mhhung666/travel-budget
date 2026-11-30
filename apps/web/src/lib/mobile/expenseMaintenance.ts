@@ -18,7 +18,7 @@ function mapError(error: unknown): unknown {
   return tripEntryError(error);
 }
 export async function mobileEditContext(actorId: string, id: string, expenseId: string) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   if (!idSchema.safeParse(expenseId).success) throw new ApiError(404, 'NOT_FOUND');
   try {
     return await readExpenseEditContext(
@@ -41,7 +41,7 @@ export async function mobileMaintainExpense(
   expenseId: string,
   operation: 'expense.update' | 'expense.delete'
 ) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   if (!idSchema.safeParse(expenseId).success) throw new ApiError(404, 'NOT_FOUND');
   const body =
     operation === 'expense.update'

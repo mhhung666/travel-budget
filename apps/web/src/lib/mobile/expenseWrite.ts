@@ -55,7 +55,7 @@ export async function mobileCreateExpense(
   id: string,
   afterResponse: AfterResponse
 ) {
-  const tripId = await requireTripMember(userId, id);
+  const tripId = await requireTripMember(userId, id, { validateChildren: false });
   const body = await readBody(request, expenseCreateInput);
   // The Web schema gives every creator the same field order and defaults, which the request
   // fingerprint depends on; a body the contract accepted always passes it.

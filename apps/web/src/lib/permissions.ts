@@ -56,13 +56,23 @@ export async function getMemberTrip<T extends MemberTripShape>(
   };
 }
 
+export interface TripMembershipOptions {
+  /**
+   * Set `false` for non-financial domains (checklists, notes, photos, comments,
+   * itinerary, etc.) or when the caller immediately enters a snapshot transaction
+   * (`withTripReadInDatabase` / `withTripWriteInDatabase`) that validates children.
+   */
+  validateChildren?: boolean;
+}
+
 /**
  * 一次查詢同時「解析旅程 ID + 驗證成員身分 + 取得角色」。
  * members 已內嵌於 trip 文件，因此只需讀一份文件。
  */
 export async function getTripMembership(
   userId: string,
-  tripIdOrCode: string
+  tripIdOrCode: string,
+  options?: TripMembershipOptions
 ): Promise<MembershipResult | null> {
   await dbConnect();
 
@@ -75,10 +85,12 @@ export async function getTripMembership(
   if (!member) return null;
 
   authorizeLedger(trip);
-  await validateLedgerChildren(mongoose.connection.db!, {
-    ...trip,
-    _id: new mongoose.mongo.ObjectId(trip._id.toString()),
-  });
+  if (options?.validateChildren !== false) {
+    await validateLedgerChildren(mongoose.connection.db!, {
+      ...trip,
+      _id: new mongoose.mongo.ObjectId(trip._id.toString()),
+    });
+  }
   return {
     tripId: trip._id.toString(),
     role: member.role as TripRole,

@@ -40,7 +40,7 @@ export const writeWebPayment = withLedgerAuth(
     body: unknown,
     paymentId?: string
   ) => {
-    const member = await getTripMembership(session.userId, id);
+    const member = await getTripMembership(session.userId, id, { validateChildren: false });
     if (!member) return { success: false as const, error: 'NOT_FOUND', code: 'NOT_FOUND' as const };
     const { writePayment } = await import('@/lib/paymentWrite');
     const { getEnv } = await import('@/lib/env');
@@ -63,7 +63,7 @@ export const writeWebPayment = withLedgerAuth(
 
 export const writeWebTripSettings = withLedgerAuth(
   async (session, id: string, kind: 'budget' | 'currency', body: unknown) => {
-    const member = await getTripMembership(session.userId, id);
+    const member = await getTripMembership(session.userId, id, { validateChildren: false });
     if (!member) return { success: false as const, error: 'NOT_FOUND', code: 'NOT_FOUND' as const };
     const { writeWebSettings } = await import('@/lib/webSettingsWrite');
     const terminal = await writeWebSettings(

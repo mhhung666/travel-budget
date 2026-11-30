@@ -103,7 +103,9 @@ export const createLedgerExpense = withAuth(
     input: CreateExpenseInput
   ): Promise<ActionResult<ExpenseDto>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -167,7 +169,9 @@ export const updateLedgerExpense = withAuth(
     input: UpdateExpenseInput
   ): Promise<ActionResult<{ message: string }>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       const result = await updateExpenseForActor(
         session.userId,
@@ -225,7 +229,7 @@ export const deleteLedgerExpense = withAuth(
     expenseId: string,
     body: { client_request_id: string; expected_revision: string; base_currency: string }
   ) => {
-    const member = await getTripMembership(session.userId, id);
+    const member = await getTripMembership(session.userId, id, { validateChildren: false });
     if (!member) return { success: false as const, error: 'NOT_FOUND', code: 'NOT_FOUND' as const };
     const result = await deleteExpenseForActor(session.userId, member.tripId, expenseId, body);
     return result;

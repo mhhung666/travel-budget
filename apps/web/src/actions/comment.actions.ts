@@ -26,7 +26,9 @@ function previewOf(body: string): string {
 export const getComments = withAuth(
   async (session, tripIdOrCode: string, expenseId: string): Promise<ActionResult<CommentDto[]>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -55,7 +57,9 @@ export const getComments = withAuth(
 export const getCommentCounts = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<Record<string, number>>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -89,7 +93,9 @@ export const createComment = withAuth(
     input: CreateCommentInput
   ): Promise<ActionResult<CommentDto>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -177,7 +183,9 @@ export const deleteComment = withAuth(
     commentId: string
   ): Promise<ActionResult<{ message: string }>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }

@@ -90,7 +90,7 @@ async function resolveTripLink(
   tripIdOrCode: string | null | undefined
 ): Promise<string | null | undefined> {
   if (!tripIdOrCode) return null;
-  const membership = await getTripMembership(userId, tripIdOrCode);
+  const membership = await getTripMembership(userId, tripIdOrCode, { validateChildren: false });
   return membership ? membership.tripId : undefined;
 }
 
@@ -183,7 +183,9 @@ export const getCollections = withAuth(async (session): Promise<ActionResult<Col
 export const getTripCollectionLinks = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<TripCollectionLinks>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }

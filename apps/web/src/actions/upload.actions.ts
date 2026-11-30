@@ -37,7 +37,9 @@ export const createReceiptUploadUrl = withAuth(
     size: number
   ): Promise<ActionResult<UploadTicket>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -70,7 +72,9 @@ export const createItineraryUploadUrl = withAuth(
     size: number
   ): Promise<ActionResult<UploadTicket>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -103,7 +107,9 @@ export const createNoteUploadUrl = withAuth(
     size: number
   ): Promise<ActionResult<UploadTicket>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
@@ -150,7 +156,9 @@ export const createPhotoUploadUrls = withAuth(
     thumb: { contentType: string; size: number }
   ): Promise<ActionResult<PhotoUploadTickets>> => {
     try {
-      const membership = await getTripMembership(session.userId, tripIdOrCode);
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!membership) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }

@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { SignJWT, jwtVerify, type JWTPayload } from 'jose';
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
@@ -63,11 +64,13 @@ export async function createSession(userId: string, username: string, passwordHa
   });
 }
 
+const getCachedSession = cache(validateSession);
+
 export async function getSession(): Promise<SessionPayload | null> {
   const cookie = (await cookies()).get('session')?.value;
   if (!cookie) return null;
 
-  return await validateSession(cookie);
+  return await getCachedSession(cookie);
 }
 
 export async function deleteSession() {

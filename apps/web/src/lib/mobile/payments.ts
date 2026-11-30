@@ -21,7 +21,7 @@ function mapError(error: unknown): unknown {
   return tripEntryError(error);
 }
 export async function mobilePaymentContext(actorId: string, id: string, paymentId?: string) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   if (paymentId !== undefined && !idSchema.safeParse(paymentId).success)
     throw new ApiError(404, 'NOT_FOUND');
   try {
@@ -46,7 +46,7 @@ export async function mobileWritePayment(
   id: string,
   paymentId?: string
 ) {
-  const tripId = await requireTripMember(actorId, id);
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   if (paymentId !== undefined && !idSchema.safeParse(paymentId).success)
     throw new ApiError(404, 'NOT_FOUND');
   const operation = paymentId === undefined ? 'payment.create' : 'payment.delete';

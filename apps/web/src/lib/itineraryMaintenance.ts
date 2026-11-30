@@ -125,7 +125,7 @@ export async function createItineraryDayForActor(
   try {
     const membership = context
       ? { tripId: tripIdOrCode, role: 'admin' as const }
-      : await getTripMembership(actorId, tripIdOrCode);
+      : await getTripMembership(actorId, tripIdOrCode, { validateChildren: false });
     if (!membership) {
       return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
     }
@@ -197,7 +197,7 @@ export async function updateItineraryDayForActor(
   try {
     const membership = context
       ? { tripId: tripIdOrCode, role: 'admin' as const }
-      : await getTripMembership(actorId, tripIdOrCode);
+      : await getTripMembership(actorId, tripIdOrCode, { validateChildren: false });
     if (!membership) {
       return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
     }
@@ -408,7 +408,7 @@ export async function mutateItineraryActivityForActor(
   try {
     const membership = context
       ? { tripId: tripIdOrCode, role: 'admin' as const }
-      : await getTripMembership(actorId, tripIdOrCode);
+      : await getTripMembership(actorId, tripIdOrCode, { validateChildren: false });
     if (!membership) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
     if (membership.role !== 'admin') {
       return { success: false, error: 'FORBIDDEN', code: 'FORBIDDEN' };
@@ -545,7 +545,7 @@ export async function deleteItineraryDayForActor(
   try {
     const membership = context
       ? { tripId: tripIdOrCode, role: 'admin' as const }
-      : await getTripMembership(actorId, tripIdOrCode);
+      : await getTripMembership(actorId, tripIdOrCode, { validateChildren: false });
     if (!membership) {
       return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
     }

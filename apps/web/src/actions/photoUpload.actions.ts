@@ -97,7 +97,9 @@ export const findDuplicatePhoto = withAuth(
   ): Promise<ActionResult<TripPhoto | null>> => {
     try {
       if (!photoHashSchema.safeParse(sourceHash).success) return invalid();
-      const member = await getTripMembership(session.userId, tripIdOrCode);
+      const member = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!member) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       const photo = await Photo.findOne({ trip: member.tripId, sourceHash }).select('_id').lean();
       return {
@@ -119,7 +121,9 @@ export const beginPhotoUpload = withAuth(
     try {
       const parsed = beginPhotoUploadSchema.safeParse(input);
       if (!parsed.success) return invalid();
-      const member = await getTripMembership(session.userId, tripIdOrCode);
+      const member = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!member) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       const result = await beginPhotoUploadJob(
         mongoose.connection.db!,
@@ -152,7 +156,9 @@ export const finishPhotoUpload = withAuth(
   ): Promise<ActionResult<PhotoUploadReply>> => {
     try {
       if (!photoUploadIdSchema.safeParse(uploadId).success) return invalid();
-      const member = await getTripMembership(session.userId, tripIdOrCode);
+      const member = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+      });
       if (!member) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       const db = mongoose.connection.db!;
       const current = await readPhotoUploadJob(db, member.tripId, session.userId, uploadId);

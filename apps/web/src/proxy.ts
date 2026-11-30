@@ -12,17 +12,23 @@ import { PROTECTED_ROUTES, AUTH_ROUTES } from './constants/routes';
 // 因此中介層不再掛 next-intl i18n middleware，只負責認證導向。
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const isAuthRoute = AUTH_ROUTES.includes(pathname);
+  const isProtectedRoute = PROTECTED_ROUTES.includes(pathname);
 
-  // 獲取當前用戶的 session
+  if (!isAuthRoute && !isProtectedRoute) {
+    return NextResponse.next();
+  }
+
+  // 僅在需要做認證導向的路徑才解析 cookie 與查詢資料庫
   const session = await getSessionFromRequest(request);
 
   // 情況 1: 已登入用戶訪問登入頁面 → 重定向到 /trips
-  if (session && AUTH_ROUTES.includes(pathname)) {
+  if (session && isAuthRoute) {
     return NextResponse.redirect(new URL('/trips', request.url));
   }
 
   // 情況 2: 未登入用戶訪問受保護頁面 → 重定向到 /login
-  if (!session && PROTECTED_ROUTES.includes(pathname)) {
+  if (!session && isProtectedRoute) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
 

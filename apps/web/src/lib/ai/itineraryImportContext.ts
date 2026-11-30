@@ -32,7 +32,7 @@ export async function loadItineraryImportContext(
   userId: string,
   tripIdOrCode: string
 ): Promise<ItineraryImportContextResult> {
-  const membership = await getTripMembership(userId, tripIdOrCode);
+  const membership = await getTripMembership(userId, tripIdOrCode, { validateChildren: false });
   if (!membership || membership.role !== 'admin') return { status: 'forbidden' };
 
   const trip = await Trip.findById(membership.tripId)

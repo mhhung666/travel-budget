@@ -585,7 +585,9 @@ describe('mutateItineraryActivity', () => {
   it('updates only the matched activity and cleans only unreferenced target tickets', async () => {
     const { deleteObjects } = await import('@/lib/storage');
     expect((await mutateItineraryActivity('tripcode', DAY_ID, input)).success).toBe(true);
-    expect(getTripMembership).toHaveBeenCalledWith(ADMIN, 'tripcode');
+    expect(getTripMembership).toHaveBeenCalledWith(ADMIN, 'tripcode', {
+      validateChildren: false,
+    });
     const [filter, update, options] = dayFindOneAndUpdate.mock.calls[0];
     expect(filter).toEqual({
       _id: DAY_ID,

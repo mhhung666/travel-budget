@@ -5,7 +5,7 @@ import { requireTripMember } from './access';
 import { ApiError } from './http';
 import { tripEntryError } from './tripEntry';
 export async function mobileExpenseSearch(userId: string, id: string, url: URL) {
-  const tripId = await requireTripMember(userId, id);
+  const tripId = await requireTripMember(userId, id, { validateChildren: false });
   let input;
   try {
     input = parseExpenseSearch(url);

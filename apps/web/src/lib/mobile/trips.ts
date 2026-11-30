@@ -1,5 +1,4 @@
-import mongoose from 'mongoose';
-import { authorizeLedger, ledgerOutput, ledgerOf, validateLedgerChildren } from '@/lib/ledger';
+import { authorizeLedger, ledgerOutput, ledgerOf } from '@/lib/ledger';
 import { readMemberTrips } from '@/lib/tripListRead';
 import { rankTripList } from '@/lib/tripListOrder';
 import { decideQuickAddTrip } from '@/lib/quickAdd';
@@ -114,10 +113,6 @@ export async function mobileLanding(userId: string, id: string, today: string) {
   );
   if (!result) throw new ApiError(404, 'NOT_FOUND');
   const ledger = authorizeLedger(result.trip as TripDtoInput & { baseCurrency?: string });
-  await validateLedgerChildren(mongoose.connection.db!, {
-    ...result.trip,
-    _id: new mongoose.mongo.ObjectId(id),
-  });
   const [shell, summaries] = await Promise.all([
     readTripShell(result.trip, userId, today),
     readTripListSummaries([id], userId),

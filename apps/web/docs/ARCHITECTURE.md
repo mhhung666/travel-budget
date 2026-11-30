@@ -34,7 +34,7 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 
 ## 維護時必須保留的契約
 
-- JWT 搭配 httpOnly cookie 驗證身分。每個旅程操作自行檢查成員與角色；Server Actions 回傳 `ActionResult<T>`，輸入由 Zod 驗證。
+- JWT 搭配 httpOnly cookie 驗證身分；`proxy.ts` 僅對需認證導向的路由查驗 session，`getSession` 以 cookie 為鍵透過 `React.cache` 去重同次請求的資料庫讀取，Mongoose 連線池限制 `maxPoolSize: 10`／`maxIdleTimeMS: 60_000`。每個旅程操作自行檢查成員與角色（非帳務操作與緊接進入快照交易的寫入可略過重複的子集合帳本掃描）；Server Actions 回傳 `ActionResult<T>`，輸入由 Zod 驗證。
 - 公開分享採獨立資料邊界：不輸出私人預算、收據或成員限定筆記；公開相簿不輸出位置、EXIF 或內部 key。
 - 行程與跨資料集合的寫入使用交易及衝突檢查，需要支援交易的 MongoDB replica set 或 sharded cluster。刪除相關資料須明確處理，外部檔案清理由持久化工作補送。
 - AI 只產生可編輯草稿，使用者確認後才走既有寫入流程；行程匯入限 admin，支出草稿限成員。支出文字／收據草稿入口由伺服器啟用 v2 帳本授權，支援既有非 TWD 旅行，仍先核對成員與收據 key 歸屬、不寫帳務（收據於 `headObject` 驗證中繼資料後先預扣配額再下載檔案，讀取失敗時自動釋放額度）；三種 AI 入口共用每日使用量及成本限制；模型設定、格式相容性與正規化入口見 [AI 維護與測試](AI.md)。
@@ -68,7 +68,7 @@ Web 畫面只透過在 v2 context 執行的 Server Action 身分（`withLedgerAu
 
 [packages/contracts/openapi.json](../../../packages/contracts/openapi.json) 是共用契約產物；在 repository 根目錄執行 `pnpm contracts:generate` 更新、`pnpm contracts:check` 檢查同步。Vercel 使用 Root Directory `apps/web`，啟用 outside-root source files 以建置共享契約；本目錄 `vercel.json` 保留既有 cron。
 
-`lib/tripEntry.ts` 提供 E1 Web／Mobile 共用建立／加入交易。獨立 `mutationrequests` 以操作者／UUID 唯一 `_id` 保存成功／終局拒絕；建立、成員更新與站內副作用同交易；活動寫入使用獨立物件，避免 driver 回填 `_id` 汙染多收件人通知，安全亂數邀請碼使用既有唯一索引。加入先以有效碼取得旅行 fence；重播／查詢須重新核對目前成員，已移除者不能再次加入。外部通知在提交後執行、重播不排程，不影響已提交結果。Web 加入結果補讀將目前成員與刪除狀態納入同一查詢；Web 建立僅回傳已提交的旅行 ID，畫面以 ID 接續，不因提交後讀取失敗重新建立。E3 已擴充帳務 receipt／revision；E4 還款已接續同一 receipt。
+`lib/tripEntry.ts` 提供 E1 Web／Mobile 共用建立／加入交易。獨立 `mutationrequests` 以操作者／UUID 唯一 `_id` 保存成功／終局拒絕；建立、成員更新與站內副作用同交易；活動寫入使用獨立物件，避免 driver 回填 `_id` 汙染多收件人通知，安全亂數邀請碼使用既有唯一索引。加入先以有效碼取得旅行 fence；重播／查詢須重新核對目前成員，已移除者不能再次加入，其中 `readTripMutation` 與 `readWebSettingsReceipt` 以唯讀 snapshot 重新授權且不遞增父旅行 `expenseDeliveryFence`。外部通知在提交後執行、重播不排程，不影響已提交結果。Web 加入結果補讀將目前成員與刪除狀態納入同一查詢；Web 建立僅回傳已提交的旅行 ID，畫面以 ID 接續，不因提交後讀取失敗重新建立。E3 已擴充帳務 receipt／revision；E4 還款已接續同一 receipt。
 
 ## E2 共用帳號服務
 
@@ -96,7 +96,7 @@ Web 與 Mobile 的支出修改／刪除經 [expenseMaintenance.ts](../src/lib/ex
 
 ## G1c 存取管理
 
-`tripAccess.ts` 在父旅行交易內核對最新 HMAC／角色，角色寫入共用 Web 服務；移除／退出與刪除分別復用 `memberRemoval`／`tripDeletion` 的交易內業務，保留帳務或完整 cascade（含 `itinerarymutationrequests` 與 `receiptwrites`）的界線不變。角色／移除／刪除 Web action 的提交後 revalidate 失敗仍成功。最小成功退出／刪除 receipt 以操作者 UUID 保留、可於資格消失後讀／重播，沒有延伸其他 receipt 的撤權邊界。認領連結 adapter 重新授權 admin／虛擬成員，仍由 Web public 身分服務驗證對方憑證與遷移帳務。端點與邊界見 [G1c 契約](../../mobile/docs/BACKEND_CONTRACT.md#g1c-權限與危險操作)。
+`tripAccess.ts` 在父旅行交易內核對最新 HMAC／角色，角色寫入共用 Web 服務；移除／退出與刪除分別復用 `memberRemoval`／`tripDeletion` 的交易內業務，保留帳務或完整 cascade（含 `itinerarymutationrequests` 與 `receiptwrites`）的界線不變。角色／移除／刪除 Web action 的提交後 revalidate 失敗仍成功。最小成功退出／刪除 receipt 以操作者 UUID 保留、可於資格消失後讀／重播，沒有延伸其他 receipt 的撤權邊界。認領連結 adapter 在唯讀 snapshot 交易內重新授權 admin／虛擬成員（不遞增父旅行 fence），仍由 Web public 身分服務驗證對方憑證與遷移帳務。端點與邊界見 [G1c 契約](../../mobile/docs/BACKEND_CONTRACT.md#g1c-權限與危險操作)。
 
 ## G2a 幣別設定與參考匯率
 
@@ -128,7 +128,7 @@ Web `getCurrentUser`／名稱版 `updateProfile` 與 Mobile `/api/v2/me/profile`
 
 ## M3a 共用密碼與 Web 登入撤銷
 
-`accountPassword.ts` 共用 Web `updateProfile` 密碼分支及 Mobile HTTP adapter：本人非虛擬、共用 password schema、獨立 HMAC rolling quota，bcrypt 驗證後以原 hash compare-and-swap 更新 hash／authVersion。版本缺值為 0，不需 migration；Web `getSession`／`getSessionFromRequest` 在 cookie 驗簽後讀目前帳號版本，撤銷／刪除／虛擬均拒絕。簽 cookie 核對已驗證 hash，避免登入競態；E2 reset 在原碼消耗交易內一併加版。Native 沿既有 credentialHash 授權，不更改 token issuer 或 DTO。
+`accountPassword.ts` 共用 Web `updateProfile` 密碼分支及 Mobile HTTP adapter：本人非虛擬、共用 password schema、獨立 HMAC rolling quota，bcrypt 驗證後以原 hash compare-and-swap 更新 hash／authVersion。版本缺值為 0，不需 migration；Web `getSession`／`getSessionFromRequest` 在 cookie 驗簽後讀目前帳號版本（`getSession` 以 cookie 為鍵套用單次請求 `React.cache` 去重，跨請求仍即時核對），撤銷／刪除／虛擬均拒絕。簽 cookie 核對已驗證 hash，避免登入競態；E2 reset 在原碼消耗交易內一併加版。Native 沿既有 credentialHash 授權，不更改 token issuer 或 DTO。
 
 普通 session 讀取不寫資料；DB 讀取失敗不放行。修改成功後 cookie 刪除失敗仍回已提交成功，版本核對才是撤銷權威。Web 表單明確成功／未知與重新登入、限流與防雙擊，未知不重送；流程沒有持久化密碼 journal。契約見 [M3a](../../mobile/docs/BACKEND_CONTRACT.md#m3a-本人修改密碼)。
 

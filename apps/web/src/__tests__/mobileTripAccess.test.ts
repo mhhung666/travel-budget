@@ -32,7 +32,7 @@ vi.mock('@/lib/mobile/access', () => ({ requireTripMember: h.member }));
 vi.mock('@/lib/tripAccess', () => ({ readTripAccess: h.read, manageTripAccess: h.write }));
 vi.mock('@/lib/tripWriteTransaction', async (original) => ({
   ...(await original<typeof import('@/lib/tripWriteTransaction')>()),
-  withTripWriteInDatabase: h.fence,
+  withTripReadInDatabase: h.fence,
 }));
 vi.mock('@/lib/env', () => ({
   getEnv: () => ({ JWT_SECRET: 'test', APP_URL: 'https://web.test' }),

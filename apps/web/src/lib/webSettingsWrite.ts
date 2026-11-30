@@ -2,7 +2,7 @@ import { createHmac, createHash } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { z } from 'zod';
 import { getEnv } from './env';
-import { withTripWriteInDatabase } from './tripWriteTransaction';
+import { withTripReadInDatabase, withTripWriteInDatabase } from './tripWriteTransaction';
 import { currentLedger, ledgerOf, LedgerError, receiptStamp, checkReceiptVersion } from './ledger';
 import { setBudgetSchema, setCurrencySettingsSchema } from './validation';
 import { normalizeBudget } from './budgetWrite';
@@ -131,7 +131,7 @@ export async function readWebSettingsReceipt(db: mongo.Db, actorId: string, id: 
     .collection(WEB_SETTINGS_RECEIPTS)
     .findOne({ _id: `${actorId.toLowerCase()}:${id.toLowerCase()}` as never });
   if (!r?.webSettingsKind) return;
-  return withTripWriteInDatabase(db, r.trip.toString(), actorId, async () => {
+  return withTripReadInDatabase(db, r.trip.toString(), actorId, async () => {
     checkReceiptVersion({ contractVersion: r.contractVersion, ledger: r.ledger });
     return r.terminal;
   });

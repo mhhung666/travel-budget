@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 2026-11-30：P1-A 後端查詢減負、Session 快取與唯讀快照收斂
+
+- Web 認證與連線池：`proxy` 先比對需導向路由再查詢使用者 Session，`getSession` 以 `React.cache` 去重同次請求的重複驗證，並為 Mongoose 連線設定 `maxPoolSize: 10` 與 `maxIdleTimeMS: 60_000`。
+- Web／Mobile 授權與帳本探針收斂：`requireTripMember` 合併為單次投影查詢，非帳務領域及隨後立即進入快照交易的端點略過重複 `validateLedgerChildren` 掃描，並消除旅行落地頁重複的子集合驗證。
+- 唯讀收據與認領快照：`readTripMutation`、`readWebSettingsReceipt` 與虛擬成員認領連結讀取改走唯讀 snapshot 交易，不再於讀取時遞增父旅行 `expenseDeliveryFence`。
+
 ### 2026-11-30：P0 安全、索引、契約與工具鏈修復
 
 - Contracts：將 OpenAPI 操作預設改為需 `bearerAuth`（僅 `/v2/auth/*` 顯式匿名），修正活動批次刪除預覽與執行端點誤標為免驗證的規格，並顯式標註收據指令輸入 schema 與補上權限回歸測試。

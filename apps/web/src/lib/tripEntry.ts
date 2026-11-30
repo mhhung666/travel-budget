@@ -71,6 +71,11 @@ const txOptions = {
   readPreference: 'primary' as const,
   timeoutMS: 20_000,
 };
+const readTxOptions = {
+  readConcern: { level: 'snapshot' as const },
+  readPreference: 'primary' as const,
+  timeoutMS: 20_000,
+};
 
 async function authorizeReceipt(
   db: mongo.Db,
@@ -95,11 +100,7 @@ async function authorizeReceipt(
         : terminal.resourceId;
   const trip = await db
     .collection<Parent>('trips')
-    .findOneAndUpdate(
-      { _id: new mongo.ObjectId(tripId), ...memberFilter(actorId) },
-      { $inc: { expenseDeliveryFence: 1 } },
-      { session }
-    );
+    .findOne({ _id: new mongo.ObjectId(tripId), ...memberFilter(actorId) }, { session });
   if (!trip) throw new TripEntryError('NOT_FOUND');
   authorizeLedger(trip);
 }
@@ -119,7 +120,7 @@ export async function readTripMutation(
       await authorizeReceipt(db, session, actorId, receipt.terminal);
       checkReceiptVersion(receipt);
       return receipt.terminal;
-    }, txOptions)
+    }, readTxOptions)
   );
 }
 
