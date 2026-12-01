@@ -14,12 +14,12 @@
 
 Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新整理及瀏覽器快取。主要業務操作透過 Server Actions，資料由 Mongoose 存入 MongoDB；API routes 另處理 AI 草稿、公開分享、匯率與排程等入口。
 
-| 程式位置                             | 職責                                  |
-| ------------------------------------ | ------------------------------------- |
-| [src/app](../src/app/)               | 頁面、路由與 API                      |
-| [src/components](../src/components/) | 旅程、支出、統計、相簿等介面          |
-| [src/actions](../src/actions/)       | 業務操作、授權與資料寫入              |
-| [src/hooks](../src/hooks/)           | 表單協調、查詢與快取更新              |
+| 程式位置                             | 職責                                                           |
+| ------------------------------------ | -------------------------------------------------------------- |
+| [src/app](../src/app/)               | 頁面、路由與 API（如 `trips/[id]/page.tsx` 薄頁面殼層）        |
+| [src/components](../src/components/) | 旅程、支出、統計、相簿與對話框組（如 `ItineraryPageDialogs`）  |
+| [src/actions](../src/actions/)       | 業務操作、授權與資料寫入                                       |
+| [src/hooks](../src/hooks/)           | 頁面／表單狀態協調（如 `useItineraryPageController`）與快取更新 |
 | [src/models](../src/models/)         | 帳號、旅程、支出、還款及其他資料模型  |
 | [src/lib](../src/lib/)               | 分帳、權限、儲存、通知、AI 與離線同步 |
 | [src/i18n](../src/i18n/)             | 繁中、簡中、英文、日文                |

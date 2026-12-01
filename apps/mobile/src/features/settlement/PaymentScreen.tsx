@@ -3,17 +3,8 @@ import { MemberRosterNotice } from '@/features/expenses/MemberRosterNotice';
 import { TripContext } from '@/features/navigation/TripContext';
 import { FormPage } from '@/components/screen';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  AppState,
-  InputAccessoryView,
-  Keyboard,
-  Platform,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Alert, AppState, Keyboard, Platform, TextInput, View } from 'react-native';
+import { iosKeyboardAccessory } from '@/components/keyboardAccessory';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
@@ -48,7 +39,7 @@ import { useDisplayFormat } from '@/i18n/useDisplayFormat';
 import { Disclosure } from '@/components/Disclosure';
 import { useTripMembers } from '@/features/expenses/useTripMembers';
 import { paymentLabels } from './paymentLabels';
-import { spacing, sizing, typography } from '@/theme/tokens';
+import { spacing } from '@/theme/tokens';
 import { useOnline } from '@/providers/useOnline';
 import { openMutationStore } from '@/storage/pendingExpenseDatabase';
 import { LocalRateLimitError } from '@/features/expenses/entry';
@@ -512,39 +503,15 @@ export function PaymentScreen({
                       keyboardType="decimal-pad"
                       onChangeText={(amountText) => change({ amountText })}
                     />
-                    {Platform.OS === 'ios' ? (
-                      <InputAccessoryView nativeID={amountAccessoryId}>
-                        <View
-                          style={{
-                            backgroundColor: p.surface,
-                            alignItems: 'flex-end',
-                            borderTopWidth: 1,
-                            borderColor: p.border,
-                            padding: spacing.small,
-                          }}
-                        >
-                          <Pressable
-                            testID="payment-keyboard-done"
-                            accessibilityRole="button"
-                            accessibilityLabel={t.done}
-                            onPress={Keyboard.dismiss}
-                            style={{
-                              minHeight: sizing.touch,
-                              justifyContent: 'center',
-                              paddingHorizontal: spacing.medium,
-                            }}
-                          >
-                            <Text
-                              style={[typography.body, { color: p.primary, fontWeight: '600' }]}
-                            >
-                              {t.done}
-                            </Text>
-                          </Pressable>
-                        </View>
-                      </InputAccessoryView>
-                    ) : (
-                      <Action variant="ghost" label={t.done} onPress={Keyboard.dismiss} />
-                    )}
+                    {iosKeyboardAccessory({
+                      nativeID: amountAccessoryId,
+                      testID: 'payment-keyboard-done',
+                      label: t.done,
+                      palette: p,
+                      fallback: (
+                        <Action variant="ghost" label={t.done} onPress={Keyboard.dismiss} />
+                      ),
+                    })}
                     <TextField
                       testID="payment-note"
                       inputRef={note}

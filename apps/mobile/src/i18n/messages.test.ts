@@ -1,10 +1,25 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { messages } from './messages';
+import { formatIcuMessage } from './icu';
+import { messageCatalogSlices, messages } from './messages';
 
 describe('message catalogs', () => {
   const locales = Object.keys(messages) as (keyof typeof messages)[];
   it('covers the four supported locales', () => {
     expect(locales.sort()).toEqual(['en', 'jp', 'zh', 'zh-CN']);
+  });
+  it('partitions domain catalog slices without duplicate keys and remains Node-requireable', () => {
+    const seen = new Set<string>();
+    for (const slice of messageCatalogSlices) {
+      for (const key of Object.keys(slice.zh)) {
+        expect(seen.has(key), `duplicate catalog key: ${key}`).toBe(false);
+        seen.add(key);
+      }
+    }
+    expect(seen.size).toBe(Object.keys(messages.zh).length);
+    const nodeRequire = createRequire(import.meta.url);
+    const loaded = nodeRequire('./messages.ts') as { messages: typeof messages };
+    expect(Object.keys(loaded.messages.zh).length).toBe(seen.size);
   });
   it.each(locales)('%s defines every key as non-empty text', (locale) => {
     expect(Object.keys(messages[locale]).sort()).toEqual(Object.keys(messages.zh).sort());
@@ -29,5 +44,13 @@ describe('message catalogs', () => {
       expect(messages.en[key]).not.toBe(messages.zh[key]);
       expect(messages.jp[key]).not.toBe(messages.en[key]);
     }
+  });
+  it('formats parameterized ICU messages across locales with caching', () => {
+    expect(formatIcuMessage('en', 'Day {n} · {title}', { n: 2, title: 'Flight {A}' })).toBe(
+      'Day 2 · Flight {A}'
+    );
+    expect(formatIcuMessage('jp', 'Day {n} から継続 · {title}', { n: 3, title: 'Hotel' })).toBe(
+      'Day 3 から継続 · Hotel'
+    );
   });
 });

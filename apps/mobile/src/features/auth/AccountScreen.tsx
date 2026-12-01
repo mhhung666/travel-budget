@@ -1,20 +1,15 @@
 import { FormPage } from '@/components/screen';
 import { goBack } from '@/components/navigation';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import {
-  Alert,
-  InputAccessoryView,
-  Keyboard,
-  Platform,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Alert, Keyboard, Platform, Pressable, Text, TextInput } from 'react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
+import {
+  KeyboardAccessoryFrame,
+  keyboardAccessoryButtonStyle,
+  keyboardAccessoryLabelStyle,
+} from '@/components/keyboardAccessory';
 import { Action, Copy, Notice, TextField, usePalette } from '@/components/ui';
-import { sizing, spacing, typography } from '@/theme/tokens';
 import { useMessages, useAppLocale } from '@/i18n/useMessages';
 import { useAuth } from './AuthProvider';
 import { AccountFlow, accountError, accountRetryAt } from './accountFlow';
@@ -157,42 +152,20 @@ export function AccountScreen({ mode }: { mode: 'register' | 'request' }) {
         />
       ))}
       {state.stage === 'confirm' && Platform.OS === 'ios' && (
-        <InputAccessoryView nativeID={codeAccessoryId}>
-          <View
-            style={{
-              backgroundColor: p.surface,
-              alignItems: 'flex-end',
-              borderTopWidth: 1,
-              borderColor: p.border,
-              padding: spacing.small,
-            }}
+        <KeyboardAccessoryFrame nativeID={codeAccessoryId} palette={p}>
+          <Pressable
+            testID="account-code-next"
+            accessibilityRole="button"
+            accessibilityLabel={t.nextField}
+            disabled={state.busy}
+            accessibilityState={{ disabled: state.busy }}
+            onPress={() => inputs.current[fields.findIndex(([key]) => key === 'password')]?.focus()}
+            hitSlop={8}
+            style={keyboardAccessoryButtonStyle}
           >
-            <Pressable
-              testID="account-code-next"
-              accessibilityRole="button"
-              accessibilityLabel={t.nextField}
-              disabled={state.busy}
-              accessibilityState={{ disabled: state.busy }}
-              onPress={() =>
-                inputs.current[fields.findIndex(([key]) => key === 'password')]?.focus()
-              }
-              style={{
-                minHeight: sizing.touch,
-                justifyContent: 'center',
-                paddingHorizontal: spacing.medium,
-              }}
-            >
-              <Text
-                style={[
-                  typography.body,
-                  { color: state.busy ? p.onDisabled : p.primary, fontWeight: '600' },
-                ]}
-              >
-                {t.nextField}
-              </Text>
-            </Pressable>
-          </View>
-        </InputAccessoryView>
+            <Text style={keyboardAccessoryLabelStyle(p, state.busy)}>{t.nextField}</Text>
+          </Pressable>
+        </KeyboardAccessoryFrame>
       )}
       {!!error && <Notice tone="danger">{error}</Notice>}
       {remaining > 0 && (

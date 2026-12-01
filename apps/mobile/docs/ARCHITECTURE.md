@@ -68,15 +68,15 @@ src/
     auth/              登入、恢復登入與安全路由；匿名註冊／Email 驗證碼重設
     navigation/        全域／旅行分頁、我的、選旅行與本機記帳入口
     trips/             旅行列表、摘要與查詢 hooks
-    expenses/          支出清單、明細、游標查詢與列資料轉換；新增支出：輸入驗證、草稿與預覽狀態、
-                       送出與不確定結果恢復引擎、待確認畫面
+    expenses/          支出清單、明細、游標查詢與列資料轉換；新增／維護支出拆分為畫面殼層、
+                       狀態控制器（useNewExpenseEntryController／useEditExpenseController）與表單區段
     localDrafts/       受限本機入口、最小旅行快照與持久化撤權
     settlement/        結算畫面、查詢與本人視角排序
   providers/           Query、SafeArea、Auth 及網路／前景同步
   api/                 HTTP client、runtime DTO 驗證、session manager
   storage/             環境隔離的 SecureStore 憑證／本機身分；草稿、旅行快照與待確認支出的 SQLite 紀錄
-  components/          共用按鈕、頁面、提示與指標
-  i18n/                四語訊息與裝置語系 adapter
+  components/          共用按鈕、頁面、iOS 鍵盤輔助列（keyboardAccessory）、提示與指標
+  i18n/                依 5 個領域目錄拆分的四語訊息（catalogs/* 匯整於 messages.ts）、ICU 快取格式化與語系 adapter
   theme/               深淺語意色彩、字級／行高、間距、圓角與尺寸 tokens
 docs/                  現況、規範、契約與規劃
   decisions/           架構決策紀錄

@@ -41,3 +41,7 @@ declare module 'node:child_process' {
 declare module 'node:url' {
   export function fileURLToPath(url: string | URL): string;
 }
+
+declare module 'node:module' {
+  export function createRequire(filename: string | URL): (id: string) => unknown;
+}

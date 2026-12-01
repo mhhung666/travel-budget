@@ -1,4 +1,5 @@
-import { IntlMessageFormat } from 'intl-messageformat';
+import { formatIcuMessage } from './icu.ts';
+import type { AppLocale } from './messages.ts';
 
 const en = {
   continuing: 'Continuing activities',
@@ -136,20 +137,10 @@ export const itineraryPresentationMessages: Record<'zh' | 'zh-CN' | 'en' | 'jp',
   },
 };
 
-const continuationFormatters = new Map<string, IntlMessageFormat>();
 /** ICU keeps parameter placement in the translation, including literal user-supplied titles. */
-export function continuationSource(
-  locale: keyof typeof itineraryPresentationMessages,
-  n: number,
-  title: string
-) {
-  let formatter = continuationFormatters.get(locale);
-  if (!formatter) {
-    formatter = new IntlMessageFormat(
-      itineraryPresentationMessages[locale].continuationSource,
-      locale === 'jp' ? 'ja' : locale
-    );
-    continuationFormatters.set(locale, formatter);
-  }
-  return String(formatter.format({ n, title }));
+export function continuationSource(locale: AppLocale, n: number, title: string) {
+  return formatIcuMessage(locale, itineraryPresentationMessages[locale].continuationSource, {
+    n,
+    title,
+  });
 }

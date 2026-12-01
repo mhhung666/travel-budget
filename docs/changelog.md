@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-01：P2-B 大型表單／頁面拆分與 Mobile 多語系模組化
+
+- Mobile 多語系與大型表單重構：將 `i18n/messages.ts` 拆分為 `i18n/catalogs/*` 五個領域模組並維持公開匯出與 Node 24 載入相容，抽取共用 `icu.ts` 快取格式化與 `iosKeyboardAccessory` iOS 數字／驗證碼鍵盤輔助列，並將 `NewExpenseScreen` 與 `EditExpenseScreen` 拆分為獨立控制器 Hook 與表單區段模組。
+- Web 旅行落地頁拆解：將 `trips/[id]/page.tsx` 的查詢衍生狀態、焦點還原與單日／活動／成就匯入協調抽離至 `useItineraryPageController`，並將九組檢視與確認對話框收斂至 `ItineraryPageDialogs`，保持既有行為不變。
+
 ### 2026-12-01：P1-C 共用契約模組化、客戶端邊界防線與遺留死碼清理
 
 - Contracts 領域拆分與跨端金額共用：將 `packages/contracts/src/` 拆分為 8 個領域子模組並維持 `src/index.ts` 匯出與 `openapi.json` 完全相容；抽取兩端共用的 `COMMON_CURRENCY_CODES`、`CURRENCY_SYMBOLS` 與 `formatLedgerAmount`（修正 Web 子分位負數印出 `-NT$0` 的問題），並新增 `packages/contracts` 平台無關邊界與純函式測試納入 `pnpm test:run`。
