@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import * as contracts from '../src/index.ts';
+
+const srcDir = join(dirname(fileURLToPath(import.meta.url)), '../src');
+
+describe('@travel-budget/contracts platform independence and public surface', () => {
+  it('keeps every src/*.ts module free of server, framework, DOM, and Node I/O dependencies', () => {
+    const files = readdirSync(srcDir)
+      .filter((name) => name.endsWith('.ts'))
+      .sort();
+    assert.ok(files.length >= 8, 'Expected split domain modules in packages/contracts/src');
+
+    for (const file of files) {
+      const content = readFileSync(join(srcDir, file), 'utf8');
+      const specifiers = [
+        ...content.matchAll(/(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g),
+      ].map((m) => m[1]);
+      for (const spec of specifiers) {
+        assert.ok(
+          spec === 'zod' || (spec.startsWith('./') && spec.endsWith('.ts')),
+          `${file} has disallowed import specifier "${spec}"`
+        );
+      }
+      assert.doesNotMatch(
+        content,
+        /\b(process\.env|window|document|localStorage|IndexedDB)\b/,
+        `${file} must remain platform-independent`
+      );
+    }
+  });
+
+  it('preserves all public contract exports without leaking internal helper schemas', () => {
+    const exported = new Set(Object.keys(contracts));
+    for (const required of [
+      'idSchema',
+      'dateSchema',
+      'loginInput',
+      'registerInput',
+      'userSchema',
+      'tripSchema',
+      'tripsV2Schema',
+      'expenseCreateV2Input',
+      'expenseUpdateV2Input',
+      'mutationRequestV2Schema',
+      'itineraryActivityTiming',
+      'itineraryContinuations',
+      'COMMON_CURRENCY_CODES',
+      'CURRENCY_SYMBOLS',
+      'formatLedgerAmount',
+      'v2Schemas',
+    ]) {
+      assert.ok(exported.has(required), `Missing public export "${required}"`);
+    }
+    for (const internal of [
+      'centAmount',
+      'centShare',
+      'noDuplicates',
+      'mutationIdentity',
+      'ledgerFields',
+      'ledgerInputFields',
+      'validBaseRate',
+      'originalShare',
+    ]) {
+      assert.ok(!exported.has(internal), `Internal helper "${internal}" leaked on barrel`);
+    }
+  });
+});
+
+describe('shared pure domain helpers in @travel-budget/contracts', () => {
+  it('formats ledger amounts with cent precision and suppresses negative zero', () => {
+    assert.equal(contracts.formatLedgerAmount(0, 'TWD', 'zh-TW'), 'NT$0');
+    assert.equal(contracts.formatLedgerAmount(-0, 'TWD', 'zh-TW'), 'NT$0');
+    assert.equal(contracts.formatLedgerAmount(-0.004, 'TWD', 'zh-TW'), 'NT$0');
+    assert.equal(contracts.formatLedgerAmount(-0.004, 'KRW', 'en-US'), 'KRW 0');
+    assert.equal(contracts.formatLedgerAmount(-0.006, 'USD', 'en-US'), '-$0.01');
+    assert.equal(contracts.formatLedgerAmount(33.34, 'JPY', 'ja-JP'), '¥33.34');
+    assert.equal(contracts.formatLedgerAmount(12500, 'KRW', 'en-US'), 'KRW 12,500');
+  });
+
+  it('counts UTF-8 byte lengths accurately across ASCII, CJK, and astral code points', () => {
+    assert.equal(contracts.passwordBytes('abc123'), 6);
+    assert.equal(contracts.passwordBytes('中'.repeat(24)), 72);
+    assert.equal(contracts.passwordBytes('🙂'), 4);
+  });
+
+  it('validates cent-grid amounts and projects forward cross-day continuations', () => {
+    assert.equal(contracts.isPositiveCentAmount(0.01), true);
+    assert.equal(contracts.isPositiveCentAmount(0), false);
+    assert.equal(contracts.isPositiveCentAmount(33.345), false);
+    assert.equal(contracts.isCentShare(0), true);
+
+    const timing = contracts.itineraryActivityTiming({
+      startDate: '2026-10-01',
+      dayNumber: 1,
+      time: '23:30',
+      endTime: '06:15',
+      endDayOffset: 1,
+    });
+    assert.equal(timing.startDate, '2026-10-01');
+    assert.equal(timing.endDate, '2026-10-02');
+    assert.equal(timing.forwardCrossDay, true);
+
+    const continuations = contracts.itineraryContinuations([
+      {
+        id: 'd1',
+        dayNumber: 1,
+        activities: [
+          { id: 'a1', title: 'Night bus', type: 'transport', endDayOffset: 1, endTime: '06:15' },
+        ],
+      },
+      { id: 'd2', dayNumber: 2, activities: [] },
+    ]);
+    assert.equal(continuations.get('d2')?.length, 1);
+    assert.equal(continuations.get('d2')?.[0].isEndDay, true);
+  });
+});

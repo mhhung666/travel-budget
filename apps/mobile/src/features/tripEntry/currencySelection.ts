@@ -1,24 +1,9 @@
+import { COMMON_CURRENCY_CODES } from '@travel-budget/contracts';
 import type { AppLocale } from '@/i18n/messages';
 import { currencyMessages } from '@/i18n/currencyMessages';
 import { displayLocales } from '@/i18n/format';
 
-export const commonCurrencyCodes = [
-  'TWD',
-  'JPY',
-  'USD',
-  'EUR',
-  'HKD',
-  'THB',
-  'KRW',
-  'CNY',
-  'GBP',
-  'SGD',
-  'AUD',
-  'MYR',
-  'VND',
-  'PHP',
-  'IDR',
-] as const;
+export const commonCurrencyCodes = COMMON_CURRENCY_CODES;
 export interface CurrencyOption {
   code: string;
   label: string;

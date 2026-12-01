@@ -6,7 +6,7 @@
 
 此應用位於 `apps/web`（`@travel-budget/web`），原生 App 位於 `apps/mobile`；兩者在同一 repository 維護、各自版本與發布。Web 仍擁有業務後端、MongoDB models、migrations 與外部服務。B1 提供 `/api/v2` 帳本契約，B2 Web／B3 Mobile 已接新版帳本讀寫；B5d-1 起 Mobile 只送 v2，B5d-2 已刪除原生 `/api/v1`。跨應用文件見 [repository 入口](../../../docs/README.md)。
 
-共用 [packages/contracts/src/index.ts](../../../packages/contracts/src/index.ts) 提供 API DTO、Zod runtime schema 與共用的行程日期／延續提示純函式，透過 `@travel-budget/contracts` 匯入。它不包含 Mongoose、Server Actions 或 server SDK。Web 的 [contract.ts](../src/lib/mobile/contract.ts) 只保留薄 adapter。
+共用 [packages/contracts/src/](../../../packages/contracts/src/index.ts) 依領域拆分子模組並由 `src/index.ts` 統一匯出 API DTO、Zod runtime schema、共用幣別／金額顯示（`formatLedgerAmount`）與行程日期／延續提示純函式，透過 `@travel-budget/contracts` 匯入。它不包含 Mongoose、Server Actions 或 server SDK；Web 的 [contract.ts](../src/lib/mobile/contract.ts) 只保留薄 adapter，且 `eslint.config.mjs` 與測試同時禁止 `src/components`、`src/hooks` 與 `'use client'` 模組匯入伺服端 SDK／資料庫模組。
 
 依賴在根目錄使用共用 lockfile 安裝；Node.js 使用 24。Web 開發、測試、migration 與 PWA 指令在 `apps/web` 執行，或從根目錄使用 `pnpm --filter @travel-budget/web <script>`。Web 版本仍由本目錄的 `package.json.version` 注入。
 

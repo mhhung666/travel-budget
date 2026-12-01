@@ -9,6 +9,7 @@
   "scripts": {
     "generate": "node scripts/generate-openapi.mjs",
     "check": "node scripts/generate-openapi.mjs --check",
+    "test": "node --test 'test/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

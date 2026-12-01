@@ -21,7 +21,7 @@
     "format:check": "prettier --check package.json pnpm-workspace.yaml .github docs README.md AGENTS.md CLAUDE.md packages && pnpm --filter @travel-budget/web format:check && pnpm --filter travel-budget-mobile format:check",
     "check": "pnpm contracts:check && pnpm typecheck && pnpm lint && pnpm format:check",
     "test": "pnpm test:run",
-    "test:run": "pnpm --filter @travel-budget/web test:run && pnpm --filter travel-budget-mobile test",
+    "test:run": "pnpm --filter @travel-budget/contracts test && pnpm --filter @travel-budget/web test:run && pnpm --filter travel-budget-mobile test",
     "test:mobile": "pnpm --filter travel-budget-mobile test",
     "export:check": "pnpm --filter travel-budget-mobile export:check",
     "contracts:generate": "pnpm --filter @travel-budget/contracts generate",

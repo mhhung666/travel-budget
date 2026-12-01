@@ -47,24 +47,7 @@ export const ROUTES = {
 
   // API routes
   API: {
-    AUTH: {
-      LOGIN: '/api/auth/login',
-      LOGOUT: '/api/auth/logout',
-      REGISTER: '/api/auth/register',
-      ME: '/api/auth/me',
-      UPDATE: '/api/auth/update',
-    },
     EXCHANGE_RATES: '/api/exchange-rates',
-    TRIPS: '/api/trips',
-    TRIP: (id: string | number) => `/api/trips/${id}`,
-    TRIP_EXPENSES: (id: string | number) => `/api/trips/${id}/expenses`,
-    TRIP_EXPENSE: (tripId: string | number, expenseId: number) =>
-      `/api/trips/${tripId}/expenses/${expenseId}`,
-    TRIP_MEMBERS: (id: string | number) => `/api/trips/${id}/members`,
-    TRIP_MEMBER: (tripId: string | number, userId: number) =>
-      `/api/trips/${tripId}/members/${userId}`,
-    TRIP_SETTLEMENT: (id: string | number) => `/api/trips/${id}/settlement`,
-    JOIN_TRIP: '/api/trips/join',
     // 公開（不需登入）旅行地圖分享資料
     PUBLIC_MAP: (code: string) => `/api/public/map/${code}`,
     // 公開（不需登入）年度回顧分享資料（去識別化、僅地理 + 年份）

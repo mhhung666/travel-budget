@@ -1,6 +1,6 @@
 # HTTP 邊界
 
-`client.ts` 負責 timeout、取消、JSON envelope、runtime 驗證、錯誤及 Retry-After。`contracts.ts` 重新匯出 `@travel-budget/contracts` 的 HTTP DTO 與 runtime schema；schema 單一來源在 repository 的 `packages/contracts/src/index.ts`，OpenAPI 在 `packages/contracts/openapi.json`。
+`client.ts` 負責 timeout、取消、JSON envelope、runtime 驗證、錯誤及 Retry-After。`contracts.ts` 重新匯出 `@travel-budget/contracts` 的 HTTP DTO 與 runtime schema；schema 依領域模組維護於 repository 的 `packages/contracts/src/`（入口為 `packages/contracts/src/index.ts`），OpenAPI 在 `packages/contracts/openapi.json`。
 
 取消檢查使用 `signal.aborted`，不假設 React Native 的 `AbortSignal` 提供 `throwIfAborted()` 或 `reason`。有取消原因時保留原值；原生 signal 未提供原因時回報 `CANCELLED`。
 

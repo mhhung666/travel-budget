@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-01：P1-C 共用契約模組化、客戶端邊界防線與遺留死碼清理
+
+- Contracts 領域拆分與跨端金額共用：將 `packages/contracts/src/` 拆分為 8 個領域子模組並維持 `src/index.ts` 匯出與 `openapi.json` 完全相容；抽取兩端共用的 `COMMON_CURRENCY_CODES`、`CURRENCY_SYMBOLS` 與 `formatLedgerAmount`（修正 Web 子分位負數印出 `-NT$0` 的問題），並新增 `packages/contracts` 平台無關邊界與純函式測試納入 `pnpm test:run`。
+- Web 邊界保護與死碼移除：於 `apps/web/eslint.config.mjs` 及單元測試加入 `src/components`、`src/hooks` 與 `'use client'` 模組禁止匯入伺服端 SDK／資料庫服務的防線，並清理無呼叫者的舊版 `src/types/api` REST DTO 與已退役 `/api/auth/*`、`/api/trips/*` 路由常數。
+
 ### 2026-11-30：P1-B Web 寫入日誌瘦身與 Mobile SQLite／收據可見性修復
 
 - Web 確認寫入日誌：`confirmedWebWrites` 全新 UUID 初次送出省去多餘的 `getLedgerMutation`／`lookupWebActivityDeletion` 預查往返（恢復與重送維持先查收據），載入時僅對 `pending` 紀錄執行完整 Zod 驗證，並對未受旅行保留參照的已結案項目依 7 天期限與 50 筆上限自動修剪。

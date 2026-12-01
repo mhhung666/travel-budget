@@ -23,7 +23,7 @@ Mobile 文件也受 App 的 Prettier 規則檢查。根目錄 `.prettierignore` 
 
 Expo 的建議版本清單會隨同 SDK patch 更新，交付時須重新執行相容性檢查，不能沿用先前通過紀錄。pnpm 若為這批新發布版本產生 `minimumReleaseAgeExclude`，核對並保留根 workspace 內的確切套件／版本例外，讓 frozen install 可重現；同套件多個版本合併成單筆精確 `版本 || 版本`，避免 pnpm 只採用第一筆同名規則；不擴成套件通配或全域停用發布等待期。
 
-共用契約透過 `@travel-budget/contracts` 引用，來源在 `packages/contracts/src/index.ts`。更動 schema 後從根目錄執行 `pnpm contracts:generate` 更新 `packages/contracts/openapi.json`，並以 `pnpm contracts:check` 檢查產物同步。
+共用契約透過 `@travel-budget/contracts` 引用，領域模組位於 `packages/contracts/src/` 並由 `packages/contracts/src/index.ts` 統一匯出。更動 schema 後從根目錄執行 `pnpm contracts:generate` 更新 `packages/contracts/openapi.json`，並以 `pnpm contracts:check` 檢查產物同步。
 
 ## 沿用現有專案的規則
 

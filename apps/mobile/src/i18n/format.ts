@@ -1,3 +1,4 @@
+import { CURRENCY_SYMBOLS, formatLedgerAmount } from '@travel-budget/contracts';
 import type { AppLocale } from './messages';
 
 export const displayLocales: Record<AppLocale, string> = {
@@ -6,28 +7,14 @@ export const displayLocales: Record<AppLocale, string> = {
   en: 'en-US',
   jp: 'ja-JP',
 };
-const symbols: Record<string, string> = {
-  TWD: 'NT$',
-  JPY: '¥',
-  USD: '$',
-  EUR: '€',
-  HKD: 'HK$',
-  THB: '฿',
-};
 /** Display only: preserve cents for every currency, including JPY; never change stored amounts. */
 export function formatCurrency(value: number, currency: string, locale: AppLocale = 'en') {
-  const formatter = new Intl.NumberFormat(displayLocales[locale], {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
-  const number = formatter.format(Math.abs(value));
-  const prefix = typeof symbols[currency] === 'string' ? symbols[currency] : `${currency} `;
-  return `${value < 0 && number !== formatter.format(0) ? '-' : ''}${prefix}${number}`;
+  return formatLedgerAmount(value, currency, displayLocales[locale]);
 }
 /** Original amounts always identify the currency; unknown symbols already include its code. */
 export function formatOriginalAmount(value: number, currency: string, locale: AppLocale = 'en') {
   const amount = formatCurrency(value, currency, locale);
-  return typeof symbols[currency] === 'string' ? `${currency} · ${amount}` : amount;
+  return typeof CURRENCY_SYMBOLS[currency] === 'string' ? `${currency} · ${amount}` : amount;
 }
 export const money = (value: number, locale: AppLocale = 'en') =>
   formatCurrency(value, 'TWD', locale);

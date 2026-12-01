@@ -51,6 +51,53 @@ const eslintConfig = [
     },
   },
   {
+    // Client UI layers (components & hooks) must never import server SDKs,
+    // Mongoose models, or server-only database/auth/storage/transaction modules.
+    files: ['src/components/**/*.{ts,tsx}', 'src/hooks/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            'mongoose',
+            'resend',
+            'web-push',
+            'bcryptjs',
+            'jose',
+            '@/models',
+            '@/lib/mongodb',
+            '@/lib/auth',
+            '@/lib/env',
+            '@/lib/permissions',
+            '@/lib/storage',
+            '@/lib/email',
+            '@/lib/push',
+            '@/lib/webpush',
+            '@/lib/tripWriteTransaction',
+            '@/lib/tripEntry',
+            '@/lib/expenseCreate',
+            '@/lib/expenseMaintenance',
+            '@/lib/paymentWrite',
+            '@/lib/webSettingsWrite',
+            '@/lib/accountEntry',
+            '@/lib/accountPassword',
+            '@/lib/accountEmail',
+            '@/lib/publicTripReads',
+            '@/lib/publicMemberClaims',
+            '@/lib/withPublicTrip',
+          ],
+          patterns: [
+            {
+              group: ['@aws-sdk/*', 'node:*', '@/models/*', '@/lib/mobile/*'],
+              message:
+                'Client components and hooks must go through Server Actions or public HTTP routes rather than importing server-only modules.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // `public/sw*.js` are Serwist build artifacts (generated, minified) — never lint them.
     ignores: [
       'out/',

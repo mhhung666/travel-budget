@@ -1,15 +1,22 @@
+import {
+  COMMON_CURRENCY_CODES,
+  CURRENCY_SYMBOLS,
+  formatLedgerAmount,
+} from '@travel-budget/contracts';
 import type { Currency } from '@/types';
+
+export { COMMON_CURRENCY_CODES };
 
 /**
  * Supported currencies with i18n keys for names
  */
 export const CURRENCIES: Currency[] = [
-  { code: 'TWD', symbol: 'NT$', nameKey: 'currency.TWD' },
-  { code: 'JPY', symbol: '¥', nameKey: 'currency.JPY' },
-  { code: 'USD', symbol: '$', nameKey: 'currency.USD' },
-  { code: 'EUR', symbol: '€', nameKey: 'currency.EUR' },
-  { code: 'HKD', symbol: 'HK$', nameKey: 'currency.HKD' },
-  { code: 'THB', symbol: '฿', nameKey: 'currency.THB' },
+  { code: 'TWD', symbol: CURRENCY_SYMBOLS.TWD, nameKey: 'currency.TWD' },
+  { code: 'JPY', symbol: CURRENCY_SYMBOLS.JPY, nameKey: 'currency.JPY' },
+  { code: 'USD', symbol: CURRENCY_SYMBOLS.USD, nameKey: 'currency.USD' },
+  { code: 'EUR', symbol: CURRENCY_SYMBOLS.EUR, nameKey: 'currency.EUR' },
+  { code: 'HKD', symbol: CURRENCY_SYMBOLS.HKD, nameKey: 'currency.HKD' },
+  { code: 'THB', symbol: CURRENCY_SYMBOLS.THB, nameKey: 'currency.THB' },
 ] as const;
 
 /**
@@ -33,48 +40,19 @@ export function getCurrency(code: string): Currency | undefined {
  * Get currency symbol by code
  */
 export function getCurrencySymbol(code: string): string {
-  return getCurrency(code)?.symbol ?? code;
+  return CURRENCY_SYMBOLS[code] ?? code;
 }
 
 /**
- * Format amount with currency symbol
+ * Format amount with currency symbol (suppresses `-0` when sub-cent negatives round to 0).
  */
 export function formatCurrency(amount: number, currencyCode: string, locale = 'zh'): string {
-  const symbol = getCurrencySymbol(currencyCode);
-  const sign = amount < 0 ? '-' : '';
-  // 帳內金額保留到分：整數不補 .00、小數省略末尾的零，最多兩位。
-  // 不分幣別（含 JPY），分攤尾差才不會在顯示時被四捨五入藏掉。
-  const formatted = Math.abs(amount).toLocaleString(toIntlLocale(locale), {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
-  // 完整 ISO 清單中的非精選幣別沒有 symbol mapping，以「CODE 1,234」
-  // 顯示，避免黏成 KRW1,234。
-  return symbol === currencyCode ? `${sign}${symbol} ${formatted}` : `${sign}${symbol}${formatted}`;
+  return formatLedgerAmount(amount, currencyCode, toIntlLocale(locale));
 }
 
 // ---------------------------------------------------------------------------
 // 完整幣別清單（ISO 4217，經 Intl 動態取得，不限上方精選 6 種）
 // ---------------------------------------------------------------------------
-
-/** 常用幣別：於完整清單與搜尋結果中優先排在前面。 */
-export const COMMON_CURRENCY_CODES: readonly string[] = [
-  'TWD',
-  'JPY',
-  'USD',
-  'EUR',
-  'HKD',
-  'THB',
-  'KRW',
-  'CNY',
-  'GBP',
-  'SGD',
-  'AUD',
-  'MYR',
-  'VND',
-  'PHP',
-  'IDR',
-];
 
 /** app locale → Intl BCP47 locale（幣別名稱本地化用）。 */
 function toIntlLocale(locale: string): string {

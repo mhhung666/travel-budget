@@ -23,9 +23,9 @@ pnpm export:check
 
 ## 契約與驗證
 
-`packages/contracts/src/index.ts` 是手機 API 的 schema 唯一來源，兩個應用透過 `@travel-budget/contracts` 引用。修改後執行 `pnpm contracts:generate` 更新 `packages/contracts/openapi.json`；`pnpm contracts:check` 驗證產物未過期。禁止複製另一份 schema 或 OpenAPI 到應用內。
+`packages/contracts/src/`（經 `src/index.ts` 統一匯出）是手機 API 的 schema 與共用幣別／行程純函式唯一來源，兩個應用透過 `@travel-budget/contracts` 引用。修改後執行 `pnpm contracts:generate` 更新 `packages/contracts/openapi.json`；`pnpm contracts:check` 驗證產物未過期。禁止複製另一份 schema 或 OpenAPI 到應用內。
 
-CI 保留 Web 的型別、lint、格式、完整測試（含 `scripts/*.test.mjs`）、正式建置、真 MongoDB 金額／相簿整合測試與 replica set 的成員操作與交易測試，以及 Mobile 的型別、lint、格式、行為與腳本測試、Expo 相容性和三平台匯出。CI 的資料庫是獨立測試服務；一般本機檢查不執行遠端 migration。
+CI 保留共用契約測試（`packages/contracts/test/*.test.ts`）、Web 的型別、lint、格式、完整測試（含 `scripts/*.test.mjs`）、正式建置、真 MongoDB 金額／相簿整合測試與 replica set 的成員操作與交易測試，以及 Mobile 的型別、lint、格式、行為與腳本測試、Expo 相容性和三平台匯出。CI 的資料庫是獨立測試服務；一般本機檢查不執行遠端 migration。
 
 本機與 CI 使用同一個 `pnpm --filter @travel-budget/web test:member-db` 入口；先將 `MONGODB_MEMBER_TEST_URI` 指向可丟棄的 replica set，並設定 `MONGODB_MEMBER_TEST_ALLOW_WRITES=1`。使用這組環境變數的新測試請加入 [測試清單](../apps/web/vitest.member-db.config.ts)。相簿與金額彙總測試有各自的資料庫設定。
 
