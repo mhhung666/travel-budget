@@ -26,7 +26,22 @@ describe('Frankfurter exchange rates', () => {
     expect(data.provider).toBe('Frankfurter');
   });
 
+  it('keeps currency quotes when Frankfurter also returns three- and four-letter crypto assets', async () => {
+    upstream([
+      { base: 'TWD', quote: 'AAVE', rate: 0.0003418, date: '2026-12-08' },
+      { base: 'TWD', quote: 'BTC', rate: 0.00000063776, date: '2026-12-08' },
+      { base: 'TWD', quote: 'JPY', rate: 4.8739, date: '2026-12-09' },
+    ]);
+    const response = await GET();
+    expect(response.status).toBe(200);
+    const snapshot = await response.json();
+    expect(snapshot.success).toBe(true);
+    expect(snapshot.rates).toEqual({ TWD: 1, JPY: 1 / 4.8739 });
+    expect(snapshot.dates).toEqual({ JPY: '2026-12-09' });
+  });
+
   it.each([
+    [{ base: 'TWD', quote: 'BTC', rate: 0.00000063776, date: '2026-12-08' }],
     [],
     {},
     [{ base: 'USD', quote: 'JPY', rate: 5, date: '2026-09-17' }],

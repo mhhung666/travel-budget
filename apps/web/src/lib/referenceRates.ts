@@ -1,4 +1,6 @@
 import { referenceRatesSchema } from '@travel-budget/contracts';
+import { isSupportedCurrency } from '@/constants/currencies';
+
 /** Existing daily provider; never substitutes missing foreign rates. */
 export async function readReferenceRates() {
   const response = await fetch('https://api.frankfurter.dev/v2/rates?base=TWD', {
@@ -12,11 +14,12 @@ export async function readReferenceRates() {
   const rates: Record<string, number> = { TWD: 1 };
   const dates: Record<string, string> = {};
   for (const row of data) {
+    // Frankfurter also lists assets such as BTC and AAVE alongside currencies.
+    if (typeof row?.quote === 'string' && !isSupportedCurrency(row.quote)) continue;
     if (
       !row ||
       row.base !== 'TWD' ||
       typeof row.quote !== 'string' ||
-      !/^[A-Z]{3}$/.test(row.quote) ||
       typeof row.rate !== 'number' ||
       !Number.isFinite(row.rate) ||
       row.rate <= 0 ||

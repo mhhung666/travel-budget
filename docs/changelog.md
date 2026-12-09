@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 2026-12-09：修復參考匯率載入失敗
+
+- Web 與 Mobile 共用後端略過 Frankfurter 回傳的非支援資產，避免加密資產代碼導致整批匯率失效。新增混合報價與無可用外幣的回歸測試。
+
 ### 2026-12-01：P2-B 大型表單／頁面拆分與 Mobile 多語系模組化
 
 - Mobile 多語系與大型表單重構：將 `i18n/messages.ts` 拆分為 `i18n/catalogs/*` 五個領域模組並維持公開匯出與 Node 24 載入相容，抽取共用 `icu.ts` 快取格式化與 `iosKeyboardAccessory` iOS 數字／驗證碼鍵盤輔助列，並將 `NewExpenseScreen` 與 `EditExpenseScreen` 拆分為獨立控制器 Hook 與表單區段模組。
