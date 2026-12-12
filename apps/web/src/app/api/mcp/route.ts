@@ -1,10 +1,12 @@
 import { z } from 'zod';
-import { localGrantFor } from '@/lib/mcp/localGrant';
+import { authorizeMcp } from '@/lib/mcp/oauth/http';
+import { readText } from '@/lib/mcp/body';
+import { logger } from '@/lib/logger';
 import { callTool, listTools } from '@/lib/mcp/tools';
 
 export const runtime = 'nodejs';
 
-// Stateless Streamable HTTP subset for local P1 clients. No SSE stream or server requests.
+// Stateless Streamable HTTP subset. No SSE stream or server requests.
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const headers = { 'Cache-Control': 'no-store', Vary: 'Authorization, Origin' };
 const message = z.object({
@@ -28,42 +30,20 @@ function rpcError(id: string | number | null, code: number, message: string, sta
 }
 
 async function parseBody(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) return rpcError(null, -32700, 'Parse error', 400);
   try {
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 16384) {
-        await reader.cancel();
-        return new Response(null, { status: 413, headers });
-      }
-      chunks.push(value);
-    }
-    const parsed = message.safeParse(
-      JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
-    );
+    const text = await readText(request);
+    if (text === 413) return new Response(null, { status: 413, headers });
+    if (!text) return rpcError(null, -32700, 'Parse error', 400);
+    const parsed = message.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : rpcError(null, -32600, 'Invalid Request', 400);
   } catch {
     return rpcError(null, -32700, 'Parse error', 400);
-  } finally {
-    reader.releaseLock();
   }
 }
 
 export async function POST(request: Request) {
-  const grant = localGrantFor(request);
-  if (typeof grant === 'number')
-    return new Response(null, {
-      status: grant,
-      headers: {
-        ...headers,
-        ...(grant === 401 ? { 'WWW-Authenticate': 'Bearer' } : {}),
-      },
-    });
+  const grant = await authorizeMcp(request);
+  if (grant instanceof Response) return grant;
   if (
     request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
   )
@@ -105,6 +85,13 @@ export async function POST(request: Request) {
       const tool = call.safeParse(params);
       if (!tool.success) return rpcError(id, -32602, 'Invalid params');
       const result = await callTool(grant, tool.data.name, tool.data.arguments ?? {});
+      if ('grantId' in grant && 'clientId' in grant)
+        logger.info('MCP tool call', {
+          grantId: grant.grantId,
+          clientId: grant.clientId,
+          tool: result ? tool.data.name : 'unknown',
+          outcome: !result || 'isError' in result ? 'rejected' : 'ok',
+        });
       return result ? ok(result) : rpcError(id, -32602, 'Unknown tool');
     }
     default:

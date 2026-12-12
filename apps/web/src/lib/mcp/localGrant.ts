@@ -2,22 +2,13 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { idSchema } from '@travel-budget/contracts';
 
-const tripAccess = z.strictObject({
-  tripId: idSchema.toLowerCase(),
-  scopes: z.array(z.enum(['itinerary:read', 'budget:read'])).max(2),
-});
+import { tripAccess, type ReadGrant } from './access';
 const localGrant = z.strictObject({
   tokenHash: z.string().regex(/^[a-f0-9]{64}$/),
   expiresAt: z.iso.datetime(),
   actorId: idSchema.toLowerCase(),
-  trips: z
-    .array(tripAccess)
-    .min(1)
-    .max(20)
-    .refine((trips) => new Set(trips.map((t) => t.tripId)).size === trips.length),
+  trips: tripAccess,
 });
-export type ReadGrant = Pick<z.infer<typeof localGrant>, 'actorId' | 'trips'>;
-
 // P1 only. Never accept a Web session, a Mobile JWT or a caller-supplied actor.
 export function localGrantFor(request: Request): ReadGrant | 401 | 403 | 404 {
   const config = process.env.MCP_LOCAL_GRANTS;

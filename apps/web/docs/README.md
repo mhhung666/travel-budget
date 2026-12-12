@@ -23,7 +23,7 @@
 
 ## 開發優先順序
 
-依[專案路線](../../mobile/docs/ROADMAP.md#目前優先)，最優先開發外部 AI 助理串接。[P1 本機唯讀原型](plans/EXTERNAL_AI.md#p1-本機唯讀原型)已可測試，正式 OAuth 授權及外部連線待 P2。
+依[專案路線](../../mobile/docs/ROADMAP.md#目前優先)，最優先開發外部 AI 助理串接。[唯讀 MCP 與 OAuth 旅行授權](plans/EXTERNAL_AI.md)已可在隔離環境測試，預設停用，外部助理連線待驗。
 
 ## 待驗與未排程事項
 

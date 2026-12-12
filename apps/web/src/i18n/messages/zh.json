@@ -100,6 +100,28 @@
       }
     }
   },
+  "assistants": {
+    "title": "已連接的 AI 助理",
+    "authorize": "允許 {name} 讀取旅行資料？",
+    "explain": "勾選旅行會分享名稱、日期與帳本幣別。行程與個人預算須另外勾選。助理無法修改資料。",
+    "offline": "允許離線存取最長 30 天。你可以隨時在設定中撤銷。",
+    "short": "預設授權 15 分鐘。",
+    "select": "選擇分享的旅行（最多 20 趟）",
+    "noTrips": "目前沒有可分享的旅行。",
+    "itinerary": "行程時間、活動與地點名稱",
+    "budget": "我的預算與分攤進度",
+    "deny": "拒絕",
+    "allow": "允許讀取 {count} 趟旅行",
+    "invalid": "授權要求無效，請回到助理重新連線。",
+    "manage": "撤銷後，助理無法再讀取資料或更新憑證。先前分享的資訊可能仍保留在對話紀錄中。",
+    "empty": "尚未連接任何助理",
+    "expires": "到期時間 {date}",
+    "lastUsed": "最後使用 {date}",
+    "unused": "尚未使用",
+    "unavailable": "已無旅行存取權",
+    "basic": "旅行基本資料",
+    "revoke": "撤銷授權"
+  },
   "settings": {
     "title": "個人設定",
     "version": "版本 v{version}",

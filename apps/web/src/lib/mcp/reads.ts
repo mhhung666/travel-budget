@@ -5,7 +5,7 @@ import { dateForDayNumber, dayNumberForDate, toDateOnly } from '@/lib/itineraryD
 import type { LeanDay } from '@/lib/itineraryRead';
 import { baseCurrency, validateLedgerChildrenBatch } from '@/lib/ledger';
 import { withTripReadInDatabase } from '@/lib/tripWriteTransaction';
-import type { ReadGrant } from './localGrant';
+import type { ReadGrant } from './access';
 
 export async function listTrips(db: mongo.Db, grant: ReadGrant) {
   const access = new Map(grant.trips.map((t) => [t.tripId, t.scopes]));

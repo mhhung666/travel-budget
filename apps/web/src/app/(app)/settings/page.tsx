@@ -4,6 +4,7 @@ import { AccountSettingsSkeleton } from '@/components/skeletons';
 
 import {
   BarChart3,
+  Bot,
   Bell,
   ChevronRight,
   Lock,
@@ -38,6 +39,7 @@ import { AiUsageCard } from '@/components/settings';
 export default function SettingsPage() {
   const router = useRouter();
   const t = useTranslations('settings');
+  const tAssistants = useTranslations('assistants');
   const tNav = useTranslations('nav');
   const tFriends = useTranslations('friends');
   const tCommon = useTranslations('common');
@@ -65,6 +67,7 @@ export default function SettingsPage() {
   const items: { icon: LucideIcon; label: string; href: string }[] = [
     { icon: User, label: t('profile.title'), href: ROUTES.SETTINGS_ACCOUNT },
     { icon: Users, label: tFriends('title'), href: ROUTES.SETTINGS_FRIENDS },
+    { icon: Bot, label: tAssistants('title'), href: ROUTES.SETTINGS_ASSISTANTS },
     { icon: Lock, label: t('password.title'), href: ROUTES.SETTINGS_SECURITY },
     { icon: Bell, label: t('notifications.title'), href: ROUTES.SETTINGS_NOTIFICATIONS },
     { icon: Palette, label: t('appearance.title'), href: ROUTES.SETTINGS_APPEARANCE },

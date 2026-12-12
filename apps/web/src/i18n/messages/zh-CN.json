@@ -100,6 +100,28 @@
       }
     }
   },
+  "assistants": {
+    "title": "已连接的 AI 助手",
+    "authorize": "允许 {name} 读取旅行数据？",
+    "explain": "勾选旅行会分享名称、日期与账本币种。行程与个人预算须另外勾选。助手无法修改数据。",
+    "offline": "允许离线访问最长 30 天。你可以随时在设置中撤销。",
+    "short": "默认授权 15 分钟。",
+    "select": "选择分享的旅行（最多 20 趟）",
+    "noTrips": "目前没有可分享的旅行。",
+    "itinerary": "行程时间、活动与地点名称",
+    "budget": "我的预算与分摊进度",
+    "deny": "拒绝",
+    "allow": "允许读取 {count} 趟旅行",
+    "invalid": "授权请求无效，请返回助手重新连接。",
+    "manage": "撤销后，助手无法再读取数据或刷新凭证。先前分享的信息可能仍保留在对话记录中。",
+    "empty": "尚未连接任何助手",
+    "expires": "到期时间 {date}",
+    "lastUsed": "最后使用 {date}",
+    "unused": "尚未使用",
+    "unavailable": "已无旅行访问权限",
+    "basic": "旅行基本信息",
+    "revoke": "撤销授权"
+  },
   "settings": {
     "title": "个人设置",
     "version": "版本 v{version}",

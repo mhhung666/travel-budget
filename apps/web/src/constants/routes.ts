@@ -34,6 +34,7 @@ export const ROUTES = {
   TRIP_SETTINGS: (id: string | number) => `/trips/${id}/settings`,
   SETTINGS: '/settings',
   // 「我的」子頁（settings 由單頁拆成列表選單＋子頁，UI/UX 重設計 5.5）
+  SETTINGS_ASSISTANTS: '/settings/assistants',
   SETTINGS_ACCOUNT: '/settings/account',
   SETTINGS_SECURITY: '/settings/security',
   SETTINGS_NOTIFICATIONS: '/settings/notifications',
@@ -68,6 +69,7 @@ export const ROUTES = {
 export const PROTECTED_ROUTES = [
   '/trips',
   '/settings',
+  '/settings/assistants',
   '/settings/account',
   '/settings/security',
   '/settings/notifications',

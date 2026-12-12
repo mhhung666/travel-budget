@@ -45,6 +45,7 @@ const rpc = (method: string, params: object = {}) =>
 const call = (name: string, args: object = {}) => rpc('tools/call', { name, arguments: args });
 
 beforeEach(() => {
+  vi.stubEnv('MCP_OAUTH_CLIENTS', '');
   vi.stubEnv('MCP_LOCAL_GRANTS', JSON.stringify([grant]));
 });
 afterEach(() => {

@@ -41,6 +41,15 @@ declare global {
 declare const self: ServiceWorkerGlobalScope;
 
 const runtimeCaching: RuntimeCaching[] = [
+  {
+    matcher: ({ sameOrigin, url }) =>
+      sameOrigin &&
+      (url.pathname.startsWith('/oauth/') ||
+        url.pathname === '/settings/assistants' ||
+        url.pathname.startsWith('/.well-known/oauth-')),
+    method: 'GET',
+    handler: new NetworkOnly(),
+  },
   // Explicit fresh exports must never fall back to a previously authorized API response.
   {
     matcher: ({ request, sameOrigin, url }) =>

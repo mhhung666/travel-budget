@@ -5,7 +5,7 @@ import { withLedgerV2 } from '@/lib/ledger';
 import { dbConnect } from '@/lib/mongodb';
 import { TripWriteError } from '@/lib/tripWriteTransaction';
 import { getItinerary, getMyBudget, listTrips } from './reads';
-import type { ReadGrant } from './localGrant';
+import type { ReadGrant } from './access';
 
 const tools = {
   list_trips: {

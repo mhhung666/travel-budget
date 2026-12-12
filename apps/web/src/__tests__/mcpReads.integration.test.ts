@@ -4,7 +4,9 @@ import { mongo } from 'mongoose';
 import { describe, it, expect, vi } from 'vitest';
 import { callTool } from '@/lib/mcp/tools';
 import { dbConnect } from '@/lib/mongodb';
-import type { ReadGrant } from '@/lib/mcp/localGrant';
+import type { ReadGrant } from '@/lib/mcp/access';
+import { authorizationRequest, hash } from '@/lib/mcp/oauth/config';
+import { approve, connections, exchange, resolveAccess, revokeGrant } from '@/lib/mcp/oauth/grants';
 
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
 vi.mock('@/lib/env', () => ({
@@ -97,7 +99,61 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       expect(
         await db.collection('trips').countDocuments({ expenseDeliveryFence: { $exists: true } })
       ).toBe(0);
+      await db.collection('users').insertMany([{ _id: actor }, { _id: peer }]);
+      const issuer = 'https://budget.example';
+      const resource = issuer + '/api/mcp';
+      const redirect_uri = 'https://test.example/callback';
+      const config = {
+        issuer,
+        resource,
+        clients: [{ id: 'test', name: 'Test', redirectUris: [redirect_uri] }],
+      };
+      const code_verifier = 'x'.repeat(50);
+      const request = authorizationRequest(config, {
+        response_type: 'code',
+        client_id: 'test',
+        redirect_uri,
+        state: 'test',
+        resource,
+        code_challenge: hash(code_verifier),
+        code_challenge_method: 'S256',
+        scope: 'trips:read budget:read itinerary:read offline_access',
+      })!;
+      const owner = { userId: access.actorId };
+      expect(await approve(db, config, request, owner, access.trips, randomUUID())).toBeNull();
+      const issue = async () => {
+        const code = await approve(db, config, request, owner, [access.trips[0]], randomUUID());
+        expect(code).toBeTruthy();
+        return new URLSearchParams({
+          grant_type: 'authorization_code',
+          resource,
+          code_verifier,
+          redirect_uri,
+          code: code!,
+        });
+      };
+      const race = await issue();
+      const redeem = (form: URLSearchParams) => exchange(db, config, 'test', form);
+      const results = await Promise.all([redeem(race), redeem(race)]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+      expect(await resolveAccess(db, config, results.find(Boolean)!.access_token)).toBeNull();
+      const tokens = await redeem(await issue());
+      const grants = await connections(db, access.actorId, 0);
+      expect(grants).toHaveLength(1);
+      expect(await connections(db, peer.toHexString(), 0)).toEqual([]);
+      await revokeGrant(db, peer.toHexString(), grants[0]._id);
+      const read = () => resolveAccess(db, config, tokens!.access_token);
+      expect(await read()).toMatchObject({ actorId: access.actorId, trips: [access.trips[0]] });
       await db.collection('trips').updateOne({ _id: trip }, { $set: { members: [peerMember] } });
+      const afterExit = await read();
+      if (!afterExit || afterExit === 'limited') throw new Error('Expected active grant');
+      expect(await callTool(afterExit, 'list_trips', {})).toMatchObject({
+        structuredContent: { trips: [] },
+      });
+      expect(await callTool(afterExit, 'get_my_budget', { tripId })).toEqual(hidden);
+      await revokeGrant(db, access.actorId, grants[0]._id);
+      expect(await read()).toBeNull();
+      expect(await connections(db, access.actorId, 0)).toEqual([]);
       expect(await callTool(access, 'get_my_budget', { tripId })).toEqual(hidden);
       expect(await callTool(access, 'get_itinerary', { tripId })).toEqual(hidden);
       expect(await callTool(access, 'list_trips', {})).toMatchObject({

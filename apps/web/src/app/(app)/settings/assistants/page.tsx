@@ -1,0 +1,78 @@
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { getFormatter, getTranslations } from 'next-intl/server';
+import { Unplug } from 'lucide-react';
+import { SettingsSubpage } from '@/components/settings/SettingsSubpage';
+import { Button } from '@/components/ui/button';
+import { ROUTES } from '@/constants/routes';
+import { getSession } from '@/lib/auth';
+import { dbConnect } from '@/lib/mongodb';
+import { connections, memberTrips, revokeGrant } from '@/lib/mcp/oauth/grants';
+
+export const dynamic = 'force-dynamic';
+export default async function Assistants() {
+  const session = await getSession();
+  if (!session) redirect(ROUTES.LOGIN);
+  const t = await getTranslations('assistants');
+  const format = await getFormatter();
+  const actorId = session.userId;
+  const db = (await dbConnect()).connection.db!;
+  const grants = await connections(db, actorId, session.authVersion ?? 0);
+  const ids = [...new Set(grants.flatMap((grant) => grant.trips.map((trip) => trip.tripId)))];
+  const names = new Map(
+    ids.length ? (await memberTrips(db, actorId, ids)).map((trip) => [trip.id, trip.name]) : []
+  );
+  const date = (value: Date) =>
+    format.dateTime(value, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
+  async function revoke(id: string) {
+    'use server';
+    const viewer = await getSession();
+    if (!viewer || viewer.userId !== actorId) redirect(ROUTES.SETTINGS);
+    await revokeGrant((await dbConnect()).connection.db!, viewer.userId, id);
+    revalidatePath(ROUTES.SETTINGS_ASSISTANTS);
+  }
+  return (
+    <SettingsSubpage title={t('title')}>
+      <p className="mb-5 text-sm leading-6 text-muted-foreground">{t('manage')}</p>
+      {!grants.length && (
+        <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
+          <Unplug aria-hidden="true" className="mx-auto mb-3 size-6" />
+          {t('empty')}
+        </div>
+      )}
+      {grants.map((grant) => (
+        <article key={grant._id} className="mb-4 rounded-xl border bg-card p-5">
+          <h2 className="break-words text-lg font-semibold">{grant.clientName}</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {t('expires', { date: date(grant.expiresAt) })}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {grant.lastUsedAt ? t('lastUsed', { date: date(grant.lastUsedAt) }) : t('unused')}
+          </p>
+          <ul className="my-4 divide-y border-y">
+            {grant.trips.map((trip) => (
+              <li key={trip.tripId} className="break-words py-3">
+                <div className="font-medium">{names.get(trip.tripId) ?? t('unavailable')}</div>
+                {names.has(trip.tripId) && (
+                  <p className="text-sm text-muted-foreground">
+                    {[
+                      t('basic'),
+                      ...trip.scopes.map((scope) =>
+                        t(scope === 'budget:read' ? 'budget' : 'itinerary')
+                      ),
+                    ].join(' · ')}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+          <form action={revoke.bind(null, grant._id)}>
+            <Button type="submit" variant="outline" className="text-destructive">
+              {t('revoke')}
+            </Button>
+          </form>
+        </article>
+      ))}
+    </SettingsSubpage>
+  );
+}

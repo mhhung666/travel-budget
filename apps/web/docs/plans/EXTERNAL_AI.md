@@ -1,12 +1,35 @@
 # 外部 AI 助理串接 Travel Budget
 
-2026-12-12 列為[全專案第一順位](../../../mobile/docs/ROADMAP.md#目前優先)。P1 已有 Web 本機唯讀原型，尚未部署。P2 再接 OAuth 與外部助理，後續才開放草稿和 Web／PWA 確認。原生 App 沿用現有資料讀取。
+2026-12-12 列為[全專案第一順位](../../../mobile/docs/ROADMAP.md#目前優先)。Web 已實作本機唯讀原型及預先登記用戶端的 OAuth 旅行授權，尚未部署或實測外部助理。後續才開放草稿和 Web／PWA 確認。原生 App 沿用現有資料讀取。
+
+## P2 OAuth 旅行授權與撤銷
+
+使用者在助理端發起連線，登入 Travel Budget 後核對助理、回呼網域及本人帳號，勾選 1 至 20 趟旅行。每趟分享基本資料，可分別加選行程與本人預算，預設都不勾選。拒絕不產生授權。到「設定 → 已連接的 AI 助理」查看每次授權、最後使用及到期時間，撤銷會停止該連線後續讀取和續期。已傳給第三方的資料無法收回。換旅行或擴權須重新同意，舊連線可分別撤銷。
+
+### 隔離環境設定
+
+1. 確認 Web 指向測試用 MongoDB replica set，執行 `pnpm --filter @travel-budget/web migrate:up` 建立[授權查詢與 TTL 索引](../../migrations/20261212100000-mcp-oauth-grants.js)。此命令會套用所有待執行的遷移。到期與撤銷判斷不依賴背景清理。
+2. 依下例設定 Web 環境變數並重新啟動。使用實際對外 HTTPS origin 及助理提供的精確回呼 URI，開發環境才允許 loopback HTTP。每個 ID 專屬一個用戶端，不能轉給其他助理。公開用戶端免密鑰，機密用戶端另填 `secretHash`，值為高熵隨機密鑰的 SHA-256 小寫 hex，用戶端使用 Basic 或表單驗證。不要提交真實憑證。
+
+   ```dotenv
+   APP_URL=https://budget.example
+   MCP_OAUTH_CLIENTS=[{"id":"demo","name":"Demo Assistant","redirectUris":["https://assistant.example/callback"]}]
+   ```
+
+3. 助理填入 `https://budget.example/api/mcp` 和登記的 client ID。未帶權杖的 POST 回 401，指向 `/.well-known/oauth-protected-resource/api/mcp`，授權伺服器資訊在 `/.well-known/oauth-authorization-server`。留空 `MCP_OAUTH_CLIENTS` 即停用 OAuth。非空時停用 P1 憑證，設定無效時拒絕服務。
+
+### 協定與驗證
+
+- `GET /oauth/authorize` 使用 `response_type=code`、`client_id`、`redirect_uri`、隨機 `state`、`code_challenge_method=S256`、`code_challenge` 及指向完整 MCP URL 的 `resource`。空白分隔的 `scope` 預設為 `trips:read`，可追加 `itinerary:read`、`budget:read`、`offline_access`。同意畫面有效 10 分鐘。用戶端須驗證回呼的 `state` 和 `iss`。
+- `POST /oauth/token` 以 URL 編碼表單傳送用戶端身分、相同的 `resource`、`grant_type=authorization_code`、`redirect_uri`、`code_verifier` 和 2 分鐘內有效的一次性 `code`。實際權限以回傳的 `scope` 和 `list_trips` 各旅行權限為準。MCP 使用 Bearer access token，最長 15 分鐘。
+- 只有請求且另行勾選離線存取才核發 refresh token。續期傳送用戶端身分、`resource`、`grant_type=refresh_token` 和 `refresh_token`。每次輪替立即取代前一組，最長自首次交換起 30 天。避免並行兌換，重用仍在效期內的舊憑證會撤銷同一連線。用戶端可向 `POST /oauth/revoke` 以表單提交用戶端身分與 `token` 撤銷。
+- 執行 `pnpm --filter @travel-budget/web exec vitest run src/__tests__/mcp` 驗證表單、授權流程和路由。依[隔離資料庫說明](../../../../docs/DEVELOPMENT.md#契約與驗證)執行 `pnpm --filter @travel-budget/web test:member-db`，驗證並行兌換、跨帳號撤銷及退團後的資料隔離。對外開放前仍需真實助理回呼與續期驗收。
 
 ## P1 本機唯讀原型
 
 [`POST /api/mcp`](../../src/app/api/mcp/route.ts) 支援無狀態 Streamable HTTP 的 JSON 回應、`initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。以 [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 為主要協定版本。P1 僅實作這個子集，無 SSE、OAuth、寫入或外部連線。正式環境與未設定授權時回 404。
 
-從根目錄執行 `pnpm --filter @travel-budget/web exec vitest run src/__tests__/mcpRoute.test.ts`，不需連線，使用模擬資料庫測試完整路由。真實資料隔離案例已加入 [replica set 測試](../../../../docs/DEVELOPMENT.md#契約與驗證)，執行 `pnpm --filter @travel-budget/web test:member-db`。真實 MongoDB、HTTP 用戶端與助理連線仍待驗。
+使用此模式時請留空 `MCP_OAUTH_CLIENTS`。測試命令見上方「協定與驗證」。
 
 ### 手動試用
 
@@ -52,7 +75,7 @@ unset token
 
 ## 連接方式
 
-P2 將本機協定處理切換至 TypeScript MCP SDK，在原路徑提供 HTTPS [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) 端點。採 Node runtime，跨請求狀態存既有 MongoDB。工具放在 Web 後端，走 [v2 帳本 context](../../src/lib/ledger.ts) 及既有領域服務。保留 Web cookie 與 Mobile bearer 的原始用途。只暴露下列工具，不向助理匯出整份手機 OpenAPI。
+P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) JSON 子集。採 Node runtime，跨請求狀態存既有 MongoDB。工具走 Web 後端 [v2 帳本 context](../../src/lib/ledger.ts) 及既有領域服務。Web cookie 與 Mobile bearer 不能呼叫 MCP。仍待驗證官方 TypeScript MCP SDK 及各助理的用戶端登記方式。
 
 | 助理 | 個人測試途徑 | 需確認 |
 | --- | --- | --- |
@@ -62,10 +85,10 @@ P2 將本機協定處理切換至 TypeScript MCP SDK，在原路徑提供 HTTPS 
 
 ## 授權與撤銷
 
-- 採 [MCP 授權規格](https://modelcontextprotocol.io/specification/latest/basic/authorization)。用成熟的 OAuth 2.1 授權伺服器或套件接現有帳號，支援授權碼、PKCE S256、精確回呼 URI、state、受保護資源與授權伺服器探索、綁定 MCP 資源的短效 access token。先驗證兩端支援的 CIMD 用戶端註冊方式。需要持續使用才核發可輪替的 refresh token。
+- 依 [MCP 授權規格](https://modelcontextprotocol.io/specification/latest/basic/authorization)採預先登記模式，尚未提供 CIMD 或動態註冊。Web 以 `jose` 簽驗專用授權碼和權杖，分別衍生簽章金鑰，資料庫不保存原始憑證。
 - 登入與同意畫面使用 Web session。後端保存授權紀錄，綁定帳號、OAuth client、勾選的旅行及各旅行權限、到期和撤銷時間。工具僅接受 MCP 專用 token，逐次驗簽或查驗 token、核對 issuer、audience、期限及授權紀錄。身分從憑證取得，拒絕由參數指定本人。
-- 每次列舉、呼叫、查草稿及提交都取授權範圍與當下旅行角色的交集。換旅行或擴權須重新同意。Web「已連接的助理」顯示授權和最後使用時間，可撤銷連線，阻止後續讀取、續期與未確認草稿提交。撤銷無法收回已傳到第三方的內容。
-- 依帳號與用戶端限流，限制查詢日期範圍與草稿大小。紀錄工具、授權識別碼、時間與結果，不記 token、原始對話、預算金額或訂位資料。所有旅行文字當作資料處理，不得改變工具權限。
+- 每次讀取檢查帳號驗證版本與目前的旅行成員資格，變更密碼後舊權杖失效。未來草稿查詢與提交也須重驗授權、角色與版本。
+- 每分鐘限制同意 20 次／帳號、換發與撤銷合計 300 次／用戶端、MCP 120 次／帳號與用戶端。紀錄工具、授權識別碼、時間與結果，不記 token、原始對話、預算金額或訂位資料。所有旅行文字當作資料處理，不得改變工具權限。
 
 ## 最小工具契約（提案）
 

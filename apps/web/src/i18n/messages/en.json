@@ -100,6 +100,28 @@
       }
     }
   },
+  "assistants": {
+    "title": "Connected AI assistants",
+    "authorize": "Allow {name} to read trip data?",
+    "explain": "Selecting a trip shares its name, dates and ledger currency. Choose itinerary and personal budget access separately. The assistant cannot edit anything.",
+    "offline": "Allow access while you are away for up to 30 days. Revoke access anytime in Settings.",
+    "short": "Access lasts 15 minutes by default.",
+    "select": "Choose up to 20 trips",
+    "noTrips": "No trips available to share.",
+    "itinerary": "Itinerary times, activities and place names",
+    "budget": "My budget and spending share",
+    "deny": "Deny",
+    "allow": "Allow access ({count})",
+    "invalid": "Invalid authorization request. Reconnect from your assistant.",
+    "manage": "Revoking blocks further reads and token renewal. Previously shared information may remain in the assistant’s chat history.",
+    "empty": "No assistants connected",
+    "expires": "Expires {date}",
+    "lastUsed": "Last used {date}",
+    "unused": "Not used yet",
+    "unavailable": "Trip access lost",
+    "basic": "Trip details",
+    "revoke": "Revoke access"
+  },
   "settings": {
     "title": "Settings",
     "version": "Version v{version}",

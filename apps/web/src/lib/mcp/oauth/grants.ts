@@ -1,0 +1,300 @@
+import { createHmac } from 'node:crypto';
+import { SignJWT, jwtVerify } from 'jose';
+import { mongo } from 'mongoose';
+import { z } from 'zod';
+import { idSchema } from '@travel-budget/contracts';
+import { getEnv } from '@/lib/env';
+import { toDateOnly } from '@/lib/itineraryDayTarget';
+import { logger } from '@/lib/logger';
+import { tripAccess, tripScopes, type ReadGrant } from '../access';
+import { consentLifetimeMs, hash, type Authorization, type OAuthConfig } from './config';
+
+const accessSeconds = 900;
+const grantMs = 30 * 24 * 60 * 60 * 1000;
+type Grant = ReadGrant & {
+  _id: string;
+  clientId: string;
+  clientName: string;
+  redirectUri: string;
+  resource: string;
+  challenge: string;
+  scope: string;
+  authVersion: number;
+  generation: number;
+  expiresAt: Date;
+  createdAt: Date;
+  lastUsedAt?: Date;
+  revokedAt: Date | null;
+};
+const grants = (db: mongo.Db) => db.collection<Grant>('mcpoauthgrants');
+
+export async function withinLimit(db: mongo.Db, key: string, maximum: number) {
+  const minute = Math.floor(Date.now() / 60000);
+  const row = await db
+    .collection<{ _id: string; count: number; expiresAt: Date }>('mcpoauthlimits')
+    .findOneAndUpdate(
+      { _id: hash(key) + ':' + minute },
+      { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((minute + 2) * 60000) } },
+      { upsert: true, returnDocument: 'after' }
+    );
+  return !!row && row.count <= maximum;
+}
+
+export async function memberTrips(db: mongo.Db, actorId: string, ids?: string[]) {
+  const rows = await db
+    .collection('trips')
+    .find(
+      {
+        'members.user': new mongo.ObjectId(actorId),
+        expenseDeliveryDeleting: { $ne: true },
+        ...(ids ? { _id: { $in: ids.map((id) => new mongo.ObjectId(id)) } } : {}),
+      },
+      { projection: { name: 1, startDate: 1 } }
+    )
+    .sort({ startDate: -1, _id: 1 })
+    .toArray();
+  return rows.map((row) => ({
+    id: row._id.toHexString(),
+    name: String(row.name),
+    startDate: toDateOnly(row.startDate) ?? undefined,
+  }));
+}
+
+export function selection(data: FormData, request: Authorization) {
+  const ids = data.getAll('trip');
+  if (!ids.length || ids.length > 20 || !ids.every((id) => idSchema.safeParse(id).success))
+    return null;
+  const parsed = tripAccess.safeParse(
+    ids.map((tripId) => ({
+      tripId,
+      scopes: tripScopes.filter(
+        (scope) => request.requested.includes(scope) && data.has(scope + ':' + tripId)
+      ),
+    }))
+  );
+  return parsed.success ? parsed.data : null;
+}
+
+// A code, an access token and a refresh token each have their own signing domain.
+// Only the grant and its current generation live in MongoDB, never bearer values.
+type Kind = 'code' | 'access' | 'refresh';
+const key = (kind: Kind) =>
+  createHmac('sha256', getEnv().JWT_SECRET)
+    .update('travel-budget/mcp/' + kind)
+    .digest();
+const claims = z.object({
+  sub: z.uuid(),
+  clientId: z.string(),
+  generation: z.number().int().nonnegative(),
+  exp: z.number(),
+});
+async function sign(config: OAuthConfig, grant: Grant, kind: Kind) {
+  const limit = Math.floor(grant.expiresAt.getTime() / 1000);
+  const ttl = kind === 'code' ? 120 : accessSeconds;
+  const expiry = kind === 'refresh' ? limit : Math.min(limit, Math.floor(Date.now() / 1000) + ttl);
+  return new SignJWT({ clientId: grant.clientId, generation: grant.generation })
+    .setProtectedHeader({ alg: 'HS256', typ: 'mcp-' + kind + '+jwt' })
+    .setSubject(grant._id)
+    .setIssuer(config.issuer)
+    .setAudience(config.resource)
+    .setIssuedAt()
+    .setExpirationTime(expiry)
+    .sign(key(kind));
+}
+async function verify(config: OAuthConfig, token: string, kind: Kind) {
+  try {
+    const { payload } = await jwtVerify(token, key(kind), {
+      algorithms: ['HS256'],
+      typ: 'mcp-' + kind + '+jwt',
+      issuer: config.issuer,
+      audience: config.resource,
+    });
+    return claims.parse(payload);
+  } catch {
+    return null;
+  }
+}
+export async function approve(
+  db: mongo.Db,
+  config: OAuthConfig,
+  request: Authorization,
+  actor: { userId: string; authVersion?: number },
+  trips: ReadGrant['trips'],
+  id: string
+) {
+  const client = config.clients.find((c) => c.id === request.clientId);
+  if (
+    !client?.redirectUris.includes(request.redirectUri) ||
+    request.resource !== config.resource ||
+    !tripAccess.safeParse(trips).success ||
+    trips.some((t) => t.scopes.some((s) => !request.requested.includes(s)))
+  )
+    return null;
+  if (!(await withinLimit(db, 'consent:' + actor.userId, 20))) return null;
+  const allowed = await memberTrips(
+    db,
+    actor.userId,
+    trips.map((t) => t.tripId)
+  );
+  if (allowed.length !== trips.length) return null;
+  const scope = request.requested
+    .filter(
+      (s) =>
+        s === 'trips:read' ||
+        s === 'offline_access' ||
+        trips.some((t) => t.scopes.some((v) => v === s))
+    )
+    .join(' ');
+  const grant: Grant = {
+    _id: id,
+    actorId: actor.userId,
+    authVersion: actor.authVersion ?? 0,
+    trips,
+    scope,
+    clientId: client.id,
+    clientName: client.name,
+    redirectUri: request.redirectUri,
+    resource: config.resource,
+    challenge: request.challenge,
+    generation: 0,
+    createdAt: new Date(),
+    expiresAt: new Date(Date.now() + consentLifetimeMs),
+    revokedAt: null,
+  };
+  try {
+    await grants(db).insertOne(grant);
+  } catch (error) {
+    if (error instanceof mongo.MongoServerError && error.code === 11000) return null;
+    throw error;
+  }
+  return sign(config, grant, 'code');
+}
+
+async function activeGrant(db: mongo.Db, config: OAuthConfig, id: string, clientId: string) {
+  const row = await grants(db).findOne({
+    _id: id,
+    clientId,
+    resource: config.resource,
+    revokedAt: null,
+    expiresAt: { $gt: new Date() },
+  });
+  if (
+    !row ||
+    !config.clients.some((c) => c.id === clientId && c.redirectUris.includes(row.redirectUri))
+  )
+    return null;
+  const user = await db
+    .collection('users')
+    .findOne(
+      { _id: new mongo.ObjectId(row.actorId), isVirtual: { $ne: true } },
+      { projection: { authVersion: 1 } }
+    );
+  if (!user || (user.authVersion ?? 0) !== row.authVersion) return null;
+  return row;
+}
+export async function revokeGrant(db: mongo.Db, actorId: string, id: string) {
+  if (!z.uuid().safeParse(id).success) return;
+  const changed = await grants(db).updateOne(
+    { _id: id, actorId, revokedAt: null },
+    { $set: { revokedAt: new Date() } }
+  );
+  if (changed.modifiedCount) logger.info('MCP authorization revoked', { grantId: id });
+}
+export async function revokeToken(
+  db: mongo.Db,
+  config: OAuthConfig,
+  clientId: string,
+  token: string
+) {
+  const payload =
+    (await verify(config, token, 'access')) ?? (await verify(config, token, 'refresh'));
+  if (!payload || payload.clientId !== clientId) return;
+  const row = await activeGrant(db, config, payload.sub, clientId);
+  if (row) await revokeGrant(db, row.actorId, row._id);
+}
+export async function exchange(
+  db: mongo.Db,
+  config: OAuthConfig,
+  clientId: string,
+  form: URLSearchParams
+) {
+  const refresh = form.get('grant_type') === 'refresh_token';
+  const value = form.get(refresh ? 'refresh_token' : 'code');
+  if (!value || form.get('resource') !== config.resource) return null;
+  const payload = await verify(config, value, refresh ? 'refresh' : 'code');
+  if (!payload || payload.clientId !== clientId) return null;
+  const row = await activeGrant(db, config, payload.sub, clientId);
+  if (!row) return null;
+  const offline = row.scope.split(' ').includes('offline_access');
+  if (refresh) {
+    if (!offline || (form.has('scope') && form.get('scope') !== row.scope)) return null;
+  } else {
+    const verifier = form.get('code_verifier') ?? '';
+    if (
+      !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) ||
+      hash(verifier) !== row.challenge ||
+      form.get('redirect_uri') !== row.redirectUri
+    )
+      return null;
+  }
+  const expiresAt = refresh
+    ? row.expiresAt
+    : new Date(Date.now() + (offline ? grantMs : accessSeconds * 1000));
+  // One compare-and-swap consumes the code or rotates the refresh token even under concurrent requests.
+  const next = await grants(db).findOneAndUpdate(
+    {
+      _id: row._id,
+      generation: payload.generation,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    },
+    { $inc: { generation: 1 }, $set: { expiresAt } },
+    { returnDocument: 'after' }
+  );
+  if (!next) {
+    // Reuse of an authenticated credential invalidates its whole token family.
+    await revokeGrant(db, row.actorId, row._id);
+    return null;
+  }
+  logger.info('MCP authorization exchanged', { grantId: row._id, clientId, refresh });
+  return {
+    access_token: await sign(config, next, 'access'),
+    token_type: 'Bearer',
+    scope: next.scope,
+    expires_in: Math.min(
+      accessSeconds,
+      Math.floor(expiresAt.getTime() / 1000) - Math.floor(Date.now() / 1000)
+    ),
+    ...(offline ? { refresh_token: await sign(config, next, 'refresh') } : {}),
+  };
+}
+
+export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: string) {
+  const payload = await verify(config, token, 'access');
+  if (!payload) return null;
+  const row = await activeGrant(db, config, payload.sub, payload.clientId);
+  if (!row || !row.generation || row.generation !== payload.generation) return null;
+  if (!(await withinLimit(db, 'read:' + row.actorId + ':' + row.clientId, 120)))
+    return 'limited' as const;
+  const touched = await grants(db).updateOne(
+    { _id: row._id, generation: row.generation, revokedAt: null, expiresAt: { $gt: new Date() } },
+    { $set: { lastUsedAt: new Date() } }
+  );
+  if (!touched.matchedCount) return null;
+  return { actorId: row.actorId, trips: row.trips, grantId: row._id, clientId: row.clientId };
+}
+export async function connections(db: mongo.Db, actorId: string, authVersion: number) {
+  return grants(db)
+    .find(
+      {
+        actorId,
+        authVersion,
+        revokedAt: null,
+        generation: { $gt: 0 },
+        expiresAt: { $gt: new Date() },
+      },
+      { projection: { clientName: 1, trips: 1, scope: 1, lastUsedAt: 1, expiresAt: 1 } }
+    )
+    .sort({ createdAt: -1 })
+    .toArray();
+}
