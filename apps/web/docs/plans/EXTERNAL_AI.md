@@ -1,8 +1,48 @@
 # 外部 AI 助理串接 Travel Budget
 
-2026-12-12 列為[全專案第一順位](../../../mobile/docs/ROADMAP.md#目前優先)，尚未實作或部署。先驗證 ChatGPT 的 dot 與 Grok Bot，另驗證 Meta Muse 的個人連線。第一版限既有旅行，從 Web／PWA 確認，原生 App 沿用現有資料讀取。
+2026-12-12 列為[全專案第一順位](../../../mobile/docs/ROADMAP.md#目前優先)。P1 已有 Web 本機唯讀原型，尚未部署。P2 再接 OAuth 與外部助理，後續才開放草稿和 Web／PWA 確認。原生 App 沿用現有資料讀取。
 
-## 使用情境
+## P1 本機唯讀原型
+
+[`POST /api/mcp`](../../src/app/api/mcp/route.ts) 支援無狀態 Streamable HTTP 的 JSON 回應、`initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。以 [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 為主要協定版本。P1 僅實作這個子集，無 SSE、OAuth、寫入或外部連線。正式環境與未設定授權時回 404。
+
+從根目錄執行 `pnpm --filter @travel-budget/web exec vitest run src/__tests__/mcpRoute.test.ts`，不需連線，使用模擬資料庫測試完整路由。真實資料隔離案例已加入 [replica set 測試](../../../../docs/DEVELOPMENT.md#契約與驗證)，執行 `pnpm --filter @travel-budget/web test:member-db`。真實 MongoDB、HTTP 用戶端與助理連線仍待驗。
+
+### 手動試用
+
+先依 [Web 設定](../../README.md#3-設定環境變數)將 Web 指向隔離的本機 MongoDB replica set，填入測試帳號及所屬旅行的 ObjectId。以下命令在專案根目錄執行。只將查詢用的雜湊傳給 Web，原始憑證保留在目前 shell，用完即清除。僅限本機測試，不要開公開隧道或把憑證傳給外部助理。
+
+```bash
+actor_id='替換為帳號 ObjectId'
+trip_id='替換為旅行 ObjectId'
+token=$(openssl rand -hex 32)
+token_hash=$(printf '%s' "$token" | openssl dgst -sha256 -r | cut -d' ' -f1)
+expires=$(node -p 'new Date(Date.now() + 3600000).toISOString()')
+MCP_LOCAL_GRANTS=$(printf '[{"tokenHash":"%s","expiresAt":"%s","actorId":"%s","trips":[{"tripId":"%s","scopes":["itinerary:read","budget:read"]}]}]' "$token_hash" "$expires" "$actor_id" "$trip_id") \
+  pnpm --filter @travel-budget/web dev --hostname 127.0.0.1 --port 3100 &
+```
+
+伺服器啟動後，在同一個 shell 測試。每個請求都驗證憑證及有效期。每筆旅行授權有列表讀權，可各自移除行程或預算 scope。移除授權後重啟服務即撤銷，客戶端不可傳入 actorId。
+
+```bash
+mcp_local_post() {
+  printf 'Authorization: Bearer %s\n' "$token" | curl -sS -H @- \
+    -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+    -H 'MCP-Protocol-Version: 2025-11-25' --data "$1" http://127.0.0.1:3100/api/mcp
+}
+mcp_local_post '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"local","version":"dev"}}}'
+mcp_local_post '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+mcp_local_post '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+mcp_local_post '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_trips","arguments":{}}}'
+for tool in get_itinerary get_my_budget; do
+  mcp_local_post "$(printf '{"jsonrpc":"2.0","id":"%s","method":"tools/call","params":{"name":"%s","arguments":{"tripId":"%s"}}}' "$tool" "$tool" "$trip_id")"
+done
+unset token
+```
+
+測完用 `jobs` 找到該開發服務，切回前景後以 Ctrl+C 結束。每份測試授權最多 20 趟旅行。行程按活動開始日列出，每次最多 14 個行程日，可帶 `afterDay` 接續 `nextAfterDay`，或同時帶 `from`、`to` 篩選最多 14 個日曆日。未定出發日的旅行可依日號查詢。未授權、已退團與不存在的旅行均回 `NOT_FOUND`。
+
+## 後續使用情境
 
 使用者連接 Travel Budget，登入後只選「會津滑雪」，允許讀取行程、讀取本人預算及建立兩類草稿。之後可以對助理說「幫我把第二天下午排去貓魔滑雪，餐費預算調到新台幣 8,000，其他不動」。
 
@@ -12,7 +52,7 @@
 
 ## 連接方式
 
-在 `apps/web/src/app/api/mcp/route.ts` 提供單一 HTTPS [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) 端點。用 TypeScript MCP SDK 處理協定，採 Node runtime，跨請求狀態存既有 MongoDB。工具放在 Web 後端，走 [v2 帳本 context](../../src/lib/ledger.ts) 及既有領域服務。保留 Web cookie 與 Mobile bearer 的原始用途。只暴露下列工具，不向助理匯出整份手機 OpenAPI。
+P2 將本機協定處理切換至 TypeScript MCP SDK，在原路徑提供 HTTPS [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) 端點。採 Node runtime，跨請求狀態存既有 MongoDB。工具放在 Web 後端，走 [v2 帳本 context](../../src/lib/ledger.ts) 及既有領域服務。保留 Web cookie 與 Mobile bearer 的原始用途。只暴露下列工具，不向助理匯出整份手機 OpenAPI。
 
 | 助理 | 個人測試途徑 | 需確認 |
 | --- | --- | --- |
@@ -63,7 +103,10 @@
 
 ## 開發順序與驗收
 
-1. **唯讀原型**。以兩個測試帳號、兩趟旅行驗證 dot／Grok Bot 的登入、列舉、讀取、續期及撤銷。未授權旅行與不存在的旅行回應一致。確認無訂位碼、附件及他人預算外洩。Muse 另驗同一組案例。
-2. **個人預算**。完成草稿、Web 審核與恢復。驗證只改一類、非 TWD 帳本、未確認不落帳、跨帳號連結無效、過期、雙擊、App 同時修改及回應遺失。
-3. **行程**。先新增再改期，測試跨日、同日容量、日期變更、管理員降權、私密欄位保留及多天部分失敗。在測試用 replica set 驗證並行交易，確認兩端重新讀取後一致。
-4. **後續選項**。如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。記支出另設草稿與分帳預覽。團體共同預算需要另定所有權與計算規則。
+1. **P1 唯讀原型**。以測試帳號驗證三項查詢。未授權與不存在的旅行回應一致。確認無訂位碼、附件及他人預算外洩。
+2. **P2 OAuth**。以兩個測試帳號、兩趟旅行驗證授權、續期與撤銷，完成正式環境開放前的限流及稽核。
+3. **P3 個人預算**。完成草稿、Web 審核與恢復。驗證只改一類、非 TWD 帳本、未確認不落帳、跨帳號連結無效、過期、雙擊、App 同時修改及回應遺失。
+4. **P4 行程**。先新增再改期，測試跨日、同日容量、日期變更、管理員降權、私密欄位保留及多天部分失敗。在測試用 replica set 驗證並行交易，確認兩端重新讀取後一致。
+5. **P5 跨平台驗收**。用 dot、Grok Bot 與 Muse 分別核對連線、資料範圍、工具呼叫及確認結果。
+
+如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。記支出另設草稿與分帳預覽。團體共同預算需要另定所有權與計算規則。

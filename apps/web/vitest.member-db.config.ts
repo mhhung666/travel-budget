@@ -21,6 +21,7 @@ const suites = [
   'itineraryBatchDelete',
   'itineraryWrite',
   'ledger',
+  'mcpReads',
   'memberIdentity',
   'memberManagement',
   'mobileExpenseWrite',

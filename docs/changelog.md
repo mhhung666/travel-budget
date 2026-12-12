@@ -4,9 +4,10 @@
 
 ## Unreleased
 
-### 2026-12-12：外部 AI 助理串接列為開發第一順位
+### 2026-12-12：外部 AI 助理串接與 Web 唯讀 MCP 原型
 
-- 更新[開發路線](../apps/mobile/docs/ROADMAP.md#目前優先)與 [MCP 串接計畫](../apps/web/docs/plans/EXTERNAL_AI.md)，優先驗證 Web 後端唯讀工具與 OAuth 授權，再開發本人預算與行程草稿。尚未實作或連線實測。
+- [開發路線](../apps/mobile/docs/ROADMAP.md#目前優先)優先推進外部 AI 助理串接。Web 新增 [P1 本機唯讀 MCP](../apps/web/docs/plans/EXTERNAL_AI.md#p1-本機唯讀原型)，依旅行授權及成員資格查詢旅行、行程與本人預算，正式環境關閉。
+- 新增路由及資料隔離測試。真實 MongoDB 與助理連線待驗，OAuth、行程與預算草稿尚未開放。
 
 ### 2026-12-09：修復參考匯率載入失敗
 
