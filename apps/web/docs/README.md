@@ -21,6 +21,10 @@
 - [行程日期與 PDF](archive/history/ITINERARY.md)：已交付成果、限制及 PDF 重跑方式；原 `plans/` 不再保留完成計畫。
 - [跨端旅行列表](../../../docs/design/MY_TRIPS.md)：現行設計與 UX-T3 待驗；已完成 UX-T1／T2 見 [共同 archive](../../../docs/archive/README.md)。
 
+## 開發優先順序
+
+依[專案路線](../../mobile/docs/ROADMAP.md#目前優先)，最優先開發[外部 AI 助理串接](plans/EXTERNAL_AI.md)，從唯讀 MCP 與 OAuth 授權開始。
+
 ## 待驗與未排程事項
 
 跨端驗收依 [開發路線](../../mobile/docs/ROADMAP.md) 排序。各項結果與待驗案例見 [跨日活動 CD4](../../../docs/design/ITINERARY_PRESENTATION.md#cd4-驗收進度)、[同日多選收尾](../../../docs/design/ITINERARY_BATCH_DELETE.md#本項目收尾)、[我的旅行 UX-T3](../../../docs/design/MY_TRIPS.md#ux-t3-待驗證) 與 [跨端帳務 B4](../../mobile/docs/LOCAL_ACCEPTANCE.md#b4-固定帳務案例)。

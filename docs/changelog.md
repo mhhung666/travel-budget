@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 2026-12-12：外部 AI 助理串接列為開發第一順位
+
+- 更新[開發路線](../apps/mobile/docs/ROADMAP.md#目前優先)與 [MCP 串接計畫](../apps/web/docs/plans/EXTERNAL_AI.md)，優先驗證 Web 後端唯讀工具與 OAuth 授權，再開發本人預算與行程草稿。尚未實作或連線實測。
+
 ### 2026-12-09：修復參考匯率載入失敗
 
 - Web 與 Mobile 共用後端略過 Frankfurter 回傳的非支援資產，避免加密資產代碼導致整批匯率失效。新增混合報價與無可用外幣的回歸測試。
