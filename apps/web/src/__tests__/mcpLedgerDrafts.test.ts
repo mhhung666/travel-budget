@@ -19,6 +19,8 @@ import { confirmedExpenseShares } from '@/lib/expenseSplitConfirmation';
 import { withLedgerV2 } from '@/lib/ledger';
 const mocks = vi.hoisted(() => ({
   expense: vi.fn(),
+  maintain: vi.fn(),
+  detail: vi.fn(),
   payment: vi.fn(),
   roster: vi.fn(),
   manageMember: vi.fn(),
@@ -26,6 +28,10 @@ const mocks = vi.hoisted(() => ({
   search: vi.fn(),
 }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
+vi.mock('@/lib/expenseMaintenance', () => ({
+  maintainExpense: mocks.maintain,
+  readAssistantExpense: mocks.detail,
+}));
 vi.mock('@/lib/expenseCreate', () => ({ createExpenseForActor: mocks.expense }));
 vi.mock('@/lib/notify', () => ({ deliverPaymentNotification: vi.fn() }));
 vi.mock('@/lib/paymentWrite', () => ({
@@ -96,7 +102,7 @@ const parent = {
 const stored = new Map<string, mongo.Document>();
 let revoked = false;
 const legacyScopes = tripScopes.filter(
-  (s) => !s.endsWith(':write') && s !== 'itinerary:edit' && s !== 'itinerary:delete'
+  (s) => !s.endsWith(':write') && !s.endsWith(':edit') && !s.endsWith(':delete')
 );
 let allowDirect = true;
 const db = {
@@ -161,6 +167,14 @@ beforeEach(() => {
     ReturnType<typeof dbConnect>
   >);
   mocks.roster.mockResolvedValue({ members, revision });
+  mocks.detail.mockResolvedValue({
+    tripId,
+    ledger: { baseCurrency: 'TWD' },
+    revision: expenseRevision,
+    members,
+    expense: { id: expenseId, description: 'Original', amount: 50 },
+  });
+  mocks.maintain.mockImplementation(async (...args) => args.at(-1)(session, true));
   mocks.readSettlement.mockImplementation(() => {
     authorizeLedger(parent);
     return {
@@ -183,12 +197,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('exposes 21 tools only with complete permission and does not expand previous grants', async () => {
+it('exposes 26 tools only with complete permission and does not expand previous grants', async () => {
   const tools = listTools(grant);
-  expect(tools).toHaveLength(21);
+  expect(tools).toHaveLength(26);
   const legacy = { ...grant, trips: [{ tripId, scopes: legacyScopes }] };
   expect(listTools(legacy)).toHaveLength(13);
-  expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(7);
+  expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(9);
   expect(await callTool(legacy, 'create_expense', expense)).toMatchObject({
     structuredContent: { error: 'NOT_FOUND' },
   });
@@ -196,6 +210,10 @@ it('exposes 21 tools only with complete permission and does not expand previous 
   expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual([
     'propose_my_budget',
     'propose_itinerary',
+    'propose_expense_update',
+    'propose_expense_delete',
+    'update_expense',
+    'delete_expense',
     'propose_expense',
     'propose_repayment',
     'propose_virtual_member',
@@ -630,4 +648,228 @@ it('does not apply discarded, expired or revoked proposals', async () => {
   expect(await b.decide()).toBe('expired');
   expect(mocks.expense).not.toHaveBeenCalled();
   expect(mocks.payment).not.toHaveBeenCalled();
+});
+
+const expenseId = id(),
+  expenseRevision = 'c'.repeat(64);
+const remove = {
+  tripId,
+  expenseId,
+  baseCurrency: 'TWD',
+  requestId: randomUUID(),
+  expectedRevision: expenseRevision,
+};
+const update = { ...remove, changes: { mode: 'basic', description: 'Lunch' } };
+const split = {
+  ...remove,
+  changes: {
+    mode: 'split',
+    payerId: peer,
+    memberIds: expense.memberIds,
+    category: 'food',
+    description: 'Lunch',
+    date: expense.date,
+    currency: 'USD',
+    amount: 10,
+    exchangeRate: 30.01,
+    split: { mode: 'percent', values: [20, 30, 50] },
+  },
+};
+it('requires expense history, draft and explicit edit access on the same trip, with separate deletion consent', async () => {
+  const old = tripScopes.filter((s) => s !== 'expenses:edit' && s !== 'expenses:delete');
+  const restricted: OAuthGrant = {
+    ...grant,
+    trips: [
+      { tripId, scopes: old },
+      {
+        tripId: id(),
+        scopes: ['members:read', 'expenses:read', 'expenses:draft', 'expenses:edit'],
+      },
+    ],
+  };
+  expect(listTools({ ...grant, trips: [restricted.trips[0]] })).toHaveLength(21);
+  expect(listTools(restricted).map((t) => t.name)).not.toContain('update_expense');
+  for (const [tool, input] of [
+    ['get_expense', { tripId, expenseId }],
+    ['update_expense', update],
+    ['propose_expense_delete', remove],
+    ['delete_expense', remove],
+  ] as const)
+    expect(await callTool(restricted, tool, input)).toMatchObject({
+      structuredContent: { error: 'NOT_FOUND' },
+    });
+  expect(mocks.detail).not.toHaveBeenCalled();
+  expect(await callTool(grant, 'get_expense', { tripId, expenseId })).toMatchObject({
+    structuredContent: { revision: expenseRevision, expense: { id: expenseId } },
+  });
+  expect(mocks.detail).toHaveBeenCalledWith(db, actorId, tripId, expenseId, expect.any(String));
+  for (const missing of ['expenses:read', 'expenses:draft', 'expenses:edit']) {
+    expect(
+      tripAccess.safeParse([{ tripId, scopes: tripScopes.filter((s) => s !== missing) }]).success
+    ).toBe(false);
+  }
+});
+it('validates the expense revision, current currency, membership and complete split before storing', async () => {
+  for (const [args, error] of [
+    [{ ...update, expectedRevision: revision }, 'RESOURCE_CHANGED'],
+    [{ ...update, baseCurrency: 'USD' }, 'LEDGER_CURRENCY_MISMATCH'],
+    [{ ...update, changes: { mode: 'basic' } }, 'INVALID_ARGUMENTS'],
+    [{ ...update, changes: { ...update.changes, amount: 2 } }, 'INVALID_ARGUMENTS'],
+    [{ ...split, changes: { ...split.changes, payerId: id() } }, 'INVALID_ARGUMENTS'],
+    [
+      { ...split, changes: { ...split.changes, split: { mode: 'percent', values: [30, 20, 10] } } },
+      'INVALID_ARGUMENTS',
+    ],
+  ] as const)
+    expect(await callTool(grant, 'update_expense', args)).toMatchObject({
+      structuredContent: { error },
+    });
+  mocks.detail.mockResolvedValueOnce(null);
+  expect(await callTool(grant, 'delete_expense', remove)).toMatchObject({
+    structuredContent: { error: 'NOT_FOUND' },
+  });
+  expect(stored.size).toBe(0);
+});
+it.each([
+  ['update_expense', update, 'expense.update'],
+  ['delete_expense', remove, 'expense.delete'],
+] as const)(
+  'replays %s even if the expense disappeared and the commit response was lost',
+  async (name, input, operation) => {
+    mocks.maintain.mockImplementationOnce(async (...args) => {
+      await args.at(-1)(session, true);
+      throw new Error('lost response');
+    });
+    const run = () => callTool(grant, name, input, vi.fn());
+    const result = await run();
+    expect(result?.structuredContent).toEqual({
+      status: 'applied',
+      tripId,
+      requestId: input.requestId,
+    });
+    mocks.detail.mockResolvedValue(null);
+    expect(await run()).toEqual(result);
+    expect(mocks.detail).toHaveBeenCalledTimes(1);
+    expect(mocks.maintain).toHaveBeenCalledTimes(1);
+    expect(mocks.maintain.mock.calls[0].slice(1, 5)).toEqual([
+      actorId,
+      tripId,
+      expenseId,
+      operation,
+    ]);
+    expect(mocks.maintain.mock.calls[0][5]).toEqual({
+      client_request_id: expect.any(String),
+      expected_revision: expenseRevision,
+      base_currency: 'TWD',
+      ...(operation === 'expense.update'
+        ? { mode: 'basic', changes: { description: 'Lunch' } }
+        : {}),
+    });
+  }
+);
+async function changeDraft(input: typeof update | typeof split | typeof remove) {
+  const result = await callTool(
+    grant,
+    'changes' in input ? 'propose_expense_update' : 'propose_expense_delete',
+    input
+  );
+  expect(result).toMatchObject({ structuredContent: { status: 'pending' } });
+  const [row] = stored.values();
+  const identity = { actorId, tripId, id: row._id, operationId: row.operationId };
+  expect(await ledgerReview(db, actorId, row._id)).toMatchObject({
+    before: { id: expenseId, description: 'Original' },
+  });
+  const decide = (fields: Record<string, string>) => {
+    const form = new FormData();
+    form.set('decision', 'apply');
+    for (const [k, v] of Object.entries(fields)) form.set(k, v);
+    return decideLedger(db, identity, form, vi.fn());
+  };
+  return { row, decide, result };
+}
+it('locks the target and basic edit fields during review and prevents request reuse across operations', async () => {
+  const { decide } = await changeDraft(update);
+  for (const [name, input] of [
+    ['update_expense', update],
+    ['propose_expense_delete', remove],
+    ['propose_expense', { ...expense, requestId: update.requestId }],
+  ] as const)
+    expect(await callTool(grant, name, input)).toMatchObject({
+      structuredContent: { error: 'REQUEST_ID_REUSED' },
+    });
+  for (const edits of [
+    { expenseId: id(), description: 'x' },
+    { description: 'x', amount: 3 },
+    { date: expense.date },
+  ])
+    expect(await decide({ proposal: JSON.stringify(edits) })).toBe('invalid');
+  expect(mocks.maintain).not.toHaveBeenCalled();
+  expect(await decide({ proposal: JSON.stringify({ description: 'Edited' }) })).toBe('applied');
+  expect(mocks.maintain.mock.calls[0][5].changes).toEqual({ description: 'Edited' });
+});
+it('recomputes foreign split amounts in canonical order and validates reviewed currency', async () => {
+  const { result, decide } = await changeDraft(split);
+  expect(result).toMatchObject({
+    structuredContent: {
+      preview: {
+        total: 300.1,
+        shares: [
+          { id: actorId, amount: 150.05 },
+          { id: peer, amount: 90.03 },
+          { id: guest, amount: 60.02 },
+        ],
+      },
+    },
+  });
+  const { mode: _mode, ...fields } = split.changes;
+  expect(
+    await decide({ proposal: JSON.stringify({ ...expense, ...fields, currency: 'JPY' }) })
+  ).toBe('invalid');
+  expect(
+    await decide({ proposal: JSON.stringify({ ...expense, ...fields, description: 'Edited' }) })
+  ).toBe('applied');
+  expect(mocks.maintain.mock.calls[0][5]).toMatchObject({
+    mode: 'split',
+    expected_revision: expenseRevision,
+    changes: {
+      description: 'Edited',
+      payer_id: peer,
+      splits: [
+        { user_id: guest, share_amount: 60.02 },
+        { user_id: peer, share_amount: 90.03 },
+        { user_id: actorId, share_amount: 150.05 },
+      ],
+    },
+  });
+});
+it('requires explicit Web confirmation to delete and checks live permission inside the transaction', async () => {
+  const { row, decide } = await changeDraft(remove);
+  expect(await decide({})).toBe('invalid');
+  expect(await decide({ acceptDeletion: 'on', proposal: '{}' })).toBe('invalid');
+  expect(mocks.maintain).not.toHaveBeenCalled();
+  mocks.maintain.mockImplementationOnce(async (...args) => {
+    allowDirect = false;
+    await args.at(-1)(session, true);
+  });
+  await expect(decide({ acceptDeletion: 'on' })).rejects.toThrow('FORBIDDEN');
+  expect(row.status).toBe('pending');
+  expect(await ledgerReview(db, actorId, row._id)).toBeNull();
+  expect(await callTool(grant, 'get_draft_status', { tripId, draftId: row._id })).toMatchObject({
+    structuredContent: { error: 'NOT_FOUND' },
+  });
+  allowDirect = true;
+  expect(await decide({ acceptDeletion: 'on' })).toBe('applied');
+  expect(await decide({ acceptDeletion: 'on' })).toBe('applied');
+  expect(mocks.maintain).toHaveBeenCalledTimes(2);
+});
+it('persists a terminal conflict instead of retrying against a newer expense', async () => {
+  mocks.maintain.mockImplementationOnce(async (...args) => {
+    await args.at(-1)(session, false);
+    throw new Error('RESOURCE_CHANGED');
+  });
+  for (let i = 0; i < 2; i++)
+    expect(await callTool(grant, 'update_expense', update, vi.fn())).toMatchObject({
+      structuredContent: { error: 'RESOURCE_CHANGED' },
+    });
+  expect(mocks.maintain).toHaveBeenCalledTimes(1);
 });

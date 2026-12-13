@@ -13,7 +13,7 @@ import {
 import { getMembers } from '@/actions/member.actions';
 import { type OAuthGrant, tripScopes } from '@/lib/mcp/access';
 import { ledgerReview, ledgerDraftTool, decideLedger } from '@/lib/mcp/ledgerDrafts';
-import { listMembers, listExpenses, settlement } from '@/lib/mcp/ledgerReads';
+import { getExpense, listMembers, listExpenses, settlement } from '@/lib/mcp/ledgerReads';
 import * as expenseCreate from '@/lib/expenseCreate';
 import { inLedgerContext } from '@/test/ledgerContext';
 // A direct service call is one v2 request, as through the Web action or `/api/v2`.
@@ -172,6 +172,7 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
       'trips',
       'expenses',
       'expensecreaterequests',
+      'mutationrequests',
       'notifications',
       'activitylogs',
     ])
@@ -233,6 +234,7 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
       const grants = db().collection<mongo.Document & { _id: string }>('mcpoauthgrants');
       await grants.insertOne({
         ...grant,
+        scope: ['trips:read', ...tripScopes].join(' '),
         _id: grantId,
         clientName: 'Demo',
         resource: issuer + '/api/mcp',
@@ -311,6 +313,78 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
       expect(await renamed()).toBe('conflict');
       expect(await count('expenses')).toBe(1);
       expect(await count('expensecreaterequests')).toBe(1);
+      const expenseId = (await db()
+        .collection('expenses')
+        .findOne({ trip: new mongo.ObjectId(tripId) }))!._id.toString();
+      const detail = () => withLedgerV2(() => getExpense(db(), actorId, tripId, expenseId));
+      const original = (await detail())!;
+      expect(Object.keys(original).sort()).toEqual([
+        'expense',
+        'ledger',
+        'members',
+        'revision',
+        'tripId',
+      ]);
+      const target = {
+        tripId,
+        expenseId,
+        expectedRevision: original.revision,
+        requestId: randomUUID(),
+        baseCurrency: 'TWD',
+      };
+      const deletion = await withLedgerV2(() =>
+        ledgerDraftTool(db(), grant, 'propose_expense_delete', target)
+      );
+      if (!('draftId' in deletion)) throw new Error(JSON.stringify(deletion));
+      const old = (await ledgerReview(db(), actorId, deletion.draftId))!;
+      const {
+        tripId: _trip,
+        requestId: _key,
+        baseCurrency: _base,
+        expectedRevision: _rev,
+        ...fields
+      } = expense;
+      const edit = {
+        ...target,
+        requestId: randomUUID(),
+        changes: {
+          ...fields,
+          amount: 120,
+          mode: 'split',
+          split: { mode: 'shares', values: [1, 2, 3] },
+        },
+      };
+      const change = () =>
+        withLedgerV2(() =>
+          ledgerDraftTool(db(), grant, 'propose_expense_update', edit, true, mocks.after)
+        );
+      expect(await Promise.all([change(), change()])).toMatchObject([
+        { status: 'applied' },
+        { status: 'applied' },
+      ]);
+      const updated = (await detail())!;
+      expect(updated.expense.splits.map((s) => s.shareAmount)).toEqual([60, 40, 20]);
+      const form = new FormData();
+      form.set('decision', 'apply');
+      form.set('acceptDeletion', 'on');
+      expect(
+        await decideLedger(
+          db(),
+          { id: old.id, operationId: old.operationId, tripId, actorId },
+          form,
+          mocks.after
+        )
+      ).toBe('conflict');
+      expect(await count('expenses')).toBe(1);
+      const remove = { ...target, expectedRevision: updated.revision, requestId: randomUUID() };
+      const run = () =>
+        withLedgerV2(() =>
+          ledgerDraftTool(db(), grant, 'propose_expense_delete', remove, true, mocks.after)
+        );
+      expect(await run()).toMatchObject({ status: 'applied' });
+      expect(await detail()).toBeNull();
+      expect(await run()).toMatchObject({ status: 'applied' });
+      expect(await count('expenses')).toBe(0);
       await grants.updateOne({ _id: grantId }, { $set: { revokedAt: new Date() } });
       await expect(apply()).rejects.toThrow('FORBIDDEN');
     } finally {

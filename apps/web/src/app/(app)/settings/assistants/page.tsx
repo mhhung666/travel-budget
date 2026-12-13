@@ -1,7 +1,7 @@
 import { recentActivity } from '@/lib/mcp/activity';
 import { headers } from 'next/headers';
 import { PermissionEditor, type EditResult } from '@/components/settings/AssistantPermissions';
-import { features, levelFor } from '@/lib/mcp/permissions';
+import { features, levelFor, ledgerLabels } from '@/lib/mcp/permissions';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { pendingMemberDrafts } from '@/lib/mcp/memberDrafts';
 import { tripScopes, allTripAccess, requiresAdmin, scopeLabels } from '@/lib/mcp/access';
@@ -143,11 +143,15 @@ export default async function Assistants() {
                     <span>{t('permissions.features.' + f.name)}</span>
                     <strong className="rounded-md bg-background px-2 py-1 text-xs">
                       {t('permissions.levels.' + levelFor(f, grant.allTripScopes!))}
-                      {f.name === 'itinerary' &&
-                        grant.allTripScopes!.includes('itinerary:edit') &&
+                      {((f.name === 'itinerary' &&
+                        grant.allTripScopes!.includes('itinerary:edit')) ||
+                        (f.name === 'expenses' &&
+                          grant.allTripScopes!.includes('expenses:edit'))) &&
                         ' · ' + t('permissions.advanced')}
-                      {f.name === 'itinerary' &&
-                        grant.allTripScopes!.includes('itinerary:delete') &&
+                      {((f.name === 'itinerary' &&
+                        grant.allTripScopes!.includes('itinerary:delete')) ||
+                        (f.name === 'expenses' &&
+                          grant.allTripScopes!.includes('expenses:delete'))) &&
                         ' · ' + t('permissions.deletion')}
                       {f.name === 'expenses' &&
                         grant.allTripScopes!.includes('expenses:draft') &&
@@ -194,11 +198,14 @@ export default async function Assistants() {
                       createdAt: d.createdAt,
                     });
                 for (const d of ledgerPending.filter(matches))
-                  if (trip.scopes.includes(`${d.kind}:draft`))
+                  if (
+                    trip.scopes.includes(`${d.kind}:draft`) &&
+                    (!d.requiredScope || trip.scopes.includes(d.requiredScope))
+                  )
                     links.push({
                       id: d._id,
                       href: ROUTES.LEDGER_DRAFT(d._id),
-                      title: t(d.kind === 'expenses' ? 'reviewExpense' : 'reviewRepayment'),
+                      title: t(ledgerLabels(d.kind, d.requiredScope).review),
                       createdAt: d.createdAt,
                     });
               }

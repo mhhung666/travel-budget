@@ -219,6 +219,49 @@ it('binds direct expense creation to the selected trip without enabling expense 
   ).toBeNull();
 });
 describe('all-trip assistant permissions', () => {
+  it('keeps edits and deletion separate for regular members, including on permission downgrade', async () => {
+    const config = oauthConfig()!;
+    const scopes = [
+      'members:read',
+      'expenses:read',
+      'expenses:draft',
+      'expenses:edit',
+      'expenses:delete',
+      'expenses:write',
+    ];
+    const request = authorizationRequest(config, {
+      ...params,
+      scope: ['trips:read', ...scopes].join(' '),
+    })!;
+    for (const missing of ['expenses:read', 'expenses:draft', 'expenses:edit']) {
+      expect(
+        authorizationRequest(config, {
+          ...params,
+          scope: ['trips:read', ...scopes.filter((s) => s !== missing)].join(' '),
+        })
+      ).toBeNull();
+    }
+    const data = permissions(scopes);
+    for (const scope of ['expenses:write', 'expenses:edit', 'expenses:delete']) {
+      expect(selection(data, request)).toBeNull();
+      data.set('ack:' + scope, 'on');
+    }
+    role = 'member';
+    const code = await approve(db, config, request, actor, selection(data, request)!, grantId);
+    const pair = await (await redeem(code!)).json();
+    const active = () => resolveAccess(db, config, pair.access_token);
+    expect(await active()).toMatchObject({ trips: [{ tripId, scopes }] });
+    const ref = { actorId: actor.userId, grantId, clientId: client_id, tripId, direct: true };
+    expect(
+      await draftGrant(db, config, 'expenses', ref, undefined, 'expenses:delete')
+    ).toBeTruthy();
+    const reduced = permissions(scopes.filter((s) => s !== 'expenses:delete'));
+    reduced.set('ack:expenses:write', 'on');
+    reduced.set('ack:expenses:edit', 'on');
+    await editPermissions(db, config, actor, grantId, 0, reduced);
+    expect(await draftGrant(db, config, 'expenses', ref, undefined, 'expenses:delete')).toBeNull();
+    expect(await draftGrant(db, config, 'expenses', ref, undefined, 'expenses:edit')).toBeTruthy();
+  });
   it('requires each extra itinerary permission and drops both when the admin role ends', async () => {
     const config = oauthConfig()!;
     const scopes = [

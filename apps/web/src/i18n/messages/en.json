@@ -121,7 +121,9 @@
         "members": "Members and virtual members",
         "expenses": "Expenses and splits",
         "settlement": "Settlement",
-        "repayment": "Repayments"
+        "repayment": "Repayments",
+        "expenseUpdate": "Edit expense",
+        "expenseDelete": "Delete expense"
       },
       "levels": {
         "off": "Off",
@@ -153,7 +155,9 @@
       "advanced": "Advanced edits",
       "deletion": "Deletion allowed",
       "editActivities": "Allow advanced itinerary edits including activities, notes, moves between dates, ordering and day titles",
-      "deleteActivities": "Also allow deleting activities and their tickets. With direct writes, deletions take effect immediately."
+      "deleteActivities": "Also allow deleting activities and their tickets. With direct writes, deletions take effect immediately.",
+      "editExpenses": "Allow changes to existing expenses, payers and splits. Direct changes take effect immediately.",
+      "deleteExpenses": "Also allow deleting expenses, comments and receipt links. Direct deletions take effect immediately."
     },
     "membersDraft": "Draft a virtual member addition or rename for my approval",
     "reviewVirtual": "Review new virtual member",
@@ -186,7 +190,7 @@
     "applyRepayment": "Confirm repayment record",
     "virtual": "Virtual",
     "ledgerResult": {
-      "applied": "Recorded. View the trip for details.",
+      "applied": "Changes applied. Open the trip to see the result.",
       "discarded": "Draft discarded. The ledger is unchanged.",
       "expired": "Draft expired without being recorded.",
       "conflict": "Members or ledger data changed. Nothing was recorded. Ask the assistant to refresh and propose again."
@@ -267,7 +271,15 @@
       "discarded": "The entire batch was discarded.",
       "conflict": "The itinerary changed. Nothing was applied. Ask the assistant to read it again and submit a new draft.",
       "expired": "The draft expired. Nothing was applied."
-    }
+    },
+    "reviewExpenseUpdate": "Review expense changes",
+    "reviewExpenseDelete": "Review expense deletion",
+    "applyExpenseUpdate": "Apply changes",
+    "applyExpenseDelete": "Delete expense",
+    "expenseBefore": "Original expense and shares",
+    "expenseUpdateHint": "Compare the original expense with the changes below. Unlisted fields are preserved. Changing shares updates group balances.",
+    "expenseDeleteHint": "Deleting this expense updates group balances and removes its comments and receipt links. This cannot be undone.",
+    "acceptExpenseDelete": "I agree to delete this expense, its comments and receipt links."
   },
   "settings": {
     "title": "Settings",

@@ -1,6 +1,7 @@
 'use client';
 
 import { requiresAdmin, prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
+import { enabledScopes } from '@/lib/mcp/permissions';
 import { PermissionFields } from '@/components/settings/AssistantPermissions';
 import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
@@ -109,7 +110,7 @@ export function ConsentForm({
                       if (
                         !requested.includes(scope) ||
                         (requiresAdmin(scope) && !trip.isAdmin) ||
-                        (requires && !choicesForTrip.includes(requires))
+                        requires?.some((s) => !choicesForTrip.includes(s))
                       )
                         return null;
                       return (
@@ -129,10 +130,7 @@ export function ConsentForm({
                                 ? [...choicesForTrip, scope]
                                 : choicesForTrip.filter((s) => s !== scope);
                               // Clear transitive dependencies as well (members -> settlement -> repayment).
-                              const enabled = (s: TripScope): boolean =>
-                                updated.includes(s) &&
-                                (!prerequisites[s] || enabled(prerequisites[s]));
-                              setChoices({ ...choices, [trip.id]: updated.filter(enabled) });
+                              setChoices({ ...choices, [trip.id]: enabledScopes(updated) });
                             }}
                           />
                           {t(scopeLabels[scope])}

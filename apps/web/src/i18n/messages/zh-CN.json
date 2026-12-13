@@ -121,7 +121,9 @@
         "members": "旅伴与虚拟成员",
         "expenses": "支出与分账",
         "settlement": "结算",
-        "repayment": "还款记录"
+        "repayment": "还款记录",
+        "expenseUpdate": "修改支出",
+        "expenseDelete": "删除支出"
       },
       "levels": {
         "off": "禁止",
@@ -153,7 +155,9 @@
       "advanced": "高级编辑",
       "deletion": "可删除",
       "editActivities": "允许高级行程编辑，包括修改活动与备注、跨日移动、排序及更改每日标题",
-      "deleteActivities": "另允许删除活动及其票券附件。如已开启直接写入，删除也会立即生效。"
+      "deleteActivities": "另允许删除活动及其票券附件。如已开启直接写入，删除也会立即生效。",
+      "editExpenses": "允许修改已有支出、付款人和分账。直接写入模式下，修改立即生效。",
+      "deleteExpenses": "另允许删除支出、评论和收据链接。直接写入模式下，删除立即生效。"
     },
     "membersDraft": "创建虚拟成员新增或改名草稿，须由我确认",
     "reviewVirtual": "审核新增虚拟成员",
@@ -186,7 +190,7 @@
     "applyRepayment": "确认登记还款",
     "virtual": "虚拟",
     "ledgerResult": {
-      "applied": "已入账，可回到旅行查看。",
+      "applied": "已应用更改，可返回旅行查看。",
       "discarded": "已舍弃草稿，账本未变更。",
       "expired": "草稿已过期，尚未入账。",
       "conflict": "成员或账务数据已变更，这笔未入账。请让助手重新读取并建立草稿。"
@@ -267,7 +271,15 @@
       "discarded": "已舍弃全部草稿内容。",
       "conflict": "行程已变更，这批修改均未应用。请让助手重新读取后再提案。",
       "expired": "草稿已过期，整批修改均未应用。"
-    }
+    },
+    "reviewExpenseUpdate": "审核支出修改",
+    "reviewExpenseDelete": "审核支出删除",
+    "applyExpenseUpdate": "确认修改支出",
+    "applyExpenseDelete": "确认删除支出",
+    "expenseBefore": "原始支出和分账",
+    "expenseUpdateHint": "请核对原始支出和下方的修改内容。未列出的字段会保留，修改分账会更新全团结算。",
+    "expenseDeleteHint": "删除后会更新全团结算，并移除这笔支出的评论和收据链接。此操作无法撤销。",
+    "acceptExpenseDelete": "我确认要删除上述支出及其评论和收据链接。"
   },
   "settings": {
     "title": "个人设置",

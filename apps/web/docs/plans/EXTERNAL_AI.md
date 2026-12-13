@@ -6,6 +6,21 @@
 
 未來將停用 Web 內建的 AI 匯入，改由使用者選擇的外部助理透過 MCP 處理。現有入口仍可使用，尚未排定下線日期。退場前要核對行程文字匯入及支出文字、收據辨識的替代流程，並告知使用者如何轉換。保留手動輸入、既有資料、MCP 草稿審核和共用寫入服務。
 
+## P11 支出修改、分帳調整與刪除
+
+每次操作一筆全團支出。成員重新連線時請求 `trips:read members:read expenses:read expenses:draft expenses:edit`，在 Web 開啟旅伴讀取、支出草稿及全團支出明細，勾選修改既有支出。刪除另需勾選 `expenses:delete`。若要免逐筆審核，另請求 `expenses:write` 並選「直接寫入」，這時已授權的刪除也會立即生效。原連線不自動擴權，沿用既有回呼、環境變數和帳務草稿索引。
+
+1. 用 `list_expenses` 找到目標，向使用者釐清同名或相似項目。用 `get_expense({tripId, expenseId})` 取得當前支出、成員、`ledger.baseCurrency` 和支出版本 `revision`。原始金額為 `originalAmount`，`amount` 及每人分攤為帳本幣別。回應不含附件、標籤、留言或行程關聯。
+2. 使用新 UUID 作為 `requestId`，帶入 `tripId`、`expenseId`、`baseCurrency` 與支出的 `expectedRevision`。修改用 `propose_expense_update` 或 `update_expense`，在 `changes` 中傳入下表內容。刪除用 `propose_expense_delete` 或 `delete_expense`，省略 `changes`。
+3. 草稿須由本人在 Web 核對原始支出和每人分攤，刪除時另勾選確認。刪除會一併移除留言及收據連結，僅清理未再被引用的附件。修改保留附件、標籤及行程關聯。還款紀錄不變，重新讀取結算即可查看更新後的餘額。
+
+| `changes.mode` | 內容 |
+| --- | --- |
+| `basic` | 例如 `{"mode":"basic","description":"車站午餐"}`。只傳要改的 `description`、`date` 或 `category`，至少一項。保留原始金額、匯率、付款人與每筆分攤。 |
+| `split` | 完整傳入[新增支出](#p6-支出分帳與還款)的 `description`、`category`、`date`、`payerId`、原幣 `amount`、`currency`、`exchangeRate`、`memberIds` 及 `split`。均分、金額、百分比及權重沿用同一套計算。不可由已四捨五入的分攤反推匯率或分帳方式。 |
+
+[共用支出交易](../../src/lib/expenseMaintenance.ts)會重驗本人資格、授權、名單、支出版本與分攤。版本失效請重讀再提案。回應遺失可用原工具及完全相同的參數重送，即使支出已刪除仍能查回保留期內的操作結果。不可沿用原 UUID 變更操作或把草稿改為直接寫入。
+
 ## P10 行程批次編輯與刪除
 
 管理員重新連線時，請求 `trips:read itinerary:read itinerary:draft itinerary:edit`，在行程權限選「草稿」並勾選進階編輯。若希望免逐筆審核，另請求 `itinerary:write` 並選「直接寫入」。刪除活動另需 `itinerary:delete`，兩種模式都預設關閉刪除。舊連線不自動擴權，無須變更回呼、環境變數或資料庫索引。
@@ -62,6 +77,7 @@
 | `set_my_budget` | `budget:read budget:draft budget:write` | 更新本人總額或指定分類，保留其餘項目 |
 | `update_itinerary` | `itinerary:read itinerary:draft itinerary:write` | 管理員每次追加一天的活動或調整一個活動的時間 |
 | `create_expense` | `members:read expenses:draft expenses:write` | 新增一筆支出與分攤，無須開放歷史明細 |
+| `update_expense`、`delete_expense` | `members:read expenses:read expenses:draft expenses:edit expenses:write`，刪除另需 `expenses:delete` | [修改一筆支出、調整分帳或刪除](#p11-支出修改分帳調整與刪除) |
 | `record_repayment` | `members:read settlement:read repayment:draft repayment:write` | 登記已完成的還款，不會轉帳 |
 | `create_virtual_member`、`rename_virtual_member` | `members:read members:draft members:write` | 管理員新增或改名一位虛擬成員 |
 
@@ -301,12 +317,14 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `propose_virtual_member` | `members:read`、`members:draft`，限管理員 | 新增一位可參與分帳的虛擬成員草稿 |
 | `propose_rename_member` | `members:read`、`members:draft`，限管理員 | 依成員 ID 提出虛擬成員改名草稿 |
 | `list_expenses` | `members:read`、`expenses:read` | 付款人、分攤與支出明細。每頁 20 筆，以相同篩選條件及 `cursor` 續查，排除附件、標籤及行程關聯 |
+| `get_expense`、`propose_expense_update` | `members:read expenses:read expenses:draft expenses:edit` | 讀取單筆支出及版本，或提出修改與分帳草稿 |
+| `propose_expense_delete` | 同上，另需 `expenses:delete` | 提出單筆刪除草稿 |
 | `get_settlement` | `members:read`、`settlement:read` | 全團支出總額、各成員餘額、建議轉帳及結算版本，排除還款備註 |
 | `propose_expense` | `members:read`、`expenses:draft` | 單筆支出及四種分攤草稿 |
 | `propose_repayment` | `members:read`、`settlement:read`、`repayment:draft` | 已支付款項的登記草稿 |
 | `get_draft_status` | 原草稿所需授權 | 依本人、連線、旅行與草稿 ID 查詢行程逐日結果或預算、支出、還款及虛擬成員草稿狀態，不回傳審核時編輯的內容 |
 
-含[行程批次編輯](#p10-行程批次編輯與刪除)共七種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。七種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。其餘七項為唯讀。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+含[行程批次編輯](#p10-行程批次編輯與刪除)共九種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。九種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。其餘八項為唯讀。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -341,5 +359,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 8. **P8 全旅行授權**。已加入每個連線的權限編輯與舊連線升級。測試涵蓋新增旅行、退團、降權、重複儲存及續期，待隔離資料庫與真實助理驗收。
 9. **P9 直接寫入與操作紀錄**。已實作按功能授權、操作紀錄與重送處理。測試涵蓋權限降級、重送與草稿隔離，待隔離資料庫並行測試及真實助理驗收。
 10. **P10 行程批次編輯與刪除**。已實作跨日移動、活動與日標題編輯、排序和獨立刪除授權。已測角色、範圍、整批衝突與重送，並行移動與附件清理待 replica set 實跑。
+11. **P11 支出修改、分帳調整與刪除**。已加入單筆查詢、修改與刪除的草稿和直接寫入。已測降權、外幣分攤、版本衝突與刪除重送，並行修改與舊草稿衝突待隔離 replica set 實跑。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import MemberPage from '@/app/(app)/settings/assistants/members/[id]/page';
 import { MemberReviewForm } from '@/app/(app)/settings/assistants/members/[id]/MemberReviewForm';
+import { ExpenseChangeForm } from '@/app/(app)/settings/assistants/ledger/[id]/ExpenseChangeForm';
 import { LedgerReviewForm } from '@/app/(app)/settings/assistants/ledger/[id]/LedgerReviewForm';
 import { BatchReview } from '@/app/(app)/settings/assistants/itinerary/[id]/BatchReview';
 import { DayReview } from '@/app/(app)/settings/assistants/itinerary/[id]/DayReview';
@@ -732,5 +733,57 @@ it('preserves edits when an overlap needs acknowledgment and displays the explic
     'title:0': 'Red-eye',
     decision: 'apply',
     acceptOverlap: 'on',
+  });
+});
+
+it('requires reading expense history before enabling edits and clears deletion when history is removed', () => {
+  render(
+    <ConsentForm
+      trips={[]}
+      requested={[
+        'trips:read',
+        'members:read',
+        'expenses:read',
+        'expenses:draft',
+        'expenses:edit',
+        'expenses:delete',
+      ]}
+      decide={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText(/permissions.all/));
+  fireEvent.change(screen.getByLabelText('features.members'), { target: { value: 'read' } });
+  fireEvent.change(screen.getByLabelText('features.expenses'), { target: { value: 'draft' } });
+  expect(screen.queryByLabelText('editExpenses')).toBeNull();
+  fireEvent.click(screen.getByLabelText('history'));
+  expect(screen.queryByLabelText('deleteExpenses')).toBeNull();
+  fireEvent.click(screen.getByLabelText('editExpenses'));
+  const remove = screen.getByLabelText('deleteExpenses');
+  expect(remove).not.toBeChecked();
+  expect(remove).toHaveAttribute('name', 'ack:expenses:delete');
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByLabelText('history'));
+  expect(screen.queryByLabelText('deleteExpenses')).toBeNull();
+  fireEvent.click(screen.getByLabelText('history'));
+  expect(screen.getByLabelText('editExpenses')).not.toBeChecked();
+});
+it('requires a separate confirmation before deleting and never submits a target from the browser', async () => {
+  const decide = vi.fn(async (_previous: unknown, _form: FormData) => null);
+  const proposal = {
+    tripId: '1'.repeat(24),
+    expenseId: '2'.repeat(24),
+    requestId: 'abc',
+    expectedRevision: 'a'.repeat(64),
+    baseCurrency: 'TWD',
+  };
+  render(<ExpenseChangeForm proposal={proposal} decide={decide} />);
+  const apply = screen.getByRole('button', { name: 'applyExpenseDelete' });
+  expect(apply).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('acceptExpenseDelete'));
+  fireEvent.click(apply);
+  await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+  expect(Object.fromEntries(decide.mock.calls[0][1])).toEqual({
+    acceptDeletion: 'on',
+    decision: 'apply',
   });
 });

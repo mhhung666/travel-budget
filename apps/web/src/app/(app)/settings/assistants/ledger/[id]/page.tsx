@@ -11,6 +11,9 @@ import { getSession } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { ledgerReview, decideLedger } from '@/lib/mcp/ledgerDrafts';
+import { ledgerLabels } from '@/lib/mcp/permissions';
+import { splitReplacement, expenseScope } from '@/lib/mcp/expenseChanges';
+import { ExpenseChangeForm } from './ExpenseChangeForm';
 import { LedgerReviewForm, type ReviewFeedback } from './LedgerReviewForm';
 
 export const dynamic = 'force-dynamic';
@@ -76,6 +79,12 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
     revalidatePath(ROUTES.LEDGER_DRAFT(identity.id));
     return null;
   }
+  const scope = expenseScope(review.proposal);
+  const labels = ledgerLabels(review.kind, scope);
+  const before = review.before;
+  const category = await getTranslations('category');
+  const pay = await getTranslations('settlement');
+  const full = 'expenseId' in review.proposal ? splitReplacement(review.proposal) : review.proposal;
   const pending = review.status === 'pending';
   return (
     <main className="mx-auto max-w-xl px-4 py-6 sm:py-10">
@@ -89,7 +98,7 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
       <section className="mt-3 rounded-2xl border bg-card p-5 shadow-sm sm:p-7">
         <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-primary">
           <Wallet className="size-5" aria-hidden="true" />
-          {t(review.kind === 'expenses' ? 'reviewExpense' : 'reviewRepayment')}
+          {t(labels.review)}
           <span className="ml-auto rounded-md bg-muted px-2 py-1 text-foreground">
             {review.proposal.baseCurrency}
           </span>
@@ -100,9 +109,7 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
         </p>
         {pending ? (
           <>
-            <p className="mt-4 text-sm leading-6">
-              {t(review.kind === 'expenses' ? 'expenseHint' : 'repaymentHint')}
-            </p>
+            <p className="mt-4 text-sm leading-6">{t(labels.hint)}</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {t('expires', {
                 date:
@@ -113,7 +120,47 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
                   }) + ' UTC',
               })}
             </p>
-            <LedgerReviewForm proposal={review.proposal} members={review.members} decide={decide} />
+            {before && (
+              <section className="my-4 space-y-2 break-words rounded-xl bg-muted p-4 text-sm">
+                <h2 className="font-semibold">{t('expenseBefore')}</h2>
+                <p>
+                  {before.date} · {category(before.category)} · {before.description}
+                </p>
+                <p>
+                  {pay('payer')} · {before.payerName || '—'}{' '}
+                  {before.payerId && '· ' + before.payerId.slice(-6)}
+                </p>
+                <p className="tabular-nums">
+                  {before.currency} {before.originalAmount.toFixed(2)} × {before.exchangeRate} ={' '}
+                  {review.proposal.baseCurrency} {before.amount.toFixed(2)}
+                </p>
+                <ul className="divide-y">
+                  {before.splits.map((share, i) => (
+                    <li key={i} className="flex justify-between gap-2 py-1">
+                      <span>
+                        {share.displayName || '—'} {share.userId && '· ' + share.userId.slice(-6)}
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {review.proposal.baseCurrency} {share.shareAmount.toFixed(2)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-muted-foreground">ID · {before.id}</p>
+              </section>
+            )}
+            {full ? (
+              <LedgerReviewForm
+                proposal={full}
+                updating={!!scope}
+                members={review.members}
+                decide={decide}
+              />
+            ) : (
+              'expenseId' in review.proposal && (
+                <ExpenseChangeForm proposal={review.proposal} decide={decide} />
+              )
+            )}
           </>
         ) : (
           <div className="mt-5 space-y-4">

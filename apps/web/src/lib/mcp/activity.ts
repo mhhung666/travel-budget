@@ -1,3 +1,4 @@
+import { ledgerLabels } from './permissions';
 import type { mongo } from 'mongoose';
 
 const sources = ['budget', 'itinerary', 'ledger', 'member'] as const;
@@ -7,6 +8,7 @@ type HistoryRow = {
   grantId: string;
   tripId: string;
   direct?: boolean;
+  requiredScope?: string;
   kind?: 'expenses' | 'repayment';
   rows?: (Partial<Decision> & { date: string })[];
 } & Partial<Decision>;
@@ -34,6 +36,7 @@ export async function recentActivity(db: mongo.Db, actorId: string, grantIds: st
               tripId: 1,
               direct: 1,
               kind: 1,
+              requiredScope: 1,
               status: 1,
               decidedAt: 1,
               'rows.status': 1,
@@ -46,7 +49,12 @@ export async function recentActivity(db: mongo.Db, actorId: string, grantIds: st
         .limit(limit)
         .toArray();
       return rows.flatMap((row) => {
-        const feature = source === 'member' ? 'members' : source === 'ledger' ? row.kind : source;
+        const feature =
+          source === 'ledger'
+            ? row.kind && ledgerLabels(row.kind, row.requiredScope).feature
+            : source === 'member'
+              ? 'members'
+              : source;
         const decisions =
           source === 'itinerary'
             ? (row.rows ?? [])

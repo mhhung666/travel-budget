@@ -18,7 +18,7 @@ import { isSupportedCurrency } from '@/constants/currencies';
 import { computeLedgerSplits } from '@/lib/expenseSplit';
 import { roundMoney } from '@/lib/money';
 
-const identity = {
+export const identity = {
   tripId: idSchema.toLowerCase(),
   requestId: clientRequestIdSchema.toLowerCase(),
   baseCurrency: currencyCodeSchema,

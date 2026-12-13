@@ -17,10 +17,12 @@ const decimal = (s: string) => (/^\d+(?:\.\d+)?$/.test(s) ? Number(s) : NaN);
 
 export function LedgerReviewForm({
   proposal,
+  updating = false,
   members,
   decide,
 }: {
   proposal: Proposal;
+  updating?: boolean;
   members: Participant[];
   decide: (previous: ReviewFeedback, data: FormData) => Promise<ReviewFeedback>;
 }) {
@@ -256,7 +258,7 @@ export function LedgerReviewForm({
           {t('discard')}
         </Button>
         <Button type="submit" name="decision" value="apply" disabled={!valid || pending}>
-          {t(expense ? 'applyExpense' : 'applyRepayment')}
+          {t(updating ? 'applyExpenseUpdate' : expense ? 'applyExpense' : 'applyRepayment')}
         </Button>
       </div>
     </form>

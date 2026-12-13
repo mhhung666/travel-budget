@@ -8,6 +8,10 @@ import { readExpenseSearch, ExpenseSearchChanged } from '@/lib/expenseSearch';
 import { expenseSearchInputSchema, idSchema } from '@travel-budget/contracts';
 
 export const expenseListSchema = expenseSearchInputSchema.safeExtend({ tripId: idSchema });
+export async function getExpense(db: mongo.Db, actorId: string, tripId: string, expenseId: string) {
+  const { readAssistantExpense } = await import('@/lib/expenseMaintenance');
+  return readAssistantExpense(db, actorId, tripId, expenseId, getEnv().JWT_SECRET);
+}
 export function listMembers(db: mongo.Db, actorId: string, tripId: string) {
   return withTripReadInDatabase(db, tripId, actorId, async (session) => {
     const { members, revision } = await roster(db, session, actorId, tripId, getEnv().JWT_SECRET);

@@ -19,6 +19,8 @@ export const tripScopes = [
   'repayment:write',
   'itinerary:edit',
   'itinerary:delete',
+  'expenses:edit',
+  'expenses:delete',
 ] as const;
 export type TripScope = (typeof tripScopes)[number];
 export const scopeLabels = {
@@ -39,22 +41,26 @@ export const scopeLabels = {
   'repayment:write': 'repaymentWrite',
   'itinerary:edit': 'permissions.editActivities',
   'itinerary:delete': 'permissions.deleteActivities',
+  'expenses:edit': 'permissions.editExpenses',
+  'expenses:delete': 'permissions.deleteExpenses',
 } as const satisfies Record<TripScope, string>;
-export const prerequisites: Partial<Record<TripScope, TripScope>> = {
-  'budget:draft': 'budget:read',
-  'itinerary:draft': 'itinerary:read',
-  'members:draft': 'members:read',
-  'expenses:read': 'members:read',
-  'settlement:read': 'members:read',
-  'expenses:draft': 'members:read',
-  'repayment:draft': 'settlement:read',
-  'itinerary:write': 'itinerary:draft',
-  'budget:write': 'budget:draft',
-  'members:write': 'members:draft',
-  'expenses:write': 'expenses:draft',
-  'repayment:write': 'repayment:draft',
-  'itinerary:edit': 'itinerary:draft',
-  'itinerary:delete': 'itinerary:edit',
+export const prerequisites: Partial<Record<TripScope, TripScope[]>> = {
+  'budget:draft': ['budget:read'],
+  'itinerary:draft': ['itinerary:read'],
+  'members:draft': ['members:read'],
+  'expenses:read': ['members:read'],
+  'settlement:read': ['members:read'],
+  'expenses:draft': ['members:read'],
+  'repayment:draft': ['settlement:read'],
+  'itinerary:write': ['itinerary:draft'],
+  'budget:write': ['budget:draft'],
+  'members:write': ['members:draft'],
+  'expenses:write': ['expenses:draft'],
+  'repayment:write': ['repayment:draft'],
+  'itinerary:edit': ['itinerary:draft'],
+  'itinerary:delete': ['itinerary:edit'],
+  'expenses:edit': ['expenses:read', 'expenses:draft'],
+  'expenses:delete': ['expenses:edit'],
 };
 export type MutationKind = 'budget' | 'itinerary' | 'expenses' | 'repayment' | 'members';
 export function mutationScope(kind: MutationKind, direct = false) {
@@ -71,12 +77,12 @@ export function requiresAdmin(scope: TripScope) {
   );
 }
 export function requiresAcknowledgement(scope: TripScope) {
-  return scope.endsWith(':write') || scope === 'itinerary:edit' || scope === 'itinerary:delete';
+  return scope.endsWith(':write') || scope.endsWith(':edit') || scope.endsWith(':delete');
 }
 export function validScopes(scopes: readonly string[]) {
   return tripScopes.every((scope) => {
     const needed = prerequisites[scope];
-    return !needed || !scopes.includes(scope) || scopes.includes(needed);
+    return !needed || !scopes.includes(scope) || needed.every((s) => scopes.includes(s));
   });
 }
 export function hasScope(scopes: readonly TripScope[], scope: TripScope) {

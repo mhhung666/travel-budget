@@ -324,6 +324,25 @@ async function contextInSnapshot(
     },
   };
 }
+export function readAssistantExpense(
+  db: mongo.Db,
+  actorId: string,
+  tripId: string,
+  expenseId: string,
+  secret: string
+) {
+  return withTripReadInDatabase(db, tripId, actorId, async (session) => {
+    const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
+    if (!current) return null;
+    return {
+      tripId,
+      ledger: currentLedger(),
+      expense: current.expense,
+      revision: current.revision,
+      members: current.options.members,
+    };
+  });
+}
 export function readExpenseEditContext(
   db: mongo.Db,
   actorId: string,
@@ -411,7 +430,8 @@ export async function maintainExpense(
   operation: 'expense.update' | 'expense.delete',
   body: unknown,
   secret: string,
-  cleanup = cleanupRetiredBlobs
+  cleanup = cleanupRetiredBlobs,
+  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
 ): Promise<ExpenseMutationResult> {
   const input =
     operation === 'expense.update'
@@ -426,13 +446,16 @@ export async function maintainExpense(
       const accepted = await withTripWriteInDatabase(db, tripId, actorId, (session) =>
         withExpenseReceipt(db, session, request, async () => {
           const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
-          const reject = (
+          const reject = async (
             code:
               'RESOURCE_GONE' | 'RESOURCE_CHANGED' | 'VALIDATION_ERROR' | 'LEDGER_CURRENCY_MISMATCH'
-          ) => ({
-            terminal: { status: 'rejected' as const, operation, tripId, code },
-            keys: [],
-          });
+          ) => {
+            await onReceipt?.(session, false);
+            return {
+              terminal: { status: 'rejected' as const, operation, tripId, code },
+              keys: [],
+            };
+          };
           if (ledgerMismatch()) return reject('LEDGER_CURRENCY_MISMATCH');
           if (!current) return reject('RESOURCE_GONE');
           if (current.revision !== input.expected_revision) return reject('RESOURCE_CHANGED');
@@ -465,6 +488,7 @@ export async function maintainExpense(
             operation === 'expense.update'
               ? await contextInSnapshot(db, session, tripId, expenseId, secret)
               : null;
+          await onReceipt?.(session, true);
           return {
             terminal: {
               status: 'committed',

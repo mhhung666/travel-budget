@@ -292,13 +292,14 @@ export async function draftGrant(
   kind: MutationKind,
   ref: { grantId: string; actorId: string; clientId: string; tripId: string; direct?: boolean },
   session?: mongo.ClientSession,
-  extra?: 'itinerary:edit' | 'itinerary:delete'
+  extra?: 'itinerary:edit' | 'itinerary:delete' | 'expenses:edit' | 'expenses:delete'
 ) {
   const row = await activeGrant(db, config, ref.grantId, ref.clientId, session);
   if (!row || !row.generation || row.actorId !== ref.actorId) return null;
   const needed = mutationScope(kind, ref.direct);
   if (ref.direct && !row.scope?.split(' ').includes(needed)) return null;
-  if (extra && (kind !== 'itinerary' || !row.scope?.split(' ').includes(extra))) return null;
+  if (extra && (!extra.startsWith(kind + ':') || !row.scope?.split(' ').includes(extra)))
+    return null;
   const covers = (scopes: TripScope[]) =>
     hasScope(scopes, needed) && (!extra || hasScope(scopes, extra));
   if (row.allTripScopes !== undefined) {

@@ -1,5 +1,21 @@
 import { prerequisites, tripScopes, type TripScope } from './access';
 
+export function enabledScopes(selected: TripScope[], allowed: readonly string[] = tripScopes) {
+  const enabled = (s: TripScope): boolean =>
+    selected.includes(s) && allowed.includes(s) && (prerequisites[s]?.every(enabled) ?? true);
+  return tripScopes.filter(enabled);
+}
+
+export function ledgerLabels(kind: 'expenses' | 'repayment', requiredScope?: string) {
+  if (kind === 'repayment')
+    return { feature: 'repayment', review: 'reviewRepayment', hint: 'repaymentHint' };
+  if (requiredScope === 'expenses:delete')
+    return { feature: 'expenseDelete', review: 'reviewExpenseDelete', hint: 'expenseDeleteHint' };
+  if (requiredScope === 'expenses:edit')
+    return { feature: 'expenseUpdate', review: 'reviewExpenseUpdate', hint: 'expenseUpdateHint' };
+  return { feature: 'expenses', review: 'reviewExpense', hint: 'expenseHint' };
+}
+
 export type Level = 'off' | 'read' | 'draft' | 'direct';
 type Feature = {
   name: string;
@@ -54,8 +70,6 @@ export function changeLevel(
     )
       next.push(feature.read);
   }
-  const enabled = (s: TripScope): boolean =>
-    next.includes(s) && allowed.includes(s) && (!prerequisites[s] || enabled(prerequisites[s]));
-  const result = tripScopes.filter(enabled);
+  const result = enabledScopes(next, allowed);
   return levelFor(feature, result) === level ? result : null;
 }

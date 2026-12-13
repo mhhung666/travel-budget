@@ -3,8 +3,8 @@
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { type TripScope } from '@/lib/mcp/access';
-import { changeLevel, features, levelFor, type Level } from '@/lib/mcp/permissions';
+import { prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
+import { enabledScopes, changeLevel, features, levelFor, type Level } from '@/lib/mcp/permissions';
 
 export function PermissionFields({
   allowed,
@@ -66,12 +66,38 @@ export function PermissionFields({
                   {t('acknowledge', { feature: t('features.' + feature.name) })}
                 </label>
               )}
-              {feature.name === 'itinerary' &&
+              {feature.name === 'expenses' &&
                 (value === 'draft' || value === 'direct') &&
-                (['itinerary:edit', 'itinerary:delete'] as const).map((scope) => {
+                allowed.includes('expenses:read') && (
+                  <label className="mt-1 flex min-h-11 items-center gap-2 text-sm">
+                    <input
+                      className="size-4 accent-primary"
+                      type="checkbox"
+                      checked={scopes.includes('expenses:read')}
+                      onChange={(e) =>
+                        setScopes(
+                          e.target.checked
+                            ? [...scopes, 'expenses:read']
+                            : enabledScopes(scopes.filter((s) => s !== 'expenses:read'))
+                        )
+                      }
+                    />
+                    {t('history')}
+                  </label>
+                )}
+              {(value === 'draft' || value === 'direct') &&
+                (
+                  [
+                    'itinerary:edit',
+                    'itinerary:delete',
+                    'expenses:edit',
+                    'expenses:delete',
+                  ] as const
+                ).map((scope) => {
                   if (
                     !allowed.includes(scope) ||
-                    (scope === 'itinerary:delete' && !scopes.includes('itinerary:edit'))
+                    !scope.startsWith(feature.name + ':') ||
+                    prerequisites[scope]?.some((s) => !scopes.includes(s))
                   )
                     return null;
                   return (
@@ -88,37 +114,16 @@ export function PermissionFields({
                           setScopes(
                             e.target.checked
                               ? [...scopes, scope]
-                              : scopes.filter((s) => s !== scope && s !== 'itinerary:delete')
+                              : enabledScopes(scopes.filter((s) => s !== scope))
                           )
                         }
                       />
-                      <span
-                        className={scope === 'itinerary:delete' ? 'text-destructive' : undefined}
-                      >
-                        {t(scope === 'itinerary:delete' ? 'deleteActivities' : 'editActivities')}
+                      <span className={scope.endsWith(':delete') ? 'text-destructive' : undefined}>
+                        {t(scopeLabels[scope].slice('permissions.'.length))}
                       </span>
                     </label>
                   );
                 })}
-              {feature.name === 'expenses' &&
-                (value === 'draft' || value === 'direct') &&
-                allowed.includes('expenses:read') && (
-                  <label className="mt-1 flex min-h-11 items-center gap-2 text-sm">
-                    <input
-                      className="size-4 accent-primary"
-                      type="checkbox"
-                      checked={scopes.includes('expenses:read')}
-                      onChange={(e) =>
-                        setScopes(
-                          e.target.checked
-                            ? [...scopes, 'expenses:read']
-                            : scopes.filter((s) => s !== 'expenses:read')
-                        )
-                      }
-                    />
-                    {t('history')}
-                  </label>
-                )}
             </div>
           );
         })}

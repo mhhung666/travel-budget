@@ -24,7 +24,14 @@ import {
   ledgerStatusSchema,
   ledgerDraftId,
 } from './ledgerProposal';
-import { listMembers, settlement, listExpenses, expenseListSchema } from './ledgerReads';
+import { expenseUpdateProposal, expenseDeleteProposal } from './expenseChanges';
+import {
+  getExpense,
+  listMembers,
+  settlement,
+  listExpenses,
+  expenseListSchema,
+} from './ledgerReads';
 import { hasScope, isOAuthGrant, type ReadGrant } from './access';
 
 const directTools = {
@@ -32,6 +39,8 @@ const directTools = {
   update_itinerary: 'propose_itinerary',
   edit_itinerary: 'propose_itinerary_edits',
   create_expense: 'propose_expense',
+  update_expense: 'propose_expense_update',
+  delete_expense: 'propose_expense_delete',
   record_repayment: 'propose_repayment',
   create_virtual_member: 'propose_virtual_member',
   rename_virtual_member: 'propose_rename_member',
@@ -39,6 +48,14 @@ const directTools = {
 
 const editInstructions =
   'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
+const changeInstructions =
+  'Use get_expense revision as expectedRevision and ledger.baseCurrency. Retry only with identical input and requestId.';
+const updateInstructions =
+  'Use basic for description, category or date only, preserving all shares. Use split for full replacement including payer, metadata, original amount, currency, exchangeRate (base units per original unit) and split.values aligned with memberIds in original units, percentages or weights. Never guess rates or allocations. ' +
+  changeInstructions;
+const deleteInstructions =
+  'Requires expenses:delete. Removes the expense, associated comments and receipt links. ' +
+  changeInstructions;
 const tools = {
   list_trips: {
     scope: null,
@@ -90,6 +107,38 @@ const tools = {
     description:
       'List shared expenses, payers and splits, newest first. Optional inclusive dates and filters. Pass nextCursor as cursor with identical filters. Totals cover all matching expenses in ledger currency.',
     schema: expenseListSchema,
+  },
+  get_expense: {
+    scope: 'expenses:edit',
+    schema: z.strictObject({ tripId: idSchema, expenseId: idSchema.toLowerCase() }),
+    description:
+      'Read one shared expense by ID from list_expenses before editing or deleting. Returns revision, members, originalAmount in original currency, amount and shareAmount in ledger currency. Never infer the split mode from rounded shares.',
+  },
+  propose_expense_update: {
+    scope: 'expenses:edit',
+    schema: expenseUpdateProposal,
+    description:
+      'Propose changes to one expense. Show reviewUrl for Web confirmation. ' + updateInstructions,
+  },
+  propose_expense_delete: {
+    scope: 'expenses:delete',
+    schema: expenseDeleteProposal,
+    description:
+      'Propose deleting one expense. Show reviewUrl for Web confirmation. ' + deleteInstructions,
+  },
+  update_expense: {
+    scope: 'expenses:write',
+    schema: expenseUpdateProposal,
+    description:
+      'Immediately update one expense without Web review only on explicit user instructions. ' +
+      updateInstructions,
+  },
+  delete_expense: {
+    scope: 'expenses:write',
+    schema: expenseDeleteProposal,
+    description:
+      'Immediately delete one expense without Web review only on explicit user instructions identifying this expense. ' +
+      deleteInstructions,
   },
   get_settlement: {
     scope: 'settlement:read',
@@ -193,6 +242,8 @@ export function listTools(grant: ReadGrant) {
         grant.trips.some(({ scopes }) => {
           if (scope === 'budget:read' || scope === 'itinerary:read') return scopes.includes(scope);
           if (!isOAuthGrant(grant)) return false;
+          if (name === 'update_expense' && !hasScope(scopes, 'expenses:edit')) return false;
+          if (name === 'delete_expense' && !hasScope(scopes, 'expenses:delete')) return false;
           if (name === 'edit_itinerary' && !hasScope(scopes, 'itinerary:edit')) return false;
           return scope === 'either'
             ? scopes.some((s) => s.endsWith(':draft') && hasScope(scopes, s))
@@ -262,6 +313,8 @@ export async function callTool(
   if (
     action === 'propose_virtual_member' ||
     action === 'propose_rename_member' ||
+    action === 'propose_expense_update' ||
+    action === 'propose_expense_delete' ||
     action === 'propose_expense' ||
     action === 'propose_repayment' ||
     action === 'propose_my_budget' ||
@@ -280,6 +333,8 @@ export async function callTool(
         )
           return memberDraftTool(db, grant, action, args, direct);
         if (
+          action === 'propose_expense_update' ||
+          action === 'propose_expense_delete' ||
           action === 'propose_expense' ||
           action === 'propose_repayment' ||
           (action === 'get_draft_status' && ledgerStatusSchema.safeParse(args).success)
@@ -309,6 +364,7 @@ export async function callTool(
   if (
     name !== 'list_members' &&
     name !== 'get_settlement' &&
+    name !== 'get_expense' &&
     name !== 'list_expenses' &&
     name !== 'list_trips' &&
     name !== 'get_itinerary' &&
@@ -329,6 +385,12 @@ export async function callTool(
       )
         return { error: 'NOT_FOUND' };
       const db = (await dbConnect()).connection.db!;
+      if (name === 'get_expense' && 'expenseId' in input.data)
+        return (
+          (await getExpense(db, grant.actorId, tripId, input.data.expenseId)) ?? {
+            error: 'NOT_FOUND',
+          }
+        );
       if (name === 'list_members') return listMembers(db, grant.actorId, tripId);
       if (name === 'get_settlement') return settlement(db, grant.actorId, tripId);
       if (name === 'list_expenses') return listExpenses(db, grant.actorId, tripId, input.data);

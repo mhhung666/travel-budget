@@ -37,7 +37,7 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 - JWT 搭配 httpOnly cookie 驗證身分；`proxy.ts` 僅對需認證導向的路由查驗 session，`getSession` 以 cookie 為鍵透過 `React.cache` 去重同次請求的資料庫讀取，Mongoose 連線池限制 `maxPoolSize: 10`／`maxIdleTimeMS: 60_000`。每個旅程操作自行檢查成員與角色（非帳務操作與緊接進入快照交易的寫入可略過重複的子集合帳本掃描）；Server Actions 回傳 `ActionResult<T>`，輸入由 Zod 驗證。
 - 公開分享採獨立資料邊界：不輸出私人預算、收據或成員限定筆記；公開相簿不輸出位置、EXIF 或內部 key。
 - 行程與跨資料集合的寫入使用交易及衝突檢查，需要支援交易的 MongoDB replica set 或 sharded cluster。刪除相關資料須明確處理，外部檔案清理由持久化工作補送。
-- [外部 MCP 助理](plans/EXTERNAL_AI.md#p10-行程批次編輯與刪除)可經 Web 分項授權直接寫入，行程批次交易會重驗管理員身分、版本及刪除權限。
+- [外部 MCP 助理](plans/EXTERNAL_AI.md#p10-行程批次編輯與刪除)可經 Web 分項授權直接寫入，行程批次交易會重驗管理員身分、版本及刪除權限。[支出修改、分帳調整與刪除](plans/EXTERNAL_AI.md#p11-支出修改分帳調整與刪除)沿用 `maintainExpense`，變更、授權重驗、草稿狀態與操作收據在同一交易提交。
 - Web 內建 AI 只產生可編輯草稿，使用者確認後才走既有寫入流程；行程匯入限 admin，支出草稿限成員。支出文字／收據草稿入口由伺服器啟用 v2 帳本授權，支援既有非 TWD 旅行，仍先核對成員與收據 key 歸屬、不寫帳務（收據於 `headObject` 驗證中繼資料後先預扣配額再下載檔案，讀取失敗時自動釋放額度）；三種 AI 入口共用每日使用量及成本限制；模型設定、格式相容性與正規化入口見 [AI 維護與測試](AI.md)。
 - Service worker 快取頁面與資源；查詢快取及離線新增支出保存於 IndexedDB，登出時一併清除查詢快取、離線佇列與 SW 的 `'r2-images'` 快取。不可快取 Server Action POST 或 API 寫入；改變持久化快取格式時須更新 `PERSIST_BUSTER`。
 - 新增介面字串須補齊四語。路由不帶語系前綴，路徑使用 [routes.ts](../src/constants/routes.ts) 的 builder。
@@ -79,7 +79,7 @@ Web 畫面只透過在 v2 context 執行的 Server Action 身分（`withLedgerAu
 
 ## E3 支出維護服務
 
-Web 與 Mobile 的支出修改／刪除經 [expenseMaintenance.ts](../src/lib/expenseMaintenance.ts) 驗證各自的輸入、revision 與既有請求指紋。Web 支援進階欄位與附件驗證，Mobile 支援 basic／equal／split。兩端共用 [交易內的 receipt、活動與刪除清理](../src/lib/expenseMaintenanceTransaction.ts)，提交後才清理儲存物件。`withTripWriteInDatabase` 與既有 writer 共用 parent fence／snapshot transaction，context 與 HMAC token 取自原始 BSON，前條件、expense／comment／retirement／活動及 E receipt 在交易內處理。對 body 不同的 UUID 衝突不覆蓋原結果；終局拒絕也同交易，receipt 讀取對其 tripId 重授權。Web v2 更新先核對既有 receipt，資源被刪除的新更新保存 RESOURCE_GONE；已提交重播不依賴資源或附件繼續存在。更新成功的 revision 從交易內實際保存的 BSON 計算，與下一次讀取一致。
+Web 與 Mobile 的支出修改／刪除經 [expenseMaintenance.ts](../src/lib/expenseMaintenance.ts) 驗證各自的輸入、revision 與既有請求指紋。Web 支援進階欄位與附件驗證，Mobile 支援 basic／equal／split。MCP 支援 basic／split 與單筆刪除。三者共用 [交易內的 receipt、活動與刪除清理](../src/lib/expenseMaintenanceTransaction.ts)，提交後才清理儲存物件。`withTripWriteInDatabase` 與既有 writer 共用 parent fence／snapshot transaction，context 與 HMAC token 取自原始 BSON，前條件、expense／comment／retirement／活動及 E receipt 在交易內處理。對 body 不同的 UUID 衝突不覆蓋原結果；終局拒絕也同交易，receipt 讀取對其 tripId 重授權。Web v2 更新先核對既有 receipt，資源被刪除的新更新保存 RESOURCE_GONE；已提交重播不依賴資源或附件繼續存在。更新成功的 revision 從交易內實際保存的 BSON 計算，與下一次讀取一致。
 
 清理與快取在提交後，失敗不推翻已寫入／刪除；E receipt 與既有 C creation receipt 均不隨資源刪除移除。詳細契約見 [Mobile E3](../../mobile/docs/BACKEND_CONTRACT.md#e3-支出維護)。
 
