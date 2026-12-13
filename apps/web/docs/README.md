@@ -23,7 +23,7 @@
 
 ## 開發優先順序
 
-依[專案路線](../../mobile/docs/ROADMAP.md#目前優先)，最優先開發外部 AI 助理串接。[MCP、OAuth 旅行授權、預算、行程、分帳、還款及虛擬成員草稿](plans/EXTERNAL_AI.md)預設停用。Muse 已初驗原有六項工具，新增權限需重新授權。
+依[專案路線](../../mobile/docs/ROADMAP.md#目前優先)，最優先開發外部 AI 助理串接。[MCP、OAuth 旅行授權、預算、行程、分帳、還款及虛擬成員草稿](plans/EXTERNAL_AI.md)預設停用。Muse 已初驗原有六項工具，[全旅行連線可編輯權限](plans/EXTERNAL_AI.md#p8-全旅行授權與權限管理)，超出原同意範圍需重新授權。
 
 ## 待驗與未排程事項
 

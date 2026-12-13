@@ -6,7 +6,16 @@ import { idSchema } from '@travel-budget/contracts';
 import { getEnv } from '@/lib/env';
 import { toDateOnly } from '@/lib/itineraryDayTarget';
 import { logger } from '@/lib/logger';
-import { requiresAdmin, hasScope, tripAccess, tripScopes, type ReadGrant } from '../access';
+import {
+  allTripAccess,
+  scopeList,
+  type TripScope,
+  requiresAdmin,
+  hasScope,
+  tripAccess,
+  tripScopes,
+  type ReadGrant,
+} from '../access';
 import { consentLifetimeMs, hash, type Authorization, type OAuthConfig } from './config';
 
 const accessSeconds = 900;
@@ -22,6 +31,9 @@ type Grant = ReadGrant & {
   authVersion: number;
   generation: number;
   draftFence?: number;
+  // Absent on trip-specific grants. An empty list still shares basic trip information.
+  allTripScopes?: TripScope[];
+  permissionRevision?: number;
   expiresAt: Date;
   createdAt: Date;
   lastUsedAt?: Date;
@@ -41,7 +53,12 @@ export async function withinLimit(db: mongo.Db, key: string, maximum: number) {
   return !!row && row.count <= maximum;
 }
 
-export async function memberTrips(db: mongo.Db, actorId: string, ids?: string[]) {
+export async function memberTrips(
+  db: mongo.Db,
+  actorId: string,
+  ids?: string[],
+  session?: mongo.ClientSession
+) {
   const rows = await db
     .collection('trips')
     .find(
@@ -51,6 +68,7 @@ export async function memberTrips(db: mongo.Db, actorId: string, ids?: string[])
         ...(ids ? { _id: { $in: ids.map((id) => new mongo.ObjectId(id)) } } : {}),
       },
       {
+        session,
         projection: {
           name: 1,
           startDate: 1,
@@ -68,7 +86,29 @@ export async function memberTrips(db: mongo.Db, actorId: string, ids?: string[])
   }));
 }
 
+function allTripSelection(data: FormData, allowed: readonly string[]) {
+  const raw = data.get('permissions');
+  if (
+    data.has('trip') ||
+    data.getAll('allTrips').length !== 1 ||
+    data.get('allTrips') !== 'on' ||
+    data.getAll('permissions').length !== 1 ||
+    typeof raw !== 'string' ||
+    raw.length > 512
+  )
+    return null;
+  try {
+    const parsed = scopeList.safeParse(JSON.parse(raw));
+    if (!parsed.success || parsed.data.some((s) => !allowed.includes(s))) return null;
+    return { allTripScopes: parsed.data };
+  } catch {
+    return null;
+  }
+}
+
 export function selection(data: FormData, request: Authorization) {
+  if (data.has('allTrips') || data.has('permissions'))
+    return allTripSelection(data, request.requested);
   const ids = data.getAll('trip');
   if (!ids.length || ids.length > 20 || !ids.every((id) => idSchema.safeParse(id).success))
     return null;
@@ -127,43 +167,47 @@ export async function approve(
   config: OAuthConfig,
   request: Authorization,
   actor: { userId: string; authVersion?: number },
-  trips: ReadGrant['trips'],
+  selection: ReadGrant['trips'] | { allTripScopes: TripScope[] },
   id: string
 ) {
   const client = config.clients.find((c) => c.id === request.clientId);
+  const trips = Array.isArray(selection) ? selection : [];
+  const allTripScopes = Array.isArray(selection) ? undefined : selection.allTripScopes;
+  const selected = allTripScopes ?? trips.flatMap((t) => t.scopes);
   if (
     !client?.redirectUris.includes(request.redirectUri) ||
     request.resource !== config.resource ||
-    !tripAccess.safeParse(trips).success ||
-    trips.some((t) => t.scopes.some((s) => !request.requested.includes(s)))
+    !(
+      allTripScopes === undefined ? tripAccess.safeParse(trips) : scopeList.safeParse(allTripScopes)
+    ).success ||
+    selected.some((s) => !request.requested.includes(s))
   )
     return null;
   if (!(await withinLimit(db, 'consent:' + actor.userId, 20))) return null;
-  const allowed = await memberTrips(
-    db,
-    actor.userId,
-    trips.map((t) => t.tripId)
-  );
-  if (
-    allowed.length !== trips.length ||
-    trips.some(
-      (t) => t.scopes.some(requiresAdmin) && !allowed.some((a) => a.id === t.tripId && a.isAdmin)
+  if (allTripScopes === undefined) {
+    const allowed = await memberTrips(
+      db,
+      actor.userId,
+      trips.map((t) => t.tripId)
+    );
+    if (
+      allowed.length !== trips.length ||
+      trips.some(
+        (t) => t.scopes.some(requiresAdmin) && !allowed.some((a) => a.id === t.tripId && a.isAdmin)
+      )
     )
-  )
-    return null;
+      return null;
+  }
   const scope = request.requested
-    .filter(
-      (s) =>
-        s === 'trips:read' ||
-        s === 'offline_access' ||
-        trips.some((t) => t.scopes.some((v) => v === s))
-    )
+    .filter((s) => s === 'trips:read' || s === 'offline_access' || selected.some((v) => v === s))
     .join(' ');
   const grant: Grant = {
     _id: id,
     actorId: actor.userId,
     authVersion: actor.authVersion ?? 0,
     trips,
+    ...(allTripScopes !== undefined ? { allTripScopes } : {}),
+    permissionRevision: 0,
     scope,
     clientId: client.id,
     clientName: client.name,
@@ -188,13 +232,13 @@ async function activeGrant(
   db: mongo.Db,
   config: OAuthConfig,
   id: string,
-  clientId: string,
+  identity: string | { actorId: string },
   session?: mongo.ClientSession
 ) {
   const row = await grants(db).findOne(
     {
       _id: id,
-      clientId,
+      ...(typeof identity === 'string' ? { clientId: identity } : { actorId: identity.actorId }),
       resource: config.resource,
       revokedAt: null,
       expiresAt: { $gt: new Date() },
@@ -203,7 +247,12 @@ async function activeGrant(
   );
   if (
     !row ||
-    !config.clients.some((c) => c.id === clientId && c.redirectUris.includes(row.redirectUri))
+    !config.clients.some(
+      (c) => c.id === row.clientId && c.redirectUris.includes(row.redirectUri)
+    ) ||
+    (row.allTripScopes !== undefined &&
+      (!scopeList.safeParse(row.allTripScopes).success ||
+        row.allTripScopes.some((s) => !row.scope.split(' ').includes(s))))
   )
     return null;
   const user = await db
@@ -224,12 +273,13 @@ export async function draftGrant(
   session?: mongo.ClientSession
 ) {
   const row = await activeGrant(db, config, ref.grantId, ref.clientId, session);
-  if (
-    !row ||
-    !row.generation ||
-    row.actorId !== ref.actorId ||
-    !row.trips.some((t) => t.tripId === ref.tripId && hasScope(t.scopes, `${kind}:draft`))
-  )
+  if (!row || !row.generation || row.actorId !== ref.actorId) return null;
+  const needed = `${kind}:draft` as const;
+  if (row.allTripScopes !== undefined) {
+    if (!hasScope(row.allTripScopes, needed)) return null;
+    const [membership] = await memberTrips(db, row.actorId, [ref.tripId], session);
+    if (!membership || (requiresAdmin(needed) && !membership.isAdmin)) return null;
+  } else if (!row.trips.some((t) => t.tripId === ref.tripId && hasScope(t.scopes, needed)))
     return null;
   if (session) {
     const result = await grants(db).updateOne(
@@ -240,6 +290,45 @@ export async function draftGrant(
     if (!result.matchedCount) return null;
   }
   return { clientName: row.clientName, expiresAt: row.expiresAt };
+}
+
+// Keep the OAuth scope ceiling and token generation intact. A settings edit may only
+// enable permissions that this connection already received in its OAuth exchange.
+export async function editPermissions(
+  db: mongo.Db,
+  config: OAuthConfig,
+  actor: { userId: string; authVersion?: number },
+  grantId: string,
+  revision: number,
+  data: FormData
+) {
+  if (!z.uuid().safeParse(grantId).success || !Number.isSafeInteger(revision) || revision < 0)
+    return false;
+  const row = await activeGrant(db, config, grantId, { actorId: actor.userId });
+  if (
+    !row ||
+    !row.generation ||
+    row.actorId !== actor.userId ||
+    row.authVersion !== (actor.authVersion ?? 0) ||
+    (row.permissionRevision ?? 0) !== revision
+  )
+    return false;
+  const chosen = allTripSelection(data, row.scope.split(' '));
+  if (!chosen) return false;
+  const result = await grants(db).updateOne(
+    {
+      _id: grantId,
+      actorId: actor.userId,
+      authVersion: row.authVersion,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+      permissionRevision: row.permissionRevision ?? { $exists: false },
+    },
+    { $set: { trips: [], allTripScopes: chosen.allTripScopes, permissionRevision: revision + 1 } }
+  );
+  if (result.modifiedCount)
+    logger.info('MCP permissions updated', { grantId, revision: revision + 1 });
+  return !!result.modifiedCount;
 }
 
 export async function revokeGrant(db: mongo.Db, actorId: string, id: string) {
@@ -327,10 +416,20 @@ export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: st
   if (!(await withinLimit(db, 'read:' + row.actorId + ':' + row.clientId, 120)))
     return 'limited' as const;
   const touched = await grants(db).updateOne(
-    { _id: row._id, generation: row.generation, revokedAt: null, expiresAt: { $gt: new Date() } },
+    {
+      _id: row._id,
+      generation: row.generation,
+      permissionRevision: row.permissionRevision ?? { $exists: false },
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    },
     { $set: { lastUsedAt: new Date() } }
   );
   if (!touched.matchedCount) return null;
+  if (row.allTripScopes !== undefined) {
+    const trips = allTripAccess(row.allTripScopes, await memberTrips(db, row.actorId));
+    return { actorId: row.actorId, trips, grantId: row._id, clientId: row.clientId };
+  }
   const ids = row.trips.filter((t) => t.scopes.some(requiresAdmin)).map((t) => t.tripId);
   if (ids.length) {
     const admins = new Set(
@@ -351,7 +450,17 @@ export async function connections(db: mongo.Db, actorId: string, authVersion: nu
         generation: { $gt: 0 },
         expiresAt: { $gt: new Date() },
       },
-      { projection: { clientName: 1, trips: 1, scope: 1, lastUsedAt: 1, expiresAt: 1 } }
+      {
+        projection: {
+          clientName: 1,
+          trips: 1,
+          scope: 1,
+          allTripScopes: 1,
+          permissionRevision: 1,
+          lastUsedAt: 1,
+          expiresAt: 1,
+        },
+      }
     )
     .sort({ createdAt: -1 })
     .toArray();

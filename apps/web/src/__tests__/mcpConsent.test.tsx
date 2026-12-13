@@ -14,6 +14,7 @@ const mock = vi.hoisted(() => ({
   session: vi.fn(),
   approve: vi.fn(),
   connections: vi.fn(),
+  editPermissions: vi.fn(),
   pending: vi.fn(),
   review: vi.fn(),
   decideBudget: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock('@/lib/mcp/budgetDrafts', async (importOriginal) => ({
 vi.mock('@/lib/mcp/oauth/grants', () => ({
   approve: mock.approve,
   connections: mock.connections,
+  editPermissions: mock.editPermissions,
   revokeGrant: mock.revokeGrant,
   selection: () => [{ tripId: '1', scopes: [] }],
   memberTrips: async () => [{ id: '1', name: 'Ski' }],
@@ -89,6 +91,91 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it('uses one opt-in for future trips and keeps expense history separate from drafts', async () => {
+  const decide = vi.fn().mockResolvedValue(undefined);
+  render(
+    <ConsentForm
+      trips={[{ id: '1', name: 'Ski' }]}
+      requested={[
+        'trips:read',
+        'members:read',
+        'expenses:read',
+        'expenses:draft',
+        'settlement:read',
+        'repayment:draft',
+      ]}
+      decide={decide}
+    />
+  );
+  fireEvent.click(screen.getByLabelText('Ski'));
+  fireEvent.click(screen.getByLabelText(/permissions.all/));
+  expect(screen.queryByLabelText('Ski')).toBeNull();
+  const field = (key: string) => screen.getByLabelText('features.' + key);
+  expect(field('budget')).toBeDisabled();
+  const draft = (key: string) => field(key).querySelector('option[value="draft"]');
+  expect(draft('expenses')).toBeDisabled();
+  expect(field('expenses').querySelector('option[value="direct"]')).toBeDisabled();
+  const set = (key: string, value: string) => fireEvent.change(field(key), { target: { value } });
+  set('members', 'read');
+  set('expenses', 'draft');
+  expect(screen.getByLabelText('history')).not.toBeChecked();
+  expect(draft('repayment')).toBeDisabled();
+  set('settlement', 'read');
+  set('repayment', 'draft');
+  set('members', 'off');
+  for (const key of ['expenses', 'settlement', 'repayment']) expect(field(key)).toHaveValue('off');
+  set('members', 'read');
+  set('expenses', 'draft');
+  fireEvent.click(screen.getByRole('button', { name: 'permissions.allowAll' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledOnce());
+  const data = decide.mock.calls[0][0];
+  expect(data.get('allTrips')).toBe('on');
+  expect(data.has('trip')).toBe(false);
+  expect(JSON.parse(data.get('permissions'))).toEqual(['members:read', 'expenses:draft']);
+});
+it.each(['upgrade', 'edit', 'session', 'origin'])(
+  'saves settings through the bound connection with explicit consent (%s)',
+  async (scenario) => {
+    const legacy = scenario === 'upgrade';
+    mock.connections.mockResolvedValueOnce([
+      {
+        _id: 'g',
+        clientName: 'Demo',
+        expiresAt: new Date(),
+        scope: 'trips:read budget:read budget:draft',
+        trips: legacy ? [{ tripId: '1', scopes: ['budget:read'] }] : [],
+        ...(legacy
+          ? {}
+          : { allTripScopes: ['budget:read', 'budget:draft'], permissionRevision: 2 }),
+      },
+    ]);
+    mock.editPermissions.mockResolvedValue(true);
+    render(await Assistants());
+    fireEvent.click(screen.getByRole('button', { name: legacy ? 'upgrade' : 'edit' }));
+    const save = screen.getByRole('button', { name: 'save' });
+    const budget = screen.getByLabelText('features.budget');
+    if (legacy) {
+      expect(save).toBeDisabled();
+      expect(budget).toHaveValue('read');
+      fireEvent.click(screen.getByLabelText('replace'));
+    } else expect(budget).toHaveValue('draft');
+    fireEvent.change(budget, { target: { value: 'read' } });
+    if (scenario === 'session') mock.session.mockResolvedValueOnce({ userId: 'peer' });
+    if (scenario === 'origin') mock.origin.mockReturnValueOnce('https://other.example');
+    fireEvent.click(save);
+    if (['session', 'origin'].includes(scenario)) {
+      expect(await screen.findByRole('alert')).toHaveTextContent('failed');
+      expect(mock.editPermissions).not.toHaveBeenCalled();
+    } else {
+      expect(await screen.findByRole('status')).toHaveTextContent('saved');
+      const args = mock.editPermissions.mock.calls[0];
+      expect(args[3]).toBe('g');
+      expect(args[4]).toBe(legacy ? 0 : 2);
+      expect(args[5].get('allTrips')).toBe('on');
+      expect(JSON.parse(args[5].get('permissions'))).toEqual(['budget:read']);
+    }
+  }
+);
 it('requires opt-in per trip and clears optional permissions on deselection', () => {
   render(
     <ConsentForm

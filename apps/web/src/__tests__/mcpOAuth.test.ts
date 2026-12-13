@@ -8,7 +8,14 @@ import { POST as mcp } from '@/app/api/mcp/route';
 import { POST as token } from '@/app/oauth/token/route';
 import { POST as revoke } from '@/app/oauth/revoke/route';
 import { authorizationRequest, callbackUrl, hash, oauthConfig } from '@/lib/mcp/oauth/config';
-import { approve, revokeGrant, selection } from '@/lib/mcp/oauth/grants';
+import {
+  approve,
+  revokeGrant,
+  selection,
+  resolveAccess,
+  draftGrant,
+  editPermissions,
+} from '@/lib/mcp/oauth/grants';
 import { dbConnect } from '@/lib/mongodb';
 
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
@@ -37,6 +44,8 @@ const trip = new mongo.ObjectId();
 const tripId = trip.toHexString();
 const grantId = randomUUID();
 let role: string;
+let additional: mongo.ObjectId[];
+let joined: boolean;
 let authVersion: number;
 let count: number;
 let db: mongo.Db;
@@ -48,7 +57,9 @@ function matches(filter: Record<string, unknown>) {
     Object.entries(filter).every(([key, value]) =>
       key === 'expiresAt'
         ? (row!.expiresAt as Date) > (value as { $gt: Date }).$gt
-        : row![key] === value
+        : key === 'permissionRevision' && typeof value === 'object'
+          ? !(key in row!)
+          : row![key] === value
     )
   );
 }
@@ -56,6 +67,8 @@ beforeEach(() => {
   vi.stubEnv('APP_URL', issuer);
   vi.stubEnv('MCP_OAUTH_CLIENTS', JSON.stringify([client, { ...client, id: 'other' }]));
   role = 'member';
+  additional = [];
+  joined = true;
   authVersion = 0;
   count = 1;
   row = undefined;
@@ -63,12 +76,13 @@ beforeEach(() => {
     mcpoauthlimits: { findOneAndUpdate: () => ({ count }) },
     users: { findOne: () => ({ authVersion }) },
     trips: {
-      find: (query: { _id: { $in: mongo.ObjectId[] } }) => ({
+      find: (query: { _id?: { $in: mongo.ObjectId[] } }) => ({
         sort: () => ({
           toArray: () =>
-            query._id.$in.some((id) => trip.equals(id))
-              ? [{ _id: trip, name: 'Ski', members: [{ role }] }]
-              : [],
+            [
+              ...(joined ? [{ _id: trip, name: 'Ski', members: [{ role }] }] : []),
+              ...additional.map((_id) => ({ _id, name: 'New', members: [{ role: 'member' }] })),
+            ].filter((t) => !query._id || query._id.$in.some((id) => t._id.equals(id))),
         }),
       }),
     },
@@ -159,6 +173,133 @@ function tools(bearer?: string, origin?: string) {
     })
   );
 }
+function permissions(scopes: string[]) {
+  const data = new FormData();
+  data.set('allTrips', 'on');
+  data.set('permissions', JSON.stringify(scopes));
+  return data;
+}
+describe('all-trip assistant permissions', () => {
+  it('validates explicit global consent and rejects mixed, forged, invalid or duplicated scopes', () => {
+    const request = authorizationRequest(oauthConfig()!, params)!;
+    expect(selection(permissions([]), request)).toEqual({ allTripScopes: [] });
+    for (const scopes of [
+      ['budget:draft'],
+      ['budget:read', 'budget:read'],
+      ['budget:write'],
+      ['members:read'],
+      ['offline_access'],
+    ]) {
+      expect(selection(permissions(scopes), request)).toBeNull();
+    }
+    const data = permissions(['budget:read']);
+    data.delete('allTrips');
+    expect(selection(data, request)).toBeNull();
+    data.set('allTrips', 'on');
+    data.set('trip', tripId);
+    expect(selection(data, request)).toBeNull();
+    data.delete('trip');
+    data.append('permissions', '[]');
+    expect(selection(data, request)).toBeNull();
+  });
+  it('resolves new trips, exits and live per-trip admin changes on one token, even with more than 20 trips', async () => {
+    const config = oauthConfig()!;
+    const request = authorizationRequest(config, {
+      ...params,
+      scope: 'trips:read itinerary:read itinerary:draft offline_access',
+    })!;
+    joined = false;
+    const chosen = selection(permissions(['itinerary:read', 'itinerary:draft']), request)!;
+    const code = await approve(db, config, request, actor, chosen, grantId);
+    const pair = await (await redeem(code!)).json();
+    const read = () => resolveAccess(db, config, pair.access_token);
+    expect(await read()).toMatchObject({ trips: [] });
+    expect(row?.trips).toEqual([]);
+    joined = true;
+    role = 'admin';
+    additional = Array.from({ length: 23 }, () => new mongo.ObjectId());
+    const access = await read();
+    if (!access || access === 'limited') throw Error('no grant');
+    expect(access.trips).toHaveLength(24);
+    expect(access.trips[0].scopes).toEqual(['itinerary:read', 'itinerary:draft']);
+    expect(access.trips[1].scopes).toEqual(['itinerary:read']);
+    const ref = { grantId, tripId, actorId: actor.userId, clientId: client_id };
+    expect(await draftGrant(db, config, 'itinerary', ref)).toBeTruthy();
+    role = 'member';
+    expect(await draftGrant(db, config, 'itinerary', ref)).toBeNull();
+    const listed = await (await tools(pair.access_token)).json();
+    expect(listed.result.tools.map((t: { name: string }) => t.name)).toEqual([
+      'list_trips',
+      'get_itinerary',
+    ]);
+    joined = false;
+    additional = [];
+    expect(await read()).toMatchObject({ trips: [] });
+  });
+  it('keeps a legacy grant isolated until consent, then changes access without resetting expiry or refresh generation', async () => {
+    const config = oauthConfig()!;
+    const pair = await (await redeem(await consent())).json();
+    delete row!.permissionRevision;
+    const expiresAt = row!.expiresAt;
+    additional = [new mongo.ObjectId()];
+    const read = () => resolveAccess(db, config, pair.access_token);
+    expect(await read()).toMatchObject({ trips: [{ tripId, scopes: ['itinerary:read'] }] });
+    const edit = (revision: number, scopes: string[]) =>
+      editPermissions(db, config, actor, grantId, revision, permissions(scopes));
+    expect(await edit(0, ['budget:read'])).toBe(false);
+    expect(await editPermissions(db, config, { userId: 'peer' }, grantId, 0, permissions([]))).toBe(
+      false
+    );
+    const unsigned = permissions(['itinerary:read']);
+    unsigned.delete('allTrips');
+    expect(await editPermissions(db, config, actor, grantId, 0, unsigned)).toBe(false);
+    expect(await edit(0, ['itinerary:read'])).toBe(true);
+    expect(row).toMatchObject({ trips: [], generation: 1, permissionRevision: 1, expiresAt });
+    expect(await read()).toMatchObject({
+      trips: [{ tripId }, { tripId: additional[0].toHexString() }],
+    });
+    expect(await edit(0, [])).toBe(false);
+    expect(await edit(1, [])).toBe(true);
+    expect(await read()).toMatchObject({ trips: [{ scopes: [] }, { scopes: [] }] });
+    expect(await edit(2, ['itinerary:read'])).toBe(true);
+    const renewed = await (await refresh(pair.refresh_token)).json();
+    expect(await resolveAccess(db, config, renewed.access_token)).toMatchObject({
+      trips: [{ scopes: ['itinerary:read'] }, { scopes: ['itinerary:read'] }],
+    });
+    expect(row!.expiresAt).toEqual(expiresAt);
+    await revokeGrant(db, actor.userId, grantId);
+    expect(await edit(3, [])).toBe(false);
+  });
+  it('blocks pending reviews and tools immediately after a downgrade, rejects concurrent edits and invalidates after a password change', async () => {
+    const config = oauthConfig()!;
+    const req = authorizationRequest(config, {
+      ...params,
+      scope: 'trips:read budget:read budget:draft',
+    })!;
+    const code = await approve(
+      db,
+      config,
+      req,
+      actor,
+      { allTripScopes: ['budget:read', 'budget:draft'] },
+      grantId
+    );
+    const pair = await (await redeem(code!)).json();
+    const ref = { grantId, tripId, actorId: actor.userId, clientId: client_id };
+    expect(await draftGrant(db, config, 'budget', ref)).toBeTruthy();
+    const edit = () => editPermissions(db, config, actor, grantId, 0, permissions(['budget:read']));
+    expect((await Promise.all([edit(), edit()])).filter(Boolean)).toHaveLength(1);
+    expect(await draftGrant(db, config, 'budget', ref)).toBeNull();
+    const listed = await (await tools(pair.access_token)).json();
+    expect(listed.result.tools.map((t: { name: string }) => t.name)).toEqual([
+      'list_trips',
+      'get_my_budget',
+    ]);
+    authVersion++;
+    expect(await editPermissions(db, config, actor, grantId, 1, permissions([]))).toBe(false);
+    expect((await tools(pair.access_token)).status).toBe(401);
+  });
+});
 describe('MCP OAuth', () => {
   it('discovers the canonical resource and fails closed on invalid configuration', async () => {
     const challenge = await tools();

@@ -1,5 +1,9 @@
+import { headers } from 'next/headers';
+import { PermissionEditor, type EditResult } from '@/components/settings/AssistantPermissions';
+import { features, levelFor } from '@/lib/mcp/permissions';
+import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { pendingMemberDrafts } from '@/lib/mcp/memberDrafts';
-import { requiresAdmin, scopeLabels } from '@/lib/mcp/access';
+import { tripScopes, allTripAccess, requiresAdmin, scopeLabels } from '@/lib/mcp/access';
 import { pendingLedgerDrafts } from '@/lib/mcp/ledgerDrafts';
 import Link from 'next/link';
 import { pendingItineraries } from '@/lib/mcp/itineraryDrafts';
@@ -13,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/constants/routes';
 import { getSession } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
-import { connections, memberTrips, revokeGrant } from '@/lib/mcp/oauth/grants';
+import { editPermissions, connections, memberTrips, revokeGrant } from '@/lib/mcp/oauth/grants';
 
 export const dynamic = 'force-dynamic';
 export default async function Assistants() {
@@ -23,9 +27,17 @@ export default async function Assistants() {
   const format = await getFormatter();
   const actorId = session.userId;
   const db = (await dbConnect()).connection.db!;
-  const grants = await connections(db, actorId, session.authVersion ?? 0);
-  const ids = [...new Set(grants.flatMap((grant) => grant.trips.map((trip) => trip.tripId)))];
-  const memberships = ids.length ? await memberTrips(db, actorId, ids) : [];
+  const authVersion = session.authVersion ?? 0;
+  const records = await connections(db, actorId, authVersion);
+  const ids = [...new Set(records.flatMap((grant) => grant.trips.map((trip) => trip.tripId)))];
+  const memberships = records.some((g) => g.allTripScopes !== undefined)
+    ? await memberTrips(db, actorId)
+    : ids.length
+      ? await memberTrips(db, actorId, ids)
+      : [];
+  const grants = records.map((g) =>
+    g.allTripScopes === undefined ? g : { ...g, trips: allTripAccess(g.allTripScopes, memberships) }
+  );
   const names = new Map(memberships.map((t) => [t.id, t.name]));
   const adminIds = new Set(memberships.filter((t) => t.isAdmin).map((t) => t.id));
   const ledgerPending = await pendingLedgerDrafts(
@@ -66,6 +78,28 @@ export default async function Assistants() {
   );
   const date = (value: Date) =>
     format.dateTime(value, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
+  async function save(
+    id: string,
+    revision: number,
+    _previous: EditResult,
+    data: FormData
+  ): Promise<EditResult> {
+    'use server';
+    const viewer = await getSession();
+    const config = oauthConfig();
+    if (
+      !config ||
+      !viewer ||
+      viewer.userId !== actorId ||
+      (viewer.authVersion ?? 0) !== authVersion ||
+      (await headers()).get('origin') !== config.issuer
+    )
+      return 'failed';
+    const db = (await dbConnect()).connection.db!;
+    if (!(await editPermissions(db, config, viewer, id, revision, data))) return 'failed';
+    revalidatePath(ROUTES.SETTINGS_ASSISTANTS);
+    return 'saved';
+  }
   async function revoke(id: string) {
     'use server';
     const viewer = await getSession();
@@ -91,94 +125,121 @@ export default async function Assistants() {
           <p className="text-sm text-muted-foreground">
             {grant.lastUsedAt ? t('lastUsed', { date: date(grant.lastUsedAt) }) : t('unused')}
           </p>
-          <ul className="my-4 divide-y border-y">
-            {grant.trips.map((trip) => (
-              <li key={trip.tripId} className="break-words py-3">
-                <div className="font-medium">{names.get(trip.tripId) ?? t('unavailable')}</div>
-                {names.has(trip.tripId) && (
-                  <p className="text-sm text-muted-foreground">
-                    {[
-                      t('basic'),
-                      ...trip.scopes
-                        .filter((scope) => !requiresAdmin(scope) || adminIds.has(trip.tripId))
-                        .map((scope) => t(scopeLabels[scope])),
-                    ].join(' · ')}
-                  </p>
-                )}
-                {names.has(trip.tripId) &&
-                  trip.scopes.includes('budget:draft') &&
-                  pending
-                    .filter((d) => d.grantId === grant._id && d.tripId === trip.tripId)
-                    .map((d) => (
+          {grant.allTripScopes !== undefined && (
+            <div className="my-4 rounded-xl bg-muted/50 p-4">
+              <p className="font-semibold">{t('permissions.all')}</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                {t('permissions.allHint')}
+              </p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {features.map((f) => (
+                  <li key={f.name} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{t('permissions.features.' + f.name)}</span>
+                    <strong className="rounded-md bg-background px-2 py-1 text-xs">
+                      {t('permissions.levels.' + levelFor(f, grant.allTripScopes!))}
+                      {f.name === 'expenses' &&
+                        grant.allTripScopes!.includes('expenses:draft') &&
+                        grant.allTripScopes!.includes('expenses:read') &&
+                        ' · ' + t('permissions.withHistory')}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <ul className="my-4 divide-y empty:hidden">
+            {grant.trips.map((trip) => {
+              const matches = (d: { grantId: string; tripId: string }) =>
+                d.grantId === grant._id && d.tripId === trip.tripId;
+              const links: { id: string; href: string; title: string; createdAt: Date }[] = [];
+              if (names.has(trip.tripId)) {
+                if (trip.scopes.includes('budget:draft'))
+                  for (const d of pending.filter(matches))
+                    links.push({
+                      id: d._id,
+                      href: ROUTES.BUDGET_DRAFT(d._id),
+                      title: t('review'),
+                      createdAt: d.createdAt,
+                    });
+                if (trip.scopes.includes('itinerary:draft') && adminIds.has(trip.tripId))
+                  for (const d of itineraryPending.filter(matches))
+                    links.push({
+                      id: d._id,
+                      href: ROUTES.ITINERARY_DRAFT(d._id),
+                      title: t('reviewItinerary'),
+                      createdAt: d.createdAt,
+                    });
+                if (trip.scopes.includes('members:draft') && adminIds.has(trip.tripId))
+                  for (const d of memberPending.filter(matches))
+                    links.push({
+                      id: d._id,
+                      href: ROUTES.MEMBER_DRAFT(d._id),
+                      title: t(
+                        d.proposal && 'memberId' in d.proposal ? 'reviewRename' : 'reviewVirtual'
+                      ),
+                      createdAt: d.createdAt,
+                    });
+                for (const d of ledgerPending.filter(matches))
+                  if (trip.scopes.includes(`${d.kind}:draft`))
+                    links.push({
+                      id: d._id,
+                      href: ROUTES.LEDGER_DRAFT(d._id),
+                      title: t(d.kind === 'expenses' ? 'reviewExpense' : 'reviewRepayment'),
+                      createdAt: d.createdAt,
+                    });
+              }
+              if (grant.allTripScopes !== undefined && !links.length) return null;
+              return (
+                <li key={trip.tripId} className="break-words py-3">
+                  <div className="font-medium">{names.get(trip.tripId) ?? t('unavailable')}</div>
+                  {grant.allTripScopes === undefined && names.has(trip.tripId) && (
+                    <p className="text-sm text-muted-foreground">
+                      {[
+                        t('basic'),
+                        ...trip.scopes
+                          .filter((scope) => !requiresAdmin(scope) || adminIds.has(trip.tripId))
+                          .map((scope) => t(scopeLabels[scope])),
+                      ].join(' · ')}
+                    </p>
+                  )}
+                  {links
+                    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+                    .map((link) => (
                       <Link
-                        key={d._id}
-                        href={ROUTES.BUDGET_DRAFT(d._id)}
+                        key={link.id}
+                        href={link.href}
                         prefetch={false}
                         className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
                       >
-                        {t('review')}
-                        <span className="text-xs font-normal">{date(d.createdAt)}</span>
+                        {link.title}
+                        <span className="text-xs font-normal">{date(link.createdAt)}</span>
                       </Link>
                     ))}
-                {names.has(trip.tripId) &&
-                  ledgerPending
-                    .filter(
-                      (d) =>
-                        d.grantId === grant._id &&
-                        d.tripId === trip.tripId &&
-                        trip.scopes.includes(`${d.kind}:draft`)
-                    )
-                    .map((d) => (
-                      <Link
-                        key={d._id}
-                        href={ROUTES.LEDGER_DRAFT(d._id)}
-                        prefetch={false}
-                        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
-                      >
-                        {t(d.kind === 'expenses' ? 'reviewExpense' : 'reviewRepayment')}
-                        <span className="text-xs font-normal">{date(d.createdAt)}</span>
-                      </Link>
-                    ))}
-                {adminIds.has(trip.tripId) &&
-                  trip.scopes.includes('itinerary:draft') &&
-                  itineraryPending
-                    .filter((d) => d.grantId === grant._id && d.tripId === trip.tripId)
-                    .map((d) => (
-                      <Link
-                        key={d._id}
-                        href={ROUTES.ITINERARY_DRAFT(d._id)}
-                        prefetch={false}
-                        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
-                      >
-                        {t('reviewItinerary')}
-                        <span className="text-xs font-normal">{date(d.createdAt)}</span>
-                      </Link>
-                    ))}
-                {adminIds.has(trip.tripId) &&
-                  trip.scopes.includes('members:draft') &&
-                  memberPending
-                    .filter((d) => d.grantId === grant._id && d.tripId === trip.tripId)
-                    .map((d) => (
-                      <Link
-                        key={d._id}
-                        href={ROUTES.MEMBER_DRAFT(d._id)}
-                        prefetch={false}
-                        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
-                      >
-                        {t(
-                          d.proposal && 'memberId' in d.proposal ? 'reviewRename' : 'reviewVirtual'
-                        )}
-                        <span className="text-xs font-normal">{date(d.createdAt)}</span>
-                      </Link>
-                    ))}
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
-          <form action={revoke.bind(null, grant._id)}>
-            <Button type="submit" variant="outline" className="text-destructive">
-              {t('revoke')}
-            </Button>
-          </form>
+          <div className="flex flex-wrap items-center gap-3">
+            <PermissionEditor
+              allowed={grant.scope?.split(' ') ?? []}
+              initial={grant.allTripScopes}
+              legacyDefaults={
+                grant.allTripScopes === undefined && grant.trips.length
+                  ? tripScopes.filter(
+                      (scope) =>
+                        grant.scope?.split(' ').includes(scope) &&
+                        grant.trips.every((trip) => trip.scopes.includes(scope))
+                    )
+                  : []
+              }
+              save={save.bind(null, grant._id, grant.permissionRevision ?? 0)}
+            />
+            <form action={revoke.bind(null, grant._id)}>
+              <Button type="submit" variant="outline" className="text-destructive">
+                {t('revoke')}
+              </Button>
+            </form>
+          </div>
         </article>
       ))}
     </SettingsSubpage>

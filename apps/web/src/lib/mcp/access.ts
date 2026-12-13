@@ -47,14 +47,26 @@ export function validScopes(scopes: readonly string[]) {
 export function hasScope(scopes: readonly TripScope[], scope: TripScope) {
   return scopes.includes(scope) && validScopes(scopes);
 }
+export const scopeList = z
+  .array(z.enum(tripScopes))
+  .max(tripScopes.length)
+  .refine((scopes) => new Set(scopes).size === scopes.length && validScopes(scopes));
+
+export function allTripAccess(
+  scopes: TripScope[],
+  memberships: { id: string; isAdmin: boolean }[]
+): ReadGrant['trips'] {
+  const memberScopes = scopes.filter((scope) => !requiresAdmin(scope));
+  return memberships.map(({ id, isAdmin }) => ({
+    tripId: id,
+    scopes: isAdmin ? scopes : memberScopes,
+  }));
+}
 export const tripAccess = z
   .array(
     z.strictObject({
       tripId: idSchema.toLowerCase(),
-      scopes: z
-        .array(z.enum(tripScopes))
-        .max(tripScopes.length)
-        .refine((scopes) => new Set(scopes).size === scopes.length && validScopes(scopes)),
+      scopes: scopeList,
     })
   )
   .min(1)

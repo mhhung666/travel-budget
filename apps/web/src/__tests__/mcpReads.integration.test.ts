@@ -7,7 +7,14 @@ import { callTool } from '@/lib/mcp/tools';
 import { dbConnect } from '@/lib/mongodb';
 import type { ReadGrant } from '@/lib/mcp/access';
 import { authorizationRequest, hash } from '@/lib/mcp/oauth/config';
-import { approve, connections, exchange, resolveAccess, revokeGrant } from '@/lib/mcp/oauth/grants';
+import {
+  approve,
+  editPermissions,
+  connections,
+  exchange,
+  resolveAccess,
+  revokeGrant,
+} from '@/lib/mcp/oauth/grants';
 
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
 vi.mock('@/lib/env', () => ({
@@ -195,6 +202,22 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
         structuredContent: { trips: [] },
       });
       expect(await callTool(afterExit, 'get_my_budget', { tripId })).toEqual(hidden);
+      const permissions = new FormData();
+      permissions.set('allTrips', 'on');
+      permissions.set('permissions', JSON.stringify(['budget:read']));
+      const edit = () => editPermissions(db, config, owner, grants[0]._id, 0, permissions);
+      expect((await Promise.all([edit(), edit()])).filter(Boolean)).toHaveLength(1);
+      const newTrip = new mongo.ObjectId();
+      await db
+        .collection('trips')
+        .insertOne({ _id: newTrip, name: 'Future', members: [{ user: actor }] });
+      const updated = await read();
+      if (!updated || updated === 'limited') throw new Error('Expected active grant');
+      expect(updated.trips).toHaveLength(2);
+      expect(updated.trips).toContainEqual({ tripId: newTrip.toString(), scopes: ['budget:read'] });
+      expect(updated.trips.some((t) => t.tripId === tripId || t.tripId === other.toString())).toBe(
+        false
+      );
       await revokeGrant(db, access.actorId, grants[0]._id);
       expect(await read()).toBeNull();
       expect(await connections(db, access.actorId, 0)).toEqual([]);

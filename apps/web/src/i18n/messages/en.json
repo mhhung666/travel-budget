@@ -101,6 +101,46 @@
     }
   },
   "assistants": {
+    "permissions": {
+      "allowAll": "Allow all trips",
+      "all": "All current and future trips",
+      "allHint": "Share the name, dates, your role and ledger currency of every trip you create or join, now and in the future. One set of permissions applies to all trips.",
+      "title": "Permissions",
+      "features": {
+        "itinerary": "Itinerary",
+        "budget": "Personal budget",
+        "members": "Members and virtual members",
+        "expenses": "Expenses and splits",
+        "settlement": "Settlement",
+        "repayment": "Repayments"
+      },
+      "levels": {
+        "off": "Off",
+        "read": "Read only",
+        "draft": "Draft",
+        "direct": "Direct write"
+      },
+      "hints": {
+        "itinerary": "Read activity times, titles and locations. Draft changes only on trips you administer.",
+        "budget": "Read your budget and spending progress. Draft changes to totals and categories.",
+        "members": "Read member names and IDs. Draft additions and renames of virtual members only on trips you administer.",
+        "expenses": "Requires member access. Read access shares group expenses, payers and individual splits.",
+        "settlement": "Requires member access. Share group balances and suggested transfers.",
+        "repayment": "Requires settlement access. Draft records of completed repayments. No money is transferred."
+      },
+      "history": "Also share group expense details",
+      "withHistory": "Includes history",
+      "unavailable": "Unavailable for this connection.",
+      "draftHint": "Drafts require your approval. Direct writes are not yet available.",
+      "upgrade": "Switch to all trips",
+      "edit": "Edit permissions",
+      "ceiling": "You can adjust previously granted permissions. Reconnect for additional access. Disabling drafts also blocks their review.",
+      "replace": "Replace the individual trip grants with these settings for all current and future trips.",
+      "save": "Save permissions",
+      "cancel": "Cancel",
+      "saved": "Saved. Changes apply to the next request.",
+      "failed": "Could not save. Refresh to check the connection and latest permissions, then try again."
+    },
     "membersDraft": "Draft a virtual member addition or rename for my approval",
     "reviewVirtual": "Review new virtual member",
     "reviewRename": "Review virtual member rename",
@@ -174,11 +214,11 @@
     "refresh": "Refresh",
     "title": "Connected AI assistants",
     "authorize": "Allow {name} to read trip data?",
-    "explain": "Selecting a trip shares its name, dates, your role and ledger currency. Choose extra data and draft permissions for each trip. Only you can apply drafts.",
+    "explain": "Choose what to share. Drafts take effect only after you approve them on the web.",
     "offline": "Allow access while you are away for up to 30 days. Revoke access anytime in Settings.",
     "short": "Access lasts 15 minutes by default.",
-    "select": "Choose up to 20 trips",
-    "noTrips": "No trips available to share.",
+    "select": "Or select individual trips (up to 20)",
+    "noTrips": "No individual trips to select.",
     "itinerary": "Itinerary times, activities and place names",
     "budget": "My budget and spending share",
     "deny": "Deny",

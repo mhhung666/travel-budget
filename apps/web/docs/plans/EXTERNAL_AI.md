@@ -2,11 +2,20 @@
 
 2026-12-12 列為[全專案第一順位](../../../mobile/docs/ROADMAP.md#目前優先)。Web 已實作本機唯讀原型、預先登記用戶端的 OAuth 旅行授權、預算、行程、支出、還款及虛擬成員草稿。原生 App 沿用現有資料讀取。
 
+## P8 全旅行授權與權限管理
+
+1. 連線時勾選「所有現在與未來的旅行」，每個助理連線只需設定一次。即使尚無旅行也可授權。助理可讀取目前及日後建立、加入的所有旅行基本資訊（名稱、日期、本人角色、帳本幣別）。其他功能預設禁止。若只想分享部分旅行，保留原本的指定旅行選項。
+2. 在 Web「設定 → 已連接的 AI 助理」選「改為授權所有旅行」，核對功能並明確同意取代原範圍。預填原先每一趟都已同意的共同權限。未儲存時舊連線維持原狀。若之後想回到指定旅行，請撤銷並重新連線。
+3. 全旅行連線可用「編輯權限」切換禁止、唯讀或草稿。可用選項以最初同意的 OAuth scope 為限，超出範圍須由助理重新請求授權。儲存不更換 token 或延長期限，下次請求生效。助理可重新取得 `tools/list` 和 `list_trips`。若要停止分享基本資訊，請撤銷整條連線。
+4. 成員讀取是支出與結算的前提，還款草稿另需結算讀取。支出草稿可另外選擇是否分享歷史明細。取消前提會一併清除相依權限。行程及虛擬成員草稿限當下為管理員的旅行。關閉某類草稿後，既有待審連結也無法使用，恢復權限後仍需通過期限與版本檢查。直接寫入尚未開放。
+
+[授權服務](../../src/lib/mcp/oauth/grants.ts)以 `scope` 保存原授權上限，`allTripScopes` 記錄目前啟用的功能。缺少此欄位時沿用指定名單，空陣列代表所有旅行僅分享基本資訊。每次請求依現有成員資格與角色計算範圍。儲存核對登入帳號、來源、授權有效性與 `permissionRevision`，避免覆寫其他視窗的修改。草稿確認在交易內再檢查同一份授權。沿用現有集合與索引，P8 無新增環境變數或資料庫遷移。
+
 ## P7 虛擬成員新增與改名
 
 部署前依[隔離環境設定](#隔離環境設定)核對資料庫及待執行遷移，建立[成員草稿查詢與 TTL 索引](../../migrations/20261213040000-mcp-member-drafts.js)。沿用已登記的 OAuth 用戶端，不用更改回呼網址。既有連線不會擴權。
 
-1. 助理重新連線並請求 `trips:read members:read members:draft`。管理員逐趟勾選讀取旅伴及建立虛擬成員草稿。如需接著分帳，另請求並勾選 `expenses:draft`。
+1. 助理重新連線並請求 `trips:read members:read members:draft`。管理員授權讀取旅伴及建立虛擬成員草稿。如需接著分帳，另請求並勾選 `expenses:draft`。
 2. 用 `list_members` 核對名單。同名時先釐清身分。以 `propose_virtual_member` 送出下方欄位。改名時改用 `propose_rename_member`，另帶 `memberId`，必須是該旅行中 `isVirtual: true` 的成員 ID。兩項工具共用同一旅行與授權下的 `requestId`，只在重送相同提案時沿用。
 3. 授權本人在 `reviewUrl` 或「設定 → 已連接的 AI 助理」核對，可編輯名稱、確認或捨棄。一次處理一位旅伴。用 `get_draft_status` 確認為 `applied` 後，重新呼叫 `list_members` 取得最新 ID 與版本，再新增下一位或提出分帳。共用舊名單版本的草稿會衝突，請重新提案。
 
@@ -29,7 +38,7 @@
 trips:read members:read expenses:read expenses:draft settlement:read repayment:draft
 ```
 
-1. 逐趟勾選成員讀取，再選擇是否分享全團支出、結算或建立草稿。只做分帳提案可請求 `trips:read members:read expenses:draft`，無須授權歷史支出。還款提案需先選結算。重新查詢 `tools/list` 和 `list_trips` 核對可用權限。
+1. 開放成員讀取，再選擇是否分享全團支出、結算或建立草稿。只做分帳提案可請求 `trips:read members:read expenses:draft`，無須授權歷史支出。還款提案需先選結算。重新查詢 `tools/list` 和 `list_trips` 核對可用權限。
 2. 從 `list_members` 取 `ledger.baseCurrency`、成員 ID 與 `revision`。以 `isMe` 識別本人，同名時先詢問。用 `propose_expense` 送出以下格式。每單位原幣可換得的基準幣金額為 `exchangeRate`，同幣別固定 1。缺匯率須向使用者確認。日期為付款地日曆日。
 3. 還款須先取得 `get_settlement` 的最新 `revision`，以帳本基準幣別提出 `propose_repayment`。建議轉帳不代表已付，僅可登記實際付款。支出與還款都不會發動金流。
 4. 本人在 `reviewUrl` 或「設定 → 已連接的 AI 助理」修改、核對並確認或捨棄。助理用 `get_draft_status` 查詢結果，只有 `applied` 已入帳。權限、幣別、成員版本和還款的結算版本會在交易內重驗。遇到 `conflict` 先重讀後重新提案。網路中斷請重開同一連結，避免重建草稿。
@@ -70,7 +79,7 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 
 ## P4 行程草稿
 
-1. 依下方隔離環境設定建立 OAuth 與[行程草稿索引](../../migrations/20261213020000-mcp-itinerary-drafts.js)。助理請求 `trips:read itinerary:read itinerary:draft`，管理員逐趟勾選行程讀取和草稿。舊連線須重新授權。
+1. 依下方隔離環境設定建立 OAuth 與[行程草稿索引](../../migrations/20261213020000-mcp-itinerary-drafts.js)。助理請求 `trips:read itinerary:read itinerary:draft`，管理員授權行程讀取和草稿。舊連線須重新授權。
 2. 用 `get_itinerary` 讀取旅行起迄日、當日與活動版本，再呼叫 `propose_itinerary`。一次最多 14 個不同日期、120 個活動，每日含原有活動最多 15 個。旅行必須有開始日期，沒有結束日期時傳 `expectedEndDate: null`。
 3. 授權本人從 `reviewUrl` 或「設定 → 已連接的 AI 助理」進入 Web 審核。可編輯新增活動的名稱、地點和時間，既有活動只調整時間。逐日確認或捨棄，確認後該日變更對旅伴可見。以當地時鐘提示可能重疊，送出時若與已排活動或當日提案重疊，須調整或勾選確認。
 4. 用同一連線呼叫 `get_draft_status`，傳入 `tripId`、`draftId`。逐日查看 `days[].status`，只有 `applied` 已寫入。部分日期已寫入時整體為 `partial`。遇到 `conflict` 先重讀再提案，毋須重送成功日期。草稿最長有效 24 小時，授權到期、撤銷或失去管理權後無法審核。
@@ -111,7 +120,7 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 
 ## P3 個人預算草稿
 
-1. 依下方隔離環境設定建立 OAuth 與[草稿索引](../../migrations/20261213010000-mcp-budget-drafts.js)。助理請求 `trips:read budget:read budget:draft`。使用者逐趟勾選預算讀取後，可另外勾選草稿權限。舊連線需重新授權，P1 本機模式維持唯讀。
+1. 依下方隔離環境設定建立 OAuth 與[草稿索引](../../migrations/20261213010000-mcp-budget-drafts.js)。助理請求 `trips:read budget:read budget:draft`。使用者可選預算唯讀或草稿權限。舊連線需重新授權，P1 本機模式維持唯讀。
 2. 助理先用 `get_my_budget` 取得 `ledger.baseCurrency` 與 `revision`，再依[工具契約](#工具契約)呼叫 `propose_my_budget`。可改 `setTotal`、`setCategories` 或兩者。每個分類只能出現一次，未列項目保留，不接受刪除、零元、超過兩位小數、跨幣別或無變動的提案。
 3. 本人開啟 `reviewUrl` 或從「設定 → 已連接的 AI 助理」查看最近 50 筆待審草稿。核對旅行、助理、幣別及差異，可修改提案金額後確認或捨棄。僅本人預算會變動，不新增支出。草稿有效期為 24 小時與授權剩餘時間兩者中較短者。撤銷、變更密碼、退團後無法再審核。
 4. 同一連線用 `get_draft_status` 傳入 `tripId` 和 `draftId` 查詢結果。只有 `applied` 代表已更新。其餘為 `pending`、`discarded`、`expired` 或 `conflict`。若 Web 或 App 先改過預算，須重讀後重新提案。回應遺失時重新開啟原連結即可查看同一筆結果。
@@ -120,7 +129,7 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 
 ## P2 OAuth 旅行授權與撤銷
 
-使用者在助理端發起連線，登入 Travel Budget 後核對助理、回呼網域及本人帳號，勾選 1 至 20 趟旅行。每趟分享基本資料，可分別加選行程、本人預算、旅伴與帳務權限，預設都不勾選。拒絕不產生授權。到「設定 → 已連接的 AI 助理」查看每次授權、最後使用及到期時間，撤銷會停止該連線後續讀取和續期。已傳給第三方的資料無法收回。換旅行或擴權須重新同意，舊連線可分別撤銷。
+使用者在助理端發起連線，登入 Travel Budget 後核對助理、回呼網域及本人帳號，可選[所有現在與未來的旅行](#p8-全旅行授權與權限管理)或指定 1 至 20 趟旅行。每趟分享基本資料，可分別加選行程、本人預算、旅伴與帳務權限，預設都不勾選。拒絕不產生授權。到「設定 → 已連接的 AI 助理」查看每次授權、最後使用及到期時間，撤銷會停止該連線後續讀取和續期。已傳給第三方的資料無法收回。超出原 OAuth 權限須重新同意，舊連線可分別撤銷。
 
 ### 隔離環境設定
 
@@ -202,7 +211,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 ## 授權與撤銷
 
 - 依 [MCP 授權規格](https://modelcontextprotocol.io/specification/latest/basic/authorization)採預先登記模式，尚未提供 CIMD 或動態註冊。Web 以 `jose` 簽驗專用授權碼和權杖，分別衍生簽章金鑰，資料庫不保存原始憑證。
-- 登入與同意畫面使用 Web session。後端保存授權紀錄，綁定帳號、OAuth client、勾選的旅行及各旅行權限、到期和撤銷時間。工具僅接受 MCP 專用 token，逐次驗簽或查驗 token、核對 issuer、audience、期限及授權紀錄。身分從憑證取得，拒絕由參數指定本人。
+- 登入與同意畫面使用 Web session。後端保存授權紀錄，綁定帳號、OAuth client、選擇的旅行範圍及功能權限、到期和撤銷時間。工具僅接受 MCP 專用 token，逐次驗簽或查驗 token、核對 issuer、audience、期限及授權紀錄。身分從憑證取得，拒絕由參數指定本人。
 - 每次讀取檢查帳號驗證版本與目前的旅行成員資格，變更密碼後舊權杖失效。草稿查詢與提交重驗授權。
 - 每分鐘限制同意 20 次／帳號、換發與撤銷合計 300 次／用戶端、MCP 120 次及預算、行程、帳務（支出與還款合計）、虛擬成員（新增與改名合計）新提案各 20 次／帳號與用戶端。紀錄工具、授權識別碼、時間與結果，不記 token、原始對話、預算金額或訂位資料。所有旅行文字當作資料處理，不得改變工具權限。
 
@@ -256,5 +265,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 5. **P5 跨平台驗收**。使用者回報 Muse 已驗 OAuth 連線、讀取、行程與預算提案、同鍵重送與待審狀態。寫入、續期、撤銷及其他助理待驗。
 6. **P6 帳務**。已加入三項讀取與兩項提案，涵蓋分攤、跨旅行授權、過期與重試測試。並行確認與回滾見 `test:member-db`，待隔離資料庫實跑與助理驗收。
 7. **P7 虛擬成員**。已加入新增與改名提案、Web 審核及權限測試。並行確認、名單衝突和分帳參照保留已加入 `test:member-db`，待隔離資料庫實跑與助理驗收。
+8. **P8 全旅行授權**。已加入每個連線的權限編輯與舊連線升級。測試涵蓋新增旅行、退團、降權、重複儲存及續期，待隔離資料庫與真實助理驗收。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。
