@@ -1,0 +1,346 @@
+// @vitest-environment node
+import { randomUUID } from 'node:crypto';
+import { mongo } from 'mongoose';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { dbConnect } from '@/lib/mongodb';
+import { callTool, listTools } from '@/lib/mcp/tools';
+import { budgetReview, decideBudget, proposalSchema, reviewedBudget } from '@/lib/mcp/budgetDrafts';
+import { type OAuthGrant, tripAccess } from '@/lib/mcp/access';
+import { authorizationRequest, oauthConfig, hash } from '@/lib/mcp/oauth/config';
+import { selection } from '@/lib/mcp/oauth/grants';
+import { webSettingsRevision } from '@/lib/webSettingsWrite';
+
+vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
+vi.mock('@/lib/env', () => ({
+  getEnv: () => ({ JWT_SECRET: 'test-only-mcp-budget-signing-secret-never-used-externally' }),
+}));
+const actor = new mongo.ObjectId(),
+  peer = new mongo.ObjectId(),
+  trip = new mongo.ObjectId();
+const tripId = trip.toHexString(),
+  actorId = actor.toHexString();
+const issuer = 'https://budget.example';
+const redirectUri = 'https://demo.example/callback';
+const grant: OAuthGrant = {
+  actorId,
+  grantId: randomUUID(),
+  clientId: 'demo',
+  trips: [{ tripId, scopes: ['budget:read', 'budget:draft'] }],
+};
+const request = {
+  tripId,
+  requestId: randomUUID(),
+  baseCurrency: 'JPY',
+  setCategories: [{ category: 'food', amount: 8000.25 }],
+};
+const propose = (args: object) => callTool(grant, 'propose_my_budget', args);
+const apply = (amount = '7000.75') => {
+  const form = new FormData();
+  form.set('decision', 'apply');
+  form.set('amount:food', amount);
+  return form;
+};
+beforeEach(() => {
+  vi.stubEnv('APP_URL', issuer);
+  vi.stubEnv(
+    'MCP_OAUTH_CLIENTS',
+    JSON.stringify([{ id: 'demo', name: 'Assistant', redirectUris: [redirectUri] }])
+  );
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.resetAllMocks();
+});
+
+// Run the real ledger, receipt and draft services with a small in-memory driver.
+function fixture() {
+  const budget = {
+    baseCurrency: 'JPY',
+    total: 50000,
+    categories: [
+      { category: 'accommodation', amount: 20000 },
+      { category: 'food', amount: 6000 },
+    ],
+  };
+  const parent = {
+    _id: trip,
+    name: 'Ski',
+    baseCurrency: 'JPY',
+    members: [
+      { user: actor, budget },
+      { user: peer, budget: { ...budget, total: 987654 } },
+    ],
+  };
+  const access = {
+    ...grant,
+    _id: grant.grantId,
+    redirectUri,
+    clientName: 'Assistant',
+    resource: issuer + '/api/mcp',
+    generation: 1,
+    authVersion: 0,
+    expiresAt: new Date(Date.now() + 30 * 86400000),
+    revokedAt: null as Date | null,
+  };
+  const session = {
+    withTransaction: (work: () => Promise<unknown>) => work(),
+    inTransaction: () => true,
+  };
+  const rows = new Map<string, Record<string, unknown>>();
+  const findDraft = (filter: Record<string, unknown>) => {
+    const row = rows.get(String(filter._id));
+    if (
+      row &&
+      Object.entries(filter).every(([k, v]) =>
+        k === 'expiresAt' ? (row.expiresAt as Date) > (v as { $gt: Date }).$gt : row[k] === v
+      )
+    )
+      return { ...row };
+    return null;
+  };
+  const write = vi.fn(
+    (_filter: object, update: { $set: { 'members.$.budget': typeof budget } }) => {
+      parent.members[0].budget = update.$set['members.$.budget'];
+    }
+  );
+  const receipt = vi.fn();
+  const collections = {
+    trips: {
+      find: () => ({ sort: () => ({ toArray: () => [parent] }) }),
+      findOne: () => parent,
+      findOneAndUpdate: () => parent,
+      updateOne: write,
+    },
+    users: { findOne: () => ({ authVersion: 0 }) },
+    expenses: { findOne: () => null, find: () => ({ toArray: () => [] }) },
+    payments: { findOne: () => null },
+    mcpoauthlimits: { findOneAndUpdate: () => ({ count: 1 }) },
+    mcpoauthgrants: {
+      findOne: (q: { _id: string }) => (!access.revokedAt && q._id === access._id ? access : null),
+      updateOne: () => ({ matchedCount: 1 }),
+    },
+    mcpbudgetdrafts: {
+      insertOne: (row: Record<string, unknown>) => {
+        rows.set(String(row._id), { ...row });
+      },
+      findOne: findDraft,
+      updateOne: (filter: Record<string, unknown>, update: { $set: object }) => {
+        const row = findDraft(filter);
+        if (row) rows.set(String(row._id), { ...row, ...update.$set });
+        return { matchedCount: row ? 1 : 0 };
+      },
+    },
+    mutationrequests: { findOne: () => null, insertOne: receipt },
+  };
+  const db = {
+    client: { withSession: (work: (s: typeof session) => unknown) => work(session) },
+    collection: (name: keyof typeof collections) => collections[name],
+  } as unknown as mongo.Db;
+  vi.mocked(dbConnect).mockResolvedValue({ connection: { db } } as unknown as Awaited<
+    ReturnType<typeof dbConnect>
+  >);
+  const input = {
+    ...request,
+    expectedRevision: webSettingsRevision(tripId, actorId, parent, 'budget', budget),
+  };
+  const open = async () => {
+    const result = await propose(input);
+    expect(result).toMatchObject({ structuredContent: { status: 'pending' } });
+    const { draftId } = JSON.parse(result!.content[0].text);
+    const review = await budgetReview(db, actorId, draftId);
+    expect(review).not.toBeNull();
+    return review!;
+  };
+  return { input, parent, access, db, write, receipt, open, rows, session };
+}
+
+it('requires explicit read and draft permission on the same trip and an OAuth connection', async () => {
+  const config = oauthConfig()!;
+  const params = {
+    response_type: 'code',
+    client_id: 'demo',
+    redirect_uri: redirectUri,
+    resource: config.resource,
+    code_challenge_method: 'S256',
+    code_challenge: hash('v'.repeat(50)),
+    state: 'state',
+    scope: 'trips:read budget:draft',
+  };
+  expect(authorizationRequest(config, params)).toBeNull();
+  const auth = authorizationRequest(config, { ...params, scope: params.scope + ' budget:read' })!;
+  const form = new FormData();
+  form.append('trip', tripId);
+  form.append('budget:draft:' + tripId, 'on');
+  expect(selection(form, auth)).toBeNull();
+  form.append('budget:read:' + tripId, 'on');
+  expect(selection(form, auth)).toEqual(grant.trips);
+  expect(tripAccess.safeParse([{ tripId, scopes: ['budget:draft'] }]).success).toBe(false);
+  expect(listTools(grant).map((t) => [t.name, t.annotations.readOnlyHint])).toEqual([
+    ['list_trips', true],
+    ['get_my_budget', true],
+    ['propose_my_budget', false],
+    ['get_draft_status', true],
+  ]);
+  const local = { actorId, trips: grant.trips };
+  expect(listTools(local)).toHaveLength(2);
+  expect(await callTool(local, 'propose_my_budget', request)).toBeNull();
+  expect(await callTool(grant, 'confirm_budget', request)).toBeNull();
+  const { input, rows } = fixture();
+  const wrongTrip: OAuthGrant = {
+    ...grant,
+    trips: [...grant.trips, { tripId: peer.toHexString(), scopes: ['budget:read'] }],
+  };
+  expect(
+    await callTool(wrongTrip, 'propose_my_budget', { ...input, tripId: peer.toHexString() })
+  ).toMatchObject({ content: [{ text: 'NOT_FOUND' }] });
+  expect(rows.size).toBe(0);
+});
+it('rejects hidden writes, stale revisions, invalid money, duplicate categories, empty patches and currency changes', async () => {
+  const { input, rows } = fixture();
+  for (const patch of [
+    { confirmed: true },
+    { actorId },
+    { operationId: randomUUID() },
+    { setCategories: [] },
+    { setCategories: [...input.setCategories, ...input.setCategories] },
+    { setTotal: 0 },
+    { setTotal: -1 },
+    { setTotal: 0.001 },
+    { setTotal: 1e12 },
+    { setCategories: [{ category: 'unknown', amount: 5 }] },
+  ]) {
+    expect(await propose({ ...input, ...patch })).toMatchObject({
+      content: [{ text: 'INVALID_ARGUMENTS' }],
+    });
+  }
+  expect(await propose({ ...input, expectedRevision: 'a'.repeat(64) })).toMatchObject({
+    content: [{ text: 'RESOURCE_CHANGED' }],
+  });
+  expect(await propose({ ...input, baseCurrency: 'TWD' })).toMatchObject({
+    content: [{ text: 'LEDGER_CURRENCY_MISMATCH' }],
+  });
+  expect(
+    await propose({ ...input, setCategories: [{ category: 'food', amount: 6000 }] })
+  ).toMatchObject({ content: [{ text: 'NO_CHANGES' }] });
+  expect(rows.size).toBe(0);
+});
+it('creates a private proposal once and applies only the reviewed JPY category, even after a lost response', async () => {
+  const { db, input, parent, open, rows, write, receipt, session } = fixture();
+  const review = await open();
+  const retry = await propose(input);
+  expect(retry).toMatchObject({
+    structuredContent: {
+      draftId: review.id,
+      reviewUrl: issuer + '/settings/assistants/budget/' + review.id,
+      changes: [{ field: 'food', from: 6000, to: 8000.25 }],
+    },
+  });
+  expect(Object.keys(JSON.parse(retry!.content[0].text)).sort()).toEqual([
+    'baseCurrency',
+    'changes',
+    'draftId',
+    'expiresAt',
+    'reviewUrl',
+    'status',
+    'tripId',
+  ]);
+  expect(await propose({ ...input, setTotal: 60000 })).toMatchObject({
+    content: [{ text: 'REQUEST_ID_REUSED' }],
+  });
+  expect(rows.size).toBe(1);
+  expect(await budgetReview(db, peer.toHexString(), review.id)).toBeNull();
+  expect(write).not.toHaveBeenCalled();
+  expect(receipt).not.toHaveBeenCalled();
+  const data = apply();
+  data.set('amount:total', '10');
+  data.set('actorId', peer.toHexString());
+  expect(await decideBudget(db, review, data)).toBe('applied');
+  expect(await decideBudget(db, review, apply('555'))).toBe('applied');
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(parent.members[0].budget).toEqual({
+    baseCurrency: 'JPY',
+    total: 50000,
+    categories: [
+      { category: 'accommodation', amount: 20000 },
+      { category: 'food', amount: 7000.75 },
+    ],
+  });
+  expect(parent.members[1].budget.total).toBe(987654);
+  expect(receipt).toHaveBeenCalledTimes(1);
+  expect(receipt).toHaveBeenCalledWith(
+    expect.objectContaining({
+      _id: actorId + ':' + review.operationId,
+      terminal: expect.objectContaining({ operation: 'budget.set', status: 'committed' }),
+    }),
+    { session }
+  );
+  expect((await budgetReview(db, actorId, review.id))?.status).toBe('applied');
+  const status = await callTool(grant, 'get_draft_status', { tripId, draftId: review.id });
+  expect(status).toMatchObject({ structuredContent: { status: 'applied' } });
+  expect(Object.keys(JSON.parse(status!.content[0].text)).sort()).toEqual([
+    'draftId',
+    'expiresAt',
+    'reviewUrl',
+    'status',
+    'tripId',
+  ]);
+  const other = { ...grant, grantId: randomUUID() };
+  expect(await callTool(other, 'get_draft_status', { tripId, draftId: review.id })).toMatchObject({
+    content: [{ text: 'NOT_FOUND' }],
+  });
+  expect(await propose(input)).toMatchObject({ structuredContent: { status: 'applied' } });
+});
+it('refuses a stale budget after the user changes it in another client', async () => {
+  const { db, parent, open, write, receipt } = fixture();
+  const review = await open();
+  parent.members[0].budget.total = 40000;
+  expect(await decideBudget(db, review, apply())).toBe('conflict');
+  expect(write).not.toHaveBeenCalled();
+  expect(receipt).toHaveBeenCalledTimes(1);
+  expect(parent.members[0].budget.total).toBe(40000);
+});
+it('rejects changed identities, stale form versions, invalid edits and revoked grants', async () => {
+  const { db, open, access, write, receipt } = fixture();
+  const review = await open();
+  for (const change of [{ actorId: peer.toHexString() }, { operationId: randomUUID() }]) {
+    await expect(decideBudget(db, { ...review, ...change }, apply())).rejects.toThrow('FORBIDDEN');
+  }
+  for (const raw of ['', '-1', '0', '0.001', '1e5', '1,000'])
+    expect(await decideBudget(db, review, apply(raw))).toBe('invalid');
+  access.revokedAt = new Date();
+  expect(await budgetReview(db, actorId, review.id)).toBeNull();
+  await expect(decideBudget(db, review, apply())).rejects.toThrow('FORBIDDEN');
+  expect(write).not.toHaveBeenCalled();
+  expect(receipt).not.toHaveBeenCalled();
+});
+it.each(['expired', 'discarded'])('never commits an %s draft', async (expected) => {
+  vi.useFakeTimers();
+  const { open, db, write, receipt } = fixture();
+  const review = await open();
+  if (expected === 'expired') vi.advanceTimersByTime(86400000);
+  else {
+    const form = new FormData();
+    form.set('decision', 'discard');
+    expect(await decideBudget(db, review, form)).toBe(expected);
+  }
+  expect(await decideBudget(db, review, apply())).toBe(expected);
+  expect((await budgetReview(db, actorId, review.id))?.status).toBe(expected);
+  expect(write).not.toHaveBeenCalled();
+  expect(receipt).not.toHaveBeenCalled();
+});
+it('can set a new total and categories without filling missing limits with zero', () => {
+  const proposal = proposalSchema.parse({
+    ...request,
+    expectedRevision: 'a'.repeat(64),
+    setTotal: 20000,
+  });
+  const data = apply();
+  data.set('amount:total', '18000');
+  expect(reviewedBudget(null, proposal, data)).toEqual({
+    total: 18000,
+    categories: [{ category: 'food', amount: 7000.75 }],
+  });
+  data.append('amount:total', '45000');
+  expect(reviewedBudget(null, proposal, data)).toBeNull();
+});

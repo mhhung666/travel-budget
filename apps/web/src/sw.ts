@@ -46,6 +46,7 @@ const runtimeCaching: RuntimeCaching[] = [
       sameOrigin &&
       (url.pathname.startsWith('/oauth/') ||
         url.pathname === '/settings/assistants' ||
+        url.pathname.startsWith('/settings/assistants/') ||
         url.pathname.startsWith('/.well-known/oauth-')),
     method: 'GET',
     handler: new NetworkOnly(),

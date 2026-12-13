@@ -30,6 +30,7 @@ export function ConsentForm({
   decide: (data: FormData) => Promise<void>;
 }) {
   const t = useTranslations('assistants');
+  const [budgets, setBudgets] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   return (
     <form action={decide}>
@@ -51,13 +52,14 @@ export function ConsentForm({
                   value={trip.id}
                   checked={checked}
                   disabled={!checked && selected.length >= 20}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    if (!e.target.checked) setBudgets(budgets.filter((id) => id !== trip.id));
                     setSelected(
                       e.target.checked
                         ? [...selected, trip.id]
                         : selected.filter((id) => id !== trip.id)
-                    )
-                  }
+                    );
+                  }}
                 />
                 <span className="min-w-0 break-words font-medium">
                   {trip.name}
@@ -85,8 +87,26 @@ export function ConsentForm({
                         type="checkbox"
                         className="size-4 accent-primary"
                         name={'budget:read:' + trip.id}
+                        checked={budgets.includes(trip.id)}
+                        onChange={(e) =>
+                          setBudgets(
+                            e.target.checked
+                              ? [...budgets, trip.id]
+                              : budgets.filter((id) => id !== trip.id)
+                          )
+                        }
                       />
                       {t('budget')}
+                    </label>
+                  )}
+                  {requested.includes('budget:draft') && budgets.includes(trip.id) && (
+                    <label className="flex min-h-11 items-center gap-2 py-1 pl-6">
+                      <input
+                        type="checkbox"
+                        className="size-4 shrink-0 accent-primary"
+                        name={'budget:draft:' + trip.id}
+                      />
+                      {t('draft')}
                     </label>
                   )}
                 </fieldset>

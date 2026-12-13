@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { pendingBudgetDrafts } from '@/lib/mcp/budgetDrafts';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getFormatter, getTranslations } from 'next-intl/server';
@@ -21,6 +23,13 @@ export default async function Assistants() {
   const ids = [...new Set(grants.flatMap((grant) => grant.trips.map((trip) => trip.tripId)))];
   const names = new Map(
     ids.length ? (await memberTrips(db, actorId, ids)).map((trip) => [trip.id, trip.name]) : []
+  );
+  const pending = await pendingBudgetDrafts(
+    db,
+    actorId,
+    grants
+      .filter((g) => g.trips.some((trip) => trip.scopes.includes('budget:draft')))
+      .map((g) => g._id)
   );
   const date = (value: Date) =>
     format.dateTime(value, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
@@ -58,11 +67,32 @@ export default async function Assistants() {
                     {[
                       t('basic'),
                       ...trip.scopes.map((scope) =>
-                        t(scope === 'budget:read' ? 'budget' : 'itinerary')
+                        t(
+                          scope === 'budget:read'
+                            ? 'budget'
+                            : scope === 'budget:draft'
+                              ? 'draft'
+                              : 'itinerary'
+                        )
                       ),
                     ].join(' · ')}
                   </p>
                 )}
+                {names.has(trip.tripId) &&
+                  trip.scopes.includes('budget:draft') &&
+                  pending
+                    .filter((d) => d.grantId === grant._id && d.tripId === trip.tripId)
+                    .map((d) => (
+                      <Link
+                        key={d._id}
+                        href={ROUTES.BUDGET_DRAFT(d._id)}
+                        prefetch={false}
+                        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
+                      >
+                        {t('review')}
+                        <span className="text-xs font-normal">{date(d.createdAt)}</span>
+                      </Link>
+                    ))}
               </li>
             ))}
           </ul>

@@ -40,6 +40,34 @@ export async function writeWebSettings(
   kind: 'budget' | 'currency',
   body: unknown
 ) {
+  return withTripWriteInDatabase(
+    db,
+    tripId,
+    actorId,
+    prepareSettingsWrite(db, actorId, tripId, kind, body),
+    kind === 'currency' ? 'admin' : undefined
+  );
+}
+
+// Only for callers already inside withTripWriteInDatabase for this actor and trip.
+export function writeBudgetInTripTransaction(
+  db: mongo.Db,
+  session: mongo.ClientSession,
+  actorId: string,
+  tripId: string,
+  body: unknown
+) {
+  if (!session.inTransaction()) throw new Error('Budget write requires an active transaction');
+  return prepareSettingsWrite(db, actorId, tripId, 'budget', body)(session);
+}
+
+function prepareSettingsWrite(
+  db: mongo.Db,
+  actorId: string,
+  tripId: string,
+  kind: 'budget' | 'currency',
+  body: unknown
+) {
   const input = (kind === 'budget' ? setBudgetSchema : setCurrencySettingsSchema)
     .extend({
       client_request_id: z.string().uuid(),
@@ -51,80 +79,74 @@ export async function writeWebSettings(
   const fingerprint = createHash('sha256')
     .update(JSON.stringify(canonical({ version: 2, kind, tripId, input })))
     .digest('hex');
-  return withTripWriteInDatabase(
-    db,
-    tripId,
-    actorId,
-    async (session) => {
-      const collection = db.collection(WEB_SETTINGS_RECEIPTS);
-      const existing = await collection.findOne({ _id: key as never }, { session });
-      if (existing) {
-        checkReceiptVersion({ contractVersion: existing.contractVersion, ledger: existing.ledger });
-        if (existing.webSettingsKind !== kind) throw new LedgerError('VALIDATION_ERROR');
-        if (existing.fingerprint !== fingerprint) throw new LedgerError('VALIDATION_ERROR');
-        return existing.terminal;
-      }
-      const trip = await db
-        .collection('trips')
-        .findOne({ _id: new mongo.ObjectId(tripId) }, { session });
-      const budget = trip!.members.find(
-        (m: { user: mongo.ObjectId }) => m.user.toString() === actorId
-      )?.budget;
-      const revision = webSettingsRevision(
-        tripId,
-        kind === 'budget' ? actorId : undefined,
-        trip!,
-        kind,
-        kind === 'budget' ? budget : trip!.currencySettings
-      );
-      const code =
-        input.base_currency !== currentLedger().baseCurrency
-          ? 'LEDGER_CURRENCY_MISMATCH'
-          : input.expected_revision !== revision
-            ? 'RESOURCE_CHANGED'
-            : null;
-      if (!code) {
-        if (kind === 'budget') {
-          const next = normalizeBudget(setBudgetSchema.parse(input));
-          await db
-            .collection('trips')
-            .updateOne(
-              { _id: trip!._id, 'members.user': new mongo.ObjectId(actorId) },
-              { $set: { 'members.$.budget': next } },
-              { session }
-            );
-        } else
-          await applyCurrencySettings(
-            db,
-            session,
-            trip!._id,
-            normalizeCurrencySettings(setCurrencySettingsSchema.parse(input))
+  return async (session: mongo.ClientSession) => {
+    const collection = db.collection(WEB_SETTINGS_RECEIPTS);
+    const existing = await collection.findOne({ _id: key as never }, { session });
+    if (existing) {
+      checkReceiptVersion({ contractVersion: existing.contractVersion, ledger: existing.ledger });
+      if (existing.webSettingsKind !== kind) throw new LedgerError('VALIDATION_ERROR');
+      if (existing.fingerprint !== fingerprint) throw new LedgerError('VALIDATION_ERROR');
+      return existing.terminal;
+    }
+    const trip = await db
+      .collection('trips')
+      .findOne({ _id: new mongo.ObjectId(tripId) }, { session });
+    const budget = trip!.members.find(
+      (m: { user: mongo.ObjectId }) => m.user.toString() === actorId
+    )?.budget;
+    const revision = webSettingsRevision(
+      tripId,
+      kind === 'budget' ? actorId : undefined,
+      trip!,
+      kind,
+      kind === 'budget' ? budget : trip!.currencySettings
+    );
+    const code =
+      input.base_currency !== currentLedger().baseCurrency
+        ? 'LEDGER_CURRENCY_MISMATCH'
+        : input.expected_revision !== revision
+          ? 'RESOURCE_CHANGED'
+          : null;
+    if (!code) {
+      if (kind === 'budget') {
+        const next = normalizeBudget(setBudgetSchema.parse(input));
+        await db
+          .collection('trips')
+          .updateOne(
+            { _id: trip!._id, 'members.user': new mongo.ObjectId(actorId) },
+            { $set: { 'members.$.budget': next } },
+            { session }
           );
-      }
-      const terminal = code
-        ? { status: 'rejected', operation: `${kind}.set`, tripId, code, ledger: currentLedger() }
-        : {
-            status: 'committed',
-            operation: `${kind}.set`,
-            result: { tripId, updated: true, ledger: currentLedger() },
-            ledger: currentLedger(),
-          };
-      await collection.insertOne(
-        {
-          _id: key as never,
-          fingerprint,
-          terminal,
-          ...receiptStamp(),
-          webSettingsKind: kind,
-          trip: new mongo.ObjectId(tripId),
-          createdAt: new Date(),
-        },
-        { session }
-      );
-      return terminal;
-    },
-    kind === 'currency' ? 'admin' : undefined
-  );
+      } else
+        await applyCurrencySettings(
+          db,
+          session,
+          trip!._id,
+          normalizeCurrencySettings(setCurrencySettingsSchema.parse(input))
+        );
+    }
+    const terminal = code
+      ? { status: 'rejected', operation: `${kind}.set`, tripId, code, ledger: currentLedger() }
+      : {
+          status: 'committed',
+          operation: `${kind}.set`,
+          result: { tripId, updated: true, ledger: currentLedger() },
+          ledger: currentLedger(),
+        };
+    await collection.insertOne(
+      {
+        _id: key as never,
+        fingerprint,
+        terminal,
+        ...receiptStamp(),
+        webSettingsKind: kind,
+        trip: new mongo.ObjectId(tripId),
+        createdAt: new Date(),
+      },
+      { session }
+    );
+    return terminal;
+  };
 }
 export async function readWebSettingsReceipt(db: mongo.Db, actorId: string, id: string) {
   const r = await db

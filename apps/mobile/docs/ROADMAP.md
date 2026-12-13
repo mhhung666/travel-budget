@@ -2,7 +2,7 @@
 
 ## 目前優先
 
-**全專案第一順位為[外部 AI 助理串接](../../web/docs/plans/EXTERNAL_AI.md)。** Web 後端已有唯讀 MCP 與 P2 OAuth 旅行授權、撤銷，待驗證 ChatGPT 的 dot、Grok Bot 與 Meta Muse 相容性。接著開發本人預算與行程草稿，由使用者在 Web／PWA 確認。原生 App 首版沿用既有讀取功能。
+**全專案第一順位為[外部 AI 助理串接](../../web/docs/plans/EXTERNAL_AI.md)。** Web 已有 MCP 查詢、OAuth 旅行授權與撤銷、個人預算草稿及本人確認。接著開發行程草稿，待驗證 ChatGPT 的 dot、Grok Bot 與 Meta Muse 相容性。原生 App 沿用既有預算介面，重新讀取後可見已確認的變更。
 
 ## 接續
 

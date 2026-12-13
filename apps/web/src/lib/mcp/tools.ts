@@ -5,7 +5,8 @@ import { withLedgerV2 } from '@/lib/ledger';
 import { dbConnect } from '@/lib/mongodb';
 import { TripWriteError } from '@/lib/tripWriteTransaction';
 import { getItinerary, getMyBudget, listTrips } from './reads';
-import type { ReadGrant } from './access';
+import { budgetDraftTool, proposalSchema, statusSchema } from './budgetDrafts';
+import { isOAuthGrant, type ReadGrant } from './access';
 
 const tools = {
   list_trips: {
@@ -35,16 +36,36 @@ const tools = {
       'Read only my personal budget and share of spending in the trip ledger currency. Null means unset.',
     schema: z.strictObject({ tripId: idSchema }),
   },
+  propose_my_budget: {
+    scope: 'budget:draft',
+    description:
+      'Propose positive changes to my personal budget using the currency and revision from get_my_budget. Supply setTotal or setCategories. Reuse requestId only for identical retries. Show the reviewUrl to the user. Only Web confirmation changes the budget.',
+    schema: proposalSchema,
+  },
+  get_draft_status: {
+    scope: 'budget:draft',
+    description:
+      'Check a personal budget draft for this trip and connection. Only applied means the budget changed.',
+    schema: statusSchema,
+  },
 } as const;
 export function listTools(grant: ReadGrant) {
   return Object.entries(tools)
-    .filter(([, { scope }]) => !scope || grant.trips.some((t) => t.scopes.includes(scope)))
+    .filter(
+      ([, { scope }]) =>
+        !scope ||
+        grant.trips.some(
+          (t) =>
+            t.scopes.includes(scope) &&
+            (scope !== 'budget:draft' || (isOAuthGrant(grant) && t.scopes.includes('budget:read')))
+        )
+    )
     .map(([name, tool]) => ({
       name,
       description: tool.description,
       inputSchema: z.toJSONSchema(tool.schema),
       annotations: {
-        readOnlyHint: true,
+        readOnlyHint: name !== 'propose_my_budget',
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
@@ -57,6 +78,18 @@ function toolError(text: string) {
 }
 
 export async function callTool(grant: ReadGrant, name: string, args: unknown) {
+  if (name === 'propose_my_budget' || name === 'get_draft_status') {
+    if (!isOAuthGrant(grant)) return null;
+    try {
+      const data = await withLedgerV2(async () =>
+        budgetDraftTool((await dbConnect()).connection.db!, grant, name, args)
+      );
+      if ('error' in data && data.error) return toolError(data.error);
+      return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
+    } catch (error) {
+      return toolError(error instanceof TripWriteError ? 'NOT_FOUND' : 'DRAFT_FAILED');
+    }
+  }
   if (name !== 'list_trips' && name !== 'get_itinerary' && name !== 'get_my_budget') return null;
   const input = tools[name].schema.safeParse(args);
   if (!input.success) return toolError('INVALID_ARGUMENTS');

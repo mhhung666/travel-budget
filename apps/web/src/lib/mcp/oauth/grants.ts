@@ -21,6 +21,7 @@ type Grant = ReadGrant & {
   scope: string;
   authVersion: number;
   generation: number;
+  draftFence?: number;
   expiresAt: Date;
   createdAt: Date;
   lastUsedAt?: Date;
@@ -170,14 +171,23 @@ export async function approve(
   return sign(config, grant, 'code');
 }
 
-async function activeGrant(db: mongo.Db, config: OAuthConfig, id: string, clientId: string) {
-  const row = await grants(db).findOne({
-    _id: id,
-    clientId,
-    resource: config.resource,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
-  });
+async function activeGrant(
+  db: mongo.Db,
+  config: OAuthConfig,
+  id: string,
+  clientId: string,
+  session?: mongo.ClientSession
+) {
+  const row = await grants(db).findOne(
+    {
+      _id: id,
+      clientId,
+      resource: config.resource,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    },
+    { session }
+  );
   if (
     !row ||
     !config.clients.some((c) => c.id === clientId && c.redirectUris.includes(row.redirectUri))
@@ -187,11 +197,42 @@ async function activeGrant(db: mongo.Db, config: OAuthConfig, id: string, client
     .collection('users')
     .findOne(
       { _id: new mongo.ObjectId(row.actorId), isVirtual: { $ne: true } },
-      { projection: { authVersion: 1 } }
+      { session, projection: { authVersion: 1 } }
     );
   if (!user || (user.authVersion ?? 0) !== row.authVersion) return null;
   return row;
 }
+// A write to the same authorization document serializes confirmation with revocation.
+export async function budgetDraftGrant(
+  db: mongo.Db,
+  config: OAuthConfig,
+  ref: { grantId: string; actorId: string; clientId: string; tripId: string },
+  session?: mongo.ClientSession
+) {
+  const row = await activeGrant(db, config, ref.grantId, ref.clientId, session);
+  if (
+    !row ||
+    !row.generation ||
+    row.actorId !== ref.actorId ||
+    !row.trips.some(
+      (t) =>
+        t.tripId === ref.tripId &&
+        t.scopes.includes('budget:read') &&
+        t.scopes.includes('budget:draft')
+    )
+  )
+    return null;
+  if (session) {
+    const result = await grants(db).updateOne(
+      { _id: row._id, revokedAt: null, expiresAt: { $gt: new Date() } },
+      { $inc: { draftFence: 1 } },
+      { session }
+    );
+    if (!result.matchedCount) return null;
+  }
+  return { clientName: row.clientName, expiresAt: row.expiresAt };
+}
+
 export async function revokeGrant(db: mongo.Db, actorId: string, id: string) {
   if (!z.uuid().safeParse(id).success) return;
   const changed = await grants(db).updateOne(

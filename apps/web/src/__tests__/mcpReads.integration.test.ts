@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { describe, it, expect, vi } from 'vitest';
+import { budgetReview, decideBudget } from '@/lib/mcp/budgetDrafts';
 import { callTool } from '@/lib/mcp/tools';
 import { dbConnect } from '@/lib/mongodb';
 import type { ReadGrant } from '@/lib/mcp/access';
@@ -37,7 +38,7 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       const access: ReadGrant = {
         actorId: actor.toHexString(),
         trips: [
-          { tripId, scopes: ['budget:read', 'itinerary:read'] },
+          { tripId, scopes: ['budget:read', 'budget:draft', 'itinerary:read'] },
           { tripId: other.toHexString(), scopes: ['budget:read'] },
         ],
       };
@@ -108,6 +109,8 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
         resource,
         clients: [{ id: 'test', name: 'Test', redirectUris: [redirect_uri] }],
       };
+      vi.stubEnv('APP_URL', issuer);
+      vi.stubEnv('MCP_OAUTH_CLIENTS', JSON.stringify(config.clients));
       const code_verifier = 'x'.repeat(50);
       const request = authorizationRequest(config, {
         response_type: 'code',
@@ -117,7 +120,7 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
         resource,
         code_challenge: hash(code_verifier),
         code_challenge_method: 'S256',
-        scope: 'trips:read budget:read itinerary:read offline_access',
+        scope: 'trips:read budget:read budget:draft itinerary:read offline_access',
       })!;
       const owner = { userId: access.actorId };
       expect(await approve(db, config, request, owner, access.trips, randomUUID())).toBeNull();
@@ -144,7 +147,48 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       await revokeGrant(db, peer.toHexString(), grants[0]._id);
       const read = () => resolveAccess(db, config, tokens!.access_token);
       expect(await read()).toMatchObject({ actorId: access.actorId, trips: [access.trips[0]] });
+      const connected = await read();
+      if (!connected || connected === 'limited') throw new Error('Expected active grant');
+      const expectedRevision = JSON.parse(budget!.content[0].text).revision;
+      const requestDraft = async () => {
+        const proposal = await callTool(connected, 'propose_my_budget', {
+          tripId,
+          requestId: randomUUID(),
+          baseCurrency: 'TWD',
+          expectedRevision,
+          setTotal: 50000,
+        });
+        expect(proposal).toMatchObject({ structuredContent: { status: 'pending' } });
+        const { draftId } = JSON.parse(proposal!.content[0].text);
+        expect(await budgetReview(db, peer.toHexString(), draftId)).toBeNull();
+        return (await budgetReview(db, access.actorId, draftId))!;
+      };
+      const review = await requestDraft(),
+        stale = await requestDraft();
+      expect(await db.collection('mutationrequests').countDocuments()).toBe(0);
+      expect(await callTool(connected, 'get_my_budget', { tripId })).toMatchObject({
+        structuredContent: { budget: null },
+      });
+      const form = new FormData();
+      form.set('decision', 'apply');
+      form.set('amount:total', '48000.25');
+      expect(
+        await Promise.all([decideBudget(db, review, form), decideBudget(db, review, form)])
+      ).toEqual(['applied', 'applied']);
+      expect(await db.collection('mutationrequests').countDocuments()).toBe(1);
+      expect(await decideBudget(db, stale, form)).toBe('conflict');
+      expect(await callTool(connected, 'get_my_budget', { tripId })).toMatchObject({
+        structuredContent: { budget: { total: 48000.25 } },
+      });
+      expect(
+        await callTool(connected, 'get_draft_status', { tripId, draftId: review.id })
+      ).toMatchObject({ structuredContent: { status: 'applied' } });
+      expect((await db.collection('trips').findOne({ _id: trip }))!.members[1].budget.total).toBe(
+        987654
+      );
       await db.collection('trips').updateOne({ _id: trip }, { $set: { members: [peerMember] } });
+      expect(await budgetReview(db, access.actorId, review.id)).toBeNull();
+      await expect(decideBudget(db, review, form)).rejects.toThrow('FORBIDDEN');
       const afterExit = await read();
       if (!afterExit || afterExit === 'limited') throw new Error('Expected active grant');
       expect(await callTool(afterExit, 'list_trips', {})).toMatchObject({
@@ -160,6 +204,7 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
         structuredContent: { trips: [] },
       });
     } finally {
+      vi.unstubAllEnvs();
       try {
         if (owned) await db.dropDatabase();
       } finally {

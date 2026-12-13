@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import ReviewPage from '@/app/(app)/settings/assistants/budget/[id]/page';
 import Assistants from '@/app/(app)/settings/assistants/page';
 import Authorize from '@/app/oauth/authorize/page';
 import { ConsentForm } from '@/app/oauth/authorize/ConsentForm';
@@ -9,6 +10,9 @@ const mock = vi.hoisted(() => ({
   session: vi.fn(),
   approve: vi.fn(),
   connections: vi.fn(),
+  pending: vi.fn(),
+  review: vi.fn(),
+  decideBudget: vi.fn(),
   revokeGrant: vi.fn(),
   revalidate: vi.fn(),
   origin: vi.fn(),
@@ -31,6 +35,12 @@ vi.mock('next-intl/server', () => ({
 }));
 vi.mock('@/lib/auth', () => ({ getSession: mock.session }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: async () => ({ connection: { db: {} } }) }));
+vi.mock('@/lib/mcp/budgetDrafts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/mcp/budgetDrafts')>()),
+  pendingBudgetDrafts: mock.pending,
+  budgetReview: mock.review,
+  decideBudget: mock.decideBudget,
+}));
 vi.mock('@/lib/mcp/oauth/grants', () => ({
   approve: mock.approve,
   connections: mock.connections,
@@ -58,6 +68,7 @@ beforeEach(() => {
   );
   mock.session.mockResolvedValue({ userId: 'owner', username: 'test' });
   mock.origin.mockReturnValue(issuer);
+  mock.pending.mockResolvedValue([]);
   mock.approve.mockResolvedValue('code123');
 });
 afterEach(() => {
@@ -74,7 +85,7 @@ it('requires opt-in per trip and clears optional permissions on deselection', ()
         { id: '1', name: 'Ski' },
         { id: '2', name: 'City' },
       ]}
-      requested={['trips:read', 'budget:read']}
+      requested={['trips:read', 'budget:read', 'budget:draft']}
       decide={vi.fn()}
     />
   );
@@ -86,7 +97,14 @@ it('requires opt-in per trip and clears optional permissions on deselection', ()
   expect(screen.queryByLabelText('itinerary')).toBeNull();
   const budget = screen.getByLabelText('budget');
   expect(budget).not.toBeChecked();
+  expect(screen.queryByLabelText('draft')).toBeNull();
   fireEvent.click(budget);
+  expect(screen.getByLabelText('draft')).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText('draft'));
+  fireEvent.click(budget);
+  expect(screen.queryByLabelText('draft')).toBeNull();
+  fireEvent.click(budget);
+  expect(screen.getByLabelText('draft')).not.toBeChecked();
   fireEvent.click(ski);
   expect(allow).toBeDisabled();
   fireEvent.click(ski);
@@ -163,6 +181,9 @@ it('rejects a stale consent form after ten minutes or a password change', async 
 });
 
 it('shows only current trip names in settings and revokes the selected connection', async () => {
+  mock.pending.mockResolvedValue([
+    { _id: 'draft1', grantId: 'grant1', tripId: '1', createdAt: new Date() },
+  ]);
   mock.connections.mockResolvedValue([
     {
       _id: 'grant1',
@@ -170,7 +191,7 @@ it('shows only current trip names in settings and revokes the selected connectio
       expiresAt: new Date(),
       lastUsedAt: new Date(),
       trips: [
-        { tripId: '1', scopes: ['budget:read'] },
+        { tripId: '1', scopes: ['budget:read', 'budget:draft'] },
         { tripId: '2', scopes: ['itinerary:read'] },
       ],
     },
@@ -179,10 +200,60 @@ it('shows only current trip names in settings and revokes the selected connectio
   expect(mock.connections).toHaveBeenCalledWith({}, 'owner', 0);
   expect(screen.getByRole('heading', { name: 'Demo' })).toBeVisible();
   expect(screen.getByText('Ski')).toBeVisible();
+  expect(screen.getByRole('link', { name: /review/ })).toHaveAttribute(
+    'href',
+    '/settings/assistants/budget/draft1'
+  );
   expect(screen.getByText(/budget/)).toBeVisible();
   expect(screen.getByText('unavailable')).toBeVisible();
   expect(screen.queryByText(/itinerary/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'revoke' }));
   await waitFor(() => expect(mock.revalidate).toHaveBeenCalledWith('/settings/assistants'));
   expect(mock.revokeGrant).toHaveBeenCalledWith({}, 'owner', 'grant1');
+});
+
+const draft = {
+  id: hash('proposal'),
+  tripId: '1',
+  tripName: 'Ski',
+  operationId: 'version',
+  clientName: 'Assistant',
+  expiresAt: new Date(),
+  currency: 'JPY',
+  status: 'pending',
+  changes: [{ field: 'food', from: 6000, to: 8000 }],
+};
+const reviewPage = () => ReviewPage({ params: Promise.resolve({ id: draft.id }) });
+it('only sends reviewed amounts on explicit confirmation and rechecks a lost response', async () => {
+  mock.review.mockResolvedValueOnce(draft).mockResolvedValueOnce({ ...draft, status: 'applied' });
+  mock.decideBudget.mockRejectedValueOnce(new Error('lost response'));
+  render(await reviewPage());
+  expect(mock.decideBudget).not.toHaveBeenCalled();
+  const food = screen.getByLabelText('food');
+  expect(food).toHaveValue(8000);
+  fireEvent.change(food, { target: { value: '7200.11' } });
+  expect(screen.getByText('suggested')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'apply' }));
+  await waitFor(() => expect(mock.decideBudget).toHaveBeenCalledTimes(1));
+  const [, identity, form] = mock.decideBudget.mock.calls[0];
+  expect(identity).toEqual({ actorId: 'owner', id: draft.id, tripId: '1', operationId: 'version' });
+  expect(Object.fromEntries(form)).toEqual({ 'amount:food': '7200.11', decision: 'apply' });
+  expect(mock.review).toHaveBeenCalledTimes(2);
+  expect(mock.revalidate).toHaveBeenCalledWith('/settings/assistants/budget/' + draft.id);
+});
+it.each(['origin', 'account'])('blocks a review submitted after changing %s', async (change) => {
+  mock.review.mockResolvedValueOnce(draft);
+  render(await reviewPage());
+  if (change === 'origin') mock.origin.mockReturnValueOnce('https://other.example');
+  else mock.session.mockResolvedValueOnce({ userId: 'peer' });
+  fireEvent.click(screen.getByRole('button', { name: 'discard' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('missingDraft');
+  expect(mock.decideBudget).not.toHaveBeenCalled();
+});
+it('never shows an editable form for a completed review', async () => {
+  mock.review.mockResolvedValueOnce({ ...draft, status: 'applied' });
+  render(await reviewPage());
+  expect(screen.getByRole('status')).toHaveTextContent('applied');
+  expect(screen.queryByRole('spinbutton')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'apply' })).toBeNull();
 });

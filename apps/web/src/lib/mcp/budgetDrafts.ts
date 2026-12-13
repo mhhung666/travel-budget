@@ -1,0 +1,266 @@
+import { randomUUID } from 'node:crypto';
+import { mongo } from 'mongoose';
+import { z } from 'zod';
+import {
+  budgetV2Input,
+  clientRequestIdSchema,
+  currencyCodeSchema,
+  expenseCategories,
+  expenseCategorySchema,
+  idSchema,
+  isPositiveCentAmount,
+  MAX_EXPENSE_AMOUNT,
+  resourceRevisionSchema,
+  type BudgetFields,
+} from '@travel-budget/contracts';
+import { ROUTES } from '@/constants/routes';
+import { readBudget } from '@/lib/budgetRead';
+import { withLedgerV2 } from '@/lib/ledger';
+import { TripWriteError, withTripWriteInDatabase } from '@/lib/tripWriteTransaction';
+import { writeBudgetInTripTransaction } from '@/lib/webSettingsWrite';
+import type { OAuthGrant } from './access';
+import { hash, oauthConfig } from './oauth/config';
+import { budgetDraftGrant, memberTrips, withinLimit } from './oauth/grants';
+
+const amount = z.number().min(0.01).max(MAX_EXPENSE_AMOUNT).refine(isPositiveCentAmount);
+export const proposalSchema = z
+  .strictObject({
+    tripId: idSchema,
+    requestId: clientRequestIdSchema,
+    expectedRevision: resourceRevisionSchema,
+    baseCurrency: currencyCodeSchema,
+    setTotal: amount.optional(),
+    setCategories: z
+      .array(z.strictObject({ category: expenseCategorySchema, amount }))
+      .min(1)
+      .max(expenseCategories.length)
+      .refine((rows) => new Set(rows.map((r) => r.category)).size === rows.length)
+      .optional(),
+  })
+  .refine((p) => p.setTotal !== undefined || !!p.setCategories?.length);
+export const draftIdSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const statusSchema = z.strictObject({ tripId: idSchema, draftId: draftIdSchema });
+type Proposal = z.infer<typeof proposalSchema>;
+type Draft = {
+  _id: string;
+  actorId: string;
+  grantId: string;
+  clientId: string;
+  tripId: string;
+  proposal: Proposal;
+  before: BudgetFields | null;
+  operationId: string;
+  status: 'pending' | 'applied' | 'discarded' | 'conflict';
+  createdAt: Date;
+  expiresAt: Date;
+  purgeAt: Date;
+};
+const drafts = (db: mongo.Db) => db.collection<Draft>('mcpbudgetdrafts');
+const day = 86400000;
+function status(draft: Draft) {
+  return draft.status === 'pending' && draft.expiresAt.getTime() <= Date.now()
+    ? 'expired'
+    : draft.status;
+}
+export function budgetChanges(before: BudgetFields | null, proposal: Proposal) {
+  const rows: {
+    field: 'total' | BudgetFields['categories'][number]['category'];
+    from: number | null;
+    to: number;
+  }[] = [];
+  if (proposal.setTotal !== undefined)
+    rows.push({ field: 'total', from: before?.total ?? null, to: proposal.setTotal });
+  for (const { category, amount } of proposal.setCategories ?? []) {
+    rows.push({
+      field: category,
+      from: before?.categories.find((c) => c.category === category)?.amount ?? null,
+      to: amount,
+    });
+  }
+  return rows;
+}
+
+// The immutable proposal fixes the fields a reviewer can edit. Never accept a replacement budget from a form.
+export function reviewedBudget(before: BudgetFields | null, proposal: Proposal, data: FormData) {
+  const categories = new Map((before?.categories ?? []).map((c) => [c.category, c.amount]));
+  let total = before?.total ?? null;
+  for (const { field } of budgetChanges(before, proposal)) {
+    const values = data.getAll('amount:' + field);
+    const raw = values[0];
+    if (
+      values.length !== 1 ||
+      typeof raw !== 'string' ||
+      !/^\d{1,10}(?:\.\d{1,2})?$/.test(raw) ||
+      !isPositiveCentAmount(Number(raw))
+    )
+      return null;
+    if (field === 'total') total = Number(raw);
+    else categories.set(field, Number(raw));
+  }
+  return {
+    total,
+    categories: Array.from(categories, ([category, amount]) => ({ category, amount })),
+  };
+}
+
+function summary(draft: Draft, issuer: string) {
+  return {
+    draftId: draft._id,
+    tripId: draft.tripId,
+    status: status(draft),
+    expiresAt: draft.expiresAt.toISOString(),
+    reviewUrl: issuer + ROUTES.BUDGET_DRAFT(draft._id),
+  };
+}
+const hidden = { error: 'NOT_FOUND' } as const;
+
+export async function budgetDraftTool(
+  db: mongo.Db,
+  grant: OAuthGrant,
+  name: 'propose_my_budget' | 'get_draft_status',
+  args: unknown
+) {
+  const parsed =
+    name === 'propose_my_budget' ? proposalSchema.safeParse(args) : statusSchema.safeParse(args);
+  if (!parsed.success) return { error: 'INVALID_ARGUMENTS' };
+  const input = parsed.data;
+  const tripId = input.tripId.toLowerCase();
+  const { actorId, grantId, clientId } = grant;
+  const ref = { actorId, grantId, clientId, tripId };
+  const config = oauthConfig();
+  if (
+    !config ||
+    !grant.trips.some(
+      (t) =>
+        t.tripId === tripId && t.scopes.includes('budget:draft') && t.scopes.includes('budget:read')
+    )
+  )
+    return hidden;
+  const access = await budgetDraftGrant(db, config, ref);
+  if (!access || !(await memberTrips(db, actorId, [tripId])).length) return hidden;
+  if ('draftId' in input) {
+    const draft = await drafts(db).findOne({ _id: input.draftId, ...ref });
+    return draft ? summary(draft, config.issuer) : hidden;
+  }
+  const proposal = { ...input, tripId, requestId: input.requestId.toLowerCase() };
+  const _id = hash(JSON.stringify([grantId, tripId, proposal.requestId]));
+  const response = (row: Draft) => {
+    if (JSON.stringify(row.proposal) !== JSON.stringify(proposal))
+      return { error: 'REQUEST_ID_REUSED' };
+    return {
+      ...summary(row, config.issuer),
+      baseCurrency: proposal.baseCurrency,
+      changes: budgetChanges(row.before, proposal),
+    };
+  };
+  const existing = await drafts(db).findOne({ _id, ...ref });
+  if (existing) return response(existing);
+  if (!(await withinLimit(db, 'propose:' + actorId + ':' + clientId, 20)))
+    return { error: 'RATE_LIMITED' };
+  const context = await readBudget(db, actorId, tripId);
+  if (context.ledger.baseCurrency !== proposal.baseCurrency)
+    return { error: 'LEDGER_CURRENCY_MISMATCH' };
+  if (context.revision !== proposal.expectedRevision) return { error: 'RESOURCE_CHANGED' };
+  if (!budgetChanges(context.budget, proposal).some((c) => c.from !== c.to))
+    return { error: 'NO_CHANGES' };
+  const now = Date.now();
+  const draft: Draft = {
+    _id,
+    ...ref,
+    proposal,
+    before: context.budget,
+    operationId: randomUUID(),
+    status: 'pending',
+    createdAt: new Date(now),
+    expiresAt: new Date(Math.min(now + day, access.expiresAt.getTime())),
+    purgeAt: new Date(now + 31 * day),
+  };
+  try {
+    await drafts(db).insertOne(draft);
+    return response(draft);
+  } catch (error) {
+    if (!(error instanceof mongo.MongoServerError && error.code === 11000)) throw error;
+    const winner = await drafts(db).findOne({ _id, ...ref });
+    return winner ? response(winner) : hidden;
+  }
+}
+
+// Only identifiers for the latest pending reviews, never amounts or previous budget snapshots.
+export async function pendingBudgetDrafts(db: mongo.Db, actorId: string, grantIds: string[]) {
+  if (!grantIds.length) return [];
+  return drafts(db)
+    .find(
+      { actorId, grantId: { $in: grantIds }, status: 'pending', expiresAt: { $gt: new Date() } },
+      { projection: { grantId: 1, tripId: 1, createdAt: 1 } }
+    )
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .toArray();
+}
+
+export async function budgetReview(db: mongo.Db, actorId: string, id: string) {
+  const config = oauthConfig();
+  if (!config || !draftIdSchema.safeParse(id).success) return null;
+  const draft = await drafts(db).findOne({ _id: id, actorId });
+  if (!draft) return null;
+  const access = await budgetDraftGrant(db, config, draft);
+  if (!access) return null;
+  const [trip] = await memberTrips(db, actorId, [draft.tripId]);
+  if (!trip) return null;
+  return {
+    id,
+    actorId,
+    tripId: trip.id,
+    tripName: trip.name,
+    clientName: access.clientName,
+    operationId: draft.operationId,
+    expiresAt: draft.expiresAt,
+    status: status(draft),
+    currency: draft.proposal.baseCurrency,
+    changes: budgetChanges(draft.before, draft.proposal),
+  };
+}
+
+export type ReviewIdentity = { id: string; actorId: string; tripId: string; operationId: string };
+export async function decideBudget(db: mongo.Db, identity: ReviewIdentity, data: FormData) {
+  const config = oauthConfig();
+  const { id, actorId, tripId, operationId } = identity;
+  const decision = data.get('decision');
+  if (
+    !config ||
+    data.getAll('decision').length !== 1 ||
+    (decision !== 'discard' && decision !== 'apply')
+  )
+    return 'invalid';
+  return withLedgerV2(() =>
+    withTripWriteInDatabase(db, tripId, actorId, async (session) => {
+      const key = { _id: id, actorId, tripId, operationId };
+      const draft = await drafts(db).findOne(key, { session });
+      if (!draft || !(await budgetDraftGrant(db, config, draft, session)))
+        throw new TripWriteError('FORBIDDEN');
+      // The receipt, budget and final status commit together. A retry always observes the same outcome.
+      const current = status(draft);
+      if (current !== 'pending') return current;
+      let next: Draft['status'] = 'discarded';
+      if (decision === 'apply') {
+        const reviewed = reviewedBudget(draft.before, draft.proposal, data);
+        if (!reviewed) return 'invalid';
+        const body = budgetV2Input.parse({
+          ...reviewed,
+          client_request_id: operationId,
+          expected_revision: draft.proposal.expectedRevision,
+          base_currency: draft.proposal.baseCurrency,
+        });
+        const terminal = await writeBudgetInTripTransaction(db, session, actorId, tripId, body);
+        next = terminal.status === 'committed' ? 'applied' : 'conflict';
+      }
+      const result = await drafts(db).updateOne(
+        { ...key, status: 'pending', expiresAt: { $gt: new Date() } },
+        { $set: { status: next } },
+        { session }
+      );
+      if (!result.matchedCount) throw new TripWriteError('CONFLICT');
+      return next;
+    })
+  );
+}

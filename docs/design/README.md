@@ -19,6 +19,8 @@ Travel Budget 的 Web（含窄版瀏覽器、PWA）與 Mobile（iOS／Android �
 
 Web 的路由與分享欄位見 [Web 功能](../../apps/web/docs/FEATURES.md) 與 [網站路由](../../apps/web/src/app/)。App 的操作與限制見 [Mobile 功能](../../apps/mobile/docs/FEATURES.md) 與 [原生路由](../../apps/mobile/src/app/)。待辦順序與暫緩範圍見 [路線](../../apps/mobile/docs/ROADMAP.md)。
 
+經 OAuth 授權的[外部 AI 助理](../../apps/web/docs/plans/EXTERNAL_AI.md#p3-個人預算草稿)可提出個人預算草稿。只有 Web／PWA 提供連線管理和線上審核。本人確認前兩端預算維持原值，確認後 App 重新讀取即可看到結果。若先在 App 修改，舊草稿不得覆寫新預算。
+
 ## 共用的產品規則
 
 - **帳本與匯率。** 每趟旅行在建立時選定基準幣別；舊資料缺欄位採 TWD。原幣與完整匯率分開保存，每單位原幣換得多少基準幣即為匯率。同幣匯率為 1。基準金額記到分，含 JPY；「我的分攤」與代墊金額分開，還款只改結算餘額。[帳本規則](../../apps/web/docs/MOBILE_API.md#b1-基準幣別契約)
