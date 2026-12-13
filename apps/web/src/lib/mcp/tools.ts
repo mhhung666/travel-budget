@@ -7,7 +7,8 @@ import { TripWriteError } from '@/lib/tripWriteTransaction';
 import { getItinerary, getMyBudget, listTrips } from './reads';
 import { budgetDraftTool, proposalSchema, statusSchema } from './budgetDrafts';
 import { itineraryDraftTool, itineraryStatusSchema } from './itineraryDrafts';
-import { itineraryProposalSchema } from './itineraryProposal';
+import type { AfterResponse } from '@/lib/expenseCreate';
+import { itineraryProposalSchema, itineraryWriteSchema } from './itineraryProposal';
 import {
   memberDraftTool,
   memberDraftId,
@@ -24,6 +25,15 @@ import {
 } from './ledgerProposal';
 import { listMembers, settlement, listExpenses, expenseListSchema } from './ledgerReads';
 import { hasScope, isOAuthGrant, type ReadGrant } from './access';
+
+const directTools = {
+  set_my_budget: 'propose_my_budget',
+  update_itinerary: 'propose_itinerary',
+  create_expense: 'propose_expense',
+  record_repayment: 'propose_repayment',
+  create_virtual_member: 'propose_virtual_member',
+  rename_virtual_member: 'propose_rename_member',
+} as const;
 
 const tools = {
   list_trips: {
@@ -107,6 +117,42 @@ const tools = {
       'Propose a new displayName for one virtual member only. Use the memberId and expectedRevision from list_members. Clarify ambiguous names. Show reviewUrl to the authorizing admin. After Web confirmation, refresh list_members. Reuse requestId only for identical retries.',
     schema: renameProposal,
   },
+  set_my_budget: {
+    scope: 'budget:write',
+    schema: proposalSchema,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Set my personal budget total or categories using the revision and currency from get_my_budget. Retry only with identical input and requestId.',
+  },
+  update_itinerary: {
+    scope: 'itinerary:write',
+    schema: itineraryWriteSchema,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Append activities or reschedule one activity on one date using get_itinerary dates and revisions. For overlaps use propose_itinerary. Retry only with identical input and requestId.',
+  },
+  create_expense: {
+    scope: 'expenses:write',
+    schema: expenseProposal,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Add one shared expense using list_members revision. Amount and split amounts are in original currency. exchangeRate is ledger units per original unit. Never guess a rate or a member. Retry only with identical input and requestId.',
+  },
+  record_repayment: {
+    scope: 'repayment:write',
+    schema: repaymentProposal,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Record an already completed repayment in ledger currency using get_settlement revision. No money is transferred. Retry only with identical input and requestId.',
+  },
+  create_virtual_member: {
+    scope: 'members:write',
+    schema: virtualProposal,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Add a virtual trip member. Check duplicates and use the revision from list_members. Refresh the roster after writing. Retry only with identical input and requestId.',
+  },
+  rename_virtual_member: {
+    scope: 'members:write',
+    schema: renameProposal,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Rename a virtual member using memberId and revision from list_members. Resolve ambiguous names first. Refresh the roster after writing. Retry only with identical input and requestId.',
+  },
   get_draft_status: {
     scope: 'either',
     description:
@@ -139,8 +185,8 @@ export function listTools(grant: ReadGrant) {
       description: tool.description,
       inputSchema: z.toJSONSchema(tool.schema, { io: 'input' }),
       annotations: {
-        readOnlyHint: !name.startsWith('propose_'),
-        destructiveHint: false,
+        readOnlyHint: !name.startsWith('propose_') && !Object.hasOwn(directTools, name),
+        destructiveHint: Object.hasOwn(directTools, name),
         idempotentHint: true,
         openWorldHint: false,
       },
@@ -155,7 +201,11 @@ function toolError(text: string) {
     SETTLEMENT_CHANGED: 'Read the current settlement before proposing another repayment.',
     REQUEST_ID_REUSED: 'Use the same request ID only with the original arguments.',
     LEDGER_CURRENCY_MISMATCH: 'Read the current ledger currency before proposing changes.',
-    RATE_LIMITED: 'Too many proposals. Try again later.',
+    RATE_LIMITED: 'Too many requests. Try again later.',
+    WRITE_FAILED:
+      'Unable to verify the write. Retry only with the same request ID and unchanged input.',
+    ITINERARY_OVERLAP: 'Conflicting times. Use a draft for Web review or choose another time.',
+    REQUEST_EXPIRED: 'Request expired. Check the latest data before starting a new request.',
     DRAFT_FAILED:
       'Unable to process the draft. Retry with the same request ID and unchanged input.',
     READ_FAILED: 'Unable to read trip data. Retry the request.',
@@ -179,43 +229,58 @@ function toolError(text: string) {
   };
 }
 
-export async function callTool(grant: ReadGrant, name: string, args: unknown) {
+export async function callTool(
+  grant: ReadGrant,
+  name: string,
+  args: unknown,
+  afterResponse?: AfterResponse
+) {
+  const direct = Object.hasOwn(directTools, name);
+  const action = direct ? directTools[name as keyof typeof directTools] : name;
+
   if (
-    name === 'propose_virtual_member' ||
-    name === 'propose_rename_member' ||
-    name === 'propose_expense' ||
-    name === 'propose_repayment' ||
-    name === 'propose_my_budget' ||
-    name === 'propose_itinerary' ||
-    name === 'get_draft_status'
+    action === 'propose_virtual_member' ||
+    action === 'propose_rename_member' ||
+    action === 'propose_expense' ||
+    action === 'propose_repayment' ||
+    action === 'propose_my_budget' ||
+    action === 'propose_itinerary' ||
+    action === 'get_draft_status'
   ) {
     if (!isOAuthGrant(grant)) return null;
     try {
       const data = await withLedgerV2(async () => {
         const db = (await dbConnect()).connection.db!;
         if (
-          name === 'propose_virtual_member' ||
-          name === 'propose_rename_member' ||
-          (name === 'get_draft_status' && memberStatusSchema.safeParse(args).success)
+          action === 'propose_virtual_member' ||
+          action === 'propose_rename_member' ||
+          (action === 'get_draft_status' && memberStatusSchema.safeParse(args).success)
         )
-          return memberDraftTool(db, grant, name, args);
+          return memberDraftTool(db, grant, action, args, direct);
         if (
-          name === 'propose_expense' ||
-          name === 'propose_repayment' ||
-          (name === 'get_draft_status' && ledgerStatusSchema.safeParse(args).success)
+          action === 'propose_expense' ||
+          action === 'propose_repayment' ||
+          (action === 'get_draft_status' && ledgerStatusSchema.safeParse(args).success)
         )
-          return ledgerDraftTool(db, grant, name, args);
+          return ledgerDraftTool(db, grant, action, args, direct, afterResponse);
         if (
-          name === 'propose_itinerary' ||
-          (name === 'get_draft_status' && itineraryStatusSchema.safeParse(args).success)
+          action === 'propose_itinerary' ||
+          (action === 'get_draft_status' && itineraryStatusSchema.safeParse(args).success)
         )
-          return itineraryDraftTool(db, grant, name, args);
-        return budgetDraftTool(db, grant, name, args);
+          return itineraryDraftTool(db, grant, action, args, direct);
+        return budgetDraftTool(db, grant, action, args, direct);
       });
       if ('error' in data && data.error) return toolError(data.error);
       return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
     } catch (error) {
-      return toolError(error instanceof TripWriteError ? 'NOT_FOUND' : 'DRAFT_FAILED');
+      return toolError(
+        error instanceof TripWriteError &&
+          (error.code === 'FORBIDDEN' || error.code === 'NOT_FOUND')
+          ? 'NOT_FOUND'
+          : direct
+            ? 'WRITE_FAILED'
+            : 'DRAFT_FAILED'
+      );
     }
   }
   if (

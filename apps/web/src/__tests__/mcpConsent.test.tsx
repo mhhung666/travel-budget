@@ -14,6 +14,7 @@ const mock = vi.hoisted(() => ({
   session: vi.fn(),
   approve: vi.fn(),
   connections: vi.fn(),
+  recentActivity: vi.fn(),
   editPermissions: vi.fn(),
   pending: vi.fn(),
   review: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock('@/lib/mcp/budgetDrafts', async (importOriginal) => ({
   budgetReview: mock.review,
   decideBudget: mock.decideBudget,
 }));
+vi.mock('@/lib/mcp/activity', () => ({ recentActivity: mock.recentActivity }));
 vi.mock('@/lib/mcp/oauth/grants', () => ({
   approve: mock.approve,
   connections: mock.connections,
@@ -82,6 +84,7 @@ beforeEach(() => {
   mock.session.mockResolvedValue({ userId: 'owner', username: 'test' });
   mock.origin.mockReturnValue(issuer);
   mock.pending.mockResolvedValue([]);
+  mock.recentActivity.mockResolvedValue([]);
   mock.approve.mockResolvedValue('code123');
 });
 afterEach(() => {
@@ -207,6 +210,27 @@ it('requires opt-in per trip and clears optional permissions on deselection', ()
   expect(allow).toBeDisabled();
   fireEvent.click(ski);
   expect(screen.getByLabelText('budget')).not.toBeChecked();
+});
+it('requires a fresh acknowledgement for direct access and clears it on downgrade', () => {
+  render(
+    <ConsentForm
+      trips={[]}
+      requested={['trips:read', 'budget:read', 'budget:draft', 'budget:write']}
+      decide={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText(/permissions.all/));
+  const budget = screen.getByLabelText('features.budget');
+  expect(budget).toHaveValue('off');
+  fireEvent.change(budget, { target: { value: 'direct' } });
+  const ack = screen.getByLabelText('acknowledge');
+  expect(ack).toBeRequired();
+  expect(ack).toHaveAttribute('name', 'ack:budget:write');
+  fireEvent.click(ack);
+  fireEvent.change(budget, { target: { value: 'draft' } });
+  expect(screen.queryByLabelText('acknowledge')).toBeNull();
+  fireEvent.change(budget, { target: { value: 'direct' } });
+  expect(screen.getByLabelText('acknowledge')).not.toBeChecked();
 });
 it('preserves a validated login return path and never redirects an invalid request', async () => {
   mock.session.mockResolvedValue(null);
@@ -366,6 +390,45 @@ it('rejects a stale consent form after ten minutes or a password change', async 
   expect(mock.approve).not.toHaveBeenCalled();
 });
 
+it('shows recent activity for the signed-in user with unavailable trip names redacted', async () => {
+  mock.connections.mockResolvedValueOnce([
+    {
+      _id: 'g',
+      clientName: 'Demo',
+      expiresAt: new Date(),
+      scope: 'trips:read',
+      trips: [],
+      allTripScopes: [],
+    },
+  ]);
+  mock.recentActivity.mockResolvedValueOnce([
+    {
+      key: 'a',
+      grantId: 'g',
+      tripId: '1',
+      feature: 'itinerary',
+      date: '2027-01-02',
+      status: 'applied',
+      direct: true,
+      decidedAt: new Date(),
+    },
+    {
+      key: 'b',
+      grantId: 'g',
+      tripId: '2',
+      feature: 'budget',
+      status: 'discarded',
+      decidedAt: new Date(),
+    },
+  ]);
+  render(await Assistants());
+  expect(mock.recentActivity).toHaveBeenCalledWith({}, 'owner', ['g']);
+  expect(screen.getByText('Demo · Ski')).toBeVisible();
+  expect(screen.getByText('Demo · unavailable')).toBeVisible();
+  expect(screen.getByText(/activity.direct.*activity.applied/)).toBeVisible();
+  expect(screen.getByText(/activity.reviewed.*activity.discarded/)).toBeVisible();
+  expect(screen.getByText(/2027-01-02/)).toBeVisible();
+});
 it('shows only current trip names in settings and revokes the selected connection', async () => {
   mock.pending.mockResolvedValue([
     { _id: 'draft1', grantId: 'grant1', tripId: '1', createdAt: new Date() },

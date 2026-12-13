@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
+import { directResult, operationIdentity } from './direct';
+import { insertOnce } from './insertOnce';
 import { z } from 'zod';
 import { idSchema } from '@travel-budget/contracts';
 import { ROUTES } from '@/constants/routes';
@@ -8,11 +10,12 @@ import { dayNumberForDate, toDateOnly } from '@/lib/itineraryDayTarget';
 import { withTripWriteInDatabase, TripWriteError } from '@/lib/tripWriteTransaction';
 import { hash, oauthConfig } from './oauth/config';
 import { draftGrant, memberTrips, withinLimit } from './oauth/grants';
-import type { OAuthGrant } from './access';
+import { hasScope, mutationScope, type OAuthGrant } from './access';
 import {
   checkDay,
   editDay,
   itineraryProposalSchema,
+  itineraryWriteSchema,
   overlaps,
   type CalendarDay,
   type DayProposal,
@@ -30,6 +33,7 @@ type Row = {
   date: string;
   updateId: string;
   status: Result;
+  decidedAt?: Date;
   overlap: boolean;
   original?: {
     title: string;
@@ -39,6 +43,7 @@ type Row = {
   };
 };
 type Draft = {
+  direct?: boolean;
   _id: string;
   actorId: string;
   clientId: string;
@@ -146,11 +151,12 @@ export async function itineraryDraftTool(
   db: mongo.Db,
   grant: OAuthGrant,
   name: 'propose_itinerary' | 'get_draft_status',
-  args: unknown
+  args: unknown,
+  direct = false
 ) {
   const parsed =
     name === 'propose_itinerary'
-      ? itineraryProposalSchema.safeParse(args)
+      ? (direct ? itineraryWriteSchema : itineraryProposalSchema).safeParse(args)
       : itineraryStatusSchema.safeParse(args);
   if (!parsed.success) return { error: 'INVALID_ARGUMENTS' };
   const input = parsed.data;
@@ -158,27 +164,25 @@ export async function itineraryDraftTool(
   const { actorId, clientId, grantId } = grant;
   const ref = { actorId, clientId, grantId, tripId };
   const config = oauthConfig();
-  if (
-    !config ||
-    !grant.trips.some(
-      (t) =>
-        t.tripId === tripId &&
-        t.scopes.includes('itinerary:read') &&
-        t.scopes.includes('itinerary:draft')
-    )
-  )
+  const needed = mutationScope('itinerary', direct);
+  if (!config || !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, needed)))
     return hidden;
-  const access = await draftGrant(db, config, 'itinerary', ref);
+  const access = await draftGrant(db, config, 'itinerary', { ...ref, direct });
   if (!access || !(await memberTrips(db, actorId, [tripId]))[0]?.isAdmin) return hidden;
   if ('draftId' in input) {
     const row = await drafts(db).findOne({ ...ref, _id: input.draftId });
-    return row ? summary(row, config.issuer) : hidden;
+    return row && !row.direct ? summary(row, config.issuer) : hidden;
   }
   const proposal = { ...input, tripId, requestId: input.requestId.toLowerCase() };
   const _id = 'i_' + hash(JSON.stringify([grantId, tripId, proposal.requestId]));
-  function response(row: Draft) {
-    if (JSON.stringify(row.proposal) !== JSON.stringify(proposal))
+  async function response(row: Draft) {
+    if (!!row.direct !== direct || JSON.stringify(row.proposal) !== JSON.stringify(proposal))
       return { error: 'REQUEST_ID_REUSED' };
+    if (direct)
+      return directResult(
+        row,
+        await decideItinerary(db, { ...operationIdentity(row), date: row.rows[0].date }, null)
+      );
     return {
       ...summary(row, config!.issuer),
       changes: row.proposal.days.map((day) => ({
@@ -197,10 +201,12 @@ export async function itineraryDraftTool(
     inspectProposal(proposal, datesOf(parent), await calendar(db, parent._id, options()))
   );
   if (!preview.rows) return { error: preview.error };
+  if (direct && preview.rows.some((r) => r.overlap)) return { error: 'ITINERARY_OVERLAP' };
   const now = Date.now();
   const draft: Draft = {
     _id,
     ...ref,
+    ...(direct ? { direct: true } : {}),
     operationId: randomUUID(),
     proposal,
     rows: preview.rows,
@@ -208,14 +214,12 @@ export async function itineraryDraftTool(
     expiresAt: new Date(Math.min(now + dayMs, access.expiresAt.getTime())),
     purgeAt: new Date(now + 31 * dayMs),
   };
-  try {
-    await drafts(db).insertOne(draft);
-    return response(draft);
-  } catch (error) {
-    if (!(error instanceof mongo.MongoServerError && error.code === 11000)) throw error;
-    const winner = await drafts(db).findOne({ _id, ...ref });
-    return winner ? response(winner) : hidden;
-  }
+  const stored = await insertOnce<Draft>(
+    draft,
+    (value) => drafts(db).insertOne(value),
+    () => drafts(db).findOne({ _id, ...ref })
+  );
+  return response(stored);
 }
 
 export async function pendingItineraries(db: mongo.Db, actorId: string, grantIds: string[]) {
@@ -225,6 +229,7 @@ export async function pendingItineraries(db: mongo.Db, actorId: string, grantIds
       {
         actorId,
         grantId: { $in: grantIds },
+        direct: { $ne: true },
         'rows.status': 'pending',
         expiresAt: { $gt: new Date() },
       },
@@ -238,7 +243,7 @@ export async function itineraryReview(db: mongo.Db, actorId: string, id: string)
   const config = oauthConfig();
   if (!config || !itineraryDraftId.safeParse(id).success) return null;
   const draft = await drafts(db).findOne({ _id: id, actorId });
-  if (!draft) return null;
+  if (!draft || draft.direct) return null;
   const grant = await draftGrant(db, config, 'itinerary', draft);
   if (!grant) return null;
   const [trip] = await memberTrips(db, actorId, [draft.tripId]);
@@ -267,13 +272,17 @@ export type ItineraryIdentity = {
   operationId: string;
   date: string;
 };
-export async function decideItinerary(db: mongo.Db, identity: ItineraryIdentity, form: FormData) {
+export async function decideItinerary(
+  db: mongo.Db,
+  identity: ItineraryIdentity,
+  form: FormData | null
+) {
   const { actorId, tripId, id, operationId, date } = identity;
   const config = oauthConfig();
-  const decision = form.get('decision');
+  const decision = form === null ? 'apply' : form.get('decision');
   if (
     !config ||
-    form.getAll('decision').length !== 1 ||
+    (form !== null && form.getAll('decision').length !== 1) ||
     (decision !== 'discard' && decision !== 'apply')
   )
     return 'invalid';
@@ -285,7 +294,11 @@ export async function decideItinerary(db: mongo.Db, identity: ItineraryIdentity,
       async (session, options) => {
         const key = { _id: id, actorId, tripId, operationId };
         const draft = await drafts(db).findOne(key, options());
-        if (!draft || !(await draftGrant(db, config, 'itinerary', draft, session)))
+        if (
+          !draft ||
+          !!draft.direct !== (form === null) ||
+          !(await draftGrant(db, config, 'itinerary', draft, session))
+        )
           throw new TripWriteError('FORBIDDEN');
         const index = draft.rows.findIndex((r) => r.date === date);
         if (index < 0) throw new TripWriteError('FORBIDDEN');
@@ -294,7 +307,8 @@ export async function decideItinerary(db: mongo.Db, identity: ItineraryIdentity,
         const trip = new mongo.ObjectId(tripId);
         let next: Result = 'discarded';
         if (decision === 'apply') {
-          const day = editDay(draft.proposal.days[index], form);
+          const day =
+            form === null ? draft.proposal.days[index] : editDay(draft.proposal.days[index], form);
           if (!day) return 'invalid';
           const parent = await db.collection('trips').findOne({ _id: trip }, options());
           if (!parent) throw new TripWriteError('FORBIDDEN');
@@ -310,8 +324,10 @@ export async function decideItinerary(db: mongo.Db, identity: ItineraryIdentity,
           )
             next = 'conflict';
           else if (error) return 'invalid';
-          else if (overlaps(day, n, days) && form.get('acceptOverlap') !== 'on') return 'overlap';
-          else if (day.kind === 'append') {
+          else if (overlaps(day, n, days) && form?.get('acceptOverlap') !== 'on') {
+            if (form) return 'overlap';
+            next = 'conflict';
+          } else if (day.kind === 'append') {
             const { appendImportDay } = await import('@/lib/ai/itineraryImportDay');
             const result = await appendImportDay(
               db,
@@ -346,7 +362,7 @@ export async function decideItinerary(db: mongo.Db, identity: ItineraryIdentity,
             expiresAt: { $gt: new Date() },
             rows: { $elemMatch: { date, status: 'pending' } },
           },
-          { $set: { 'rows.$.status': next } },
+          { $set: { 'rows.$.status': next, 'rows.$.decidedAt': new Date() } },
           options()
         );
         if (!saved.matchedCount) throw new TripWriteError('CONFLICT');

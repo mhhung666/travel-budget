@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { mongo } from 'mongoose';
+import type { mongo } from 'mongoose';
+import { directResult, operationIdentity } from './direct';
+import { insertOnce } from './insertOnce';
 import { ROUTES } from '@/constants/routes';
 import { getEnv } from '@/lib/env';
 import { withLedgerV2 } from '@/lib/ledger';
 import { roster } from '@/lib/memberManagement';
 import { TripWriteError, withTripWriteInDatabase } from '@/lib/tripWriteTransaction';
 import type { AfterResponse } from '@/lib/expenseCreate';
-import { hasScope, type OAuthGrant } from './access';
+import { hasScope, mutationScope, type OAuthGrant } from './access';
 import { hash, oauthConfig } from './oauth/config';
 import { draftGrant, memberTrips, withinLimit } from './oauth/grants';
 import { listMembers, settlement } from './ledgerReads';
@@ -22,6 +24,7 @@ import {
 } from './ledgerProposal';
 
 type Draft = {
+  direct?: boolean;
   _id: string;
   actorId: string;
   tripId: string;
@@ -32,6 +35,7 @@ type Draft = {
   members: Participant[];
   rosterRevision: string;
   operationId: string;
+  decidedAt?: Date;
   status: 'pending' | 'applied' | 'discarded' | 'conflict';
   createdAt: Date;
   expiresAt: Date;
@@ -57,7 +61,9 @@ export async function ledgerDraftTool(
   db: mongo.Db,
   grant: OAuthGrant,
   name: 'propose_expense' | 'propose_repayment' | 'get_draft_status',
-  args: unknown
+  args: unknown,
+  direct = false,
+  afterResponse?: AfterResponse
 ) {
   const parsed = (
     name === 'propose_expense'
@@ -74,21 +80,29 @@ export async function ledgerDraftTool(
   const expense = 'draftId' in input ? input.draftId.startsWith('e_') : 'payerId' in input;
   const kind = expense ? 'expenses' : 'repayment';
   const config = oauthConfig();
-  if (
-    !config ||
-    !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, `${kind}:draft`))
-  )
+  const needed = mutationScope(kind, direct);
+  if (!config || !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, needed)))
     return hidden;
-  const access = await draftGrant(db, config, kind, ref);
+  const access = await draftGrant(db, config, kind, { ...ref, direct });
   if (!access || !(await memberTrips(db, actorId, [tripId])).length) return hidden;
   if ('draftId' in input) {
     const found = await drafts(db).findOne({ ...ref, kind, _id: input.draftId });
-    return found ? summary(found, config.issuer) : hidden;
+    return found && !found.direct ? summary(found, config.issuer) : hidden;
   }
   const _id = (expense ? 'e_' : 'r_') + hash(JSON.stringify([grantId, tripId, input.requestId]));
-  const response = (row: Draft) => {
-    if (JSON.stringify(row.proposal) !== JSON.stringify(input))
+  const response = async (row: Draft) => {
+    if (!!row.direct !== direct || JSON.stringify(row.proposal) !== JSON.stringify(input))
       return { error: 'REQUEST_ID_REUSED' };
+    if (direct)
+      return directResult(
+        row,
+        await decideLedger(
+          db,
+          operationIdentity(row),
+          null,
+          afterResponse ?? (await import('next/server')).after
+        )
+      );
     return {
       ...summary(row, config.issuer),
       baseCurrency: input.baseCurrency,
@@ -123,6 +137,7 @@ export async function ledgerDraftTool(
   const draft: Draft = {
     _id,
     ...ref,
+    ...(direct ? { direct: true } : {}),
     kind,
     proposal: input,
     members,
@@ -133,31 +148,35 @@ export async function ledgerDraftTool(
     expiresAt: new Date(Math.min(now + day, access.expiresAt.getTime())),
     purgeAt: new Date(now + 31 * day),
   };
-  try {
-    await drafts(db).insertOne(draft);
-    return response(draft);
-  } catch (e) {
-    if (!(e instanceof mongo.MongoServerError && e.code === 11000)) throw e;
-    const winner = await drafts(db).findOne({ _id, ...ref });
-    return winner ? response(winner) : hidden;
-  }
+  const stored = await insertOnce<Draft>(
+    draft,
+    (value) => drafts(db).insertOne(value),
+    () => drafts(db).findOne({ _id, ...ref })
+  );
+  return response(stored);
 }
 export async function pendingLedgerDrafts(db: mongo.Db, actorId: string, grantIds: string[]) {
   if (!grantIds.length) return [];
   return drafts(db)
     .find(
-      { actorId, grantId: { $in: grantIds }, status: 'pending', expiresAt: { $gt: new Date() } },
+      {
+        actorId,
+        direct: { $ne: true },
+        grantId: { $in: grantIds },
+        status: 'pending',
+        expiresAt: { $gt: new Date() },
+      },
       { projection: { grantId: 1, tripId: 1, createdAt: 1, kind: 1 } }
     )
     .sort({ createdAt: -1 })
     .limit(50)
     .toArray();
 }
-async function ownedDraft(db: mongo.Db, actorId: string, id: string) {
+async function ownedDraft(db: mongo.Db, actorId: string, id: string, direct = false) {
   const config = oauthConfig();
   if (!config || !ledgerDraftId.safeParse(id).success) return null;
   const draft = await drafts(db).findOne({ _id: id, actorId });
-  if (!draft) return null;
+  if (!draft || !!draft.direct !== direct) return null;
   const access = await draftGrant(db, config, draft.kind, draft);
   if (!access) return null;
   const [trip] = await memberTrips(db, actorId, [draft.tripId]);
@@ -187,17 +206,20 @@ type Identity = { actorId: string; tripId: string; id: string; operationId: stri
 export async function decideLedger(
   db: mongo.Db,
   identity: Identity,
-  form: FormData,
+  form: FormData | null,
   afterResponse: AfterResponse
 ) {
   const { id, actorId, tripId, operationId } = identity;
-  const found = await ownedDraft(db, actorId, id);
+  const found = await ownedDraft(db, actorId, id, form === null);
   if (!found || found.draft.operationId !== operationId || found.draft.tripId !== tripId)
     throw new TripWriteError('FORBIDDEN');
   const { draft, config } = found;
   if (status(draft) !== 'pending') return status(draft);
-  const decision = form.get('decision');
-  if (form.getAll('decision').length !== 1 || (decision !== 'apply' && decision !== 'discard'))
+  const decision = form === null ? 'apply' : form.get('decision');
+  if (
+    (form !== null && form.getAll('decision').length !== 1) ||
+    (decision !== 'apply' && decision !== 'discard')
+  )
     return 'invalid';
   // This runs inside the existing ledger transaction, before its receipt becomes visible.
   // A concurrent revoke/discard or a changed roster must abort all effects, including notifications.
@@ -210,7 +232,7 @@ export async function decideLedger(
     }
     const saved = await drafts(db).updateOne(
       { _id: id, actorId, tripId, operationId, status: 'pending', expiresAt: { $gt: new Date() } },
-      { $set: { status: next } },
+      { $set: { status: next, decidedAt: new Date() } },
       { session }
     );
     if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
@@ -222,16 +244,19 @@ export async function decideLedger(
     });
   return withLedgerV2(async () => {
     if (decision === 'discard') return close('discarded');
-    const raw = form.get('proposal');
-    if (typeof raw !== 'string' || raw.length > 16384 || form.getAll('proposal').length !== 1)
-      return 'invalid';
-    let value: unknown;
-    try {
-      value = JSON.parse(raw);
-    } catch {
-      return 'invalid';
+    let reviewed: Proposal | null = draft.proposal;
+    if (form) {
+      const raw = form.get('proposal');
+      if (typeof raw !== 'string' || raw.length > 16384 || form.getAll('proposal').length !== 1)
+        return 'invalid';
+      let value: unknown;
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        return 'invalid';
+      }
+      reviewed = parseEdit(draft.proposal, value);
     }
-    const reviewed = parseEdit(draft.proposal, value);
     const prepared = reviewed && prepareLedger(reviewed, draft.members, operationId);
     if (!prepared || prepared.kind !== draft.kind) return 'invalid';
     const onReceipt = (session: mongo.ClientSession, committed: boolean) =>
@@ -263,7 +288,7 @@ export async function decideLedger(
     } catch (error) {
       if (error instanceof RosterChanged) return close('conflict');
       // Includes a concurrent confirmation or a lost commit response. Never issue a new UUID.
-      const latest = await ownedDraft(db, actorId, id);
+      const latest = await ownedDraft(db, actorId, id, form === null);
       if (latest && status(latest.draft) !== 'pending') return status(latest.draft);
       throw error;
     }

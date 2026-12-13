@@ -5,17 +5,24 @@ type Feature = {
   name: string;
   read?: TripScope;
   draft?: TripScope;
+  direct?: TripScope;
 };
 export const features: Feature[] = [
-  { name: 'itinerary', read: 'itinerary:read', draft: 'itinerary:draft' },
-  { name: 'budget', read: 'budget:read', draft: 'budget:draft' },
-  { name: 'members', read: 'members:read', draft: 'members:draft' },
-  { name: 'expenses', read: 'expenses:read', draft: 'expenses:draft' },
+  {
+    name: 'itinerary',
+    read: 'itinerary:read',
+    draft: 'itinerary:draft',
+    direct: 'itinerary:write',
+  },
+  { name: 'budget', read: 'budget:read', draft: 'budget:draft', direct: 'budget:write' },
+  { name: 'members', read: 'members:read', draft: 'members:draft', direct: 'members:write' },
+  { name: 'expenses', read: 'expenses:read', draft: 'expenses:draft', direct: 'expenses:write' },
   { name: 'settlement', read: 'settlement:read' },
-  { name: 'repayment', draft: 'repayment:draft' },
+  { name: 'repayment', draft: 'repayment:draft', direct: 'repayment:write' },
 ];
 
 export function levelFor(feature: Feature, scopes: TripScope[]): Level {
+  if (feature.direct && scopes.includes(feature.direct)) return 'direct';
   if (feature.draft && scopes.includes(feature.draft)) return 'draft';
   if (feature.read && scopes.includes(feature.read)) return 'read';
   return 'off';
@@ -29,18 +36,26 @@ export function changeLevel(
   feature: Feature,
   level: Level
 ): TripScope[] | null {
-  if (level === 'direct') return null;
-  const next = current.filter((s) => s !== feature.read && s !== feature.draft);
+  const next = current.filter(
+    (s) => s !== feature.read && s !== feature.draft && s !== feature.direct
+  );
   if (level !== 'off') {
     const scope = feature[level];
     if (!scope || !allowed.includes(scope)) return null;
     next.push(scope);
-    const required = prerequisites[scope];
-    if (required && required === feature.read && allowed.includes(required)) next.push(required);
-    if (required && !next.includes(required)) return null;
-    if (scope === 'expenses:draft' && current.includes('expenses:read')) next.push('expenses:read');
+    if (level === 'direct') {
+      if (!feature.draft || !allowed.includes(feature.draft)) return null;
+      next.push(feature.draft);
+    }
+    if (
+      level !== 'read' &&
+      feature.read &&
+      (feature.read !== 'expenses:read' || current.includes(feature.read))
+    )
+      next.push(feature.read);
   }
   const enabled = (s: TripScope): boolean =>
     next.includes(s) && allowed.includes(s) && (!prerequisites[s] || enabled(prerequisites[s]));
-  return tripScopes.filter(enabled);
+  const result = tripScopes.filter(enabled);
+  return levelFor(feature, result) === level ? result : null;
 }

@@ -179,6 +179,45 @@ function permissions(scopes: string[]) {
   data.set('permissions', JSON.stringify(scopes));
   return data;
 }
+it('binds direct expense creation to the selected trip without enabling expense history', async () => {
+  const config = oauthConfig()!;
+  const request = authorizationRequest(config, {
+    ...params,
+    scope: 'trips:read members:read expenses:read expenses:draft expenses:write',
+  })!;
+  const data = new FormData();
+  data.set('trip', tripId);
+  data.set('members:read:' + tripId, 'on');
+  const key = 'expenses:write:' + tripId;
+  data.set(key, 'on');
+  expect(selection(data, request)).toBeNull();
+  data.set('expenses:draft:' + tripId, 'on');
+  data.set(key, 'off');
+  expect(selection(data, request)).toBeNull();
+  data.set(key, 'on');
+  data.append(key, 'on');
+  expect(selection(data, request)).toBeNull();
+  data.set(key, 'on');
+  const chosen = selection(data, request)!;
+  expect(chosen).toEqual([
+    { tripId, scopes: ['members:read', 'expenses:draft', 'expenses:write'] },
+  ]);
+  const code = await approve(db, config, request, actor, chosen, grantId);
+  const pair = await (await redeem(code!)).json();
+  const listed = await (await tools(pair.access_token)).json();
+  expect(listed.result.tools.map((t: { name: string }) => t.name)).toEqual([
+    'list_trips',
+    'list_members',
+    'propose_expense',
+    'create_expense',
+    'get_draft_status',
+  ]);
+  const ref = { grantId, tripId, actorId: actor.userId, clientId: client_id, direct: true };
+  expect(await draftGrant(db, config, 'expenses', ref)).toBeTruthy();
+  expect(
+    await draftGrant(db, config, 'expenses', { ...ref, tripId: new mongo.ObjectId().toHexString() })
+  ).toBeNull();
+});
 describe('all-trip assistant permissions', () => {
   it('validates explicit global consent and rejects mixed, forged, invalid or duplicated scopes', () => {
     const request = authorizationRequest(oauthConfig()!, params)!;
@@ -202,14 +241,44 @@ describe('all-trip assistant permissions', () => {
     data.append('permissions', '[]');
     expect(selection(data, request)).toBeNull();
   });
+  it('requires explicit write acknowledgement and removes direct tools on downgrade without rotating the token', async () => {
+    const config = oauthConfig()!;
+    const scopes = ['budget:read', 'budget:draft', 'budget:write'];
+    const request = authorizationRequest(config, {
+      ...params,
+      scope: ['trips:read', ...scopes].join(' '),
+    })!;
+    const data = permissions(scopes);
+    expect(selection(data, request)).toBeNull();
+    data.set('ack:budget:write', 'on');
+    const selected = selection(data, request)!;
+    expect(selected).toEqual({ allTripScopes: scopes });
+    const code = await approve(db, config, request, actor, selected, grantId);
+    const pair = await (await redeem(code!)).json();
+    const names = async () =>
+      (await (await tools(pair.access_token)).json()).result.tools.map(
+        (t: { name: string }) => t.name
+      );
+    expect(await names()).toContain('set_my_budget');
+    expect(
+      await editPermissions(db, config, actor, grantId, 0, permissions(scopes.slice(0, 2)))
+    ).toBe(true);
+    expect(await names()).not.toContain('set_my_budget');
+    expect(await names()).toContain('propose_my_budget');
+    expect(await editPermissions(db, config, actor, grantId, 1, permissions(scopes))).toBe(false);
+    expect(await editPermissions(db, config, actor, grantId, 1, data)).toBe(true);
+    expect(await names()).toContain('set_my_budget');
+  });
   it('resolves new trips, exits and live per-trip admin changes on one token, even with more than 20 trips', async () => {
     const config = oauthConfig()!;
     const request = authorizationRequest(config, {
       ...params,
-      scope: 'trips:read itinerary:read itinerary:draft offline_access',
+      scope: 'trips:read itinerary:read itinerary:draft itinerary:write offline_access',
     })!;
     joined = false;
-    const chosen = selection(permissions(['itinerary:read', 'itinerary:draft']), request)!;
+    const form = permissions(['itinerary:read', 'itinerary:draft', 'itinerary:write']);
+    form.set('ack:itinerary:write', 'on');
+    const chosen = selection(form, request)!;
     const code = await approve(db, config, request, actor, chosen, grantId);
     const pair = await (await redeem(code!)).json();
     const read = () => resolveAccess(db, config, pair.access_token);
@@ -221,11 +290,17 @@ describe('all-trip assistant permissions', () => {
     const access = await read();
     if (!access || access === 'limited') throw Error('no grant');
     expect(access.trips).toHaveLength(24);
-    expect(access.trips[0].scopes).toEqual(['itinerary:read', 'itinerary:draft']);
+    expect(access.trips[0].scopes).toEqual([
+      'itinerary:read',
+      'itinerary:draft',
+      'itinerary:write',
+    ]);
     expect(access.trips[1].scopes).toEqual(['itinerary:read']);
     const ref = { grantId, tripId, actorId: actor.userId, clientId: client_id };
     expect(await draftGrant(db, config, 'itinerary', ref)).toBeTruthy();
+    expect(await draftGrant(db, config, 'itinerary', { ...ref, direct: true })).toBeTruthy();
     role = 'member';
+    expect(await draftGrant(db, config, 'itinerary', { ...ref, direct: true })).toBeNull();
     expect(await draftGrant(db, config, 'itinerary', ref)).toBeNull();
     const listed = await (await tools(pair.access_token)).json();
     expect(listed.result.tools.map((t: { name: string }) => t.name)).toEqual([

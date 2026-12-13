@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { describe, it, expect, vi } from 'vitest';
+import { recentActivity } from '@/lib/mcp/activity';
 import { budgetReview, decideBudget } from '@/lib/mcp/budgetDrafts';
 import { callTool } from '@/lib/mcp/tools';
 import { dbConnect } from '@/lib/mongodb';
@@ -45,7 +46,7 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       const access: ReadGrant = {
         actorId: actor.toHexString(),
         trips: [
-          { tripId, scopes: ['budget:read', 'budget:draft', 'itinerary:read'] },
+          { tripId, scopes: ['budget:read', 'budget:draft', 'itinerary:read', 'budget:write'] },
           { tripId: other.toHexString(), scopes: ['budget:read'] },
         ],
       };
@@ -127,7 +128,7 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
         resource,
         code_challenge: hash(code_verifier),
         code_challenge_method: 'S256',
-        scope: 'trips:read budget:read budget:draft itinerary:read offline_access',
+        scope: 'trips:read budget:read budget:draft itinerary:read budget:write offline_access',
       })!;
       const owner = { userId: access.actorId };
       expect(await approve(db, config, request, owner, access.trips, randomUUID())).toBeNull();
@@ -184,6 +185,10 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       ).toEqual(['applied', 'applied']);
       expect(await db.collection('mutationrequests').countDocuments()).toBe(1);
       expect(await decideBudget(db, stale, form)).toBe('conflict');
+      const history = await recentActivity(db, access.actorId, [grants[0]._id]);
+      expect(history).toHaveLength(2);
+      expect(history.map((entry) => entry.status).sort()).toEqual(['applied', 'conflict']);
+      expect(await recentActivity(db, peer.toHexString(), [grants[0]._id])).toEqual([]);
       expect(await callTool(connected, 'get_my_budget', { tripId })).toMatchObject({
         structuredContent: { budget: { total: 48000.25 } },
       });
@@ -193,6 +198,29 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       expect((await db.collection('trips').findOne({ _id: trip }))!.members[1].budget.total).toBe(
         987654
       );
+      const latest = await callTool(connected, 'get_my_budget', { tripId });
+      const input = {
+        tripId,
+        requestId: randomUUID(),
+        baseCurrency: 'TWD',
+        setTotal: 51000,
+        expectedRevision: JSON.parse(latest!.content[0].text).revision,
+      };
+      const count = await db.collection('mutationrequests').countDocuments();
+      const run = () => callTool(connected, 'set_my_budget', input);
+      for (const result of await Promise.all([run(), run()]))
+        expect(result?.structuredContent).toEqual({
+          tripId,
+          requestId: input.requestId,
+          status: 'applied',
+        });
+      expect(await db.collection('mutationrequests').countDocuments()).toBe(count + 1);
+      expect(await callTool(connected, 'get_my_budget', { tripId })).toMatchObject({
+        structuredContent: { budget: { total: 51000 } },
+      });
+      expect(
+        (await recentActivity(db, access.actorId, [grants[0]._id])).filter((entry) => entry.direct)
+      ).toHaveLength(1);
       await db.collection('trips').updateOne({ _id: trip }, { $set: { members: [peerMember] } });
       expect(await budgetReview(db, access.actorId, review.id)).toBeNull();
       await expect(decideBudget(db, review, form)).rejects.toThrow('FORBIDDEN');

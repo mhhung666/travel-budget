@@ -101,6 +101,15 @@
     }
   },
   "assistants": {
+    "activity": {
+      "title": "Recent activity",
+      "hint": "The last 20 completed actions on active connections. Records are kept for 31 days from the request.",
+      "applied": "Applied",
+      "discarded": "Discarded",
+      "conflict": "Conflict",
+      "direct": "Direct write",
+      "reviewed": "Reviewed"
+    },
     "permissions": {
       "allowAll": "Allow all trips",
       "all": "All current and future trips",
@@ -121,17 +130,17 @@
         "direct": "Direct write"
       },
       "hints": {
-        "itinerary": "Read activity times, titles and locations. Draft changes only on trips you administer.",
-        "budget": "Read your budget and spending progress. Draft changes to totals and categories.",
-        "members": "Read member names and IDs. Draft additions and renames of virtual members only on trips you administer.",
-        "expenses": "Requires member access. Read access shares group expenses, payers and individual splits.",
+        "itinerary": "Read activities and locations. Admins can allow new activities and time changes.",
+        "budget": "Read your budget and spending. Allow changes to your total or category limits.",
+        "members": "Read names and IDs. Admins can allow adding and renaming virtual members.",
+        "expenses": "Requires member access. Allow new expenses and splits. Read access shares group expense details.",
         "settlement": "Requires member access. Share group balances and suggested transfers.",
-        "repayment": "Requires settlement access. Draft records of completed repayments. No money is transferred."
+        "repayment": "Requires settlement access. Only record completed repayments. No money is transferred."
       },
       "history": "Also share group expense details",
       "withHistory": "Includes history",
       "unavailable": "Unavailable for this connection.",
-      "draftHint": "Drafts require your approval. Direct writes are not yet available.",
+      "draftHint": "Drafts require confirmation. Direct changes take effect immediately. You can still ask for drafts. Reconnect to grant permissions outside the original consent.",
       "upgrade": "Switch to all trips",
       "edit": "Edit permissions",
       "ceiling": "You can adjust previously granted permissions. Reconnect for additional access. Disabling drafts also blocks their review.",
@@ -139,7 +148,8 @@
       "save": "Save permissions",
       "cancel": "Cancel",
       "saved": "Saved. Changes apply to the next request.",
-      "failed": "Could not save. Refresh to check the connection and latest permissions, then try again."
+      "failed": "Could not save. Refresh to check the connection and latest permissions, then try again.",
+      "acknowledge": "I allow direct changes to {feature} without individual review."
     },
     "membersDraft": "Draft a virtual member addition or rename for my approval",
     "reviewVirtual": "Review new virtual member",
@@ -213,8 +223,8 @@
     "unknown": "We could not confirm the outcome. Refresh to check the status.",
     "refresh": "Refresh",
     "title": "Connected AI assistants",
-    "authorize": "Allow {name} to read trip data?",
-    "explain": "Choose what to share. Drafts take effect only after you approve them on the web.",
+    "authorize": "Allow {name} to access your trips?",
+    "explain": "Choose trips and permissions. Drafts need your review. Direct access lets the assistant make immediate changes to the features you select.",
     "offline": "Allow access while you are away for up to 30 days. Revoke access anytime in Settings.",
     "short": "Access lasts 15 minutes by default.",
     "select": "Or select individual trips (up to 20)",
@@ -222,7 +232,7 @@
     "itinerary": "Itinerary times, activities and place names",
     "budget": "My budget and spending share",
     "deny": "Deny",
-    "allow": "Allow access ({count})",
+    "allow": "Authorize {count} trips",
     "invalid": "Invalid authorization request. Reconnect from your assistant.",
     "manage": "Revoking blocks further reads and token renewal. Previously shared information may remain in the assistant’s chat history.",
     "empty": "No assistants connected",
@@ -231,7 +241,12 @@
     "unused": "Not used yet",
     "unavailable": "Trip access lost",
     "basic": "Trip details",
-    "revoke": "Revoke access"
+    "revoke": "Revoke access",
+    "itineraryWrite": "Update activities without review",
+    "budgetWrite": "Update my budget without review",
+    "membersWrite": "Add or rename virtual members without review",
+    "expensesWrite": "Add shared expenses without review",
+    "repaymentWrite": "Record repayments without review. No money is transferred."
   },
   "settings": {
     "title": "Settings",

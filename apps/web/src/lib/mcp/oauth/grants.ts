@@ -9,6 +9,8 @@ import { logger } from '@/lib/logger';
 import {
   allTripAccess,
   scopeList,
+  mutationScope,
+  type MutationKind,
   type TripScope,
   requiresAdmin,
   hasScope,
@@ -100,6 +102,13 @@ function allTripSelection(data: FormData, allowed: readonly string[]) {
   try {
     const parsed = scopeList.safeParse(JSON.parse(raw));
     if (!parsed.success || parsed.data.some((s) => !allowed.includes(s))) return null;
+    for (const scope of parsed.data) {
+      if (
+        scope.endsWith(':write') &&
+        (data.getAll('ack:' + scope).length !== 1 || data.get('ack:' + scope) !== 'on')
+      )
+        return null;
+    }
     return { allTripScopes: parsed.data };
   } catch {
     return null;
@@ -112,6 +121,17 @@ export function selection(data: FormData, request: Authorization) {
   const ids = data.getAll('trip');
   if (!ids.length || ids.length > 20 || !ids.every((id) => idSchema.safeParse(id).success))
     return null;
+  for (const tripId of ids) {
+    for (const scope of tripScopes) {
+      const key = scope + ':' + tripId;
+      if (
+        scope.endsWith(':write') &&
+        data.has(key) &&
+        (data.getAll(key).length !== 1 || data.get(key) !== 'on')
+      )
+        return null;
+    }
+  }
   const parsed = tripAccess.safeParse(
     ids.map((tripId) => ({
       tripId,
@@ -268,13 +288,14 @@ async function activeGrant(
 export async function draftGrant(
   db: mongo.Db,
   config: OAuthConfig,
-  kind: 'budget' | 'itinerary' | 'expenses' | 'repayment' | 'members',
-  ref: { grantId: string; actorId: string; clientId: string; tripId: string },
+  kind: MutationKind,
+  ref: { grantId: string; actorId: string; clientId: string; tripId: string; direct?: boolean },
   session?: mongo.ClientSession
 ) {
   const row = await activeGrant(db, config, ref.grantId, ref.clientId, session);
   if (!row || !row.generation || row.actorId !== ref.actorId) return null;
-  const needed = `${kind}:draft` as const;
+  const needed = mutationScope(kind, ref.direct);
+  if (ref.direct && !row.scope?.split(' ').includes(needed)) return null;
   if (row.allTripScopes !== undefined) {
     if (!hasScope(row.allTripScopes, needed)) return null;
     const [membership] = await memberTrips(db, row.actorId, [ref.tripId], session);

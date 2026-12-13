@@ -55,8 +55,19 @@ export function PermissionFields({
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 {available ? t('hints.' + feature.name) : t('unavailable')}
               </p>
+              {value === 'direct' && feature.direct && (
+                <label className="mt-2 flex items-start gap-2 rounded-lg border border-destructive/30 p-3 text-sm font-medium">
+                  <input
+                    required
+                    name={'ack:' + feature.direct}
+                    type="checkbox"
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                  />
+                  {t('acknowledge', { feature: t('features.' + feature.name) })}
+                </label>
+              )}
               {feature.name === 'expenses' &&
-                value === 'draft' &&
+                (value === 'draft' || value === 'direct') &&
                 allowed.includes('expenses:read') && (
                   <label className="mt-1 flex min-h-11 items-center gap-2 text-sm">
                     <input

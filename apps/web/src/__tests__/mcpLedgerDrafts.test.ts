@@ -95,6 +95,8 @@ const parent = {
 };
 const stored = new Map<string, mongo.Document>();
 let revoked = false;
+const legacyScopes = tripScopes.filter((s) => !s.endsWith(':write'));
+let allowDirect = true;
 const db = {
   client: { withSession: (work: (s: typeof session) => unknown) => work(session) },
   collection(name: string) {
@@ -121,6 +123,7 @@ const db = {
             ? null
             : {
                 ...grant,
+                scope: (allowDirect ? tripScopes : legacyScopes).join(' '),
                 _id: grant.grantId,
                 redirectUri,
                 authVersion: 0,
@@ -143,6 +146,7 @@ const db = {
 } as unknown as mongo.Db;
 beforeEach(() => {
   stored.clear();
+  allowDirect = true;
   parent.members[0].role = 'admin';
   mocks.manageMember.mockImplementation(async (...args) => args.at(-1)(session, true));
   revoked = false;
@@ -177,9 +181,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('exposes 13 tools only with complete permission and does not expand previous grants', async () => {
+it('exposes 19 tools only with complete permission and does not expand previous grants', async () => {
   const tools = listTools(grant);
-  expect(tools).toHaveLength(13);
+  expect(tools).toHaveLength(19);
+  const legacy = { ...grant, trips: [{ tripId, scopes: legacyScopes }] };
+  expect(listTools(legacy)).toHaveLength(13);
+  expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(6);
+  expect(await callTool(legacy, 'create_expense', expense)).toMatchObject({
+    structuredContent: { error: 'NOT_FOUND' },
+  });
+  expect(stored.size).toBe(0);
   expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual([
     'propose_my_budget',
     'propose_itinerary',
@@ -187,6 +198,12 @@ it('exposes 13 tools only with complete permission and does not expand previous 
     'propose_repayment',
     'propose_virtual_member',
     'propose_rename_member',
+    'set_my_budget',
+    'update_itinerary',
+    'create_expense',
+    'record_repayment',
+    'create_virtual_member',
+    'rename_virtual_member',
   ]);
   const previous: OAuthGrant = {
     ...grant,
@@ -331,6 +348,58 @@ const virtualInput = {
   expectedRevision: revision,
   displayName: 'New guest',
 };
+it.each([
+  ['create_expense', expense, mocks.expense],
+  ['record_repayment', repayment, mocks.payment],
+  ['create_virtual_member', virtualInput, mocks.manageMember],
+  ['rename_virtual_member', { ...virtualInput, memberId: guest }, mocks.manageMember],
+] as const)(
+  'applies %s once, returns a receipt and hides the request from review',
+  async (name, input, write) => {
+    const run = () => callTool(grant, name, input, vi.fn());
+    const result = await run();
+    expect(result?.structuredContent).toEqual({
+      tripId,
+      requestId: input.requestId,
+      status: 'applied',
+    });
+    expect(await run()).toEqual(result);
+    expect(write).toHaveBeenCalledTimes(1);
+    const [row] = stored.values();
+    expect(row).toMatchObject({ direct: true, status: 'applied' });
+    expect(await callTool(grant, 'get_draft_status', { tripId, draftId: row._id })).toMatchObject({
+      structuredContent: { error: 'NOT_FOUND' },
+    });
+    expect(
+      await (name.endsWith('_member') ? memberReview : ledgerReview)(db, actorId, row._id)
+    ).toBeNull();
+  }
+);
+it('never converts a pending proposal to a write even with full permission', async () => {
+  expect(await callTool(grant, 'propose_expense', expense)).toMatchObject({
+    structuredContent: { status: 'pending' },
+  });
+  expect(await callTool(grant, 'create_expense', expense, vi.fn())).toMatchObject({
+    structuredContent: { error: 'REQUEST_ID_REUSED' },
+  });
+  expect(mocks.expense).not.toHaveBeenCalled();
+});
+it('requires live permission in the expense transaction and retries an interrupted request with the original operation ID', async () => {
+  mocks.expense.mockImplementationOnce(async (_cmd, _after, finish) => {
+    allowDirect = false;
+    await finish(session, true);
+  });
+  const run = () => callTool(grant, 'create_expense', expense, vi.fn());
+  expect(await run()).toMatchObject({ structuredContent: { error: 'NOT_FOUND' } });
+  const [row] = stored.values();
+  expect(row.status).toBe('pending');
+  expect(await run()).toMatchObject({ structuredContent: { error: 'NOT_FOUND' } });
+  expect(await ledgerReview(db, actorId, row._id)).toBeNull();
+  allowDirect = true;
+  expect(await run()).toMatchObject({ structuredContent: { status: 'applied' } });
+  expect(mocks.expense).toHaveBeenCalledTimes(2);
+  expect(mocks.expense.mock.calls[0][0]).toEqual(mocks.expense.mock.calls[1][0]);
+});
 async function proposeMember(rename = false) {
   const name = rename ? 'propose_rename_member' : 'propose_virtual_member';
   const args = rename ? { ...virtualInput, memberId: guest } : virtualInput;

@@ -67,6 +67,9 @@ export const itineraryProposalSchema = z
       p.days.reduce((count, d) => count + (d.kind === 'append' ? d.activities.length : 1), 0) <=
         limits.totalActivities
   );
+export const itineraryWriteSchema = itineraryProposalSchema.safeExtend({
+  days: z.array(operation).length(1),
+});
 export type ItineraryProposal = z.infer<typeof itineraryProposalSchema>;
 export type DayProposal = ItineraryProposal['days'][number];
 export type DayDates = { startDate: string | null; endDate: string | null };

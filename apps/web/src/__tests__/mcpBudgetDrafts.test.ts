@@ -54,7 +54,7 @@ afterEach(() => {
 });
 
 // Run the real ledger, receipt and draft services with a small in-memory driver.
-function fixture() {
+function fixture(loseAcknowledgement = false) {
   const budget = {
     baseCurrency: 'JPY',
     total: 50000,
@@ -123,6 +123,7 @@ function fixture() {
     mcpbudgetdrafts: {
       insertOne: (row: Record<string, unknown>) => {
         rows.set(String(row._id), { ...row });
+        if (loseAcknowledgement) throw new Error('Lost acknowledgement');
       },
       findOne: findDraft,
       updateOne: (filter: Record<string, unknown>, update: { $set: object }) => {
@@ -155,6 +156,38 @@ function fixture() {
   return { input, parent, access, db, write, receipt, open, rows, session };
 }
 
+it('writes only my requested fields with live write consent and replays an identical receipt', async () => {
+  const { input, access, rows, write, receipt, db, parent } = fixture(true);
+  const direct: OAuthGrant = {
+    ...grant,
+    trips: [{ tripId, scopes: ['budget:read', 'budget:draft', 'budget:write'] }],
+  };
+  const run = () => callTool(direct, 'set_my_budget', input);
+  expect(await run()).toMatchObject({ structuredContent: { error: 'NOT_FOUND' } });
+  expect(write).not.toHaveBeenCalled();
+  Object.assign(access, { trips: direct.trips, scope: direct.trips[0].scopes.join(' ') });
+  const result = await run();
+  expect(result?.structuredContent).toEqual({
+    status: 'applied',
+    tripId,
+    requestId: input.requestId,
+  });
+  expect(await run()).toEqual(result);
+  expect(await callTool(direct, 'set_my_budget', { ...input, setTotal: 1 })).toMatchObject({
+    structuredContent: { error: 'REQUEST_ID_REUSED' },
+  });
+  expect(await propose(input)).toMatchObject({ structuredContent: { error: 'REQUEST_ID_REUSED' } });
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(receipt).toHaveBeenCalledTimes(1);
+  expect(parent.members[0].budget).toEqual({
+    baseCurrency: 'JPY',
+    total: 50000,
+    categories: [{ category: 'accommodation', amount: 20000 }, ...input.setCategories],
+  });
+  expect(parent.members[1].budget.total).toBe(987654);
+  const [id] = rows.keys();
+  expect(await budgetReview(db, actorId, id)).toBeNull();
+});
 it('requires explicit read and draft permission on the same trip and an OAuth connection', async () => {
   const config = oauthConfig()!;
   const params = {
@@ -225,6 +258,21 @@ it('rejects hidden writes, stale revisions, invalid money, duplicate categories,
   ).toMatchObject({ content: [{ text: 'NO_CHANGES' }] });
   expect(rows.size).toBe(0);
 });
+it('recovers a saved draft after a lost insert acknowledgement without issuing a new operation', async () => {
+  const { input, open, rows, write, receipt } = fixture(true);
+  const review = await open();
+  expect(await propose({ ...input, requestId: input.requestId.toUpperCase() })).toMatchObject({
+    structuredContent: { draftId: review.id, status: 'pending' },
+  });
+  expect(rows.size).toBe(1);
+  expect(rows.get(review.id)?.operationId).toEqual(review.operationId);
+  expect(await propose({ ...input, setTotal: 66000 })).toMatchObject({
+    structuredContent: { error: 'REQUEST_ID_REUSED' },
+  });
+  expect(write).not.toHaveBeenCalled();
+  expect(receipt).not.toHaveBeenCalled();
+});
+
 it('creates a private proposal once and applies only the reviewed JPY category, even after a lost response', async () => {
   const { db, input, parent, open, rows, write, receipt, session } = fixture();
   const review = await open();
@@ -256,7 +304,10 @@ it('creates a private proposal once and applies only the reviewed JPY category, 
   data.set('amount:total', '10');
   data.set('actorId', peer.toHexString());
   expect(await decideBudget(db, review, data)).toBe('applied');
+  const first = rows.get(review.id)?.decidedAt;
+  expect(first).toBeInstanceOf(Date);
   expect(await decideBudget(db, review, apply('555'))).toBe('applied');
+  expect(rows.get(review.id)?.decidedAt).toEqual(first);
   expect(write).toHaveBeenCalledTimes(1);
   expect(parent.members[0].budget).toEqual({
     baseCurrency: 'JPY',

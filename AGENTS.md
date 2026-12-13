@@ -17,7 +17,9 @@ Repository-wide instructions for coding agents.
 - Contracts must remain platform-independent, with no React, database, secrets, or server effects.
   Update schemas once and run `pnpm contracts:generate`; verify with `pnpm contracts:check`.
 - Keep one backend, existing money/rounding/date-only rules and public/member privacy boundaries.
-  AI produces editable drafts; user confirmation precedes existing write workflows.
+  AI produces editable drafts requiring user confirmation by default. Only dedicated external
+  MCP write tools with explicit, feature-specific Web consent may skip per-item review. Recheck
+  authorization and trip roles inside the existing write transaction. Keep proposal tools draft-only.
 - Preserve application-specific React/Expo compatibility. Do not force all framework versions
   to match merely because this is a workspace.
 - Run affected behavior tests and required application checks. For workspace changes, validate

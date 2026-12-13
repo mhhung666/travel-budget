@@ -12,7 +12,14 @@ function Decisions({ count, all }: { count: number; all: boolean }) {
   const t = useTranslations('assistants');
   return (
     <div className="mt-5 flex flex-wrap justify-end gap-3">
-      <Button type="submit" name="decision" value="deny" variant="outline" disabled={pending}>
+      <Button
+        type="submit"
+        name="decision"
+        formNoValidate
+        value="deny"
+        variant="outline"
+        disabled={pending}
+      >
         {t('deny')}
       </Button>
       <Button type="submit" name="decision" value="allow" disabled={(!all && !count) || pending}>

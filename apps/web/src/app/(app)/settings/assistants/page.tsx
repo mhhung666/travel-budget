@@ -1,3 +1,4 @@
+import { recentActivity } from '@/lib/mcp/activity';
 import { headers } from 'next/headers';
 import { PermissionEditor, type EditResult } from '@/components/settings/AssistantPermissions';
 import { features, levelFor } from '@/lib/mcp/permissions';
@@ -40,6 +41,11 @@ export default async function Assistants() {
   );
   const names = new Map(memberships.map((t) => [t.id, t.name]));
   const adminIds = new Set(memberships.filter((t) => t.isAdmin).map((t) => t.id));
+  const activity = await recentActivity(
+    db,
+    actorId,
+    records.map((g) => g._id)
+  );
   const ledgerPending = await pendingLedgerDrafts(
     db,
     actorId,
@@ -242,6 +248,37 @@ export default async function Assistants() {
           </div>
         </article>
       ))}
+      {activity.length > 0 && (
+        <section className="mt-7">
+          <h2 className="text-lg font-semibold">{t('activity.title')}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t('activity.hint')}</p>
+          <ul className="mt-3 divide-y rounded-xl border bg-card px-4">
+            {activity.map((item) => (
+              <li key={item.key} className="py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">
+                    {t('permissions.features.' + item.feature)} {item.date}
+                  </span>
+                  <span className="rounded-md bg-muted px-2 py-1 text-xs">
+                    {t(item.direct ? 'activity.direct' : 'activity.reviewed')} ·{' '}
+                    {t('activity.' + item.status)}
+                  </span>
+                </div>
+                <p className="mt-1 break-words">
+                  {records.find((g) => g._id === item.grantId)?.clientName} ·{' '}
+                  {names.get(item.tripId) ?? t('unavailable')}
+                </p>
+                <time
+                  dateTime={item.decidedAt.toISOString()}
+                  className="text-xs text-muted-foreground"
+                >
+                  {date(item.decidedAt)}
+                </time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </SettingsSubpage>
   );
 }

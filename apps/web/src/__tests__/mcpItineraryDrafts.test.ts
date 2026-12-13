@@ -298,6 +298,35 @@ function fixture() {
   };
   return { db, days, parent, access, open };
 }
+it.each([append, reschedule])(
+  'allows a single non-overlapping $kind and no implicit multi-day write',
+  async (day) => {
+    const { access } = fixture();
+    const direct: OAuthGrant = {
+      ...grant,
+      trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft', 'itinerary:write'] }],
+    };
+    Object.assign(access, { trips: direct.trips, scope: direct.trips[0].scopes.join(' ') });
+    const run = (days: DayProposal[]) =>
+      callTool(direct, 'update_itinerary', { ...proposal, days });
+    expect(await run(proposal.days)).toMatchObject({
+      structuredContent: { error: 'INVALID_ARGUMENTS' },
+    });
+    expect(
+      await run([{ ...append, activities: [{ ...append.activities[0], time: '01:00' }] }])
+    ).toMatchObject({ structuredContent: { error: 'ITINERARY_OVERLAP' } });
+    const result = await run([day]);
+    expect(result?.structuredContent).toEqual({
+      status: 'applied',
+      tripId,
+      requestId: proposal.requestId,
+    });
+    expect(await run([day])).toEqual(result);
+    expect(day.kind === 'append' ? appendImportDay : rescheduleInTransaction).toHaveBeenCalledTimes(
+      1
+    );
+  }
+);
 it('applies only confirmed days, recovers the same result, and preserves private fields in the transaction', async () => {
   const { db, open } = fixture();
   const { draftId, decide, status } = await open();
