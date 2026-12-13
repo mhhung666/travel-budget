@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import MemberPage from '@/app/(app)/settings/assistants/members/[id]/page';
 import { MemberReviewForm } from '@/app/(app)/settings/assistants/members/[id]/MemberReviewForm';
 import { LedgerReviewForm } from '@/app/(app)/settings/assistants/ledger/[id]/LedgerReviewForm';
+import { BatchReview } from '@/app/(app)/settings/assistants/itinerary/[id]/BatchReview';
 import { DayReview } from '@/app/(app)/settings/assistants/itinerary/[id]/DayReview';
 import ReviewPage from '@/app/(app)/settings/assistants/budget/[id]/page';
 import Assistants from '@/app/(app)/settings/assistants/page';
@@ -17,6 +18,7 @@ const mock = vi.hoisted(() => ({
   recentActivity: vi.fn(),
   editPermissions: vi.fn(),
   pending: vi.fn(),
+  pendingItineraries: vi.fn(),
   review: vi.fn(),
   decideBudget: vi.fn(),
   memberReview: vi.fn(),
@@ -54,6 +56,10 @@ vi.mock('@/lib/mcp/budgetDrafts', async (importOriginal) => ({
   budgetReview: mock.review,
   decideBudget: mock.decideBudget,
 }));
+vi.mock('@/lib/mcp/itineraryDrafts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/mcp/itineraryDrafts')>()),
+  pendingItineraries: mock.pendingItineraries,
+}));
 vi.mock('@/lib/mcp/activity', () => ({ recentActivity: mock.recentActivity }));
 vi.mock('@/lib/mcp/oauth/grants', () => ({
   approve: mock.approve,
@@ -61,7 +67,7 @@ vi.mock('@/lib/mcp/oauth/grants', () => ({
   editPermissions: mock.editPermissions,
   revokeGrant: mock.revokeGrant,
   selection: () => [{ tripId: '1', scopes: [] }],
-  memberTrips: async () => [{ id: '1', name: 'Ski' }],
+  memberTrips: async () => [{ id: '1', name: 'Ski', isAdmin: true }],
 }));
 
 const issuer = 'https://budget.example';
@@ -84,6 +90,7 @@ beforeEach(() => {
   mock.session.mockResolvedValue({ userId: 'owner', username: 'test' });
   mock.origin.mockReturnValue(issuer);
   mock.pending.mockResolvedValue([]);
+  mock.pendingItineraries.mockResolvedValue([]);
   mock.recentActivity.mockResolvedValue([]);
   mock.approve.mockResolvedValue('code123');
 });
@@ -390,6 +397,26 @@ it('rejects a stale consent form after ten minutes or a password change', async 
   expect(mock.approve).not.toHaveBeenCalled();
 });
 
+it('hides pending deletion links after a downgrade and keeps authorized edit links', async () => {
+  const link = { grantId: 'g', tripId: '1', createdAt: new Date() };
+  mock.pendingItineraries.mockResolvedValueOnce([
+    { ...link, _id: 'edit', requiredScope: 'itinerary:edit' },
+    { ...link, _id: 'delete', requiredScope: 'itinerary:delete' },
+  ]);
+  mock.connections.mockResolvedValueOnce([
+    {
+      _id: 'g',
+      clientName: 'Demo',
+      expiresAt: new Date(),
+      trips: [{ tripId: '1', scopes: ['itinerary:read', 'itinerary:draft', 'itinerary:edit'] }],
+    },
+  ]);
+  render(await Assistants());
+  expect(screen.getByRole('link', { name: /reviewItinerary/ })).toHaveAttribute(
+    'href',
+    '/settings/assistants/itinerary/edit'
+  );
+});
 it('shows recent activity for the signed-in user with unavailable trip names redacted', async () => {
   mock.connections.mockResolvedValueOnce([
     {
@@ -586,6 +613,67 @@ it('shows the fixed rename target, allows editing only the new name and rejects 
     displayName: 'Alex Chen',
     decision: 'apply',
   });
+});
+it('keeps advanced editing and deletion opt-in, clearing both when draft access is disabled', () => {
+  render(
+    <ConsentForm
+      requested={[
+        'trips:read',
+        'itinerary:read',
+        'itinerary:draft',
+        'itinerary:edit',
+        'itinerary:delete',
+        'itinerary:write',
+      ]}
+      trips={[]}
+      decide={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText(/permissions.all/));
+  const feature = screen.getByLabelText('features.itinerary');
+  fireEvent.change(feature, { target: { value: 'direct' } });
+  expect(screen.queryByLabelText('deleteActivities')).toBeNull();
+  fireEvent.click(screen.getByLabelText('editActivities'));
+  const remove = screen.getByLabelText('deleteActivities');
+  expect(remove).not.toBeChecked();
+  expect(remove).toHaveAttribute('name', 'ack:itinerary:delete');
+  fireEvent.click(remove);
+  fireEvent.change(feature, { target: { value: 'read' } });
+  fireEvent.change(feature, { target: { value: 'draft' } });
+  expect(screen.getByLabelText('editActivities')).not.toBeChecked();
+  expect(screen.queryByLabelText('deleteActivities')).toBeNull();
+});
+it('shows the target and requests explicit deletion confirmation on an editable batch', async () => {
+  const decide = vi.fn(async (_previous: unknown, _form: FormData) => null);
+  const id = '0'.repeat(24);
+  render(
+    <BatchReview
+      edits={[
+        {
+          date: '2027-01-12',
+          expectedDay: { id, revision: 0 },
+          dayTitle: 'Day',
+          changes: [
+            { kind: 'delete', activityId: id, expectedActivityRevision: 0 },
+            { kind: 'add', title: 'Museum', type: 'sightseeing' },
+          ],
+        },
+      ]}
+      labels={[{ id, title: 'Old stop', time: '10:00' }]}
+      overlap={false}
+      decide={decide}
+    />
+  );
+  expect(screen.getByText(/Old stop/)).toBeVisible();
+  expect(screen.getByLabelText('acceptDeletion')).toBeRequired();
+  fireEvent.click(screen.getByRole('button', { name: 'applyBatch' }));
+  expect(decide).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('aiImport.activityTitle'), { target: { value: 'Park' } });
+  fireEvent.click(screen.getByLabelText('acceptDeletion'));
+  fireEvent.click(screen.getByRole('button', { name: 'applyBatch' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+  expect(decide.mock.calls[0][1].get('title:0:1')).toBe('Park');
+  expect(decide.mock.calls[0][1].get('acceptDeletion')).toBe('on');
 });
 it('offers itinerary proposals only to an admin who opted into reading the same trip', () => {
   render(

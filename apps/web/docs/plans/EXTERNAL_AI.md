@@ -6,6 +6,53 @@
 
 未來將停用 Web 內建的 AI 匯入，改由使用者選擇的外部助理透過 MCP 處理。現有入口仍可使用，尚未排定下線日期。退場前要核對行程文字匯入及支出文字、收據辨識的替代流程，並告知使用者如何轉換。保留手動輸入、既有資料、MCP 草稿審核和共用寫入服務。
 
+## P10 行程批次編輯與刪除
+
+管理員重新連線時，請求 `trips:read itinerary:read itinerary:draft itinerary:edit`，在行程權限選「草稿」並勾選進階編輯。若希望免逐筆審核，另請求 `itinerary:write` 並選「直接寫入」。刪除活動另需 `itinerary:delete`，兩種模式都預設關閉刪除。舊連線不自動擴權，無須變更回呼、環境變數或資料庫索引。
+
+| 工具 | 行為 |
+| --- | --- |
+| `propose_itinerary_edits` | 產生整批草稿與 `reviewUrl`。本人可修訂提案中的標題、地點文字和備註，刪除或時間重疊須另行勾選確認。 |
+| `edit_itinerary` | 依明確指示立即套用整批，成功回傳 `applied`。若偵測到新增的時間重疊，改送草稿或調整時間。 |
+
+先從 `list_trips` 確認該趟的角色與權限，再從 `get_itinerary` 取得日期、行程日及活動的 ID 與版本。以下範例將午餐移到隔天、改名並新增咖啡行程。實際呼叫須用查到的 ID 與版本，以及新的請求 UUID。
+
+```json
+{
+  "tripId": "0123456789abcdef01234567",
+  "requestId": "cc62583c-ef39-401a-b9e4-68acb9da908d",
+  "expectedStartDate": "2027-01-12",
+  "expectedEndDate": "2027-01-18",
+  "edits": [
+    {
+      "date": "2027-01-13",
+      "expectedDay": { "id": "1123456789abcdef01234567", "revision": 3 },
+      "changes": [
+        {
+          "kind": "update",
+          "activityId": "2123456789abcdef01234567",
+          "expectedActivityRevision": 1,
+          "title": "湖畔午餐",
+          "toDate": "2027-01-14"
+        }
+      ]
+    },
+    {
+      "date": "2027-01-14",
+      "expectedDay": null,
+      "dayTitle": "湖畔散步",
+      "changes": [{ "kind": "add", "title": "咖啡休息", "type": "food", "time": "15:00" }]
+    }
+  ]
+}
+```
+
+- 每個日期只列一次。移動要同時列出來源及目的日期，目的日已存在時也要提供版本。新增日期需 `expectedDay: null` 和 `dayTitle`。最多 14 個日期、120 個操作，每日結果最多 15 個活動，整份 MCP 請求仍限 16 KiB。
+- `update` 只更新提供的欄位，包含 `title`、`type`、`locationName`、`note`、`time`、`endTime`、`endDayOffset`。地點文字會取代地圖定位。備註為整欄取代，助理讀不到原備註、訂位碼或附件。跨日移動保留活動 ID、票券與未更動的欄位。來源日即使變空也會保留。
+- `delete` 僅接受 `kind`、`activityId`、`expectedActivityRevision`。刪除不影響帳務，不再被引用的附件交由既有清理工作處理。禁止整日刪除、變更訂位碼及替換附件。
+- `order` 填入當天移動和刪除後所有活動 ID，不能缺漏或重複。該日如有新增活動，先寫入再重讀 ID。兩端按開始時間顯示，僅同時刻或未排時間的活動可調換順序，其他情況須改時間。
+- [批次檢查](../../src/lib/mcp/itineraryEdits.ts)以最終行程檢查容量與跨日重疊。[寫入](../../src/lib/mcp/itineraryEditWrite.ts)在同一筆管理員交易內完成，任何日期或版本衝突都不套用。使用原工具、相同內容與 `requestId` 重試。草稿可用 `get_draft_status` 查各日一致的結果。原本的 `propose_itinerary` 仍逐日審核，`update_itinerary` 仍限單日。
+
 ## P9 直接寫入與操作紀錄
 
 直接寫入預設關閉。助理重新連線時須請求 `trips:read`、該功能的讀取前提、`:draft` 與 `:write`。在 Web 選擇「直接寫入」並逐項勾選同意，才可免逐筆審核。既有連線不會自動擴權。已授權的全旅行連線可在設定中降級，再於原同意範圍內恢復。無須修改 `MCP_OAUTH_CLIENTS`、回呼網址或新增遷移。
@@ -259,7 +306,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `propose_repayment` | `members:read`、`settlement:read`、`repayment:draft` | 已支付款項的登記草稿 |
 | `get_draft_status` | 原草稿所需授權 | 依本人、連線、旅行與草稿 ID 查詢行程逐日結果或預算、支出、還款及虛擬成員草稿狀態，不回傳審核時編輯的內容 |
 
-六種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。[六種直接寫入工具](#p9-直接寫入與操作紀錄)標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。其餘七項為唯讀。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+含[行程批次編輯](#p10-行程批次編輯與刪除)共七種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。七種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。其餘七項為唯讀。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -293,5 +340,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 7. **P7 虛擬成員**。已加入新增與改名提案、Web 審核及權限測試。並行確認、名單衝突和分帳參照保留已加入 `test:member-db`，待隔離資料庫實跑與助理驗收。
 8. **P8 全旅行授權**。已加入每個連線的權限編輯與舊連線升級。測試涵蓋新增旅行、退團、降權、重複儲存及續期，待隔離資料庫與真實助理驗收。
 9. **P9 直接寫入與操作紀錄**。已實作按功能授權、操作紀錄與重送處理。測試涵蓋權限降級、重送與草稿隔離，待隔離資料庫並行測試及真實助理驗收。
+10. **P10 行程批次編輯與刪除**。已實作跨日移動、活動與日標題編輯、排序和獨立刪除授權。已測角色、範圍、整批衝突與重送，並行移動與附件清理待 replica set 實跑。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

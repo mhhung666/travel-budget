@@ -9,6 +9,7 @@ import { getSession } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { decideItinerary, itineraryReview, itineraryDraftId } from '@/lib/mcp/itineraryDrafts';
+import { BatchReview } from './BatchReview';
 import { DayReview, type Feedback } from './DayReview';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +54,9 @@ export default async function ItineraryReviewPage({ params }: { params: Promise<
       <p className="mt-1 break-words text-sm text-muted-foreground">
         {t('by', { name: review.clientName })}
       </p>
-      <p className="mt-4 text-sm leading-6">{t('reviewDays')}</p>
+      <p className="mt-4 text-sm leading-6">
+        {t(review.days[0]?.proposal.kind === 'batch' ? 'reviewBatch' : 'reviewDays')}
+      </p>
       <p className="mt-1 text-xs text-muted-foreground">
         {t('expires', {
           date:
@@ -100,21 +103,29 @@ export default async function ItineraryReviewPage({ params }: { params: Promise<
         return (
           <section key={row.date} className="mt-5 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
             <h2 className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-              <time dateTime={row.date}>{row.date}</time>
+              {row.proposal.kind === 'batch' ? (
+                <span>{t('batchDays', { count: row.proposal.edits.length })}</span>
+              ) : (
+                <time dateTime={row.date}>{row.date}</time>
+              )}
               <span className="rounded-lg bg-primary/5 px-3 py-1 text-sm text-primary">
                 {t(row.proposal.kind)}
               </span>
             </h2>
             {row.status === 'pending' ? (
-              <DayReview
-                proposal={row.proposal}
-                original={row.original}
-                overlap={row.overlap}
-                decide={decide}
-              />
+              row.proposal.kind === 'batch' ? (
+                <BatchReview {...row.proposal} overlap={row.overlap} decide={decide} />
+              ) : (
+                <DayReview
+                  proposal={row.proposal}
+                  original={row.original}
+                  overlap={row.overlap}
+                  decide={decide}
+                />
+              )
             ) : (
               <p role="status" className="mt-3 rounded-xl bg-muted p-3 text-sm">
-                {t('dayResult.' + row.status)}
+                {t((row.proposal.kind === 'batch' ? 'batchResult.' : 'dayResult.') + row.status)}
               </p>
             )}
           </section>

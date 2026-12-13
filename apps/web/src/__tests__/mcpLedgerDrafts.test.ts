@@ -95,7 +95,9 @@ const parent = {
 };
 const stored = new Map<string, mongo.Document>();
 let revoked = false;
-const legacyScopes = tripScopes.filter((s) => !s.endsWith(':write'));
+const legacyScopes = tripScopes.filter(
+  (s) => !s.endsWith(':write') && s !== 'itinerary:edit' && s !== 'itinerary:delete'
+);
 let allowDirect = true;
 const db = {
   client: { withSession: (work: (s: typeof session) => unknown) => work(session) },
@@ -181,12 +183,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('exposes 19 tools only with complete permission and does not expand previous grants', async () => {
+it('exposes 21 tools only with complete permission and does not expand previous grants', async () => {
   const tools = listTools(grant);
-  expect(tools).toHaveLength(19);
+  expect(tools).toHaveLength(21);
   const legacy = { ...grant, trips: [{ tripId, scopes: legacyScopes }] };
   expect(listTools(legacy)).toHaveLength(13);
-  expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(6);
+  expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(7);
   expect(await callTool(legacy, 'create_expense', expense)).toMatchObject({
     structuredContent: { error: 'NOT_FOUND' },
   });
@@ -204,6 +206,8 @@ it('exposes 19 tools only with complete permission and does not expand previous 
     'record_repayment',
     'create_virtual_member',
     'rename_virtual_member',
+    'propose_itinerary_edits',
+    'edit_itinerary',
   ]);
   const previous: OAuthGrant = {
     ...grant,

@@ -143,6 +143,12 @@ export default async function Assistants() {
                     <span>{t('permissions.features.' + f.name)}</span>
                     <strong className="rounded-md bg-background px-2 py-1 text-xs">
                       {t('permissions.levels.' + levelFor(f, grant.allTripScopes!))}
+                      {f.name === 'itinerary' &&
+                        grant.allTripScopes!.includes('itinerary:edit') &&
+                        ' · ' + t('permissions.advanced')}
+                      {f.name === 'itinerary' &&
+                        grant.allTripScopes!.includes('itinerary:delete') &&
+                        ' · ' + t('permissions.deletion')}
                       {f.name === 'expenses' &&
                         grant.allTripScopes!.includes('expenses:draft') &&
                         grant.allTripScopes!.includes('expenses:read') &&
@@ -168,13 +174,15 @@ export default async function Assistants() {
                       createdAt: d.createdAt,
                     });
                 if (trip.scopes.includes('itinerary:draft') && adminIds.has(trip.tripId))
-                  for (const d of itineraryPending.filter(matches))
+                  for (const d of itineraryPending.filter(matches)) {
+                    if (d.requiredScope && !trip.scopes.includes(d.requiredScope)) continue;
                     links.push({
                       id: d._id,
                       href: ROUTES.ITINERARY_DRAFT(d._id),
                       title: t('reviewItinerary'),
                       createdAt: d.createdAt,
                     });
+                  }
                 if (trip.scopes.includes('members:draft') && adminIds.has(trip.tripId))
                   for (const d of memberPending.filter(matches))
                     links.push({

@@ -66,6 +66,40 @@ export function PermissionFields({
                   {t('acknowledge', { feature: t('features.' + feature.name) })}
                 </label>
               )}
+              {feature.name === 'itinerary' &&
+                (value === 'draft' || value === 'direct') &&
+                (['itinerary:edit', 'itinerary:delete'] as const).map((scope) => {
+                  if (
+                    !allowed.includes(scope) ||
+                    (scope === 'itinerary:delete' && !scopes.includes('itinerary:edit'))
+                  )
+                    return null;
+                  return (
+                    <label
+                      key={scope}
+                      className="mt-2 flex min-h-11 items-start gap-2 py-2 text-sm"
+                    >
+                      <input
+                        name={'ack:' + scope}
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0 accent-primary"
+                        checked={scopes.includes(scope)}
+                        onChange={(e) =>
+                          setScopes(
+                            e.target.checked
+                              ? [...scopes, scope]
+                              : scopes.filter((s) => s !== scope && s !== 'itinerary:delete')
+                          )
+                        }
+                      />
+                      <span
+                        className={scope === 'itinerary:delete' ? 'text-destructive' : undefined}
+                      >
+                        {t(scope === 'itinerary:delete' ? 'deleteActivities' : 'editActivities')}
+                      </span>
+                    </label>
+                  );
+                })}
               {feature.name === 'expenses' &&
                 (value === 'draft' || value === 'direct') &&
                 allowed.includes('expenses:read') && (

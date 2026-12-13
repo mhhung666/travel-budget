@@ -288,6 +288,135 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       vi.unstubAllEnvs();
     }
   });
+  it('moves an MCP activity once into a new day and queues its ticket only after a separately authorized delete', async () => {
+    const db = mongoose.connection.db!;
+    const tripId = trip.toString(),
+      actorId = admin.toString(),
+      grantId = randomUUID();
+    const grant: OAuthGrant = {
+      actorId,
+      clientId: 'demo',
+      grantId,
+      trips: [
+        {
+          tripId,
+          scopes: [
+            'itinerary:read',
+            'itinerary:draft',
+            'itinerary:write',
+            'itinerary:edit',
+            'itinerary:delete',
+          ],
+        },
+      ],
+    };
+    const issuer = 'https://budget.example',
+      redirectUri = 'https://assistant.example/oauth';
+    vi.stubEnv('APP_URL', issuer);
+    vi.stubEnv(
+      'MCP_OAUTH_CLIENTS',
+      JSON.stringify([{ id: 'demo', name: 'Assistant', redirectUris: [redirectUri] }])
+    );
+    try {
+      await db
+        .collection('users')
+        .updateOne({ _id: admin }, { $set: { authVersion: 0 } }, { upsert: true });
+      await db.collection<mongo.Document & { _id: string }>('mcpoauthgrants').insertOne({
+        ...grant,
+        _id: grantId,
+        clientName: 'Assistant',
+        scope: grant.trips[0].scopes.join(' '),
+        resource: issuer + '/api/mcp',
+        redirectUri,
+        generation: 1,
+        authVersion: 0,
+        expiresAt: new Date(Date.now() + 86400000),
+        revokedAt: null,
+      });
+      const day = await addDay(),
+        item = await addActivity(day.dayId);
+      const days = db.collection('itinerarydays');
+      const key = 'itinerary/' + tripId + '/private.pdf';
+      await days.updateOne(
+        { trip, dayNumber: 2 },
+        {
+          $set: {
+            'activities.0.attachments': [
+              {
+                key,
+                contentType: 'application/pdf',
+                size: 12,
+                uploadedBy: admin,
+                uploadedAt: new Date(),
+              },
+            ],
+          },
+        }
+      );
+      const base = {
+        tripId,
+        requestId: randomUUID(),
+        expectedStartDate: target.expected_start_date,
+        expectedEndDate: target.expected_end_date,
+      };
+      const move = {
+        ...base,
+        edits: [
+          {
+            date: target.date,
+            expectedDay: { id: day.dayId, revision: item.dayRevision },
+            changes: [
+              {
+                kind: 'update',
+                activityId: item.activityId,
+                expectedActivityRevision: item.activityRevision,
+                toDate: '2028-03-01',
+              },
+            ],
+          },
+          { date: '2028-03-01', expectedDay: null, dayTitle: 'New day' },
+        ],
+      };
+      const run = (args: object) =>
+        withLedgerV2(() => itineraryDraftTool(db, grant, 'propose_itinerary_edits', args, true));
+      for (const result of await Promise.all([run(move), run(move)]))
+        expect(result).toMatchObject({ status: 'applied' });
+      expect((await days.findOne({ trip, dayNumber: 2 }))!.activities).toEqual([]);
+      const destination = (await days.findOne({ trip, dayNumber: 3 }))!;
+      expect(destination.activities).toMatchObject([
+        {
+          _id: new mongo.ObjectId(item.activityId!),
+          note: activity.note,
+          confirmationCode: activity.confirmationCode,
+          attachments: [{ key }],
+        },
+      ]);
+      expect(await db.collection('blobcleanupjobs').countDocuments({ trip })).toBe(0);
+      const deletion = {
+        ...base,
+        requestId: randomUUID(),
+        edits: [
+          {
+            date: '2028-03-01',
+            expectedDay: { id: destination._id.toString(), revision: destination.revision },
+            changes: [
+              {
+                kind: 'delete',
+                activityId: item.activityId,
+                expectedActivityRevision: destination.activities[0].revision,
+              },
+            ],
+          },
+        ],
+      };
+      expect(await run(deletion)).toMatchObject({ status: 'applied' });
+      expect(await run(deletion)).toMatchObject({ status: 'applied' });
+      expect((await days.findOne({ trip, dayNumber: 3 }))!.activities).toEqual([]);
+      expect(await db.collection('blobcleanupjobs').countDocuments({ trip })).toBe(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('survives lost create response and concurrent original UUID replay with one row/receipt', async () => {
     const input = create();
     const results = await Promise.all([write(input), write(input)]);

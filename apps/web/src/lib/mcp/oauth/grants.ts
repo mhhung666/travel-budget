@@ -13,6 +13,7 @@ import {
   type MutationKind,
   type TripScope,
   requiresAdmin,
+  requiresAcknowledgement,
   hasScope,
   tripAccess,
   tripScopes,
@@ -104,7 +105,7 @@ function allTripSelection(data: FormData, allowed: readonly string[]) {
     if (!parsed.success || parsed.data.some((s) => !allowed.includes(s))) return null;
     for (const scope of parsed.data) {
       if (
-        scope.endsWith(':write') &&
+        requiresAcknowledgement(scope) &&
         (data.getAll('ack:' + scope).length !== 1 || data.get('ack:' + scope) !== 'on')
       )
         return null;
@@ -125,7 +126,7 @@ export function selection(data: FormData, request: Authorization) {
     for (const scope of tripScopes) {
       const key = scope + ':' + tripId;
       if (
-        scope.endsWith(':write') &&
+        requiresAcknowledgement(scope) &&
         data.has(key) &&
         (data.getAll(key).length !== 1 || data.get(key) !== 'on')
       )
@@ -290,18 +291,21 @@ export async function draftGrant(
   config: OAuthConfig,
   kind: MutationKind,
   ref: { grantId: string; actorId: string; clientId: string; tripId: string; direct?: boolean },
-  session?: mongo.ClientSession
+  session?: mongo.ClientSession,
+  extra?: 'itinerary:edit' | 'itinerary:delete'
 ) {
   const row = await activeGrant(db, config, ref.grantId, ref.clientId, session);
   if (!row || !row.generation || row.actorId !== ref.actorId) return null;
   const needed = mutationScope(kind, ref.direct);
   if (ref.direct && !row.scope?.split(' ').includes(needed)) return null;
+  if (extra && (kind !== 'itinerary' || !row.scope?.split(' ').includes(extra))) return null;
+  const covers = (scopes: TripScope[]) =>
+    hasScope(scopes, needed) && (!extra || hasScope(scopes, extra));
   if (row.allTripScopes !== undefined) {
-    if (!hasScope(row.allTripScopes, needed)) return null;
+    if (!covers(row.allTripScopes)) return null;
     const [membership] = await memberTrips(db, row.actorId, [ref.tripId], session);
     if (!membership || (requiresAdmin(needed) && !membership.isAdmin)) return null;
-  } else if (!row.trips.some((t) => t.tripId === ref.tripId && hasScope(t.scopes, needed)))
-    return null;
+  } else if (!row.trips.some((t) => t.tripId === ref.tripId && covers(t.scopes))) return null;
   if (session) {
     const result = await grants(db).updateOne(
       { _id: row._id, revokedAt: null, expiresAt: { $gt: new Date() } },

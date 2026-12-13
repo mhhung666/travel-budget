@@ -6,7 +6,9 @@ import type { Activity } from '@/types';
  *
  * 不修改傳入陣列（回傳新陣列）。
  */
-export function sortActivities<T extends Pick<Activity, 'time'>>(activities: readonly T[]): T[] {
+export function sortActivities<T extends Partial<Pick<Activity, 'time'>>>(
+  activities: readonly T[]
+): T[] {
   return activities
     .map((activity, index) => ({ activity, index }))
     .sort((a, b) => {

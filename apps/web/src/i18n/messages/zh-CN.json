@@ -149,7 +149,11 @@
       "cancel": "取消",
       "saved": "权限已更新，下次请求即生效。",
       "failed": "未能保存。请刷新页面，确认连接状态与最新权限后再试。",
-      "acknowledge": "我同意助手直接写入“{feature}”，无需逐笔审核。"
+      "acknowledge": "我同意助手直接写入“{feature}”，无需逐笔审核。",
+      "advanced": "高级编辑",
+      "deletion": "可删除",
+      "editActivities": "允许高级行程编辑，包括修改活动与备注、跨日移动、排序及更改每日标题",
+      "deleteActivities": "另允许删除活动及其票券附件。如已开启直接写入，删除也会立即生效。"
     },
     "membersDraft": "创建虚拟成员新增或改名草稿，须由我确认",
     "reviewVirtual": "审核新增虚拟成员",
@@ -187,7 +191,7 @@
       "expired": "草稿已过期，尚未入账。",
       "conflict": "成员或账务数据已变更，这笔未入账。请让助手重新读取并建立草稿。"
     },
-    "itineraryDraft": "创建行程草稿，需由我逐日确认",
+    "itineraryDraft": "创建行程草稿，须由我在 Web 确认",
     "reviewItinerary": "审核行程草稿",
     "reviewDays": "请逐日检查并确认。应用后旅伴会看到行程，不会自动订票或新增支出。",
     "append": "新增活动",
@@ -246,7 +250,24 @@
     "budgetWrite": "直接更新我的预算，无需逐笔审核",
     "membersWrite": "直接新增虚拟成员或改名，无需逐笔审核",
     "expensesWrite": "直接新增支出和分账，无需逐笔审核",
-    "repaymentWrite": "直接登记还款，无需逐笔审核，不会转账"
+    "repaymentWrite": "直接登记还款，无需逐笔审核，不会转账",
+    "batch": "批量编辑",
+    "batchDays": "{count} 个日期",
+    "reviewBatch": "请核对全部更改。所有日期会一起应用或舍弃，如有版本冲突则全部取消。",
+    "removeActivity": "删除活动",
+    "replaceLocation": "地点文字（替换原地图定位）",
+    "replaceNote": "备注（替换原内容）",
+    "offsetDays": "结束日与开始日相差天数",
+    "activityOrder": "活动顺序",
+    "acceptDeletion": "我确认删除列出的活动及其票券附件，此操作无法撤销。",
+    "discardBatch": "全部舍弃",
+    "applyBatch": "确认应用全部",
+    "batchResult": {
+      "applied": "已应用全部行程更改。",
+      "discarded": "已舍弃全部草稿内容。",
+      "conflict": "行程已变更，这批修改均未应用。请让助手重新读取后再提案。",
+      "expired": "草稿已过期，整批修改均未应用。"
+    }
   },
   "settings": {
     "title": "个人设置",

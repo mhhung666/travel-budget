@@ -14,6 +14,7 @@ import {
   type DayProposal,
   type ItineraryProposal,
 } from '@/lib/mcp/itineraryProposal';
+import { itineraryEditsSchema, planEdits, type EditSource } from '@/lib/mcp/itineraryEdits';
 import { appendImportDay } from '@/lib/ai/itineraryImportDay';
 import { rescheduleInTransaction } from '@/lib/itineraryWrite';
 
@@ -233,7 +234,12 @@ function fixture() {
     revokedAt: null as Date | null,
   };
   let record: Record<string, unknown> | undefined;
-  const days = [current];
+  const days: EditSource[] = [current];
+  const update = vi.fn(
+    async (_query: mongo.Document, _body: mongo.Document, _options: mongo.Document) => ({
+      matchedCount: 1,
+    })
+  );
   const session = {
     withTransaction: (work: () => Promise<unknown>) => work(),
     commitTransaction: vi.fn(),
@@ -254,7 +260,12 @@ function fixture() {
     mcpoauthlimits: { findOneAndUpdate: () => ({ count: 1 }) },
     expenses: { findOne: () => null },
     payments: { findOne: () => null },
-    itinerarydays: { find: () => ({ toArray: () => days }), findOne: () => current },
+    blobcleanupjobs: { findOne: () => null },
+    itinerarydays: {
+      find: () => ({ toArray: () => days }),
+      findOne: () => current,
+      updateOne: update,
+    },
     mcpitinerarydrafts: {
       insertOne: (row: Record<string, unknown>) => {
         record = row;
@@ -263,12 +274,15 @@ function fixture() {
         record && Object.entries(filter).every(([k, v]) => record![k] === v) ? record : null,
       updateOne: (
         filter: { rows: { $elemMatch: { date: string } } },
-        update: { $set: { 'rows.$.status': string } }
+        update: { $set: Record<string, string> }
       ) => {
         const row = (record!.rows as { date: string; status: string }[]).find(
           (r) => r.date === filter.rows.$elemMatch.date && r.status === 'pending'
         );
-        if (row) row.status = update.$set['rows.$.status'];
+        if (row && update.$set['rows.$[].status']) {
+          for (const target of record!.rows as { status: string }[])
+            target.status = update.$set['rows.$[].status'];
+        } else if (row) row.status = update.$set['rows.$.status'];
         return { matchedCount: row ? 1 : 0 };
       },
     },
@@ -296,8 +310,260 @@ function fixture() {
     const status = () => callTool(grant, 'get_draft_status', { tripId, draftId });
     return { draftId, decide, status };
   };
-  return { db, days, parent, access, open };
+  return { db, days, parent, access, open, update, getRecord: () => record };
 }
+const secondId = new mongo.ObjectId();
+const second: EditSource = {
+  _id: secondId,
+  dayNumber: 2,
+  revision: 1,
+  title: 'Day two',
+  activities: [],
+};
+const firstRef = { date: reschedule.date, expectedDay: reschedule.expectedDay };
+const secondRef = { date: append.date, expectedDay: { id: secondId.toString(), revision: 1 } };
+const target = { activityId: activityId.toString(), expectedActivityRevision: 1 };
+const move = {
+  ...target,
+  kind: 'update',
+  toDate: append.date,
+  title: 'New train',
+  type: 'flight',
+  locationName: 'Osaka',
+};
+const remove = { ...target, kind: 'delete' };
+function batch(...edits: object[]) {
+  return {
+    tripId,
+    requestId: proposal.requestId,
+    expectedStartDate: dates.startDate,
+    expectedEndDate: dates.endDate,
+    edits,
+  };
+}
+function editing() {
+  const f = fixture();
+  f.days.push({ ...second });
+  const oauth: OAuthGrant = {
+    ...grant,
+    trips: [
+      {
+        tripId,
+        scopes: [
+          'itinerary:read',
+          'itinerary:draft',
+          'itinerary:write',
+          'itinerary:edit',
+          'itinerary:delete',
+        ],
+      },
+    ],
+  };
+  Object.assign(f.access, {
+    trips: structuredClone(oauth.trips),
+    scope: oauth.trips[0].scopes.join(' '),
+  });
+  const run = (input: object, direct = true) =>
+    callTool(oauth, direct ? 'edit_itinerary' : 'propose_itinerary_edits', input);
+  return { ...f, oauth, run };
+}
+it('writes a cross-date edit atomically with its receipt and retains private fields only on the target', async () => {
+  const { run, update, getRecord } = editing();
+  const input = batch(
+    {
+      ...firstRef,
+      changes: [
+        move,
+        { kind: 'add', title: 'Lunch', type: 'food', time: '12:00', note: 'Book ahead' },
+      ],
+    },
+    { ...secondRef, dayTitle: 'New day' }
+  );
+  const response = await run(input);
+  expect(response?.structuredContent).toEqual({
+    tripId,
+    requestId: proposal.requestId,
+    status: 'applied',
+  });
+  expect(await run(input)).toEqual(response);
+  expect(await run(input, false)).toMatchObject({
+    structuredContent: { error: 'REQUEST_ID_REUSED' },
+  });
+  expect(update).toHaveBeenCalledTimes(2);
+  const [from, to] = update.mock.calls;
+  expect(from[1].$set.activities).toMatchObject([
+    { title: 'Lunch', revision: 0, note: 'Book ahead' },
+  ]);
+  expect(to[0]).toMatchObject({ _id: secondId, trip, revision: 1 });
+  expect(to[1].$set).toMatchObject({
+    title: 'New day',
+    activities: [
+      {
+        _id: activityId,
+        revision: 2,
+        title: 'New train',
+        type: 'flight',
+        locationName: 'Osaka',
+        location: null,
+        note: 'private note',
+        confirmationCode: 'private booking',
+        attachments: current.activities![0].attachments,
+      },
+    ],
+  });
+  expect(to[2].session).toBe(from[2].session);
+  expect(JSON.stringify([getRecord(), response])).not.toContain('private');
+});
+it('requires edit and delete scopes on the same trip and rechecks deletion at review', async () => {
+  const { run, oauth, access, update, db } = editing();
+  const input = batch({ ...firstRef, changes: [remove] });
+  const old: OAuthGrant = {
+    ...grant,
+    trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft', 'itinerary:write'] }],
+  };
+  expect(listTools(old).map((t) => t.name)).not.toContain('edit_itinerary');
+  expect(await callTool(old, 'edit_itinerary', input)).toMatchObject({
+    structuredContent: { error: 'NOT_FOUND' },
+  });
+  oauth.trips[0].scopes.pop();
+  expect(await run(input)).toMatchObject({ structuredContent: { error: 'NOT_FOUND' } });
+  oauth.trips[0].scopes.push('itinerary:delete');
+  const result = await run(input, false);
+  expect(result?.structuredContent).toMatchObject({ status: 'pending' });
+  const { draftId } = JSON.parse(result!.content[0].text);
+  const review = await itineraryReview(db, actorId, draftId);
+  expect(JSON.stringify(review)).not.toContain('private');
+  const identity = {
+    id: draftId,
+    actorId,
+    tripId,
+    operationId: review!.operationId,
+    date: firstRef.date,
+  };
+  const data = form();
+  expect(await decideItinerary(db, identity, data)).toBe('invalid');
+  data.set('acceptDeletion', 'on');
+  access.trips[0].scopes.pop();
+  expect(await itineraryReview(db, actorId, draftId)).toBeNull();
+  await expect(decideItinerary(db, identity, data)).rejects.toThrow('FORBIDDEN');
+  expect(update).not.toHaveBeenCalled();
+  access.trips[0].scopes.push('itinerary:delete');
+  expect(await decideItinerary(db, identity, data)).toBe('applied');
+  expect(update.mock.calls[0][1].$set.activities).toEqual([]);
+});
+it('cancels the entire reviewed batch if the destination version changed', async () => {
+  const { run, update, days, db, oauth } = editing();
+  const input = batch({ ...firstRef, changes: [move] }, secondRef);
+  const result = await run(input, false);
+  const { draftId } = JSON.parse(result!.content[0].text);
+  const review = await itineraryReview(db, actorId, draftId);
+  const identity = {
+    id: draftId,
+    actorId,
+    tripId,
+    operationId: review!.operationId,
+    date: firstRef.date,
+  };
+  const data = form();
+  data.set('title:0:0', 'Edited');
+  data.set('locationName:0:0', 'Edited location');
+  days[1].revision++;
+  expect(await decideItinerary(db, identity, data)).toBe('conflict');
+  expect(update).not.toHaveBeenCalled();
+  expect(await callTool(oauth, 'get_draft_status', { tripId, draftId })).toMatchObject({
+    structuredContent: {
+      status: 'conflict',
+      days: [{ status: 'conflict' }, { status: 'conflict' }],
+    },
+  });
+});
+it('applies only edited text to a verified target and cannot elevate an update into a deletion', async () => {
+  const { run, update, db } = editing();
+  const result = await run(
+    batch({ ...firstRef, changes: [{ ...target, kind: 'update', note: 'Plan' }] }),
+    false
+  );
+  const { draftId } = JSON.parse(result!.content[0].text);
+  const review = await itineraryReview(db, actorId, draftId);
+  const data = form();
+  data.set('note:0:0', 'New note');
+  data.set('kind', 'delete');
+  data.set('title:0:0', 'unexpected');
+  expect(
+    await decideItinerary(
+      db,
+      { actorId, tripId, id: draftId, date: firstRef.date, operationId: review!.operationId },
+      data
+    )
+  ).toBe('applied');
+  expect(update.mock.calls[0][1].$set.activities).toMatchObject([
+    { title: 'Train', note: 'New note', confirmationCode: 'private booking' },
+  ]);
+});
+it('checks final overnight conflicts, duplicate targets, private fields, missing destinations and activity versions', async () => {
+  const { run, update } = editing();
+  for (const [input, error] of [
+    [batch({ ...firstRef, changes: [move] }), 'INVALID_ARGUMENTS'],
+    [batch({ ...firstRef, changes: [move, remove] }, secondRef), 'INVALID_ARGUMENTS'],
+    [
+      batch({ ...firstRef, changes: [{ ...move, confirmationCode: 'bad' }] }, secondRef),
+      'INVALID_ARGUMENTS',
+    ],
+    [
+      batch({ ...firstRef, changes: [{ ...move, attachments: [] }] }, secondRef),
+      'INVALID_ARGUMENTS',
+    ],
+    [
+      batch({ ...firstRef, changes: [{ ...move, expectedActivityRevision: 0 }] }, secondRef),
+      'RESOURCE_CHANGED',
+    ],
+    [
+      batch({ ...firstRef, changes: [move] }, { ...secondRef, date: dates.endDate }),
+      'RESOURCE_CHANGED',
+    ],
+    [
+      batch({
+        ...secondRef,
+        changes: [{ kind: 'add', title: 'Breakfast', type: 'food', time: '01:00' }],
+      }),
+      'ITINERARY_OVERLAP',
+    ],
+    [
+      batch(
+        { ...firstRef, changes: [{ kind: 'update', ...target, toDate: dates.endDate }] },
+        { date: dates.endDate, expectedDay: null, dayTitle: 'Last' }
+      ),
+      'DATE_OUTSIDE_TRIP',
+    ],
+  ] as const) {
+    expect(await run(input)).toMatchObject({ structuredContent: { error } });
+  }
+  expect(update).not.toHaveBeenCalled();
+});
+it('orders only complete chronological permutations and preserves untimed ties', () => {
+  const a = new mongo.ObjectId(),
+    b = new mongo.ObjectId();
+  const items = [a, b].map((_id) => ({
+    _id,
+    title: 'Stop',
+    type: 'food' as const,
+    revision: 1,
+    time: null,
+  }));
+  const day = { ...current, activities: [...items, ...current.activities!] };
+  const apply = (...ids: mongo.ObjectId[]) =>
+    planEdits(
+      itineraryEditsSchema.parse(batch({ ...firstRef, order: ids.map((id) => id.toString()) })),
+      dates,
+      [day]
+    );
+  expect(apply(a, b, activityId)).toMatchObject({ error: 'INVALID_ORDER' });
+  expect(apply(activityId, b, b)).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+  expect(apply(activityId, b)).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+  expect(apply(activityId, b, a)).toMatchObject({
+    days: [{ activities: [{ _id: activityId }, { _id: b }, { _id: a }] }],
+  });
+});
 it.each([append, reschedule])(
   'allows a single non-overlapping $kind and no implicit multi-day write',
   async (day) => {

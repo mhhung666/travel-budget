@@ -15,12 +15,12 @@ import { ITINERARY_IMPORT_LIMITS as limits } from '@/lib/ai/importLimits';
 import { dayDiff, dayNumberForDate, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itineraryDayTarget';
 import type { LeanDay } from '@/lib/itineraryRead';
 
-const revision = z
+export const revision = z
   .number()
   .int()
   .nonnegative()
   .max(Number.MAX_SAFE_INTEGER - 1);
-const expectedDay = z.strictObject({ id: idSchema, revision });
+export const expectedDay = z.strictObject({ id: idSchema, revision });
 const clock = itineraryActivityInput.shape.time;
 const appendActivity = itineraryImportActivitySchema
   .pick({
@@ -76,7 +76,11 @@ export type DayDates = { startDate: string | null; endDate: string | null };
 type Time = { time?: string | null; endTime?: string | null; endDayOffset?: number | null };
 export type CalendarDay = Pick<LeanDay, '_id' | 'dayNumber' | 'revision' | 'activities'>;
 
-export function checkDay(day: DayProposal, dates: DayDates, current?: CalendarDay) {
+export function checkDayVersion(
+  day: Pick<DayProposal, 'date' | 'expectedDay'>,
+  dates: DayDates,
+  current?: CalendarDay
+) {
   if (
     !dates.startDate ||
     day.date < dates.startDate ||
@@ -91,18 +95,31 @@ export function checkDay(day: DayProposal, dates: DayDates, current?: CalendarDa
       : !!current
   )
     return 'RESOURCE_CHANGED';
+
+  return null;
+}
+export function checkTiming(item: Time, date: string, dates: DayDates) {
+  if (!dates.startDate) return 'DATE_OUTSIDE_TRIP';
+  if ((item.endDayOffset != null && !item.endTime) || (item.endTime && !item.time))
+    return 'INVALID_TIME';
+  if (item.time && item.endTime && item.endTime < item.time && item.endDayOffset == null)
+    return 'END_DATE_REQUIRED';
+  if (
+    item.endDayOffset != null &&
+    (item.endDayOffset < dayDiff(date, dates.startDate) ||
+      (dates.endDate && item.endDayOffset > dayDiff(date, dates.endDate)))
+  )
+    return 'DATE_OUTSIDE_TRIP';
+  return null;
+}
+
+export function checkDay(day: DayProposal, dates: DayDates, current?: CalendarDay) {
+  const error = checkDayVersion(day, dates, current);
+  if (error) return error;
   const items = day.kind === 'append' ? day.activities : [day];
   for (const item of items) {
-    if ((item.endDayOffset != null && !item.endTime) || (item.endTime && !item.time))
-      return 'INVALID_TIME';
-    if (item.time && item.endTime && item.endTime < item.time && item.endDayOffset == null)
-      return 'END_DATE_REQUIRED';
-    if (
-      item.endDayOffset != null &&
-      (item.endDayOffset < dayDiff(day.date, dates.startDate) ||
-        (dates.endDate && item.endDayOffset > dayDiff(day.date, dates.endDate)))
-    )
-      return 'DATE_OUTSIDE_TRIP';
+    const error = checkTiming(item, day.date, dates);
+    if (error) return error;
   }
   if (day.kind === 'append') {
     if ((current?.activities?.length ?? 0) + day.activities.length > limits.activitiesPerDay)
@@ -133,7 +150,7 @@ export function checkDay(day: DayProposal, dates: DayDates, current?: CalendarDa
 }
 
 // Local clock comparisons are advisory. Never infer a next-day arrival from a clock alone.
-function interval(item: Time, n: number) {
+export function interval(item: Time, n: number) {
   if (!item.time) return null;
   const minutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
   const start = n * 1440 + minutes(item.time);

@@ -219,6 +219,48 @@ it('binds direct expense creation to the selected trip without enabling expense 
   ).toBeNull();
 });
 describe('all-trip assistant permissions', () => {
+  it('requires each extra itinerary permission and drops both when the admin role ends', async () => {
+    const config = oauthConfig()!;
+    const scopes = [
+      'itinerary:read',
+      'itinerary:draft',
+      'itinerary:edit',
+      'itinerary:delete',
+      'itinerary:write',
+    ];
+    const request = authorizationRequest(config, {
+      ...params,
+      scope: ['trips:read', ...scopes].join(' '),
+    })!;
+    expect(
+      authorizationRequest(config, {
+        ...params,
+        scope: 'trips:read itinerary:read itinerary:draft itinerary:delete',
+      })
+    ).toBeNull();
+    const data = permissions(scopes);
+    for (const scope of ['itinerary:write', 'itinerary:edit', 'itinerary:delete']) {
+      expect(selection(data, request)).toBeNull();
+      data.set('ack:' + scope, 'on');
+    }
+    role = 'admin';
+    const code = await approve(db, config, request, actor, selection(data, request)!, grantId);
+    const pair = await (await redeem(code!)).json();
+    const access = () => resolveAccess(db, config, pair.access_token);
+    expect(await access()).toMatchObject({ trips: [{ tripId, scopes }] });
+    role = 'member';
+    expect(await access()).toMatchObject({ trips: [{ tripId, scopes: ['itinerary:read'] }] });
+    expect(
+      await draftGrant(
+        db,
+        config,
+        'itinerary',
+        { actorId: actor.userId, grantId, clientId: client_id, tripId, direct: true },
+        undefined,
+        'itinerary:delete'
+      )
+    ).toBeNull();
+  });
   it('validates explicit global consent and rejects mixed, forged, invalid or duplicated scopes', () => {
     const request = authorizationRequest(oauthConfig()!, params)!;
     expect(selection(permissions([]), request)).toEqual({ allTripScopes: [] });

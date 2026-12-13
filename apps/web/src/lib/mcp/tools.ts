@@ -16,6 +16,7 @@ import {
   virtualProposal,
   renameProposal,
 } from './memberDrafts';
+import { itineraryEditsSchema } from './itineraryEdits';
 import { ledgerDraftTool } from './ledgerDrafts';
 import {
   expenseProposal,
@@ -29,12 +30,15 @@ import { hasScope, isOAuthGrant, type ReadGrant } from './access';
 const directTools = {
   set_my_budget: 'propose_my_budget',
   update_itinerary: 'propose_itinerary',
+  edit_itinerary: 'propose_itinerary_edits',
   create_expense: 'propose_expense',
   record_repayment: 'propose_repayment',
   create_virtual_member: 'propose_virtual_member',
   rename_virtual_member: 'propose_rename_member',
 } as const;
 
+const editInstructions =
+  'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
 const tools = {
   list_trips: {
     scope: null,
@@ -153,6 +157,20 @@ const tools = {
     description:
       'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Rename a virtual member using memberId and revision from list_members. Resolve ambiguous names first. Refresh the roster after writing. Retry only with identical input and requestId.',
   },
+  propose_itinerary_edits: {
+    scope: 'itinerary:edit',
+    schema: itineraryEditsSchema,
+    description:
+      'Propose one atomic batch of itinerary edits. Show reviewUrl for Web confirmation. ' +
+      editInstructions,
+  },
+  edit_itinerary: {
+    scope: 'itinerary:write',
+    schema: itineraryEditsSchema,
+    description:
+      'Immediately apply all edits together without Web review, only on explicit user instructions. Use propose_itinerary_edits if times overlap. ' +
+      editInstructions,
+  },
   get_draft_status: {
     scope: 'either',
     description:
@@ -170,11 +188,12 @@ const tools = {
 export function listTools(grant: ReadGrant) {
   return Object.entries(tools)
     .filter(
-      ([, { scope }]) =>
+      ([name, { scope }]) =>
         !scope ||
         grant.trips.some(({ scopes }) => {
           if (scope === 'budget:read' || scope === 'itinerary:read') return scopes.includes(scope);
           if (!isOAuthGrant(grant)) return false;
+          if (name === 'edit_itinerary' && !hasScope(scopes, 'itinerary:edit')) return false;
           return scope === 'either'
             ? scopes.some((s) => s.endsWith(':draft') && hasScope(scopes, s))
             : hasScope(scopes, scope);
@@ -215,6 +234,8 @@ function toolError(text: string) {
     END_DATE_REQUIRED: 'Specify the end day offset explicitly for an earlier end time.',
     INVALID_TIME: 'Provide a start time before specifying an end time or offset.',
     ACTIVITY_LIMIT: 'The itinerary day would exceed its activity limit.',
+    INVALID_ORDER:
+      'Keep timed activities chronological. Change times to move them, or reorder equal-time or untimed activities.',
     NO_CHANGES: 'The proposed values are unchanged.',
     RESULT_TOO_LARGE: 'Narrow the date range or search filters.',
   };
@@ -245,6 +266,7 @@ export async function callTool(
     action === 'propose_repayment' ||
     action === 'propose_my_budget' ||
     action === 'propose_itinerary' ||
+    action === 'propose_itinerary_edits' ||
     action === 'get_draft_status'
   ) {
     if (!isOAuthGrant(grant)) return null;
@@ -265,6 +287,7 @@ export async function callTool(
           return ledgerDraftTool(db, grant, action, args, direct, afterResponse);
         if (
           action === 'propose_itinerary' ||
+          action === 'propose_itinerary_edits' ||
           (action === 'get_draft_status' && itineraryStatusSchema.safeParse(args).success)
         )
           return itineraryDraftTool(db, grant, action, args, direct);

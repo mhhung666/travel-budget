@@ -17,6 +17,8 @@ export const tripScopes = [
   'members:write',
   'expenses:write',
   'repayment:write',
+  'itinerary:edit',
+  'itinerary:delete',
 ] as const;
 export type TripScope = (typeof tripScopes)[number];
 export const scopeLabels = {
@@ -35,6 +37,8 @@ export const scopeLabels = {
   'members:write': 'membersWrite',
   'expenses:write': 'expensesWrite',
   'repayment:write': 'repaymentWrite',
+  'itinerary:edit': 'permissions.editActivities',
+  'itinerary:delete': 'permissions.deleteActivities',
 } as const satisfies Record<TripScope, string>;
 export const prerequisites: Partial<Record<TripScope, TripScope>> = {
   'budget:draft': 'budget:read',
@@ -49,6 +53,8 @@ export const prerequisites: Partial<Record<TripScope, TripScope>> = {
   'members:write': 'members:draft',
   'expenses:write': 'expenses:draft',
   'repayment:write': 'repayment:draft',
+  'itinerary:edit': 'itinerary:draft',
+  'itinerary:delete': 'itinerary:edit',
 };
 export type MutationKind = 'budget' | 'itinerary' | 'expenses' | 'repayment' | 'members';
 export function mutationScope(kind: MutationKind, direct = false) {
@@ -57,10 +63,15 @@ export function mutationScope(kind: MutationKind, direct = false) {
 export function requiresAdmin(scope: TripScope) {
   return (
     scope === 'itinerary:draft' ||
+    scope === 'itinerary:edit' ||
+    scope === 'itinerary:delete' ||
     scope === 'members:draft' ||
     scope === 'itinerary:write' ||
     scope === 'members:write'
   );
+}
+export function requiresAcknowledgement(scope: TripScope) {
+  return scope.endsWith(':write') || scope === 'itinerary:edit' || scope === 'itinerary:delete';
 }
 export function validScopes(scopes: readonly string[]) {
   return tripScopes.every((scope) => {

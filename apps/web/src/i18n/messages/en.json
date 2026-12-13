@@ -149,7 +149,11 @@
       "cancel": "Cancel",
       "saved": "Saved. Changes apply to the next request.",
       "failed": "Could not save. Refresh to check the connection and latest permissions, then try again.",
-      "acknowledge": "I allow direct changes to {feature} without individual review."
+      "acknowledge": "I allow direct changes to {feature} without individual review.",
+      "advanced": "Advanced edits",
+      "deletion": "Deletion allowed",
+      "editActivities": "Allow advanced itinerary edits including activities, notes, moves between dates, ordering and day titles",
+      "deleteActivities": "Also allow deleting activities and their tickets. With direct writes, deletions take effect immediately."
     },
     "membersDraft": "Draft a virtual member addition or rename for my approval",
     "reviewVirtual": "Review new virtual member",
@@ -187,7 +191,7 @@
       "expired": "Draft expired without being recorded.",
       "conflict": "Members or ledger data changed. Nothing was recorded. Ask the assistant to refresh and propose again."
     },
-    "itineraryDraft": "Propose itinerary drafts for my approval each day",
+    "itineraryDraft": "Create itinerary drafts for my approval on the web",
     "reviewItinerary": "Review itinerary",
     "reviewDays": "Review and confirm each day separately. Trip members can see applied changes. No tickets are booked or expenses recorded.",
     "append": "Add activities",
@@ -246,7 +250,24 @@
     "budgetWrite": "Update my budget without review",
     "membersWrite": "Add or rename virtual members without review",
     "expensesWrite": "Add shared expenses without review",
-    "repaymentWrite": "Record repayments without review. No money is transferred."
+    "repaymentWrite": "Record repayments without review. No money is transferred.",
+    "batch": "Batch edits",
+    "batchDays": "{count, plural, one {# date} other {# dates}}",
+    "reviewBatch": "Review the entire batch. All dates are applied or discarded together. A version conflict cancels the batch.",
+    "removeActivity": "Delete activity",
+    "replaceLocation": "Location text (replaces the map pin)",
+    "replaceNote": "Note (replaces the current note)",
+    "offsetDays": "End day offset in days",
+    "activityOrder": "Activity order",
+    "acceptDeletion": "I confirm permanently deleting the listed activities and their ticket attachments.",
+    "discardBatch": "Discard batch",
+    "applyBatch": "Apply entire batch",
+    "batchResult": {
+      "applied": "All itinerary changes were applied.",
+      "discarded": "The entire batch was discarded.",
+      "conflict": "The itinerary changed. Nothing was applied. Ask the assistant to read it again and submit a new draft.",
+      "expired": "The draft expired. Nothing was applied."
+    }
   },
   "settings": {
     "title": "Settings",
