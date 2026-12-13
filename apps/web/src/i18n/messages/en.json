@@ -101,6 +101,22 @@
     }
   },
   "assistants": {
+    "itineraryDraft": "Propose itinerary drafts for my approval each day",
+    "reviewItinerary": "Review itinerary",
+    "reviewDays": "Review and confirm each day separately. Trip members can see applied changes. No tickets are booked or expenses recorded.",
+    "append": "Add activities",
+    "reschedule": "Change time",
+    "timingHint": "Enter an end date for overnight activities. Dates are never inferred from the clock.",
+    "overlap": "These times may overlap other activities. I want to apply them anyway.",
+    "invalidDay": "Check titles and times. Dates must be within the trip, and the proposal must change something.",
+    "discardDay": "Discard this day",
+    "applyDay": "Confirm this day",
+    "dayResult": {
+      "applied": "Itinerary updated for this day.",
+      "discarded": "Draft discarded for this day.",
+      "conflict": "The trip dates, activities or capacity changed. This day was not applied. Ask the assistant for a fresh proposal.",
+      "expired": "This draft expired. No changes were applied for this day."
+    },
     "draft": "Propose personal budget drafts for my approval",
     "review": "Review my budget",
     "missingDraft": "This draft is unavailable. Check your account and assistant permissions.",

@@ -1,6 +1,47 @@
 # 外部 AI 助理串接 Travel Budget
 
-2026-12-12 列為[全專案第一順位](../../../mobile/docs/ROADMAP.md#目前優先)。Web 已實作本機唯讀原型、預先登記用戶端的 OAuth 旅行授權及個人預算草稿，尚未部署或實測外部助理。行程草稿待 P4。原生 App 沿用現有資料讀取。
+2026-12-12 列為[全專案第一順位](../../../mobile/docs/ROADMAP.md#目前優先)。Web 已實作本機唯讀原型、預先登記用戶端的 OAuth 旅行授權、個人預算與行程草稿，尚未部署或實測外部助理。原生 App 沿用現有資料讀取。
+
+## P4 行程草稿
+
+1. 依下方隔離環境設定建立 OAuth 與[行程草稿索引](../../migrations/20261213020000-mcp-itinerary-drafts.js)。助理請求 `trips:read itinerary:read itinerary:draft`，管理員逐趟勾選行程讀取和草稿。舊連線須重新授權。
+2. 用 `get_itinerary` 讀取旅行起迄日、當日與活動版本，再呼叫 `propose_itinerary`。一次最多 14 個不同日期、120 個活動，每日含原有活動最多 15 個。旅行必須有開始日期，沒有結束日期時傳 `expectedEndDate: null`。
+3. 授權本人從 `reviewUrl` 或「設定 → 已連接的 AI 助理」進入 Web 審核。可編輯新增活動的名稱、地點和時間，既有活動只調整時間。逐日確認或捨棄，確認後該日變更對旅伴可見。以當地時鐘提示可能重疊，送出時若與已排活動或當日提案重疊，須調整或勾選確認。
+4. 用同一連線呼叫 `get_draft_status`，傳入 `tripId`、`draftId`。逐日查看 `days[].status`，只有 `applied` 已寫入。部分日期已寫入時整體為 `partial`。遇到 `conflict` 先重讀再提案，毋須重送成功日期。草稿最長有效 24 小時，授權到期、撤銷或失去管理權後無法審核。
+
+例如在尚無行程的日期新增活動，並修改另一天的既有活動時間。
+
+```json
+{
+  "tripId": "<授權旅行 ID>",
+  "requestId": "<本次草稿 UUID>",
+  "expectedStartDate": "2027-01-10",
+  "expectedEndDate": "2027-01-14",
+  "days": [
+    {
+      "kind": "append",
+      "date": "2027-01-11",
+      "expectedDay": null,
+      "dayTitle": "會津滑雪",
+      "activities": [
+        { "title": "貓魔滑雪", "type": "activity", "time": "09:00", "endTime": "15:00", "endDayOffset": 0 }
+      ]
+    },
+    {
+      "kind": "reschedule",
+      "date": "2027-01-12",
+      "expectedDay": { "id": "<當日 ID>", "revision": 3 },
+      "activityId": "<活動 ID>",
+      "expectedActivityRevision": 1,
+      "time": "23:00",
+      "endTime": "01:00",
+      "endDayOffset": 1
+    }
+  ]
+}
+```
+
+每個日期只能選一種操作。`append` 可新增多個活動，已有行程時須提供 `expectedDay` 的 ID 與版本並省略 `dayTitle`。`reschedule` 僅可調整一個活動在原日期的起迄時間。結束時鐘早於開始時必須明確指定相差日數，系統不推測隔日。不支援移動開始日期、刪除、整日覆蓋或傳入備註、訂位碼和附件。
 
 ## P3 個人預算草稿
 
@@ -29,7 +70,7 @@
 
 ### 協定與驗證
 
-- `GET /oauth/authorize` 使用 `response_type=code`、`client_id`、`redirect_uri`、隨機 `state`、`code_challenge_method=S256`、`code_challenge` 及指向完整 MCP URL 的 `resource`。空白分隔的 `scope` 預設為 `trips:read`，可追加 `itinerary:read`、`budget:read`、`budget:draft`（需同時請求 `budget:read`）、`offline_access`。同意畫面有效 10 分鐘。用戶端須驗證回呼的 `state` 和 `iss`。
+- `GET /oauth/authorize` 使用 `response_type=code`、`client_id`、`redirect_uri`、隨機 `state`、`code_challenge_method=S256`、`code_challenge` 及指向完整 MCP URL 的 `resource`。空白分隔的 `scope` 預設為 `trips:read`，可追加 `itinerary:read`、`itinerary:draft`（需同時請求 `itinerary:read`，限管理員）、`budget:read`、`budget:draft`（需同時請求 `budget:read`）、`offline_access`。同意畫面有效 10 分鐘。用戶端須驗證回呼的 `state` 和 `iss`。
 - `POST /oauth/token` 以 URL 編碼表單傳送用戶端身分、相同的 `resource`、`grant_type=authorization_code`、`redirect_uri`、`code_verifier` 和 2 分鐘內有效的一次性 `code`。實際權限以回傳的 `scope` 和 `list_trips` 各旅行權限為準。MCP 使用 Bearer access token，最長 15 分鐘。
 - 只有請求且另行勾選離線存取才核發 refresh token。續期傳送用戶端身分、`resource`、`grant_type=refresh_token` 和 `refresh_token`。每次輪替立即取代前一組，最長自首次交換起 30 天。避免並行兌換，重用仍在效期內的舊憑證會撤銷同一連線。用戶端可向 `POST /oauth/revoke` 以表單提交用戶端身分與 `token` 撤銷。
 - 執行 `pnpm --filter @travel-budget/web exec vitest run src/__tests__/mcp` 驗證表單、授權流程和路由。依[隔離資料庫說明](../../../../docs/DEVELOPMENT.md#契約與驗證)執行 `pnpm --filter @travel-budget/web test:member-db`，驗證並行兌換、跨帳號撤銷及退團後的資料隔離。對外開放前仍需真實助理回呼與續期驗收。
@@ -74,12 +115,12 @@ unset token
 
 測完用 `jobs` 找到該開發服務，切回前景後以 Ctrl+C 結束。每份測試授權最多 20 趟旅行。行程按活動開始日列出，每次最多 14 個行程日，可帶 `afterDay` 接續 `nextAfterDay`，或同時帶 `from`、`to` 篩選最多 14 個日曆日。未定出發日的旅行可依日號查詢。未授權、已退團與不存在的旅行均回 `NOT_FOUND`。
 
-## 後續使用情境
+## 使用情境
 
 使用者連接 Travel Budget，登入後只選「會津滑雪」，允許讀取行程、讀取本人預算及建立兩類草稿。之後可以對助理說「幫我把第二天下午排去貓魔滑雪，餐費預算調到新台幣 8,000，其他不動」。
 
 1. 助理取得授權旅行和日期，檢查第二天已有活動與預算幣別。旅行不唯一、日期不明或幣別不同時先釐清。沒有行程管理權時仍可在對話提供建議，亦可單獨處理本人預算。
-2. 助理提出行程與預算兩份獨立草稿，回報「待確認」。使用者可在同一個 Web 畫面分別編輯、接受或捨棄。清楚標示行程會讓旅伴看到，預算只影響自己。拒絕一項不影響另一項。
+2. 助理提出行程與預算兩份獨立草稿，回報「待確認」。使用者可從 Web 設定分別開啟、編輯、接受或捨棄。清楚標示行程會讓旅伴看到，預算只影響自己。拒絕一項不影響另一項。
 3. 助理下次查詢結果時，按實際提交結果回報。排入行程不代表已訂票，預算調整不產生支出。外部助理可自行規劃，後端接收結構化資料，無須再呼叫站內模型解析。
 
 ## 連接方式
@@ -97,7 +138,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 - 依 [MCP 授權規格](https://modelcontextprotocol.io/specification/latest/basic/authorization)採預先登記模式，尚未提供 CIMD 或動態註冊。Web 以 `jose` 簽驗專用授權碼和權杖，分別衍生簽章金鑰，資料庫不保存原始憑證。
 - 登入與同意畫面使用 Web session。後端保存授權紀錄，綁定帳號、OAuth client、勾選的旅行及各旅行權限、到期和撤銷時間。工具僅接受 MCP 專用 token，逐次驗簽或查驗 token、核對 issuer、audience、期限及授權紀錄。身分從憑證取得，拒絕由參數指定本人。
 - 每次讀取檢查帳號驗證版本與目前的旅行成員資格，變更密碼後舊權杖失效。草稿查詢與提交重驗授權。
-- 每分鐘限制同意 20 次／帳號、換發與撤銷合計 300 次／用戶端、MCP 120 次及新預算提案 20 次／帳號與用戶端。紀錄工具、授權識別碼、時間與結果，不記 token、原始對話、預算金額或訂位資料。所有旅行文字當作資料處理，不得改變工具權限。
+- 每分鐘限制同意 20 次／帳號、換發與撤銷合計 300 次／用戶端、MCP 120 次及新預算、行程提案各 20 次／帳號與用戶端。紀錄工具、授權識別碼、時間與結果，不記 token、原始對話、預算金額或訂位資料。所有旅行文字當作資料處理，不得改變工具權限。
 
 ## 工具契約
 
@@ -106,11 +147,11 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `list_trips` | `trips:read` | 只列已授權且仍屬成員的旅行 ID、名稱、日期、基準幣別及可用操作 |
 | `get_itinerary` | `itinerary:read` | 指定旅行、日期範圍，回傳日和活動 ID、標題、時間、跨日、地點名稱與版本。排除日說明、備註、訂位碼、票券與分享碼 |
 | `get_my_budget` | `budget:read` | [readBudget](../../src/lib/budgetRead.ts) 的本人總額、分類、分攤進度、剩餘、幣別及版本。未設定與零分開 |
-| `propose_itinerary`（P4 規劃） | `itinerary:read` 與 `itinerary:draft`，限管理員 | 按日期新增活動，或按活動 ID 與版本修改時間等指定欄位。首版不提供刪除或整日取代 |
+| `propose_itinerary` | `itinerary:read` 與 `itinerary:draft`，限管理員 | 按日期新增活動，或按活動 ID 與版本調整原日期的起迄時間。首版不提供刪除或整日取代 |
 | `propose_my_budget` | `budget:read` 與 `budget:draft` | 只傳希望變更的總額或分類、基準幣別與讀取版本，伺服器合併後顯示差異 |
-| `get_draft_status` | 原草稿所需授權 | 依本人、連線、旅行與草稿 ID 查詢預算草稿狀態，不回傳本人編輯後的金額 |
+| `get_draft_status` | 原草稿所需授權 | 依本人、連線、旅行與草稿 ID 查詢行程逐日結果或本人預算草稿狀態，不回傳審核時編輯的內容 |
 
-預算提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt` 及差異摘要。其餘已實作的工具標為唯讀。助理沒有確認工具。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+行程與預算提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt` 及差異摘要。其餘已實作的工具標為唯讀。助理沒有確認工具。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -129,16 +170,16 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 ## 確認與可靠性
 
 1. 草稿以授權、旅行及 requestId 去重，同鍵不同內容拒絕。保存建立者、原版本、結構化變更、草稿版本、狀態與到期時間。預設 24 小時內確認。讀取時檢查到期，已確認但結果不明的操作獨立保存至查明。
-2. 審核連結只負責定位。Web 驗證登入本人，GET 不寫入，確認須防跨站請求並綁定當前草稿版本與使用者看過的內容，拒絕僅憑助理送出 `confirmed: true`。確認時以原子條件更新鎖定內容與每項操作 UUID，避免重複點擊。正式交易內重驗角色、授權有效性和資源版本，必要時擴充共用交易檢查。
-3. 新增多日行程沿用[匯入預覽](../../src/lib/ai/itineraryImportPreview.ts)與[按日追加流程](../../src/actions/itineraryImport.actions.ts)，保留 operationId 與逐日結果。新增前補驗旅行日期、當日版本或預期尚不存在、容量與重疊警示。修改既有活動用 [writeItinerary](../../src/lib/itineraryWrite.ts)，由服務端保留未開放欄位，包含訂位碼及附件。預算沿用本人 HMAC revision 與 `budget.set`。任一衝突都要重讀並重新確認，禁止靜默覆寫。
-4. 回應遺失先以原 UUID 查操作收據，確認不存在才重送相同內容。逐日匯入沿用同一 operationId 和日期去重，顯示成功與失敗的日期。不可把不同交易合稱一次原子成功。
+2. 審核連結只負責定位。Web 驗證登入本人，GET 不寫入，確認須防跨站請求並綁定當前草稿版本與使用者看過的內容，拒絕僅憑助理送出 `confirmed: true`。確認時以原子條件更新鎖定內容與每項操作 UUID，避免重複點擊。正式交易內重驗角色、授權有效性和資源版本。
+3. 新增多日行程沿用[匯入預覽](../../src/lib/ai/itineraryImportPreview.ts)與[按日追加流程](../../src/lib/ai/itineraryImportDay.ts)，保留 operationId 與逐日結果。新增前檢查旅行日期、當日版本或預期尚不存在、容量與重疊警示。修改既有活動用 [writeItinerary](../../src/lib/itineraryWrite.ts)，由服務端保留未開放欄位，包含訂位碼及附件。預算沿用本人 HMAC revision 與 `budget.set`。任一衝突都要重讀並重新確認，禁止靜默覆寫。
+4. 行程依日期分開提交，每日的變更和審核結果在同一交易寫入。追加以 operationId 和日期去重，調整時間使用各日專屬 UUID 與活動寫入收據。若回應遺失，重新開啟原連結查詢當日結果。
 
 ## 開發順序與驗收
 
 1. **P1 唯讀原型**。以測試帳號驗證三項查詢。未授權與不存在的旅行回應一致。確認無訂位碼、附件及他人預算外洩。
 2. **P2 OAuth**。以兩個測試帳號、兩趟旅行驗證授權、續期與撤銷，完成正式環境開放前的限流及稽核。
 3. **P3 個人預算**。已實作草稿、Web 審核與恢復。模擬資料測試涵蓋單一分類、JPY、跨帳號、過期、版本衝突及回應遺失。已加入 replica set 並行確認測試，待實跑。
-4. **P4 行程**。先新增再改期，測試跨日、同日容量、日期變更、管理員降權、私密欄位保留及多天部分失敗。在測試用 replica set 驗證並行交易，確認兩端重新讀取後一致。
+4. **P4 行程**。已實作新增活動與原日調時。模擬測試涵蓋跨日、容量、版本衝突、降權、私密欄位與逐日結果。已加入 replica set 並行確認測試，待實跑與跨端驗收。
 5. **P5 跨平台驗收**。用 dot、Grok Bot 與 Muse 分別核對連線、資料範圍、工具呼叫及確認結果。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。記支出另設草稿與分帳預覽。團體共同預算需要另定所有權與計算規則。

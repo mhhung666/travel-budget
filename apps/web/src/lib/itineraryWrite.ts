@@ -287,116 +287,136 @@ async function applyCommand(
 }
 
 /** Receipt and every database effect commit together. Retry callbacks contain no external delivery. */
-export async function writeItinerary(db: mongo.Db, actorId: string, tripId: string, body: unknown) {
-  actorId = actorId.toLowerCase();
-  tripId = tripId.toLowerCase();
+function prepareItineraryWrite(db: mongo.Db, actorId: string, tripId: string, body: unknown) {
   const input = itineraryWriteInput.parse(body);
   if ('dayId' in input) input.dayId = input.dayId.toLowerCase();
   if ('activityId' in input) input.activityId = input.activityId.toLowerCase();
   // UUID case is not another operation; canonical JSON also ignores property ordering.
   input.client_request_id = input.client_request_id.toLowerCase();
   const fingerprint = digest({ version: 2, tripId, input });
-  const delivery = await withTripWriteInDatabase(
-    db,
-    tripId,
-    actorId,
-    async (session, options) => {
-      const receipts = db.collection<Receipt>(ITINERARY_RECEIPTS);
-      const receiptId = key(actorId, input.client_request_id);
-      const existing = await receipts.findOne({ _id: receiptId }, options());
-      if (existing) {
-        if (existing.fingerprint !== fingerprint)
-          throw new ItineraryWriteError('IDEMPOTENCY_CONFLICT');
-        return {
-          terminal: itineraryWriteStateSchema.parse(existing.terminal),
-          cleanupKeys: [] as string[],
-        };
-      }
-      const trip = await db
-        .collection('trips')
-        .findOne({ _id: new mongo.ObjectId(tripId) }, options());
-      const context: ItineraryWriteContext = {
-        session,
-        parent: { startDate: trip!.startDate, endDate: trip!.endDate },
-        cleanupKeys: [],
-        options,
-      };
-      let result: Awaited<ReturnType<typeof applyCommand>>;
-      try {
-        result = await applyCommand(db, actorId, tripId, input, context);
-      } catch (error) {
-        if (!(
-          error instanceof ItineraryDayCreationError ||
-          error instanceof ItineraryDayUpdateError ||
-          error instanceof ItineraryDayDeletionError
-        ))
-          throw error;
-        result = { success: false, error: error.code, code: error.code };
-      }
-      const base = {
-        client_request_id: input.client_request_id,
-        tripId,
-        operation: input.operation,
-      };
-      let state: ItineraryWriteState;
-      if (!result.success) {
-        // Unknown failures abort the transaction and remain unknown to the client.
-        const code = itineraryWriteRejectionSchema.parse(result.error);
-        state = itineraryWriteStateSchema.parse({ ...base, status: 'rejected', code });
-      } else {
-        const day = 'id' in result.data ? result.data : null;
-        const activity =
-          input.operation === 'activity.create'
-            ? day!.activities.at(-1)
-            : input.operation === 'activity.update'
-              ? day!.activities.find((a) => a.id === input.activityId)
-              : null;
-        state = itineraryWriteStateSchema.parse({
-          ...base,
-          status: 'committed',
-          result: {
-            dayId: day?.id ?? (input as { dayId: string }).dayId,
-            dayRevision: day?.revision ?? null,
-            activityId:
-              activity?.id ?? (input.operation === 'activity.delete' ? input.activityId : null),
-            activityRevision: activity?.revision ?? null,
-            deleted: input.operation === 'day.delete' || input.operation === 'activity.delete',
-          },
-        });
-      }
-      await receipts.insertOne(
-        {
-          _id: receiptId,
-          trip: new mongo.ObjectId(tripId),
-          fingerprint,
-          terminal: state,
-          createdAt: new Date(),
-        },
-        options()
-      );
-      // Retired blob jobs were already persisted inside the transaction. Cron owns retries;
-      // no storage request may run before the terminal receipt commits.
-      return { terminal: state, cleanupKeys: context.cleanupKeys };
-    },
-    'admin',
-    true
-  ).catch(async (error: unknown) => {
-    // Different trips have different fences; their simultaneous actor/UUID collision
-    // is resolved by the receipt primary key. The losing transaction was rolled back.
-    if ((error as { code?: number })?.code !== 11000) throw error;
-    return readItineraryAdmin(db, actorId, tripId, async (_session, _trip, options) => {
-      const existing = await db
-        .collection<Receipt>(ITINERARY_RECEIPTS)
-        .findOne({ _id: key(actorId, input.client_request_id) }, options());
-      if (!existing) throw error;
+  const execute = async (
+    session: mongo.ClientSession,
+    options: ItineraryWriteContext['options']
+  ) => {
+    const receipts = db.collection<Receipt>(ITINERARY_RECEIPTS);
+    const receiptId = key(actorId, input.client_request_id);
+    const existing = await receipts.findOne({ _id: receiptId }, options());
+    if (existing) {
       if (existing.fingerprint !== fingerprint)
         throw new ItineraryWriteError('IDEMPOTENCY_CONFLICT');
       return {
         terminal: itineraryWriteStateSchema.parse(existing.terminal),
         cleanupKeys: [] as string[],
       };
-    });
-  });
+    }
+    const trip = await db
+      .collection('trips')
+      .findOne({ _id: new mongo.ObjectId(tripId) }, options());
+    const context: ItineraryWriteContext = {
+      session,
+      parent: { startDate: trip!.startDate, endDate: trip!.endDate },
+      cleanupKeys: [],
+      options,
+    };
+    let result: Awaited<ReturnType<typeof applyCommand>>;
+    try {
+      result = await applyCommand(db, actorId, tripId, input, context);
+    } catch (error) {
+      if (!(
+        error instanceof ItineraryDayCreationError ||
+        error instanceof ItineraryDayUpdateError ||
+        error instanceof ItineraryDayDeletionError
+      ))
+        throw error;
+      result = { success: false, error: error.code, code: error.code };
+    }
+    const base = {
+      client_request_id: input.client_request_id,
+      tripId,
+      operation: input.operation,
+    };
+    let state: ItineraryWriteState;
+    if (!result.success) {
+      // Unknown failures abort the transaction and remain unknown to the client.
+      const code = itineraryWriteRejectionSchema.parse(result.error);
+      state = itineraryWriteStateSchema.parse({ ...base, status: 'rejected', code });
+    } else {
+      const day = 'id' in result.data ? result.data : null;
+      const activity =
+        input.operation === 'activity.create'
+          ? day!.activities.at(-1)
+          : input.operation === 'activity.update'
+            ? day!.activities.find((a) => a.id === input.activityId)
+            : null;
+      state = itineraryWriteStateSchema.parse({
+        ...base,
+        status: 'committed',
+        result: {
+          dayId: day?.id ?? (input as { dayId: string }).dayId,
+          dayRevision: day?.revision ?? null,
+          activityId:
+            activity?.id ?? (input.operation === 'activity.delete' ? input.activityId : null),
+          activityRevision: activity?.revision ?? null,
+          deleted: input.operation === 'day.delete' || input.operation === 'activity.delete',
+        },
+      });
+    }
+    await receipts.insertOne(
+      {
+        _id: receiptId,
+        trip: new mongo.ObjectId(tripId),
+        fingerprint,
+        terminal: state,
+        createdAt: new Date(),
+      },
+      options()
+    );
+    // Retired blob jobs were already persisted inside the transaction. Cron owns retries;
+    // no storage request may run before the terminal receipt commits.
+    return { terminal: state, cleanupKeys: context.cleanupKeys };
+  };
+  return { execute, input, fingerprint };
+}
+
+// Only within the administrator's trip transaction. Time edits must retain every attachment.
+export async function rescheduleInTransaction(
+  db: mongo.Db,
+  actorId: string,
+  tripId: string,
+  body: Extract<ItineraryWriteInput, { operation: 'activity.update' }>,
+  session: mongo.ClientSession,
+  options: ItineraryWriteContext['options']
+) {
+  if (!session.inTransaction() || body.operation !== 'activity.update')
+    throw new TripWriteError('FORBIDDEN');
+  const result = await prepareItineraryWrite(db, actorId, tripId, body).execute(session, options);
+  if (result.cleanupKeys.length) throw new TripWriteError('CONFLICT');
+  return result.terminal;
+}
+
+export async function writeItinerary(db: mongo.Db, actorId: string, tripId: string, body: unknown) {
+  actorId = actorId.toLowerCase();
+  tripId = tripId.toLowerCase();
+  const { input, fingerprint, execute } = prepareItineraryWrite(db, actorId, tripId, body);
+  const delivery = await withTripWriteInDatabase(db, tripId, actorId, execute, 'admin', true).catch(
+    async (error: unknown) => {
+      // Different trips have different fences; their simultaneous actor/UUID collision
+      // is resolved by the receipt primary key. The losing transaction was rolled back.
+      if ((error as { code?: number })?.code !== 11000) throw error;
+      return readItineraryAdmin(db, actorId, tripId, async (_session, _trip, options) => {
+        const existing = await db
+          .collection<Receipt>(ITINERARY_RECEIPTS)
+          .findOne({ _id: key(actorId, input.client_request_id) }, options());
+        if (!existing) throw error;
+        if (existing.fingerprint !== fingerprint)
+          throw new ItineraryWriteError('IDEMPOTENCY_CONFLICT');
+        return {
+          terminal: itineraryWriteStateSchema.parse(existing.terminal),
+          cleanupKeys: [] as string[],
+        };
+      });
+    }
+  );
   // Durable cleanup jobs cover process death here; no sensitive storage keys in receipts.
   await cleanupRetiredBlobs(db, delivery.cleanupKeys);
   return delivery.terminal;

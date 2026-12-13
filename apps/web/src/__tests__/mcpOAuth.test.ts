@@ -36,6 +36,7 @@ const actor = { userId: new mongo.ObjectId().toHexString() };
 const trip = new mongo.ObjectId();
 const tripId = trip.toHexString();
 const grantId = randomUUID();
+let role: string;
 let authVersion: number;
 let count: number;
 let db: mongo.Db;
@@ -54,6 +55,7 @@ function matches(filter: Record<string, unknown>) {
 beforeEach(() => {
   vi.stubEnv('APP_URL', issuer);
   vi.stubEnv('MCP_OAUTH_CLIENTS', JSON.stringify([client, { ...client, id: 'other' }]));
+  role = 'member';
   authVersion = 0;
   count = 1;
   row = undefined;
@@ -64,7 +66,9 @@ beforeEach(() => {
       find: (query: { _id: { $in: mongo.ObjectId[] } }) => ({
         sort: () => ({
           toArray: () =>
-            query._id.$in.some((id) => trip.equals(id)) ? [{ _id: trip, name: 'Ski' }] : [],
+            query._id.$in.some((id) => trip.equals(id))
+              ? [{ _id: trip, name: 'Ski', members: [{ role }] }]
+              : [],
         }),
       }),
     },
@@ -354,4 +358,32 @@ describe('MCP OAuth', () => {
       (await redeem(code, {}, 'Basic ' + Buffer.from('demo:secret').toString('base64'))).status
     ).toBe(200);
   });
+});
+
+it('requires admin approval and drops itinerary drafts immediately on demotion', async () => {
+  const config = oauthConfig()!;
+  const scope = 'trips:read itinerary:read itinerary:draft';
+  expect(
+    authorizationRequest(config, { ...params, scope: 'trips:read itinerary:draft' })
+  ).toBeNull();
+  const input = authorizationRequest(config, { ...params, scope })!;
+  const issue = () =>
+    approve(
+      db,
+      config,
+      input,
+      actor,
+      [{ tripId, scopes: ['itinerary:read', 'itinerary:draft'] }],
+      grantId
+    );
+  expect(await issue()).toBeNull();
+  role = 'admin';
+  const token = await (await redeem((await issue())!)).json();
+  const offered = async () =>
+    (await (await tools(token.access_token)).json()).result.tools.map(
+      (t: { name: string }) => t.name
+    );
+  expect(await offered()).toContain('propose_itinerary');
+  role = 'member';
+  expect(await offered()).toEqual(['list_trips', 'get_itinerary']);
 });

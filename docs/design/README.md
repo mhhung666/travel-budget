@@ -19,7 +19,7 @@ Travel Budget 的 Web（含窄版瀏覽器、PWA）與 Mobile（iOS／Android �
 
 Web 的路由與分享欄位見 [Web 功能](../../apps/web/docs/FEATURES.md) 與 [網站路由](../../apps/web/src/app/)。App 的操作與限制見 [Mobile 功能](../../apps/mobile/docs/FEATURES.md) 與 [原生路由](../../apps/mobile/src/app/)。待辦順序與暫緩範圍見 [路線](../../apps/mobile/docs/ROADMAP.md)。
 
-經 OAuth 授權的[外部 AI 助理](../../apps/web/docs/plans/EXTERNAL_AI.md#p3-個人預算草稿)可提出個人預算草稿。只有 Web／PWA 提供連線管理和線上審核。本人確認前兩端預算維持原值，確認後 App 重新讀取即可看到結果。若先在 App 修改，舊草稿不得覆寫新預算。
+經 OAuth 授權的[外部 AI 助理](../../apps/web/docs/plans/EXTERNAL_AI.md)可提出本人預算草稿，旅行管理員另可授權行程草稿。連線管理及線上審核限 Web／PWA。本人確認後預算只影響自己，逐日確認的行程會讓旅伴看到。原生 App 重新讀取即可看到已確認的變更。若先在任一端修改相同資料，舊草稿不得覆寫。
 
 ## 共用的產品規則
 

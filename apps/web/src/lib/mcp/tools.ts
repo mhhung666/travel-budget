@@ -6,6 +6,8 @@ import { dbConnect } from '@/lib/mongodb';
 import { TripWriteError } from '@/lib/tripWriteTransaction';
 import { getItinerary, getMyBudget, listTrips } from './reads';
 import { budgetDraftTool, proposalSchema, statusSchema } from './budgetDrafts';
+import { itineraryDraftTool, itineraryStatusSchema } from './itineraryDrafts';
+import { itineraryProposalSchema } from './itineraryProposal';
 import { isOAuthGrant, type ReadGrant } from './access';
 
 const tools = {
@@ -42,11 +44,19 @@ const tools = {
       'Propose positive changes to my personal budget using the currency and revision from get_my_budget. Supply setTotal or setCategories. Reuse requestId only for identical retries. Show the reviewUrl to the user. Only Web confirmation changes the budget.',
     schema: proposalSchema,
   },
-  get_draft_status: {
-    scope: 'budget:draft',
+  propose_itinerary: {
+    scope: 'itinerary:draft',
     description:
-      'Check a personal budget draft for this trip and connection. Only applied means the budget changed.',
-    schema: statusSchema,
+      'Propose itinerary drafts for the authorizing admin. Read trip dates and revisions with get_itinerary first. One operation per date. Append to a versioned day or set expectedDay null and dayTitle for a new date. Reschedule replaces the times of one activity on its original date. Explicitly specify cross-day offsets. Return reviewUrl. Each day requires separate Web confirmation.',
+    schema: itineraryProposalSchema,
+  },
+  get_draft_status: {
+    scope: 'either',
+    description:
+      'Check an itinerary or budget draft for this trip and connection. Report each date separately. Only applied means committed.',
+    schema: statusSchema.extend({
+      draftId: z.union([statusSchema.shape.draftId, itineraryStatusSchema.shape.draftId]),
+    }),
   },
 } as const;
 export function listTools(grant: ReadGrant) {
@@ -54,18 +64,24 @@ export function listTools(grant: ReadGrant) {
     .filter(
       ([, { scope }]) =>
         !scope ||
-        grant.trips.some(
-          (t) =>
-            t.scopes.includes(scope) &&
-            (scope !== 'budget:draft' || (isOAuthGrant(grant) && t.scopes.includes('budget:read')))
-        )
+        grant.trips.some(({ scopes }) => {
+          if (scope === 'budget:read' || scope === 'itinerary:read') return scopes.includes(scope);
+          if (!isOAuthGrant(grant)) return false;
+          const budget = scopes.includes('budget:read') && scopes.includes('budget:draft');
+          const itinerary = scopes.includes('itinerary:read') && scopes.includes('itinerary:draft');
+          return scope === 'either'
+            ? budget || itinerary
+            : scope === 'budget:draft'
+              ? budget
+              : itinerary;
+        })
     )
     .map(([name, tool]) => ({
       name,
       description: tool.description,
       inputSchema: z.toJSONSchema(tool.schema),
       annotations: {
-        readOnlyHint: name !== 'propose_my_budget',
+        readOnlyHint: !name.startsWith('propose_'),
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
@@ -78,12 +94,18 @@ function toolError(text: string) {
 }
 
 export async function callTool(grant: ReadGrant, name: string, args: unknown) {
-  if (name === 'propose_my_budget' || name === 'get_draft_status') {
+  if (name === 'propose_my_budget' || name === 'propose_itinerary' || name === 'get_draft_status') {
     if (!isOAuthGrant(grant)) return null;
     try {
-      const data = await withLedgerV2(async () =>
-        budgetDraftTool((await dbConnect()).connection.db!, grant, name, args)
-      );
+      const data = await withLedgerV2(async () => {
+        const db = (await dbConnect()).connection.db!;
+        if (
+          name === 'propose_itinerary' ||
+          (name === 'get_draft_status' && itineraryStatusSchema.safeParse(args).success)
+        )
+          return itineraryDraftTool(db, grant, name, args);
+        return budgetDraftTool(db, grant, name, args);
+      });
       if ('error' in data && data.error) return toolError(data.error);
       return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
     } catch (error) {

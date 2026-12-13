@@ -7,7 +7,9 @@ const localGrant = z.strictObject({
   tokenHash: z.string().regex(/^[a-f0-9]{64}$/),
   expiresAt: z.iso.datetime(),
   actorId: idSchema.toLowerCase(),
-  trips: tripAccess.refine((trips) => !trips.some((t) => t.scopes.includes('budget:draft'))),
+  trips: tripAccess.refine(
+    (trips) => !trips.some((t) => t.scopes.some((scope) => scope.endsWith(':draft')))
+  ),
 });
 // P1 only. Never accept a Web session, a Mobile JWT or a caller-supplied actor.
 export function localGrantFor(request: Request): ReadGrant | 401 | 403 | 404 {

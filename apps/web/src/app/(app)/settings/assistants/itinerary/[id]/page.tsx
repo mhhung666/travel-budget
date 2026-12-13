@@ -1,0 +1,131 @@
+import Link from 'next/link';
+import { headers } from 'next/headers';
+import { notFound, redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { getFormatter, getTranslations } from 'next-intl/server';
+import { ArrowLeft, CalendarDays } from 'lucide-react';
+import { ROUTES } from '@/constants/routes';
+import { getSession } from '@/lib/auth';
+import { dbConnect } from '@/lib/mongodb';
+import { oauthConfig } from '@/lib/mcp/oauth/config';
+import { decideItinerary, itineraryReview, itineraryDraftId } from '@/lib/mcp/itineraryDrafts';
+import { DayReview, type Feedback } from './DayReview';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { referrer: 'same-origin', robots: { index: false, follow: false } };
+
+export default async function ItineraryReviewPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!itineraryDraftId.safeParse(id).success) notFound();
+  const session = await getSession();
+  if (!session)
+    redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.ITINERARY_DRAFT(id)));
+  const t = await getTranslations('assistants');
+  const format = await getFormatter();
+  const db = (await dbConnect()).connection.db!;
+  const review = await itineraryReview(db, session.userId, id);
+  if (!review)
+    return (
+      <main className="mx-auto max-w-xl p-6">
+        <p role="alert" className="mb-4">
+          {t('missingDraft')}
+        </p>
+        <Link href={ROUTES.SETTINGS_ASSISTANTS} className="text-primary underline">
+          {t('title')}
+        </Link>
+      </main>
+    );
+  const { tripId, operationId } = review;
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-6 sm:py-10">
+      <Link
+        href={ROUTES.SETTINGS_ASSISTANTS}
+        className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:underline"
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        {t('title')}
+      </Link>
+      <div className="my-3 flex items-center gap-2 text-sm font-semibold text-primary">
+        <CalendarDays className="size-5" aria-hidden="true" />
+        {t('reviewItinerary')}
+      </div>
+      <h1 className="break-words text-2xl font-bold">{review.tripName}</h1>
+      <p className="mt-1 break-words text-sm text-muted-foreground">
+        {t('by', { name: review.clientName })}
+      </p>
+      <p className="mt-4 text-sm leading-6">{t('reviewDays')}</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {t('expires', {
+          date:
+            format.dateTime(review.expiresAt, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+              timeZone: 'UTC',
+            }) + ' UTC',
+        })}
+      </p>
+      {review.days.map((row) => {
+        const identity = { actorId: session.userId, tripId, id, operationId, date: row.date };
+        async function decide(_prior: Feedback, form: FormData): Promise<Feedback> {
+          'use server';
+          const config = oauthConfig();
+          const viewer = await getSession();
+          if (
+            !config ||
+            !viewer ||
+            viewer.userId !== identity.actorId ||
+            (await headers()).get('origin') !== config.issuer
+          )
+            return 'missingDraft';
+          const db = (await dbConnect()).connection.db!;
+          try {
+            const result = await decideItinerary(db, identity, form);
+            if (result === 'invalid') return 'invalidDay';
+            if (result === 'overlap') return 'overlap';
+          } catch {
+            try {
+              const latest = await itineraryReview(db, identity.actorId, identity.id);
+              if (!latest) return 'missingDraft';
+              if (latest.days.find((d) => d.date === identity.date)?.status === 'pending')
+                return 'unknown';
+            } catch {
+              return 'unknown';
+            }
+          }
+          revalidatePath(ROUTES.TRIP_DETAIL(identity.tripId));
+          revalidatePath(ROUTES.SETTINGS_ASSISTANTS);
+          revalidatePath(ROUTES.ITINERARY_DRAFT(identity.id));
+          return null;
+        }
+        return (
+          <section key={row.date} className="mt-5 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
+            <h2 className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+              <time dateTime={row.date}>{row.date}</time>
+              <span className="rounded-lg bg-primary/5 px-3 py-1 text-sm text-primary">
+                {t(row.proposal.kind)}
+              </span>
+            </h2>
+            {row.status === 'pending' ? (
+              <DayReview
+                proposal={row.proposal}
+                original={row.original}
+                overlap={row.overlap}
+                decide={decide}
+              />
+            ) : (
+              <p role="status" className="mt-3 rounded-xl bg-muted p-3 text-sm">
+                {t('dayResult.' + row.status)}
+              </p>
+            )}
+          </section>
+        );
+      })}
+      <Link
+        href={ROUTES.TRIP_DETAIL(tripId)}
+        className="mt-4 inline-flex min-h-11 items-center text-primary hover:underline"
+      >
+        {t('viewTrip')}
+      </Link>
+    </main>
+  );
+}

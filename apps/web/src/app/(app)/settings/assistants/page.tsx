@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { pendingItineraries } from '@/lib/mcp/itineraryDrafts';
 import { pendingBudgetDrafts } from '@/lib/mcp/budgetDrafts';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -21,8 +22,17 @@ export default async function Assistants() {
   const db = (await dbConnect()).connection.db!;
   const grants = await connections(db, actorId, session.authVersion ?? 0);
   const ids = [...new Set(grants.flatMap((grant) => grant.trips.map((trip) => trip.tripId)))];
-  const names = new Map(
-    ids.length ? (await memberTrips(db, actorId, ids)).map((trip) => [trip.id, trip.name]) : []
+  const memberships = ids.length ? await memberTrips(db, actorId, ids) : [];
+  const names = new Map(memberships.map((t) => [t.id, t.name]));
+  const adminIds = new Set(memberships.filter((t) => t.isAdmin).map((t) => t.id));
+  const itineraryPending = await pendingItineraries(
+    db,
+    actorId,
+    grants
+      .filter((g) =>
+        g.trips.some((t) => adminIds.has(t.tripId) && t.scopes.includes('itinerary:draft'))
+      )
+      .map((g) => g._id)
   );
   const pending = await pendingBudgetDrafts(
     db,
@@ -66,15 +76,19 @@ export default async function Assistants() {
                   <p className="text-sm text-muted-foreground">
                     {[
                       t('basic'),
-                      ...trip.scopes.map((scope) =>
-                        t(
-                          scope === 'budget:read'
-                            ? 'budget'
-                            : scope === 'budget:draft'
-                              ? 'draft'
-                              : 'itinerary'
-                        )
-                      ),
+                      ...trip.scopes
+                        .filter((scope) => scope !== 'itinerary:draft' || adminIds.has(trip.tripId))
+                        .map((scope) =>
+                          t(
+                            scope === 'budget:read'
+                              ? 'budget'
+                              : scope === 'budget:draft'
+                                ? 'draft'
+                                : scope === 'itinerary:draft'
+                                  ? 'itineraryDraft'
+                                  : 'itinerary'
+                          )
+                        ),
                     ].join(' · ')}
                   </p>
                 )}
@@ -90,6 +104,21 @@ export default async function Assistants() {
                         className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
                       >
                         {t('review')}
+                        <span className="text-xs font-normal">{date(d.createdAt)}</span>
+                      </Link>
+                    ))}
+                {adminIds.has(trip.tripId) &&
+                  trip.scopes.includes('itinerary:draft') &&
+                  itineraryPending
+                    .filter((d) => d.grantId === grant._id && d.tripId === trip.tripId)
+                    .map((d) => (
+                      <Link
+                        key={d._id}
+                        href={ROUTES.ITINERARY_DRAFT(d._id)}
+                        prefetch={false}
+                        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
+                      >
+                        {t('reviewItinerary')}
                         <span className="text-xs font-normal">{date(d.createdAt)}</span>
                       </Link>
                     ))}

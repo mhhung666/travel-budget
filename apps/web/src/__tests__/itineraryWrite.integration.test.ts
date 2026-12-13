@@ -23,6 +23,8 @@ import {
 import { ItineraryDay } from '@/models';
 import { rebindAutoPhotosInTransaction } from '@/lib/photoItineraryTransaction';
 import { withLedgerV2 } from '@/lib/ledger';
+import { itineraryDraftTool, decideItinerary, itineraryReview } from '@/lib/mcp/itineraryDrafts';
+import type { OAuthGrant } from '@/lib/mcp/access';
 import { POST } from '@/app/api/v2/trips/[id]/itinerary/requests/route';
 import { GET } from '@/app/api/v2/trips/[id]/itinerary/requests/[uuid]/route';
 import { GET as EDIT } from '@/app/api/v2/trips/[id]/itinerary/edit-context/route';
@@ -158,6 +160,132 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       if (owned) await mongoose.connection.db!.dropDatabase();
     } finally {
       await mongoose.disconnect();
+    }
+  });
+  it('commits an MCP date only once, preserves tickets and rejects stale or demoted reviews', async () => {
+    const db = mongoose.connection.db!;
+    const issuer = 'https://budget.example',
+      redirectUri = 'https://assistant.example/oauth';
+    const tripId = trip.toString(),
+      actorId = admin.toString(),
+      grantId = randomUUID();
+    const grant: OAuthGrant = {
+      actorId,
+      grantId,
+      clientId: 'demo',
+      trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft'] }],
+    };
+    try {
+      vi.stubEnv('APP_URL', issuer);
+      vi.stubEnv(
+        'MCP_OAUTH_CLIENTS',
+        JSON.stringify([{ id: 'demo', name: 'Assistant', redirectUris: [redirectUri] }])
+      );
+      await db
+        .collection('users')
+        .updateOne({ _id: admin }, { $set: { authVersion: 0 } }, { upsert: true });
+      await db.collection('mcpoauthgrants').insertOne({
+        ...grant,
+        _id: grantId as never,
+        clientName: 'Assistant',
+        resource: issuer + '/api/mcp',
+        redirectUri,
+        generation: 1,
+        authVersion: 0,
+        expiresAt: new Date(Date.now() + 86400000),
+        revokedAt: null,
+      });
+      const day = await addDay();
+      const item = await addActivity(day.dayId);
+      const ticket = {
+        key: 'itinerary/' + tripId + '/private.pdf',
+        contentType: 'application/pdf',
+        size: 12,
+        uploadedBy: admin,
+        uploadedAt: new Date(),
+      };
+      const days = db.collection('itinerarydays');
+      await days.updateOne(
+        { _id: new mongo.ObjectId(day.dayId) },
+        { $set: { 'activities.0.attachments': [ticket] } }
+      );
+      const proposal = {
+        tripId,
+        requestId: randomUUID(),
+        expectedStartDate: target.expected_start_date,
+        expectedEndDate: target.expected_end_date,
+        days: [
+          {
+            kind: 'reschedule',
+            date: target.date,
+            expectedDay: { id: day.dayId, revision: item.dayRevision },
+            activityId: item.activityId,
+            expectedActivityRevision: item.activityRevision,
+            time: '11:00',
+            endTime: '12:00',
+            endDayOffset: 0,
+          },
+          ...['2028-03-01', '2028-03-02'].map((date) => ({
+            kind: 'append',
+            date,
+            expectedDay: null,
+            dayTitle: 'Visit',
+            activities: [{ type: 'food', title: 'Lunch', time: '12:00' }],
+          })),
+        ],
+      };
+      const propose = async (requestId: string) => {
+        const output = await withLedgerV2(() =>
+          itineraryDraftTool(db, grant, 'propose_itinerary', { ...proposal, requestId })
+        );
+        if (!('draftId' in output)) throw new Error(JSON.stringify(output));
+        const review = await itineraryReview(db, actorId, output.draftId);
+        expect(JSON.stringify([output, review])).not.toMatch(/PRIVATE-PNR|private.pdf/);
+        expect(await itineraryReview(db, other.toString(), output.draftId)).toBeNull();
+        return review!;
+      };
+      const review = await propose(proposal.requestId),
+        stale = await propose(randomUUID());
+      const decide = (row: typeof review, date: string) => {
+        const form = new FormData();
+        for (const [k, v] of Object.entries({
+          decision: 'apply',
+          'dayTitle:0': 'Visit',
+          'title:0': 'Lunch',
+          'location:0': '',
+          'time:0': '11:00',
+          'endTime:0': '12:00',
+          'endDate:0': date,
+        }))
+          form.set(k, v);
+        return decideItinerary(
+          db,
+          { actorId, id: row.id, tripId, operationId: row.operationId, date },
+          form
+        );
+      };
+      expect(await days.countDocuments({ trip })).toBe(1);
+      expect(
+        await Promise.all([decide(review, '2028-03-01'), decide(review, '2028-03-01')])
+      ).toEqual(['applied', 'applied']);
+      expect((await days.findOne({ trip, dayNumber: 3 }))!.activities).toHaveLength(1);
+      expect(await decide(stale, '2028-03-01')).toBe('conflict');
+      expect(await decide(review, target.date)).toBe('applied');
+      expect((await days.findOne({ trip, dayNumber: 2 }))!.activities[0]).toMatchObject({
+        time: '11:00',
+        note: activity.note,
+        confirmationCode: activity.confirmationCode,
+        attachments: [ticket],
+      });
+      expect(storage.head).not.toHaveBeenCalled();
+      await db
+        .collection('trips')
+        .updateOne({ _id: trip }, { $set: { 'members.0.role': 'member' } });
+      await expect(decide(review, '2028-03-02')).rejects.toThrow('FORBIDDEN');
+      expect(await itineraryReview(db, actorId, review.id)).toBeNull();
+      expect(await days.countDocuments({ trip })).toBe(2);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
   it('survives lost create response and concurrent original UUID replay with one row/receipt', async () => {

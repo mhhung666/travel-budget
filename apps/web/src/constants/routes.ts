@@ -34,6 +34,7 @@ export const ROUTES = {
   TRIP_SETTINGS: (id: string | number) => `/trips/${id}/settings`,
   SETTINGS: '/settings',
   // 「我的」子頁（settings 由單頁拆成列表選單＋子頁，UI/UX 重設計 5.5）
+  ITINERARY_DRAFT: (id: string) => '/settings/assistants/itinerary/' + id,
   BUDGET_DRAFT: (id: string) => '/settings/assistants/budget/' + id,
   SETTINGS_ASSISTANTS: '/settings/assistants',
   SETTINGS_ACCOUNT: '/settings/account',

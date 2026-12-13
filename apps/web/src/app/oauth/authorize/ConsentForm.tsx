@@ -25,11 +25,12 @@ export function ConsentForm({
   requested,
   decide,
 }: {
-  trips: { id: string; name: string; startDate?: string }[];
+  trips: { id: string; name: string; isAdmin?: boolean; startDate?: string }[];
   requested: string[];
   decide: (data: FormData) => Promise<void>;
 }) {
   const t = useTranslations('assistants');
+  const [itineraries, setItineraries] = useState<string[]>([]);
   const [budgets, setBudgets] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   return (
@@ -53,6 +54,8 @@ export function ConsentForm({
                   checked={checked}
                   disabled={!checked && selected.length >= 20}
                   onChange={(e) => {
+                    if (!e.target.checked)
+                      setItineraries(itineraries.filter((id) => id !== trip.id));
                     if (!e.target.checked) setBudgets(budgets.filter((id) => id !== trip.id));
                     setSelected(
                       e.target.checked
@@ -77,10 +80,30 @@ export function ConsentForm({
                         type="checkbox"
                         className="size-4 accent-primary"
                         name={'itinerary:read:' + trip.id}
+                        checked={itineraries.includes(trip.id)}
+                        onChange={(e) =>
+                          setItineraries(
+                            e.target.checked
+                              ? [...itineraries, trip.id]
+                              : itineraries.filter((id) => id !== trip.id)
+                          )
+                        }
                       />
                       {t('itinerary')}
                     </label>
                   )}
+                  {trip.isAdmin &&
+                    requested.includes('itinerary:draft') &&
+                    itineraries.includes(trip.id) && (
+                      <label className="flex min-h-11 items-center gap-2 py-1 pl-6">
+                        <input
+                          type="checkbox"
+                          className="size-4 shrink-0 accent-primary"
+                          name={'itinerary:draft:' + trip.id}
+                        />
+                        {t('itineraryDraft')}
+                      </label>
+                    )}
                   {requested.includes('budget:read') && (
                     <label className="flex min-h-11 items-center gap-2">
                       <input

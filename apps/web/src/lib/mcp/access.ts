@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { idSchema } from '@travel-budget/contracts';
 
-export const tripScopes = ['itinerary:read', 'budget:read', 'budget:draft'] as const;
+export const tripScopes = [
+  'itinerary:read',
+  'budget:read',
+  'budget:draft',
+  'itinerary:draft',
+] as const;
 export const tripAccess = z
   .array(
     z.strictObject({
@@ -12,6 +17,7 @@ export const tripAccess = z
         .refine(
           (scopes) =>
             new Set(scopes).size === scopes.length &&
+            (!scopes.includes('itinerary:draft') || scopes.includes('itinerary:read')) &&
             (!scopes.includes('budget:draft') || scopes.includes('budget:read'))
         ),
     })

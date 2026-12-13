@@ -20,7 +20,7 @@ import { TripWriteError, withTripWriteInDatabase } from '@/lib/tripWriteTransact
 import { writeBudgetInTripTransaction } from '@/lib/webSettingsWrite';
 import type { OAuthGrant } from './access';
 import { hash, oauthConfig } from './oauth/config';
-import { budgetDraftGrant, memberTrips, withinLimit } from './oauth/grants';
+import { draftGrant, memberTrips, withinLimit } from './oauth/grants';
 
 const amount = z.number().min(0.01).max(MAX_EXPENSE_AMOUNT).refine(isPositiveCentAmount);
 export const proposalSchema = z
@@ -136,7 +136,7 @@ export async function budgetDraftTool(
     )
   )
     return hidden;
-  const access = await budgetDraftGrant(db, config, ref);
+  const access = await draftGrant(db, config, 'budget', ref);
   if (!access || !(await memberTrips(db, actorId, [tripId])).length) return hidden;
   if ('draftId' in input) {
     const draft = await drafts(db).findOne({ _id: input.draftId, ...ref });
@@ -203,7 +203,7 @@ export async function budgetReview(db: mongo.Db, actorId: string, id: string) {
   if (!config || !draftIdSchema.safeParse(id).success) return null;
   const draft = await drafts(db).findOne({ _id: id, actorId });
   if (!draft) return null;
-  const access = await budgetDraftGrant(db, config, draft);
+  const access = await draftGrant(db, config, 'budget', draft);
   if (!access) return null;
   const [trip] = await memberTrips(db, actorId, [draft.tripId]);
   if (!trip) return null;
@@ -236,7 +236,7 @@ export async function decideBudget(db: mongo.Db, identity: ReviewIdentity, data:
     withTripWriteInDatabase(db, tripId, actorId, async (session) => {
       const key = { _id: id, actorId, tripId, operationId };
       const draft = await drafts(db).findOne(key, { session });
-      if (!draft || !(await budgetDraftGrant(db, config, draft, session)))
+      if (!draft || !(await draftGrant(db, config, 'budget', draft, session)))
         throw new TripWriteError('FORBIDDEN');
       // The receipt, budget and final status commit together. A retry always observes the same outcome.
       const current = status(draft);

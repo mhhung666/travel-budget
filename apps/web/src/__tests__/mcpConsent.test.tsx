@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { DayReview } from '@/app/(app)/settings/assistants/itinerary/[id]/DayReview';
 import ReviewPage from '@/app/(app)/settings/assistants/budget/[id]/page';
 import Assistants from '@/app/(app)/settings/assistants/page';
 import Authorize from '@/app/oauth/authorize/page';
@@ -256,4 +257,64 @@ it('never shows an editable form for a completed review', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('applied');
   expect(screen.queryByRole('spinbutton')).toBeNull();
   expect(screen.queryByRole('button', { name: 'apply' })).toBeNull();
+});
+
+it('offers itinerary proposals only to an admin who opted into reading the same trip', () => {
+  render(
+    <ConsentForm
+      trips={[
+        { id: '1', name: 'Ski', isAdmin: true },
+        { id: '2', name: 'City', isAdmin: false },
+      ]}
+      requested={['trips:read', 'itinerary:read', 'itinerary:draft']}
+      decide={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText('City'));
+  fireEvent.click(screen.getByLabelText('itinerary'));
+  expect(screen.queryByLabelText('itineraryDraft')).toBeNull();
+  fireEvent.click(screen.getByLabelText('City'));
+  fireEvent.click(screen.getByLabelText('Ski'));
+  expect(screen.queryByLabelText('itineraryDraft')).toBeNull();
+  fireEvent.click(screen.getByLabelText('itinerary'));
+  const draft = screen.getByLabelText('itineraryDraft');
+  expect(draft).not.toBeChecked();
+  fireEvent.click(draft);
+  fireEvent.click(screen.getByLabelText('itinerary'));
+  fireEvent.click(screen.getByLabelText('itinerary'));
+  expect(screen.getByLabelText('itineraryDraft')).not.toBeChecked();
+});
+it('preserves edits when an overlap needs acknowledgment and displays the explicit end date', async () => {
+  const decide = vi.fn().mockResolvedValueOnce('overlap').mockResolvedValueOnce(null);
+  render(
+    <DayReview
+      proposal={{
+        kind: 'append',
+        expectedDay: null,
+        dayTitle: 'Flight',
+        date: '2028-02-29',
+        activities: [
+          { type: 'flight', title: 'Outbound', time: '23:30', endTime: '06:00', endDayOffset: 1 },
+        ],
+      }}
+      overlap={false}
+      decide={decide}
+    />
+  );
+  expect(screen.getByLabelText('timing.endDate')).toHaveValue('2028-03-01');
+  fireEvent.change(screen.getByLabelText('aiImport.activityTitle'), {
+    target: { value: 'Red-eye' },
+  });
+  expect(decide).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'applyDay' }));
+  const check = await screen.findByRole('checkbox');
+  expect(screen.getByLabelText('aiImport.activityTitle')).toHaveValue('Red-eye');
+  fireEvent.click(check);
+  fireEvent.click(screen.getByRole('button', { name: 'applyDay' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+  expect(Object.fromEntries(decide.mock.calls[1][1])).toMatchObject({
+    'title:0': 'Red-eye',
+    decision: 'apply',
+    acceptOverlap: 'on',
+  });
 });

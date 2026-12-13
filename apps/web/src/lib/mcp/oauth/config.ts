@@ -111,6 +111,7 @@ export function authorizationRequest(
   const requested = [...new Set((input.scope ?? 'trips:read').split(' '))];
   if (
     !requested.includes('trips:read') ||
+    (requested.includes('itinerary:draft') && !requested.includes('itinerary:read')) ||
     (requested.includes('budget:draft') && !requested.includes('budget:read')) ||
     requested.some((s) => !scopes.includes(s) && s !== 'offline_access')
   )

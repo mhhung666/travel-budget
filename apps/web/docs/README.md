@@ -23,7 +23,7 @@
 
 ## 開發優先順序
 
-依[專案路線](../../mobile/docs/ROADMAP.md#目前優先)，最優先開發外部 AI 助理串接。[MCP、OAuth 旅行授權與個人預算草稿](plans/EXTERNAL_AI.md)已可在隔離環境測試，預設停用，外部助理連線待驗。
+依[專案路線](../../mobile/docs/ROADMAP.md#目前優先)，最優先開發外部 AI 助理串接。[MCP、OAuth 旅行授權、個人預算與行程草稿](plans/EXTERNAL_AI.md)已可在隔離環境測試，預設停用，外部助理連線待驗。
 
 ## 待驗與未排程事項
 

@@ -50,13 +50,20 @@ export async function memberTrips(db: mongo.Db, actorId: string, ids?: string[])
         expenseDeliveryDeleting: { $ne: true },
         ...(ids ? { _id: { $in: ids.map((id) => new mongo.ObjectId(id)) } } : {}),
       },
-      { projection: { name: 1, startDate: 1 } }
+      {
+        projection: {
+          name: 1,
+          startDate: 1,
+          members: { $elemMatch: { user: new mongo.ObjectId(actorId) } },
+        },
+      }
     )
     .sort({ startDate: -1, _id: 1 })
     .toArray();
   return rows.map((row) => ({
     id: row._id.toHexString(),
     name: String(row.name),
+    isAdmin: row.members?.[0]?.role === 'admin',
     startDate: toDateOnly(row.startDate) ?? undefined,
   }));
 }
@@ -137,7 +144,14 @@ export async function approve(
     actor.userId,
     trips.map((t) => t.tripId)
   );
-  if (allowed.length !== trips.length) return null;
+  if (
+    allowed.length !== trips.length ||
+    trips.some(
+      (t) =>
+        t.scopes.includes('itinerary:draft') && !allowed.some((a) => a.id === t.tripId && a.isAdmin)
+    )
+  )
+    return null;
   const scope = request.requested
     .filter(
       (s) =>
@@ -203,9 +217,10 @@ async function activeGrant(
   return row;
 }
 // A write to the same authorization document serializes confirmation with revocation.
-export async function budgetDraftGrant(
+export async function draftGrant(
   db: mongo.Db,
   config: OAuthConfig,
+  kind: 'budget' | 'itinerary',
   ref: { grantId: string; actorId: string; clientId: string; tripId: string },
   session?: mongo.ClientSession
 ) {
@@ -217,8 +232,8 @@ export async function budgetDraftGrant(
     !row.trips.some(
       (t) =>
         t.tripId === ref.tripId &&
-        t.scopes.includes('budget:read') &&
-        t.scopes.includes('budget:draft')
+        t.scopes.includes(kind === 'budget' ? 'budget:read' : 'itinerary:read') &&
+        t.scopes.includes(kind === 'budget' ? 'budget:draft' : 'itinerary:draft')
     )
   )
     return null;
@@ -322,6 +337,14 @@ export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: st
     { $set: { lastUsedAt: new Date() } }
   );
   if (!touched.matchedCount) return null;
+  const ids = row.trips.filter((t) => t.scopes.includes('itinerary:draft')).map((t) => t.tripId);
+  if (ids.length) {
+    const admins = new Set(
+      (await memberTrips(db, row.actorId, ids)).filter((t) => t.isAdmin).map((t) => t.id)
+    );
+    for (const t of row.trips)
+      if (!admins.has(t.tripId)) t.scopes = t.scopes.filter((s) => s !== 'itinerary:draft');
+  }
   return { actorId: row.actorId, trips: row.trips, grantId: row._id, clientId: row.clientId };
 }
 export async function connections(db: mongo.Db, actorId: string, authVersion: number) {
