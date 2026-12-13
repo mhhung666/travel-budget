@@ -6,7 +6,7 @@ import { idSchema } from '@travel-budget/contracts';
 import { getEnv } from '@/lib/env';
 import { toDateOnly } from '@/lib/itineraryDayTarget';
 import { logger } from '@/lib/logger';
-import { tripAccess, tripScopes, type ReadGrant } from '../access';
+import { hasScope, tripAccess, tripScopes, type ReadGrant } from '../access';
 import { consentLifetimeMs, hash, type Authorization, type OAuthConfig } from './config';
 
 const accessSeconds = 900;
@@ -220,7 +220,7 @@ async function activeGrant(
 export async function draftGrant(
   db: mongo.Db,
   config: OAuthConfig,
-  kind: 'budget' | 'itinerary',
+  kind: 'budget' | 'itinerary' | 'expenses' | 'repayment',
   ref: { grantId: string; actorId: string; clientId: string; tripId: string },
   session?: mongo.ClientSession
 ) {
@@ -229,12 +229,7 @@ export async function draftGrant(
     !row ||
     !row.generation ||
     row.actorId !== ref.actorId ||
-    !row.trips.some(
-      (t) =>
-        t.tripId === ref.tripId &&
-        t.scopes.includes(kind === 'budget' ? 'budget:read' : 'itinerary:read') &&
-        t.scopes.includes(kind === 'budget' ? 'budget:draft' : 'itinerary:draft')
-    )
+    !row.trips.some((t) => t.tripId === ref.tripId && hasScope(t.scopes, `${kind}:draft`))
   )
     return null;
   if (session) {

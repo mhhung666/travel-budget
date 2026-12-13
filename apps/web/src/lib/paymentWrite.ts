@@ -261,7 +261,8 @@ export async function writePayment(
   body: unknown,
   secret: string,
   paymentId?: string,
-  deliver: (event: PaymentDelivery) => Promise<unknown> = async () => undefined
+  deliver: (event: PaymentDelivery) => Promise<unknown> = async () => undefined,
+  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
 ): Promise<{ result: PaymentMutationResult; payment?: PaymentRecord }> {
   const input =
     operation === 'payment.create'
@@ -410,6 +411,7 @@ export async function writePayment(
           },
           { session }
         );
+        await onReceipt?.(session, stored.status === 'committed');
         return { terminal: stored, payment, delivery };
       });
       if (accepted.terminal.status === 'rejected') throw new TripEntryError(accepted.terminal.code);

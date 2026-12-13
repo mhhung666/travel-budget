@@ -224,6 +224,7 @@ describe('P1 MCP private reads', () => {
       {
         tripId,
         name: 'Test trip',
+        role: 'member',
         baseCurrency: 'JPY',
         startDate: '2027-01-09',
         endDate: null,

@@ -11,6 +11,9 @@ import {
   getLedgerExpenses as getExpenses,
 } from '@/actions/expense.actions';
 import { getMembers } from '@/actions/member.actions';
+import { type OAuthGrant, tripScopes } from '@/lib/mcp/access';
+import { ledgerReview, ledgerDraftTool, decideLedger } from '@/lib/mcp/ledgerDrafts';
+import { listMembers, listExpenses, settlement } from '@/lib/mcp/ledgerReads';
 import * as expenseCreate from '@/lib/expenseCreate';
 import { inLedgerContext } from '@/test/ledgerContext';
 // A direct service call is one v2 request, as through the Web action or `/api/v2`.
@@ -208,6 +211,113 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it('commits reviewed MCP splits and payments only once and refuses stale or revoked confirmations', async () => {
+    const actorId = hex(amy),
+      grantId = randomUUID();
+    const grant: OAuthGrant = {
+      clientId: 'demo',
+      actorId,
+      grantId,
+      trips: [{ tripId, scopes: [...tripScopes] }],
+    };
+    const issuer = 'https://budget.example',
+      redirectUri = 'https://demo.example/callback';
+    const previousUrl = process.env.APP_URL,
+      previousClients = process.env.MCP_OAUTH_CLIENTS;
+    vi.stubEnv('APP_URL', issuer);
+    vi.stubEnv(
+      'MCP_OAUTH_CLIENTS',
+      JSON.stringify([{ id: 'demo', name: 'Demo', redirectUris: [redirectUri] }])
+    );
+    try {
+      const grants = db().collection<mongo.Document & { _id: string }>('mcpoauthgrants');
+      await grants.insertOne({
+        ...grant,
+        _id: grantId,
+        clientName: 'Demo',
+        resource: issuer + '/api/mcp',
+        redirectUri,
+        generation: 1,
+        authVersion: 0,
+        expiresAt: new Date(Date.now() + 86400000),
+        revokedAt: null,
+      });
+      const people = await withLedgerV2(() => listMembers(db(), actorId, tripId));
+      const expense = {
+        tripId,
+        requestId: randomUUID(),
+        baseCurrency: 'TWD',
+        expectedRevision: people.revision,
+        payerId: actorId,
+        memberIds: [hex(cara), hex(bob), actorId],
+        description: 'Dinner',
+        category: 'food',
+        amount: 100,
+        currency: 'TWD',
+        exchangeRate: 1,
+        date: '2026-10-03',
+        split: { mode: 'equal' },
+      };
+      async function propose(value: object) {
+        const result = await withLedgerV2(() =>
+          ledgerDraftTool(
+            db(),
+            grant,
+            'payerId' in value ? 'propose_expense' : 'propose_repayment',
+            value
+          )
+        );
+        if (!('draftId' in result)) throw new Error(JSON.stringify(result));
+        const row = await ledgerReview(db(), actorId, result.draftId);
+        if (!row) throw new Error('Missing review');
+        const identity = { id: row.id, actorId, tripId, operationId: row.operationId };
+        return () => {
+          const form = new FormData();
+          form.set('decision', 'apply');
+          form.set('proposal', JSON.stringify(value));
+          return decideLedger(db(), identity, form, mocks.after);
+        };
+      }
+      const apply = await propose(expense);
+      expect(await count('expenses')).toBe(0);
+      expect(await Promise.all([apply(), apply()])).toEqual(['applied', 'applied']);
+      expect(await count('expensecreaterequests')).toBe(1);
+      const page = await withLedgerV2(() => listExpenses(db(), actorId, tripId, { tripId }));
+      expect(page).toMatchObject({ total: 100, mySpent: 33.34, count: 1 });
+      expect(JSON.stringify(page)).not.toContain('amy-login');
+      const before = await withLedgerV2(() => settlement(db(), actorId, tripId));
+      const payment = {
+        tripId,
+        requestId: randomUUID(),
+        baseCurrency: 'TWD',
+        expectedRevision: before.revision,
+        amount: 10,
+        fromId: hex(bob),
+        toId: actorId,
+        note: 'Private payment note',
+      };
+      const pay = await propose(payment);
+      const stale = await propose({ ...payment, requestId: randomUUID() });
+      expect(await Promise.all([pay(), pay()])).toEqual(['applied', 'applied']);
+      expect(await stale()).toBe('conflict');
+      expect(await count('payments')).toBe(1);
+      const after = await withLedgerV2(() => settlement(db(), actorId, tripId));
+      expect(after.revision).not.toEqual(before.revision);
+      expect(JSON.stringify(after)).not.toContain(payment.note);
+      const renamed = await propose({ ...expense, requestId: randomUUID() });
+      await db()
+        .collection('trips')
+        .updateOne({ _id: new mongo.ObjectId(tripId) }, { $set: { 'members.1.role': 'admin' } });
+      expect(await renamed()).toBe('conflict');
+      expect(await count('expenses')).toBe(1);
+      expect(await count('expensecreaterequests')).toBe(1);
+      await grants.updateOne({ _id: grantId }, { $set: { revokedAt: new Date() } });
+      await expect(apply()).rejects.toThrow('FORBIDDEN');
+    } finally {
+      vi.stubEnv('APP_URL', previousUrl);
+      vi.stubEnv('MCP_OAUTH_CLIENTS', previousClients);
+    }
+  });
   describe('v2 durable expense validation refusal', () => {
     it.each(['TWD', 'USD', 'JPY'])(
       'records a removed split member refusal for %s and replays it after rejoining',

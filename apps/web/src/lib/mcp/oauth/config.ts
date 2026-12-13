@@ -1,6 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { tripScopes } from '../access';
+import { tripScopes, validScopes } from '../access';
 
 export const scopes = ['trips:read', ...tripScopes];
 export const hash = (value: string) => createHash('sha256').update(value).digest('base64url');
@@ -111,8 +111,7 @@ export function authorizationRequest(
   const requested = [...new Set((input.scope ?? 'trips:read').split(' '))];
   if (
     !requested.includes('trips:read') ||
-    (requested.includes('itinerary:draft') && !requested.includes('itinerary:read')) ||
-    (requested.includes('budget:draft') && !requested.includes('budget:read')) ||
+    !validScopes(requested) ||
     requested.some((s) => !scopes.includes(s) && s !== 'offline_access')
   )
     return null;

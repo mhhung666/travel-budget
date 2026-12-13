@@ -1,3 +1,5 @@
+import { scopeLabels } from '@/lib/mcp/access';
+import { pendingLedgerDrafts } from '@/lib/mcp/ledgerDrafts';
 import Link from 'next/link';
 import { pendingItineraries } from '@/lib/mcp/itineraryDrafts';
 import { pendingBudgetDrafts } from '@/lib/mcp/budgetDrafts';
@@ -25,6 +27,17 @@ export default async function Assistants() {
   const memberships = ids.length ? await memberTrips(db, actorId, ids) : [];
   const names = new Map(memberships.map((t) => [t.id, t.name]));
   const adminIds = new Set(memberships.filter((t) => t.isAdmin).map((t) => t.id));
+  const ledgerPending = await pendingLedgerDrafts(
+    db,
+    actorId,
+    grants
+      .filter((g) =>
+        g.trips.some(
+          (t) => t.scopes.includes('expenses:draft') || t.scopes.includes('repayment:draft')
+        )
+      )
+      .map((g) => g._id)
+  );
   const itineraryPending = await pendingItineraries(
     db,
     actorId,
@@ -78,17 +91,7 @@ export default async function Assistants() {
                       t('basic'),
                       ...trip.scopes
                         .filter((scope) => scope !== 'itinerary:draft' || adminIds.has(trip.tripId))
-                        .map((scope) =>
-                          t(
-                            scope === 'budget:read'
-                              ? 'budget'
-                              : scope === 'budget:draft'
-                                ? 'draft'
-                                : scope === 'itinerary:draft'
-                                  ? 'itineraryDraft'
-                                  : 'itinerary'
-                          )
-                        ),
+                        .map((scope) => t(scopeLabels[scope])),
                     ].join(' · ')}
                   </p>
                 )}
@@ -104,6 +107,25 @@ export default async function Assistants() {
                         className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
                       >
                         {t('review')}
+                        <span className="text-xs font-normal">{date(d.createdAt)}</span>
+                      </Link>
+                    ))}
+                {names.has(trip.tripId) &&
+                  ledgerPending
+                    .filter(
+                      (d) =>
+                        d.grantId === grant._id &&
+                        d.tripId === trip.tripId &&
+                        trip.scopes.includes(`${d.kind}:draft`)
+                    )
+                    .map((d) => (
+                      <Link
+                        key={d._id}
+                        href={ROUTES.LEDGER_DRAFT(d._id)}
+                        prefetch={false}
+                        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
+                      >
+                        {t(d.kind === 'expenses' ? 'reviewExpense' : 'reviewRepayment')}
                         <span className="text-xs font-normal">{date(d.createdAt)}</span>
                       </Link>
                     ))}

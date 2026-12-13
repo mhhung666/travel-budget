@@ -8,7 +8,10 @@ const localGrant = z.strictObject({
   expiresAt: z.iso.datetime(),
   actorId: idSchema.toLowerCase(),
   trips: tripAccess.refine(
-    (trips) => !trips.some((t) => t.scopes.some((scope) => scope.endsWith(':draft')))
+    (trips) =>
+      !trips.some((t) =>
+        t.scopes.some((scope) => scope !== 'budget:read' && scope !== 'itinerary:read')
+      )
   ),
 });
 // P1 only. Never accept a Web session, a Mobile JWT or a caller-supplied actor.

@@ -181,7 +181,9 @@ export type CreateExpenseResult = { replayed: boolean; data: ExpenseDto };
  */
 export async function createExpenseForActor(
   { tripId, actorId, input }: CreateExpenseCommand,
-  afterResponse: AfterResponse
+  afterResponse: AfterResponse,
+  // Optional linked review must commit or abort with the receipt.
+  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
 ): Promise<CreateExpenseResult> {
   input = parseLedgerInput(createExpenseSchema, input);
   if (!input.base_currency) throw new TripWriteError('VALIDATION_ERROR');
@@ -218,7 +220,7 @@ export async function createExpenseForActor(
 
   const background = await prepareExpenseBackgroundWrite();
   const result = await withTripWrite(tripId, actorId, async (transactionSession) => {
-    return withExpenseCreateRequest(
+    const saved = await withExpenseCreateRequest(
       mongoose.connection.db!,
       transactionSession,
       request,
@@ -382,6 +384,8 @@ export async function createExpenseForActor(
         return { data, trip, memberIds };
       }
     );
+    if (!saved.replayed) await onReceipt?.(transactionSession, !('rejected' in saved));
+    return saved;
   });
   if ('rejected' in result && result.rejected) throw new LedgerError(result.rejected);
   if (result.replayed) return { replayed: true, data: result.data };

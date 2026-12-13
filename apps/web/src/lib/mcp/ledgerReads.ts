@@ -1,0 +1,68 @@
+import type { mongo } from 'mongoose';
+import { getEnv } from '@/lib/env';
+import { currentLedger } from '@/lib/ledger';
+import { withTripReadInDatabase } from '@/lib/tripWriteTransaction';
+import { roster } from '@/lib/memberManagement';
+import { readPaymentContext } from '@/lib/paymentWrite';
+import { readExpenseSearch, ExpenseSearchChanged } from '@/lib/expenseSearch';
+import { expenseSearchInputSchema, idSchema } from '@travel-budget/contracts';
+
+export const expenseListSchema = expenseSearchInputSchema.safeExtend({ tripId: idSchema });
+export function listMembers(db: mongo.Db, actorId: string, tripId: string) {
+  return withTripReadInDatabase(db, tripId, actorId, async (session) => {
+    const { members, revision } = await roster(db, session, actorId, tripId, getEnv().JWT_SECRET);
+    return {
+      tripId,
+      ledger: currentLedger(),
+      revision,
+      members: members.map(({ id, displayName, isVirtual }) => ({
+        id,
+        displayName,
+        isVirtual,
+        isMe: id === actorId,
+      })),
+    };
+  });
+}
+export async function settlement(db: mongo.Db, actorId: string, tripId: string) {
+  const { settlement, settlementRevision } = await readPaymentContext(
+    db,
+    actorId,
+    tripId,
+    getEnv().JWT_SECRET
+  );
+  // Settlement permission does not include payment notes or individual expense history.
+  const { status, totalExpenses, balances, suggestedTransfers } = settlement;
+  return {
+    tripId,
+    ledger: currentLedger(),
+    revision: settlementRevision,
+    status,
+    totalExpenses,
+    balances,
+    suggestedTransfers,
+  };
+}
+export async function listExpenses(db: mongo.Db, actorId: string, tripId: string, args: unknown) {
+  const { tripId: _, ...filters } = expenseListSchema.parse(args);
+  try {
+    const { ledger, items, nextCursor, summary } = await readExpenseSearch(
+      db,
+      actorId,
+      tripId,
+      filters
+    );
+    return {
+      tripId,
+      ledger,
+      items,
+      nextCursor,
+      count: summary.count,
+      total: summary.total,
+      mySpent: summary.mySpent,
+    };
+  } catch (e) {
+    if (e instanceof ExpenseSearchChanged) return { error: 'RESOURCE_CHANGED' };
+    throw e;
+  }
+}

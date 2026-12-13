@@ -1,5 +1,6 @@
 'use client';
 
+import { prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
 import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useTranslations } from 'next-intl';
@@ -30,8 +31,7 @@ export function ConsentForm({
   decide: (data: FormData) => Promise<void>;
 }) {
   const t = useTranslations('assistants');
-  const [itineraries, setItineraries] = useState<string[]>([]);
-  const [budgets, setBudgets] = useState<string[]>([]);
+  const [choices, setChoices] = useState<Record<string, TripScope[]>>({});
   const [selected, setSelected] = useState<string[]>([]);
   return (
     <form action={decide}>
@@ -40,6 +40,7 @@ export function ConsentForm({
         {!trips.length && <p role="status">{t('noTrips')}</p>}
         {trips.map((trip) => {
           const checked = selected.includes(trip.id);
+          const choicesForTrip = choices[trip.id] ?? [];
           return (
             <div
               key={trip.id}
@@ -54,9 +55,7 @@ export function ConsentForm({
                   checked={checked}
                   disabled={!checked && selected.length >= 20}
                   onChange={(e) => {
-                    if (!e.target.checked)
-                      setItineraries(itineraries.filter((id) => id !== trip.id));
-                    if (!e.target.checked) setBudgets(budgets.filter((id) => id !== trip.id));
+                    if (!e.target.checked) setChoices({ ...choices, [trip.id]: [] });
                     setSelected(
                       e.target.checked
                         ? [...selected, trip.id]
@@ -74,64 +73,41 @@ export function ConsentForm({
               {checked && (
                 <fieldset className="ml-8 border-t text-sm">
                   <legend className="sr-only">{trip.name}</legend>
-                  {requested.includes('itinerary:read') && (
-                    <label className="flex min-h-11 items-center gap-2">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-primary"
-                        name={'itinerary:read:' + trip.id}
-                        checked={itineraries.includes(trip.id)}
-                        onChange={(e) =>
-                          setItineraries(
-                            e.target.checked
-                              ? [...itineraries, trip.id]
-                              : itineraries.filter((id) => id !== trip.id)
-                          )
+                  {(Object.keys(scopeLabels) as TripScope[]).map((scope) => {
+                    const requires = prerequisites[scope];
+                    if (
+                      !requested.includes(scope) ||
+                      (scope === 'itinerary:draft' && !trip.isAdmin) ||
+                      (requires && !choicesForTrip.includes(requires))
+                    )
+                      return null;
+                    return (
+                      <label
+                        key={scope}
+                        className={
+                          'flex min-h-11 items-center gap-2 py-1 ' + (requires ? 'pl-5' : '')
                         }
-                      />
-                      {t('itinerary')}
-                    </label>
-                  )}
-                  {trip.isAdmin &&
-                    requested.includes('itinerary:draft') &&
-                    itineraries.includes(trip.id) && (
-                      <label className="flex min-h-11 items-center gap-2 py-1 pl-6">
+                      >
                         <input
                           type="checkbox"
                           className="size-4 shrink-0 accent-primary"
-                          name={'itinerary:draft:' + trip.id}
+                          name={scope + ':' + trip.id}
+                          checked={choicesForTrip.includes(scope)}
+                          onChange={(e) => {
+                            const updated = e.target.checked
+                              ? [...choicesForTrip, scope]
+                              : choicesForTrip.filter((s) => s !== scope);
+                            // Clear transitive dependencies as well (members -> settlement -> repayment).
+                            const enabled = (s: TripScope): boolean =>
+                              updated.includes(s) &&
+                              (!prerequisites[s] || enabled(prerequisites[s]));
+                            setChoices({ ...choices, [trip.id]: updated.filter(enabled) });
+                          }}
                         />
-                        {t('itineraryDraft')}
+                        {t(scopeLabels[scope])}
                       </label>
-                    )}
-                  {requested.includes('budget:read') && (
-                    <label className="flex min-h-11 items-center gap-2">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-primary"
-                        name={'budget:read:' + trip.id}
-                        checked={budgets.includes(trip.id)}
-                        onChange={(e) =>
-                          setBudgets(
-                            e.target.checked
-                              ? [...budgets, trip.id]
-                              : budgets.filter((id) => id !== trip.id)
-                          )
-                        }
-                      />
-                      {t('budget')}
-                    </label>
-                  )}
-                  {requested.includes('budget:draft') && budgets.includes(trip.id) && (
-                    <label className="flex min-h-11 items-center gap-2 py-1 pl-6">
-                      <input
-                        type="checkbox"
-                        className="size-4 shrink-0 accent-primary"
-                        name={'budget:draft:' + trip.id}
-                      />
-                      {t('draft')}
-                    </label>
-                  )}
+                    );
+                  })}
                 </fieldset>
               )}
             </div>

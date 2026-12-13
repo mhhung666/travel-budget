@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { LedgerReviewForm } from '@/app/(app)/settings/assistants/ledger/[id]/LedgerReviewForm';
 import { DayReview } from '@/app/(app)/settings/assistants/itinerary/[id]/DayReview';
 import ReviewPage from '@/app/(app)/settings/assistants/budget/[id]/page';
 import Assistants from '@/app/(app)/settings/assistants/page';
@@ -123,6 +124,94 @@ it('preserves a validated login return path and never redirects an invalid reque
   const target = new URL(login.searchParams.get('redirect')!, issuer);
   expect(target.pathname).toBe('/oauth/authorize');
   expect(Object.fromEntries(target.searchParams)).toEqual(params);
+});
+it('keeps group accounting permissions separate and clears dependent checkboxes for the same trip', () => {
+  render(
+    <ConsentForm
+      trips={[{ id: '1', name: 'Ski' }]}
+      requested={[
+        'trips:read',
+        'members:read',
+        'expenses:read',
+        'expenses:draft',
+        'settlement:read',
+        'repayment:draft',
+      ]}
+      decide={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText('Ski'));
+  expect(screen.queryByLabelText('expensesDraft')).toBeNull();
+  fireEvent.click(screen.getByLabelText('membersRead'));
+  fireEvent.click(screen.getByLabelText('expensesDraft'));
+  expect(screen.getByLabelText('expensesRead')).not.toBeChecked();
+  expect(screen.queryByLabelText('repaymentDraft')).toBeNull();
+  fireEvent.click(screen.getByLabelText('settlementRead'));
+  fireEvent.click(screen.getByLabelText('repaymentDraft'));
+  fireEvent.click(screen.getByLabelText('membersRead'));
+  fireEvent.click(screen.getByLabelText('membersRead'));
+  expect(screen.getByLabelText('expensesDraft')).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText('settlementRead'));
+  expect(screen.getByLabelText('repaymentDraft')).not.toBeChecked();
+});
+const ownerId = '1'.repeat(24),
+  peerId = '2'.repeat(24);
+const people = [ownerId, peerId].map((id) => ({ id, displayName: 'Sam', isVirtual: false }));
+const common = {
+  tripId: 'a'.repeat(24),
+  baseCurrency: 'TWD',
+  amount: 99,
+  requestId: '498a2312-499b-49fa-a61a-db7f1e99da56',
+  expectedRevision: '0'.repeat(64),
+};
+it('updates split preview on edits and submits only on explicit confirmation', async () => {
+  const decide = vi.fn().mockResolvedValue(null);
+  render(
+    <LedgerReviewForm
+      members={people}
+      proposal={{
+        ...common,
+        memberIds: [ownerId, peerId],
+        payerId: ownerId,
+        description: 'Lunch',
+        date: '2027-02-03',
+        category: 'food',
+        currency: 'TWD',
+        exchangeRate: 1,
+        split: { mode: 'equal' },
+      }}
+      decide={decide}
+    />
+  );
+  expect(screen.getAllByText('TWD 49.50')).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText(/form.amount/), { target: { value: '100.01' } });
+  expect(screen.getByText('TWD 50.01')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText(/Sam · 222222/, { selector: 'input' }));
+  expect(screen.getAllByText('TWD 100.01')).toHaveLength(2);
+  expect(decide).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'applyExpense' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(decide.mock.calls[0][1].get('proposal'))).toMatchObject({
+    memberIds: [ownerId],
+    amount: 100.01,
+  });
+});
+it('blocks self repayment and allows discarding invalid edits', async () => {
+  const decide = vi.fn().mockResolvedValue(null);
+  render(
+    <LedgerReviewForm
+      members={people}
+      proposal={{ ...common, fromId: peerId, toId: ownerId }}
+      decide={decide}
+    />
+  );
+  const confirm = screen.getByRole('button', { name: 'applyRepayment' });
+  expect(confirm).toBeEnabled();
+  fireEvent.change(screen.getByLabelText('payee'), { target: { value: peerId } });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'discard' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+  expect(decide.mock.calls[0][1].get('decision')).toBe('discard');
 });
 async function decision(scope = 'trips:read') {
   const page = await Authorize({ searchParams: Promise.resolve({ ...params, scope }) });

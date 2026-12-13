@@ -24,6 +24,8 @@ export async function listTrips(db: mongo.Db, grant: ReadGrant) {
           endDate: 1,
           baseCurrency: 1,
           'members.budget.baseCurrency': 1,
+          'members.user': 1,
+          'members.role': 1,
         },
       }
     )
@@ -36,6 +38,11 @@ export async function listTrips(db: mongo.Db, grant: ReadGrant) {
       return {
         tripId,
         name: row.name,
+        role:
+          row.members?.find((m: { user: mongo.ObjectId }) => m.user.toString() === grant.actorId)
+            ?.role === 'admin'
+            ? 'admin'
+            : 'member',
         startDate: toDateOnly(row.startDate),
         endDate: toDateOnly(row.endDate),
         baseCurrency: baseCurrency(row),
