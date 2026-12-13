@@ -8,6 +8,13 @@ import { getItinerary, getMyBudget, listTrips } from './reads';
 import { budgetDraftTool, proposalSchema, statusSchema } from './budgetDrafts';
 import { itineraryDraftTool, itineraryStatusSchema } from './itineraryDrafts';
 import { itineraryProposalSchema } from './itineraryProposal';
+import {
+  memberDraftTool,
+  memberDraftId,
+  memberStatusSchema,
+  virtualProposal,
+  renameProposal,
+} from './memberDrafts';
 import { ledgerDraftTool } from './ledgerDrafts';
 import {
   expenseProposal,
@@ -61,7 +68,7 @@ const tools = {
   list_members: {
     scope: 'members:read',
     description:
-      'List current trip members, including virtual people, my identity (isMe), ledger currency and roster revision for propose_expense. Resolve ambiguous names before proposing.',
+      'List current trip members, including virtual people, my identity (isMe), ledger currency and roster revision for expense and virtual member proposals. Resolve ambiguous names before proposing.',
     schema: z.strictObject({ tripId: idSchema }),
   },
   list_expenses: {
@@ -88,15 +95,28 @@ const tools = {
       'Propose recording a repayment already made, in ledger currency. Use get_settlement revision as expectedRevision. No money is transferred. Reuse requestId only for identical retries. Show reviewUrl for Web confirmation.',
     schema: repaymentProposal,
   },
+  propose_virtual_member: {
+    scope: 'members:draft',
+    description:
+      'Propose adding one virtual trip member for splitting expenses. Check list_members for duplicates and use its revision as expectedRevision. Show reviewUrl to the authorizing admin. After Web confirmation, refresh list_members before another proposal. Reuse requestId only for identical retries.',
+    schema: virtualProposal,
+  },
+  propose_rename_member: {
+    scope: 'members:draft',
+    description:
+      'Propose a new displayName for one virtual member only. Use the memberId and expectedRevision from list_members. Clarify ambiguous names. Show reviewUrl to the authorizing admin. After Web confirmation, refresh list_members. Reuse requestId only for identical retries.',
+    schema: renameProposal,
+  },
   get_draft_status: {
     scope: 'either',
     description:
-      'Check an itinerary, budget, expense or repayment draft for this trip and connection. Report each date separately. Only applied means committed.',
+      'Check an itinerary, budget, expense, repayment or virtual member draft for this trip and connection. Report each date separately. Only applied means committed.',
     schema: statusSchema.extend({
       draftId: z.union([
         statusSchema.shape.draftId,
         itineraryStatusSchema.shape.draftId,
         ledgerDraftId,
+        memberDraftId,
       ]),
     }),
   },
@@ -161,6 +181,8 @@ function toolError(text: string) {
 
 export async function callTool(grant: ReadGrant, name: string, args: unknown) {
   if (
+    name === 'propose_virtual_member' ||
+    name === 'propose_rename_member' ||
     name === 'propose_expense' ||
     name === 'propose_repayment' ||
     name === 'propose_my_budget' ||
@@ -171,6 +193,12 @@ export async function callTool(grant: ReadGrant, name: string, args: unknown) {
     try {
       const data = await withLedgerV2(async () => {
         const db = (await dbConnect()).connection.db!;
+        if (
+          name === 'propose_virtual_member' ||
+          name === 'propose_rename_member' ||
+          (name === 'get_draft_status' && memberStatusSchema.safeParse(args).success)
+        )
+          return memberDraftTool(db, grant, name, args);
         if (
           name === 'propose_expense' ||
           name === 'propose_repayment' ||

@@ -7,6 +7,7 @@ export const tripScopes = [
   'budget:draft',
   'itinerary:draft',
   'members:read',
+  'members:draft',
   'expenses:read',
   'settlement:read',
   'expenses:draft',
@@ -19,6 +20,7 @@ export const scopeLabels = {
   'budget:read': 'budget',
   'budget:draft': 'draft',
   'members:read': 'membersRead',
+  'members:draft': 'membersDraft',
   'expenses:read': 'expensesRead',
   'expenses:draft': 'expensesDraft',
   'settlement:read': 'settlementRead',
@@ -27,11 +29,15 @@ export const scopeLabels = {
 export const prerequisites: Partial<Record<TripScope, TripScope>> = {
   'budget:draft': 'budget:read',
   'itinerary:draft': 'itinerary:read',
+  'members:draft': 'members:read',
   'expenses:read': 'members:read',
   'settlement:read': 'members:read',
   'expenses:draft': 'members:read',
   'repayment:draft': 'settlement:read',
 };
+export function requiresAdmin(scope: TripScope) {
+  return scope === 'itinerary:draft' || scope === 'members:draft';
+}
 export function validScopes(scopes: readonly string[]) {
   return tripScopes.every((scope) => {
     const needed = prerequisites[scope];

@@ -1,0 +1,239 @@
+import { randomUUID } from 'node:crypto';
+import { mongo } from 'mongoose';
+import { z } from 'zod';
+import {
+  clientRequestIdSchema,
+  idSchema,
+  resourceRevisionSchema,
+  virtualMemberNameSchema,
+} from '@travel-budget/contracts';
+import { ROUTES } from '@/constants/routes';
+import { getEnv } from '@/lib/env';
+import { withLedgerV2 } from '@/lib/ledger';
+import { manageMember } from '@/lib/memberManagement';
+import { TripWriteError, withTripWriteInDatabase } from '@/lib/tripWriteTransaction';
+import { hasScope, type OAuthGrant } from './access';
+import { listMembers } from './ledgerReads';
+import { hash, oauthConfig } from './oauth/config';
+import { draftGrant, memberTrips, withinLimit } from './oauth/grants';
+
+export const virtualProposal = z.strictObject({
+  tripId: idSchema.toLowerCase(),
+  requestId: clientRequestIdSchema.toLowerCase(),
+  expectedRevision: resourceRevisionSchema,
+  displayName: virtualMemberNameSchema,
+});
+export const renameProposal = virtualProposal.extend({ memberId: idSchema.toLowerCase() });
+export const memberDraftId = z.string().regex(/^m_[\w-]{43}$/);
+export const memberStatusSchema = z.strictObject({
+  tripId: idSchema.toLowerCase(),
+  draftId: memberDraftId,
+});
+
+type Draft = {
+  _id: string;
+  actorId: string;
+  tripId: string;
+  grantId: string;
+  clientId: string;
+  proposal: z.infer<typeof virtualProposal> | z.infer<typeof renameProposal>;
+  previousName: string | null;
+  operationId: string;
+  status: 'pending' | 'applied' | 'discarded' | 'conflict';
+  createdAt: Date;
+  expiresAt: Date;
+  purgeAt: Date;
+};
+const drafts = (db: mongo.Db) => db.collection<Draft>('mcpmemberdrafts');
+const hidden = { error: 'NOT_FOUND' } as const;
+const day = 86400000;
+function status(row: Draft) {
+  return row.status === 'pending' && row.expiresAt.getTime() <= Date.now() ? 'expired' : row.status;
+}
+function summary(row: Draft, issuer: string) {
+  return {
+    tripId: row.tripId,
+    draftId: row._id,
+    status: status(row),
+    reviewUrl: issuer + ROUTES.MEMBER_DRAFT(row._id),
+    expiresAt: row.expiresAt.toISOString(),
+  };
+}
+
+export async function memberDraftTool(
+  db: mongo.Db,
+  grant: OAuthGrant,
+  name: 'propose_virtual_member' | 'propose_rename_member' | 'get_draft_status',
+  args: unknown
+) {
+  const parsed = (
+    name === 'propose_virtual_member'
+      ? virtualProposal
+      : name === 'propose_rename_member'
+        ? renameProposal
+        : memberStatusSchema
+  ).safeParse(args);
+  if (!parsed.success) return { error: 'INVALID_ARGUMENTS' };
+  const input = parsed.data;
+  const { actorId, clientId, grantId } = grant;
+  const { tripId } = input;
+  const ref = { actorId, clientId, grantId, tripId };
+  const config = oauthConfig();
+  if (
+    !config ||
+    !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, 'members:draft'))
+  )
+    return hidden;
+  const access = await draftGrant(db, config, 'members', ref);
+  if (!access || !(await memberTrips(db, actorId, [tripId]))[0]?.isAdmin) return hidden;
+  if ('draftId' in input) {
+    const found = await drafts(db).findOne({ ...ref, _id: input.draftId });
+    return found ? summary(found, config.issuer) : hidden;
+  }
+
+  // Share one request ID namespace for create and rename, independent of the final mutation UUID.
+  const _id = 'm_' + hash(JSON.stringify([grantId, tripId, input.requestId]));
+  const response = (row: Draft) =>
+    JSON.stringify(row.proposal) === JSON.stringify(input)
+      ? summary(row, config.issuer)
+      : { error: 'REQUEST_ID_REUSED' };
+  const previous = await drafts(db).findOne({ _id, ...ref });
+  if (previous) return response(previous);
+  if (!(await withinLimit(db, 'members:' + actorId + ':' + clientId, 20)))
+    return { error: 'RATE_LIMITED' };
+  const context = await listMembers(db, actorId, tripId);
+  if (context.revision !== input.expectedRevision) return { error: 'RESOURCE_CHANGED' };
+  let previousName = null;
+  if ('memberId' in input) {
+    const target = context.members.find((m) => m.id === input.memberId && m.isVirtual);
+    if (!target) return hidden;
+    previousName = target.displayName;
+    if (previousName === input.displayName) return { error: 'NO_CHANGES' };
+  }
+  const now = Date.now();
+  const draft: Draft = {
+    _id,
+    ...ref,
+    proposal: input,
+    previousName,
+    operationId: randomUUID(),
+    status: 'pending',
+    createdAt: new Date(now),
+    expiresAt: new Date(Math.min(now + day, access.expiresAt.getTime())),
+    purgeAt: new Date(now + 31 * day),
+  };
+  try {
+    await drafts(db).insertOne(draft);
+    return response(draft);
+  } catch (e) {
+    if (!(e instanceof mongo.MongoServerError && e.code === 11000)) throw e;
+    const winner = await drafts(db).findOne({ _id, ...ref });
+    return winner ? response(winner) : hidden;
+  }
+}
+
+export async function pendingMemberDrafts(db: mongo.Db, actorId: string, grantIds: string[]) {
+  if (!grantIds.length) return [];
+  return drafts(db)
+    .find(
+      { actorId, grantId: { $in: grantIds }, status: 'pending', expiresAt: { $gt: new Date() } },
+      { projection: { grantId: 1, tripId: 1, createdAt: 1, 'proposal.memberId': 1 } }
+    )
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .toArray();
+}
+async function ownedDraft(db: mongo.Db, actorId: string, id: string) {
+  const config = oauthConfig();
+  if (!config || !memberDraftId.safeParse(id).success) return null;
+  const draft = await drafts(db).findOne({ _id: id, actorId });
+  if (!draft) return null;
+  const access = await draftGrant(db, config, 'members', draft);
+  if (!access) return null;
+  const [trip] = await memberTrips(db, actorId, [draft.tripId]);
+  if (!trip?.isAdmin) return null;
+  return { draft, config, tripName: trip.name, clientName: access.clientName };
+}
+export async function memberReview(db: mongo.Db, actorId: string, id: string) {
+  const found = await ownedDraft(db, actorId, id);
+  if (!found) return null;
+  const { draft, clientName, tripName } = found;
+  const { tripId, proposal, previousName, expiresAt, operationId } = draft;
+  return {
+    tripId,
+    tripName,
+    clientName,
+    previousName,
+    expiresAt,
+    operationId,
+    memberId: 'memberId' in proposal ? proposal.memberId : null,
+    displayName: proposal.displayName,
+    status: status(draft),
+  };
+}
+
+type Identity = { actorId: string; tripId: string; id: string; operationId: string };
+export async function decideMember(db: mongo.Db, identity: Identity, form: FormData) {
+  const { id, actorId, tripId, operationId } = identity;
+  const found = await ownedDraft(db, actorId, id);
+  if (!found || found.draft.operationId !== operationId || found.draft.tripId !== tripId)
+    throw new TripWriteError('FORBIDDEN');
+  const { draft, config } = found;
+  if (status(draft) !== 'pending') return status(draft);
+  const decision = form.get('decision');
+  if (form.getAll('decision').length !== 1 || (decision !== 'apply' && decision !== 'discard'))
+    return 'invalid';
+  async function finish(session: mongo.ClientSession, next: Exclude<Draft['status'], 'pending'>) {
+    if (!(await draftGrant(db, config, 'members', draft, session)))
+      throw new TripWriteError('FORBIDDEN');
+    const saved = await drafts(db).updateOne(
+      { _id: id, actorId, tripId, operationId, status: 'pending', expiresAt: { $gt: new Date() } },
+      { $set: { status: next } },
+      { session }
+    );
+    if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
+  }
+  return withLedgerV2(async () => {
+    if (decision === 'discard') {
+      await withTripWriteInDatabase(
+        db,
+        tripId,
+        actorId,
+        (session) => finish(session, 'discarded'),
+        'admin'
+      );
+      return 'discarded';
+    }
+    const display = virtualMemberNameSchema.safeParse(form.get('displayName'));
+    if (
+      !display.success ||
+      display.data === draft.previousName ||
+      form.getAll('displayName').length !== 1
+    )
+      return 'invalid';
+    const { proposal } = draft;
+    const memberId = 'memberId' in proposal ? proposal.memberId : undefined;
+    try {
+      await manageMember(
+        db,
+        actorId,
+        tripId,
+        memberId ? 'member.rename' : 'member.create',
+        {
+          client_request_id: operationId,
+          expected_revision: proposal.expectedRevision,
+          display_name: display.data,
+        },
+        getEnv().JWT_SECRET,
+        memberId,
+        (session, committed) => finish(session, committed ? 'applied' : 'conflict')
+      );
+      return 'applied';
+    } catch (error) {
+      // Rejections and concurrent confirmations may already have saved a terminal result.
+      const latest = await ownedDraft(db, actorId, id);
+      if (latest && status(latest.draft) !== 'pending') return status(latest.draft);
+      throw error;
+    }
+  });
+}

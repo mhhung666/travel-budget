@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import MemberPage from '@/app/(app)/settings/assistants/members/[id]/page';
+import { MemberReviewForm } from '@/app/(app)/settings/assistants/members/[id]/MemberReviewForm';
 import { LedgerReviewForm } from '@/app/(app)/settings/assistants/ledger/[id]/LedgerReviewForm';
 import { DayReview } from '@/app/(app)/settings/assistants/itinerary/[id]/DayReview';
 import ReviewPage from '@/app/(app)/settings/assistants/budget/[id]/page';
@@ -15,6 +17,8 @@ const mock = vi.hoisted(() => ({
   pending: vi.fn(),
   review: vi.fn(),
   decideBudget: vi.fn(),
+  memberReview: vi.fn(),
+  decideMember: vi.fn(),
   revokeGrant: vi.fn(),
   revalidate: vi.fn(),
   origin: vi.fn(),
@@ -37,6 +41,11 @@ vi.mock('next-intl/server', () => ({
 }));
 vi.mock('@/lib/auth', () => ({ getSession: mock.session }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: async () => ({ connection: { db: {} } }) }));
+vi.mock('@/lib/mcp/memberDrafts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/mcp/memberDrafts')>()),
+  memberReview: mock.memberReview,
+  decideMember: mock.decideMember,
+}));
 vi.mock('@/lib/mcp/budgetDrafts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/mcp/budgetDrafts')>()),
   pendingBudgetDrafts: mock.pending,
@@ -348,6 +357,86 @@ it('never shows an editable form for a completed review', async () => {
   expect(screen.queryByRole('button', { name: 'apply' })).toBeNull();
 });
 
+it.each(['origin', 'session', 'valid'])(
+  'binds a new member approval to the displayed operation and owner (%s)',
+  async (scenario) => {
+    const id = 'm_' + 'a'.repeat(43);
+    mock.memberReview.mockResolvedValueOnce({
+      operationId: 'fixed',
+      tripName: 'Ski',
+      tripId: '1',
+      displayName: 'Guest',
+      memberId: null,
+      previousName: null,
+      expiresAt: new Date(),
+      clientName: 'Demo',
+      status: 'pending',
+    });
+    render(await MemberPage({ params: Promise.resolve({ id }) }));
+    expect(screen.getByLabelText('memberName')).toHaveValue('Guest');
+    expect(mock.decideMember).not.toHaveBeenCalled();
+    if (scenario === 'origin') mock.origin.mockReturnValueOnce('https://other.example');
+    if (scenario === 'session') mock.session.mockResolvedValueOnce({ userId: 'peer' });
+    fireEvent.click(screen.getByRole('button', { name: 'applyVirtual' }));
+    if (scenario === 'valid') {
+      await waitFor(() =>
+        expect(mock.revalidate).toHaveBeenCalledWith('/settings/assistants/members/' + id)
+      );
+      expect(mock.decideMember).toHaveBeenCalledWith(
+        {},
+        { actorId: 'owner', id, operationId: 'fixed', tripId: '1' },
+        expect.any(FormData)
+      );
+    } else {
+      expect(await screen.findByRole('alert')).toHaveTextContent('missingDraft');
+      expect(mock.decideMember).not.toHaveBeenCalled();
+    }
+  }
+);
+it('gates virtual member drafts on admin status and explicit roster access for each trip', () => {
+  render(
+    <ConsentForm
+      trips={[
+        { id: '1', name: 'Admin trip', isAdmin: true },
+        { id: '2', name: 'Other trip', isAdmin: false },
+      ]}
+      requested={['trips:read', 'members:read', 'members:draft']}
+      decide={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText('Other trip'));
+  fireEvent.click(screen.getByLabelText('membersRead'));
+  expect(screen.queryByLabelText('membersDraft')).toBeNull();
+  fireEvent.click(screen.getByLabelText('Other trip'));
+  fireEvent.click(screen.getByLabelText('Admin trip'));
+  expect(screen.queryByLabelText('membersDraft')).toBeNull();
+  fireEvent.click(screen.getByLabelText('membersRead'));
+  expect(screen.getByLabelText('membersDraft')).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText('membersDraft'));
+  fireEvent.click(screen.getByLabelText('membersRead'));
+  fireEvent.click(screen.getByLabelText('membersRead'));
+  expect(screen.getByLabelText('membersDraft')).not.toBeChecked();
+});
+it('shows the fixed rename target, allows editing only the new name and rejects no-ops', async () => {
+  const decide = vi.fn().mockResolvedValue(null);
+  render(
+    <MemberReviewForm memberId="fixed-id" previousName="Guest" displayName="Alex" decide={decide} />
+  );
+  expect(screen.getByText('fixed-id')).toBeVisible();
+  expect(screen.getByText('Guest')).toBeVisible();
+  const input = screen.getByLabelText('memberName');
+  const apply = screen.getByRole('button', { name: 'applyRename' });
+  fireEvent.change(input, { target: { value: ' Guest ' } });
+  expect(apply).toBeDisabled();
+  fireEvent.change(input, { target: { value: 'Alex Chen' } });
+  expect(decide).not.toHaveBeenCalled();
+  fireEvent.click(apply);
+  await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+  expect(Object.fromEntries(decide.mock.calls[0][1])).toEqual({
+    displayName: 'Alex Chen',
+    decision: 'apply',
+  });
+});
 it('offers itinerary proposals only to an admin who opted into reading the same trip', () => {
   render(
     <ConsentForm

@@ -360,20 +360,30 @@ describe('MCP OAuth', () => {
   });
 });
 
-it('requires admin approval and drops itinerary drafts immediately on demotion', async () => {
+it('requires admin approval and drops itinerary and virtual member drafts on demotion', async () => {
   const config = oauthConfig()!;
-  const scope = 'trips:read itinerary:read itinerary:draft';
+  const scope = 'trips:read itinerary:read itinerary:draft members:read members:draft';
   expect(
     authorizationRequest(config, { ...params, scope: 'trips:read itinerary:draft' })
   ).toBeNull();
   const input = authorizationRequest(config, { ...params, scope })!;
+  expect(
+    await approve(
+      db,
+      config,
+      input,
+      actor,
+      [{ tripId, scopes: ['members:read', 'members:draft'] }],
+      grantId
+    )
+  ).toBeNull();
   const issue = () =>
     approve(
       db,
       config,
       input,
       actor,
-      [{ tripId, scopes: ['itinerary:read', 'itinerary:draft'] }],
+      [{ tripId, scopes: ['itinerary:read', 'itinerary:draft', 'members:read', 'members:draft'] }],
       grantId
     );
   expect(await issue()).toBeNull();
@@ -383,7 +393,9 @@ it('requires admin approval and drops itinerary drafts immediately on demotion',
     (await (await tools(token.access_token)).json()).result.tools.map(
       (t: { name: string }) => t.name
     );
-  expect(await offered()).toContain('propose_itinerary');
+  expect(await offered()).toEqual(
+    expect.arrayContaining(['propose_itinerary', 'propose_virtual_member', 'propose_rename_member'])
+  );
   role = 'member';
-  expect(await offered()).toEqual(['list_trips', 'get_itinerary']);
+  expect(await offered()).toEqual(['list_trips', 'get_itinerary', 'list_members']);
 });

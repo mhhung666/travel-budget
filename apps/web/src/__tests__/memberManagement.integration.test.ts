@@ -2,6 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memberDraftTool, memberReview, decideMember } from '@/lib/mcp/memberDrafts';
+import type { OAuthGrant } from '@/lib/mcp/access';
+import { listMembers } from '@/lib/mcp/ledgerReads';
 import * as memberManagementLib from '@/lib/memberManagement';
 import * as memberIdentityLib from '@/lib/memberIdentity';
 import * as tripEntryLib from '@/lib/tripEntry';
@@ -102,6 +105,90 @@ describe.skipIf(!uri || !allowed)('G1b isolated member management', () => {
         { user: virtual, role: 'member', joinedAt: new Date('2026-01-02') },
       ],
     });
+  });
+  it('commits reviewed virtual members once, preserves split references and rejects stale proposals', async () => {
+    const actorId = actor.toString(),
+      tripId = trip.toString(),
+      grantId = randomUUID();
+    const grant: OAuthGrant = {
+      actorId,
+      grantId,
+      clientId: 'demo',
+      trips: [{ tripId, scopes: ['members:read', 'members:draft'] }],
+    };
+    const issuer = 'https://budget.example',
+      redirectUri = 'https://demo.example/callback';
+    vi.stubEnv('APP_URL', issuer);
+    vi.stubEnv('MONGODB_URI', uri);
+    vi.stubEnv('JWT_SECRET', 'isolated_member_test_secret_32_chars');
+    vi.stubEnv(
+      'MCP_OAUTH_CLIENTS',
+      JSON.stringify([{ id: 'demo', name: 'Demo', redirectUris: [redirectUri] }])
+    );
+    try {
+      const grants = db.collection<mongo.Document & { _id: string }>('mcpoauthgrants');
+      await grants.insertOne({
+        ...grant,
+        _id: grantId,
+        clientName: 'Demo',
+        resource: issuer + '/api/mcp',
+        redirectUri,
+        generation: 1,
+        authVersion: 0,
+        expiresAt: new Date(Date.now() + 86400000),
+        revokedAt: null,
+      });
+      const propose = async (memberId?: string) => {
+        const { revision } = await inLedgerContext(listMembers)(db, actorId, tripId);
+        const result = await inLedgerContext(memberDraftTool)(
+          db,
+          grant,
+          memberId ? 'propose_rename_member' : 'propose_virtual_member',
+          {
+            tripId,
+            expectedRevision: revision,
+            requestId: randomUUID(),
+            displayName: 'Guest',
+            ...(memberId ? { memberId } : {}),
+          }
+        );
+        if (!('draftId' in result)) throw new Error(JSON.stringify(result));
+        const review = await memberReview(db, actorId, result.draftId);
+        return { id: result.draftId, tripId, actorId, operationId: review!.operationId };
+      };
+      const form = new FormData();
+      form.set('decision', 'apply');
+      form.set('displayName', 'Edited');
+      const create = await propose();
+      const stale = await propose(virtual.toString());
+      expect((await context()).members).toHaveLength(3);
+      expect(
+        await Promise.all([decideMember(db, create, form), decideMember(db, create, form)])
+      ).toEqual(['applied', 'applied']);
+      expect(await db.collection(MUTATION_REQUESTS).countDocuments()).toBe(1);
+      expect((await context()).members).toHaveLength(4);
+      const guest = (await context()).members.find((m) => m.displayName === 'Edited')!;
+      expect(guest).toMatchObject({ role: 'member', isVirtual: true });
+      expect(await decideMember(db, stale, form)).toBe('conflict');
+      const user = new mongo.ObjectId(guest.id);
+      await db
+        .collection('expenses')
+        .insertOne({ trip, payer: user, amount: 30, splits: [{ user, shareAmount: 30 }] });
+      const expense = await db.collection('expenses').findOne({ trip });
+      const rename = await propose(guest.id);
+      form.set('displayName', 'Final name');
+      expect(await decideMember(db, rename, form)).toBe('applied');
+      expect((await context()).members.find((m) => m.id === guest.id)?.displayName).toBe(
+        'Final name'
+      );
+      expect(await db.collection('expenses').findOne({ trip })).toEqual(expense);
+      const revoked = await propose();
+      await grants.updateOne({ _id: grantId }, { $set: { revokedAt: new Date() } });
+      await expect(decideMember(db, revoked, form)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect((await context()).members).toHaveLength(4);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   it('member roster is ordered, whitelisted and visible to a member without granting administration', async () => {
     const c = await context(peer);

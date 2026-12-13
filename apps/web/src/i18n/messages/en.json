@@ -101,6 +101,22 @@
     }
   },
   "assistants": {
+    "membersDraft": "Draft a virtual member addition or rename for my approval",
+    "reviewVirtual": "Review new virtual member",
+    "reviewRename": "Review virtual member rename",
+    "virtualHint": "Check that this person is not already on the trip. They can join future splits. No invitations will be sent and existing expenses will stay unchanged.",
+    "renameHint": "Check the original name and member ID. Existing splits will show the new name. Amounts will stay the same.",
+    "currentVirtual": "Current virtual member",
+    "memberName": "Display name",
+    "invalidMember": "Enter 1 to 200 characters. For a rename, choose a different name.",
+    "applyVirtual": "Confirm addition",
+    "applyRename": "Confirm rename",
+    "memberResult": {
+      "applied": "The member list has been updated.",
+      "discarded": "Draft discarded. The member list is unchanged.",
+      "expired": "Draft expired. The member list is unchanged.",
+      "conflict": "The member list changed. This draft was not applied. Ask the assistant to read the list again and create a new draft."
+    },
     "membersRead": "Read member names and IDs, including virtual members",
     "expensesRead": "Read all shared expenses, payers and split amounts",
     "expensesDraft": "Propose expenses and splits for my approval",

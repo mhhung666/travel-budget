@@ -101,6 +101,22 @@
     }
   },
   "assistants": {
+    "membersDraft": "建立虛擬成員新增或改名草稿，須由我確認",
+    "reviewVirtual": "審核新增虛擬成員",
+    "reviewRename": "審核虛擬成員改名",
+    "virtualHint": "請先確認旅伴尚未加入。新增後即可參與分帳，不會寄出邀請或變更既有支出。",
+    "renameHint": "請核對原名稱與成員 ID。改名後，既有分帳會顯示新名稱，分攤金額維持不變。",
+    "currentVirtual": "原本的虛擬成員",
+    "memberName": "顯示名稱",
+    "invalidMember": "請輸入 1 至 200 個字的名稱。改名時須與原名稱不同。",
+    "applyVirtual": "確認新增成員",
+    "applyRename": "確認改名",
+    "memberResult": {
+      "applied": "已更新旅伴名單。",
+      "discarded": "已捨棄草稿，名單未變更。",
+      "expired": "草稿已過期，名單未變更。",
+      "conflict": "名單已變動，這份草稿未套用。請讓助理重新讀取名單再提出草稿。"
+    },
     "membersRead": "讀取旅伴顯示名稱與成員 ID（含虛擬成員）",
     "expensesRead": "讀取全團支出明細、付款人與分攤金額",
     "expensesDraft": "建立支出與分帳草稿，須由我確認",

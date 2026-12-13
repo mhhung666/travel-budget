@@ -6,7 +6,7 @@ import { idSchema } from '@travel-budget/contracts';
 import { getEnv } from '@/lib/env';
 import { toDateOnly } from '@/lib/itineraryDayTarget';
 import { logger } from '@/lib/logger';
-import { hasScope, tripAccess, tripScopes, type ReadGrant } from '../access';
+import { requiresAdmin, hasScope, tripAccess, tripScopes, type ReadGrant } from '../access';
 import { consentLifetimeMs, hash, type Authorization, type OAuthConfig } from './config';
 
 const accessSeconds = 900;
@@ -147,8 +147,7 @@ export async function approve(
   if (
     allowed.length !== trips.length ||
     trips.some(
-      (t) =>
-        t.scopes.includes('itinerary:draft') && !allowed.some((a) => a.id === t.tripId && a.isAdmin)
+      (t) => t.scopes.some(requiresAdmin) && !allowed.some((a) => a.id === t.tripId && a.isAdmin)
     )
   )
     return null;
@@ -220,7 +219,7 @@ async function activeGrant(
 export async function draftGrant(
   db: mongo.Db,
   config: OAuthConfig,
-  kind: 'budget' | 'itinerary' | 'expenses' | 'repayment',
+  kind: 'budget' | 'itinerary' | 'expenses' | 'repayment' | 'members',
   ref: { grantId: string; actorId: string; clientId: string; tripId: string },
   session?: mongo.ClientSession
 ) {
@@ -332,13 +331,13 @@ export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: st
     { $set: { lastUsedAt: new Date() } }
   );
   if (!touched.matchedCount) return null;
-  const ids = row.trips.filter((t) => t.scopes.includes('itinerary:draft')).map((t) => t.tripId);
+  const ids = row.trips.filter((t) => t.scopes.some(requiresAdmin)).map((t) => t.tripId);
   if (ids.length) {
     const admins = new Set(
       (await memberTrips(db, row.actorId, ids)).filter((t) => t.isAdmin).map((t) => t.id)
     );
     for (const t of row.trips)
-      if (!admins.has(t.tripId)) t.scopes = t.scopes.filter((s) => s !== 'itinerary:draft');
+      if (!admins.has(t.tripId)) t.scopes = t.scopes.filter((s) => !requiresAdmin(s));
   }
   return { actorId: row.actorId, trips: row.trips, grantId: row._id, clientId: row.clientId };
 }

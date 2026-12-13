@@ -140,7 +140,8 @@ export async function manageMember(
   operation: 'member.create' | 'member.rename',
   body: VirtualMemberCreateInput,
   secret: string,
-  memberId?: string
+  memberId?: string,
+  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
 ): Promise<MemberMutationResult> {
   actorId = actorId.toLowerCase();
   tripId = tripId.toLowerCase();
@@ -212,6 +213,11 @@ export async function manageMember(
           },
           { session }
         );
+        // A reviewed draft must be finalized atomically with its mutation and receipt.
+        if (onReceipt) {
+          if (current.role !== 'admin') throw new TripEntryError('FORBIDDEN');
+          await onReceipt(session, stored.status === 'committed');
+        }
         return stored;
       });
       if (terminal.status === 'rejected') throw new TripEntryError(terminal.code);

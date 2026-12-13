@@ -1,6 +1,6 @@
 'use client';
 
-import { prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
+import { requiresAdmin, prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
 import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useTranslations } from 'next-intl';
@@ -77,7 +77,7 @@ export function ConsentForm({
                     const requires = prerequisites[scope];
                     if (
                       !requested.includes(scope) ||
-                      (scope === 'itinerary:draft' && !trip.isAdmin) ||
+                      (requiresAdmin(scope) && !trip.isAdmin) ||
                       (requires && !choicesForTrip.includes(requires))
                     )
                       return null;

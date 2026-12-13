@@ -1,6 +1,25 @@
 # 外部 AI 助理串接 Travel Budget
 
-2026-12-12 列為[全專案第一順位](../../../mobile/docs/ROADMAP.md#目前優先)。Web 已實作本機唯讀原型、預先登記用戶端的 OAuth 旅行授權、預算、行程、支出及還款草稿。原生 App 沿用現有資料讀取。
+2026-12-12 列為[全專案第一順位](../../../mobile/docs/ROADMAP.md#目前優先)。Web 已實作本機唯讀原型、預先登記用戶端的 OAuth 旅行授權、預算、行程、支出、還款及虛擬成員草稿。原生 App 沿用現有資料讀取。
+
+## P7 虛擬成員新增與改名
+
+部署前依[隔離環境設定](#隔離環境設定)核對資料庫及待執行遷移，建立[成員草稿查詢與 TTL 索引](../../migrations/20261213040000-mcp-member-drafts.js)。沿用已登記的 OAuth 用戶端，不用更改回呼網址。既有連線不會擴權。
+
+1. 助理重新連線並請求 `trips:read members:read members:draft`。管理員逐趟勾選讀取旅伴及建立虛擬成員草稿。如需接著分帳，另請求並勾選 `expenses:draft`。
+2. 用 `list_members` 核對名單。同名時先釐清身分。以 `propose_virtual_member` 送出下方欄位。改名時改用 `propose_rename_member`，另帶 `memberId`，必須是該旅行中 `isVirtual: true` 的成員 ID。兩項工具共用同一旅行與授權下的 `requestId`，只在重送相同提案時沿用。
+3. 授權本人在 `reviewUrl` 或「設定 → 已連接的 AI 助理」核對，可編輯名稱、確認或捨棄。一次處理一位旅伴。用 `get_draft_status` 確認為 `applied` 後，重新呼叫 `list_members` 取得最新 ID 與版本，再新增下一位或提出分帳。共用舊名單版本的草稿會衝突，請重新提案。
+
+```json
+{
+  "tripId": "<旅行 ID>",
+  "requestId": "<本次 UUID>",
+  "expectedRevision": "<list_members 的 revision>",
+  "displayName": "小林"
+}
+```
+
+[成員交易](../../src/lib/memberManagement.ts)在確認時重驗管理員身分、名單版本與改名對象，與授權檢查、草稿終態及收據一併提交。改名沿用成員 ID，保留原分攤與還款。工具不會寄送邀請、變更真人帳號、刪除成員或調整權限。草稿最長有效 24 小時，授權撤銷、到期或失去管理權後無法審核，建立 31 天後由 TTL 清理。
 
 ## P6 支出分帳與還款
 
@@ -101,7 +120,7 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 
 ## P2 OAuth 旅行授權與撤銷
 
-使用者在助理端發起連線，登入 Travel Budget 後核對助理、回呼網域及本人帳號，勾選 1 至 20 趟旅行。每趟分享基本資料，可分別加選行程與本人預算，預設都不勾選。拒絕不產生授權。到「設定 → 已連接的 AI 助理」查看每次授權、最後使用及到期時間，撤銷會停止該連線後續讀取和續期。已傳給第三方的資料無法收回。換旅行或擴權須重新同意，舊連線可分別撤銷。
+使用者在助理端發起連線，登入 Travel Budget 後核對助理、回呼網域及本人帳號，勾選 1 至 20 趟旅行。每趟分享基本資料，可分別加選行程、本人預算、旅伴與帳務權限，預設都不勾選。拒絕不產生授權。到「設定 → 已連接的 AI 助理」查看每次授權、最後使用及到期時間，撤銷會停止該連線後續讀取和續期。已傳給第三方的資料無法收回。換旅行或擴權須重新同意，舊連線可分別撤銷。
 
 ### 隔離環境設定
 
@@ -117,7 +136,7 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 
 ### 協定與驗證
 
-- `GET /oauth/authorize` 使用 `response_type=code`、`client_id`、`redirect_uri`、隨機 `state`、`code_challenge_method=S256`、`code_challenge` 及指向完整 MCP URL 的 `resource`。空白分隔的 `scope` 預設為 `trips:read`，可追加 `itinerary:read`、`itinerary:draft`（需同時請求 `itinerary:read`，限管理員）、`budget:read`、`budget:draft`（需同時請求 `budget:read`）、`offline_access`。[帳務權限](#p6-支出分帳與還款)另行選擇。同意畫面有效 10 分鐘。用戶端須驗證回呼的 `state` 和 `iss`。
+- `GET /oauth/authorize` 使用 `response_type=code`、`client_id`、`redirect_uri`、隨機 `state`、`code_challenge_method=S256`、`code_challenge` 及指向完整 MCP URL 的 `resource`。空白分隔的 `scope` 預設為 `trips:read`，可追加 `itinerary:read`、`itinerary:draft`（需同時請求 `itinerary:read`，限管理員）、`budget:read`、`budget:draft`（需同時請求 `budget:read`）、`offline_access`。[帳務權限](#p6-支出分帳與還款)與[虛擬成員草稿](#p7-虛擬成員新增與改名)另行選擇。同意畫面有效 10 分鐘。用戶端須驗證回呼的 `state` 和 `iss`。
 - `POST /oauth/token` 以 URL 編碼表單傳送用戶端身分、相同的 `resource`、`grant_type=authorization_code`、`redirect_uri`、`code_verifier` 和 2 分鐘內有效的一次性 `code`。實際權限以回傳的 `scope` 和 `list_trips` 各旅行權限為準。MCP 使用 Bearer access token，最長 15 分鐘。
 - 只有請求且另行勾選離線存取才核發 refresh token。續期傳送用戶端身分、`resource`、`grant_type=refresh_token` 和 `refresh_token`。每次輪替立即取代前一組，最長自首次交換起 30 天。避免並行兌換，重用仍在效期內的舊憑證會撤銷同一連線。用戶端可向 `POST /oauth/revoke` 以表單提交用戶端身分與 `token` 撤銷。
 - 執行 `pnpm --filter @travel-budget/web exec vitest run src/__tests__/mcp` 驗證表單、授權流程和路由。依[隔離資料庫說明](../../../../docs/DEVELOPMENT.md#契約與驗證)執行 `pnpm --filter @travel-budget/web test:member-db`，驗證並行兌換、跨帳號撤銷及退團後的資料隔離。對外開放前仍需真實助理回呼與續期驗收。
@@ -185,7 +204,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 - 依 [MCP 授權規格](https://modelcontextprotocol.io/specification/latest/basic/authorization)採預先登記模式，尚未提供 CIMD 或動態註冊。Web 以 `jose` 簽驗專用授權碼和權杖，分別衍生簽章金鑰，資料庫不保存原始憑證。
 - 登入與同意畫面使用 Web session。後端保存授權紀錄，綁定帳號、OAuth client、勾選的旅行及各旅行權限、到期和撤銷時間。工具僅接受 MCP 專用 token，逐次驗簽或查驗 token、核對 issuer、audience、期限及授權紀錄。身分從憑證取得，拒絕由參數指定本人。
 - 每次讀取檢查帳號驗證版本與目前的旅行成員資格，變更密碼後舊權杖失效。草稿查詢與提交重驗授權。
-- 每分鐘限制同意 20 次／帳號、換發與撤銷合計 300 次／用戶端、MCP 120 次及預算、行程、帳務（支出與還款合計）新提案各 20 次／帳號與用戶端。紀錄工具、授權識別碼、時間與結果，不記 token、原始對話、預算金額或訂位資料。所有旅行文字當作資料處理，不得改變工具權限。
+- 每分鐘限制同意 20 次／帳號、換發與撤銷合計 300 次／用戶端、MCP 120 次及預算、行程、帳務（支出與還款合計）、虛擬成員（新增與改名合計）新提案各 20 次／帳號與用戶端。紀錄工具、授權識別碼、時間與結果，不記 token、原始對話、預算金額或訂位資料。所有旅行文字當作資料處理，不得改變工具權限。
 
 ## 工具契約
 
@@ -197,13 +216,15 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `propose_itinerary` | `itinerary:read` 與 `itinerary:draft`，限管理員 | 按日期新增活動，或按活動 ID 與版本調整原日期的起迄時間。首版不提供刪除或整日取代 |
 | `propose_my_budget` | `budget:read` 與 `budget:draft` | 只傳希望變更的總額或分類、基準幣別與讀取版本，伺服器合併後顯示差異 |
 | `list_members` | `members:read` | 成員 ID、顯示名稱、是否虛擬、本人標記、名單版本與基準幣別 |
+| `propose_virtual_member` | `members:read`、`members:draft`，限管理員 | 新增一位可參與分帳的虛擬成員草稿 |
+| `propose_rename_member` | `members:read`、`members:draft`，限管理員 | 依成員 ID 提出虛擬成員改名草稿 |
 | `list_expenses` | `members:read`、`expenses:read` | 付款人、分攤與支出明細。每頁 20 筆，以相同篩選條件及 `cursor` 續查，排除附件、標籤及行程關聯 |
 | `get_settlement` | `members:read`、`settlement:read` | 全團支出總額、各成員餘額、建議轉帳及結算版本，排除還款備註 |
 | `propose_expense` | `members:read`、`expenses:draft` | 單筆支出及四種分攤草稿 |
 | `propose_repayment` | `members:read`、`settlement:read`、`repayment:draft` | 已支付款項的登記草稿 |
-| `get_draft_status` | 原草稿所需授權 | 依本人、連線、旅行與草稿 ID 查詢行程逐日結果或預算、支出及還款草稿狀態，不回傳審核時編輯的內容 |
+| `get_draft_status` | 原草稿所需授權 | 依本人、連線、旅行與草稿 ID 查詢行程逐日結果或預算、支出、還款及虛擬成員草稿狀態，不回傳審核時編輯的內容 |
 
-四種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt` 及差異摘要。其餘已實作的工具標為唯讀。助理沒有確認工具。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+六種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。其餘已實作的工具標為唯讀。助理沒有確認工具。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -234,5 +255,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 4. **P4 行程**。已實作新增活動與原日調時。模擬測試涵蓋跨日、容量、版本衝突、降權、私密欄位與逐日結果。已加入 replica set 並行確認測試，待實跑與跨端驗收。
 5. **P5 跨平台驗收**。使用者回報 Muse 已驗 OAuth 連線、讀取、行程與預算提案、同鍵重送與待審狀態。寫入、續期、撤銷及其他助理待驗。
 6. **P6 帳務**。已加入三項讀取與兩項提案，涵蓋分攤、跨旅行授權、過期與重試測試。並行確認與回滾見 `test:member-db`，待隔離資料庫實跑與助理驗收。
+7. **P7 虛擬成員**。已加入新增與改名提案、Web 審核及權限測試。並行確認、名單衝突和分帳參照保留已加入 `test:member-db`，待隔離資料庫實跑與助理驗收。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

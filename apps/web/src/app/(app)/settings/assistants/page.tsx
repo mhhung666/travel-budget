@@ -1,4 +1,5 @@
-import { scopeLabels } from '@/lib/mcp/access';
+import { pendingMemberDrafts } from '@/lib/mcp/memberDrafts';
+import { requiresAdmin, scopeLabels } from '@/lib/mcp/access';
 import { pendingLedgerDrafts } from '@/lib/mcp/ledgerDrafts';
 import Link from 'next/link';
 import { pendingItineraries } from '@/lib/mcp/itineraryDrafts';
@@ -35,6 +36,15 @@ export default async function Assistants() {
         g.trips.some(
           (t) => t.scopes.includes('expenses:draft') || t.scopes.includes('repayment:draft')
         )
+      )
+      .map((g) => g._id)
+  );
+  const memberPending = await pendingMemberDrafts(
+    db,
+    actorId,
+    grants
+      .filter((g) =>
+        g.trips.some((t) => adminIds.has(t.tripId) && t.scopes.includes('members:draft'))
       )
       .map((g) => g._id)
   );
@@ -90,7 +100,7 @@ export default async function Assistants() {
                     {[
                       t('basic'),
                       ...trip.scopes
-                        .filter((scope) => scope !== 'itinerary:draft' || adminIds.has(trip.tripId))
+                        .filter((scope) => !requiresAdmin(scope) || adminIds.has(trip.tripId))
                         .map((scope) => t(scopeLabels[scope])),
                     ].join(' · ')}
                   </p>
@@ -141,6 +151,23 @@ export default async function Assistants() {
                         className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
                       >
                         {t('reviewItinerary')}
+                        <span className="text-xs font-normal">{date(d.createdAt)}</span>
+                      </Link>
+                    ))}
+                {adminIds.has(trip.tripId) &&
+                  trip.scopes.includes('members:draft') &&
+                  memberPending
+                    .filter((d) => d.grantId === grant._id && d.tripId === trip.tripId)
+                    .map((d) => (
+                      <Link
+                        key={d._id}
+                        href={ROUTES.MEMBER_DRAFT(d._id)}
+                        prefetch={false}
+                        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
+                      >
+                        {t(
+                          d.proposal && 'memberId' in d.proposal ? 'reviewRename' : 'reviewVirtual'
+                        )}
                         <span className="text-xs font-normal">{date(d.createdAt)}</span>
                       </Link>
                     ))}

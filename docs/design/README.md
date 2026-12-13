@@ -19,7 +19,7 @@ Travel Budget 的 Web（含窄版瀏覽器、PWA）與 Mobile（iOS／Android �
 
 Web 的路由與分享欄位見 [Web 功能](../../apps/web/docs/FEATURES.md) 與 [網站路由](../../apps/web/src/app/)。App 的操作與限制見 [Mobile 功能](../../apps/mobile/docs/FEATURES.md) 與 [原生路由](../../apps/mobile/src/app/)。待辦順序與暫緩範圍見 [路線](../../apps/mobile/docs/ROADMAP.md)。
 
-經 OAuth 授權的[外部 AI 助理](../../apps/web/docs/plans/EXTERNAL_AI.md)可提出本人預算草稿，旅行管理員另可授權行程草稿。成員可另授權名單、支出、結算查詢與[支出及還款草稿](../../apps/web/docs/plans/EXTERNAL_AI.md#p6-支出分帳與還款)。連線管理及線上審核限 Web／PWA。確認支出後才更新分攤，還款紀錄只影響結算，不執行轉帳。本人確認後預算只影響自己，逐日確認的行程會讓旅伴看到。原生 App 重新讀取即可看到已確認的變更。若先在任一端修改相同資料，舊草稿不得覆寫。
+經 OAuth 授權的[外部 AI 助理](../../apps/web/docs/plans/EXTERNAL_AI.md)可提出本人預算草稿，旅行管理員另可授權行程草稿及[虛擬成員新增與改名](../../apps/web/docs/plans/EXTERNAL_AI.md#p7-虛擬成員新增與改名)。新增後可參與分帳，改名保留成員 ID 和既有分攤。成員可另授權名單、支出、結算查詢與[支出及還款草稿](../../apps/web/docs/plans/EXTERNAL_AI.md#p6-支出分帳與還款)。連線管理及線上審核限 Web／PWA。確認支出後才更新分攤，還款紀錄只影響結算，不執行轉帳。本人確認後預算只影響自己，逐日確認的行程會讓旅伴看到。原生 App 重新讀取即可看到已確認的變更。若先在任一端修改相同資料，舊草稿不得覆寫。
 
 ## 共用的產品規則
 

@@ -11,6 +11,7 @@ import {
   parseEdit,
   repaymentProposal,
 } from '@/lib/mcp/ledgerProposal';
+import { decideMember, memberReview } from '@/lib/mcp/memberDrafts';
 import { decideLedger, ledgerReview } from '@/lib/mcp/ledgerDrafts';
 import { authorizationRequest, hash, oauthConfig } from '@/lib/mcp/oauth/config';
 import { authorizeLedger } from '@/lib/ledger';
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   expense: vi.fn(),
   payment: vi.fn(),
   roster: vi.fn(),
+  manageMember: vi.fn(),
   readSettlement: vi.fn(),
   search: vi.fn(),
 }));
@@ -30,7 +32,10 @@ vi.mock('@/lib/paymentWrite', () => ({
   writePayment: mocks.payment,
   readPaymentContext: mocks.readSettlement,
 }));
-vi.mock('@/lib/memberManagement', () => ({ roster: mocks.roster }));
+vi.mock('@/lib/memberManagement', () => ({
+  roster: mocks.roster,
+  manageMember: mocks.manageMember,
+}));
 vi.mock('@/lib/expenseSearch', () => ({
   readExpenseSearch: mocks.search,
   ExpenseSearchChanged: class extends Error {},
@@ -86,14 +91,14 @@ const session = { inTransaction: () => true, withTransaction: (f: () => unknown)
 const parent = {
   _id: new mongo.ObjectId(tripId),
   name: 'Trip',
-  members: [{ user: new mongo.ObjectId(actorId) }],
+  members: [{ user: new mongo.ObjectId(actorId), role: 'admin' }],
 };
 const stored = new Map<string, mongo.Document>();
 let revoked = false;
 const db = {
   client: { withSession: (work: (s: typeof session) => unknown) => work(session) },
   collection(name: string) {
-    if (name === 'mcpledgerdrafts')
+    if (name === 'mcpledgerdrafts' || name === 'mcpmemberdrafts')
       return {
         findOne: (q: mongo.Document) => {
           const row = stored.get(q._id);
@@ -138,6 +143,8 @@ const db = {
 } as unknown as mongo.Db;
 beforeEach(() => {
   stored.clear();
+  parent.members[0].role = 'admin';
+  mocks.manageMember.mockImplementation(async (...args) => args.at(-1)(session, true));
   revoked = false;
   vi.stubEnv('APP_URL', issuer);
   vi.stubEnv(
@@ -170,14 +177,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('exposes 11 tools only with complete permission and does not expand previous grants', async () => {
+it('exposes 13 tools only with complete permission and does not expand previous grants', async () => {
   const tools = listTools(grant);
-  expect(tools).toHaveLength(11);
+  expect(tools).toHaveLength(13);
   expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual([
     'propose_my_budget',
     'propose_itinerary',
     'propose_expense',
     'propose_repayment',
+    'propose_virtual_member',
+    'propose_rename_member',
   ]);
   const previous: OAuthGrant = {
     ...grant,
@@ -222,6 +231,7 @@ it('checks dependent permissions in both the request and per-trip consent', () =
     code_challenge: hash('x'.repeat(50)),
   };
   for (const scopes of [
+    ['members:draft'],
     ['expenses:draft'],
     ['expenses:read'],
     ['repayment:draft', 'members:read'],
@@ -315,6 +325,138 @@ it('rejects bad rates, split totals, invalid participants, hidden fields, confir
   ).toMatchObject({ structuredContent: { error: 'SETTLEMENT_CHANGED' } });
   expect(stored.size).toBe(0);
 });
+const virtualInput = {
+  tripId,
+  requestId: randomUUID(),
+  expectedRevision: revision,
+  displayName: 'New guest',
+};
+async function proposeMember(rename = false) {
+  const name = rename ? 'propose_rename_member' : 'propose_virtual_member';
+  const args = rename ? { ...virtualInput, memberId: guest } : virtualInput;
+  const output = await callTool(grant, name, args);
+  const [id] = stored.keys();
+  expect(output).toMatchObject({
+    structuredContent: {
+      draftId: expect.stringMatching(/^m_/),
+      reviewUrl: issuer + '/settings/assistants/members/' + id,
+      status: 'pending',
+    },
+  });
+  expect(await callTool(grant, name, args)).toEqual(output);
+  expect(stored.size).toBe(1);
+  const review = await memberReview(db, actorId, id);
+  expect(review).toMatchObject({
+    memberId: rename ? guest : null,
+    previousName: rename ? 'Bob' : null,
+    displayName: 'New guest',
+  });
+  const form = new FormData();
+  form.set('decision', 'apply');
+  form.set('displayName', ' Edited guest ');
+  return { identity: { id, actorId, tripId, operationId: review!.operationId }, form };
+}
+it.each([true, false])(
+  'binds the reviewed virtual member operation and retries only once (rename=%s)',
+  async (rename) => {
+    const { identity, form } = await proposeMember(rename);
+    expect(mocks.manageMember).not.toHaveBeenCalled();
+    expect(await memberReview(db, peer, identity.id)).toBeNull();
+    expect(
+      await callTool(grant, 'propose_virtual_member', { ...virtualInput, displayName: 'Other' })
+    ).toMatchObject({ structuredContent: { error: 'REQUEST_ID_REUSED' } });
+    await expect(
+      decideMember(db, { ...identity, operationId: randomUUID() }, form)
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    form.set('memberId', peer);
+    form.set('role', 'admin');
+    form.set('displayName', rename ? ' Bob ' : ' ');
+    expect(await decideMember(db, identity, form)).toBe('invalid');
+    form.set('displayName', ' Edited guest ');
+    expect(await decideMember(db, identity, form)).toBe('applied');
+    expect(await decideMember(db, identity, form)).toBe('applied');
+    expect(mocks.manageMember).toHaveBeenCalledTimes(1);
+    expect(mocks.manageMember).toHaveBeenCalledWith(
+      db,
+      actorId,
+      tripId,
+      rename ? 'member.rename' : 'member.create',
+      {
+        client_request_id: identity.operationId,
+        expected_revision: revision,
+        display_name: 'Edited guest',
+      },
+      expect.any(String),
+      rename ? guest : undefined,
+      expect.any(Function)
+    );
+    const request = { tripId, draftId: identity.id };
+    const result = await callTool(grant, 'get_draft_status', request);
+    expect(result).toMatchObject({ structuredContent: { status: 'applied' } });
+    expect(JSON.stringify(result)).not.toContain('Edited guest');
+    const other: OAuthGrant = { ...grant, grantId: randomUUID() };
+    expect(await callTool(other, 'get_draft_status', request)).toMatchObject({ isError: true });
+  }
+);
+it('rejects real or unknown members, unchanged names, stale revisions and ungranted or privileged fields', async () => {
+  for (const [fields, error] of [
+    [{ memberId: peer }, 'NOT_FOUND'],
+    [{ memberId: id() }, 'NOT_FOUND'],
+    [{ displayName: 'Bob' }, 'NO_CHANGES'],
+    [{ expectedRevision: settlementRevision }, 'RESOURCE_CHANGED'],
+    [{ displayName: ' ' }, 'INVALID_ARGUMENTS'],
+    [{ role: 'admin' }, 'INVALID_ARGUMENTS'],
+    [{ tripId: id() }, 'NOT_FOUND'],
+  ] as const) {
+    expect(
+      await callTool(grant, 'propose_rename_member', {
+        ...virtualInput,
+        memberId: guest,
+        ...fields,
+      })
+    ).toMatchObject({ structuredContent: { error } });
+  }
+  const readOnly: OAuthGrant = { ...grant, trips: [{ tripId, scopes: ['members:read'] }] };
+  expect(await callTool(readOnly, 'propose_virtual_member', virtualInput)).toMatchObject({
+    isError: true,
+  });
+  parent.members[0].role = 'member';
+  expect(await callTool(grant, 'propose_virtual_member', virtualInput)).toMatchObject({
+    isError: true,
+  });
+  expect(stored.size).toBe(0);
+});
+it.each(['demoted', 'revoked', 'expired', 'discarded', 'conflict'])(
+  'protects a virtual member draft when %s',
+  async (reason) => {
+    const { identity, form } = await proposeMember();
+    if (reason === 'demoted') {
+      parent.members[0].role = 'member';
+      expect(await memberReview(db, actorId, identity.id)).toBeNull();
+      expect(
+        await callTool(grant, 'get_draft_status', { tripId, draftId: identity.id })
+      ).toMatchObject({ isError: true });
+      await expect(decideMember(db, identity, form)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    } else if (reason === 'revoked') {
+      mocks.manageMember.mockImplementationOnce(async (...args) => {
+        revoked = true;
+        await args.at(-1)(session, true);
+      });
+      await expect(decideMember(db, identity, form)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect(stored.get(identity.id)?.status).toBe('pending');
+    } else {
+      if (reason === 'discarded') form.set('decision', 'discard');
+      if (reason === 'expired') stored.get(identity.id)!.expiresAt = new Date(0);
+      if (reason === 'conflict')
+        mocks.manageMember.mockImplementationOnce(async (...args) => {
+          await args.at(-1)(session, false);
+          throw Error('RESOURCE_CHANGED');
+        });
+      expect(await decideMember(db, identity, form)).toBe(reason);
+      if (reason !== 'conflict') expect(mocks.manageMember).not.toHaveBeenCalled();
+    }
+  }
+);
 async function propose(p: typeof expense | typeof repayment = expense) {
   const output = await callTool(grant, 'payerId' in p ? 'propose_expense' : 'propose_repayment', p);
   expect(output).toMatchObject({ structuredContent: { status: 'pending' } });
