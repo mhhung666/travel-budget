@@ -13,7 +13,7 @@ export type HistoryRow = {
   requiredScope?: ExtraScope;
   requiredScopes?: ExtraScope[];
   kind?: 'expenses' | 'repayment' | 'trip-create' | 'trip-settings';
-  rows?: (Partial<Decision> & { date: string })[];
+  rows?: (Partial<Decision> & { date: string; restoredAt?: Date })[];
 } & Partial<Decision>;
 
 export function activityFeature(source: (typeof sources)[number], row: HistoryRow) {
@@ -115,6 +115,7 @@ export async function recentActivity(
               'rows.status': 1,
               'rows.decidedAt': 1,
               'rows.date': 1,
+              'rows.restoredAt': 1,
             },
           }
         )
@@ -126,8 +127,15 @@ export async function recentActivity(
         const decisions =
           source === 'itinerary'
             ? (row.rows ?? [])
-            : [{ status: row.status, decidedAt: row.decidedAt, date: undefined }];
-        return decisions.flatMap(({ status, decidedAt, date }) => {
+            : [
+                {
+                  status: row.status,
+                  decidedAt: row.decidedAt,
+                  date: undefined,
+                  restoredAt: row.restoredAt,
+                },
+              ];
+        return decisions.flatMap(({ status, decidedAt, date, restoredAt }) => {
           if (
             !feature ||
             !decidedAt ||
@@ -139,7 +147,7 @@ export async function recentActivity(
             {
               source,
               id: row._id,
-              restoredAt: row.restoredAt,
+              restoredAt: restoredAt ?? row.restoredAt,
               key: source + row._id + (date ?? ''),
               grantId: row.grantId,
               tripId: row.tripId,

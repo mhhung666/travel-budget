@@ -142,6 +142,9 @@
         "destination": "目的地",
         "currency": "帳本幣別",
         "activity": "行程活動",
+        "noteChanged": "活動備註已變更",
+        "pinRemoved": "地圖標記已移除",
+        "payerChanged": "付款人已更換（同名旅伴）",
         "dayTitle": "當日標題",
         "amount": "帳本金額",
         "payer": "付款人",
@@ -152,7 +155,8 @@
         "receipts": "新增收據張數",
         "originalAmount": "原幣金額",
         "rate": "匯率"
-      }
+      },
+      "incomplete": "這筆紀錄的原先資料不完整（例如原旅伴已退團或資料缺漏），無法自動復原。"
     },
     "permissions": {
       "allowAll": "授權所有旅行",

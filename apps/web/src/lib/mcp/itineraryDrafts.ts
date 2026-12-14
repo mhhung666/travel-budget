@@ -487,8 +487,15 @@ export async function decideItinerary(
               session,
               options
             );
+            // P10 edits commit as a unit. Never offer a partial inverse for a
+            // batch containing structural edits, even on a different date.
+            const allowUndo = input.edits.every(
+              (d) =>
+                !d.order &&
+                d.changes.every((c) => c.kind === 'update' && !c.toDate && !c.uploadIds?.length)
+            );
             for (const item of plan.days)
-              history['auditByDate.' + item.edit.date] = batchChanges(item);
+              history['auditByDate.' + item.edit.date] = batchChanges(item, allowUndo);
             next = 'applied';
           }
         } else if (decision === 'apply' && 'days' in draft.proposal) {
@@ -557,16 +564,23 @@ export async function decideItinerary(
               throw new TripWriteError('CONFLICT');
             next = result.status === 'failed' ? 'conflict' : 'applied';
           } else {
-            const updated = await reschedule(
+            const rescheduled = await reschedule(
               db,
               { ...identity, operationId: draft.rows[index].updateId },
               day,
               session,
               options
             );
-            next = updated ? 'applied' : 'conflict';
+            next = rescheduled ? 'applied' : 'conflict';
+            if (rescheduled) {
+              history['auditByDate.' + date] = dayChanges(
+                day,
+                draft.rows[index].original,
+                rescheduled
+              );
+            }
           }
-          if (next === 'applied')
+          if (next === 'applied' && day.kind === 'append')
             history['auditByDate.' + date] = dayChanges(day, draft.rows[index].original);
         }
         const path = 'edits' in draft.proposal ? 'rows.$[]' : 'rows.$';
@@ -643,5 +657,16 @@ async function reschedule(
     session,
     options
   );
-  return terminal.status === 'committed';
+  if (terminal.status !== 'committed') return null;
+  return {
+    dayId,
+    activityId,
+    dayRevision: terminal.result?.dayRevision ?? day.expectedDay.revision + 1,
+    activityRevision: terminal.result?.activityRevision ?? day.expectedActivityRevision + 1,
+    previous: {
+      time: (target.time as string | null | undefined) ?? null,
+      endTime: (target.endTime as string | null | undefined) ?? null,
+      endDayOffset: (target.endDayOffset as number | null | undefined) ?? null,
+    },
+  };
 }

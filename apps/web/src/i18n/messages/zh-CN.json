@@ -142,6 +142,9 @@
         "destination": "目的地",
         "currency": "账本币种",
         "activity": "行程活动",
+        "noteChanged": "活动备注已更改",
+        "pinRemoved": "地图标记已移除",
+        "payerChanged": "付款人已更换（同名旅伴）",
         "dayTitle": "当日标题",
         "amount": "账本金额",
         "payer": "付款人",
@@ -152,7 +155,8 @@
         "receipts": "新增收据数",
         "originalAmount": "原币金额",
         "rate": "汇率"
-      }
+      },
+      "incomplete": "这条记录的原始数据不完整（例如原旅伴已退团或数据缺失），无法自动撤销。"
     },
     "permissions": {
       "allowAll": "授权所有旅行",

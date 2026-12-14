@@ -122,6 +122,13 @@ it('keeps hidden fields private but includes them in revision checks and closes 
   expect(updateOne.mock.calls[0][1]).toEqual({ $set: { description: 'Train' } });
   expect(log).toHaveBeenCalledTimes(1);
   expect(finish).toHaveBeenCalledTimes(2);
-  expect(finish).toHaveBeenLastCalledWith(session, true);
+  expect(finish).toHaveBeenLastCalledWith(
+    session,
+    true,
+    expect.objectContaining({
+      revision: expect.any(String),
+      before: expect.objectContaining({ description: 'Taxi' }),
+    })
+  );
   expect(receipts.size).toBe(2);
 });

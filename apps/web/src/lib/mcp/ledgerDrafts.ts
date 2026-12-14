@@ -378,9 +378,24 @@ export async function decideLedger(
     const prepared =
       reviewed && prepareProposal(reviewed, draft.members, operationId, draft.attachments);
     if (!reviewed || !prepared || prepared.kind !== draft.kind) return 'invalid';
-    const audit = ledgerChanges(reviewed, draft.members, draft.before);
-    const onReceipt = (session: mongo.ClientSession, committed: boolean) =>
-      finish(session, committed ? 'applied' : 'conflict', committed ? audit : undefined);
+    const onReceipt = (
+      session: mongo.ClientSession,
+      committed: boolean,
+      meta?: { revision?: string; before?: ExpenseEditContext['expense']; incomplete?: boolean }
+    ) =>
+      finish(
+        session,
+        committed ? 'applied' : 'conflict',
+        committed
+          ? ledgerChanges(
+              reviewed,
+              draft.members,
+              meta?.before ?? draft.before,
+              meta?.revision,
+              meta?.incomplete
+            )
+          : undefined
+      );
     try {
       if ('operation' in prepared && prepared.operation === 'expense.attach_receipts') {
         const { attachExpenseReceipts } = await import('@/lib/expenseMaintenance');

@@ -74,8 +74,11 @@ export default async function Activity({ params, searchParams }: Props) {
         const latest = await activityDetail(db, actorId, target);
         if (!latest) return 'denied';
         if (!latest.restoredAt) {
-          if (error instanceof TripWriteError)
-            return error.code === 'CONFLICT' ? 'changed' : 'denied';
+          if (error instanceof TripWriteError) {
+            if (error.code === 'CONFLICT') return 'changed';
+            if (error.code === 'VALIDATION_ERROR') return 'incomplete';
+            return 'denied';
+          }
           return 'unknown';
         }
       } catch {
@@ -87,6 +90,7 @@ export default async function Activity({ params, searchParams }: Props) {
       ROUTES.ASSISTANT_HISTORY,
       ROUTES.SETTINGS_ASSISTANTS,
       ROUTES.TRIP_DETAIL(tripId),
+      ROUTES.TRIP_SETTLEMENT(tripId),
       ROUTES.TRIPS,
     ])
       revalidatePath(url);
@@ -114,36 +118,42 @@ export default async function Activity({ params, searchParams }: Props) {
             <span>{t('activity.before')}</span>
             <span>{t('activity.after')}</span>
           </div>
-          {detail.changes.map(({ field, before, after, label, unit, beforeType, afterType }, i) => {
-            const render = (value: string | number | null) =>
-              value === null || value === ''
-                ? '—'
-                : typeof value === 'number'
-                  ? (unit ? unit + ' ' : '') +
-                    format.number(value, { maximumFractionDigits: field === 'rate' ? 12 : 2 })
-                  : field === 'category'
-                    ? categoryName(value)
-                    : value;
-            return (
-              <div key={i} className="px-4 py-4">
-                <h2 className="mb-2 break-words text-xs font-medium text-muted-foreground">
-                  {t('activity.fields.' + field)}
-                  {label ? ' · ' + (field === 'categoryBudget' ? categoryName(label) : label) : ''}
-                </h2>
-                <div className="grid grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)] items-center gap-2 whitespace-pre-wrap break-words text-sm tabular-nums">
-                  <span className="text-muted-foreground">
-                    {render(before)}
-                    {beforeType && ' · ' + activityType(beforeType)}
-                  </span>
-                  <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
-                  <span className="font-medium">
-                    {render(after)}
-                    {afterType && ' · ' + activityType(afterType)}
-                  </span>
+          {detail.changes.map(
+            ({ field, before, after, label, unit, beforeType, afterType, summaryOnly }, i) => {
+              const render = (value: string | number | null) =>
+                value === null || value === ''
+                  ? '—'
+                  : typeof value === 'number'
+                    ? (unit ? unit + ' ' : '') +
+                      format.number(value, { maximumFractionDigits: field === 'rate' ? 12 : 2 })
+                    : field === 'category'
+                      ? categoryName(value)
+                      : value;
+              return (
+                <div key={i} className="px-4 py-4">
+                  <h2 className="mb-2 break-words text-xs font-medium text-muted-foreground">
+                    {t('activity.fields.' + field)}
+                    {label
+                      ? ' · ' + (field === 'categoryBudget' ? categoryName(label) : label)
+                      : ''}
+                  </h2>
+                  {!summaryOnly && (
+                    <div className="grid grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)] items-center gap-2 whitespace-pre-wrap break-words text-sm tabular-nums">
+                      <span className="text-muted-foreground">
+                        {render(before)}
+                        {beforeType && ' · ' + activityType(beforeType)}
+                      </span>
+                      <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
+                      <span className="font-medium">
+                        {render(after)}
+                        {afterType && ' · ' + activityType(afterType)}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              </div>
-            );
-          })}
+              );
+            }
+          )}
         </section>
       ) : (
         <p className="mt-5 rounded-xl bg-muted p-4 text-sm">{t('activity.noDetails')}</p>
@@ -156,7 +166,11 @@ export default async function Activity({ params, searchParams }: Props) {
       ) : detail.canUndo ? (
         <UndoForm undo={undo} />
       ) : (
-        <p className="mt-3 text-sm text-muted-foreground">{t('activity.readOnly')}</p>
+        <p className="mt-3 text-sm text-muted-foreground">
+          {t(
+            detail.undoBlockedReason === 'incomplete' ? 'activity.incomplete' : 'activity.readOnly'
+          )}
+        </p>
       )}
       <Link
         href={ROUTES.TRIP_DETAIL(tripId)}

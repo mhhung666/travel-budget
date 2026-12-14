@@ -169,6 +169,7 @@ async function contextInSnapshot(
   secret: string
 ): Promise<
   | (ExpenseEditContext & {
+      completeSplit: boolean;
       capabilities: { splitModes: z.infer<typeof expenseSplitModeSchema>[] };
     })
   | null
@@ -318,6 +319,8 @@ async function contextInSnapshot(
   });
   return {
     ...context,
+    // Do not treat display defaults for missing historical currency fields as stored values.
+    completeSplit: validStructure && validMembers,
     capabilities: {
       ...context.capabilities,
       splitModes: ['equal', 'amount', 'percent', 'shares'],
@@ -353,7 +356,8 @@ export function readExpenseEditContext(
   return withTripWriteInDatabase(db, tripId, actorId, async (session) => {
     const context = await contextInSnapshot(db, session, tripId, expenseId, secret);
     if (!context) throw new TripEntryError('NOT_FOUND');
-    return context;
+    const { completeSplit: _completeSplit, ...publicContext } = context;
+    return publicContext;
   });
 }
 function mobileExpenseChanges(
@@ -431,7 +435,11 @@ export async function maintainExpense(
   body: unknown,
   secret: string,
   cleanup = cleanupRetiredBlobs,
-  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
+  onReceipt?: (
+    session: mongo.ClientSession,
+    committed: boolean,
+    meta?: { revision?: string; before?: ExpenseEditContext['expense']; incomplete?: boolean }
+  ) => Promise<void>
 ): Promise<ExpenseMutationResult> {
   const input =
     operation === 'expense.update'
@@ -462,8 +470,13 @@ export async function maintainExpense(
 
           let keys: string[] = [];
           let description = current.expense.description;
+          let incomplete = false;
           if (operation === 'expense.update') {
             const update = input as ExpenseUpdateV2Input;
+            incomplete =
+              (update.mode !== 'basic' && !current.completeSplit) ||
+              (update.changes.category !== undefined &&
+                current.expense.category !== current.category);
             const set = mobileExpenseChanges(update, current);
             if (!set) return reject('VALIDATION_ERROR');
             description = update.changes.description ?? description;
@@ -488,7 +501,11 @@ export async function maintainExpense(
             operation === 'expense.update'
               ? await contextInSnapshot(db, session, tripId, expenseId, secret)
               : null;
-          await onReceipt?.(session, true);
+          await onReceipt?.(session, true, {
+            revision: next?.revision,
+            before: current.expense,
+            incomplete,
+          });
           return {
             terminal: {
               status: 'committed',
@@ -508,6 +525,184 @@ export async function maintainExpense(
       await Promise.resolve()
         .then(() => cleanup(db, accepted.keys))
         .catch(() => undefined);
+      return accepted.terminal.result as ExpenseMutationResult;
+    } catch (error) {
+      if (error instanceof TripWriteError && error.code === 'CONFLICT')
+        throw new TripEntryError('IDEMPOTENCY_CONFLICT');
+      if ((error as { code?: number })?.code === 11000 && attempt < 9) continue;
+      throw error;
+    }
+  }
+  throw new TripEntryError('BUSY');
+}
+
+const restoreExpenseInputSchema = z.discriminatedUnion('mode', [
+  z.strictObject({
+    client_request_id: z.string().uuid(),
+    expected_revision: z.string().regex(/^[a-f0-9]{64}$/),
+    base_currency: z.string().min(1),
+    mode: z.literal('basic'),
+    previous: z
+      .strictObject({
+        description: z.string().trim().min(1).max(200).optional(),
+        category: z.enum(expenseCategories).optional(),
+        date: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+      })
+      .refine((v) => Object.keys(v).length > 0),
+  }),
+  z.strictObject({
+    client_request_id: z.string().uuid(),
+    expected_revision: z.string().regex(/^[a-f0-9]{64}$/),
+    base_currency: z.string().min(1),
+    mode: z.literal('split'),
+    previous: z.strictObject({
+      description: z.string().trim().min(1).max(200),
+      category: z.enum(expenseCategories),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      payerId: z.string().regex(/^[a-f0-9]{24}$/i),
+      amount: z.number().positive(),
+      originalAmount: z.number().positive(),
+      currency: z.string().min(1),
+      exchangeRate: z.number().positive(),
+      splits: z
+        .array(
+          z.strictObject({
+            userId: z.string().regex(/^[a-f0-9]{24}$/i),
+            shareAmount: z.number().min(0),
+          })
+        )
+        .min(1)
+        .max(MAX_EXPENSE_MEMBERS),
+    }),
+  }),
+]);
+
+export async function restoreExpense(
+  db: mongo.Db,
+  actorId: string,
+  tripId: string,
+  expenseId: string,
+  body: unknown,
+  secret: string,
+  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
+): Promise<ExpenseMutationResult> {
+  const parsed = restoreExpenseInputSchema.safeParse(body);
+  if (!parsed.success) throw new TripEntryError('VALIDATION_ERROR');
+  const input = parsed.data;
+  const request = expenseRequest(
+    `${actorId.toLowerCase()}:${input.client_request_id.toLowerCase()}`,
+    ledgerFingerprint({ operation: 'expense.restore', tripId, expenseId, input })
+  );
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      const accepted = await withTripWriteInDatabase(db, tripId, actorId, (session) =>
+        withExpenseReceipt(db, session, request, async () => {
+          if (ledgerMismatch() || currentLedger().baseCurrency !== input.base_currency)
+            throw new TripEntryError('LEDGER_CURRENCY_MISMATCH');
+          const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
+          if (!current) throw new TripEntryError('RESOURCE_GONE');
+          if (current.revision !== input.expected_revision)
+            throw new TripEntryError('RESOURCE_CHANGED');
+
+          const set: Record<string, unknown> = {};
+          let description = current.expense.description;
+          if (input.mode === 'basic') {
+            const { description: prevDesc, category, date } = input.previous;
+            if (date !== undefined) {
+              const dt = new Date(date + 'T00:00:00.000Z');
+              if (Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== date)
+                throw new TripEntryError('VALIDATION_ERROR');
+              set.date = dt;
+            }
+            if (prevDesc !== undefined) {
+              set.description = prevDesc;
+              description = prevDesc;
+            }
+            if (category !== undefined) set.category = category;
+          } else {
+            const p = input.previous;
+            const dt = new Date(p.date + 'T00:00:00.000Z');
+            if (
+              Number.isNaN(dt.getTime()) ||
+              dt.toISOString().slice(0, 10) !== p.date ||
+              !isSupportedCurrency(p.currency) ||
+              (p.currency === currentLedger().baseCurrency && p.exchangeRate !== 1) ||
+              !Number.isFinite(p.originalAmount * p.exchangeRate) ||
+              roundMoney(p.originalAmount) !== p.originalAmount ||
+              p.amount < 0.01 ||
+              p.amount > MAX_EXPENSE_AMOUNT ||
+              roundMoney(p.originalAmount * p.exchangeRate) !== p.amount
+            )
+              throw new TripEntryError('VALIDATION_ERROR');
+
+            const memberIds = new Set(current.options.members.map((m) => m.id));
+            if (!memberIds.has(p.payerId.toLowerCase()))
+              throw new TripEntryError('VALIDATION_ERROR');
+            const seen = new Set<string>();
+            let sum = 0;
+            const splits: { user: mongo.ObjectId; shareAmount: number }[] = [];
+            for (const s of p.splits) {
+              const uid = s.userId.toLowerCase();
+              if (
+                seen.has(uid) ||
+                !memberIds.has(uid) ||
+                !isCentShare(s.shareAmount) ||
+                s.shareAmount > MAX_EXPENSE_AMOUNT
+              )
+                throw new TripEntryError('VALIDATION_ERROR');
+              seen.add(uid);
+              sum += s.shareAmount;
+              splits.push({ user: new mongo.ObjectId(uid), shareAmount: s.shareAmount });
+            }
+            if (roundMoney(sum - p.amount) !== 0) throw new TripEntryError('VALIDATION_ERROR');
+
+            description = p.description;
+            set.description = p.description;
+            set.category = p.category;
+            set.date = dt;
+            set.payer = new mongo.ObjectId(p.payerId.toLowerCase());
+            set.amount = p.amount;
+            set.originalAmount = p.originalAmount;
+            set.currency = p.currency;
+            set.exchangeRate = p.exchangeRate;
+            set.splits = splits;
+          }
+
+          await db
+            .collection('expenses')
+            .updateOne(
+              { _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) },
+              { $set: set },
+              { session }
+            );
+          await recordExpenseActivity(db, session, {
+            tripId,
+            actorId,
+            actorName: current.options.members.find((m) => m.id === actorId)?.displayName ?? '',
+            type: 'expense_updated',
+            meta: { expense_id: expenseId, description },
+          });
+          const next = await contextInSnapshot(db, session, tripId, expenseId, secret);
+          await onReceipt?.(session, true);
+          return {
+            terminal: {
+              status: 'committed' as const,
+              operation: 'expense.update' as const,
+              resourceId: expenseId,
+              result: {
+                tripId,
+                expenseId,
+                ...(next ? { revision: next.revision } : {}),
+              },
+            },
+            keys: [],
+          };
+        })
+      );
+      if (accepted.terminal.status === 'rejected') throw new TripEntryError(accepted.terminal.code);
       return accepted.terminal.result as ExpenseMutationResult;
     } catch (error) {
       if (error instanceof TripWriteError && error.code === 'CONFLICT')

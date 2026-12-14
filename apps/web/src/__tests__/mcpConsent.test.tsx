@@ -15,6 +15,7 @@ import Activity from '@/app/(app)/settings/assistants/activity/[source]/[id]/pag
 import Assistants from '@/app/(app)/settings/assistants/page';
 import Authorize from '@/app/oauth/authorize/page';
 import { ConsentForm } from '@/app/oauth/authorize/ConsentForm';
+import { TripWriteError } from '@/lib/tripWriteTransaction';
 import { hash } from '@/lib/mcp/oauth/config';
 
 const mock = vi.hoisted(() => ({
@@ -1172,9 +1173,50 @@ it.each([true, false])(
     if (valid) {
       await waitFor(() => expect(mock.undoActivity).toHaveBeenCalledWith({}, 'owner', target));
       expect(mock.revalidate).toHaveBeenCalledWith('/settings/assistants/activity');
+      expect(mock.revalidate).toHaveBeenCalledWith('/trips/1/settlement');
     } else {
       expect(await screen.findByRole('alert')).toHaveTextContent('denied');
       expect(mock.undoActivity).not.toHaveBeenCalled();
     }
   }
 );
+it('explains incomplete undo reasons both statically and when undo fails validation', async () => {
+  const target = { source: 'ledger', id: 'e_' + 'b'.repeat(43) };
+  mock.activityDetail.mockResolvedValueOnce({
+    tripId: '1',
+    tripName: 'Yangshuo',
+    feature: 'expenseUpdate',
+    clientName: 'Muse',
+    canUndo: false,
+    undoBlockedReason: 'incomplete',
+    decidedAt: new Date(),
+    changes: [{ field: 'amount', before: 300, after: 600, unit: 'TWD' }],
+  });
+  render(await Activity({ params: Promise.resolve(target), searchParams: Promise.resolve({}) }));
+  expect(screen.getByText('activity.incomplete')).toBeVisible();
+
+  cleanup();
+  mock.activityDetail
+    .mockResolvedValueOnce({
+      tripId: '1',
+      tripName: 'Yangshuo',
+      feature: 'expenseUpdate',
+      clientName: 'Muse',
+      canUndo: true,
+      decidedAt: new Date(),
+      changes: [{ field: 'amount', before: 300, after: 600, unit: 'TWD' }],
+    })
+    .mockResolvedValueOnce({
+      tripId: '1',
+      tripName: 'Yangshuo',
+      feature: 'expenseUpdate',
+      clientName: 'Muse',
+      canUndo: true,
+      decidedAt: new Date(),
+      changes: [{ field: 'amount', before: 300, after: 600, unit: 'TWD' }],
+    });
+  mock.undoActivity.mockRejectedValueOnce(new TripWriteError('VALIDATION_ERROR'));
+  render(await Activity({ params: Promise.resolve(target), searchParams: Promise.resolve({}) }));
+  fireEvent.click(screen.getByRole('button', { name: /undo/ }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('incomplete');
+});

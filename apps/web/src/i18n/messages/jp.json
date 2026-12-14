@@ -142,6 +142,9 @@
         "destination": "目的地",
         "currency": "帳簿通貨",
         "activity": "予定",
+        "noteChanged": "アクティビティのメモを変更しました",
+        "pinRemoved": "地図のピンを削除しました",
+        "payerChanged": "同名の別のメンバーに支払者を変更しました",
         "dayTitle": "日のタイトル",
         "amount": "帳簿金額",
         "payer": "支払者",
@@ -152,7 +155,8 @@
         "receipts": "追加した領収書の数",
         "originalAmount": "元の通貨での金額",
         "rate": "為替レート"
-      }
+      },
+      "incomplete": "元のデータが不完全なため（参加者の退出など）、この変更は自動で元に戻せません。"
     },
     "permissions": {
       "allowAll": "すべての旅行を許可",

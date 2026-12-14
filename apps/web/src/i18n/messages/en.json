@@ -142,6 +142,9 @@
         "destination": "Destination",
         "currency": "Ledger currency",
         "activity": "Activity",
+        "noteChanged": "Activity note changed",
+        "pinRemoved": "Map pin removed",
+        "payerChanged": "Payer changed to another member with the same name",
         "dayTitle": "Day title",
         "amount": "Ledger amount",
         "payer": "Paid by",
@@ -152,7 +155,8 @@
         "receipts": "Receipts added",
         "originalAmount": "Original amount",
         "rate": "Exchange rate"
-      }
+      },
+      "incomplete": "The original data is incomplete (for example, a participant left the trip), so this change cannot be undone automatically."
     },
     "permissions": {
       "allowAll": "Allow all trips",

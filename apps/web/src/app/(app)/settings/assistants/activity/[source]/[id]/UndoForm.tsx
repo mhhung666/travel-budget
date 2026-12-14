@@ -3,7 +3,7 @@ import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 
-export type Feedback = 'changed' | 'denied' | 'unknown' | 'restored' | null;
+export type Feedback = 'changed' | 'incomplete' | 'denied' | 'unknown' | 'restored' | null;
 export function UndoForm({
   undo,
 }: {
@@ -28,7 +28,9 @@ export function UndoForm({
       <Button
         type="submit"
         className="mt-4 min-h-11 w-full"
-        disabled={pending || feedback === 'changed' || feedback === 'denied'}
+        disabled={
+          pending || feedback === 'changed' || feedback === 'incomplete' || feedback === 'denied'
+        }
       >
         {t(pending ? 'restoring' : 'undo')}
       </Button>
