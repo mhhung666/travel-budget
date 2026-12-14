@@ -5,6 +5,7 @@ import { mongo } from 'mongoose';
 import { describe, it, expect, vi } from 'vitest';
 import { recentActivity } from '@/lib/mcp/activity';
 import { budgetReview, decideBudget } from '@/lib/mcp/budgetDrafts';
+import { decideTrip, tripReview } from '@/lib/mcp/tripDrafts';
 import { callTool } from '@/lib/mcp/tools';
 import { dbConnect } from '@/lib/mongodb';
 import type { ReadGrant } from '@/lib/mcp/access';
@@ -258,6 +259,73 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       expect(await callTool(access, 'list_trips', {})).toMatchObject({
         structuredContent: { trips: [] },
       });
+
+      const tripScopes = [
+        'trip-create:draft',
+        'trip-create:write',
+        'trip-settings:read',
+        'trip-settings:draft',
+        'trip-settings:write',
+      ] as const;
+      const tripCode = await approve(
+        db,
+        config,
+        { ...request, requested: ['trips:read', ...tripScopes] },
+        owner,
+        { allTripScopes: [...tripScopes] },
+        randomUUID()
+      );
+      const tripTokens = await redeem(
+        new URLSearchParams({
+          grant_type: 'authorization_code',
+          resource,
+          code_verifier,
+          redirect_uri,
+          code: tripCode!,
+        })
+      );
+      const tripAccess = async () => {
+        const current = await resolveAccess(db, config, tripTokens!.access_token);
+        if (!current || current === 'limited') throw new Error('Missing trip grant');
+        return current;
+      };
+      const beforeCreation = await tripAccess();
+      const create = { requestId: randomUUID(), name: 'New trip', baseCurrency: 'JPY' };
+      const runCreate = () => callTool(beforeCreation, 'create_trip', create);
+      const created = await Promise.all([runCreate(), runCreate()]);
+      expect(created[0]).toMatchObject({ structuredContent: { status: 'applied' } });
+      expect(created[1]).toEqual(created[0]);
+      expect(await db.collection('trips').countDocuments({ name: 'New trip' })).toBe(1);
+      const createdId = JSON.parse(created[0]!.content[0].text).tripId;
+      const current = await tripAccess();
+      const settings = await callTool(current, 'get_trip_settings', { tripId: createdId });
+      const update = {
+        tripId: createdId,
+        expectedRevision: JSON.parse(settings!.content[0].text).revision,
+        requestId: randomUUID(),
+        changes: { name: 'First' },
+      };
+      const draft = await callTool(current, 'propose_trip_update', update);
+      const id = JSON.parse(draft!.content[0].text).draftId;
+      const operationId = (await tripReview(db, access.actorId, id))!.operationId;
+      const raceUpdate = (name: string) =>
+        callTool(current, 'update_trip', { ...update, requestId: randomUUID(), changes: { name } });
+      const competing = await Promise.all([raceUpdate('A'), raceUpdate('B')]);
+      expect(competing.filter((r) => r && 'isError' in r)).toHaveLength(1);
+      expect(competing).toContainEqual(
+        expect.objectContaining({
+          structuredContent: expect.objectContaining({ error: 'RESOURCE_CHANGED' }),
+        })
+      );
+      const apply = new FormData();
+      apply.set('decision', 'apply');
+      apply.set('name', 'First');
+      expect(
+        await decideTrip(db, { actorId: access.actorId, id, operationId }, apply)
+      ).toMatchObject({ status: 'conflict' });
+      expect(
+        (await db.collection('trips').findOne({ _id: new mongo.ObjectId(createdId) }))?.name
+      ).toMatch(/^[AB]$/);
     } finally {
       vi.unstubAllEnvs();
       try {

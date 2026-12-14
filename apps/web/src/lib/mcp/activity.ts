@@ -1,17 +1,27 @@
 import { ledgerLabels } from './permissions';
 import type { mongo } from 'mongoose';
 
-const sources = ['budget', 'itinerary', 'ledger', 'member'] as const;
+const sources = ['budget', 'itinerary', 'ledger', 'member', 'trip'] as const;
 type Decision = { status: 'applied' | 'conflict' | 'discarded'; decidedAt: Date };
 type HistoryRow = {
   _id: string;
   grantId: string;
-  tripId: string;
+  tripId: string | null;
   direct?: boolean;
   requiredScope?: string;
-  kind?: 'expenses' | 'repayment';
+  kind?: 'expenses' | 'repayment' | 'trip-create' | 'trip-settings';
   rows?: (Partial<Decision> & { date: string })[];
 } & Partial<Decision>;
+
+function activityFeature(source: (typeof sources)[number], row: HistoryRow) {
+  if (source === 'member') return 'members';
+  if (source === 'trip') return row.kind === 'trip-create' ? 'tripCreate' : 'tripSettings';
+  if (source === 'ledger') {
+    if (row.kind !== 'expenses' && row.kind !== 'repayment') return null;
+    return ledgerLabels(row.kind, row.requiredScope).feature;
+  }
+  return source;
+}
 
 const limit = 20;
 
@@ -49,12 +59,7 @@ export async function recentActivity(db: mongo.Db, actorId: string, grantIds: st
         .limit(limit)
         .toArray();
       return rows.flatMap((row) => {
-        const feature =
-          source === 'ledger'
-            ? row.kind && ledgerLabels(row.kind, row.requiredScope).feature
-            : source === 'member'
-              ? 'members'
-              : source;
+        const feature = activityFeature(source, row);
         const decisions =
           source === 'itinerary'
             ? (row.rows ?? [])

@@ -23,7 +23,7 @@ import {
   type TripManagementResult,
   type MutationRequest,
 } from '@travel-budget/contracts';
-import { withTripWriteInDatabase } from './tripWriteTransaction';
+import { withTripReadInDatabase, withTripWriteInDatabase } from './tripWriteTransaction';
 import { MUTATION_REQUESTS, TripEntryError } from './tripEntry';
 import { normalizeCurrencySettings, applyCurrencySettings } from './currencySettings';
 import { getAllCurrencyCodes } from '@/constants/currencies';
@@ -181,7 +181,7 @@ async function applyArchive(
   return trip;
 }
 export function readTripSettings(db: mongo.Db, actorId: string, tripId: string, secret: string) {
-  return withTripWriteInDatabase(db, tripId, actorId, async (session) =>
+  return withTripReadInDatabase(db, tripId, actorId, async (session) =>
     context(await parent(db, session, tripId), actorId, secret)
   );
 }
@@ -199,7 +199,8 @@ export async function manageTrip(
   tripId: string,
   operation: 'trip.update' | 'trip.archive' | 'trip.currency',
   body: unknown,
-  secret: string
+  secret: string,
+  onDecision?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
 ): Promise<TripManagementResult> {
   actorId = actorId.toLowerCase();
   tripId = tripId.toLowerCase();
@@ -288,6 +289,7 @@ export async function manageTrip(
           },
           { session }
         );
+        await onDecision?.(session, outcome.status === 'committed');
         return stored;
       });
       if (terminal.status === 'rejected') throw new TripEntryError(terminal.code);

@@ -54,11 +54,12 @@ const tripId = id(),
   guest = id(),
   revision = 'a'.repeat(64),
   settlementRevision = 'b'.repeat(64);
+const previousScopes = tripScopes.filter((s) => !s.startsWith('trip-'));
 const grant: OAuthGrant = {
   actorId,
   clientId: 'demo',
   grantId: randomUUID(),
-  trips: [{ tripId, scopes: [...tripScopes] }],
+  trips: [{ tripId, scopes: previousScopes }],
 };
 const members = [actorId, peer, guest].map((id, i) => ({
   id,
@@ -101,7 +102,7 @@ const parent = {
 };
 const stored = new Map<string, mongo.Document>();
 let revoked = false;
-const legacyScopes = tripScopes.filter(
+const legacyScopes = previousScopes.filter(
   (s) => !s.endsWith(':write') && !s.endsWith(':edit') && !s.endsWith(':delete')
 );
 let allowDirect = true;
@@ -197,7 +198,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('exposes 26 tools only with complete permission and does not expand previous grants', async () => {
+it('exposes 26 tools with all pre-trip-management permissions and does not expand previous grants', async () => {
   const tools = listTools(grant);
   expect(tools).toHaveLength(26);
   const legacy = { ...grant, trips: [{ tripId, scopes: legacyScopes }] };
@@ -676,7 +677,7 @@ const split = {
   },
 };
 it('requires expense history, draft and explicit edit access on the same trip, with separate deletion consent', async () => {
-  const old = tripScopes.filter((s) => s !== 'expenses:edit' && s !== 'expenses:delete');
+  const old = previousScopes.filter((s) => s !== 'expenses:edit' && s !== 'expenses:delete');
   const restricted: OAuthGrant = {
     ...grant,
     trips: [
@@ -705,7 +706,8 @@ it('requires expense history, draft and explicit edit access on the same trip, w
   expect(mocks.detail).toHaveBeenCalledWith(db, actorId, tripId, expenseId, expect.any(String));
   for (const missing of ['expenses:read', 'expenses:draft', 'expenses:edit']) {
     expect(
-      tripAccess.safeParse([{ tripId, scopes: tripScopes.filter((s) => s !== missing) }]).success
+      tripAccess.safeParse([{ tripId, scopes: previousScopes.filter((s) => s !== missing) }])
+        .success
     ).toBe(false);
   }
 });

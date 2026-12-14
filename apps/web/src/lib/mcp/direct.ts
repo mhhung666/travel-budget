@@ -1,10 +1,10 @@
 // Direct writes and drafts share the same immutable request key. Only a write tool
 // may execute its own request, never a draft that is awaiting a person's decision.
 export function directResult(
-  row: { tripId: string; proposal: { requestId: string } },
+  row: { tripId: string | null; proposal: { requestId: string } },
   status: string
 ) {
-  if (status === 'applied')
+  if (status === 'applied' && row.tripId)
     return { tripId: row.tripId, requestId: row.proposal.requestId, status: 'applied' as const };
   if (status === 'conflict') return { error: 'RESOURCE_CHANGED' };
   if (status === 'expired') return { error: 'REQUEST_EXPIRED' };

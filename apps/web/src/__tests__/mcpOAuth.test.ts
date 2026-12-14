@@ -892,3 +892,48 @@ it('requires admin approval and drops itinerary and virtual member drafts on dem
   role = 'member';
   expect(await offered()).toEqual(['list_trips', 'get_itinerary', 'list_members']);
 });
+
+it('separates account creation from admin settings and offers creation before the first trip', async () => {
+  const config = oauthConfig()!;
+  const scopes = [
+    'trip-create:draft',
+    'trip-create:write',
+    'trip-settings:read',
+    'trip-settings:draft',
+    'trip-settings:write',
+  ];
+  const request = authorizationRequest(config, {
+    ...params,
+    scope: ['trips:read', ...scopes].join(' '),
+  })!;
+  const individual = new FormData();
+  individual.set('trip', tripId);
+  individual.set('trip-create:draft:' + tripId, 'on');
+  expect(selection(individual, request)).toBeNull();
+  joined = false;
+  const consent = permissions(scopes);
+  for (const feature of ['trip-create', 'trip-settings']) {
+    expect(selection(consent, request)).toBeNull();
+    consent.set('ack:' + feature + ':write', 'on');
+  }
+  const code = await approve(db, config, request, actor, selection(consent, request)!, grantId);
+  const pair = await (await redeem(code!)).json();
+  const names = async () =>
+    (await (await tools(pair.access_token)).json()).result.tools.map(
+      (t: { name: string }) => t.name
+    );
+  expect(await names()).toEqual([
+    'list_trips',
+    'propose_trip_create',
+    'create_trip',
+    'get_draft_status',
+  ]);
+  joined = true;
+  expect(await names()).not.toContain('get_trip_settings');
+  role = 'admin';
+  expect(await names()).toContain('update_trip');
+  expect(
+    await editPermissions(db, config, actor, grantId, 0, permissions(['trip-settings:read']))
+  ).toBe(true);
+  expect(await names()).toEqual(['list_trips', 'get_trip_settings']);
+});

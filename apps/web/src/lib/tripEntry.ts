@@ -191,7 +191,8 @@ export async function enterTrip(
   operation: Operation,
   body: unknown,
   deliver: (event: JoinDelivery) => Promise<unknown> = async () => undefined,
-  webDestination?: unknown
+  webDestination?: unknown,
+  onCreated?: (session: mongo.ClientSession, tripId: string) => Promise<void>
 ): Promise<TripMutationResult> {
   const input =
     operation === 'trip.create'
@@ -245,6 +246,7 @@ export async function enterTrip(
               },
               { session }
             );
+            await onCreated?.(session, tripId.toHexString());
             terminal = {
               status: 'committed',
               operation,

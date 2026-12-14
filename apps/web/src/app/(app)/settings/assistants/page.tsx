@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { PermissionEditor, type EditResult } from '@/components/settings/AssistantPermissions';
 import { features, levelFor, ledgerLabels } from '@/lib/mcp/permissions';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
+import { pendingTripDrafts } from '@/lib/mcp/tripDrafts';
 import { pendingMemberDrafts } from '@/lib/mcp/memberDrafts';
 import { tripScopes, allTripAccess, requiresAdmin, scopeLabels } from '@/lib/mcp/access';
 import { pendingLedgerDrafts } from '@/lib/mcp/ledgerDrafts';
@@ -54,6 +55,17 @@ export default async function Assistants() {
         g.trips.some(
           (t) => t.scopes.includes('expenses:draft') || t.scopes.includes('repayment:draft')
         )
+      )
+      .map((g) => g._id)
+  );
+  const tripPending = await pendingTripDrafts(
+    db,
+    actorId,
+    grants
+      .filter(
+        (g) =>
+          g.allTripScopes?.includes('trip-create:draft') ||
+          g.trips.some((t) => adminIds.has(t.tripId) && t.scopes.includes('trip-settings:draft'))
       )
       .map((g) => g._id)
   );
@@ -169,12 +181,39 @@ export default async function Assistants() {
               </ul>
             </div>
           )}
+          {grant.allTripScopes?.includes('trip-create:draft') &&
+            tripPending
+              .filter((d) => d.grantId === grant._id && d.kind === 'trip-create')
+              .map((d) => (
+                <Link
+                  key={d._id}
+                  href={ROUTES.TRIP_DRAFT(d._id)}
+                  prefetch={false}
+                  className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
+                >
+                  {t('trip.reviewCreate')}
+                  <span className="text-xs font-normal">{date(d.createdAt)}</span>
+                </Link>
+              ))}
           <ul className="my-4 divide-y empty:hidden">
             {grant.trips.map((trip) => {
               const matches = (d: { grantId: string; tripId: string }) =>
                 d.grantId === grant._id && d.tripId === trip.tripId;
               const links: { id: string; href: string; title: string; createdAt: Date }[] = [];
               if (names.has(trip.tripId)) {
+                if (trip.scopes.includes('trip-settings:draft') && adminIds.has(trip.tripId))
+                  for (const d of tripPending)
+                    if (
+                      d.grantId === grant._id &&
+                      d.tripId === trip.tripId &&
+                      d.kind === 'trip-settings'
+                    )
+                      links.push({
+                        id: d._id,
+                        href: ROUTES.TRIP_DRAFT(d._id),
+                        title: t('trip.reviewUpdate'),
+                        createdAt: d.createdAt,
+                      });
                 if (trip.scopes.includes('budget:draft'))
                   for (const d of pending.filter(matches))
                     links.push({
@@ -292,7 +331,9 @@ export default async function Assistants() {
                 </div>
                 <p className="mt-1 break-words">
                   {records.find((g) => g._id === item.grantId)?.clientName} ·{' '}
-                  {names.get(item.tripId) ?? t('unavailable')}
+                  {item.tripId
+                    ? (names.get(item.tripId) ?? t('unavailable'))
+                    : t('permissions.features.tripCreate')}
                 </p>
                 <time
                   dateTime={item.decidedAt.toISOString()}

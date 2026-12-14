@@ -35,6 +35,13 @@ export const features: Feature[] = [
   { name: 'expenses', read: 'expenses:read', draft: 'expenses:draft', direct: 'expenses:write' },
   { name: 'settlement', read: 'settlement:read' },
   { name: 'repayment', draft: 'repayment:draft', direct: 'repayment:write' },
+  { name: 'tripCreate', draft: 'trip-create:draft', direct: 'trip-create:write' },
+  {
+    name: 'tripSettings',
+    read: 'trip-settings:read',
+    draft: 'trip-settings:draft',
+    direct: 'trip-settings:write',
+  },
 ];
 
 export function levelFor(feature: Feature, scopes: TripScope[]): Level {

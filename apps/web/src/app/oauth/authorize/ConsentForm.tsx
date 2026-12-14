@@ -4,6 +4,7 @@ import type { UpgradeOffer } from '@/lib/mcp/oauth/grants';
 import {
   requiresAcknowledgement,
   requiresAdmin,
+  isCreationScope,
   prerequisites,
   scopeLabels,
   type TripScope,
@@ -186,6 +187,7 @@ export function ConsentForm({
                     {(Object.keys(scopeLabels) as TripScope[]).map((scope) => {
                       const requires = prerequisites[scope];
                       if (
+                        isCreationScope(scope) ||
                         !requested.includes(scope) ||
                         (requiresAdmin(scope) && !trip.isAdmin) ||
                         requires?.some((s) => !choicesForTrip.includes(s))

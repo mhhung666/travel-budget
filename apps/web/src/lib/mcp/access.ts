@@ -21,6 +21,11 @@ export const tripScopes = [
   'itinerary:delete',
   'expenses:edit',
   'expenses:delete',
+  'trip-create:draft',
+  'trip-create:write',
+  'trip-settings:read',
+  'trip-settings:draft',
+  'trip-settings:write',
 ] as const;
 export type TripScope = (typeof tripScopes)[number];
 export const scopeLabels = {
@@ -43,6 +48,11 @@ export const scopeLabels = {
   'itinerary:delete': 'permissions.deleteActivities',
   'expenses:edit': 'permissions.editExpenses',
   'expenses:delete': 'permissions.deleteExpenses',
+  'trip-create:draft': 'tripCreateDraft',
+  'trip-create:write': 'tripCreateWrite',
+  'trip-settings:read': 'tripSettingsRead',
+  'trip-settings:draft': 'tripSettingsDraft',
+  'trip-settings:write': 'tripSettingsWrite',
 } as const satisfies Record<TripScope, string>;
 export const prerequisites: Partial<Record<TripScope, TripScope[]>> = {
   'budget:draft': ['budget:read'],
@@ -61,13 +71,21 @@ export const prerequisites: Partial<Record<TripScope, TripScope[]>> = {
   'itinerary:delete': ['itinerary:edit'],
   'expenses:edit': ['expenses:read', 'expenses:draft'],
   'expenses:delete': ['expenses:edit'],
+  'trip-create:write': ['trip-create:draft'],
+  'trip-settings:draft': ['trip-settings:read'],
+  'trip-settings:write': ['trip-settings:draft'],
 };
-export type MutationKind = 'budget' | 'itinerary' | 'expenses' | 'repayment' | 'members';
+export type MutationKind =
+  'budget' | 'itinerary' | 'expenses' | 'repayment' | 'members' | 'trip-create' | 'trip-settings';
 export function mutationScope(kind: MutationKind, direct = false) {
   return `${kind}:${direct ? 'write' : 'draft'}` as const;
 }
+export function isCreationScope(scope: TripScope) {
+  return scope === 'trip-create:draft' || scope === 'trip-create:write';
+}
 export function requiresAdmin(scope: TripScope) {
   return (
+    scope.startsWith('trip-settings:') ||
     scope === 'itinerary:draft' ||
     scope === 'itinerary:edit' ||
     scope === 'itinerary:delete' ||
@@ -97,23 +115,28 @@ export function allTripAccess(
   scopes: TripScope[],
   memberships: { id: string; isAdmin: boolean }[]
 ): ReadGrant['trips'] {
-  const memberScopes = scopes.filter((scope) => !requiresAdmin(scope));
+  const perTrip = scopes.filter((scope) => !isCreationScope(scope));
+  const memberScopes = perTrip.filter((scope) => !requiresAdmin(scope));
   return memberships.map(({ id, isAdmin }) => ({
     tripId: id,
-    scopes: isAdmin ? scopes : memberScopes,
+    scopes: isAdmin ? perTrip : memberScopes,
   }));
 }
 export const tripAccess = z
   .array(
     z.strictObject({
       tripId: idSchema.toLowerCase(),
-      scopes: scopeList,
+      scopes: scopeList.refine((scopes) => !scopes.some(isCreationScope)),
     })
   )
   .min(1)
   .max(20)
   .refine((trips) => new Set(trips.map((t) => t.tripId)).size === trips.length);
-export type OAuthGrant = ReadGrant & { grantId: string; clientId: string };
+export type OAuthGrant = ReadGrant & {
+  grantId: string;
+  clientId: string;
+  creationScopes?: TripScope[];
+};
 export function isOAuthGrant(grant: ReadGrant): grant is OAuthGrant {
   return (
     'grantId' in grant &&

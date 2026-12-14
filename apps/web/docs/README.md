@@ -23,9 +23,11 @@
 
 ## 開發優先順序
 
-依[專案路線](../../mobile/docs/ROADMAP.md#目前優先)，最優先開發外部 AI 助理串接。[MCP、OAuth 旅行授權、預算、行程、分帳、還款及虛擬成員草稿](plans/EXTERNAL_AI.md)預設停用。Muse 已初驗原有六項工具，[全旅行連線可編輯權限](plans/EXTERNAL_AI.md#p8-全旅行授權與權限管理)，[直接寫入與操作紀錄](plans/EXTERNAL_AI.md#p9-直接寫入與操作紀錄)支援按功能授權，超出原同意範圍可由助理[重新授權並保留原連線](plans/EXTERNAL_AI.md#p12-既有連線的權限調整)。管理員可另授權[行程批次編輯與刪除](plans/EXTERNAL_AI.md#p10-行程批次編輯與刪除)。成員可另授權[支出修改、分帳調整與刪除](plans/EXTERNAL_AI.md#p11-支出修改分帳調整與刪除)。Web 內建 AI 匯入[計畫退場](plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫)。
+依[專案路線](../../mobile/docs/ROADMAP.md#目前優先)，最優先開發外部 AI 助理串接。[MCP、OAuth 旅行授權、預算、行程、分帳、還款及虛擬成員草稿](plans/EXTERNAL_AI.md)預設停用。Muse 已初驗原有六項工具，[全旅行連線可編輯權限](plans/EXTERNAL_AI.md#p8-全旅行授權與權限管理)，[直接寫入與操作紀錄](plans/EXTERNAL_AI.md#p9-直接寫入與操作紀錄)支援按功能授權，超出原同意範圍可由助理[重新授權並保留原連線](plans/EXTERNAL_AI.md#p12-既有連線的權限調整)。管理員可另授權[行程批次編輯與刪除](plans/EXTERNAL_AI.md#p10-行程批次編輯與刪除)。成員可另授權[支出修改、分帳調整與刪除](plans/EXTERNAL_AI.md#p11-支出修改分帳調整與刪除)。已支援[建立旅行與編輯基本資料](plans/EXTERNAL_AI.md#p13-建立旅行與編輯基本資料)。Web 內建 AI 匯入[計畫退場](plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫)。
 
 ## 待驗與未排程事項
+
+[外部 AI 助理待辦清單](plans/EXTERNAL_AI.md#目前待辦清單)集中追蹤上線前驗收、跨助理相容性及後續開發候選項目。
 
 跨端驗收依 [開發路線](../../mobile/docs/ROADMAP.md) 排序。各項結果與待驗案例見 [跨日活動 CD4](../../../docs/design/ITINERARY_PRESENTATION.md#cd4-驗收進度)、[同日多選收尾](../../../docs/design/ITINERARY_BATCH_DELETE.md#本項目收尾)、[我的旅行 UX-T3](../../../docs/design/MY_TRIPS.md#ux-t3-待驗證) 與 [跨端帳務 B4](../../mobile/docs/LOCAL_ACCEPTANCE.md#b4-固定帳務案例)。
 

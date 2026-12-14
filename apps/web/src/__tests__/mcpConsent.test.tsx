@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { TripReviewForm } from '@/app/(app)/settings/assistants/trips/[id]/TripReviewForm';
+import TripPage from '@/app/(app)/settings/assistants/trips/[id]/page';
 import MemberPage from '@/app/(app)/settings/assistants/members/[id]/page';
 import { MemberReviewForm } from '@/app/(app)/settings/assistants/members/[id]/MemberReviewForm';
 import { ExpenseChangeForm } from '@/app/(app)/settings/assistants/ledger/[id]/ExpenseChangeForm';
@@ -22,6 +24,9 @@ const mock = vi.hoisted(() => ({
   pendingItineraries: vi.fn(),
   review: vi.fn(),
   decideBudget: vi.fn(),
+  tripReview: vi.fn(),
+  pendingTrips: vi.fn(),
+  decideTrip: vi.fn(),
   memberReview: vi.fn(),
   decideMember: vi.fn(),
   revokeGrant: vi.fn(),
@@ -47,6 +52,12 @@ vi.mock('next-intl/server', () => ({
 vi.mock('@/lib/auth', () => ({ getSession: mock.session }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: async () => ({ connection: { db: {} } }) }));
 vi.mock('@/lib/mcp/ledgerDrafts', () => ({ pendingLedgerDrafts: async () => [] }));
+vi.mock('@/lib/mcp/tripDrafts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/mcp/tripDrafts')>()),
+  pendingTripDrafts: mock.pendingTrips,
+  tripReview: mock.tripReview,
+  decideTrip: mock.decideTrip,
+}));
 vi.mock('@/lib/mcp/memberDrafts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/mcp/memberDrafts')>()),
   pendingMemberDrafts: async () => [],
@@ -94,6 +105,7 @@ beforeEach(() => {
   mock.session.mockResolvedValue({ userId: 'owner', username: 'test' });
   mock.origin.mockReturnValue(issuer);
   mock.pending.mockResolvedValue([]);
+  mock.pendingTrips.mockResolvedValue([]);
   mock.pendingItineraries.mockResolvedValue([]);
   mock.recentActivity.mockResolvedValue([]);
   mock.approve.mockResolvedValue('code123');
@@ -911,3 +923,120 @@ it('requires a separate confirmation before deleting and never submits a target 
     decision: 'apply',
   });
 });
+
+it('keeps trip creation separate from admin editing and requires independent direct consent', () => {
+  render(
+    <ConsentForm
+      trips={[{ id: '1', name: 'Ski', isAdmin: true }]}
+      requested={[
+        'trips:read',
+        'trip-create:draft',
+        'trip-create:write',
+        'trip-settings:read',
+        'trip-settings:draft',
+        'trip-settings:write',
+      ]}
+      decide={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText('Ski'));
+  expect(screen.queryByLabelText('tripCreateDraft')).toBeNull();
+  expect(screen.getByLabelText('tripSettingsRead')).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText(/permissions.all/));
+  fireEvent.change(screen.getByLabelText('features.tripCreate'), { target: { value: 'direct' } });
+  expect(screen.getByLabelText('features.tripSettings')).toHaveValue('off');
+  const create = document.querySelector<HTMLInputElement>('input[name="ack:trip-create:write"]')!;
+  expect(create).toBeRequired();
+  fireEvent.click(create);
+  fireEvent.change(screen.getByLabelText('features.tripSettings'), { target: { value: 'direct' } });
+  expect(create).toBeChecked();
+  expect(document.querySelector('input[name="ack:trip-settings:write"]')).not.toBeChecked();
+});
+it('shows original trip values and warns about shifted itinerary dates before saving edits', async () => {
+  const before = {
+    name: 'Ski',
+    startDate: '2027-01-12',
+    endDate: '2027-01-18',
+    description: '',
+    destination: null,
+  };
+  const decide = vi.fn().mockResolvedValue(null);
+  render(
+    <TripReviewForm
+      before={before}
+      next={{ ...before, startDate: '2027-01-14' }}
+      keys={['startDate']}
+      baseCurrency="JPY"
+      decide={decide}
+    />
+  );
+  expect(screen.getByText('2027-01-12')).toBeInTheDocument();
+  expect(screen.getByText('trip.dateHint')).toBeInTheDocument();
+  const start = screen.getByLabelText('trip.startDate');
+  fireEvent.change(start, { target: { value: '2027-01-20' } });
+  expect(screen.getByRole('button', { name: 'trip.update' })).toBeDisabled();
+  fireEvent.change(start, { target: { value: '2027-01-13' } });
+  fireEvent.click(screen.getByRole('button', { name: 'trip.update' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledOnce());
+  expect(Object.fromEntries(decide.mock.calls[0][1])).toEqual({
+    decision: 'apply',
+    startDate: '2027-01-13',
+  });
+});
+
+it('links a creation draft from the assistant even when it has no trips', async () => {
+  const id = 't_' + 'b'.repeat(43);
+  mock.connections.mockResolvedValueOnce([
+    {
+      _id: 'first',
+      clientName: 'Muse',
+      expiresAt: new Date(),
+      scope: 'trips:read trip-create:draft',
+      trips: [],
+      allTripScopes: ['trip-create:draft'],
+    },
+  ]);
+  mock.pendingTrips.mockResolvedValueOnce([
+    { _id: id, kind: 'trip-create', tripId: null, grantId: 'first', createdAt: new Date() },
+  ]);
+  render(await Assistants());
+  expect(screen.getByRole('link', { name: /trip.reviewCreate/ })).toHaveAttribute(
+    'href',
+    '/settings/assistants/trips/' + id
+  );
+});
+it.each(['origin', 'session', 'valid'])(
+  'binds the first trip to the displayed proposal and owner (%s)',
+  async (scenario) => {
+    const id = 't_' + 'a'.repeat(43);
+    mock.tripReview.mockResolvedValueOnce({
+      operationId: 'op',
+      tripId: null,
+      expiresAt: new Date(),
+      clientName: 'Demo',
+      status: 'pending',
+      before: null,
+      baseCurrency: 'JPY',
+      keys: ['name', 'description', 'startDate', 'endDate', 'destination'],
+      next: { name: 'Snow', description: '', startDate: null, endDate: null, destination: null },
+    });
+    mock.decideTrip.mockResolvedValue({ status: 'applied', tripId: 'created' });
+    render(await TripPage({ params: Promise.resolve({ id }) }));
+    expect(screen.getByLabelText('trip.name')).toHaveValue('Snow');
+    expect(mock.decideTrip).not.toHaveBeenCalled();
+    if (scenario === 'origin') mock.origin.mockReturnValueOnce('https://other.example');
+    if (scenario === 'session') mock.session.mockResolvedValueOnce({ userId: 'peer' });
+    fireEvent.click(screen.getByRole('button', { name: 'trip.create' }));
+    if (scenario === 'valid') {
+      await waitFor(() => expect(mock.revalidate).toHaveBeenCalledWith('/trips/created'));
+      expect(mock.decideTrip).toHaveBeenCalledWith(
+        {},
+        { actorId: 'owner', id, operationId: 'op' },
+        expect.any(FormData)
+      );
+    } else {
+      expect(await screen.findByRole('alert')).toHaveTextContent('missingDraft');
+      expect(mock.decideTrip).not.toHaveBeenCalled();
+    }
+  }
+);

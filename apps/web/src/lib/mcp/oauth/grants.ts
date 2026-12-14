@@ -9,6 +9,7 @@ import { toDateOnly } from '@/lib/itineraryDayTarget';
 import { logger } from '@/lib/logger';
 import {
   allTripAccess,
+  isCreationScope,
   scopeList,
   mutationScope,
   type MutationKind,
@@ -313,7 +314,13 @@ export async function draftGrant(
   db: mongo.Db,
   config: OAuthConfig,
   kind: MutationKind,
-  ref: { grantId: string; actorId: string; clientId: string; tripId: string; direct?: boolean },
+  ref: {
+    grantId: string;
+    actorId: string;
+    clientId: string;
+    tripId: string | null;
+    direct?: boolean;
+  },
   session?: mongo.ClientSession,
   extra?: 'itinerary:edit' | 'itinerary:delete' | 'expenses:edit' | 'expenses:delete'
 ) {
@@ -325,11 +332,20 @@ export async function draftGrant(
     return null;
   const covers = (scopes: TripScope[]) =>
     hasScope(scopes, needed) && (!extra || hasScope(scopes, extra));
-  if (row.allTripScopes !== undefined) {
-    if (!covers(row.allTripScopes)) return null;
-    const [membership] = await memberTrips(db, row.actorId, [ref.tripId], session);
-    if (!membership || (requiresAdmin(needed) && !membership.isAdmin)) return null;
-  } else if (!row.trips.some((t) => t.tripId === ref.tripId && covers(t.scopes))) return null;
+  if (kind === 'trip-create') {
+    // A pending creation has no parent. Replaying the result still requires membership.
+    if (!row.allTripScopes || !covers(row.allTripScopes)) return null;
+    if (ref.tripId && !(await memberTrips(db, row.actorId, [ref.tripId], session)).length)
+      return null;
+  } else {
+    if (!ref.tripId) return null;
+    const scopes = row.allTripScopes ?? row.trips.find((t) => t.tripId === ref.tripId)?.scopes;
+    if (!scopes || !covers(scopes)) return null;
+    if (row.allTripScopes !== undefined || kind === 'trip-settings') {
+      const [membership] = await memberTrips(db, row.actorId, [ref.tripId], session);
+      if (!membership || (requiresAdmin(needed) && !membership.isAdmin)) return null;
+    }
+  }
   if (session) {
     const result = await grants(db).updateOne(
       { _id: row._id, revokedAt: null, expiresAt: { $gt: new Date() } },
@@ -692,7 +708,14 @@ export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: st
       : {};
   if (row.allTripScopes !== undefined) {
     const trips = allTripAccess(row.allTripScopes, await memberTrips(db, row.actorId));
-    return { ...prompt, actorId: row.actorId, trips, grantId: row._id, clientId: row.clientId };
+    return {
+      ...prompt,
+      actorId: row.actorId,
+      trips,
+      creationScopes: row.allTripScopes.filter(isCreationScope),
+      grantId: row._id,
+      clientId: row.clientId,
+    };
   }
   const ids = row.trips.filter((t) => t.scopes.some(requiresAdmin)).map((t) => t.tripId);
   if (ids.length) {
