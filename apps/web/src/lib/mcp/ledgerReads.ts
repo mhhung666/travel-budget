@@ -4,10 +4,17 @@ import { currentLedger } from '@/lib/ledger';
 import { withTripReadInDatabase } from '@/lib/tripWriteTransaction';
 import { roster } from '@/lib/memberManagement';
 import { readPaymentContext } from '@/lib/paymentWrite';
-import { readExpenseSearch, ExpenseSearchChanged } from '@/lib/expenseSearch';
+import {
+  readExpenseSearch,
+  ExpenseSearchChanged,
+  ExpenseItineraryDayNotFound,
+} from '@/lib/expenseSearch';
 import { expenseSearchInputSchema, idSchema } from '@travel-budget/contracts';
 
-export const expenseListSchema = expenseSearchInputSchema.safeExtend({ tripId: idSchema });
+export const expenseListSchema = expenseSearchInputSchema.safeExtend({
+  tripId: idSchema,
+  itineraryDayId: idSchema.toLowerCase().optional(),
+});
 export async function getExpense(db: mongo.Db, actorId: string, tripId: string, expenseId: string) {
   const { readAssistantExpense } = await import('@/lib/expenseMaintenance');
   return readAssistantExpense(db, actorId, tripId, expenseId, getEnv().JWT_SECRET);
@@ -48,13 +55,17 @@ export async function settlement(db: mongo.Db, actorId: string, tripId: string) 
   };
 }
 export async function listExpenses(db: mongo.Db, actorId: string, tripId: string, args: unknown) {
-  const { tripId: _, ...filters } = expenseListSchema.parse(args);
+  const { tripId: _, itineraryDayId, ...filters } = expenseListSchema.parse(args);
   try {
     const { ledger, items, nextCursor, summary } = await readExpenseSearch(
       db,
       actorId,
       tripId,
-      filters
+      filters,
+      {
+        includeItineraryDayIds: true,
+        ...(itineraryDayId ? { itineraryDayId } : {}),
+      }
     );
     return {
       tripId,
@@ -67,6 +78,7 @@ export async function listExpenses(db: mongo.Db, actorId: string, tripId: string
     };
   } catch (e) {
     if (e instanceof ExpenseSearchChanged) return { error: 'RESOURCE_CHANGED' };
+    if (e instanceof ExpenseItineraryDayNotFound) return { error: 'ITINERARY_DAY_NOT_FOUND' };
     throw e;
   }
 }

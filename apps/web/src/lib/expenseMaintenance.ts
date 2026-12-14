@@ -72,6 +72,7 @@ interface RawExpense extends mongo.Document {
   date: Date;
   splits?: { user: mongo.ObjectId; shareAmount: number }[];
   attachments?: { key: string }[];
+  itineraryDays?: mongo.ObjectId[];
 }
 interface Parent extends mongo.Document {
   baseCurrency?: string;
@@ -169,6 +170,7 @@ async function contextInSnapshot(
   secret: string
 ): Promise<
   | (ExpenseEditContext & {
+      itineraryDayIds: string[];
       completeSplit: boolean;
       capabilities: { splitModes: z.infer<typeof expenseSplitModeSchema>[] };
     })
@@ -319,6 +321,7 @@ async function contextInSnapshot(
   });
   return {
     ...context,
+    itineraryDayIds: [...new Set((raw.itineraryDays ?? []).map((d) => d.toString()))],
     // Do not treat display defaults for missing historical currency fields as stored values.
     completeSplit: validStructure && validMembers,
     capabilities: {
@@ -340,7 +343,7 @@ export function readAssistantExpense(
     return {
       tripId,
       ledger: currentLedger(),
-      expense: current.expense,
+      expense: { ...current.expense, itineraryDayIds: current.itineraryDayIds },
       revision: current.revision,
       members: current.options.members,
     };
@@ -356,7 +359,11 @@ export function readExpenseEditContext(
   return withTripWriteInDatabase(db, tripId, actorId, async (session) => {
     const context = await contextInSnapshot(db, session, tripId, expenseId, secret);
     if (!context) throw new TripEntryError('NOT_FOUND');
-    const { completeSplit: _completeSplit, ...publicContext } = context;
+    const {
+      completeSplit: _completeSplit,
+      itineraryDayIds: _itineraryDayIds,
+      ...publicContext
+    } = context;
     return publicContext;
   });
 }
@@ -425,6 +432,20 @@ function mobileExpenseChanges(
   }
   return set;
 }
+const itineraryDayIdsSchema = z
+  .array(z.string().regex(/^[a-f0-9]{24}$/i))
+  .max(60)
+  .transform((ids) => ids.map((id) => id.toLowerCase()))
+  .refine((ids) => new Set(ids).size === ids.length);
+
+const basicEmptyUpdateInput = z.strictObject({
+  client_request_id: z.string().uuid(),
+  expected_revision: z.string().regex(/^[a-f0-9]{64}$/),
+  base_currency: z.string().min(1),
+  mode: z.literal('basic'),
+  changes: z.strictObject({}),
+});
+
 /** Both adapters use a trip-fenced transaction. Terminal refusals and success compete on one UUID. */
 export async function maintainExpense(
   db: mongo.Db,
@@ -438,16 +459,40 @@ export async function maintainExpense(
   onReceipt?: (
     session: mongo.ClientSession,
     committed: boolean,
-    meta?: { revision?: string; before?: ExpenseEditContext['expense']; incomplete?: boolean }
-  ) => Promise<void>
+    meta?: {
+      revision?: string;
+      before?: ExpenseEditContext['expense'];
+      beforeItineraryDayIds?: string[];
+      incomplete?: boolean;
+    }
+  ) => Promise<void>,
+  extra?: { itineraryDayIds?: string[] }
 ): Promise<ExpenseMutationResult> {
+  let nextItineraryDayIds: string[] | undefined;
+  if (operation === 'expense.update' && extra?.itineraryDayIds !== undefined) {
+    const parsedDays = itineraryDayIdsSchema.safeParse(extra.itineraryDayIds);
+    if (!parsedDays.success) throw new TripEntryError('VALIDATION_ERROR');
+    nextItineraryDayIds = parsedDays.data;
+  }
+  const basicEmpty =
+    operation === 'expense.update' &&
+    nextItineraryDayIds !== undefined &&
+    basicEmptyUpdateInput.safeParse(body).success;
   const input =
     operation === 'expense.update'
-      ? parseLedgerInput(expenseUpdateV2Input, body)
+      ? basicEmpty
+        ? parseLedgerInput(basicEmptyUpdateInput, body)
+        : parseLedgerInput(expenseUpdateV2Input, body)
       : parseLedgerInput(expenseDeleteInput, body);
   const request = expenseRequest(
     `${actorId.toLowerCase()}:${input.client_request_id}`,
-    ledgerFingerprint({ operation, tripId, expenseId, input })
+    ledgerFingerprint({
+      operation,
+      tripId,
+      expenseId,
+      input,
+      ...(nextItineraryDayIds !== undefined ? { itineraryDayIds: nextItineraryDayIds } : {}),
+    })
   );
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
@@ -472,14 +517,32 @@ export async function maintainExpense(
           let description = current.expense.description;
           let incomplete = false;
           if (operation === 'expense.update') {
-            const update = input as ExpenseUpdateV2Input;
-            incomplete =
-              (update.mode !== 'basic' && !current.completeSplit) ||
-              (update.changes.category !== undefined &&
-                current.expense.category !== current.category);
-            const set = mobileExpenseChanges(update, current);
-            if (!set) return reject('VALIDATION_ERROR');
-            description = update.changes.description ?? description;
+            if (nextItineraryDayIds !== undefined && nextItineraryDayIds.length > 0) {
+              const matchedDays = await db.collection('itinerarydays').countDocuments(
+                {
+                  _id: { $in: nextItineraryDayIds.map((id) => new mongo.ObjectId(id)) },
+                  trip: new mongo.ObjectId(tripId),
+                },
+                { session }
+              );
+              if (matchedDays !== nextItineraryDayIds.length) return reject('VALIDATION_ERROR');
+            }
+            let set: Record<string, unknown> | null;
+            if (basicEmpty) {
+              set = {};
+            } else {
+              const update = input as ExpenseUpdateV2Input;
+              incomplete =
+                (update.mode !== 'basic' && !current.completeSplit) ||
+                (update.changes.category !== undefined &&
+                  current.expense.category !== current.category);
+              set = mobileExpenseChanges(update, current);
+              if (!set) return reject('VALIDATION_ERROR');
+              description = update.changes.description ?? description;
+            }
+            if (nextItineraryDayIds !== undefined) {
+              set.itineraryDays = nextItineraryDayIds.map((id) => new mongo.ObjectId(id));
+            }
             await db
               .collection('expenses')
               .updateOne(
@@ -504,6 +567,7 @@ export async function maintainExpense(
           await onReceipt?.(session, true, {
             revision: next?.revision,
             before: current.expense,
+            beforeItineraryDayIds: current.itineraryDayIds,
             incomplete,
           });
           return {
@@ -550,6 +614,7 @@ const restoreExpenseInputSchema = z.discriminatedUnion('mode', [
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional(),
+        itineraryDayIds: itineraryDayIdsSchema.optional(),
       })
       .refine((v) => Object.keys(v).length > 0),
   }),
@@ -576,6 +641,7 @@ const restoreExpenseInputSchema = z.discriminatedUnion('mode', [
         )
         .min(1)
         .max(MAX_EXPENSE_MEMBERS),
+      itineraryDayIds: itineraryDayIdsSchema.optional(),
     }),
   }),
 ]);
@@ -669,6 +735,20 @@ export async function restoreExpense(
             set.currency = p.currency;
             set.exchangeRate = p.exchangeRate;
             set.splits = splits;
+          }
+          if (input.previous.itineraryDayIds !== undefined) {
+            if (input.previous.itineraryDayIds.length > 0) {
+              const matchedDays = await db.collection('itinerarydays').countDocuments(
+                {
+                  _id: { $in: input.previous.itineraryDayIds.map((id) => new mongo.ObjectId(id)) },
+                  trip: new mongo.ObjectId(tripId),
+                },
+                { session }
+              );
+              if (matchedDays !== input.previous.itineraryDayIds.length)
+                throw new TripEntryError('VALIDATION_ERROR');
+            }
+            set.itineraryDays = input.previous.itineraryDayIds.map((id) => new mongo.ObjectId(id));
           }
 
           await db

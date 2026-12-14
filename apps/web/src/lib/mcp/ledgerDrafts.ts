@@ -26,6 +26,7 @@ import {
   expenseScope,
   expenseScopes,
   proposalUploadIds,
+  proposalItineraryDayIds,
   prepareProposal,
   parseLedgerReview,
   type LedgerProposal,
@@ -39,6 +40,12 @@ import {
   type Participant,
 } from './ledgerProposal';
 
+export type StoredDraftItineraryDay = {
+  id: string;
+  dayNumber: number;
+  title: string;
+};
+
 type Draft = {
   direct?: boolean;
   _id: string;
@@ -49,6 +56,9 @@ type Draft = {
   kind: 'expenses' | 'repayment';
   proposal: LedgerProposal;
   before?: ExpenseEditContext['expense'];
+  beforeItineraryDayIds?: string[];
+  beforeItineraryDays?: StoredDraftItineraryDay[];
+  itineraryDays?: StoredDraftItineraryDay[];
   requiredScope?: ReturnType<typeof expenseScope>;
   requiredScopes?: ExtraScope[];
   attachments?: StoredDraftAttachment[];
@@ -64,6 +74,33 @@ type Draft = {
 const drafts = (db: mongo.Db) => db.collection<Draft>('mcpledgerdrafts');
 const hidden = { error: 'NOT_FOUND' } as const;
 const day = 86400000;
+async function resolveTripItineraryDays(
+  db: mongo.Db,
+  tripId: string,
+  dayIds: readonly string[],
+  requireAll: boolean
+): Promise<StoredDraftItineraryDay[] | null> {
+  if (!dayIds.length) return [];
+  const docs = await db
+    .collection<{ _id: mongo.ObjectId; dayNumber: number; title?: string }>('itinerarydays')
+    .find(
+      {
+        _id: { $in: dayIds.map((id) => new mongo.ObjectId(id)) },
+        trip: new mongo.ObjectId(tripId),
+      },
+      { projection: { _id: 1, dayNumber: 1, title: 1 } }
+    )
+    .toArray();
+  if (requireAll && docs.length !== dayIds.length) return null;
+  const byId = new Map(
+    docs.map((d) => [
+      d._id.toString(),
+      { id: d._id.toString(), dayNumber: d.dayNumber, title: d.title ?? '' },
+    ])
+  );
+  // Daily spending allocates rounding remainders in stored order. Show that order at review.
+  return dayIds.map((id) => byId.get(id)).filter((d): d is StoredDraftItineraryDay => !!d);
+}
 function status(row: Draft) {
   return row.status === 'pending' && row.expiresAt.getTime() <= Date.now() ? 'expired' : row.status;
 }
@@ -162,6 +199,7 @@ export async function ledgerDraftTool(
   if (context.ledger.baseCurrency !== input.baseCurrency)
     return { error: 'LEDGER_CURRENCY_MISMATCH' };
   let before: Draft['before'];
+  let beforeItineraryDayIds: string[] | undefined;
   let participants: Participant[] = context.members;
   if ('expenseId' in input) {
     const current = await getExpense(db, actorId, tripId, input.expenseId);
@@ -169,7 +207,10 @@ export async function ledgerDraftTool(
     if (current.ledger.baseCurrency !== input.baseCurrency)
       return { error: 'LEDGER_CURRENCY_MISMATCH' };
     if (current.revision !== input.expectedRevision) return { error: 'RESOURCE_CHANGED' };
-    before = current.expense;
+    const { itineraryDayIds: existingDayIds, ...beforeExpense } =
+      current.expense as ExpenseEditContext['expense'] & { itineraryDayIds?: string[] };
+    before = beforeExpense;
+    beforeItineraryDayIds = existingDayIds ?? [];
     participants = current.members.map((m) => ({ ...m, isVirtual: m.isVirtual === true }));
   } else if (expense) {
     if (input.expectedRevision !== context.revision) return { error: 'RESOURCE_CHANGED' };
@@ -187,6 +228,18 @@ export async function ledgerDraftTool(
     displayName,
     isVirtual,
   }));
+  const requestedDayIds = proposalItineraryDayIds(input);
+  let itineraryDays: StoredDraftItineraryDay[] | undefined;
+  let beforeItineraryDays: StoredDraftItineraryDay[] | undefined;
+  if (requestedDayIds !== undefined) {
+    const resolved = await resolveTripItineraryDays(db, tripId, requestedDayIds, true);
+    if (!resolved) return { error: 'ITINERARY_DAY_NOT_FOUND' };
+    itineraryDays = resolved;
+    if (beforeItineraryDayIds?.length) {
+      beforeItineraryDays =
+        (await resolveTripItineraryDays(db, tripId, beforeItineraryDayIds, false)) ?? [];
+    }
+  }
   const uploadIds = proposalUploadIds(input);
   if ('expenseId' in input && 'uploadIds' in input) {
     const existingExpense = await db
@@ -214,6 +267,9 @@ export async function ledgerDraftTool(
     ...(primaryScope ? { requiredScope: primaryScope } : {}),
     ...(extras.length ? { requiredScopes: extras } : {}),
     ...(before ? { before } : {}),
+    ...(beforeItineraryDayIds !== undefined ? { beforeItineraryDayIds } : {}),
+    ...(beforeItineraryDays?.length ? { beforeItineraryDays } : {}),
+    ...(itineraryDays?.length ? { itineraryDays } : {}),
     members,
     rosterRevision: context.revision,
     operationId,
@@ -289,6 +345,8 @@ export async function ledgerReview(db: mongo.Db, actorId: string, id: string) {
     tripName,
     clientName,
     before: draft.before,
+    beforeItineraryDays: draft.beforeItineraryDays ?? [],
+    itineraryDays: draft.itineraryDays ?? [],
     attachments,
     kind,
     proposal,
@@ -381,7 +439,12 @@ export async function decideLedger(
     const onReceipt = (
       session: mongo.ClientSession,
       committed: boolean,
-      meta?: { revision?: string; before?: ExpenseEditContext['expense']; incomplete?: boolean }
+      meta?: {
+        revision?: string;
+        before?: ExpenseEditContext['expense'];
+        beforeItineraryDayIds?: string[];
+        incomplete?: boolean;
+      }
     ) =>
       finish(
         session,
@@ -392,7 +455,18 @@ export async function decideLedger(
               draft.members,
               meta?.before ?? draft.before,
               meta?.revision,
-              meta?.incomplete
+              meta?.incomplete,
+              {
+                beforeItineraryDayIds: meta?.beforeItineraryDayIds ?? draft.beforeItineraryDayIds,
+                itineraryDayLabels: new Map(
+                  [...(draft.beforeItineraryDays ?? []), ...(draft.itineraryDays ?? [])].map(
+                    (d) => [
+                      d.id,
+                      d.title ? `Day ${d.dayNumber} · ${d.title}` : `Day ${d.dayNumber}`,
+                    ]
+                  )
+                ),
+              }
             )
           : undefined
       );
@@ -419,7 +493,10 @@ export async function decideLedger(
           prepared.input,
           getEnv().JWT_SECRET,
           undefined,
-          onReceipt
+          onReceipt,
+          ...('itineraryDayIds' in prepared && prepared.itineraryDayIds !== undefined
+            ? [{ itineraryDayIds: prepared.itineraryDayIds }]
+            : [])
         );
       } else if (prepared.kind === 'expenses') {
         const { createExpenseForActor } = await import('@/lib/expenseCreate');

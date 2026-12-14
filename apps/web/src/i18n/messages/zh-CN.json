@@ -153,6 +153,7 @@
         "category": "分类",
         "payment": "还款",
         "receipts": "新增收据数",
+        "itineraryDays": "关联行程日",
         "originalAmount": "原币金额",
         "rate": "汇率"
       },
@@ -378,6 +379,8 @@
     "applyExpenseUpdate": "确认修改支出",
     "applyExpenseDelete": "确认删除支出",
     "expenseBefore": "原始支出和分账",
+    "linkedItineraryDays": "关联行程日",
+    "unlinkItineraryDays": "取消所有行程日关联",
     "expenseUpdateHint": "请核对原始支出和下方的修改内容。未列出的字段会保留，修改分账会更新全团结算。",
     "expenseDeleteHint": "删除后会更新全团结算，并移除这笔支出的评论和收据链接。此操作无法撤销。",
     "acceptExpenseDelete": "我确认要删除上述支出及其评论和收据链接。",

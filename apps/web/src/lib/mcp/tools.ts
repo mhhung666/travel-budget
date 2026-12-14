@@ -78,7 +78,7 @@ const directTools = {
 
 const batchInstructions = `One trip, 1–${maxBatchSize} items, entire RPC up to 16 KiB. Use a distinct UUID requestId per item. Items are processed independently in order. Report each result, only applied means committed. Retry unchanged items with their original IDs, including after a timeout. Use new IDs for corrected items. Never reuse an uploadId across items.`;
 const expenseBatchInstructions =
-  'Use list_members revision and base currency for the batch. Amounts and exact splits are in original currency, exchangeRate is ledger units per original unit (1 if same). Align split.values with memberIds. Never guess rates or members. Optional uploadIds require expenses:attach. ' +
+  'Use list_members revision and base currency for the batch. Amounts and exact splits are in original currency, exchangeRate is ledger units per original unit (1 if same). Align split.values with memberIds. Never guess rates or members. Optional uploadIds require expenses:attach. Optional itineraryDayIds (from get_itinerary) link an expense to one or more days of this trip without double-counting totals or changing splits. ' +
   batchInstructions;
 const dayBatchInstructions =
   'Admin only. Read get_itinerary first. Append only, one item per date. Use expectedDay null and dayTitle for new dates, omit dayTitle for existing dates. Specify overnight offsets. Optional activity uploadIds require itinerary:attach. ' +
@@ -89,7 +89,7 @@ const editInstructions =
 const changeInstructions =
   'Use get_expense revision as expectedRevision and ledger.baseCurrency. Retry only with identical input and requestId.';
 const updateInstructions =
-  'Use basic for description, category or date only, preserving all shares. Use split for full replacement including payer, metadata, original amount, currency, exchangeRate (base units per original unit) and split.values aligned with memberIds in original units, percentages or weights. Never guess rates or allocations. ' +
+  'Use basic for description, category, date or itineraryDayIds only, preserving all shares. Use split for full replacement including payer, metadata, original amount, currency, exchangeRate (base units per original unit) and split.values aligned with memberIds in original units, percentages or weights. Never guess rates or allocations. Optional itineraryDayIds (from get_itinerary) replaces linked itinerary days (omit to keep existing links, pass [] to unlink all days). ' +
   changeInstructions;
 const deleteInstructions =
   'Requires expenses:delete. Removes the expense, associated comments and receipt links. ' +
@@ -196,14 +196,14 @@ const tools = {
   list_expenses: {
     scope: 'expenses:read',
     description:
-      'List shared expenses, payers and splits, newest first. Optional inclusive dates and filters. Pass nextCursor as cursor with identical filters. Totals cover all matching expenses in ledger currency.',
+      'List shared expenses, payers, splits and itineraryDayIds, newest first. Optional inclusive dates and filters (including itineraryDayId). Pass nextCursor as cursor with identical filters. Totals cover all matching expenses in ledger currency.',
     schema: expenseListSchema,
   },
   get_expense: {
     scope: 'expenses:edit',
     schema: z.strictObject({ tripId: idSchema, expenseId: idSchema.toLowerCase() }),
     description:
-      'Read one shared expense by ID from list_expenses before editing or deleting. Returns revision, members, originalAmount in original currency, amount and shareAmount in ledger currency. Never infer the split mode from rounded shares.',
+      'Read one shared expense by ID from list_expenses before editing or deleting. Returns revision, members, itineraryDayIds, originalAmount in original currency, amount and shareAmount in ledger currency. Never infer the split mode from rounded shares.',
   },
   propose_expense_update: {
     scope: 'expenses:edit',
@@ -254,7 +254,7 @@ const tools = {
   propose_expense: {
     scope: 'expenses:draft',
     description:
-      'Propose one expense. Use list_members revision as expectedRevision. amount is original currency, exchangeRate is base units per original unit (1 for same currency). Never guess a rate. split.values align with memberIds, in original units, percentages or weights. Optional uploadIds attach uploaded receipts from import_chatgpt_attachment or prepare_attachment_upload (requires expenses:attach). Reuse requestId only for identical retries. Show reviewUrl for Web confirmation.',
+      'Propose one expense. Use list_members revision as expectedRevision. amount is original currency, exchangeRate is base units per original unit (1 for same currency). Never guess a rate. split.values align with memberIds, in original units, percentages or weights. Optional uploadIds attach uploaded receipts from import_chatgpt_attachment or prepare_attachment_upload (requires expenses:attach). Optional itineraryDayIds (from get_itinerary) link this expense to one or more itinerary days of this trip without double-counting totals or changing splits. Reuse requestId only for identical retries. Show reviewUrl for Web confirmation.',
     schema: expenseProposal,
   },
   propose_repayment: {
@@ -291,7 +291,7 @@ const tools = {
     scope: 'expenses:write',
     schema: expenseProposal,
     description:
-      'Writes immediately without Web review. Use only on explicit user instructions. Add one shared expense using list_members revision. Amount and split amounts are in original currency. exchangeRate is ledger units per original unit. Optional uploadIds attach uploaded receipts from import_chatgpt_attachment or prepare_attachment_upload (requires expenses:attach). Never guess a rate or a member. Retry only with identical input and requestId.',
+      'Writes immediately without Web review. Use only on explicit user instructions. Add one shared expense using list_members revision. Amount and split amounts are in original currency. exchangeRate is ledger units per original unit. Optional uploadIds attach uploaded receipts from import_chatgpt_attachment or prepare_attachment_upload (requires expenses:attach). Optional itineraryDayIds (from get_itinerary) link this expense to one or more itinerary days of this trip without double-counting totals or changing splits. Never guess a rate or a member. Retry only with identical input and requestId.',
   },
   record_repayment: {
     scope: 'repayment:write',
@@ -453,6 +453,8 @@ function toolError(text: string) {
     UPLOAD_INCOMPLETE:
       'File was not uploaded completely or its content, size or type does not match the upload ticket.',
     ATTACHMENT_LIMIT: 'This expense or activity would exceed the 10-attachment limit.',
+    ITINERARY_DAY_NOT_FOUND:
+      'One or more itineraryDayIds do not exist in this trip. Read get_itinerary first.',
   };
   return {
     isError: true,

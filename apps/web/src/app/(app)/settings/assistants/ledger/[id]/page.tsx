@@ -12,7 +12,12 @@ import { dbConnect } from '@/lib/mongodb';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { ledgerReview, decideLedger } from '@/lib/mcp/ledgerDrafts';
 import { ledgerLabels } from '@/lib/mcp/permissions';
-import { splitReplacement, expenseScope, expenseScopes } from '@/lib/mcp/expenseChanges';
+import {
+  splitReplacement,
+  expenseScope,
+  expenseScopes,
+  proposalItineraryDayIds,
+} from '@/lib/mcp/expenseChanges';
 import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
 import { ExpenseChangeForm } from './ExpenseChangeForm';
 import { LedgerReviewForm, type ReviewFeedback } from './LedgerReviewForm';
@@ -87,6 +92,9 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
   const category = await getTranslations('category');
   const pay = await getTranslations('settlement');
   const full = 'expenseId' in review.proposal ? splitReplacement(review.proposal) : review.proposal;
+  const linkedDayIds = proposalItineraryDayIds(review.proposal);
+  const formatDay = (day: { dayNumber: number; title: string }) =>
+    day.title ? `Day ${day.dayNumber} · ${day.title}` : `Day ${day.dayNumber}`;
   const pending = review.status === 'pending';
   return (
     <main className="mx-auto max-w-xl px-4 py-6 sm:py-10">
@@ -148,7 +156,38 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
                     </li>
                   ))}
                 </ul>
+                {review.beforeItineraryDays.length > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {t('linkedItineraryDays')} ·{' '}
+                    {review.beforeItineraryDays.map(formatDay).join(', ')}
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground">ID · {before.id}</p>
+              </section>
+            )}
+            {linkedDayIds !== undefined && (
+              <section className="my-4 space-y-1.5 break-words rounded-xl border bg-muted/40 p-4 text-sm">
+                <h2 className="font-semibold">{t('linkedItineraryDays')}</h2>
+                {linkedDayIds.length > 0 ? (
+                  <ul className="flex flex-wrap gap-1.5">
+                    {(review.itineraryDays.length > 0
+                      ? review.itineraryDays.map((day) => ({
+                          id: day.id,
+                          label: formatDay(day),
+                        }))
+                      : linkedDayIds.map((dayId) => ({ id: dayId, label: dayId.slice(-6) }))
+                    ).map((item) => (
+                      <li
+                        key={item.id}
+                        className="rounded-md bg-background px-2 py-0.5 text-xs font-medium ring-1 ring-border"
+                      >
+                        {item.label}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">{t('unlinkItineraryDays')}</p>
+                )}
               </section>
             )}
             {review.attachments.length > 0 && (

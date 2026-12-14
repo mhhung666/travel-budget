@@ -937,6 +937,27 @@ it('requires a separate confirmation before deleting and never submits a target 
   });
 });
 
+it('submits an empty basic proposal when only itineraryDayIds are updated', async () => {
+  const decide = vi.fn(async (_previous: unknown, _form: FormData) => null);
+  const proposal = {
+    tripId: '1'.repeat(24),
+    expenseId: '2'.repeat(24),
+    requestId: 'abc',
+    expectedRevision: 'a'.repeat(64),
+    baseCurrency: 'TWD',
+    changes: { mode: 'basic' as const, itineraryDayIds: [] },
+  };
+  render(<ExpenseChangeForm proposal={proposal} decide={decide} />);
+  const apply = screen.getByRole('button', { name: 'applyExpenseUpdate' });
+  expect(apply).not.toBeDisabled();
+  fireEvent.click(apply);
+  await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+  expect(Object.fromEntries(decide.mock.calls[0][1])).toEqual({
+    proposal: '{}',
+    decision: 'apply',
+  });
+});
+
 it('keeps trip creation separate from admin editing and requires independent direct consent', () => {
   render(
     <ConsentForm

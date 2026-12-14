@@ -153,6 +153,7 @@
         "category": "Category",
         "payment": "Repayment",
         "receipts": "Receipts added",
+        "itineraryDays": "Linked itinerary days",
         "originalAmount": "Original amount",
         "rate": "Exchange rate"
       },
@@ -378,6 +379,8 @@
     "applyExpenseUpdate": "Apply changes",
     "applyExpenseDelete": "Delete expense",
     "expenseBefore": "Original expense and shares",
+    "linkedItineraryDays": "Linked itinerary days",
+    "unlinkItineraryDays": "Unlink all itinerary days",
     "expenseUpdateHint": "Compare the original expense with the changes below. Unlisted fields are preserved. Changing shares updates group balances.",
     "expenseDeleteHint": "Deleting this expense updates group balances and removes its comments and receipt links. This cannot be undone.",
     "acceptExpenseDelete": "I agree to delete this expense, its comments and receipt links.",

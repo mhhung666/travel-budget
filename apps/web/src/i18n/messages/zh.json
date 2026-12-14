@@ -153,6 +153,7 @@
         "category": "分類",
         "payment": "還款",
         "receipts": "新增收據張數",
+        "itineraryDays": "關聯行程日",
         "originalAmount": "原幣金額",
         "rate": "匯率"
       },
@@ -378,6 +379,8 @@
     "applyExpenseUpdate": "確認修改支出",
     "applyExpenseDelete": "確認刪除支出",
     "expenseBefore": "原始支出與分帳",
+    "linkedItineraryDays": "關聯行程日",
+    "unlinkItineraryDays": "取消所有行程日關聯",
     "expenseUpdateHint": "請核對原始支出和下方的修改內容。未列出的欄位會保留，修改分帳會更新全團結算。",
     "expenseDeleteHint": "刪除後會更新全團結算，並移除這筆支出的留言和收據連結。此操作無法復原。",
     "acceptExpenseDelete": "我確認要刪除上述支出及其留言和收據連結。",

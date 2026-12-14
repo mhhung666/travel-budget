@@ -4,6 +4,7 @@ import type { ExtraScope } from './access';
 import { uploadIdListSchema, type StoredDraftAttachment } from './attachmentSchemas';
 import {
   identity,
+  itineraryDayIdListSchema,
   expenseProposal,
   prepareLedger,
   parseEdit,
@@ -19,6 +20,14 @@ export const expenseReceiptsProposal = expenseDeleteProposal.extend({
   uploadIds: uploadIdListSchema,
 });
 const basic = expenseUpdateV2Input.options[0].shape.changes;
+const basicFields = z.strictObject(basic.shape);
+const basicEmptyUpdate = z.strictObject({
+  client_request_id: z.string().uuid(),
+  expected_revision: z.string().regex(/^[a-f0-9]{64}$/),
+  base_currency: z.string().min(1),
+  mode: z.literal('basic'),
+  changes: z.strictObject({}),
+});
 const replacement = expenseProposal.omit({
   tripId: true,
   requestId: true,
@@ -29,7 +38,11 @@ const replacement = expenseProposal.omit({
 export const expenseUpdateProposal = expenseDeleteProposal.extend({
   changes: z.discriminatedUnion('mode', [
     z
-      .strictObject({ mode: z.literal('basic'), ...basic.shape })
+      .strictObject({
+        mode: z.literal('basic'),
+        ...basic.shape,
+        itineraryDayIds: itineraryDayIdListSchema.optional(),
+      })
       .refine((v) => Object.keys(v).length > 1),
     replacement.extend({ mode: z.literal('split') }),
   ]),
@@ -56,6 +69,11 @@ export function expenseScope(p: LedgerProposal) {
 export function proposalUploadIds(p: LedgerProposal): string[] {
   return 'uploadIds' in p && p.uploadIds?.length ? p.uploadIds : [];
 }
+export function proposalItineraryDayIds(p: LedgerProposal): string[] | undefined {
+  if ('expenseId' in p) return 'changes' in p ? p.changes.itineraryDayIds : undefined;
+  if ('payerId' in p) return p.itineraryDayIds;
+  return undefined;
+}
 export function splitReplacement(p: ExpenseChange) {
   if (!('changes' in p) || p.changes.mode !== 'split') return null;
   const { expenseId: _, changes, ...common } = p;
@@ -81,10 +99,22 @@ export function parseLedgerReview(original: LedgerProposal, value: unknown): Led
     } = parsed;
     return { ...original, changes: { mode: 'split', ...fields } };
   }
-  const parsed = basic.safeParse(value);
+  const parsed = basicFields.safeParse(value);
   if (!parsed.success || Object.keys(parsed.data).some((k) => !Object.hasOwn(original.changes, k)))
     return null;
-  return { ...original, changes: { mode: 'basic', ...parsed.data } };
+  const editableKeys = (['description', 'date', 'category'] as const).filter((k) =>
+    Object.hasOwn(original.changes, k)
+  );
+  if (editableKeys.some((k) => parsed.data[k] === undefined)) return null;
+  const merged = {
+    mode: 'basic' as const,
+    ...parsed.data,
+    ...(original.changes.itineraryDayIds !== undefined
+      ? { itineraryDayIds: original.changes.itineraryDayIds }
+      : {}),
+  };
+  if (Object.keys(merged).length <= 1) return null;
+  return { ...original, changes: merged };
 }
 
 export function prepareProposal(
@@ -127,15 +157,27 @@ export function prepareProposal(
         }
       : null;
   }
-  const { mode, ...fields } = p.changes;
+  const { mode, itineraryDayIds, ...fields } = p.changes;
   if (mode === 'basic') {
-    const input = expenseUpdateV2Input.safeParse({ ...common, mode, changes: fields });
+    const input =
+      Object.keys(fields).length > 0
+        ? expenseUpdateV2Input.safeParse({ ...common, mode, changes: fields })
+        : itineraryDayIds !== undefined
+          ? basicEmptyUpdate.safeParse({ ...common, mode, changes: {} })
+          : ({ success: false } as const);
     return input.success
       ? {
           ...target,
           operation: 'expense.update' as const,
           input: input.data,
-          preview: { expenseId: p.expenseId, changes: fields },
+          ...(itineraryDayIds !== undefined ? { itineraryDayIds } : {}),
+          preview: {
+            expenseId: p.expenseId,
+            changes: {
+              ...fields,
+              ...(itineraryDayIds !== undefined ? { itineraryDayIds } : {}),
+            },
+          },
         }
       : null;
   }
@@ -173,6 +215,7 @@ export function prepareProposal(
         ...target,
         operation: 'expense.update' as const,
         input: input.data,
+        ...(itineraryDayIds !== undefined ? { itineraryDayIds } : {}),
         preview: { expenseId: p.expenseId, ...allocation.preview },
       }
     : null;

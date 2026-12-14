@@ -77,6 +77,7 @@ it('keeps hidden fields private but includes them in revision checks and closes 
   expect(JSON.stringify(before)).not.toMatch(
     /PRIVATE|attachments|tags|itineraryDays|currencySettings|capabilities/
   );
+  expect(before.expense.itineraryDayIds).toEqual([raw.itineraryDays[0].toString()]);
   const finish = vi.fn(async () => {});
   function run(revision: string) {
     const change = prepareProposal(

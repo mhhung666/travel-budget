@@ -4,7 +4,7 @@
 
 ## 目前待辦清單
 
-**下一項是 P19 支出關聯行程日。** 截至 2026-12-15，已實作至 [P18](#p18-擴充復原)，通過本機 MCP 測試。P19–P21 逐項開發和測試，實機與隔離資料庫驗收集中在 [P22](#p22-統一驗收)。P23 在替代流程驗收通過後才執行。
+**下一項是 P20 旅行清單與隨手記。** 截至 2026-12-15，已實作至 [P19](#p19-支出關聯行程日)，通過本機 MCP 測試。P20–P21 逐項開發和測試，實機與隔離資料庫驗收集中在 [P22](#p22-統一驗收)。P23 在替代流程驗收通過後才執行。
 
 ### 換電腦接手
 
@@ -18,7 +18,7 @@
 
 - [x] **[P17 批次支出與多日行程](#p17-批次支出與多日行程)**。支援分筆草稿、直接寫入及單獨重試。已測權限、分帳、附件、跨夜重疊及重送，實機待 P22。
 - [x] **[P18 擴充復原](#p18-擴充復原)**。已涵蓋行程時間與同日文字修改，以及支出基本資料、金額、付款人與分帳復原；已測預算、分攤與結算還原、旅伴修改衝突、撤權、資料不完整拒絕與單次復原，實機待 P22。
-- [ ] **P19 支出關聯行程日**。在支出查詢、新增與修改中支援關聯、改選及解除。沿用 [Expense.itineraryDays](../../src/models/Expense.ts) 與[同旅行檢查](../../src/lib/expenseCreate.ts)。省略欄位保留原關聯，空陣列解除，跨旅行或已刪除的日期拒絕。驗證多日關聯不重複計入支出，也不改分帳。
+- [x] **[P19 支出關聯行程日](#p19-支出關聯行程日)**。在支出查詢、新增（含批次）與修改中支援關聯、改選及解除。沿用 [Expense.itineraryDays](../../src/models/Expense.ts) 與[同旅行檢查](../../src/lib/expenseCreate.ts)，並整合 Web 審核與 [P18](#p18-擴充復原) 復原。已測跨旅行／已刪除日期拒絕、省略保留、空陣列解除、多日統計不重複計入及不改分帳，實機待 P22。
 - [ ] **P20 旅行清單與隨手記**。分開授權[清單](../../src/models/Checklist.ts)與[共享筆記](../../src/models/Note.ts)的查詢、草稿和直接寫入。支援增修項目、勾選、待辦指派及筆記增修。驗證打包清單只勾選本人，待辦與購物共用完成狀態，未授權者讀不到筆記或附件。
 - [ ] **P21 功能與權限盤點**。逐項比對 Web、[工具清單](../../src/lib/mcp/tools.ts)、[權限設定](../../src/lib/mcp/permissions.ts)和 OAuth 同意頁。更新工具契約及保留在 Web 的功能清單。自動化測試涵蓋舊連線不擴權、保留既有勾選、重新授權、降權與撤銷後的工具可見性及實際呼叫。
 - [ ] **P22 統一驗收**。完成[下方驗收清單](#p22-統一驗收)，記錄測試版本、用戶端、結果和未解限制。失敗項目修正後重測，未支援或未測項目分開標示。
@@ -65,6 +65,15 @@
 ## Web 內建 AI 匯入退場計畫
 
 未來將停用 Web 內建的 AI 匯入，改由使用者選擇的外部助理透過 MCP 處理。現有入口仍可使用，尚未排定下線日期。退場前要核對行程文字匯入及支出文字、收據辨識的替代流程，並告知使用者如何轉換。保留手動輸入、既有資料、MCP 草稿審核和共用寫入服務。
+
+## P19 支出關聯行程日
+
+沿用 [Expense.itineraryDays](../../src/models/Expense.ts) 與現有支出／行程權限，無須新增 OAuth scope、環境變數、資料庫遷移或 MCP 工具，原生 `/api/v2` 契約維持不變。
+
+- **查詢**：`list_expenses` 與 `get_expense` 回傳各筆支出的 `itineraryDayIds`（不揭露附件與標籤）。`list_expenses` 支援選填 `itineraryDayId` 篩選，跨旅行或不存在的日期回 `ITINERARY_DAY_NOT_FOUND`。
+- **新增與修改**：`propose_expense`、`create_expense`、`propose_expenses`、`create_expenses`、`propose_expense_update` 與 `update_expense`（`basic` 與 `split` 模式皆支援）新增選填 `itineraryDayIds`（上限 60 個不重複 ID）。修改時省略保留原關聯、傳 `[]` 解除所有關聯、傳新陣列則取代原關聯；提案前與寫入交易內雙重驗證每個日期屬於本旅行，跨旅行或已刪除的日期拒絕。
+- **審核與復原**。Web 按提案順序顯示關聯行程日或解除提示，可單獨審核行程日變更。審核表單不能新增或改寫提案中的行程日關聯。只調整順序也會記入[操作紀錄並可復原](#p18-擴充復原)。原關聯日期若已刪除，復原會遭拒。
+- **統計**。多日關聯只在每日花費統計中平均分攤，尾差優先分給陣列中靠前的日期。支出總額只計一次，成員分帳不變。
 
 ## P18 擴充復原
 
@@ -469,8 +478,8 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `list_members` | `members:read` | 成員 ID、顯示名稱、是否虛擬、本人標記、名單版本與基準幣別 |
 | `propose_virtual_member` | `members:read`、`members:draft`，限管理員 | 新增一位可參與分帳的虛擬成員草稿 |
 | `propose_rename_member` | `members:read`、`members:draft`，限管理員 | 依成員 ID 提出虛擬成員改名草稿 |
-| `list_expenses` | `members:read`、`expenses:read` | 付款人、分攤與支出明細。每頁 20 筆，以相同篩選條件及 `cursor` 續查，排除附件、標籤及行程關聯 |
-| `get_expense`、`propose_expense_update` | `members:read expenses:read expenses:draft expenses:edit` | 讀取單筆支出及版本，或提出修改與分帳草稿 |
+| `list_expenses` | `members:read`、`expenses:read` | 付款人、分攤、關聯行程日 `itineraryDayIds` 與支出明細。每頁 20 筆，支援 `itineraryDayId` 等篩選與 `cursor` 續查，排除附件及標籤 |
+| `get_expense`、`propose_expense_update` | `members:read expenses:read expenses:draft expenses:edit` | 讀取單筆支出（含 `itineraryDayIds`）及版本，或提出基本資料、分帳與行程日關聯修改草稿 |
 | `propose_expense_delete` | 同上，另需 `expenses:delete` | 提出單筆刪除草稿 |
 | `prepare_attachment_upload` | `expenses:attach` 或 `itinerary:attach` | 簽發 120 秒不可變 R2 `PUT` 上傳票券（收據或行程票券，最多 8 MB） |
 | `import_chatgpt_attachment` | `expenses:attach` 或 `itinerary:attach` | 匯入一份對話附件並回傳可用的 `uploadId`，最多 8 MiB |
@@ -523,5 +532,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 16. **[P16 ChatGPT 原生附件匯入](#p16-chatgpt-原生附件匯入)**。已測檔案參數、來源限制、權限變動、並行重送、收據草稿及行程直接寫入。待跨助理與 R2 實機驗收。
 17. **[P17 批次支出與多日行程](#p17-批次支出與多日行程)**。已測分筆審核、部分失敗、相同 ID 重送、跨日撞期及撤權，待 P22 統一驗收。
 18. **[P18 擴充復原](#p18-擴充復原)**。已測行程時間／同日文字修改與支出金額、付款人、外幣分帳復原，核對預算、分攤與結算還原，並驗證旅伴修改衝突、撤權／降權、資料不完整說明與單次復原，待 P22 統一驗收。
+19. **[P19 支出關聯行程日](#p19-支出關聯行程日)**。已測支出查詢與 `itineraryDayId` 篩選、單筆與批次新增、`basic`／`split` 修改（省略保留、取代與 `[]` 解除）、跨旅行與已刪除日期拒絕、Web 審核、P18 復原及多日統計不重複計入與分帳不變，待 P22 統一驗收。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

@@ -153,6 +153,7 @@
         "category": "カテゴリー",
         "payment": "返済",
         "receipts": "追加した領収書の数",
+        "itineraryDays": "関連する日程",
         "originalAmount": "元の通貨での金額",
         "rate": "為替レート"
       },
@@ -378,6 +379,8 @@
     "applyExpenseUpdate": "変更を反映",
     "applyExpenseDelete": "支出を削除",
     "expenseBefore": "変更前の支出と分担",
+    "linkedItineraryDays": "関連する日程",
+    "unlinkItineraryDays": "すべての関連日程を解除",
     "expenseUpdateHint": "元の支出と下記の変更内容を確認してください。表示されない項目は保持されます。分担の変更は全員の精算に反映されます。",
     "expenseDeleteHint": "支出を削除すると全員の精算が更新され、コメントと領収書へのリンクも削除されます。この操作は取り消せません。",
     "acceptExpenseDelete": "この支出とコメント、領収書へのリンクを削除することに同意します。",

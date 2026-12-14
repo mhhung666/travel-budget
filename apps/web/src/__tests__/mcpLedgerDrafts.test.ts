@@ -341,7 +341,13 @@ it('selects member identity, excludes payment notes and delegates paged filters'
     structuredContent: { revision: settlementRevision, suggestedTransfers: [{ amount: 20 }] },
   });
   expect(reads[2]).toMatchObject({ structuredContent: { count: 2, nextCursor: null } });
-  expect(mocks.search).toHaveBeenCalledWith(db, actorId, tripId, { keyword: 'Lunch' });
+  expect(mocks.search).toHaveBeenCalledWith(
+    db,
+    actorId,
+    tripId,
+    { keyword: 'Lunch' },
+    { includeItineraryDayIds: true }
+  );
   expect(JSON.stringify(reads)).not.toContain('PRIVATE');
 });
 it.each([
@@ -616,6 +622,16 @@ it('creates once, protects review scope and only writes the edited split on expl
   const outputStatus = await callTool(grant, 'get_draft_status', { tripId, draftId: id });
   expect(outputStatus).toMatchObject({ structuredContent: { status: 'applied' } });
   expect(JSON.stringify(outputStatus)).not.toMatch(/Dinner|shareAmount|preview/);
+});
+it('locks itinerary links on expense creation even when the original draft omitted them', async () => {
+  const { decide } = await propose(expense);
+  expect(await decide({ ...expense, itineraryDayIds: [id()] })).toBe('invalid');
+  expect(mocks.expense).not.toHaveBeenCalled();
+  const links = [id(), id()];
+  const original = expenseProposal.parse({ ...expense, itineraryDayIds: links });
+  expect(parseEdit(original, { ...expense, itineraryDayIds: [] })).toMatchObject({
+    itineraryDayIds: links,
+  });
 });
 it('binds the original settlement revision and records a rejected receipt as a conflict', async () => {
   const { decide } = await propose(repayment);

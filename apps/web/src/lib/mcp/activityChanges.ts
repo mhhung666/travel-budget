@@ -41,6 +41,7 @@ export type ActivityChange = {
     | 'category'
     | 'payment'
     | 'receipts'
+    | 'itineraryDays'
     | 'originalAmount'
     | 'rate';
   summaryOnly?: true;
@@ -72,6 +73,7 @@ export type ExpenseUndoPayload =
         description?: string;
         category?: string;
         date?: string;
+        itineraryDayIds?: string[];
       };
     }
   | {
@@ -86,6 +88,7 @@ export type ExpenseUndoPayload =
         currency: string;
         exchangeRate: number;
         splits: { userId: string; shareAmount: number }[];
+        itineraryDayIds?: string[];
       };
     };
 type Inverse =
@@ -302,17 +305,35 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
   );
 }
 
+function validItineraryDayIds(ids: unknown): ids is string[] {
+  if (!Array.isArray(ids) || ids.length > 60) return false;
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (typeof id !== 'string' || !idSchema.safeParse(id).success) return false;
+    const lower = id.toLowerCase();
+    if (seen.has(lower)) return false;
+    seen.add(lower);
+  }
+  return true;
+}
+
 function expenseUndoPayload(
   p: Extract<LedgerProposal, { expenseId: string; changes: unknown }>,
   members: Participant[],
-  before?: ExpenseEditContext['expense']
+  before?: ExpenseEditContext['expense'],
+  beforeItineraryDayIds?: string[]
 ): { inverse: Inverse } | { blocked: 'incomplete' } | null {
   if (!before) return { blocked: 'incomplete' };
   const validDescription = (value: string) =>
     !!value.trim() && value.length <= MAX_EXPENSE_DESCRIPTION;
   const validCategory = (value: string) => (expenseCategories as readonly string[]).includes(value);
   if (p.changes.mode === 'basic') {
-    const previous: { description?: string; category?: string; date?: string } = {};
+    const previous: {
+      description?: string;
+      category?: string;
+      date?: string;
+      itineraryDayIds?: string[];
+    } = {};
     if (p.changes.description !== undefined) {
       if (!validDescription(before.description)) return { blocked: 'incomplete' };
       previous.description = before.description;
@@ -324,6 +345,10 @@ function expenseUndoPayload(
     if (p.changes.category !== undefined) {
       if (!validCategory(before.category)) return { blocked: 'incomplete' };
       previous.category = before.category;
+    }
+    if (p.changes.itineraryDayIds !== undefined) {
+      if (!validItineraryDayIds(beforeItineraryDayIds)) return { blocked: 'incomplete' };
+      previous.itineraryDayIds = beforeItineraryDayIds.map((id) => id.toLowerCase());
     }
     if (!Object.keys(previous).length) return null;
     return {
@@ -359,6 +384,8 @@ function expenseUndoPayload(
     !before.splits.length ||
     before.splits.length > MAX_EXPENSE_MEMBERS
   )
+    return { blocked: 'incomplete' };
+  if (p.changes.itineraryDayIds !== undefined && !validItineraryDayIds(beforeItineraryDayIds))
     return { blocked: 'incomplete' };
 
   const seen = new Set<string>();
@@ -396,6 +423,9 @@ function expenseUndoPayload(
         currency: before.currency,
         exchangeRate: before.exchangeRate,
         splits,
+        ...(p.changes.itineraryDayIds !== undefined && beforeItineraryDayIds
+          ? { itineraryDayIds: beforeItineraryDayIds.map((id) => id.toLowerCase()) }
+          : {}),
       },
     },
   };
@@ -406,11 +436,19 @@ export function ledgerChanges(
   members: Participant[],
   before?: ExpenseEditContext['expense'],
   revision?: string,
-  incomplete = false
+  incomplete = false,
+  itinerary?: {
+    beforeItineraryDayIds?: string[];
+    itineraryDayLabels?: ReadonlyMap<string, string>;
+  }
 ) {
   const changes: ActivityChange[] = [];
   const person = (id: string) => members.find((m) => m.id === id)?.displayName ?? '—';
   const unit = p.baseCurrency;
+  const formatDays = (ids?: readonly string[]) => {
+    if (!ids?.length) return null;
+    return ids.map((id) => itinerary?.itineraryDayLabels?.get(id) ?? id.slice(-6)).join(', ');
+  };
   if ('fromId' in p) {
     return auditChanges([
       {
@@ -429,7 +467,12 @@ export function ledgerChanges(
   }
   const undoCheck =
     'expenseId' in p && 'changes' in p && revision
-      ? expenseUndoPayload(p, members, incomplete ? undefined : before)
+      ? expenseUndoPayload(
+          p,
+          members,
+          incomplete ? undefined : before,
+          incomplete ? undefined : itinerary?.beforeItineraryDayIds
+        )
       : null;
   const inverse = undoCheck && 'inverse' in undoCheck ? undoCheck.inverse : undefined;
   const blocked = undoCheck && 'blocked' in undoCheck ? undoCheck.blocked : undefined;
@@ -437,6 +480,14 @@ export function ledgerChanges(
   for (const field of ['description', 'date', 'category'] as const) {
     if (!next || next[field] !== undefined)
       changes.push({ field, before: before?.[field] ?? null, after: next?.[field] ?? null });
+  }
+  if (next?.itineraryDayIds !== undefined) {
+    // Keep order in the delta, including edits that only move the daily rounding remainder.
+    changes.push({
+      field: 'itineraryDays',
+      before: formatDays(itinerary?.beforeItineraryDayIds),
+      after: formatDays(next.itineraryDayIds),
+    });
   }
   if (next && !('payerId' in next)) return auditChanges(changes, inverse, revision, blocked);
   const preview = next && expensePreview({ ...p, ...next }, members);

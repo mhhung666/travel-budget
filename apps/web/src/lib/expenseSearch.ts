@@ -15,6 +15,7 @@ import { withTripReadInDatabase } from './tripWriteTransaction';
 import { toMobileExpenseDetail } from './mobile/expenses';
 
 export class ExpenseSearchChanged extends Error {}
+export class ExpenseItineraryDayNotFound extends Error {}
 export function parseExpenseSearch(url: URL): ExpenseSearchInput {
   const values: Record<string, string> = {};
   for (const [key, value] of url.searchParams) {
@@ -24,12 +25,17 @@ export function parseExpenseSearch(url: URL): ExpenseSearchInput {
   return expenseSearchInputSchema.parse(values);
 }
 type SearchRow = ExpenseDtoInput;
+export type ExpenseSearchOptions = {
+  includeItineraryDayIds?: boolean;
+  itineraryDayId?: string;
+};
 /** Shared Web filters/calculator, applied before pagination to one authorized snapshot. */
 export function searchExpenseRows(
   rows: SearchRow[],
   actorId: string,
   tripId: string,
-  input: ExpenseSearchInput
+  input: ExpenseSearchInput,
+  options?: ExpenseSearchOptions
 ) {
   const { cursor, ...filters } = expenseSearchInputSchema.parse(input);
   const identities = new Map<
@@ -46,10 +52,12 @@ export function searchExpenseRows(
     return id;
   };
   const payerIds = new Set<string>();
+  const byExpenseId = new Map<string, string[]>();
   const dtos = rows.map((row) => {
     payerIds.add(identity(row.payer));
     row.splits?.forEach((s) => identity(s.user));
     const dto = toExpenseDto(row, tripId, { attachments: false });
+    byExpenseId.set(dto.id, dto.itinerary_day_ids);
     // Match the existing native DTO's unknown-category bucket; hidden tags never affect search.
     return {
       ...dto,
@@ -60,7 +68,7 @@ export function searchExpenseRows(
       payer_name: row.payer?.displayName ?? '',
     };
   });
-  const matches = filterExpenses(dtos, {
+  const baseMatches = filterExpenses(dtos, {
     ...EMPTY_EXPENSE_FILTERS,
     keyword: filters.keyword,
     category: filters.category ?? 'all',
@@ -68,6 +76,10 @@ export function searchExpenseRows(
     dateFrom: filters.dateFrom ?? '',
     dateTo: filters.dateTo ?? '',
   });
+  const dayFilter = options?.itineraryDayId?.toLowerCase();
+  const matches = dayFilter
+    ? baseMatches.filter((e) => (byExpenseId.get(e.id) ?? []).includes(dayFilter))
+    : baseMatches;
   const stats = computeTripStats(
     matches.map((e) => ({
       id: e.id,
@@ -86,7 +98,17 @@ export function searchExpenseRows(
   const missingPaid = matches.filter((e) => !e.payer_id).map((e) => e.amount);
   const ledger = currentLedger();
   const revision = createHash('sha256')
-    .update(JSON.stringify([actorId, tripId, ledger, filters, dtos, [...identities]]))
+    .update(
+      JSON.stringify([
+        actorId,
+        tripId,
+        ledger,
+        filters,
+        ...(dayFilter ? [dayFilter] : []),
+        dtos,
+        [...identities],
+      ])
+    )
     .digest('hex');
   let offset = 0;
   if (cursor) {
@@ -96,7 +118,7 @@ export function searchExpenseRows(
       throw new ExpenseSearchChanged();
   }
   const page = matches.slice(offset, offset + 20);
-  return expenseSearchV2Schema.parse({
+  const parsed = expenseSearchV2Schema.parse({
     ledger,
     filters,
     revision,
@@ -127,6 +149,14 @@ export function searchExpenseRows(
         .filter((m) => m.paid !== 0 || m.share !== 0),
     },
   });
+  if (!options?.includeItineraryDayIds) return parsed;
+  return {
+    ...parsed,
+    items: parsed.items.map((item) => ({
+      ...item,
+      itineraryDayIds: byExpenseId.get(item.id) ?? [],
+    })),
+  };
 }
 type StoredExpense = Omit<ExpenseDtoInput, 'payer' | 'splits'> & {
   _id: mongo.ObjectId;
@@ -139,13 +169,23 @@ export async function readExpenseSearch(
   db: mongo.Db,
   actorId: string,
   tripId: string,
-  input: ExpenseSearchInput
+  input: ExpenseSearchInput,
+  options?: ExpenseSearchOptions
 ) {
   return withTripReadInDatabase(
     db,
     tripId,
     actorId,
     async (_session, cursorOptions) => {
+      if (options?.itineraryDayId) {
+        const day = await db
+          .collection('itinerarydays')
+          .findOne(
+            { _id: new mongo.ObjectId(options.itineraryDayId), trip: new mongo.ObjectId(tripId) },
+            { ...cursorOptions(), projection: { _id: 1 } }
+          );
+        if (!day) throw new ExpenseItineraryDayNotFound();
+      }
       const rows = await db
         .collection<StoredExpense>('expenses')
         .find(
@@ -164,6 +204,9 @@ export async function readExpenseSearch(
               date: 1,
               createdAt: 1,
               splits: 1,
+              ...(options?.includeItineraryDayIds || options?.itineraryDayId
+                ? { itineraryDays: 1 }
+                : {}),
             },
           }
         )
@@ -190,7 +233,8 @@ export async function readExpenseSearch(
         })),
         actorId,
         tripId,
-        input
+        input,
+        options
       );
     },
     true

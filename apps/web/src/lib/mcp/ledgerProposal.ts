@@ -19,6 +19,11 @@ import { computeLedgerSplits } from '@/lib/expenseSplit';
 import { roundMoney } from '@/lib/money';
 import { uploadIdListSchema, type StoredDraftAttachment } from './attachmentSchemas';
 
+export const MAX_EXPENSE_ITINERARY_DAYS = 60;
+export const itineraryDayIdListSchema = z
+  .array(idSchema.toLowerCase())
+  .max(MAX_EXPENSE_ITINERARY_DAYS)
+  .refine((ids) => new Set(ids).size === ids.length);
 export const identity = {
   tripId: idSchema.toLowerCase(),
   requestId: clientRequestIdSchema.toLowerCase(),
@@ -37,6 +42,7 @@ export const expenseProposal = z.strictObject({
   memberIds: expensePreviewV2Input.shape.member_ids,
   split: expenseSplitInput,
   uploadIds: uploadIdListSchema.optional(),
+  itineraryDayIds: itineraryDayIdListSchema.optional(),
 });
 export const repaymentProposal = z
   .strictObject({
@@ -130,12 +136,22 @@ export function prepareLedger(
     const attachmentInput = attachments?.length
       ? attachments.map((a) => ({ key: a.key, content_type: a.contentType, size: a.size }))
       : undefined;
+    const itineraryDayInput = proposal.itineraryDayIds?.length
+      ? proposal.itineraryDayIds
+      : undefined;
     return {
       kind: 'expenses' as const,
-      input: attachmentInput ? { ...parsed.data, attachments: attachmentInput } : parsed.data,
+      input: {
+        ...parsed.data,
+        ...(attachmentInput ? { attachments: attachmentInput } : {}),
+        ...(itineraryDayInput ? { itinerary_day_ids: itineraryDayInput } : {}),
+      },
       preview: {
         ...preview,
         ...(proposal.uploadIds?.length ? { attachmentCount: proposal.uploadIds.length } : {}),
+        ...(proposal.itineraryDayIds !== undefined
+          ? { itineraryDayIds: proposal.itineraryDayIds }
+          : {}),
       },
     };
   }
@@ -159,6 +175,9 @@ export function parseEdit(original: Proposal, input: unknown) {
   if (!input || typeof input !== 'object') return null;
   if ('payerId' in original && (!('currency' in input) || input.currency !== original.currency))
     return null;
+  // Omission is locked too: a split review cannot turn "keep links" into "unlink all".
+  if ('payerId' in original && original.itineraryDayIds === undefined && 'itineraryDayIds' in input)
+    return null;
   const schema = 'payerId' in original ? expenseProposal : repaymentProposal;
   const parsed = schema.safeParse({
     ...input,
@@ -167,6 +186,9 @@ export function parseEdit(original: Proposal, input: unknown) {
     baseCurrency: original.baseCurrency,
     expectedRevision: original.expectedRevision,
     ...('payerId' in original && original.uploadIds ? { uploadIds: original.uploadIds } : {}),
+    ...('payerId' in original && original.itineraryDayIds !== undefined
+      ? { itineraryDayIds: original.itineraryDayIds }
+      : {}),
   });
   return parsed.success ? parsed.data : null;
 }
