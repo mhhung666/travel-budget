@@ -3,18 +3,26 @@
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
+import { tripScopes, prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
 import { enabledScopes, changeLevel, features, levelFor, type Level } from '@/lib/mcp/permissions';
 
 export function PermissionFields({
   allowed,
   initial = [],
+  onSelection,
+  current = [],
 }: {
+  onSelection?: (next: TripScope[]) => void;
+  current?: TripScope[];
   allowed: string[];
   initial?: TripScope[];
 }) {
   const t = useTranslations('assistants.permissions');
-  const [scopes, setScopes] = useState<TripScope[]>(initial);
+  const [scopes, setLocal] = useState<TripScope[]>(initial);
+  function setScopes(value: TripScope[]) {
+    setLocal(value);
+    onSelection?.(value);
+  }
   const levels: Level[] = ['off', 'read', 'draft', 'direct'];
   return (
     <fieldset className="space-y-3">
@@ -59,6 +67,7 @@ export function PermissionFields({
                 <label className="mt-2 flex items-start gap-2 rounded-lg border border-destructive/30 p-3 text-sm font-medium">
                   <input
                     required
+                    defaultChecked={current.includes(feature.direct)}
                     name={'ack:' + feature.direct}
                     type="checkbox"
                     className="mt-0.5 size-4 shrink-0 accent-primary"
@@ -128,31 +137,38 @@ export function PermissionFields({
           );
         })}
       </div>
-      <p className="text-xs leading-5 text-muted-foreground">{t('draftHint')}</p>
+      {!onSelection && <p className="text-xs leading-5 text-muted-foreground">{t('draftHint')}</p>}
     </fieldset>
   );
 }
 
-export type EditResult = 'saved' | 'failed' | null;
+export type EditResult =
+  'saved' | 'failed' | 'password' | 'limited' | 'reauthorize' | 'canceled' | null;
 export function PermissionEditor({
   allowed,
   initial,
   legacyDefaults,
+  requestedUpgrade,
   save,
 }: {
   allowed: string[];
   initial?: TripScope[];
   legacyDefaults: TripScope[];
+  requestedUpgrade?: { scopes: TripScope[]; until: string };
   save: (previous: EditResult, data: FormData) => Promise<EditResult>;
 }) {
   const t = useTranslations('assistants.permissions');
+  const labels = useTranslations('assistants');
   const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState(initial ?? legacyDefaults);
+  const verify = initial === undefined || selected.some((s) => !initial.includes(s));
+  const external = selected.some((s) => !allowed.includes(s));
   const [confirmed, setConfirmed] = useState(false);
   const [feedback, setFeedback] = useState<EditResult>(null);
   const [, submit, pending] = useActionState(async (previous: EditResult, data: FormData) => {
     const outcome = await save(previous, data);
     setFeedback(outcome);
-    if (outcome === 'saved') {
+    if (outcome === 'saved' || outcome === 'reauthorize') {
       setOpen(false);
       setConfirmed(false);
     }
@@ -167,14 +183,65 @@ export function PermissionEditor({
           variant="outline"
           onClick={() => {
             setFeedback(null);
+            setSelected(initial ?? legacyDefaults);
             setOpen(true);
           }}
         >
           {t(legacy ? 'upgrade' : 'edit')}
         </Button>
-        {feedback === 'saved' && (
+        {requestedUpgrade && (
+          <div
+            role="status"
+            className="w-full space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm"
+          >
+            <h3 className="font-semibold">{t('waiting')}</h3>
+            <p>{t('next', { date: requestedUpgrade.until })}</p>
+            <ul className="list-disc space-y-1 ps-5">
+              {requestedUpgrade.scopes
+                .filter((s) => !initial?.includes(s))
+                .map((s) => (
+                  <li key={s}>{labels(scopeLabels[s])}</li>
+                ))}
+            </ul>
+            <details>
+              <summary className="cursor-pointer py-2">{t('scopes')}</summary>
+              <code className="block select-all break-words">
+                {[
+                  'trips:read',
+                  ...requestedUpgrade.scopes,
+                  ...(allowed.includes('offline_access') ? ['offline_access'] : []),
+                ].join(' ')}
+              </code>
+            </details>
+            <form action={submit} className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={() => window.location.reload()}
+              >
+                {t('refreshState')}
+              </Button>
+              <Button
+                type="submit"
+                variant="ghost"
+                name="cancelUpgrade"
+                value="on"
+                disabled={pending}
+              >
+                {t('cancelUpgrade')}
+              </Button>
+            </form>
+            {feedback === 'failed' && (
+              <p role="alert" className="text-destructive">
+                {t('failed')}
+              </p>
+            )}
+          </div>
+        )}
+        {(feedback === 'saved' || feedback === 'canceled') && (
           <p role="status" className="text-sm text-primary">
-            {t('saved')}
+            {t(feedback)}
           </p>
         )}
       </>
@@ -187,7 +254,15 @@ export function PermissionEditor({
         <p className="mt-1 text-xs leading-5 text-muted-foreground">{t('ceiling')}</p>
       </div>
       <fieldset disabled={pending} className="min-w-0">
-        <PermissionFields allowed={allowed} initial={initial ?? legacyDefaults} />
+        <PermissionFields
+          allowed={[...tripScopes]}
+          initial={initial ?? legacyDefaults}
+          current={initial}
+          onSelection={(value) => {
+            setFeedback(null);
+            setSelected(value);
+          }}
+        />
       </fieldset>
       {legacy ? (
         <label className="flex items-start gap-2 text-sm font-medium">
@@ -204,9 +279,40 @@ export function PermissionEditor({
       ) : (
         <input name="allTrips" type="hidden" value="on" />
       )}
-      {feedback === 'failed' && (
+      {external && (
+        <div
+          role="status"
+          className="space-y-2 rounded-xl border border-primary/40 bg-primary/5 p-3 text-sm"
+        >
+          <p className="font-semibold">{t('reauthTitle')}</p>
+          <p>{t('reauthHint')}</p>
+          <p className="font-medium">{t('additions')}</p>
+          <ul className="list-disc space-y-1 ps-5">
+            {selected
+              .filter((s) => !initial?.includes(s))
+              .map((s) => (
+                <li key={s}>{labels(scopeLabels[s])}</li>
+              ))}
+          </ul>
+          <input type="hidden" name="reauthorize" value="on" />
+        </div>
+      )}
+      {verify && (
+        <label className="block space-y-1 text-sm font-medium">
+          {t('verify')}
+          <input
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            required
+            maxLength={1024}
+            className="block h-11 w-full rounded-lg border bg-background px-3 text-base"
+          />
+        </label>
+      )}
+      {(feedback === 'failed' || feedback === 'password' || feedback === 'limited') && (
         <p role="alert" className="text-sm text-destructive">
-          {t('failed')}
+          {t(feedback)}
         </p>
       )}
 
@@ -223,7 +329,7 @@ export function PermissionEditor({
           {t('cancel')}
         </Button>
         <Button type="submit" disabled={pending || (legacy && !confirmed)}>
-          {t('save')}
+          {t(external ? 'start' : 'save')}
         </Button>
       </div>
     </form>

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import bcrypt from 'bcryptjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,8 @@ import { POST as revoke } from '@/app/oauth/revoke/route';
 import { authorizationRequest, callbackUrl, hash, oauthConfig } from '@/lib/mcp/oauth/config';
 import {
   approve,
+  approveUpgrade,
+  pendingUpgrade,
   revokeGrant,
   selection,
   resolveAccess,
@@ -39,6 +42,8 @@ const params = {
   code_challenge_method: 'S256',
   scope: 'trips:read itinerary:read budget:read offline_access',
 };
+const password = 'Test only 123';
+const passwordHash = bcrypt.hashSync(password, 4);
 const actor = { userId: new mongo.ObjectId().toHexString() };
 const trip = new mongo.ObjectId();
 const tripId = trip.toHexString();
@@ -57,9 +62,14 @@ function matches(filter: Record<string, unknown>) {
     Object.entries(filter).every(([key, value]) =>
       key === 'expiresAt'
         ? (row!.expiresAt as Date) > (value as { $gt: Date }).$gt
-        : key === 'permissionRevision' && typeof value === 'object'
-          ? !(key in row!)
-          : row![key] === value
+        : key === 'upgrade.until'
+          ? !!(row!.upgrade as { until: Date } | null)?.until &&
+            (row!.upgrade as { until: Date }).until > (value as { $gt: Date }).$gt
+          : key === 'generation' && typeof value === 'object'
+            ? Number(row!.generation) > (value as { $gt: number }).$gt
+            : (key === 'permissionRevision' || key === 'family') && typeof value === 'object'
+              ? !(key in row!)
+              : row![key] === value
     )
   );
 }
@@ -74,7 +84,7 @@ beforeEach(() => {
   row = undefined;
   const collections = {
     mcpoauthlimits: { findOneAndUpdate: () => ({ count }) },
-    users: { findOne: () => ({ authVersion }) },
+    users: { findOne: () => ({ authVersion, password: passwordHash }) },
     trips: {
       find: (query: { _id?: { $in: mongo.ObjectId[] } }) => ({
         sort: () => ({
@@ -87,6 +97,9 @@ beforeEach(() => {
       }),
     },
     mcpoauthgrants: {
+      find: (filter: Record<string, unknown>) => ({
+        limit: () => ({ toArray: () => (matches(filter) ? [{ ...row }] : []) }),
+      }),
       insertOne: (item: Record<string, unknown>) => {
         row = { ...item };
       },
@@ -351,6 +364,8 @@ describe('all-trip assistant permissions', () => {
     expect(await names()).not.toContain('set_my_budget');
     expect(await names()).toContain('propose_my_budget');
     expect(await editPermissions(db, config, actor, grantId, 1, permissions(scopes))).toBe(false);
+    expect(await editPermissions(db, config, actor, grantId, 1, data)).toBe('password');
+    data.set('password', password);
     expect(await editPermissions(db, config, actor, grantId, 1, data)).toBe(true);
     expect(await names()).toContain('set_my_budget');
   });
@@ -404,8 +419,11 @@ describe('all-trip assistant permissions', () => {
     additional = [new mongo.ObjectId()];
     const read = () => resolveAccess(db, config, pair.access_token);
     expect(await read()).toMatchObject({ trips: [{ tripId, scopes: ['itinerary:read'] }] });
-    const edit = (revision: number, scopes: string[]) =>
-      editPermissions(db, config, actor, grantId, revision, permissions(scopes));
+    const edit = (revision: number, scopes: string[]) => {
+      const data = permissions(scopes);
+      data.set('password', password);
+      return editPermissions(db, config, actor, grantId, revision, data);
+    };
     expect(await edit(0, ['budget:read'])).toBe(false);
     expect(await editPermissions(db, config, { userId: 'peer' }, grantId, 0, permissions([]))).toBe(
       false
@@ -459,6 +477,180 @@ describe('all-trip assistant permissions', () => {
     expect(await editPermissions(db, config, actor, grantId, 1, permissions([]))).toBe(false);
     expect((await tools(pair.access_token)).status).toBe(401);
   });
+});
+describe('Web permission upgrades', () => {
+  async function setup() {
+    const config = oauthConfig()!;
+    role = 'admin';
+    const start = authorizationRequest(config, {
+      ...params,
+      scope: 'trips:read itinerary:read itinerary:draft budget:read offline_access',
+    })!;
+    const first = await approve(
+      db,
+      config,
+      start,
+      actor,
+      { allTripScopes: ['itinerary:read', 'itinerary:draft', 'budget:read'] },
+      grantId
+    );
+    const pair = await (await redeem(first!)).json();
+    const scopes = ['itinerary:read', 'itinerary:draft', 'itinerary:write'];
+    const data = permissions(scopes);
+    data.set('ack:itinerary:write', 'on');
+    data.set('reauthorize', 'on');
+    const edit = () => editPermissions(db, config, actor, grantId, 0, data);
+    const request = authorizationRequest(config, {
+      ...params,
+      scope: ['trips:read', ...scopes, 'offline_access'].join(' '),
+      code_challenge: hash('n'.repeat(50)),
+    })!;
+    return { config, request, pair, edit, data, scopes };
+  }
+  it('requires password and acknowledgement, then changes the existing connection only on fresh PKCE exchange', async () => {
+    const { config, request, pair, edit, data, scopes } = await setup();
+    const expiry = row!.expiresAt;
+    expect(await edit()).toBe('password');
+    data.set('password', 'incorrect');
+    expect(await edit()).toBe('password');
+    data.set('password', password);
+    count = 6;
+    expect(await edit()).toBe('limited');
+    count = 1;
+    data.delete('ack:itinerary:write');
+    expect(await edit()).toBe(false);
+    data.set('ack:itinerary:write', 'on');
+    expect(await edit()).toBe('reauthorize');
+    expect(await edit()).toBe(false);
+    expect(row).toMatchObject({
+      generation: 1,
+      allTripScopes: ['itinerary:read', 'itinerary:draft'],
+      permissionRevision: 1,
+    });
+    expect(JSON.stringify(row)).not.toContain(password);
+    const challenge = await tools(pair.access_token);
+    expect(challenge.status).toBe(403);
+    expect(challenge.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+    expect(challenge.headers.get('www-authenticate')).toContain(request.requested.join(' '));
+    const names = async (t: string) =>
+      (await (await tools(t)).json()).result.tools.map((v: { name: string }) => v.name);
+    expect(await names(pair.access_token)).toEqual([
+      'list_trips',
+      'get_itinerary',
+      'propose_itinerary',
+      'get_draft_status',
+    ]);
+    const offer = await pendingUpgrade(db, config, actor, request);
+    expect(offer).toMatchObject({ id: grantId, scopes, revision: 1 });
+    expect(await pendingUpgrade(db, config, { userId: 'other' }, request)).toBeNull();
+    const approveStep = () => approveUpgrade(db, config, actor, request, offer!, data);
+    expect(
+      await approveUpgrade(
+        db,
+        config,
+        actor,
+        { ...request, requested: ['trips:read'] },
+        offer!,
+        data
+      )
+    ).toBeNull();
+    expect(
+      await approveUpgrade(db, config, actor, { ...request, clientId: 'other' }, offer!, data)
+    ).toBeNull();
+    expect(
+      await approveUpgrade(db, config, actor, { ...request, redirectUri: issuer }, offer!, data)
+    ).toBeNull();
+    data.delete('ack:itinerary:write');
+    expect(await approveStep()).toBeNull();
+    data.set('ack:itinerary:write', 'on');
+    data.set('offline_access', 'on');
+    const code = await approveStep();
+    expect(code).toBeTruthy();
+    expect((await redeem(code!)).status).toBe(400);
+    expect(await names(pair.access_token)).not.toContain('update_itinerary');
+    const old = await (await refresh(pair.refresh_token)).json();
+    expect(old.scope).not.toContain('itinerary:write');
+    const exchange = () => redeem(code!, { code_verifier: 'n'.repeat(50) });
+    const upgraded = await (await exchange()).json();
+    expect(upgraded.scope).toBe(request.requested.join(' '));
+    expect(row).toMatchObject({
+      _id: grantId,
+      permissionRevision: 2,
+      upgrade: null,
+      expiresAt: expiry,
+    });
+    expect((await exchange()).status).toBe(400);
+    expect((await tools(old.access_token)).status).toBe(401);
+    expect((await refresh(old.refresh_token)).status).toBe(400);
+    await revoke(form({ token: old.access_token }));
+    expect(await names(upgraded.access_token)).toContain('update_itinerary');
+    const rotated = await (await refresh(upgraded.refresh_token)).json();
+    expect(await names(rotated.access_token)).toContain('update_itinerary');
+    expect(await approveStep()).toBeNull();
+  });
+  it('cancels an upgrade without restoring removed permissions or rotating the token', async () => {
+    const { config, request, pair, edit, data } = await setup();
+    data.set('password', password);
+    expect(await edit()).toBe('reauthorize');
+    const offer = await pendingUpgrade(db, config, actor, request);
+    expect(offer).not.toBeNull();
+    const code = await approveUpgrade(db, config, actor, request, offer!, data);
+    expect(code).toBeTruthy();
+    const cancel = new FormData();
+    cancel.set('cancelUpgrade', 'on');
+    const submit = (revision: number) =>
+      editPermissions(db, config, actor, grantId, revision, cancel);
+    expect(await submit(0)).toBe(false);
+    expect(await submit(1)).toBe('canceled');
+    expect(await submit(1)).toBe(false);
+    expect(await submit(2)).toBe(false);
+    expect(await pendingUpgrade(db, config, actor, request)).toBeNull();
+    expect(await approveUpgrade(db, config, actor, request, offer!, data)).toBeNull();
+    expect((await redeem(code!, { code_verifier: 'n'.repeat(50) })).status).toBe(400);
+    expect((await tools(pair.access_token)).status).toBe(200);
+    expect(await resolveAccess(db, config, pair.access_token)).toMatchObject({
+      trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft'] }],
+    });
+    expect(row).toMatchObject({ generation: 1, permissionRevision: 2, promptRevision: null });
+  });
+
+  it('lets an unanswered upgrade expire without challenging discovery or expanding access', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { config, request, pair, edit, data } = await setup();
+    data.set('password', password);
+    expect(await edit()).toBe('reauthorize');
+    const offer = await pendingUpgrade(db, config, actor, request);
+    expect(offer).not.toBeNull();
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000 + 1000);
+    expect(await pendingUpgrade(db, config, actor, request)).toBeNull();
+    expect(await approveUpgrade(db, config, actor, request, offer!, data)).toBeNull();
+    expect((await tools(pair.access_token)).status).toBe(200);
+    const renewed = await (await refresh(pair.refresh_token)).json();
+    expect(renewed.scope).not.toContain('itinerary:write');
+    expect(await resolveAccess(db, config, renewed.access_token)).toMatchObject({
+      trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft'] }],
+    });
+  });
+
+  it.each(['expired', 'replaced', 'revoked', 'password'] as const)(
+    'invalidates an outstanding upgrade code when %s',
+    async (reason) => {
+      const { config, request, edit, data, pair } = await setup();
+      data.set('password', password);
+      await edit();
+      const offer = await pendingUpgrade(db, config, actor, request);
+      const code = await approveUpgrade(db, config, actor, request, offer!, data);
+      expect(code).toBeTruthy();
+      if (reason === 'expired') (row!.upgrade as { until: Date }).until = new Date(0);
+      if (reason === 'replaced')
+        expect(await editPermissions(db, config, actor, grantId, 1, permissions([]))).toBe(true);
+      if (reason === 'revoked') await revokeGrant(db, actor.userId, grantId);
+      if (reason === 'password') authVersion++;
+      expect((await redeem(code!, { code_verifier: 'n'.repeat(50) })).status).toBe(400);
+      if (reason === 'expired' || reason === 'replaced')
+        expect((await tools(pair.access_token)).status).toBe(200);
+    }
+  );
 });
 describe('MCP OAuth', () => {
   it('discovers the canonical resource and fails closed on invalid configuration', async () => {

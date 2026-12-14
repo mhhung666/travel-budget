@@ -11,7 +11,13 @@ import {
   callbackUrl,
   oauthConfig,
 } from '@/lib/mcp/oauth/config';
-import { approve, memberTrips, selection } from '@/lib/mcp/oauth/grants';
+import {
+  approve,
+  memberTrips,
+  selection,
+  pendingUpgrade,
+  approveUpgrade,
+} from '@/lib/mcp/oauth/grants';
 import { ConsentForm } from './ConsentForm';
 
 export const dynamic = 'force-dynamic';
@@ -43,6 +49,7 @@ export default async function Authorize({
   const db = (await dbConnect()).connection.db!;
   const trips = await memberTrips(db, session.userId);
   const consent = createConsent(request, session);
+  const offer = await pendingUpgrade(db, config, session, request);
   // Next encrypts the captured request, actor, expiry and one-time grant ID.
   // Never use a redirect URI or client ID from the submitted form.
   async function decide(data: FormData) {
@@ -56,6 +63,17 @@ export default async function Authorize({
     )
       notFound();
     const { request: pending, nonce } = consent;
+    if (offer && data.get('decision') === 'upgrade') {
+      const code = await approveUpgrade(
+        (await dbConnect()).connection.db!,
+        current,
+        viewer,
+        pending,
+        offer,
+        data
+      );
+      redirect(callbackUrl(pending, current.issuer, code ?? undefined));
+    }
     if (data.get('decision') !== 'allow') redirect(callbackUrl(pending, current.issuer));
     const selected = selection(data, pending);
     if (!selected) redirect(callbackUrl(pending, current.issuer));
@@ -86,7 +104,7 @@ export default async function Authorize({
       </p>
       <p className="mt-5 text-sm leading-6">{t('explain')}</p>
       <p className="my-3 text-sm text-muted-foreground">{t('short')}</p>
-      <ConsentForm trips={trips} requested={request.requested} decide={decide} />
+      <ConsentForm offer={offer} trips={trips} requested={request.requested} decide={decide} />
     </main>
   );
 }

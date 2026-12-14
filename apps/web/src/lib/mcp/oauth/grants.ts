@@ -1,8 +1,9 @@
-import { createHmac } from 'node:crypto';
+import bcrypt from 'bcryptjs';
+import { createHmac, randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import { mongo } from 'mongoose';
 import { z } from 'zod';
-import { idSchema } from '@travel-budget/contracts';
+import { idSchema, passwordChangeInput } from '@travel-budget/contracts';
 import { getEnv } from '@/lib/env';
 import { toDateOnly } from '@/lib/itineraryDayTarget';
 import { logger } from '@/lib/logger';
@@ -37,6 +38,10 @@ type Grant = ReadGrant & {
   // Absent on trip-specific grants. An empty list still shares basic trip information.
   allTripScopes?: TripScope[];
   permissionRevision?: number;
+  // The old token family can only see current scopes, never the requested ones.
+  upgrade?: { scopes: TripScope[]; until: Date } | null;
+  promptRevision?: number | null;
+  family?: string;
   expiresAt: Date;
   createdAt: Date;
   lastUsedAt?: Date;
@@ -146,7 +151,7 @@ export function selection(data: FormData, request: Authorization) {
 
 // A code, an access token and a refresh token each have their own signing domain.
 // Only the grant and its current generation live in MongoDB, never bearer values.
-type Kind = 'code' | 'access' | 'refresh';
+type Kind = 'code' | 'access' | 'refresh' | 'upgrade';
 const key = (kind: Kind) =>
   createHmac('sha256', getEnv().JWT_SECRET)
     .update('travel-budget/mcp/' + kind)
@@ -156,12 +161,30 @@ const claims = z.object({
   clientId: z.string(),
   generation: z.number().int().nonnegative(),
   exp: z.number(),
+  family: z.uuid().optional(),
+  step: z
+    .strictObject({
+      revision: z.number().int().nonnegative(),
+      challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+      offline: z.boolean(),
+    })
+    .optional(),
 });
-async function sign(config: OAuthConfig, grant: Grant, kind: Kind) {
+async function sign(
+  config: OAuthConfig,
+  grant: Grant,
+  kind: Kind,
+  step?: z.infer<typeof claims>['step']
+) {
   const limit = Math.floor(grant.expiresAt.getTime() / 1000);
-  const ttl = kind === 'code' ? 120 : accessSeconds;
+  const ttl = kind === 'code' || kind === 'upgrade' ? 120 : accessSeconds;
   const expiry = kind === 'refresh' ? limit : Math.min(limit, Math.floor(Date.now() / 1000) + ttl);
-  return new SignJWT({ clientId: grant.clientId, generation: grant.generation })
+  return new SignJWT({
+    clientId: grant.clientId,
+    generation: grant.generation,
+    family: grant.family,
+    step,
+  })
     .setProtectedHeader({ alg: 'HS256', typ: 'mcp-' + kind + '+jwt' })
     .setSubject(grant._id)
     .setIssuer(config.issuer)
@@ -318,8 +341,7 @@ export async function draftGrant(
   return { clientName: row.clientName, expiresAt: row.expiresAt };
 }
 
-// Keep the OAuth scope ceiling and token generation intact. A settings edit may only
-// enable permissions that this connection already received in its OAuth exchange.
+// Only a fresh authorization code with PKCE may replace the OAuth scope ceiling.
 export async function editPermissions(
   db: mongo.Db,
   config: OAuthConfig,
@@ -339,22 +361,151 @@ export async function editPermissions(
     (row.permissionRevision ?? 0) !== revision
   )
     return false;
-  const chosen = allTripSelection(data, row.scope.split(' '));
+  const expected = {
+    _id: grantId,
+    actorId: actor.userId,
+    authVersion: row.authVersion,
+    revokedAt: null,
+    expiresAt: { $gt: new Date() },
+    permissionRevision: row.permissionRevision ?? { $exists: false },
+  };
+  if (data.get('cancelUpgrade') === 'on') {
+    if (!row.upgrade) return false;
+    const canceled = await grants(db).updateOne(expected, {
+      $set: { upgrade: null, promptRevision: null, permissionRevision: revision + 1 },
+    });
+    return canceled.modifiedCount ? ('canceled' as const) : false;
+  }
+  const chosen = allTripSelection(data, tripScopes);
   if (!chosen) return false;
-  const result = await grants(db).updateOne(
-    {
-      _id: grantId,
-      actorId: actor.userId,
-      authVersion: row.authVersion,
-      revokedAt: null,
-      expiresAt: { $gt: new Date() },
-      permissionRevision: row.permissionRevision ?? { $exists: false },
+  const desired = chosen.allTripScopes;
+  const upgrading =
+    row.allTripScopes === undefined || desired.some((s) => !row.allTripScopes?.includes(s));
+  const external = desired.some((s) => !row.scope.split(' ').includes(s));
+  if (external && (data.getAll('reauthorize').length !== 1 || data.get('reauthorize') !== 'on'))
+    return false;
+  if (upgrading) {
+    const parsed = passwordChangeInput.shape.current_password.safeParse(data.get('password'));
+    if (!parsed.success || data.getAll('password').length !== 1) return 'password' as const;
+    if (!(await withinLimit(db, 'permission-password:' + actor.userId, 5)))
+      return 'limited' as const;
+    const user = await db
+      .collection('users')
+      .findOne(
+        { _id: new mongo.ObjectId(actor.userId), isVirtual: { $ne: true } },
+        { projection: { password: 1, authVersion: 1 } }
+      );
+    if (
+      !user ||
+      (user.authVersion ?? 0) !== row.authVersion ||
+      typeof user.password !== 'string' ||
+      !(await bcrypt.compare(parsed.data, user.password))
+    )
+      return 'password' as const;
+  }
+  // Enforce reductions immediately even for mixed edits. Never extend trip coverage
+  // or enable additions while waiting for the assistant's new OAuth flow.
+  const retain = (scopes: TripScope[]) => scopes.filter((s) => desired.includes(s));
+  const rights = external
+    ? row.allTripScopes === undefined
+      ? { trips: row.trips.map((t) => ({ ...t, scopes: retain(t.scopes) })) }
+      : { allTripScopes: retain(row.allTripScopes) }
+    : { trips: [], allTripScopes: desired };
+  const upgrade = external
+    ? {
+        scopes: desired,
+        until: new Date(Math.min(Date.now() + consentLifetimeMs, row.expiresAt.getTime())),
+      }
+    : null;
+  const result = await grants(db).updateOne(expected, {
+    $set: {
+      ...rights,
+      upgrade,
+      promptRevision: external ? revision + 1 : null,
+      permissionRevision: revision + 1,
     },
-    { $set: { trips: [], allTripScopes: chosen.allTripScopes, permissionRevision: revision + 1 } }
-  );
+  });
   if (result.modifiedCount)
     logger.info('MCP permissions updated', { grantId, revision: revision + 1 });
-  return !!result.modifiedCount;
+  return result.modifiedCount ? (external ? ('reauthorize' as const) : true) : false;
+}
+
+export type UpgradeOffer = { id: string; revision: number; scopes: TripScope[]; offline: boolean };
+export async function pendingUpgrade(
+  db: mongo.Db,
+  config: OAuthConfig,
+  viewer: { userId: string; authVersion?: number },
+  request: Authorization
+): Promise<UpgradeOffer | null> {
+  const now = new Date();
+  const rows = await grants(db)
+    .find(
+      {
+        actorId: viewer.userId,
+        authVersion: viewer.authVersion ?? 0,
+        clientId: request.clientId,
+        redirectUri: request.redirectUri,
+        resource: config.resource,
+        generation: { $gt: 0 },
+        revokedAt: null,
+        expiresAt: { $gt: now },
+        'upgrade.until': { $gt: now },
+      },
+      { projection: { upgrade: 1, permissionRevision: 1, scope: 1 } }
+    )
+    .limit(2)
+    .toArray();
+  // Never guess which of two connections with the same callback should be replaced.
+  const [row] = rows;
+  if (
+    rows.length !== 1 ||
+    !row.upgrade ||
+    !row.permissionRevision ||
+    !scopeList.safeParse(row.upgrade.scopes).success
+  )
+    return null;
+  return {
+    id: row._id,
+    revision: row.permissionRevision,
+    scopes: row.upgrade.scopes,
+    offline: row.scope.split(' ').includes('offline_access'),
+  };
+}
+
+export async function approveUpgrade(
+  db: mongo.Db,
+  config: OAuthConfig,
+  actor: { userId: string; authVersion?: number },
+  request: Authorization,
+  offer: UpgradeOffer,
+  data: FormData
+) {
+  const row = await activeGrant(db, config, offer.id, { actorId: actor.userId });
+  const chosen = allTripSelection(data, request.requested);
+  if (
+    !row ||
+    !row.generation ||
+    row.authVersion !== (actor.authVersion ?? 0) ||
+    row.clientId !== request.clientId ||
+    row.redirectUri !== request.redirectUri ||
+    row.permissionRevision !== offer.revision ||
+    !row.upgrade ||
+    row.upgrade.until.getTime() <= Date.now() ||
+    !chosen ||
+    chosen.allTripScopes.length !== row.upgrade.scopes.length ||
+    row.upgrade.scopes.some((s) => !chosen.allTripScopes.includes(s)) ||
+    !(await withinLimit(db, 'consent:' + actor.userId, 20))
+  )
+    return null;
+  const offline =
+    data.get('offline_access') === 'on' &&
+    request.requested.includes('offline_access') &&
+    row.scope.split(' ').includes('offline_access');
+  return sign(config, row, 'upgrade', {
+    revision: offer.revision,
+    challenge: request.challenge,
+    offline,
+  });
 }
 
 export async function revokeGrant(db: mongo.Db, actorId: string, id: string) {
@@ -375,7 +526,20 @@ export async function revokeToken(
     (await verify(config, token, 'access')) ?? (await verify(config, token, 'refresh'));
   if (!payload || payload.clientId !== clientId) return;
   const row = await activeGrant(db, config, payload.sub, clientId);
-  if (row) await revokeGrant(db, row.actorId, row._id);
+  if (row && row.family === payload.family) await revokeFamily(db, row);
+}
+
+async function revokeFamily(db: mongo.Db, row: Grant) {
+  // A delayed revocation or a replay of the previous family must not revoke its successor.
+  await grants(db).updateOne(
+    {
+      _id: row._id,
+      actorId: row.actorId,
+      revokedAt: null,
+      family: row.family ?? { $exists: false },
+    },
+    { $set: { revokedAt: new Date() } }
+  );
 }
 export async function exchange(
   db: mongo.Db,
@@ -386,39 +550,78 @@ export async function exchange(
   const refresh = form.get('grant_type') === 'refresh_token';
   const value = form.get(refresh ? 'refresh_token' : 'code');
   if (!value || form.get('resource') !== config.resource) return null;
-  const payload = await verify(config, value, refresh ? 'refresh' : 'code');
+  const payload = refresh
+    ? await verify(config, value, 'refresh')
+    : ((await verify(config, value, 'code')) ?? (await verify(config, value, 'upgrade')));
   if (!payload || payload.clientId !== clientId) return null;
   const row = await activeGrant(db, config, payload.sub, clientId);
-  if (!row) return null;
-  const offline = row.scope.split(' ').includes('offline_access');
+  if (!row || row.family !== payload.family) return null;
+  const step = payload.step;
+  if (
+    step &&
+    (!row.upgrade ||
+      row.permissionRevision !== step.revision ||
+      row.upgrade.until.getTime() <= Date.now() ||
+      !scopeList.safeParse(row.upgrade.scopes).success)
+  )
+    return null;
+  const offline = step ? step.offline : row.scope.split(' ').includes('offline_access');
   if (refresh) {
     if (!offline || (form.has('scope') && form.get('scope') !== row.scope)) return null;
   } else {
     const verifier = form.get('code_verifier') ?? '';
     if (
       !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) ||
-      hash(verifier) !== row.challenge ||
+      hash(verifier) !== (step?.challenge ?? row.challenge) ||
       form.get('redirect_uri') !== row.redirectUri
     )
       return null;
   }
-  const expiresAt = refresh
-    ? row.expiresAt
-    : new Date(Date.now() + (offline ? grantMs : accessSeconds * 1000));
+  const expiresAt = step
+    ? new Date(
+        Math.min(row.expiresAt.getTime(), Date.now() + (offline ? grantMs : accessSeconds * 1000))
+      )
+    : refresh
+      ? row.expiresAt
+      : new Date(Date.now() + (offline ? grantMs : accessSeconds * 1000));
   // One compare-and-swap consumes the code or rotates the refresh token even under concurrent requests.
   const next = await grants(db).findOneAndUpdate(
     {
       _id: row._id,
-      generation: payload.generation,
+      ...(step
+        ? { permissionRevision: step.revision, 'upgrade.until': { $gt: new Date() } }
+        : { generation: payload.generation }),
+      family: row.family ?? { $exists: false },
       revokedAt: null,
       expiresAt: { $gt: new Date() },
     },
-    { $inc: { generation: 1 }, $set: { expiresAt } },
+    {
+      $inc: { generation: 1 },
+      $set: {
+        expiresAt,
+        ...(step && row.upgrade
+          ? {
+              scope: [
+                'trips:read',
+                ...row.upgrade.scopes,
+                ...(offline ? ['offline_access'] : []),
+              ].join(' '),
+              family: randomUUID(),
+              challenge: step.challenge,
+              trips: [],
+              allTripScopes: row.upgrade.scopes,
+              permissionRevision: step.revision + 1,
+              upgrade: null,
+              promptRevision: null,
+            }
+          : {}),
+      },
+    },
     { returnDocument: 'after' }
   );
   if (!next) {
     // Reuse of an authenticated credential invalidates its whole token family.
-    await revokeGrant(db, row.actorId, row._id);
+    if (!step) await revokeFamily(db, row);
     return null;
   }
   logger.info('MCP authorization exchanged', { grantId: row._id, clientId, refresh });
@@ -438,7 +641,13 @@ export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: st
   const payload = await verify(config, token, 'access');
   if (!payload) return null;
   const row = await activeGrant(db, config, payload.sub, payload.clientId);
-  if (!row || !row.generation || row.generation !== payload.generation) return null;
+  if (
+    !row ||
+    !row.generation ||
+    row.family !== payload.family ||
+    row.generation !== payload.generation
+  )
+    return null;
   if (!(await withinLimit(db, 'read:' + row.actorId + ':' + row.clientId, 120)))
     return 'limited' as const;
   const touched = await grants(db).updateOne(
@@ -452,9 +661,38 @@ export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: st
     { $set: { lastUsedAt: new Date() } }
   );
   if (!touched.matchedCount) return null;
+  const prompt =
+    row.upgrade &&
+    row.promptRevision &&
+    row.promptRevision === row.permissionRevision &&
+    row.upgrade.until.getTime() > Date.now() &&
+    scopeList.safeParse(row.upgrade.scopes).success
+      ? {
+          takeScopeChallenge: async () => {
+            const claimed = await grants(db).updateOne(
+              {
+                _id: row._id,
+                generation: row.generation,
+                permissionRevision: row.permissionRevision,
+                promptRevision: row.promptRevision,
+                revokedAt: null,
+                expiresAt: { $gt: new Date() },
+                'upgrade.until': { $gt: new Date() },
+              },
+              { $set: { promptRevision: null } }
+            );
+            if (!claimed.modifiedCount) return null;
+            return [
+              'trips:read',
+              ...row.upgrade!.scopes,
+              ...(row.scope.split(' ').includes('offline_access') ? ['offline_access'] : []),
+            ].join(' ');
+          },
+        }
+      : {};
   if (row.allTripScopes !== undefined) {
     const trips = allTripAccess(row.allTripScopes, await memberTrips(db, row.actorId));
-    return { actorId: row.actorId, trips, grantId: row._id, clientId: row.clientId };
+    return { ...prompt, actorId: row.actorId, trips, grantId: row._id, clientId: row.clientId };
   }
   const ids = row.trips.filter((t) => t.scopes.some(requiresAdmin)).map((t) => t.tripId);
   if (ids.length) {
@@ -464,17 +702,24 @@ export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: st
     for (const t of row.trips)
       if (!admins.has(t.tripId)) t.scopes = t.scopes.filter((s) => !requiresAdmin(s));
   }
-  return { actorId: row.actorId, trips: row.trips, grantId: row._id, clientId: row.clientId };
+  return {
+    ...prompt,
+    actorId: row.actorId,
+    trips: row.trips,
+    grantId: row._id,
+    clientId: row.clientId,
+  };
 }
 export async function connections(db: mongo.Db, actorId: string, authVersion: number) {
-  return grants(db)
+  const now = new Date();
+  const rows = await grants(db)
     .find(
       {
         actorId,
         authVersion,
         revokedAt: null,
         generation: { $gt: 0 },
-        expiresAt: { $gt: new Date() },
+        expiresAt: { $gt: now },
       },
       {
         projection: {
@@ -483,6 +728,7 @@ export async function connections(db: mongo.Db, actorId: string, authVersion: nu
           scope: 1,
           allTripScopes: 1,
           permissionRevision: 1,
+          upgrade: 1,
           lastUsedAt: 1,
           expiresAt: 1,
         },
@@ -490,4 +736,7 @@ export async function connections(db: mongo.Db, actorId: string, authVersion: nu
     )
     .sort({ createdAt: -1 })
     .toArray();
+  return rows.map((row) =>
+    row.upgrade && row.upgrade.until <= now ? { ...row, upgrade: null } : row
+  );
 }

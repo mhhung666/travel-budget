@@ -46,8 +46,10 @@ vi.mock('next-intl/server', () => ({
 }));
 vi.mock('@/lib/auth', () => ({ getSession: mock.session }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: async () => ({ connection: { db: {} } }) }));
+vi.mock('@/lib/mcp/ledgerDrafts', () => ({ pendingLedgerDrafts: async () => [] }));
 vi.mock('@/lib/mcp/memberDrafts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/mcp/memberDrafts')>()),
+  pendingMemberDrafts: async () => [],
   memberReview: mock.memberReview,
   decideMember: mock.decideMember,
 }));
@@ -64,6 +66,7 @@ vi.mock('@/lib/mcp/itineraryDrafts', async (importOriginal) => ({
 vi.mock('@/lib/mcp/activity', () => ({ recentActivity: mock.recentActivity }));
 vi.mock('@/lib/mcp/oauth/grants', () => ({
   approve: mock.approve,
+  pendingUpgrade: async () => null,
   connections: mock.connections,
   editPermissions: mock.editPermissions,
   revokeGrant: mock.revokeGrant,
@@ -169,6 +172,7 @@ it.each(['upgrade', 'edit', 'session', 'origin'])(
       expect(save).toBeDisabled();
       expect(budget).toHaveValue('read');
       fireEvent.click(screen.getByLabelText('replace'));
+      fireEvent.change(screen.getByLabelText('verify'), { target: { value: 'confirm' } });
     } else expect(budget).toHaveValue('draft');
     fireEvent.change(budget, { target: { value: 'read' } });
     if (scenario === 'session') mock.session.mockResolvedValueOnce({ userId: 'peer' });
@@ -187,6 +191,126 @@ it.each(['upgrade', 'edit', 'session', 'origin'])(
     }
   }
 );
+it('enables direct itinerary changes on an existing draft-only connection and requests reauthorization', async () => {
+  mock.connections.mockResolvedValueOnce([
+    {
+      _id: 'g',
+      clientName: 'Muse',
+      expiresAt: new Date(),
+      scope: 'trips:read itinerary:read itinerary:draft',
+      trips: [],
+      allTripScopes: ['itinerary:read', 'itinerary:draft'],
+    },
+  ]);
+  mock.editPermissions.mockResolvedValueOnce('password');
+  render(await Assistants());
+  fireEvent.click(screen.getByRole('button', { name: 'edit' }));
+  const itinerary = screen.getByLabelText('features.itinerary');
+  expect(itinerary.querySelector('option[value="direct"]')).toBeEnabled();
+  expect(screen.queryByLabelText('verify')).toBeNull();
+  fireEvent.change(itinerary, { target: { value: 'direct' } });
+  expect(screen.getByLabelText('acknowledge')).not.toBeChecked();
+  expect(screen.getByLabelText('verify')).toBeRequired();
+  fireEvent.click(screen.getByLabelText('acknowledge'));
+  fireEvent.change(screen.getByLabelText('verify'), { target: { value: 'wrong' } });
+  fireEvent.click(screen.getByRole('button', { name: 'start' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('password');
+  const form = mock.editPermissions.mock.calls[0][5];
+  expect(form.get('reauthorize')).toBe('on');
+  expect(form.get('ack:itinerary:write')).toBe('on');
+  expect(JSON.parse(form.get('permissions'))).toContain('itinerary:write');
+  fireEvent.change(itinerary, { target: { value: 'read' } });
+  expect(screen.queryByLabelText('verify')).toBeNull();
+  expect(screen.getByRole('button', { name: 'save' })).toBeEnabled();
+});
+it('requires renewed consent for the exact settings selection and reports incomplete client scopes', async () => {
+  const offer = {
+    id: 'g',
+    revision: 1,
+    scopes: ['budget:read', 'budget:draft', 'budget:write'] as (
+      'budget:read' | 'budget:draft' | 'budget:write'
+    )[],
+    offline: true,
+  };
+  const decide = vi.fn().mockResolvedValue(undefined);
+  const view = render(
+    <ConsentForm trips={[]} offer={offer} requested={['trips:read']} decide={decide} />
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('budget:write');
+  expect(screen.queryByRole('button', { name: 'permissions.complete' })).toBeNull();
+  view.rerender(
+    <ConsentForm
+      trips={[]}
+      offer={offer}
+      requested={['trips:read', ...offer.scopes]}
+      decide={decide}
+    />
+  );
+  expect(screen.getByLabelText('budgetWrite')).not.toBeChecked();
+  expect(screen.queryByLabelText('offline')).toBeNull();
+  fireEvent.click(screen.getByLabelText('budgetWrite'));
+  fireEvent.click(screen.getByLabelText('permissions.replace'));
+  fireEvent.click(screen.getByRole('button', { name: 'permissions.complete' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledOnce());
+  expect(decide.mock.calls[0][0].get('decision')).toBe('upgrade');
+});
+it('keeps existing direct access checked and asks only for a newly selected feature', async () => {
+  const scopes = [
+    'itinerary:read',
+    'itinerary:draft',
+    'itinerary:write',
+    'budget:read',
+    'budget:draft',
+    'budget:write',
+    'members:read',
+    'members:draft',
+    'members:write',
+    'expenses:read',
+    'expenses:draft',
+    'expenses:write',
+    'settlement:read',
+  ];
+  mock.connections.mockResolvedValueOnce([
+    {
+      _id: 'muse',
+      clientName: 'Meta Muse',
+      expiresAt: new Date(Date.now() + 3600000),
+      scope: ['trips:read', ...scopes, 'repayment:draft', 'repayment:write'].join(' '),
+      trips: [],
+      allTripScopes: scopes,
+      permissionRevision: 3,
+    },
+  ]);
+  mock.editPermissions.mockResolvedValueOnce(true);
+  render(await Assistants());
+  const open = () => fireEvent.click(screen.getByRole('button', { name: 'edit' }));
+  const check = (feature: string) =>
+    document.querySelector<HTMLInputElement>(`input[name="ack:${feature}:write"]`);
+  open();
+  for (const feature of ['itinerary', 'budget', 'members', 'expenses']) {
+    expect(check(feature)).toBeChecked();
+  }
+  const repayment = screen.getByLabelText('features.repayment');
+  fireEvent.change(repayment, { target: { value: 'direct' } });
+  expect(check('repayment')).not.toBeChecked();
+  expect(check('repayment')).toBeRequired();
+  fireEvent.click(check('repayment')!);
+  fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+  open();
+  expect(check('repayment')).toBeNull();
+  expect(screen.getByLabelText('features.repayment')).toHaveValue('off');
+  fireEvent.change(screen.getByLabelText('features.budget'), { target: { value: 'draft' } });
+  expect(check('budget')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  await waitFor(() => expect(mock.editPermissions).toHaveBeenCalledOnce());
+  const form = mock.editPermissions.mock.calls[0][5] as FormData;
+  expect(form.has('ack:budget:write')).toBe(false);
+  expect(form.has('password')).toBe(false);
+  for (const feature of ['itinerary', 'members', 'expenses']) {
+    expect(form.getAll(`ack:${feature}:write`)).toEqual(['on']);
+  }
+});
+
 it('requires opt-in per trip and clears optional permissions on deselection', () => {
   render(
     <ConsentForm

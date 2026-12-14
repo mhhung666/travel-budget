@@ -1,6 +1,13 @@
 'use client';
 
-import { requiresAdmin, prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
+import type { UpgradeOffer } from '@/lib/mcp/oauth/grants';
+import {
+  requiresAcknowledgement,
+  requiresAdmin,
+  prerequisites,
+  scopeLabels,
+  type TripScope,
+} from '@/lib/mcp/access';
 import { enabledScopes } from '@/lib/mcp/permissions';
 import { PermissionFields } from '@/components/settings/AssistantPermissions';
 import { useState } from 'react';
@@ -32,9 +39,11 @@ function Decisions({ count, all }: { count: number; all: boolean }) {
 
 export function ConsentForm({
   trips,
+  offer,
   requested,
   decide,
 }: {
+  offer?: UpgradeOffer | null;
   trips: { id: string; name: string; isAdmin?: boolean; startDate?: string }[];
   requested: string[];
   decide: (data: FormData) => Promise<void>;
@@ -43,6 +52,75 @@ export function ConsentForm({
   const [all, setAll] = useState(false);
   const [choices, setChoices] = useState<Record<string, TripScope[]>>({});
   const [selected, setSelected] = useState<string[]>([]);
+  const [separate, setSeparate] = useState(false);
+  if (offer && !separate) {
+    const missing = offer.scopes.filter((scope) => !requested.includes(scope));
+    return (
+      <form action={decide} className="space-y-4">
+        <h2 className="text-lg font-semibold">{t('permissions.complete')}</h2>
+        <p className="text-sm">{t('permissions.switchHint')}</p>
+        {missing.length > 0 ? (
+          <div role="alert" className="rounded-lg border p-3 text-sm">
+            <p>{t('permissions.missing')}</p>
+            <code className="break-all">{missing.join(' ')}</code>
+          </div>
+        ) : (
+          <>
+            <input type="hidden" name="permissions" value={JSON.stringify(offer.scopes)} />
+            <ul className="divide-y rounded-lg border px-3 text-sm">
+              {offer.scopes.map((s) => (
+                <li key={s} className="py-2">
+                  {requiresAcknowledgement(s) ? (
+                    <label className="flex min-h-11 items-center gap-2">
+                      <input
+                        required
+                        className="size-4 shrink-0"
+                        type="checkbox"
+                        name={'ack:' + s}
+                      />
+                      {t(scopeLabels[s])}
+                    </label>
+                  ) : (
+                    t(scopeLabels[s])
+                  )}
+                </li>
+              ))}
+            </ul>
+            <label className="flex gap-2 text-sm font-medium">
+              <input required className="size-4 shrink-0" type="checkbox" name="allTrips" />
+              {t('permissions.replace')}
+            </label>
+            {offer.offline && !requested.includes('offline_access') && (
+              <p className="text-sm text-destructive">{t('permissions.noRefresh')}</p>
+            )}
+            {offer.offline && requested.includes('offline_access') && (
+              <label className="flex gap-2 text-sm">
+                <input className="size-4 shrink-0" type="checkbox" name="offline_access" />
+                {t('offline')}
+              </label>
+            )}
+          </>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="submit" name="decision" value="deny" variant="outline" formNoValidate>
+            {t('deny')}
+          </Button>
+          {!missing.length && (
+            <Button type="submit" name="decision" value="upgrade">
+              {t('permissions.complete')}
+            </Button>
+          )}
+        </div>
+        <button
+          type="button"
+          className="min-h-11 text-sm text-primary underline"
+          onClick={() => setSeparate(true)}
+        >
+          {t('permissions.separate')}
+        </button>
+      </form>
+    );
+  }
   return (
     <form action={decide}>
       <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border bg-card p-4 has-[:checked]:border-primary">

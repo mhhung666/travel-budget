@@ -102,9 +102,15 @@ export default async function Assistants() {
     )
       return 'failed';
     const db = (await dbConnect()).connection.db!;
-    if (!(await editPermissions(db, config, viewer, id, revision, data))) return 'failed';
-    revalidatePath(ROUTES.SETTINGS_ASSISTANTS);
-    return 'saved';
+    try {
+      const result = await editPermissions(db, config, viewer, id, revision, data);
+      if (!result) return 'failed';
+      if (result === true || result === 'reauthorize' || result === 'canceled')
+        revalidatePath(ROUTES.SETTINGS_ASSISTANTS);
+      return result === true ? 'saved' : result;
+    } catch {
+      return 'failed';
+    }
   }
   async function revoke(id: string) {
     'use server';
@@ -243,6 +249,11 @@ export default async function Assistants() {
           <div className="flex flex-wrap items-center gap-3">
             <PermissionEditor
               allowed={grant.scope?.split(' ') ?? []}
+              requestedUpgrade={
+                grant.upgrade
+                  ? { scopes: grant.upgrade.scopes, until: date(grant.upgrade.until) }
+                  : undefined
+              }
               initial={grant.allTripScopes}
               legacyDefaults={
                 grant.allTripScopes === undefined && grant.trips.length

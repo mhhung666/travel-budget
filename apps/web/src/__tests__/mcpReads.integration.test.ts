@@ -1,4 +1,5 @@
 // @vitest-environment node
+import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { describe, it, expect, vi } from 'vitest';
@@ -108,7 +109,9 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       expect(
         await db.collection('trips').countDocuments({ expenseDeliveryFence: { $exists: true } })
       ).toBe(0);
-      await db.collection('users').insertMany([{ _id: actor }, { _id: peer }]);
+      await db
+        .collection('users')
+        .insertMany([{ _id: actor, password: await bcrypt.hash('test-only', 4) }, { _id: peer }]);
       const issuer = 'https://budget.example';
       const resource = issuer + '/api/mcp';
       const redirect_uri = 'https://test.example/callback';
@@ -232,6 +235,7 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       expect(await callTool(afterExit, 'get_my_budget', { tripId })).toEqual(hidden);
       const permissions = new FormData();
       permissions.set('allTrips', 'on');
+      permissions.set('password', 'test-only');
       permissions.set('permissions', JSON.stringify(['budget:read']));
       const edit = () => editPermissions(db, config, owner, grants[0]._id, 0, permissions);
       expect((await Promise.all([edit(), edit()])).filter(Boolean)).toHaveLength(1);
