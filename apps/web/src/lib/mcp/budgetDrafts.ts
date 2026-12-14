@@ -19,7 +19,9 @@ import { ROUTES } from '@/constants/routes';
 import { readBudget } from '@/lib/budgetRead';
 import { withLedgerV2 } from '@/lib/ledger';
 import { TripWriteError, withTripWriteInDatabase } from '@/lib/tripWriteTransaction';
-import { writeBudgetInTripTransaction } from '@/lib/webSettingsWrite';
+import { auditChanges, type Audit } from './activityChanges';
+import { normalizeBudget } from '@/lib/budgetWrite';
+import { webSettingsRevision, writeBudgetInTripTransaction } from '@/lib/webSettingsWrite';
 import { hasScope, mutationScope, type OAuthGrant } from './access';
 import { hash, oauthConfig } from './oauth/config';
 import { draftGrant, memberTrips, withinLimit } from './oauth/grants';
@@ -255,6 +257,7 @@ export async function decideBudget(db: mongo.Db, identity: ReviewIdentity, data:
       // The receipt, budget and final status commit together. A retry always observes the same outcome.
       const current = status(draft);
       if (current !== 'pending') return current;
+      let audit: Audit | undefined;
       let next: Draft['status'] = 'discarded';
       if (decision === 'apply') {
         const reviewed = reviewedBudget(draft.before, draft.proposal, data);
@@ -267,10 +270,35 @@ export async function decideBudget(db: mongo.Db, identity: ReviewIdentity, data:
         });
         const terminal = await writeBudgetInTripTransaction(db, session, actorId, tripId, body);
         next = terminal.status === 'committed' ? 'applied' : 'conflict';
+        if (next === 'applied') {
+          const currency = draft.proposal.baseCurrency;
+          const revision = webSettingsRevision(
+            tripId,
+            actorId,
+            { baseCurrency: currency },
+            'budget',
+            normalizeBudget(body)
+          );
+          audit = auditChanges(
+            budgetChanges(draft.before, draft.proposal).map(({ field, from }) =>
+              field === 'total'
+                ? { field, before: from, after: reviewed.total, unit: currency }
+                : {
+                    field: 'categoryBudget',
+                    label: field,
+                    before: from,
+                    after: reviewed.categories.find((c) => c.category === field)!.amount,
+                    unit: currency,
+                  }
+            ),
+            { kind: 'budget', currency, previous: draft.before },
+            revision
+          );
+        }
       }
       const result = await drafts(db).updateOne(
         { ...key, status: 'pending', expiresAt: { $gt: new Date() } },
-        { $set: { status: next, decidedAt: new Date() } },
+        { $set: { status: next, decidedAt: new Date(), ...(audit && { audit }) } },
         { session }
       );
       if (!result.matchedCount) throw new TripWriteError('CONFLICT');

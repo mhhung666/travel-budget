@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { dbConnect } from '@/lib/mongodb';
 import { type OAuthGrant, tripAccess } from '@/lib/mcp/access';
 import { callTool, listTools } from '@/lib/mcp/tools';
+import { activityDetail } from '@/lib/mcp/activityDetail';
 import { decideItinerary, inspectProposal, itineraryReview } from '@/lib/mcp/itineraryDrafts';
 import {
   editDay,
@@ -271,7 +272,12 @@ function fixture() {
         record = row;
       },
       findOne: (filter: Record<string, unknown>) =>
-        record && Object.entries(filter).every(([k, v]) => record![k] === v) ? record : null,
+        record &&
+        Object.entries(filter).every(([k, v]) =>
+          k === 'purgeAt' ? (record![k] as Date) > (v as { $gt: Date }).$gt : record![k] === v
+        )
+          ? record
+          : null,
       updateOne: (
         filter: { rows: { $elemMatch: { date: string } } },
         update: { $set: Record<string, string> }
@@ -283,6 +289,15 @@ function fixture() {
           for (const target of record!.rows as { status: string }[])
             target.status = update.$set['rows.$[].status'];
         } else if (row) row.status = update.$set['rows.$.status'];
+        if (row) {
+          for (const r of record!.rows as mongo.Document[]) {
+            if (update.$set['rows.$[].status'] || r === row)
+              r.decidedAt = update.$set['rows.$[].decidedAt'] ?? update.$set['rows.$.decidedAt'];
+          }
+          const audit = (record!.auditByDate ??= {}) as mongo.Document;
+          for (const [k, v] of Object.entries(update.$set))
+            if (k.startsWith('auditByDate.')) audit[k.slice('auditByDate.'.length)] = v;
+        }
         return { matchedCount: row ? 1 : 0 };
       },
     },
@@ -368,7 +383,7 @@ function editing() {
   return { ...f, oauth, run };
 }
 it('writes a cross-date edit atomically with its receipt and retains private fields only on the target', async () => {
-  const { run, update, getRecord } = editing();
+  const { run, update, getRecord, db } = editing();
   const input = batch(
     {
       ...firstRef,
@@ -413,6 +428,16 @@ it('writes a cross-date edit atomically with its receipt and retains private fie
   });
   expect(to[2].session).toBe(from[2].session);
   expect(JSON.stringify([getRecord(), response])).not.toContain('private');
+  const target = { source: 'itinerary', id: getRecord()!._id };
+  const first = await activityDetail(db, actorId, { ...target, date: firstRef.date });
+  const second = await activityDetail(db, actorId, { ...target, date: secondRef.date });
+  expect(first?.canUndo).toBe(false);
+  expect(JSON.stringify(first?.changes)).toContain('Lunch');
+  expect(JSON.stringify(first?.changes)).not.toMatch(/New train|Book ahead|private/);
+  expect(JSON.stringify(second?.changes)).toContain('New train');
+  expect(JSON.stringify(second?.changes)).not.toMatch(/Lunch|private/);
+  expect(await activityDetail(db, actorId, target)).toBeNull();
+  expect(await activityDetail(db, actorId, { ...target, date: '2027-01-14' })).toBeNull();
 });
 it('requires edit and delete scopes on the same trip and rechecks deletion at review', async () => {
   const { run, oauth, access, update, db } = editing();

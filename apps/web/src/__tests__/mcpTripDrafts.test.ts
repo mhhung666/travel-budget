@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { activityDetail, undoActivity } from '@/lib/mcp/activityDetail';
 import { dbConnect } from '@/lib/mongodb';
 import { callTool, listTools } from '@/lib/mcp/tools';
 import { decideTrip, tripReview } from '@/lib/mcp/tripDrafts';
@@ -88,17 +89,30 @@ const db = {
       insertOne: (v: mongo.Document) => rows.set(v._id, { ...v }),
       findOne: (q: mongo.Document) => {
         const v = rows.get(q._id);
-        return v && Object.entries(q).every(([k, x]) => v[k] === x) ? { ...v } : null;
+        return v &&
+          Object.entries(q).every(([k, x]) =>
+            k === 'purgeAt' ? v[k] > (x as { $gt: Date }).$gt : v[k] === x
+          )
+          ? { ...v }
+          : null;
       },
       updateOne: (q: mongo.Document, u: mongo.Document, opts: mongo.Document) => {
         const row = rows.get(q._id)!;
         expect(opts.session).toBe(session);
-        expect(q).toMatchObject({
-          actorId,
-          operationId: row.operationId,
-          status: 'pending',
-          expiresAt: { $gt: expect.any(Date) },
-        });
+        if (u.$set.restoredAt)
+          expect(q).toMatchObject({
+            actorId,
+            status: 'applied',
+            restoredAt: { $exists: false },
+            'audit.undo.requestId': row.audit.undo.requestId,
+          });
+        else
+          expect(q).toMatchObject({
+            actorId,
+            operationId: row.operationId,
+            status: 'pending',
+            expiresAt: { $gt: expect.any(Date) },
+          });
         Object.assign(row, u.$set);
         return { matchedCount: 1 };
       },
@@ -310,4 +324,32 @@ it('does not write after downgrade, discard, expiration or revocation', async ()
     status: 'expired',
   });
   expect(trips.size).toBe(0);
+});
+
+it('undoes only a reviewed trip name with its committed version and a live admin role', async () => {
+  const { auth, tripId, update } = await setup();
+  const { draftId } = await call('propose_trip_update', update, auth);
+  await decideTrip(db, identity(draftId), form({ decision: 'apply', name: 'Tokyo' }));
+  const target = { source: 'trip', id: draftId };
+  expect(await activityDetail(db, actorId, target)).toMatchObject({
+    canUndo: true,
+    changes: [{ field: 'name', before: 'Ski', after: 'Tokyo' }],
+  });
+  trips.get(tripId)!.members[0].role = 'member';
+  await expect(undoActivity(db, actorId, target)).rejects.toThrow('FORBIDDEN');
+  trips.get(tripId)!.members[0].role = 'admin';
+  await undoActivity(db, actorId, target);
+  await undoActivity(db, actorId, target);
+  expect(trips.get(tripId)!.name).toBe('Ski');
+  expect(receipts.size).toBe(3);
+});
+it('refuses to undo a trip change if another admin has edited the trip', async () => {
+  const { auth, tripId, update } = await setup();
+  const { draftId } = await call('propose_trip_update', update, auth);
+  await decideTrip(db, identity(draftId), form({ decision: 'apply', name: 'Tokyo' }));
+  trips.get(tripId)!.name = 'Later name';
+  await expect(undoActivity(db, actorId, { source: 'trip', id: draftId })).rejects.toThrow(
+    'CONFLICT'
+  );
+  expect(trips.get(tripId)!.name).toBe('Later name');
 });

@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-14：MCP 操作紀錄明細與復原
+
+- Web [助理操作紀錄](../apps/web/docs/plans/EXTERNAL_AI.md#p15-操作紀錄明細與復原)可依連線、旅行和功能篩選，顯示新操作實際套用的變更與復原時間。
+- 本人可復原個人預算、虛擬旅伴改名和僅修改旅行名稱或描述的操作。授權、角色或資料版本不符時會擋下復原，並行復原待隔離資料庫驗收。
+
 ### 2026-12-14：MCP 收據與行程附件上傳
 
 - Web 新增[收據與附件上傳](../apps/web/docs/plans/EXTERNAL_AI.md#p14-收據與附件上傳)（`expenses:attach`、`itinerary:attach` 獨立授權與 `prepare_attachment_upload` 簽名 `PUT` 票券），支援新增支出、既有支出補附收據及行程活動票券附件的草稿審核預覽與直接寫入。

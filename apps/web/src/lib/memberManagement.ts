@@ -141,7 +141,7 @@ export async function manageMember(
   body: VirtualMemberCreateInput,
   secret: string,
   memberId?: string,
-  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
+  onReceipt?: (session: mongo.ClientSession, committed: boolean, revision?: string) => Promise<void>
 ): Promise<MemberMutationResult> {
   actorId = actorId.toLowerCase();
   tripId = tripId.toLowerCase();
@@ -171,6 +171,7 @@ export async function manageMember(
           tripId,
           code,
         });
+        let appliedRevision: string | undefined;
         let outcome: Terminal;
         const target = current.members.find((m) => m.id === memberId);
         if (current.role !== 'admin') outcome = reject('FORBIDDEN');
@@ -194,6 +195,7 @@ export async function manageMember(
             if (changed.matchedCount !== 1) throw new TripEntryError('RESOURCE_GONE');
           }
           const next = await roster(db, session, actorId, tripId, secret);
+          appliedRevision = next.revision;
           outcome = {
             status: 'committed',
             operation,
@@ -216,7 +218,7 @@ export async function manageMember(
         // A reviewed draft must be finalized atomically with its mutation and receipt.
         if (onReceipt) {
           if (current.role !== 'admin') throw new TripEntryError('FORBIDDEN');
-          await onReceipt(session, stored.status === 'committed');
+          await onReceipt(session, outcome.status === 'committed', appliedRevision);
         }
         return stored;
       });

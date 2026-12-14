@@ -325,7 +325,15 @@ export default async function Assistants() {
       ))}
       {activity.length > 0 && (
         <section className="mt-7">
-          <h2 className="text-lg font-semibold">{t('activity.title')}</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{t('activity.title')}</h2>
+            <Link
+              className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline"
+              href={ROUTES.ASSISTANT_HISTORY}
+            >
+              {t('activity.all')}
+            </Link>
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">{t('activity.hint')}</p>
           <ul className="mt-3 divide-y rounded-xl border bg-card px-4">
             {activity.map((item) => (
@@ -345,12 +353,23 @@ export default async function Assistants() {
                     ? (names.get(item.tripId) ?? t('unavailable'))
                     : t('permissions.features.tripCreate')}
                 </p>
-                <time
-                  dateTime={item.decidedAt.toISOString()}
-                  className="text-xs text-muted-foreground"
-                >
-                  {date(item.decidedAt)}
-                </time>
+                <div className="flex items-center justify-between gap-2">
+                  <time
+                    dateTime={item.decidedAt.toISOString()}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {date(item.decidedAt)}
+                  </time>
+                  {item.status === 'applied' && item.tripId && names.has(item.tripId) && (
+                    <Link
+                      prefetch={false}
+                      href={ROUTES.ASSISTANT_ACTIVITY(item.source, item.id, item.date)}
+                      className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline"
+                    >
+                      {t(item.restoredAt ? 'activity.restored' : 'activity.detail')}
+                    </Link>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

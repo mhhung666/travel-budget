@@ -1,3 +1,4 @@
+import { auditChanges, type ActivityChange, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { mongo } from 'mongoose';
@@ -288,7 +289,8 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
   async function finish(
     session: mongo.ClientSession,
     next: Exclude<Draft['status'], 'pending'>,
-    target = tripId
+    target = tripId,
+    audit?: Audit
   ) {
     if (!(await draftGrant(db, config, draft.kind, draft, session)))
       throw new TripWriteError('FORBIDDEN');
@@ -302,7 +304,7 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
         status: 'pending',
         expiresAt: { $gt: new Date() },
       },
-      { $set: { status: next, decidedAt: new Date(), tripId: target } },
+      { $set: { status: next, decidedAt: new Date(), tripId: target, ...(audit && { audit }) } },
       { session }
     );
     if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
@@ -344,6 +346,26 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
           }
         }
         if (validateChanges(before, next)) return 'invalid' as const;
+        const changesForHistory: ActivityChange[] = (
+          ['name', 'description', 'startDate', 'endDate'] as const
+        ).map((field) => ({ field, before: before?.[field] ?? null, after: next[field] }));
+        changesForHistory.push({
+          field: 'destination',
+          before: before?.destination?.displayName ?? null,
+          after: next.destination?.displayName ?? null,
+        });
+        if (!before)
+          changesForHistory.push({ field: 'currency', before: null, after: draft.baseCurrency });
+        const previous =
+          before && !changed('startDate') && !changed('endDate') && !changed('destination')
+            ? {
+                kind: 'trip' as const,
+                previous: {
+                  ...(changed('name') && { name: before.name }),
+                  ...(changed('description') && { description: before.description }),
+                },
+              }
+            : undefined;
         const pin = next.destination;
         const destination = pin && {
           name: pin.name,
@@ -376,7 +398,13 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
               },
             },
             getEnv().JWT_SECRET,
-            (session, committed) => finish(session, committed ? 'applied' : 'conflict')
+            (session, committed, revision) =>
+              finish(
+                session,
+                committed ? 'applied' : 'conflict',
+                tripId,
+                committed ? auditChanges(changesForHistory, previous, revision) : undefined
+              )
           );
         } else {
           await enterTrip(
@@ -390,7 +418,8 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
             },
             undefined,
             destination,
-            (session, created) => finish(session, 'applied', created)
+            (session, created) =>
+              finish(session, 'applied', created, auditChanges(changesForHistory))
           );
         }
       }

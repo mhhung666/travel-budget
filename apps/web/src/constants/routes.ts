@@ -40,6 +40,9 @@ export const ROUTES = {
   LEDGER_DRAFT: (id: string) => '/settings/assistants/ledger/' + id,
   BUDGET_DRAFT: (id: string) => '/settings/assistants/budget/' + id,
   SETTINGS_ASSISTANTS: '/settings/assistants',
+  ASSISTANT_HISTORY: '/settings/assistants/activity',
+  ASSISTANT_ACTIVITY: (source: string, id: string, date?: string) =>
+    '/settings/assistants/activity/' + source + '/' + id + (date ? '?date=' + date : ''),
   SETTINGS_ACCOUNT: '/settings/account',
   SETTINGS_SECURITY: '/settings/security',
   SETTINGS_NOTIFICATIONS: '/settings/notifications',

@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { activityDetail, undoActivity } from '@/lib/mcp/activityDetail';
 import { dbConnect } from '@/lib/mongodb';
 import { callTool, listTools } from '@/lib/mcp/tools';
 import { budgetReview, decideBudget, proposalSchema, reviewedBudget } from '@/lib/mcp/budgetDrafts';
@@ -93,7 +94,13 @@ function fixture(loseAcknowledgement = false) {
     if (
       row &&
       Object.entries(filter).every(([k, v]) =>
-        k === 'expiresAt' ? (row.expiresAt as Date) > (v as { $gt: Date }).$gt : row[k] === v
+        k === 'expiresAt' || k === 'purgeAt'
+          ? (row[k] as Date) > (v as { $gt: Date }).$gt
+          : k === 'restoredAt'
+            ? !row.restoredAt
+            : k === 'audit.undo.requestId'
+              ? (row.audit as mongo.Document)?.undo.requestId === v
+              : row[k] === v
       )
     )
       return { ...row };
@@ -394,4 +401,65 @@ it('can set a new total and categories without filling missing limits with zero'
   });
   data.append('amount:total', '45000');
   expect(reviewedBudget(null, proposal, data)).toBeNull();
+});
+
+it('records the actual reviewed delta and restores the private budget only once', async () => {
+  const { db, open, parent, write, receipt, rows } = fixture();
+  const review = await open();
+  const target = { source: 'budget', id: review.id };
+  expect(await activityDetail(db, actorId, target)).toBeNull();
+  await decideBudget(db, review, apply('8500.25'));
+  const detail = await activityDetail(db, actorId, target);
+  expect(detail).toMatchObject({
+    canUndo: true,
+    changes: [
+      { field: 'categoryBudget', label: 'food', before: 6000, after: 8500.25, unit: 'JPY' },
+    ],
+  });
+  expect(JSON.stringify(detail)).not.toMatch(/987654|revision|requestId|operationId|accommodation/);
+  expect(await activityDetail(db, peer.toHexString(), target)).toBeNull();
+  await expect(undoActivity(db, peer.toHexString(), target)).rejects.toThrow('FORBIDDEN');
+  await undoActivity(db, actorId, { ...target, previous: { total: 1 } });
+  await undoActivity(db, actorId, target);
+  expect(receipt).toHaveBeenCalledTimes(2);
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(parent.members[0].budget.categories[1].amount).toBe(6000);
+  expect(parent.members[1].budget.total).toBe(987654);
+  expect(await activityDetail(db, actorId, target)).toMatchObject({
+    canUndo: false,
+    restoredAt: expect.any(Date),
+  });
+  expect(await decideBudget(db, review, apply())).toBe('applied');
+  expect(write).toHaveBeenCalledTimes(2);
+  rows.get(review.id)!.purgeAt = new Date(0);
+  expect(await activityDetail(db, actorId, target)).toBeNull();
+});
+it('does not overwrite a later budget edit or allow undo after revocation', async () => {
+  const { db, open, parent, write, access } = fixture();
+  const review = await open();
+  await decideBudget(db, review, apply());
+  const target = { source: 'budget', id: review.id };
+  parent.members[0].budget.total = 30000;
+  await expect(undoActivity(db, actorId, target)).rejects.toThrow('CONFLICT');
+  expect(parent.members[0].budget.total).toBe(30000);
+  expect((await activityDetail(db, actorId, target))?.restoredAt).toBeUndefined();
+  access.revokedAt = new Date();
+  expect(await activityDetail(db, actorId, target)).toBeNull();
+  await expect(undoActivity(db, actorId, target)).rejects.toThrow('FORBIDDEN');
+  expect(write).toHaveBeenCalledTimes(1);
+});
+it('requires current direct-write consent to restore a direct budget change', async () => {
+  const { db, input, access, rows, write } = fixture();
+  const direct: OAuthGrant = {
+    ...grant,
+    trips: [{ tripId, scopes: ['budget:read', 'budget:draft', 'budget:write'] }],
+  };
+  Object.assign(access, { trips: direct.trips, scope: direct.trips[0].scopes.join(' ') });
+  await callTool(direct, 'set_my_budget', input);
+  const target = { source: 'budget', id: [...rows.keys()][0] };
+  expect((await activityDetail(db, actorId, target))?.canUndo).toBe(true);
+  access.trips = grant.trips;
+  expect(await activityDetail(db, actorId, target)).toBeNull();
+  await expect(undoActivity(db, actorId, target)).rejects.toThrow('FORBIDDEN');
+  expect(write).toHaveBeenCalledTimes(1);
 });

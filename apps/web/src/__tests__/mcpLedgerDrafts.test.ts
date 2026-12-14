@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { activityDetail, undoActivity } from '@/lib/mcp/activityDetail';
 import { dbConnect } from '@/lib/mongodb';
 import { callTool, listTools } from '@/lib/mcp/tools';
 import { tripAccess, tripScopes, type OAuthGrant } from '@/lib/mcp/access';
@@ -117,7 +118,12 @@ const db = {
       return {
         findOne: (q: mongo.Document) => {
           const row = stored.get(q._id);
-          return row && Object.entries(q).every(([k, v]) => row[k] === v) ? row : null;
+          return row &&
+            Object.entries(q).every(([k, v]) =>
+              k === 'purgeAt' ? row[k] > (v as { $gt: Date }).$gt : row[k] === v
+            )
+            ? row
+            : null;
         },
         insertOne: (row: mongo.Document) => stored.set(row._id, structuredClone(row)),
         updateOne: (q: mongo.Document, update: mongo.Document, options: mongo.Document) => {
@@ -837,6 +843,16 @@ it('recomputes foreign split amounts in canonical order and validates reviewed c
   expect(
     await decide({ proposal: JSON.stringify({ ...expense, ...fields, description: 'Edited' }) })
   ).toBe('applied');
+  const target = { source: 'ledger', id: [...stored.keys()][0] };
+  const detail = await activityDetail(db, actorId, target);
+  expect(detail?.changes).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ field: 'description', before: 'Original', after: 'Edited' }),
+      expect.objectContaining({ field: 'shares', label: 'Amy', after: 150.05, unit: 'TWD' }),
+    ])
+  );
+  expect(detail?.canUndo).toBe(false);
+  await expect(undoActivity(db, actorId, target)).rejects.toThrow('FORBIDDEN');
   expect(mocks.maintain.mock.calls[0][5]).toMatchObject({
     mode: 'split',
     expected_revision: expenseRevision,
@@ -881,4 +897,37 @@ it('persists a terminal conflict instead of retrying against a newer expense', a
       structuredContent: { error: 'RESOURCE_CHANGED' },
     });
   expect(mocks.maintain).toHaveBeenCalledTimes(1);
+});
+
+it('restores the prior virtual name with the post-write roster revision and a new request id', async () => {
+  const { identity, form } = await proposeMember(true);
+  const target = { source: 'member', id: identity.id };
+  const committed = 'c'.repeat(64);
+  mocks.manageMember.mockImplementationOnce(async (...args) =>
+    args.at(-1)(session, true, committed)
+  );
+  await decideMember(db, identity, form);
+  expect(await activityDetail(db, actorId, target)).toMatchObject({
+    canUndo: true,
+    changes: [{ field: 'name', before: 'Bob', after: 'Edited guest' }],
+  });
+  parent.members[0].role = 'member';
+  await expect(undoActivity(db, actorId, target)).rejects.toThrow('FORBIDDEN');
+  parent.members[0].role = 'admin';
+  await undoActivity(db, actorId, target);
+  expect(mocks.manageMember).toHaveBeenLastCalledWith(
+    db,
+    actorId,
+    tripId,
+    'member.rename',
+    {
+      expected_revision: committed,
+      client_request_id: expect.not.stringContaining(identity.operationId),
+      display_name: 'Bob',
+    },
+    expect.any(String),
+    guest,
+    expect.any(Function)
+  );
+  expect((await activityDetail(db, actorId, target))?.restoredAt).toBeInstanceOf(Date);
 });

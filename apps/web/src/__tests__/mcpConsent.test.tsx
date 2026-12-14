@@ -10,6 +10,8 @@ import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
 import { BatchReview } from '@/app/(app)/settings/assistants/itinerary/[id]/BatchReview';
 import { DayReview } from '@/app/(app)/settings/assistants/itinerary/[id]/DayReview';
 import ReviewPage from '@/app/(app)/settings/assistants/budget/[id]/page';
+import History from '@/app/(app)/settings/assistants/activity/page';
+import Activity from '@/app/(app)/settings/assistants/activity/[source]/[id]/page';
 import Assistants from '@/app/(app)/settings/assistants/page';
 import Authorize from '@/app/oauth/authorize/page';
 import { ConsentForm } from '@/app/oauth/authorize/ConsentForm';
@@ -20,6 +22,8 @@ const mock = vi.hoisted(() => ({
   approve: vi.fn(),
   connections: vi.fn(),
   recentActivity: vi.fn(),
+  activityDetail: vi.fn(),
+  undoActivity: vi.fn(),
   editPermissions: vi.fn(),
   pending: vi.fn(),
   pendingItineraries: vi.fn(),
@@ -47,7 +51,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/headers', () => ({ headers: async () => ({ get: mock.origin }) }));
 vi.mock('next/cache', () => ({ revalidatePath: mock.revalidate }));
 vi.mock('next-intl/server', () => ({
-  getFormatter: async () => ({ dateTime: () => 'test' }),
+  getFormatter: async () => ({ dateTime: () => 'test', number: (n: number) => String(n) }),
   getTranslations: async () => (key: string) => key,
 }));
 vi.mock('@/lib/auth', () => ({ getSession: mock.session }));
@@ -75,7 +79,14 @@ vi.mock('@/lib/mcp/itineraryDrafts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/mcp/itineraryDrafts')>()),
   pendingItineraries: mock.pendingItineraries,
 }));
-vi.mock('@/lib/mcp/activity', () => ({ recentActivity: mock.recentActivity }));
+vi.mock('@/lib/mcp/activity', async (original) => ({
+  ...(await original<typeof import('@/lib/mcp/activity')>()),
+  recentActivity: mock.recentActivity,
+}));
+vi.mock('@/lib/mcp/activityDetail', () => ({
+  activityDetail: mock.activityDetail,
+  undoActivity: mock.undoActivity,
+}));
 vi.mock('@/lib/mcp/oauth/grants', () => ({
   approve: mock.approve,
   pendingUpgrade: async () => null,
@@ -1108,3 +1119,62 @@ it('shows attachment consent options, previews uploaded files and confirms recei
   const apply = screen.getByRole('button', { name: 'applyExpenseReceipts' });
   expect(apply).toBeEnabled();
 });
+
+it('filters the history by current grant, trip and feature before paging', async () => {
+  mock.connections.mockResolvedValueOnce([
+    { _id: 'g', clientName: 'Demo', trips: [], allTripScopes: [] },
+  ]);
+  mock.recentActivity.mockResolvedValueOnce(
+    Array.from({ length: 21 }, (_, i) => ({
+      key: 'a' + i,
+      source: 'budget',
+      id: 'id' + i,
+      grantId: 'g',
+      tripId: '1',
+      feature: 'budget',
+      status: 'applied',
+      direct: true,
+      decidedAt: new Date(),
+    }))
+  );
+  render(
+    await History({ searchParams: Promise.resolve({ grant: 'g', trip: '1', feature: 'budget' }) })
+  );
+  expect(mock.recentActivity).toHaveBeenCalledWith({}, 'owner', ['g'], {
+    tripId: '1',
+    feature: 'budget',
+    page: 1,
+  });
+  expect(screen.getByLabelText('activity.feature')).toHaveValue('budget');
+  expect(screen.getByRole('link', { name: 'activity.next' }).getAttribute('href')).toContain(
+    'page=2'
+  );
+  expect(screen.getAllByRole('link', { name: /activity.direct/ })).toHaveLength(20);
+});
+it.each([true, false])(
+  'binds restore to a signed-in same-origin action (valid origin=%s)',
+  async (valid) => {
+    const target = { source: 'budget', id: 'a'.repeat(43) };
+    mock.activityDetail.mockResolvedValueOnce({
+      tripId: '1',
+      tripName: 'Ski',
+      feature: 'budget',
+      clientName: 'Demo',
+      canUndo: true,
+      decidedAt: new Date(),
+      changes: [{ field: 'total', before: 5000, after: 9000, unit: 'TWD' }],
+    });
+    render(await Activity({ params: Promise.resolve(target), searchParams: Promise.resolve({}) }));
+    expect(screen.getByText('TWD 5000')).toBeVisible();
+    expect(screen.getByText('TWD 9000')).toBeVisible();
+    if (!valid) mock.origin.mockReturnValueOnce('https://other.example');
+    fireEvent.click(screen.getByRole('button', { name: /undo/ }));
+    if (valid) {
+      await waitFor(() => expect(mock.undoActivity).toHaveBeenCalledWith({}, 'owner', target));
+      expect(mock.revalidate).toHaveBeenCalledWith('/settings/assistants/activity');
+    } else {
+      expect(await screen.findByRole('alert')).toHaveTextContent('denied');
+      expect(mock.undoActivity).not.toHaveBeenCalled();
+    }
+  }
+);

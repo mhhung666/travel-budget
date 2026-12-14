@@ -68,3 +68,44 @@ it('limits activity to active owner grants, reads metadata only and sorts indivi
   ]);
   expect(JSON.stringify(history)).not.toContain('123456');
 });
+
+it('filters the grant, trip and feature before limiting the results, without reading audit values', async () => {
+  const find = vi.fn(() => ({
+    sort: () => ({
+      limit: (n: number) => ({
+        toArray: () =>
+          Array.from({ length: n }, (_, i) => ({
+            _id: 'e' + i,
+            grantId: 'active',
+            tripId: 'ski',
+            status: 'applied',
+            kind: 'expenses',
+            requiredScopes: ['expenses:edit', 'expenses:attach'],
+            decidedAt: new Date(1000 - i),
+          })),
+      }),
+    }),
+  }));
+  const collection = vi.fn(() => ({ find }));
+  const db = { collection } as unknown as mongo.Db;
+  const items = await recentActivity(db, 'actor', ['active'], {
+    feature: 'expenseReceipts',
+    tripId: 'ski',
+    page: 2,
+  });
+  expect(collection).toHaveBeenCalledTimes(1);
+  expect(collection).toHaveBeenCalledWith('mcpledgerdrafts');
+  expect(find).toHaveBeenCalledWith(
+    expect.objectContaining({
+      actorId: 'actor',
+      grantId: { $in: ['active'] },
+      tripId: 'ski',
+      requiredScopes: 'expenses:attach',
+      requiredScope: 'expenses:edit',
+    }),
+    expect.anything()
+  );
+  expect(JSON.stringify(find.mock.calls)).not.toContain('audit');
+  expect(items[0]).toMatchObject({ id: 'e20', feature: 'expenseReceipts' });
+  expect(items).toHaveLength(21);
+});

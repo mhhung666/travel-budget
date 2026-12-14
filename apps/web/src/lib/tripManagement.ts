@@ -200,7 +200,11 @@ export async function manageTrip(
   operation: 'trip.update' | 'trip.archive' | 'trip.currency',
   body: unknown,
   secret: string,
-  onDecision?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
+  onDecision?: (
+    session: mongo.ClientSession,
+    committed: boolean,
+    revision?: string
+  ) => Promise<void>
 ): Promise<TripManagementResult> {
   actorId = actorId.toLowerCase();
   tripId = tripId.toLowerCase();
@@ -229,6 +233,7 @@ export async function manageTrip(
         const current = context(trip, actorId, secret);
         const currency =
           operation === 'trip.currency' ? currencyContext(trip, actorId, secret) : null;
+        let appliedRevision: string | undefined;
         let outcome: Terminal;
         const reject = (
           code: 'RESOURCE_CHANGED' | 'VALIDATION_ERROR' | 'FORBIDDEN' | 'LEDGER_CURRENCY_MISMATCH'
@@ -260,6 +265,7 @@ export async function manageTrip(
             else
               await applyArchive(db, session, trip, actorId, (input as TripArchiveInput).archived);
             const next = context(trip, actorId, secret);
+            appliedRevision = next.revision;
             outcome = {
               status: 'committed',
               operation,
@@ -289,7 +295,7 @@ export async function manageTrip(
           },
           { session }
         );
-        await onDecision?.(session, outcome.status === 'committed');
+        await onDecision?.(session, outcome.status === 'committed', appliedRevision);
         return stored;
       });
       if (terminal.status === 'rejected') throw new TripEntryError(terminal.code);

@@ -1,3 +1,4 @@
+import { auditChanges, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
 import type { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
@@ -196,12 +197,16 @@ export async function decideMember(db: mongo.Db, identity: Identity, form: FormD
     (decision !== 'apply' && decision !== 'discard')
   )
     return 'invalid';
-  async function finish(session: mongo.ClientSession, next: Exclude<Draft['status'], 'pending'>) {
+  async function finish(
+    session: mongo.ClientSession,
+    next: Exclude<Draft['status'], 'pending'>,
+    audit?: Audit
+  ) {
     if (!(await draftGrant(db, config, 'members', draft, session)))
       throw new TripWriteError('FORBIDDEN');
     const saved = await drafts(db).updateOne(
       { _id: id, actorId, tripId, operationId, status: 'pending', expiresAt: { $gt: new Date() } },
-      { $set: { status: next, decidedAt: new Date() } },
+      { $set: { status: next, decidedAt: new Date(), ...(audit && { audit }) } },
       { session }
     );
     if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
@@ -241,7 +246,23 @@ export async function decideMember(db: mongo.Db, identity: Identity, form: FormD
         },
         getEnv().JWT_SECRET,
         memberId,
-        (session, committed) => finish(session, committed ? 'applied' : 'conflict')
+        (session, committed, revision) =>
+          finish(
+            session,
+            committed ? 'applied' : 'conflict',
+            committed
+              ? auditChanges(
+                  [{ field: 'name', before: draft.previousName, after: display.data }],
+                  memberId &&
+                    draft.previousName &&
+                    virtualMemberNameSchema.safeParse(draft.previousName).data ===
+                      draft.previousName
+                    ? { kind: 'member', memberId, previous: draft.previousName }
+                    : undefined,
+                  revision
+                )
+              : undefined
+          )
       );
       return 'applied';
     } catch (error) {

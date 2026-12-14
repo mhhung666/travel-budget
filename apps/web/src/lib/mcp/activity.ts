@@ -1,20 +1,22 @@
+import type { ExtraScope } from './access';
 import { ledgerLabels } from './permissions';
 import type { mongo } from 'mongoose';
 
-const sources = ['budget', 'itinerary', 'ledger', 'member', 'trip'] as const;
+export const sources = ['budget', 'itinerary', 'ledger', 'member', 'trip'] as const;
 type Decision = { status: 'applied' | 'conflict' | 'discarded'; decidedAt: Date };
-type HistoryRow = {
+export type HistoryRow = {
+  restoredAt?: Date;
   _id: string;
   grantId: string;
   tripId: string | null;
   direct?: boolean;
-  requiredScope?: string;
-  requiredScopes?: string[];
+  requiredScope?: ExtraScope;
+  requiredScopes?: ExtraScope[];
   kind?: 'expenses' | 'repayment' | 'trip-create' | 'trip-settings';
   rows?: (Partial<Decision> & { date: string })[];
 } & Partial<Decision>;
 
-function activityFeature(source: (typeof sources)[number], row: HistoryRow) {
+export function activityFeature(source: (typeof sources)[number], row: HistoryRow) {
   if (source === 'member') return 'members';
   if (source === 'trip') return row.kind === 'trip-create' ? 'tripCreate' : 'tripSettings';
   if (source === 'ledger') {
@@ -24,19 +26,77 @@ function activityFeature(source: (typeof sources)[number], row: HistoryRow) {
   return source;
 }
 
-const limit = 20;
+export const activityFeatures = [
+  'budget',
+  'members',
+  'itinerary',
+  'expenses',
+  'expenseUpdate',
+  'expenseReceipts',
+  'expenseDelete',
+  'repayment',
+  'tripCreate',
+  'tripSettings',
+] as const;
+export type ActivityFeature = (typeof activityFeatures)[number];
+export const pageSize = 20;
+type Filters = { tripId?: string; feature?: ActivityFeature; page?: number };
+function featureMatch(
+  source: (typeof sources)[number],
+  feature?: ActivityFeature
+): mongo.Filter<HistoryRow> | null {
+  if (!feature) return {};
+  if (source === 'trip') {
+    if (feature === 'tripCreate') return { kind: 'trip-create' };
+    if (feature === 'tripSettings') return { kind: 'trip-settings' };
+  }
+  if (source === 'ledger') {
+    switch (feature) {
+      case 'repayment':
+        return { kind: 'repayment' };
+      case 'expenses':
+        return { kind: 'expenses', requiredScope: { $exists: false } };
+      case 'expenseDelete':
+        return { kind: 'expenses', requiredScope: 'expenses:delete' };
+      case 'expenseUpdate':
+        return {
+          kind: 'expenses',
+          requiredScope: 'expenses:edit',
+          requiredScopes: { $ne: 'expenses:attach' },
+        };
+      case 'expenseReceipts':
+        return {
+          kind: 'expenses',
+          requiredScope: 'expenses:edit',
+          requiredScopes: 'expenses:attach',
+        };
+    }
+  }
+  return (source === 'member' ? 'members' : source) === feature ? {} : null;
+}
 
 // Only read outcome metadata. No proposed amounts, participant names or private itinerary fields.
-export async function recentActivity(db: mongo.Db, actorId: string, grantIds: string[]) {
+export async function recentActivity(
+  db: mongo.Db,
+  actorId: string,
+  grantIds: string[],
+  filters?: Filters
+) {
   if (!grantIds.length) return [];
+  const offset = ((filters?.page ?? 1) - 1) * pageSize;
+  const limit = offset + pageSize + (filters ? 1 : 0);
   const groups = await Promise.all(
     sources.map(async (source) => {
+      const match = featureMatch(source, filters?.feature);
+      if (!match) return [];
       const field = source === 'itinerary' ? 'rows.decidedAt' : 'decidedAt';
       const rows = await db
         .collection<HistoryRow>('mcp' + source + 'drafts')
         .find(
           {
             actorId,
+            ...match,
+            ...(filters?.tripId && { tripId: filters.tripId }),
             grantId: { $in: grantIds },
             [field]: { $exists: true },
             purgeAt: { $gt: new Date() },
@@ -46,6 +106,7 @@ export async function recentActivity(db: mongo.Db, actorId: string, grantIds: st
               grantId: 1,
               tripId: 1,
               direct: 1,
+              restoredAt: 1,
               kind: 1,
               requiredScope: 1,
               requiredScopes: 1,
@@ -57,7 +118,7 @@ export async function recentActivity(db: mongo.Db, actorId: string, grantIds: st
             },
           }
         )
-        .sort({ [field]: -1 })
+        .sort({ [field]: -1, _id: 1 })
         .limit(limit)
         .toArray();
       return rows.flatMap((row) => {
@@ -76,7 +137,10 @@ export async function recentActivity(db: mongo.Db, actorId: string, grantIds: st
             return [];
           return [
             {
-              key: row._id + (date ?? ''),
+              source,
+              id: row._id,
+              restoredAt: row.restoredAt,
+              key: source + row._id + (date ?? ''),
               grantId: row.grantId,
               tripId: row.tripId,
               direct: row.direct === true,
@@ -93,5 +157,5 @@ export async function recentActivity(db: mongo.Db, actorId: string, grantIds: st
   return groups
     .flat()
     .sort((a, b) => b.decidedAt.getTime() - a.decidedAt.getTime())
-    .slice(0, limit);
+    .slice(offset, limit);
 }

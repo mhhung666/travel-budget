@@ -1,3 +1,4 @@
+import { ledgerChanges, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
@@ -212,7 +213,7 @@ export async function ledgerDraftTool(
     proposal: input,
     ...(primaryScope ? { requiredScope: primaryScope } : {}),
     ...(extras.length ? { requiredScopes: extras } : {}),
-    ...(!direct && before ? { before } : {}),
+    ...(before ? { before } : {}),
     members,
     rosterRevision: context.revision,
     operationId,
@@ -319,7 +320,11 @@ export async function decideLedger(
     return 'invalid';
   // This runs inside the existing ledger transaction, before its receipt becomes visible.
   // A concurrent revoke/discard or a changed roster must abort all effects, including notifications.
-  async function finish(session: mongo.ClientSession, next: Exclude<Draft['status'], 'pending'>) {
+  async function finish(
+    session: mongo.ClientSession,
+    next: Exclude<Draft['status'], 'pending'>,
+    audit?: Audit
+  ) {
     if (!(await draftGrant(db, config, draft.kind, draft, session, expenseScopes(draft.proposal))))
       throw new TripWriteError('FORBIDDEN');
     if (next === 'applied') {
@@ -328,7 +333,7 @@ export async function decideLedger(
     }
     const saved = await drafts(db).updateOne(
       { _id: id, actorId, tripId, operationId, status: 'pending', expiresAt: { $gt: new Date() } },
-      { $set: { status: next, decidedAt: new Date() } },
+      { $set: { status: next, decidedAt: new Date(), ...(audit && { audit }) } },
       { session }
     );
     if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
@@ -372,9 +377,10 @@ export async function decideLedger(
     }
     const prepared =
       reviewed && prepareProposal(reviewed, draft.members, operationId, draft.attachments);
-    if (!prepared || prepared.kind !== draft.kind) return 'invalid';
+    if (!reviewed || !prepared || prepared.kind !== draft.kind) return 'invalid';
+    const audit = ledgerChanges(reviewed, draft.members, draft.before);
     const onReceipt = (session: mongo.ClientSession, committed: boolean) =>
-      finish(session, committed ? 'applied' : 'conflict');
+      finish(session, committed ? 'applied' : 'conflict', committed ? audit : undefined);
     try {
       if ('operation' in prepared && prepared.operation === 'expense.attach_receipts') {
         const { attachExpenseReceipts } = await import('@/lib/expenseMaintenance');

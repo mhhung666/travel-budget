@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { describe, it, expect, vi } from 'vitest';
+import { activityDetail, undoActivity } from '@/lib/mcp/activityDetail';
 import { recentActivity } from '@/lib/mcp/activity';
 import { budgetReview, decideBudget } from '@/lib/mcp/budgetDrafts';
 import { decideTrip, tripReview } from '@/lib/mcp/tripDrafts';
@@ -225,7 +226,27 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
       expect(
         (await recentActivity(db, access.actorId, [grants[0]._id])).filter((entry) => entry.direct)
       ).toHaveLength(1);
+      const prior = { source: 'budget', id: review.id };
+      expect(await activityDetail(db, access.actorId, prior)).toMatchObject({
+        changes: [{ field: 'total', before: null, after: 48000.25 }],
+      });
+      await expect(undoActivity(db, access.actorId, prior)).rejects.toThrow('CONFLICT');
+      const direct = (await recentActivity(db, access.actorId, [grants[0]._id])).find(
+        (entry) => entry.direct
+      )!;
+      const restore = () => undoActivity(db, access.actorId, { source: 'budget', id: direct.id });
+      await Promise.all([restore(), restore()]);
+      expect(await db.collection('mutationrequests').countDocuments()).toBe(count + 2);
+      expect(await activityDetail(db, access.actorId, direct)).toMatchObject({
+        canUndo: false,
+        restoredAt: expect.any(Date),
+      });
+      expect(await run()).toMatchObject({ structuredContent: { status: 'applied' } });
+      expect(await callTool(connected, 'get_my_budget', { tripId })).toMatchObject({
+        structuredContent: { budget: { total: 48000.25 } },
+      });
       await db.collection('trips').updateOne({ _id: trip }, { $set: { members: [peerMember] } });
+      expect(await activityDetail(db, access.actorId, prior)).toBeNull();
       expect(await budgetReview(db, access.actorId, review.id)).toBeNull();
       await expect(decideBudget(db, review, form)).rejects.toThrow('FORBIDDEN');
       const afterExit = await read();

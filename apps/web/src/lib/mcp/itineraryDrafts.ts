@@ -1,3 +1,4 @@
+import { dayChanges, batchChanges, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
@@ -439,6 +440,7 @@ export async function decideItinerary(
             : dayUploadIds(draft.proposal.days[index])
                 .map((uploadId) => byUploadId.get(uploadId))
                 .filter((a): a is StoredDraftAttachment => !!a);
+        const history: Record<string, Audit> = {};
         let next: Result = 'discarded';
         if (decision === 'apply' && 'edits' in draft.proposal) {
           if (
@@ -479,6 +481,8 @@ export async function decideItinerary(
               session,
               options
             );
+            for (const item of plan.days)
+              history['auditByDate.' + item.edit.date] = batchChanges(item);
             next = 'applied';
           }
         } else if (decision === 'apply' && 'days' in draft.proposal) {
@@ -556,6 +560,8 @@ export async function decideItinerary(
             );
             next = updated ? 'applied' : 'conflict';
           }
+          if (next === 'applied')
+            history['auditByDate.' + date] = dayChanges(day, draft.rows[index].original);
         }
         const path = 'edits' in draft.proposal ? 'rows.$[]' : 'rows.$';
         const saved = await drafts(db).updateOne(
@@ -564,7 +570,7 @@ export async function decideItinerary(
             expiresAt: { $gt: new Date() },
             rows: { $elemMatch: { date, status: 'pending' } },
           },
-          { $set: { [path + '.status']: next, [path + '.decidedAt']: new Date() } },
+          { $set: { [path + '.status']: next, [path + '.decidedAt']: new Date(), ...history } },
           options()
         );
         if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
