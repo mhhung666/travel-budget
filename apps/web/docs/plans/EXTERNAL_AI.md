@@ -4,7 +4,12 @@
 
 ## 目前待辦清單
 
-截至 2026-12-14，[P15 操作紀錄明細與復原](#p15-操作紀錄明細與復原)已完成本機實作與模擬測試。下列項目完成後在此勾選，分階段的測試範圍見[開發順序與驗收](#開發順序與驗收)。
+截至 2026-12-14，[P16 ChatGPT 原生附件匯入](#p16-chatgpt-原生附件匯入)已完成本機實作與模擬測試。各階段持續跑自動化測試，功能開發完成後再統一進行以下實機與隔離資料庫驗收。分階段範圍見[開發順序與驗收](#開發順序與驗收)。
+
+### P16 附件匯入待驗收
+
+- [ ] **ChatGPT／Dot**。重新整理工具清單，確認授權後能選取對話附件，核對實際下載主機與轉址行為，不記錄簽名網址。分別匯入收據照片與訂房 PDF，核對預覽、直接寫入、重送、捨棄清理及原生 App 重新讀取的結果。
+- [ ] **來源限制**。驗證過期連結、非允許來源及撤銷授權後都無法匯入。用戶端不支援檔案參數時，若能傳送二進位檔案，改驗 [P14](#p14-收據與附件上傳) 的簽名上傳。
 
 ### P15 上線前
 
@@ -15,7 +20,7 @@
 
 - [ ] **遷移與清理索引**。部署時套用[上傳票券索引](../../migrations/20261214020000-mcp-attachment-uploads.js)，確認 `mcpattachmentuploads` 的查詢與 TTL 索引已建立，且 [trip-cleanup](../../src/app/api/cron/trip-cleanup/route.ts) 排程會回收過期上傳與未關聯 R2 物件。
 - [ ] **Muse 實機 PUT 驗收**。依 [P12](#p12-既有連線的權限調整) 開啟 `expenses:attach`（與管理員 `itinerary:attach`），傳收據照片及票券 PDF 給 Muse，實測 Secure VM `curl -X PUT` 至 R2 時 Sentinel 的放行與授權提示行為，以及草稿預覽、直接寫入、補附收據與捨棄清理。
-- [ ] **ChatGPT／Grok 跨助理驗證**。確認 Grok Bot 雲端電腦 `curl PUT` 上傳流程；若未來需支援 ChatGPT，再另測 `_meta["openai/fileParams"]` 伺服器代抓通道。
+- [ ] **Grok 實機驗收**。確認 Grok Bot 雲端電腦可透過 `curl PUT` 上傳收據和行程附件。
 
 ### P13 上線前
 
@@ -33,12 +38,20 @@
 
 以下尚未排期，順序可依實測結果調整。
 
-- [ ] **ChatGPT `openai/fileParams` 通道（P14 延伸）**。實測 ChatGPT／Dot 的檔案展開後，視需要補上嚴格白名單（`*.oaiusercontent.com`、禁轉址、防 SSRF）伺服器代抓入口，共用同一套 `uploadId` 票券。
 - [ ] **[Web 內建 AI 匯入退場](#web-內建-ai-匯入退場計畫)**。完成行程文字、支出文字與收據辨識的替代流程驗收及轉換說明後，再安排停用。
 
 ## Web 內建 AI 匯入退場計畫
 
 未來將停用 Web 內建的 AI 匯入，改由使用者選擇的外部助理透過 MCP 處理。現有入口仍可使用，尚未排定下線日期。退場前要核對行程文字匯入及支出文字、收據辨識的替代流程，並告知使用者如何轉換。保留手動輸入、既有資料、MCP 草稿審核和共用寫入服務。
+
+## P16 ChatGPT 原生附件匯入
+
+支援[OpenAI 檔案參數規格](https://developers.openai.com/plugins/reference#define-file-inputs)的用戶端可直接提供對話附件。沿用 [P14](#p14-收據與附件上傳) 的附件授權、私有 R2、索引與清理排程，無須新增環境變數或資料庫遷移。Muse 和 Grok 仍可使用原本的簽名 PUT 流程。
+
+1. `import_chatgpt_attachment({ tripId, requestId, target, file })` 宣告 `_meta["openai/fileParams"] = ["file"]`。用戶端填入 `file.download_url`、`file.file_id`，可另附 `mime_type` 和 `file_name`。每次匯入一份 JPEG、PNG、WebP 或 PDF，最大 8 MiB。收據用 `receipt`，行程票券用 `itinerary`（限管理員）。
+2. [下載服務](../../src/lib/mcp/chatgptFile.ts)目前只接受 `*.oaiusercontent.com` 透過 HTTPS 443 直連公開 IPv4，拒絕轉址、壓縮和不完整回應，逾時 12 秒。此為本專案的來源限制，ChatGPT／Dot 實際支援情形待驗。不要請使用者貼上簽名網址。
+3. 後端檢查檔頭、大小及型別，下載前後重查權限。檔案以不可覆寫方式存入 R2，成功後回傳 `uploadId`，無須再 PUT。相同檔案重送可沿用原 `requestId` 和更新後的下載連結。票券只保存檔案 ID 的雜湊與內容摘要，不保存下載連結。兩種上傳方式共用速率限制。
+4. 匯入只建立短效票券，不辨識金額或建立支出、行程。將票券放入 [P14 對應工具](#p14-收據與附件上傳)的 `uploadIds`，依授權建立草稿或直接寫入，每筆最多 10 份。未使用的票券最長 30 分鐘到期。
 
 ## P15 操作紀錄明細與復原
 
@@ -412,13 +425,14 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `get_expense`、`propose_expense_update` | `members:read expenses:read expenses:draft expenses:edit` | 讀取單筆支出及版本，或提出修改與分帳草稿 |
 | `propose_expense_delete` | 同上，另需 `expenses:delete` | 提出單筆刪除草稿 |
 | `prepare_attachment_upload` | `expenses:attach` 或 `itinerary:attach` | 簽發 120 秒不可變 R2 `PUT` 上傳票券（收據或行程票券，最多 8 MB） |
+| `import_chatgpt_attachment` | `expenses:attach` 或 `itinerary:attach` | 匯入一份對話附件並回傳可用的 `uploadId`，最多 8 MiB |
 | `propose_expense_receipts`、`attach_expense_receipts` | `expenses:edit`、`expenses:attach`（直接寫入另需 `expenses:write`） | 將已上傳的收據關聯至既有支出，不更動金額與分攤 |
 | `get_settlement` | `members:read`、`settlement:read` | 全團支出總額、各成員餘額、建議轉帳及結算版本，排除還款備註 |
 | `propose_expense` | `members:read`、`expenses:draft` | 單筆支出及四種分攤草稿 |
 | `propose_repayment` | `members:read`、`settlement:read`、`repayment:draft` | 已支付款項的登記草稿 |
 | `get_draft_status` | 原草稿所需授權 | 建立旅行只需草稿 ID。其餘依本人、連線、旅行與草稿 ID 查詢旅行修改、行程逐日結果或預算、支出、還款及虛擬成員草稿狀態，不回傳審核時編輯的內容 |
 
-含[行程批次編輯](#p10-行程批次編輯與刪除)共十二種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。十二種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。另有上傳票券工具與九項唯讀工具。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+含[行程批次編輯](#p10-行程批次編輯與刪除)共十二種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。十二種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。另有兩項附件工具與九項唯讀工具。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -458,5 +472,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 13. **P13 建立旅行與編輯基本資料**。已測首趟旅行、授權與降權、重送、日期、版本衝突及草稿審核。並行建立和修改已加入 `test:member-db`，待隔離資料庫及真實助理驗收。
 14. **P14 收據與附件上傳**。已實作 `prepare_attachment_upload`、收據新增／補附與行程附件的草稿／直接寫入、檔頭 magic bytes 驗證、Web 預覽與過期清理 cron。待套用遷移與 Muse／Grok 實機 `PUT` 驗收。
 15. **[P15 操作紀錄明細與復原](#p15-操作紀錄明細與復原)**。已測篩選、審核後差異、降權、版本衝突與重送，待隔離資料庫與實機驗收。
+16. **[P16 ChatGPT 原生附件匯入](#p16-chatgpt-原生附件匯入)**。已測檔案參數、來源限制、權限變動、並行重送、收據草稿及行程直接寫入。待跨助理與 R2 實機驗收。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

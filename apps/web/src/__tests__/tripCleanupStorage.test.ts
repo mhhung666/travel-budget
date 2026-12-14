@@ -15,7 +15,7 @@ vi.mock('@/lib/env', () => ({
     secretAccessKey: 'dummy',
   }),
 }));
-import { deleteObjects, deletePrefixPage, headObject } from '@/lib/storage';
+import { deleteObjects, deletePrefixPage, headObject, putObjectBytes } from '@/lib/storage';
 
 describe('durable cleanup storage boundary', () => {
   beforeEach(() => mocks.send.mockReset());
@@ -48,4 +48,21 @@ describe('durable cleanup storage boundary', () => {
     expect(await deletePrefixPage('receipts', 'photos/trip/')).toBe(true);
     expect(mocks.send).toHaveBeenCalledTimes(1);
   });
+});
+
+it('uses immutable, time-bounded PUTs for native attachments without changing photo writes', async () => {
+  mocks.send.mockReset().mockResolvedValue({});
+  const bytes = Buffer.from('sample');
+  await putObjectBytes('receipts', 'receipts/key.jpg', 'image/jpeg', bytes, { immutable: true });
+  const [command, options] = mocks.send.mock.calls[0];
+  expect(command.input).toMatchObject({
+    Bucket: 'private',
+    Key: 'receipts/key.jpg',
+    ContentType: 'image/jpeg',
+    IfNoneMatch: '*',
+    Body: bytes,
+  });
+  expect(options.abortSignal).toBeDefined();
+  await putObjectBytes('receipts', 'photo.jpg', 'image/jpeg', bytes);
+  expect(mocks.send.mock.calls[1][0].input).not.toHaveProperty('IfNoneMatch');
 });

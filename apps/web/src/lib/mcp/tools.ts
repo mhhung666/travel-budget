@@ -36,7 +36,12 @@ import {
   expenseDeleteProposal,
   expenseReceiptsProposal,
 } from './expenseChanges';
-import { prepareAttachmentUpload, prepareUploadSchema } from './attachments';
+import { importAttachmentSchema } from './attachmentSchemas';
+import {
+  importChatgptAttachment,
+  prepareAttachmentUpload,
+  prepareUploadSchema,
+} from './attachments';
 import {
   getExpense,
   listMembers,
@@ -72,7 +77,7 @@ const deleteInstructions =
   'Requires expenses:delete. Removes the expense, associated comments and receipt links. ' +
   changeInstructions;
 const receiptAttachInstructions =
-  'Requires expenses:edit and expenses:attach. Attach 1 to 10 uploaded receipt files from prepare_attachment_upload (target: receipt) to an existing expense without changing amounts or shares (max 10 receipts per expense). ' +
+  'Requires expenses:edit and expenses:attach. Attach 1 to 10 uploaded receipt files from import_chatgpt_attachment or prepare_attachment_upload (target: receipt) to an existing expense without changing amounts or shares (max 10 receipts per expense). ' +
   changeInstructions;
 const createTripInstructions =
   'Create one trip with the user as admin. Confirm the immutable baseCurrency, check list_trips for duplicates and never guess coordinates. Use local YYYY-MM-DD dates. Retry only with identical input and requestId.';
@@ -152,10 +157,16 @@ const tools = {
     description:
       'Create a short-lived signed HTTPS PUT URL to upload a receipt photo/PDF (target: receipt, requires expenses:attach) or itinerary ticket/booking file (target: itinerary, admin only, requires itinerary:attach). Allowed MIME types: image/jpeg, image/png, image/webp, application/pdf up to 8 MiB. Upload the raw binary bytes to upload.url using upload.method and every header in upload.headers (including Content-Type and If-None-Match), then pass the returned uploadId to an expense or itinerary tool. Retry with identical requestId and metadata if the signed URL expires.',
   },
+  import_chatgpt_attachment: {
+    scope: 'attach',
+    schema: importAttachmentSchema,
+    description:
+      'Import one file the user attached in ChatGPT. Use the host-provided file parameter only, never a pasted or invented URL. JPEG, PNG, WebP or PDF up to 8 MiB. Choose receipt (expenses:attach) or itinerary (admin, itinerary:attach). Returns an uploadId ready for uploadIds in the matching proposal or write tool. No PUT is needed. Does not create an expense or activity. Use a new requestId per file and reuse it for identical retries.',
+  },
   propose_itinerary: {
     scope: 'itinerary:draft',
     description:
-      'Propose itinerary drafts for the authorizing admin. Read trip dates and revisions with get_itinerary first. One operation per date. Append to a versioned day or set expectedDay null and dayTitle for a new date (optional uploadIds require itinerary:attach). Reschedule replaces the times of one activity on its original date. Explicitly specify cross-day offsets. Return reviewUrl. Each day requires separate Web confirmation.',
+      'Propose itinerary drafts for the authorizing admin. Read trip dates and revisions with get_itinerary first. One operation per date. Append to a versioned day or set expectedDay null and dayTitle for a new date. Optional activities[].uploadIds from import_chatgpt_attachment or prepare_attachment_upload require itinerary:attach. Reschedule replaces the times of one activity on its original date. Explicitly specify cross-day offsets. Return reviewUrl. Each day requires separate Web confirmation.',
     schema: itineraryProposalSchema,
   },
   list_members: {
@@ -225,7 +236,7 @@ const tools = {
   propose_expense: {
     scope: 'expenses:draft',
     description:
-      'Propose one expense. Use list_members revision as expectedRevision. amount is original currency, exchangeRate is base units per original unit (1 for same currency). Never guess a rate. split.values align with memberIds, in original units, percentages or weights. Optional uploadIds attach uploaded receipts from prepare_attachment_upload (requires expenses:attach). Reuse requestId only for identical retries. Show reviewUrl for Web confirmation.',
+      'Propose one expense. Use list_members revision as expectedRevision. amount is original currency, exchangeRate is base units per original unit (1 for same currency). Never guess a rate. split.values align with memberIds, in original units, percentages or weights. Optional uploadIds attach uploaded receipts from import_chatgpt_attachment or prepare_attachment_upload (requires expenses:attach). Reuse requestId only for identical retries. Show reviewUrl for Web confirmation.',
     schema: expenseProposal,
   },
   propose_repayment: {
@@ -256,13 +267,13 @@ const tools = {
     scope: 'itinerary:write',
     schema: itineraryWriteSchema,
     description:
-      'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Append activities or reschedule one activity on one date using get_itinerary dates and revisions. For overlaps use propose_itinerary. Retry only with identical input and requestId.',
+      'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Append activities or reschedule one activity on one date using get_itinerary dates and revisions. Optional activities[].uploadIds from import_chatgpt_attachment or prepare_attachment_upload require itinerary:attach. For overlaps use propose_itinerary. Retry only with identical input and requestId.',
   },
   create_expense: {
     scope: 'expenses:write',
     schema: expenseProposal,
     description:
-      'Writes immediately without Web review. Use only on explicit user instructions. Add one shared expense using list_members revision. Amount and split amounts are in original currency. exchangeRate is ledger units per original unit. Optional uploadIds attach uploaded receipts from prepare_attachment_upload (requires expenses:attach). Never guess a rate or a member. Retry only with identical input and requestId.',
+      'Writes immediately without Web review. Use only on explicit user instructions. Add one shared expense using list_members revision. Amount and split amounts are in original currency. exchangeRate is ledger units per original unit. Optional uploadIds attach uploaded receipts from import_chatgpt_attachment or prepare_attachment_upload (requires expenses:attach). Never guess a rate or a member. Retry only with identical input and requestId.',
   },
   record_repayment: {
     scope: 'repayment:write',
@@ -347,14 +358,15 @@ export function listTools(grant: ReadGrant) {
       name,
       description: tool.description,
       inputSchema: z.toJSONSchema(tool.schema, { io: 'input' }),
+      ...(name === 'import_chatgpt_attachment' ? { _meta: { 'openai/fileParams': ['file'] } } : {}),
       annotations: {
         readOnlyHint:
-          name !== 'prepare_attachment_upload' &&
+          tool.scope !== 'attach' &&
           !name.startsWith('propose_') &&
           !Object.hasOwn(directTools, name),
         destructiveHint: Object.hasOwn(directTools, name),
         idempotentHint: true,
-        openWorldHint: false,
+        openWorldHint: name === 'import_chatgpt_attachment',
       },
     }));
 }
@@ -386,7 +398,11 @@ function toolError(text: string) {
     NO_CHANGES: 'The proposed values are unchanged.',
     RESULT_TOO_LARGE: 'Narrow the date range or search filters.',
     UPLOAD_NOT_FOUND: 'Upload ticket not found for this trip, target and connection.',
-    UPLOAD_EXPIRED: 'Upload ticket expired. Call prepare_attachment_upload with a new requestId.',
+    UPLOAD_EXPIRED: 'Upload ticket expired. Import or upload the file again with a new requestId.',
+    INVALID_ATTACHMENT: 'Use a valid JPEG, PNG, WebP or PDF up to 8 MiB with a matching file type.',
+    FILE_DOWNLOAD_FAILED:
+      'Could not download the attachment. Retry with a fresh ChatGPT file reference and the same requestId.',
+    FILE_IMPORT_FAILED: 'Could not save the attachment. Retry the same file and requestId.',
     UPLOAD_ALREADY_USED: 'Upload ticket is already linked to another request.',
     UPLOAD_INCOMPLETE:
       'File was not uploaded completely or its content, size or type does not match the upload ticket.',
@@ -412,16 +428,21 @@ export async function callTool(
   const direct = Object.hasOwn(directTools, name);
   const action = direct ? directTools[name as keyof typeof directTools] : name;
 
-  if (action === 'prepare_attachment_upload') {
+  if (action === 'prepare_attachment_upload' || action === 'import_chatgpt_attachment') {
     if (!isOAuthGrant(grant)) return null;
     try {
-      const data = await withLedgerV2(async () =>
-        prepareAttachmentUpload((await dbConnect()).connection.db!, grant, args)
-      );
+      const data = await withLedgerV2(async () => {
+        const db = (await dbConnect()).connection.db!;
+        return action === 'import_chatgpt_attachment'
+          ? importChatgptAttachment(db, grant, args)
+          : prepareAttachmentUpload(db, grant, args);
+      });
       if ('error' in data && data.error) return toolError(data.error);
       return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
     } catch {
-      return toolError('DRAFT_FAILED');
+      return toolError(
+        action === 'import_chatgpt_attachment' ? 'FILE_IMPORT_FAILED' : 'DRAFT_FAILED'
+      );
     }
   }
   if (

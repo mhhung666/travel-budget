@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-14：MCP 匯入 ChatGPT 對話附件
+
+- Web 新增 [ChatGPT 原生附件匯入](../apps/web/docs/plans/EXTERNAL_AI.md#p16-chatgpt-原生附件匯入)，收據照片和行程票券沿用既有附件授權、草稿與直接寫入流程。
+- 限制下載來源並驗證檔案，重送沿用同一張票券。ChatGPT／Dot 與 R2 實機驗收留待功能完成後統一進行。
+
 ### 2026-12-14：MCP 操作紀錄明細與復原
 
 - Web [助理操作紀錄](../apps/web/docs/plans/EXTERNAL_AI.md#p15-操作紀錄明細與復原)可依連線、旅行和功能篩選，顯示新操作實際套用的變更與復原時間。

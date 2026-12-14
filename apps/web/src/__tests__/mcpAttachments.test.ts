@@ -16,6 +16,8 @@ import { decideItinerary, itineraryReview } from '@/lib/mcp/itineraryDrafts';
 import { authorizationRequest, hash } from '@/lib/mcp/oauth/config';
 
 const mocks = vi.hoisted(() => ({
+  download: vi.fn(),
+  putBytes: vi.fn(),
   presignPut: vi.fn(),
   presignGet: vi.fn(),
   headObject: vi.fn(),
@@ -33,7 +35,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
 vi.mock('@/lib/env', () => ({ getEnv: () => ({ JWT_SECRET: 'mcp-attach-test-secret' }) }));
+vi.mock('@/lib/mcp/chatgptFile', async (original) => ({
+  ...(await original<typeof import('@/lib/mcp/chatgptFile')>()),
+  downloadChatgptFile: mocks.download,
+}));
 vi.mock('@/lib/storage', () => ({
+  putObjectBytes: mocks.putBytes,
   presignPut: mocks.presignPut,
   presignGet: mocks.presignGet,
   headObject: mocks.headObject,
@@ -1046,5 +1053,256 @@ describe('itinerary attachments and expiry cleanup', () => {
     expect(mocks.retireUnreferencedBlobs).toHaveBeenCalledWith(db, session, tripId, [
       `receipts/${tripId}/stale.jpg`,
     ]);
+  });
+});
+
+describe('import_chatgpt_attachment', () => {
+  const name = 'import_chatgpt_attachment';
+  const file = {
+    download_url: 'https://files.oaiusercontent.com/receipt?sig=secret',
+    file_id: 'file_private_id',
+  };
+  const request = () => ({ tripId, requestId: randomUUID(), target: 'receipt', file });
+  const run = (args: object, grant = makeGrant()) => callTool(grant, name, args);
+  beforeEach(() => {
+    mocks.download.mockResolvedValue({ bytes: JPEG_BYTES, mime: 'image/jpeg' });
+    mocks.putBytes.mockResolvedValue(undefined);
+    mocks.headObject.mockResolvedValue({ size: JPEG_BYTES.length, contentType: 'image/jpeg' });
+  });
+  it('advertises the four OpenAI file fields on the top-level file parameter only with attachment access', async () => {
+    const tool = listTools(makeGrant()).find((t) => t.name === name)!;
+    expect(tool).toMatchObject({
+      _meta: { 'openai/fileParams': ['file'] },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+        idempotentHint: true,
+      },
+      inputSchema: {
+        required: ['tripId', 'requestId', 'target', 'file'],
+        properties: {
+          file: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['download_url', 'file_id'],
+            properties: {
+              download_url: { type: 'string' },
+              file_id: { type: 'string' },
+              mime_type: { type: 'string' },
+              file_name: { type: 'string' },
+            },
+          },
+        },
+      },
+    });
+    expect(listTools(makeGrant()).filter((t) => '_meta' in t)).toHaveLength(1);
+    expect(
+      listTools(makeGrant(['members:read', 'expenses:draft'])).map((t) => t.name)
+    ).not.toContain(name);
+    expect(await callTool({ actorId, trips: makeGrant().trips }, name, request())).toBeNull();
+  });
+  it('accepts a file without optional metadata, redacts secrets, and produces a ready ticket for an expense', async () => {
+    const input = request();
+    const first = await run(input);
+    expect(first).toMatchObject({
+      structuredContent: {
+        target: 'receipt',
+        contentType: 'image/jpeg',
+        size: JPEG_BYTES.length,
+        uploadId: expect.stringMatching(/^u_/),
+      },
+    });
+    const [row] = uploadDocs.values();
+    expect(mocks.putBytes).toHaveBeenCalledWith('receipts', row.key, 'image/jpeg', JPEG_BYTES, {
+      immutable: true,
+    });
+    expect(JSON.stringify([first, row])).not.toMatch(/oaiusercontent|sig=|file_private_id/);
+    expect(JSON.stringify(first)).not.toContain(row.key);
+    expect(mocks.presignPut).not.toHaveBeenCalled();
+    expect(ledgerDrafts.size).toBe(0);
+    expect(
+      await run({ ...input, file: { ...file, download_url: file.download_url + '2' } })
+    ).toEqual(first);
+    expect(mocks.download).toHaveBeenCalledTimes(1);
+    expect(mocks.putBytes).toHaveBeenCalledTimes(1);
+    expect(await run({ ...input, file: { ...file, file_id: 'file_different' } })).toMatchObject({
+      structuredContent: { error: 'REQUEST_ID_REUSED' },
+    });
+    const receipt = {
+      tripId,
+      requestId: randomUUID(),
+      expenseId,
+      expectedRevision: expenseRevision,
+      baseCurrency: 'TWD',
+      uploadIds: [row._id],
+    };
+    expect(await callTool(makeGrant(), 'propose_expense_receipts', receipt)).toMatchObject({
+      structuredContent: { status: 'pending' },
+    });
+    expect(uploadDocs.get(row._id)?.status).toBe('reserved');
+    expect(await run(input)).toMatchObject({ structuredContent: { error: 'UPLOAD_ALREADY_USED' } });
+  });
+  it('imports a PDF for an admin and infers the type from bytes on generic CDN responses', async () => {
+    mocks.download.mockResolvedValue({ bytes: PDF_BYTES, mime: 'application/octet-stream' });
+    const result = await run({
+      ...request(),
+      target: 'itinerary',
+      file: { ...file, mime_type: 'application/pdf', file_name: '訂房.pdf' },
+    });
+    expect(result).toMatchObject({
+      structuredContent: {
+        fileName: '訂房.pdf',
+        contentType: 'application/pdf',
+        target: 'itinerary',
+      },
+    });
+    expect(mocks.putBytes).toHaveBeenCalledWith(
+      'receipts',
+      expect.stringMatching(/^itinerary\/.+\.pdf$/),
+      'application/pdf',
+      PDF_BYTES,
+      { immutable: true }
+    );
+    const [uploadId] = uploadDocs.keys();
+    mocks.headObject.mockResolvedValue({ size: PDF_BYTES.length, contentType: 'application/pdf' });
+    mocks.getObjectHeadBytes.mockResolvedValue(PDF_BYTES);
+    expect(
+      await callTool(makeGrant(), 'update_itinerary', {
+        tripId,
+        requestId: randomUUID(),
+        expectedStartDate: '2027-01-10',
+        expectedEndDate: '2027-01-15',
+        days: [
+          {
+            kind: 'append',
+            date: '2027-01-12',
+            expectedDay: null,
+            dayTitle: 'Hotel',
+            activities: [
+              { title: 'Resort', type: 'accommodation', time: '15:00', uploadIds: [uploadId] },
+            ],
+          },
+        ],
+      })
+    ).toMatchObject({ structuredContent: { status: 'applied' } });
+    expect(uploadDocs.get(uploadId)?.status).toBe('committed');
+  });
+  it('counts failed downloads against the shared upload limit without persisting tickets', async () => {
+    mocks.download.mockResolvedValue({ error: 'FILE_DOWNLOAD_FAILED' });
+    for (let i = 0; i < 30; i++) {
+      expect(await run(request())).toMatchObject({
+        structuredContent: { error: 'FILE_DOWNLOAD_FAILED' },
+      });
+    }
+    expect(await run(request())).toMatchObject({ structuredContent: { error: 'RATE_LIMITED' } });
+    expect(mocks.download).toHaveBeenCalledTimes(30);
+    expect(mocks.putBytes).not.toHaveBeenCalled();
+    expect(uploadDocs.size).toBe(0);
+  });
+  it('checks trip membership, scope and live role before downloading and again before storing', async () => {
+    const input = { ...request(), target: 'itinerary' };
+    const denied = { structuredContent: { error: 'NOT_FOUND' } };
+    expect(await run({ ...input, tripId: id() })).toMatchObject(denied);
+    expect(await run(input, makeGrant(['itinerary:read', 'itinerary:draft']))).toMatchObject(
+      denied
+    );
+    isAdmin = false;
+    expect(await run(input)).toMatchObject(denied);
+    expect(mocks.download).not.toHaveBeenCalled();
+    isAdmin = true;
+    mocks.download.mockImplementationOnce(async () => {
+      activeGrantScopes = activeGrantScopes.filter((s) => s !== 'itinerary:attach');
+      return { bytes: JPEG_BYTES };
+    });
+    expect(await run(input)).toMatchObject(denied);
+    expect(mocks.putBytes).not.toHaveBeenCalled();
+    expect(uploadDocs.size).toBe(0);
+  });
+  it('rejects invalid and inconsistent file metadata before creating tickets', async () => {
+    for (const bad of [
+      { ...file, download_url: 'https://invalid.test/file' },
+      { ...file, file_name: 'a\nb' },
+      { download_url: file.download_url },
+      { ...file, key: 'arbitrary' },
+    ]) {
+      expect(await run({ ...request(), file: bad })).toMatchObject({
+        structuredContent: { error: 'INVALID_ARGUMENTS' },
+      });
+    }
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(
+      await run({ ...request(), file: { ...file, mime_type: 'application/pdf' } })
+    ).toMatchObject({ structuredContent: { error: 'INVALID_ATTACHMENT' } });
+    for (const data of [
+      { bytes: JPEG_BYTES, mime: 'text/html' },
+      { bytes: Buffer.from('bad'), mime: 'image/jpeg' },
+    ]) {
+      mocks.download.mockResolvedValueOnce(data);
+      expect(await run(request())).toMatchObject({
+        structuredContent: { error: 'INVALID_ATTACHMENT' },
+      });
+    }
+    expect(uploadDocs.size).toBe(0);
+    expect(mocks.putBytes).not.toHaveBeenCalled();
+  });
+  it('isolates presigned tickets and native imports even if request IDs collide', async () => {
+    const prepare = (requestId: string) =>
+      callTool(makeGrant(), 'prepare_attachment_upload', {
+        tripId,
+        target: 'receipt',
+        requestId,
+        size: JPEG_BYTES.length,
+        contentType: 'image/jpeg',
+      });
+    const input = request();
+    await run(input);
+    expect(await prepare(input.requestId)).toMatchObject({
+      structuredContent: { error: 'REQUEST_ID_REUSED' },
+    });
+    expect(mocks.presignPut).not.toHaveBeenCalled();
+    const second = request();
+    await prepare(second.requestId);
+    expect(await run(second)).toMatchObject({ structuredContent: { error: 'REQUEST_ID_REUSED' } });
+    expect(mocks.download).toHaveBeenCalledTimes(1);
+  });
+  it('recovers a lost PUT acknowledgement without changing bytes or allowing incomplete tickets', async () => {
+    const input = request();
+    mocks.putBytes.mockRejectedValueOnce(new Error(file.download_url));
+    const failed = await run(input);
+    expect(failed).toMatchObject({ structuredContent: { error: 'FILE_IMPORT_FAILED' } });
+    expect(JSON.stringify(failed)).not.toContain('secret');
+    const [row] = uploadDocs.values();
+    const receipt = {
+      tripId,
+      requestId: randomUUID(),
+      expenseId,
+      expectedRevision: expenseRevision,
+      baseCurrency: 'TWD',
+      uploadIds: [row._id],
+    };
+    expect(await callTool(makeGrant(), 'propose_expense_receipts', receipt)).toMatchObject({
+      structuredContent: { error: 'UPLOAD_INCOMPLETE' },
+    });
+    mocks.download.mockResolvedValueOnce({
+      bytes: Buffer.concat([JPEG_BYTES, Buffer.from('changed')]),
+    });
+    expect(await run(input)).toMatchObject({ structuredContent: { error: 'REQUEST_ID_REUSED' } });
+    mocks.putBytes.mockRejectedValueOnce({ $metadata: { httpStatusCode: 412 } });
+    expect(await run(input)).toMatchObject({ structuredContent: { uploadId: row._id } });
+    expect(uploadDocs.size).toBe(1);
+    expect(uploadDocs.get(row._id)?.imported.ready).toBe(true);
+    expect(mocks.putBytes.mock.calls[1][1]).toBe(row.key);
+  });
+  it('concurrent imports share one immutable object and cleanup ticket', async () => {
+    const input = request();
+    mocks.putBytes
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce({ $metadata: { httpStatusCode: 412 } });
+    const [first, second] = await Promise.all([run(input), run(input)]);
+    expect(first).toMatchObject({ structuredContent: { uploadId: expect.any(String) } });
+    expect(second).toEqual(first);
+    expect(uploadDocs.size).toBe(1);
+    expect(new Set(mocks.putBytes.mock.calls.map((c) => c[1])).size).toBe(1);
   });
 });

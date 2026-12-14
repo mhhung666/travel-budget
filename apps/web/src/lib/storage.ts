@@ -262,15 +262,18 @@ export async function putObjectBytes(
   bucket: R2Bucket,
   key: string,
   contentType: string,
-  body: Buffer
+  body: Buffer,
+  options: { immutable?: boolean } = {}
 ): Promise<void> {
-  await r2().send(
+  await (options.immutable ? immutableUploadClient() : r2()).send(
     new PutObjectCommand({
       Bucket: bucketName(bucket),
       Key: key,
       Body: body,
       ContentType: contentType,
-    })
+      ...(options.immutable ? { IfNoneMatch: '*' } : {}),
+    }),
+    options.immutable ? { abortSignal: AbortSignal.timeout(12_000) } : undefined
   );
 }
 
