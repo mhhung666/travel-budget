@@ -7,6 +7,9 @@ vi.mock('@/lib/mongodb', () => ({ dbConnect: mocks.connect }));
 vi.mock('@/lib/avatarWrite', () => ({ runAvatarCleanup: vi.fn().mockResolvedValue(0) }));
 vi.mock('@/lib/blobCleanup', () => ({ runBlobCleanup: mocks.blobs }));
 vi.mock('@/lib/receiptWrite', () => ({ expireReceiptWrites: vi.fn().mockResolvedValue(0) }));
+vi.mock('@/lib/mcp/attachments', () => ({
+  expireMcpAttachmentUploads: vi.fn().mockResolvedValue(0),
+}));
 vi.mock('@/lib/photoUploadJobs', () => ({ expirePhotoUploadJobs: vi.fn().mockResolvedValue(0) }));
 vi.mock('@/lib/tripCleanup', () => ({ runTripCleanup: mocks.run }));
 vi.mock('@/lib/storage', () => ({ deletePrefixPage: vi.fn() }));
@@ -42,6 +45,7 @@ describe('trip cleanup cron authorization', () => {
         idle: 1,
         uploads_retired: 0,
         receipts_retired: 0,
+        mcp_uploads_retired: 0,
         blobs_idle: 1,
         avatars_swept: 0,
       },

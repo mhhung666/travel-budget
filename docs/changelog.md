@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 2026-12-14：MCP 收據與行程附件上傳
+
+- Web 新增[收據與附件上傳](../apps/web/docs/plans/EXTERNAL_AI.md#p14-收據與附件上傳)（`expenses:attach`、`itinerary:attach` 獨立授權與 `prepare_attachment_upload` 簽名 `PUT` 票券），支援新增支出、既有支出補附收據及行程活動票券附件的草稿審核預覽與直接寫入。
+- 後端核對檔案大小、型別與檔頭，在同一筆交易建立草稿並保留附件，避免並行重送造成重複引用。僅待審核的附件提供預覽，未使用的檔案由排程回收。
+- 新增 `mcpattachmentuploads` 索引遷移與單元／UI 測試；真實助理（Muse Sentinel／Grok Bot）實際對 R2 `PUT` 行為與遷移套用待環境驗收。
+
 ### 2026-12-14：MCP 建立旅行與編輯基本資料
 
 - Web 可分別授權[建立旅行與編輯基本資料](../apps/web/docs/plans/EXTERNAL_AI.md#p13-建立旅行與編輯基本資料)，支援草稿審核與直接寫入。建立限全旅行連線，編輯限管理員。

@@ -95,7 +95,7 @@ const authorization = z.object({
   resource: z.string(),
   code_challenge_method: z.literal('S256'),
   code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-  scope: z.string().max(512).optional(),
+  scope: z.string().max(1024).optional(),
 });
 export function authorizationRequest(
   config: OAuthConfig,

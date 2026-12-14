@@ -6,12 +6,27 @@ export function enabledScopes(selected: TripScope[], allowed: readonly string[] 
   return tripScopes.filter(enabled);
 }
 
-export function ledgerLabels(kind: 'expenses' | 'repayment', requiredScope?: string) {
+export function ledgerLabels(
+  kind: 'expenses' | 'repayment',
+  requiredScope?: string | readonly string[]
+) {
   if (kind === 'repayment')
     return { feature: 'repayment', review: 'reviewRepayment', hint: 'repaymentHint' };
-  if (requiredScope === 'expenses:delete')
+  const scopes =
+    typeof requiredScope === 'string'
+      ? [requiredScope]
+      : Array.isArray(requiredScope)
+        ? requiredScope
+        : [];
+  if (scopes.includes('expenses:delete'))
     return { feature: 'expenseDelete', review: 'reviewExpenseDelete', hint: 'expenseDeleteHint' };
-  if (requiredScope === 'expenses:edit')
+  if (scopes.includes('expenses:edit') && scopes.includes('expenses:attach'))
+    return {
+      feature: 'expenseReceipts',
+      review: 'reviewExpenseReceipts',
+      hint: 'expenseReceiptsHint',
+    };
+  if (scopes.includes('expenses:edit'))
     return { feature: 'expenseUpdate', review: 'reviewExpenseUpdate', hint: 'expenseUpdateHint' };
   return { feature: 'expenses', review: 'reviewExpense', hint: 'expenseHint' };
 }

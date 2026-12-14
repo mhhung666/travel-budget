@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { idSchema, expenseUpdateV2Input, expenseDeleteV2Input } from '@travel-budget/contracts';
+import type { ExtraScope } from './access';
+import { uploadIdListSchema, type StoredDraftAttachment } from './attachmentSchemas';
 import {
   identity,
   expenseProposal,
@@ -13,12 +15,16 @@ export const expenseDeleteProposal = z.strictObject({
   ...identity,
   expenseId: idSchema.toLowerCase(),
 });
+export const expenseReceiptsProposal = expenseDeleteProposal.extend({
+  uploadIds: uploadIdListSchema,
+});
 const basic = expenseUpdateV2Input.options[0].shape.changes;
 const replacement = expenseProposal.omit({
   tripId: true,
   requestId: true,
   baseCurrency: true,
   expectedRevision: true,
+  uploadIds: true,
 });
 export const expenseUpdateProposal = expenseDeleteProposal.extend({
   changes: z.discriminatedUnion('mode', [
@@ -29,11 +35,26 @@ export const expenseUpdateProposal = expenseDeleteProposal.extend({
   ]),
 });
 export type ExpenseChange =
-  z.infer<typeof expenseDeleteProposal> | z.infer<typeof expenseUpdateProposal>;
+  | z.infer<typeof expenseDeleteProposal>
+  | z.infer<typeof expenseReceiptsProposal>
+  | z.infer<typeof expenseUpdateProposal>;
 export type LedgerProposal = Proposal | ExpenseChange;
+export function expenseScopes(p: LedgerProposal): ExtraScope[] {
+  if ('expenseId' in p) {
+    if ('uploadIds' in p) return ['expenses:edit', 'expenses:attach'];
+    return 'changes' in p ? ['expenses:edit'] : ['expenses:delete'];
+  }
+  if ('payerId' in p && p.uploadIds?.length) return ['expenses:attach'];
+  return [];
+}
 export function expenseScope(p: LedgerProposal) {
-  if (!('expenseId' in p)) return undefined;
-  return 'changes' in p ? ('expenses:edit' as const) : ('expenses:delete' as const);
+  const scopes = expenseScopes(p);
+  if (scopes.includes('expenses:delete')) return 'expenses:delete' as const;
+  if (scopes.includes('expenses:edit')) return 'expenses:edit' as const;
+  return undefined;
+}
+export function proposalUploadIds(p: LedgerProposal): string[] {
+  return 'uploadIds' in p && p.uploadIds?.length ? p.uploadIds : [];
 }
 export function splitReplacement(p: ExpenseChange) {
   if (!('changes' in p) || p.changes.mode !== 'split') return null;
@@ -66,14 +87,35 @@ export function parseLedgerReview(original: LedgerProposal, value: unknown): Led
   return { ...original, changes: { mode: 'basic', ...parsed.data } };
 }
 
-export function prepareProposal(p: LedgerProposal, members: Participant[], operationId: string) {
-  if (!('expenseId' in p)) return prepareLedger(p, members, operationId);
+export function prepareProposal(
+  p: LedgerProposal,
+  members: Participant[],
+  operationId: string,
+  attachments?: readonly StoredDraftAttachment[]
+) {
+  if (!('expenseId' in p)) return prepareLedger(p, members, operationId, attachments);
   const common = {
     client_request_id: operationId,
     expected_revision: p.expectedRevision,
     base_currency: p.baseCurrency,
   };
   const target = { kind: 'expenses' as const, expenseId: p.expenseId };
+  if ('uploadIds' in p) {
+    const resolved = attachments ?? [];
+    return {
+      ...target,
+      operation: 'expense.attach_receipts' as const,
+      input: {
+        ...common,
+        attachments: resolved.map((a) => ({
+          key: a.key,
+          contentType: a.contentType,
+          size: a.size,
+        })),
+      },
+      preview: { expenseId: p.expenseId, attachmentCount: p.uploadIds.length },
+    };
+  }
   if (!('changes' in p)) {
     const input = expenseDeleteV2Input.safeParse(common);
     return input.success

@@ -10,6 +10,12 @@ import { ITINERARY_IMPORT_LIMITS as limits } from '@/lib/ai/importLimits';
 import { dayNumberForDate } from '@/lib/itineraryDayTarget';
 import { sortActivities } from '@/lib/itineraryActivities';
 import type { LeanActivity } from '@/lib/itineraryRead';
+import type { ExtraScope } from './access';
+import {
+  MAX_ATTACHMENTS_PER_ITEM,
+  uploadIdListSchema,
+  type StoredDraftAttachment,
+} from './attachmentSchemas';
 import {
   checkDayVersion,
   checkTiming,
@@ -42,8 +48,14 @@ const change = z.discriminatedUnion('kind', [
     kind: z.literal('add'),
     title: fields.shape.title.unwrap(),
     type: fields.shape.type.unwrap().exclude(['transport']),
+    uploadIds: uploadIdListSchema.optional(),
   }),
-  fields.extend({ kind: z.literal('update'), ...target, toDate: dateSchema.optional() }),
+  fields.extend({
+    kind: z.literal('update'),
+    ...target,
+    toDate: dateSchema.optional(),
+    uploadIds: uploadIdListSchema.optional(),
+  }),
   z.strictObject({ kind: z.literal('delete'), ...target }),
 ]);
 const edit = z.strictObject({
@@ -64,19 +76,34 @@ export const itineraryEditsSchema = z
     expectedEndDate: dateSchema.nullable(),
     edits: z.array(edit).min(1).max(limits.days),
   })
-  .refine(
-    ({ edits }) =>
+  .refine(({ edits }) => {
+    const uploadIds = edits.flatMap((d) =>
+      d.changes.flatMap((c) => (c.kind === 'delete' ? [] : (c.uploadIds ?? [])))
+    );
+    return (
       new Set(edits.map((d) => d.date)).size === edits.length &&
-      edits.reduce((sum, d) => sum + d.changes.length, 0) <= limits.totalActivities
-  );
+      edits.reduce((sum, d) => sum + d.changes.length, 0) <= limits.totalActivities &&
+      new Set(uploadIds).size === uploadIds.length
+    );
+  });
 export type ItineraryEdits = z.infer<typeof itineraryEditsSchema>;
 export type EditDay = ItineraryEdits['edits'][number];
 export type EditLabel = { id: string; title: string; time: string | null };
 
+export function editUploadIds(input: ItineraryEdits): string[] {
+  return input.edits.flatMap((day) =>
+    day.changes.flatMap((c) => (c.kind === 'delete' ? [] : (c.uploadIds ?? [])))
+  );
+}
 export function editScope(input: ItineraryEdits) {
   return input.edits.some((day) => day.changes.some((c) => c.kind === 'delete'))
-    ? 'itinerary:delete'
-    : 'itinerary:edit';
+    ? ('itinerary:delete' as const)
+    : ('itinerary:edit' as const);
+}
+export function editScopes(input: ItineraryEdits): ExtraScope[] {
+  const scopes: ExtraScope[] = [editScope(input)];
+  if (editUploadIds(input).length) scopes.push('itinerary:attach');
+  return scopes;
 }
 
 // The review can change proposed text, never targets, dates, versions or operation kinds.
@@ -110,9 +137,29 @@ const key = (a: LeanActivity) => a._id.toString();
 
 // Resolve every target against the original calendar first. Moves retain the entire
 // subdocument and never masquerade as an attachment deletion plus a new activity.
-export function planEdits(input: ItineraryEdits, dates: DayDates, calendar: EditSource[]) {
+export function planEdits(
+  input: ItineraryEdits,
+  dates: DayDates,
+  calendar: EditSource[],
+  resolvedUploads?: { actorId: string; byId: Map<string, StoredDraftAttachment> }
+) {
   if (input.expectedStartDate !== dates.startDate || input.expectedEndDate !== dates.endDate)
     return { error: 'TRIP_DATES_CHANGED' } as const;
+  const resolveAttachmentDocs = (uploadIds?: string[]) => {
+    if (!uploadIds?.length) return [];
+    if (!resolvedUploads) return [];
+    return uploadIds.map((uploadId) => {
+      const item = resolvedUploads.byId.get(uploadId);
+      if (!item) return null;
+      return {
+        key: item.key,
+        contentType: item.contentType,
+        size: item.size,
+        uploadedBy: resolvedUploads.actorId,
+        uploadedAt: new Date(),
+      };
+    });
+  };
   const byDate = new Map<string, PlannedDay>();
   const byNumber = new Map<number, PlannedDay>();
   for (const edit of input.edits) {
@@ -138,7 +185,9 @@ export function planEdits(input: ItineraryEdits, dates: DayDates, calendar: Edit
   for (const day of byDate.values()) {
     for (const item of day.edit.changes) {
       if (item.kind === 'add') {
-        const { kind: _, ...fields } = item;
+        const { kind: _, uploadIds, ...fields } = item;
+        const addedDocs = resolveAttachmentDocs(uploadIds);
+        if (addedDocs.some((d) => d === null)) return invalid;
         const activity = {
           _id: new mongo.ObjectId(),
           revision: 0,
@@ -149,7 +198,7 @@ export function planEdits(input: ItineraryEdits, dates: DayDates, calendar: Edit
           locationName: '',
           note: '',
           confirmationCode: '',
-          attachments: [],
+          attachments: addedDocs.filter((d): d is NonNullable<typeof d> => d !== null),
           ...fields,
         };
         day.activities.push(activity);
@@ -174,16 +223,34 @@ export function planEdits(input: ItineraryEdits, dates: DayDates, calendar: Edit
         activityId: _id,
         expectedActivityRevision: _revision,
         toDate,
+        uploadIds,
         ...patch
       } = item;
       const destination = toDate ? byDate.get(toDate) : day;
       if (
         !destination ||
         (toDate && destination === day) ||
-        (!toDate && !Object.keys(patch).length)
+        (!toDate && !Object.keys(patch).length && !uploadIds?.length)
       )
         return invalid;
-      const activity = { ...source, ...patch, revision: source.revision + 1 };
+      const existingAttachments = source.attachments ?? [];
+      if (existingAttachments.length + (uploadIds?.length ?? 0) > MAX_ATTACHMENTS_PER_ITEM)
+        return { error: 'ATTACHMENT_LIMIT' } as const;
+      const addedDocs = resolveAttachmentDocs(uploadIds);
+      if (addedDocs.some((d) => d === null)) return invalid;
+      const activity = {
+        ...source,
+        ...patch,
+        ...(uploadIds?.length
+          ? {
+              attachments: [
+                ...existingAttachments,
+                ...addedDocs.filter((d): d is NonNullable<typeof d> => d !== null),
+              ],
+            }
+          : {}),
+        revision: source.revision + 1,
+      };
       // Plain text cannot supply coordinates. Never keep a pin at a replaced place.
       if (patch.locationName !== undefined) activity.location = null;
       if (toDate || 'time' in patch || 'endTime' in patch || 'endDayOffset' in patch)

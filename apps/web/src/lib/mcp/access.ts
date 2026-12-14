@@ -19,8 +19,10 @@ export const tripScopes = [
   'repayment:write',
   'itinerary:edit',
   'itinerary:delete',
+  'itinerary:attach',
   'expenses:edit',
   'expenses:delete',
+  'expenses:attach',
   'trip-create:draft',
   'trip-create:write',
   'trip-settings:read',
@@ -46,8 +48,10 @@ export const scopeLabels = {
   'repayment:write': 'repaymentWrite',
   'itinerary:edit': 'permissions.editActivities',
   'itinerary:delete': 'permissions.deleteActivities',
+  'itinerary:attach': 'permissions.attachItinerary',
   'expenses:edit': 'permissions.editExpenses',
   'expenses:delete': 'permissions.deleteExpenses',
+  'expenses:attach': 'permissions.attachExpenses',
   'trip-create:draft': 'tripCreateDraft',
   'trip-create:write': 'tripCreateWrite',
   'trip-settings:read': 'tripSettingsRead',
@@ -69,8 +73,10 @@ export const prerequisites: Partial<Record<TripScope, TripScope[]>> = {
   'repayment:write': ['repayment:draft'],
   'itinerary:edit': ['itinerary:draft'],
   'itinerary:delete': ['itinerary:edit'],
+  'itinerary:attach': ['itinerary:draft'],
   'expenses:edit': ['expenses:read', 'expenses:draft'],
   'expenses:delete': ['expenses:edit'],
+  'expenses:attach': ['expenses:draft'],
   'trip-create:write': ['trip-create:draft'],
   'trip-settings:draft': ['trip-settings:read'],
   'trip-settings:write': ['trip-settings:draft'],
@@ -83,19 +89,32 @@ export function mutationScope(kind: MutationKind, direct = false) {
 export function isCreationScope(scope: TripScope) {
   return scope === 'trip-create:draft' || scope === 'trip-create:write';
 }
+export type ExtraScope =
+  | 'itinerary:edit'
+  | 'itinerary:delete'
+  | 'itinerary:attach'
+  | 'expenses:edit'
+  | 'expenses:delete'
+  | 'expenses:attach';
 export function requiresAdmin(scope: TripScope) {
   return (
     scope.startsWith('trip-settings:') ||
     scope === 'itinerary:draft' ||
     scope === 'itinerary:edit' ||
     scope === 'itinerary:delete' ||
+    scope === 'itinerary:attach' ||
     scope === 'members:draft' ||
     scope === 'itinerary:write' ||
     scope === 'members:write'
   );
 }
 export function requiresAcknowledgement(scope: TripScope) {
-  return scope.endsWith(':write') || scope.endsWith(':edit') || scope.endsWith(':delete');
+  return (
+    scope.endsWith(':write') ||
+    scope.endsWith(':edit') ||
+    scope.endsWith(':delete') ||
+    scope.endsWith(':attach')
+  );
 }
 export function validScopes(scopes: readonly string[]) {
   return tripScopes.every((scope) => {

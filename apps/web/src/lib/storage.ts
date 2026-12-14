@@ -224,6 +224,39 @@ export async function getObjectBuffer(bucket: R2Bucket, key: string): Promise<Bu
   }
 }
 
+/** 僅讀取物件前 N bytes（供 magic bytes 驗證，不下載整個檔案）。物件不存在回 null。 */
+export async function getObjectHeadBytes(
+  bucket: R2Bucket,
+  key: string,
+  maxBytes = 16,
+  options: { strict?: boolean } = {}
+): Promise<Buffer | null> {
+  try {
+    const res = await r2().send(
+      new GetObjectCommand({
+        Bucket: bucketName(bucket),
+        Key: key,
+        Range: `bytes=0-${Math.max(0, maxBytes - 1)}`,
+      })
+    );
+    if (!res.Body) return null;
+    const stream = res.Body as Readable;
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of stream) {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk);
+      chunks.push(buf);
+      total += buf.length;
+      if (total >= maxBytes) break;
+    }
+    return Buffer.concat(chunks).subarray(0, maxBytes);
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (options.strict && status !== 404) throw error;
+    return null;
+  }
+}
+
 /** 由 server 直接寫入一顆物件（非 presigned PUT）。相簿消毒副本 `_p.jpg` 用。 */
 export async function putObjectBytes(
   bucket: R2Bucket,

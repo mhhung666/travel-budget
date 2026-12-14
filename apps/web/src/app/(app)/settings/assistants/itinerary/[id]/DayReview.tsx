@@ -4,6 +4,8 @@ import { useTranslations } from 'next-intl';
 import { itineraryActivityTiming } from '@travel-budget/contracts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
+import type { AttachmentPreview } from '@/lib/mcp/attachmentSchemas';
 import type { DayProposal } from '@/lib/mcp/itineraryProposal';
 
 type Timing = { time?: string | null; endTime?: string | null; endDayOffset?: number | null };
@@ -24,14 +26,17 @@ function ends(date: string, item: Timing) {
 export function DayReview({
   proposal,
   original,
+  attachments = [],
   overlap,
   decide,
 }: {
   proposal: DayProposal;
   original?: Timing & { title: string };
+  attachments?: readonly AttachmentPreview[];
   overlap: boolean;
   decide: (previous: Feedback, form: FormData) => Promise<Feedback>;
 }) {
+  const attachmentsById = new Map(attachments.map((item) => [item.uploadId, item]));
   const t = useTranslations('assistants');
   const trip = useTranslations('itinerary');
   const [feedback, submit, pending] = useActionState(decide, null);
@@ -129,6 +134,14 @@ export function DayReview({
               {field('endDate:' + i, trip('timing.endDate'), ends(proposal.date, item), 'date')}
             </div>
           </div>
+          {'uploadIds' in item && item.uploadIds && item.uploadIds.length > 0 && (
+            <DraftAttachmentList
+              compact
+              attachments={item.uploadIds
+                .map((id) => attachmentsById.get(id))
+                .filter((a): a is AttachmentPreview => !!a)}
+            />
+          )}
         </fieldset>
       ))}
       <p className="text-xs text-muted-foreground">{t('timingHint')}</p>

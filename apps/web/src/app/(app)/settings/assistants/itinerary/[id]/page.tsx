@@ -114,11 +114,17 @@ export default async function ItineraryReviewPage({ params }: { params: Promise<
             </h2>
             {row.status === 'pending' ? (
               row.proposal.kind === 'batch' ? (
-                <BatchReview {...row.proposal} overlap={row.overlap} decide={decide} />
+                <BatchReview
+                  {...row.proposal}
+                  attachments={review.attachments}
+                  overlap={row.overlap}
+                  decide={decide}
+                />
               ) : (
                 <DayReview
                   proposal={row.proposal}
                   original={row.original}
+                  attachments={review.attachments}
                   overlap={row.overlap}
                   decide={decide}
                 />

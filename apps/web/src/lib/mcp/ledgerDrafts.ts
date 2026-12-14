@@ -1,21 +1,30 @@
 import { randomUUID } from 'node:crypto';
-import type { mongo } from 'mongoose';
+import { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
-import { insertOnce } from './insertOnce';
 import { ROUTES } from '@/constants/routes';
 import { getEnv } from '@/lib/env';
 import { withLedgerV2 } from '@/lib/ledger';
 import { roster } from '@/lib/memberManagement';
 import { TripWriteError, withTripWriteInDatabase } from '@/lib/tripWriteTransaction';
 import type { AfterResponse } from '@/lib/expenseCreate';
-import { hasScope, mutationScope, type OAuthGrant } from './access';
+import { hasScope, mutationScope, type ExtraScope, type OAuthGrant } from './access';
+import {
+  finalizeDraftUploads,
+  MAX_ATTACHMENTS_PER_ITEM,
+  insertDraftWithUploads,
+  signDraftAttachments,
+  type StoredDraftAttachment,
+} from './attachments';
 import { hash, oauthConfig } from './oauth/config';
 import { draftGrant, memberTrips, withinLimit } from './oauth/grants';
 import type { ExpenseEditContext } from '@travel-budget/contracts';
 import {
   expenseUpdateProposal,
   expenseDeleteProposal,
+  expenseReceiptsProposal,
   expenseScope,
+  expenseScopes,
+  proposalUploadIds,
   prepareProposal,
   parseLedgerReview,
   type LedgerProposal,
@@ -40,6 +49,8 @@ type Draft = {
   proposal: LedgerProposal;
   before?: ExpenseEditContext['expense'];
   requiredScope?: ReturnType<typeof expenseScope>;
+  requiredScopes?: ExtraScope[];
+  attachments?: StoredDraftAttachment[];
   members: Participant[];
   rosterRevision: string;
   operationId: string;
@@ -71,6 +82,7 @@ export async function ledgerDraftTool(
   name:
     | 'propose_expense_update'
     | 'propose_expense_delete'
+    | 'propose_expense_receipts'
     | 'propose_expense'
     | 'propose_repayment'
     | 'get_draft_status',
@@ -82,6 +94,7 @@ export async function ledgerDraftTool(
     propose_expense: expenseProposal,
     propose_expense_update: expenseUpdateProposal,
     propose_expense_delete: expenseDeleteProposal,
+    propose_expense_receipts: expenseReceiptsProposal,
     propose_repayment: repaymentProposal,
     get_draft_status: ledgerStatusSchema,
   }[name].safeParse(args);
@@ -97,23 +110,23 @@ export async function ledgerDraftTool(
   const kind = expense ? 'expenses' : 'repayment';
   const config = oauthConfig();
   const needed = mutationScope(kind, direct);
-  const extra = 'draftId' in input ? undefined : expenseScope(input);
-  const allowed = (required?: Draft['requiredScope']) =>
+  const extras = 'draftId' in input ? [] : expenseScopes(input);
+  const allowed = (required: readonly ExtraScope[]) =>
     grant.trips.some(
       (t) =>
         t.tripId === tripId &&
         hasScope(t.scopes, needed) &&
-        (!required || hasScope(t.scopes, required))
+        required.every((s) => hasScope(t.scopes, s))
     );
-  if (!config || !allowed(extra)) return hidden;
-  const access = await draftGrant(db, config, kind, { ...ref, direct }, undefined, extra);
+  if (!config || !allowed(extras)) return hidden;
+  const access = await draftGrant(db, config, kind, { ...ref, direct }, undefined, extras);
   if (!access || !(await memberTrips(db, actorId, [tripId])).length) return hidden;
   if ('draftId' in input) {
     const found = await drafts(db).findOne({ ...ref, kind, _id: input.draftId });
     if (!found || found.direct) return hidden;
-    const required = expenseScope(found.proposal);
+    const required = expenseScopes(found.proposal);
     if (
-      required &&
+      required.length &&
       (!allowed(required) || !(await draftGrant(db, config, kind, ref, undefined, required)))
     )
       return hidden;
@@ -136,7 +149,8 @@ export async function ledgerDraftTool(
     return {
       ...summary(row, config.issuer),
       baseCurrency: input.baseCurrency,
-      preview: prepareProposal(row.proposal, row.members, row.operationId)?.preview,
+      preview: prepareProposal(row.proposal, row.members, row.operationId, row.attachments)
+        ?.preview,
     };
   };
   const previous = await drafts(db).findOne({ _id, ...ref });
@@ -172,30 +186,50 @@ export async function ledgerDraftTool(
     displayName,
     isVirtual,
   }));
+  const uploadIds = proposalUploadIds(input);
+  if ('expenseId' in input && 'uploadIds' in input) {
+    const existingExpense = await db
+      .collection<{ attachments?: unknown[] }>('expenses')
+      .findOne(
+        { _id: new mongo.ObjectId(input.expenseId), trip: new mongo.ObjectId(tripId) },
+        { projection: { attachments: 1 } }
+      );
+    if (
+      existingExpense &&
+      (existingExpense.attachments?.length ?? 0) + uploadIds.length > MAX_ATTACHMENTS_PER_ITEM
+    )
+      return { error: 'ATTACHMENT_LIMIT' };
+  }
   if (!prepareProposal(input, members, operationId)) return { error: 'INVALID_ARGUMENTS' };
   const now = Date.now();
+  const expiresAt = new Date(Math.min(now + day, access.expiresAt.getTime()));
+  const primaryScope = expenseScope(input);
   const draft: Draft = {
     _id,
     ...ref,
     ...(direct ? { direct: true } : {}),
     kind,
     proposal: input,
-    ...(extra ? { requiredScope: extra } : {}),
+    ...(primaryScope ? { requiredScope: primaryScope } : {}),
+    ...(extras.length ? { requiredScopes: extras } : {}),
     ...(!direct && before ? { before } : {}),
     members,
     rosterRevision: context.revision,
     operationId,
     status: 'pending',
     createdAt: new Date(now),
-    expiresAt: new Date(Math.min(now + day, access.expiresAt.getTime())),
+    expiresAt,
     purgeAt: new Date(now + 31 * day),
   };
-  const stored = await insertOnce<Draft>(
+  const stored = await insertDraftWithUploads<Draft>(
+    db,
     draft,
-    (value) => drafts(db).insertOne(value),
+    'receipt',
+    uploadIds,
+    (value, session) => drafts(db).insertOne(value, { session }),
     () => drafts(db).findOne({ _id, ...ref })
   );
-  return response(stored);
+  return 'error' in stored ? stored : response(stored);
 }
 export async function pendingLedgerDrafts(db: mongo.Db, actorId: string, grantIds: string[]) {
   if (!grantIds.length) return [];
@@ -208,7 +242,16 @@ export async function pendingLedgerDrafts(db: mongo.Db, actorId: string, grantId
         status: 'pending',
         expiresAt: { $gt: new Date() },
       },
-      { projection: { grantId: 1, tripId: 1, createdAt: 1, kind: 1, requiredScope: 1 } }
+      {
+        projection: {
+          grantId: 1,
+          tripId: 1,
+          createdAt: 1,
+          kind: 1,
+          requiredScope: 1,
+          requiredScopes: 1,
+        },
+      }
     )
     .sort({ createdAt: -1 })
     .limit(50)
@@ -225,7 +268,7 @@ async function ownedDraft(db: mongo.Db, actorId: string, id: string, direct = fa
     draft.kind,
     draft,
     undefined,
-    expenseScope(draft.proposal)
+    expenseScopes(draft.proposal)
   );
   if (!access) return null;
   const [trip] = await memberTrips(db, actorId, [draft.tripId]);
@@ -237,18 +280,21 @@ export async function ledgerReview(db: mongo.Db, actorId: string, id: string) {
   if (!found) return null;
   const { draft, clientName, tripName } = found;
   const { tripId, kind, proposal, members, expiresAt, operationId } = draft;
+  const state = status(draft);
+  const attachments = state === 'pending' ? await signDraftAttachments(draft.attachments) : [];
   return {
     id,
     tripId,
     tripName,
     clientName,
     before: draft.before,
+    attachments,
     kind,
     proposal,
     members,
     expiresAt,
     operationId,
-    status: status(draft),
+    status: state,
   };
 }
 class RosterChanged extends Error {}
@@ -274,7 +320,7 @@ export async function decideLedger(
   // This runs inside the existing ledger transaction, before its receipt becomes visible.
   // A concurrent revoke/discard or a changed roster must abort all effects, including notifications.
   async function finish(session: mongo.ClientSession, next: Exclude<Draft['status'], 'pending'>) {
-    if (!(await draftGrant(db, config, draft.kind, draft, session, expenseScope(draft.proposal))))
+    if (!(await draftGrant(db, config, draft.kind, draft, session, expenseScopes(draft.proposal))))
       throw new TripWriteError('FORBIDDEN');
     if (next === 'applied') {
       const current = await roster(db, session, actorId, tripId, getEnv().JWT_SECRET);
@@ -286,6 +332,14 @@ export async function decideLedger(
       { session }
     );
     if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
+    await finalizeDraftUploads(
+      db,
+      session,
+      tripId,
+      id,
+      draft.attachments,
+      next === 'applied' ? 'committed' : 'retired'
+    );
   }
   const close = (next: 'discarded' | 'conflict') =>
     withTripWriteInDatabase(db, tripId, actorId, async (session) => {
@@ -302,6 +356,8 @@ export async function decideLedger(
         form.has('proposal')
       )
         return 'invalid';
+    } else if (form && 'expenseId' in draft.proposal && 'uploadIds' in draft.proposal) {
+      if (form.has('proposal')) return 'invalid';
     } else if (form) {
       const raw = form.get('proposal');
       if (typeof raw !== 'string' || raw.length > 16384 || form.getAll('proposal').length !== 1)
@@ -314,12 +370,24 @@ export async function decideLedger(
       }
       reviewed = parseLedgerReview(draft.proposal, value);
     }
-    const prepared = reviewed && prepareProposal(reviewed, draft.members, operationId);
+    const prepared =
+      reviewed && prepareProposal(reviewed, draft.members, operationId, draft.attachments);
     if (!prepared || prepared.kind !== draft.kind) return 'invalid';
     const onReceipt = (session: mongo.ClientSession, committed: boolean) =>
       finish(session, committed ? 'applied' : 'conflict');
     try {
-      if ('operation' in prepared) {
+      if ('operation' in prepared && prepared.operation === 'expense.attach_receipts') {
+        const { attachExpenseReceipts } = await import('@/lib/expenseMaintenance');
+        await attachExpenseReceipts(
+          db,
+          actorId,
+          tripId,
+          prepared.expenseId,
+          prepared.input,
+          getEnv().JWT_SECRET,
+          onReceipt
+        );
+      } else if ('operation' in prepared) {
         const { maintainExpense } = await import('@/lib/expenseMaintenance');
         await maintainExpense(
           db,

@@ -125,7 +125,8 @@
         "settlement": "结算",
         "repayment": "还款记录",
         "expenseUpdate": "修改支出",
-        "expenseDelete": "删除支出"
+        "expenseDelete": "删除支出",
+        "expenseReceipts": "补附收据"
       },
       "levels": {
         "off": "禁止",
@@ -179,7 +180,10 @@
       "separate": "改为创建另一个连接",
       "additions": "待新增的权限",
       "noRefresh": "此连接将无法自动续期。",
-      "refreshState": "刷新状态"
+      "refreshState": "刷新状态",
+      "attachments": "可上传附件",
+      "attachExpenses": "允许上传收据照片或 PDF 并关联到支出",
+      "attachItinerary": "允许上传机票、订房单等票券附件并关联到行程活动"
     },
     "tripCreateDraft": "提交创建旅行草稿",
     "tripCreateWrite": "直接创建旅行，由我担任管理员，无需逐笔审核",
@@ -328,7 +332,13 @@
     "expenseBefore": "原始支出和分账",
     "expenseUpdateHint": "请核对原始支出和下方的修改内容。未列出的字段会保留，修改分账会更新全团结算。",
     "expenseDeleteHint": "删除后会更新全团结算，并移除这笔支出的评论和收据链接。此操作无法撤销。",
-    "acceptExpenseDelete": "我确认要删除上述支出及其评论和收据链接。"
+    "acceptExpenseDelete": "我确认要删除上述支出及其评论和收据链接。",
+    "reviewExpenseReceipts": "确认补附收据",
+    "applyExpenseReceipts": "添加收据",
+    "expenseReceiptsHint": "确认后会将下列已上传的收据附加到这笔支出，不变更金额与分摊。",
+    "draftAttachments": "待关联附件（{count}）",
+    "draftAttachmentsHint": "确认后将附加至旅行；若舍弃或过期，未关联的文件会自动清理。",
+    "openAttachment": "打开预览"
   },
   "settings": {
     "title": "个人设置",

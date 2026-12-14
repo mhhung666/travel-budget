@@ -17,6 +17,7 @@ import {
 import { isSupportedCurrency } from '@/constants/currencies';
 import { computeLedgerSplits } from '@/lib/expenseSplit';
 import { roundMoney } from '@/lib/money';
+import { uploadIdListSchema, type StoredDraftAttachment } from './attachmentSchemas';
 
 export const identity = {
   tripId: idSchema.toLowerCase(),
@@ -35,6 +36,7 @@ export const expenseProposal = z.strictObject({
   exchangeRate: expenseRate,
   memberIds: expensePreviewV2Input.shape.member_ids,
   split: expenseSplitInput,
+  uploadIds: uploadIdListSchema.optional(),
 });
 export const repaymentProposal = z
   .strictObject({
@@ -99,7 +101,12 @@ export function expensePreview(p: z.infer<typeof expenseProposal>, members: Part
   };
 }
 
-export function prepareLedger(proposal: Proposal, members: Participant[], operationId: string) {
+export function prepareLedger(
+  proposal: Proposal,
+  members: Participant[],
+  operationId: string,
+  attachments?: readonly StoredDraftAttachment[]
+) {
   const common = { base_currency: proposal.baseCurrency, client_request_id: operationId };
   if ('payerId' in proposal) {
     const preview = expensePreview(proposal, members);
@@ -119,7 +126,18 @@ export function prepareLedger(proposal: Proposal, members: Participant[], operat
         .map((s) => s.toLowerCase())
         .map((id) => ({ user_id: id, share_amount: shares.get(id) })),
     });
-    return parsed.success ? { kind: 'expenses' as const, input: parsed.data, preview } : null;
+    if (!parsed.success) return null;
+    const attachmentInput = attachments?.length
+      ? attachments.map((a) => ({ key: a.key, content_type: a.contentType, size: a.size }))
+      : undefined;
+    return {
+      kind: 'expenses' as const,
+      input: attachmentInput ? { ...parsed.data, attachments: attachmentInput } : parsed.data,
+      preview: {
+        ...preview,
+        ...(proposal.uploadIds?.length ? { attachmentCount: proposal.uploadIds.length } : {}),
+      },
+    };
   }
   if (![proposal.fromId, proposal.toId].every((id) => members.some((m) => m.id === id)))
     return null;
@@ -148,6 +166,7 @@ export function parseEdit(original: Proposal, input: unknown) {
     requestId: original.requestId,
     baseCurrency: original.baseCurrency,
     expectedRevision: original.expectedRevision,
+    ...('payerId' in original && original.uploadIds ? { uploadIds: original.uploadIds } : {}),
   });
   return parsed.success ? parsed.data : null;
 }

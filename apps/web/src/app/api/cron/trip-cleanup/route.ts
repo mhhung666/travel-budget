@@ -1,4 +1,5 @@
 import { runAvatarCleanup } from '@/lib/avatarWrite';
+import { expireMcpAttachmentUploads } from '@/lib/mcp/attachments';
 import { expireReceiptWrites } from '@/lib/receiptWrite';
 import { timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
@@ -37,6 +38,9 @@ export async function GET(request: NextRequest) {
       if (result.status === 'idle') break;
     }
     results.receipts_retired = await expireReceiptWrites(mongoose.connection.db!, {
+      deadline: Date.now() + 5000,
+    });
+    results.mcp_uploads_retired = await expireMcpAttachmentUploads(mongoose.connection.db!, {
       deadline: Date.now() + 5000,
     });
     results.uploads_retired = await expirePhotoUploadJobs(mongoose.connection.db!, {

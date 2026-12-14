@@ -3,20 +3,25 @@ import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
+import type { AttachmentPreview } from '@/lib/mcp/attachmentSchemas';
 import type { EditDay, EditLabel } from '@/lib/mcp/itineraryEdits';
 import type { Feedback } from './DayReview';
 
 export function BatchReview({
   edits,
   labels,
+  attachments = [],
   overlap,
   decide,
 }: {
   edits: EditDay[];
   labels: EditLabel[];
+  attachments?: readonly AttachmentPreview[];
   overlap: boolean;
   decide: (previous: Feedback, form: FormData) => Promise<Feedback>;
 }) {
+  const attachmentsById = new Map(attachments.map((item) => [item.uploadId, item]));
   const t = useTranslations('assistants');
   const trip = useTranslations('itinerary');
   const [feedback, submit, pending] = useActionState(decide, null);
@@ -121,6 +126,14 @@ export function BatchReview({
                   <p>
                     {t('offsetDays')} · {item.endDayOffset ?? t('unset')}
                   </p>
+                )}
+                {item.uploadIds && item.uploadIds.length > 0 && (
+                  <DraftAttachmentList
+                    compact
+                    attachments={item.uploadIds
+                      .map((id) => attachmentsById.get(id))
+                      .filter((a): a is AttachmentPreview => !!a)}
+                  />
                 )}
               </div>
             );

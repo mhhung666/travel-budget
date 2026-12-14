@@ -30,13 +30,26 @@ type ExistingDay = {
   appliedImportKeys?: string[];
   activities?: unknown[];
 };
-type GroupedDay = ItineraryImportDay & { date?: string };
+type ActivityAttachment = {
+  key: string;
+  contentType: string;
+  size: number;
+  uploadedBy: string;
+  uploadedAt: Date;
+};
+type ImportActivityWithAttachments = ItineraryImportActivity & {
+  attachments?: ActivityAttachment[];
+};
+type GroupedDay = Omit<ItineraryImportDay, 'activities'> & {
+  date?: string;
+  activities: ImportActivityWithAttachments[];
+};
 
 function importKey(tripId: string, operationId: string, date: string): string {
   return createHash('sha256').update(`${tripId}:${operationId}:${date}`).digest('hex');
 }
 
-function activityStorage(activity: ItineraryImportActivity): Record<string, unknown> {
+function activityStorage(activity: ImportActivityWithAttachments): Record<string, unknown> {
   const validated = activitySchema.parse({
     time: activity.time ?? null,
     end_time: activity.endTime ?? null,
@@ -59,7 +72,7 @@ function activityStorage(activity: ItineraryImportActivity): Record<string, unkn
     locationName: validated.location_name,
     note: validated.note,
     confirmationCode: validated.confirmation_code,
-    attachments: [],
+    attachments: activity.attachments ?? [],
   };
 }
 

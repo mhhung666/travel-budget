@@ -20,6 +20,7 @@ export function ExpenseChangeForm({
   const [feedback, submit, pending] = useActionState(decide, null);
   const [accepted, setAccepted] = useState(false);
   const change = 'changes' in proposal ? proposal.changes : null;
+  const receiptsOnly = 'uploadIds' in proposal;
   const [description, setDescription] = useState(change?.description);
   const [date, setDate] = useState(change?.date);
   const [group, setGroup] = useState<string | undefined>(change?.category);
@@ -83,7 +84,7 @@ export function ExpenseChangeForm({
               </label>
             )}
           </>
-        ) : (
+        ) : receiptsOnly ? null : (
           <label className="flex items-start gap-2 rounded-xl border border-destructive/40 p-3 text-destructive">
             <input
               type="checkbox"
@@ -115,12 +116,18 @@ export function ExpenseChangeForm({
         </Button>
         <Button
           type="submit"
-          variant={change ? 'default' : 'destructive'}
+          variant={change || receiptsOnly ? 'default' : 'destructive'}
           name="decision"
           value="apply"
-          disabled={pending || (!change && !accepted)}
+          disabled={pending || (!change && !receiptsOnly && !accepted)}
         >
-          {t(change ? 'applyExpenseUpdate' : 'applyExpenseDelete')}
+          {t(
+            receiptsOnly
+              ? 'applyExpenseReceipts'
+              : change
+                ? 'applyExpenseUpdate'
+                : 'applyExpenseDelete'
+          )}
         </Button>
       </div>
     </form>

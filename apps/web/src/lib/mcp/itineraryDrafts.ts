@@ -3,6 +3,8 @@ import { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
 import {
   editScope,
+  editScopes,
+  editUploadIds,
   itineraryEditsSchema,
   planEdits,
   reviewedEdits,
@@ -11,7 +13,6 @@ import {
   type EditSource,
 } from './itineraryEdits';
 import { writeEdits } from './itineraryEditWrite';
-import { insertOnce } from './insertOnce';
 import { z } from 'zod';
 import { idSchema } from '@travel-budget/contracts';
 import { ROUTES } from '@/constants/routes';
@@ -20,11 +21,19 @@ import { dayNumberForDate, toDateOnly } from '@/lib/itineraryDayTarget';
 import { withTripWriteInDatabase, TripWriteError } from '@/lib/tripWriteTransaction';
 import { hash, oauthConfig } from './oauth/config';
 import { draftGrant, memberTrips, withinLimit } from './oauth/grants';
-import { hasScope, mutationScope, type OAuthGrant } from './access';
+import { hasScope, mutationScope, type ExtraScope, type OAuthGrant } from './access';
+import {
+  finalizeDraftUploads,
+  insertDraftWithUploads,
+  signDraftAttachments,
+  type StoredDraftAttachment,
+} from './attachments';
 import {
   checkDay,
+  dayUploadIds,
   editDay,
   itineraryProposalSchema,
+  itineraryProposalUploadIds,
   itineraryWriteSchema,
   overlaps,
   type CalendarDay,
@@ -57,6 +66,8 @@ type Draft = {
   direct?: boolean;
   // Used only to filter pending links. Authorization always derives from the stored changes.
   requiredScope?: ReturnType<typeof editScope>;
+  requiredScopes?: ExtraScope[];
+  attachments?: StoredDraftAttachment[];
   _id: string;
   actorId: string;
   clientId: string;
@@ -103,8 +114,15 @@ function summary(draft: Draft, issuer: string) {
     expiresAt: draft.expiresAt.toISOString(),
   };
 }
+function extraScopes(proposal: Draft['proposal']): ExtraScope[] {
+  if ('edits' in proposal) return editScopes(proposal);
+  return itineraryProposalUploadIds(proposal).length ? ['itinerary:attach'] : [];
+}
 function extraScope(proposal: Draft['proposal']) {
   return 'edits' in proposal ? editScope(proposal) : undefined;
+}
+function proposalUploadIds(proposal: Draft['proposal']): string[] {
+  return 'edits' in proposal ? editUploadIds(proposal) : itineraryProposalUploadIds(proposal);
 }
 function datesOf(parent: mongo.Document): DayDates {
   return { startDate: toDateOnly(parent.startDate), endDate: toDateOnly(parent.endDate) };
@@ -131,6 +149,7 @@ async function calendar(db: mongo.Db, trip: mongo.ObjectId, options: mongo.FindO
           'activities.time': 1,
           'activities.endTime': 1,
           'activities.endDayOffset': 1,
+          'activities.attachments.key': 1,
         },
       }
     )
@@ -203,23 +222,30 @@ export async function itineraryDraftTool(
   const ref = { actorId, clientId, grantId, tripId };
   const config = oauthConfig();
   const needed = mutationScope('itinerary', direct);
+  const extras = 'draftId' in input ? [] : extraScopes(input);
   const extra = 'draftId' in input ? undefined : extraScope(input);
   if (
     !config ||
     !grant.trips.some(
       (t) =>
-        t.tripId === tripId && hasScope(t.scopes, needed) && (!extra || hasScope(t.scopes, extra))
+        t.tripId === tripId &&
+        hasScope(t.scopes, needed) &&
+        extras.every((s) => hasScope(t.scopes, s))
     )
   )
     return hidden;
-  const access = await draftGrant(db, config, 'itinerary', { ...ref, direct }, undefined, extra);
+  const access = await draftGrant(db, config, 'itinerary', { ...ref, direct }, undefined, extras);
   if (!access || !(await memberTrips(db, actorId, [tripId]))[0]?.isAdmin) return hidden;
   if ('draftId' in input) {
     const row = await drafts(db).findOne({ ...ref, _id: input.draftId });
     if (!row || row.direct) return hidden;
+    const rowExtras = extraScopes(row.proposal);
     if (
-      'edits' in row.proposal &&
-      !(await draftGrant(db, config, 'itinerary', row, undefined, editScope(row.proposal)))
+      rowExtras.length &&
+      (!grant.trips.some(
+        (t) => t.tripId === tripId && rowExtras.every((s) => hasScope(t.scopes, s))
+      ) ||
+        !(await draftGrant(db, config, 'itinerary', row, undefined, rowExtras)))
     )
       return hidden;
     return summary(row, config.issuer);
@@ -260,24 +286,30 @@ export async function itineraryDraftTool(
   if (!('rows' in preview) || !preview.rows) return { error: preview.error };
   if (direct && preview.rows.some((r) => r.overlap)) return { error: 'ITINERARY_OVERLAP' };
   const now = Date.now();
+  const expiresAt = new Date(Math.min(now + dayMs, access.expiresAt.getTime()));
+  const uploadIds = proposalUploadIds(proposal);
   const draft: Draft = {
     _id,
     ...ref,
     ...(direct ? { direct: true } : {}),
     ...(extra ? { requiredScope: extra } : {}),
+    ...(extras.length ? { requiredScopes: extras } : {}),
     operationId: randomUUID(),
     proposal,
     rows: preview.rows,
     createdAt: new Date(now),
-    expiresAt: new Date(Math.min(now + dayMs, access.expiresAt.getTime())),
+    expiresAt,
     purgeAt: new Date(now + 31 * dayMs),
   };
-  const stored = await insertOnce<Draft>(
+  const stored = await insertDraftWithUploads<Draft>(
+    db,
     draft,
-    (value) => drafts(db).insertOne(value),
+    'itinerary',
+    uploadIds,
+    (value, session) => drafts(db).insertOne(value, { session }),
     () => drafts(db).findOne({ _id, ...ref })
   );
-  return response(stored);
+  return 'error' in stored ? stored : response(stored);
 }
 
 export async function pendingItineraries(db: mongo.Db, actorId: string, grantIds: string[]) {
@@ -291,7 +323,7 @@ export async function pendingItineraries(db: mongo.Db, actorId: string, grantIds
         'rows.status': 'pending',
         expiresAt: { $gt: new Date() },
       },
-      { projection: { grantId: 1, tripId: 1, createdAt: 1, requiredScope: 1 } }
+      { projection: { grantId: 1, tripId: 1, createdAt: 1, requiredScope: 1, requiredScopes: 1 } }
     )
     .sort({ createdAt: -1 })
     .limit(50)
@@ -308,17 +340,30 @@ export async function itineraryReview(db: mongo.Db, actorId: string, id: string)
     'itinerary',
     draft,
     undefined,
-    extraScope(draft.proposal)
+    extraScopes(draft.proposal)
   );
   if (!grant) return null;
   const [trip] = await memberTrips(db, actorId, [draft.tripId]);
   if (!trip?.isAdmin) return null;
   const { proposal } = draft;
+  const pendingIds = new Set(
+    'edits' in proposal
+      ? rowStatus(draft.rows[0], draft.expiresAt) === 'pending'
+        ? editUploadIds(proposal)
+        : []
+      : proposal.days.flatMap((day, index) =>
+          rowStatus(draft.rows[index], draft.expiresAt) === 'pending' ? dayUploadIds(day) : []
+        )
+  );
+  const attachments = await signDraftAttachments(
+    draft.attachments?.filter((item) => pendingIds.has(item.uploadId))
+  );
   return {
     id,
     tripId: trip.id,
     tripName: trip.name,
     clientName: grant.clientName,
+    attachments,
     expiresAt: draft.expiresAt,
     operationId: draft.operationId,
     days:
@@ -378,7 +423,7 @@ export async function decideItinerary(
         if (
           !draft ||
           !!draft.direct !== (form === null) ||
-          !(await draftGrant(db, config, 'itinerary', draft, session, extraScope(draft.proposal)))
+          !(await draftGrant(db, config, 'itinerary', draft, session, extraScopes(draft.proposal)))
         )
           throw new TripWriteError('FORBIDDEN');
         const index = draft.rows.findIndex((r) => r.date === date);
@@ -387,6 +432,13 @@ export async function decideItinerary(
         const state = rowStatus(draft.rows[index], draft.expiresAt);
         if (state !== 'pending') return state;
         const trip = new mongo.ObjectId(tripId);
+        const byUploadId = new Map((draft.attachments ?? []).map((a) => [a.uploadId, a]));
+        const scopedUploads =
+          'edits' in draft.proposal
+            ? (draft.attachments ?? [])
+            : dayUploadIds(draft.proposal.days[index])
+                .map((uploadId) => byUploadId.get(uploadId))
+                .filter((a): a is StoredDraftAttachment => !!a);
         let next: Result = 'discarded';
         if (decision === 'apply' && 'edits' in draft.proposal) {
           if (
@@ -410,7 +462,7 @@ export async function decideItinerary(
           const existing = await calendar(db, trip, options());
           const byId = new Map(full.map((day) => [day._id.toString(), day]));
           const days = existing.map((day) => byId.get(day._id.toString()) ?? day);
-          const plan = planEdits(input, datesOf(parent), days);
+          const plan = planEdits(input, datesOf(parent), days, { actorId, byId: byUploadId });
           if ('error' in plan) next = 'conflict';
           else if (plan.days.some((d) => d.source && !byId.has(d.source._id.toString())))
             throw new TripWriteError('CONFLICT');
@@ -452,6 +504,32 @@ export async function decideItinerary(
             next = 'conflict';
           } else if (day.kind === 'append') {
             const { appendImportDay } = await import('@/lib/ai/itineraryImportDay');
+            if (scopedUploads.length) {
+              const { assertBlobsAvailable } = await import('@/lib/blobReferences');
+              await assertBlobsAvailable(
+                db,
+                session,
+                scopedUploads.map((a) => a.key),
+                options
+              );
+            }
+            const activities = day.activities.map(({ uploadIds: activityUploads, ...rest }) => ({
+              ...rest,
+              ...(activityUploads?.length
+                ? {
+                    attachments: activityUploads.map((uploadId) => {
+                      const item = byUploadId.get(uploadId)!;
+                      return {
+                        key: item.key,
+                        contentType: item.contentType,
+                        size: item.size,
+                        uploadedBy: actorId,
+                        uploadedAt: new Date(),
+                      };
+                    }),
+                  }
+                : {}),
+            }));
             const result = await appendImportDay(
               db,
               {
@@ -460,7 +538,7 @@ export async function decideItinerary(
                 startDate: draft.proposal.expectedStartDate,
                 endDate: dates.endDate,
                 session,
-                day: { date, title: day.dayTitle, activities: day.activities },
+                day: { date, title: day.dayTitle, activities },
               },
               { startDate: parent.startDate, endDate: parent.endDate },
               options
@@ -490,6 +568,15 @@ export async function decideItinerary(
           options()
         );
         if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
+        await finalizeDraftUploads(
+          db,
+          session,
+          tripId,
+          id,
+          scopedUploads,
+          next === 'applied' ? 'committed' : 'retired',
+          options
+        );
         return next;
       },
       'admin',

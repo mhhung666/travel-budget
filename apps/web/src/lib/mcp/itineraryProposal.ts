@@ -14,6 +14,7 @@ import {
 import { ITINERARY_IMPORT_LIMITS as limits } from '@/lib/ai/importLimits';
 import { dayDiff, dayNumberForDate, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itineraryDayTarget';
 import type { LeanDay } from '@/lib/itineraryRead';
+import { uploadIdListSchema } from './attachmentSchemas';
 
 export const revision = z
   .number()
@@ -31,6 +32,7 @@ const appendActivity = itineraryImportActivitySchema
     endTime: true,
     endDayOffset: true,
   })
+  .extend({ uploadIds: uploadIdListSchema.optional() })
   .strict();
 const operation = z
   .discriminatedUnion('kind', [
@@ -61,12 +63,23 @@ export const itineraryProposalSchema = z
     expectedEndDate: dateSchema.nullable(),
     days: z.array(operation).min(1).max(limits.days),
   })
-  .refine(
-    (p) =>
+  .refine((p) => {
+    const uploadIds = p.days.flatMap((d) =>
+      d.kind === 'append' ? d.activities.flatMap((a) => a.uploadIds ?? []) : []
+    );
+    return (
       new Set(p.days.map((d) => d.date)).size === p.days.length &&
       p.days.reduce((count, d) => count + (d.kind === 'append' ? d.activities.length : 1), 0) <=
-        limits.totalActivities
-  );
+        limits.totalActivities &&
+      new Set(uploadIds).size === uploadIds.length
+    );
+  });
+export function dayUploadIds(day: DayProposal): string[] {
+  return day.kind === 'append' ? day.activities.flatMap((a) => a.uploadIds ?? []) : [];
+}
+export function itineraryProposalUploadIds(proposal: ItineraryProposal): string[] {
+  return proposal.days.flatMap(dayUploadIds);
+}
 export const itineraryWriteSchema = itineraryProposalSchema.safeExtend({
   days: z.array(operation).length(1),
 });
@@ -129,7 +142,13 @@ export function checkDay(day: DayProposal, dates: DayDates, current?: CalendarDa
       {
         sourceSummary: '',
         warnings: [],
-        days: [{ date: day.date, title: day.dayTitle, activities: day.activities }],
+        days: [
+          {
+            date: day.date,
+            title: day.dayTitle,
+            activities: day.activities.map(({ uploadIds: _u, ...rest }) => rest),
+          },
+        ],
       },
       range
     );

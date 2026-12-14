@@ -125,7 +125,8 @@
         "settlement": "結算",
         "repayment": "還款紀錄",
         "expenseUpdate": "修改支出",
-        "expenseDelete": "刪除支出"
+        "expenseDelete": "刪除支出",
+        "expenseReceipts": "補附收據"
       },
       "levels": {
         "off": "禁止",
@@ -179,7 +180,10 @@
       "separate": "改為建立另一條連線",
       "additions": "待新增的權限",
       "noRefresh": "這項連線將無法自動續期。",
-      "refreshState": "重新整理狀態"
+      "refreshState": "重新整理狀態",
+      "attachments": "可上傳附件",
+      "attachExpenses": "允許上傳收據照片或 PDF 並關聯到支出",
+      "attachItinerary": "允許上傳機票、訂房單等票券附件並關聯到行程活動"
     },
     "tripCreateDraft": "提出建立旅行草稿",
     "tripCreateWrite": "直接建立旅行，由我擔任管理員，免逐筆審核",
@@ -328,7 +332,13 @@
     "expenseBefore": "原始支出與分帳",
     "expenseUpdateHint": "請核對原始支出和下方的修改內容。未列出的欄位會保留，修改分帳會更新全團結算。",
     "expenseDeleteHint": "刪除後會更新全團結算，並移除這筆支出的留言和收據連結。此操作無法復原。",
-    "acceptExpenseDelete": "我確認要刪除上述支出及其留言和收據連結。"
+    "acceptExpenseDelete": "我確認要刪除上述支出及其留言和收據連結。",
+    "reviewExpenseReceipts": "確認補附收據",
+    "applyExpenseReceipts": "加入收據",
+    "expenseReceiptsHint": "確認後會將下列已上傳的收據附加到這筆支出，不變更金額與分攤。",
+    "draftAttachments": "待關聯附件（{count}）",
+    "draftAttachmentsHint": "確認後將附加至旅行；若捨棄或過期，未關聯的檔案會自動清理。",
+    "openAttachment": "開啟預覽"
   },
   "settings": {
     "title": "個人設定",

@@ -519,6 +519,113 @@ export async function maintainExpense(
   throw new TripEntryError('BUSY');
 }
 
+export async function attachExpenseReceipts(
+  db: mongo.Db,
+  actorId: string,
+  tripId: string,
+  expenseId: string,
+  input: {
+    client_request_id: string;
+    expected_revision: string;
+    base_currency: string;
+    attachments: { key: string; contentType: string; size: number }[];
+  },
+  secret: string,
+  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
+): Promise<ExpenseMutationResult> {
+  if (!input.attachments.length || input.attachments.length > 10)
+    throw new TripEntryError('VALIDATION_ERROR');
+  const resolved = await resolveAttachments(tripId, actorId, input.attachments);
+  const request = expenseRequest(
+    `${actorId.toLowerCase()}:${input.client_request_id}`,
+    ledgerFingerprint({ operation: 'expense.attach_receipts', tripId, expenseId, input })
+  );
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      const accepted = await withTripWriteInDatabase(db, tripId, actorId, (session) =>
+        withExpenseReceipt(db, session, request, async () => {
+          const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
+          const reject = async (
+            code:
+              'RESOURCE_GONE' | 'RESOURCE_CHANGED' | 'VALIDATION_ERROR' | 'LEDGER_CURRENCY_MISMATCH'
+          ) => {
+            await onReceipt?.(session, false);
+            return {
+              terminal: {
+                status: 'rejected' as const,
+                operation: 'expense.update' as const,
+                tripId,
+                code,
+              },
+              keys: [],
+            };
+          };
+          if (ledgerMismatch() || currentLedger().baseCurrency !== input.base_currency)
+            return reject('LEDGER_CURRENCY_MISMATCH');
+          if (!current) return reject('RESOURCE_GONE');
+          if (current.revision !== input.expected_revision) return reject('RESOURCE_CHANGED');
+          if (!resolved || resolved.length !== input.attachments.length)
+            return reject('VALIDATION_ERROR');
+          const raw = await db
+            .collection<RawExpense>('expenses')
+            .findOne(
+              { _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) },
+              { session, projection: { attachments: 1 } }
+            );
+          if (!raw) return reject('RESOURCE_GONE');
+          const existingKeys = new Set((raw.attachments ?? []).map((a) => a.key));
+          const toAdd = resolved.filter((a) => !existingKeys.has(a.key));
+          if ((raw.attachments ?? []).length + toAdd.length > 10) return reject('VALIDATION_ERROR');
+          await assertBlobsAvailable(
+            db,
+            session,
+            toAdd.map((a) => a.key)
+          );
+          if (toAdd.length) {
+            await db
+              .collection('expenses')
+              .updateOne(
+                { _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) },
+                { $push: { attachments: { $each: toAdd } } } as mongo.Document,
+                { session }
+              );
+          }
+          await recordExpenseActivity(db, session, {
+            tripId,
+            actorId,
+            actorName: current.options.members.find((m) => m.id === actorId)?.displayName ?? '',
+            type: 'expense_updated',
+            meta: { expense_id: expenseId, description: current.expense.description },
+          });
+          const next = await contextInSnapshot(db, session, tripId, expenseId, secret);
+          await onReceipt?.(session, true);
+          return {
+            terminal: {
+              status: 'committed' as const,
+              operation: 'expense.update' as const,
+              resourceId: expenseId,
+              result: {
+                tripId,
+                expenseId,
+                ...(next ? { revision: next.revision } : {}),
+              },
+            },
+            keys: [],
+          };
+        })
+      );
+      if (accepted.terminal.status === 'rejected') throw new TripEntryError(accepted.terminal.code);
+      return accepted.terminal.result as ExpenseMutationResult;
+    } catch (error) {
+      if (error instanceof TripWriteError && error.code === 'CONFLICT')
+        throw new TripEntryError('IDEMPOTENCY_CONFLICT');
+      if ((error as { code?: number })?.code === 11000 && attempt < 9) continue;
+      throw error;
+    }
+  }
+  throw new TripEntryError('BUSY');
+}
+
 /** Web advanced editing retains its existing whitelist and upload validation. */
 export const updateExpenseForActor = async (
   actorId: string,

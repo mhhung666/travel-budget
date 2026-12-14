@@ -125,7 +125,8 @@
         "settlement": "精算",
         "repayment": "返済記録",
         "expenseUpdate": "支出の変更",
-        "expenseDelete": "支出の削除"
+        "expenseDelete": "支出の削除",
+        "expenseReceipts": "領収書の添付"
       },
       "levels": {
         "off": "許可しない",
@@ -179,7 +180,10 @@
       "separate": "別の接続を作成する",
       "additions": "追加予定の権限",
       "noRefresh": "この接続は自動更新されません。",
-      "refreshState": "状態を更新"
+      "refreshState": "状態を更新",
+      "attachments": "添付ファイル",
+      "attachExpenses": "領収書の画像や PDF をアップロードして支出に添付することを許可する",
+      "attachItinerary": "チケットや予約確認書をアップロードして旅程の予定に添付することを許可する"
     },
     "tripCreateDraft": "旅行の新規作成を提案",
     "tripCreateWrite": "確認なしで自分を管理者として旅行を作成",
@@ -328,7 +332,13 @@
     "expenseBefore": "変更前の支出と分担",
     "expenseUpdateHint": "元の支出と下記の変更内容を確認してください。表示されない項目は保持されます。分担の変更は全員の精算に反映されます。",
     "expenseDeleteHint": "支出を削除すると全員の精算が更新され、コメントと領収書へのリンクも削除されます。この操作は取り消せません。",
-    "acceptExpenseDelete": "この支出とコメント、領収書へのリンクを削除することに同意します。"
+    "acceptExpenseDelete": "この支出とコメント、領収書へのリンクを削除することに同意します。",
+    "reviewExpenseReceipts": "添付する領収書を確認",
+    "applyExpenseReceipts": "領収書を添付",
+    "expenseReceiptsHint": "確定すると、金額や割り勘の内訳を変更せずに、アップロードした領収書を支出に添付します。",
+    "draftAttachments": "添付予定のファイル（{count} 件）",
+    "draftAttachmentsHint": "確定時に添付されます。下書きを破棄した場合や有効期限が切れた場合、未使用のファイルは自動的に削除されます。",
+    "openAttachment": "プレビューを開く"
   },
   "settings": {
     "title": "設定",

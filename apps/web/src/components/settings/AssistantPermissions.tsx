@@ -99,8 +99,10 @@ export function PermissionFields({
                   [
                     'itinerary:edit',
                     'itinerary:delete',
+                    'itinerary:attach',
                     'expenses:edit',
                     'expenses:delete',
+                    'expenses:attach',
                   ] as const
                 ).map((scope) => {
                   if (

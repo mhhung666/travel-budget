@@ -4,7 +4,13 @@
 
 ## 目前待辦清單
 
-截至 2026-12-14，[P13 建立旅行與編輯基本資料](#p13-建立旅行與編輯基本資料)已完成本機實作與模擬測試。下列項目完成後在此勾選，分階段的測試範圍見[開發順序與驗收](#開發順序與驗收)。
+截至 2026-12-14，[P14 收據與附件上傳](#p14-收據與附件上傳)已完成本機實作與模擬測試。下列項目完成後在此勾選，分階段的測試範圍見[開發順序與驗收](#開發順序與驗收)。
+
+### P14 上線前
+
+- [ ] **遷移與清理索引**。部署時套用[上傳票券索引](../../migrations/20261214020000-mcp-attachment-uploads.js)，確認 `mcpattachmentuploads` 的查詢與 TTL 索引已建立，且 [trip-cleanup](../../src/app/api/cron/trip-cleanup/route.ts) 排程會回收過期上傳與未關聯 R2 物件。
+- [ ] **Muse 實機 PUT 驗收**。依 [P12](#p12-既有連線的權限調整) 開啟 `expenses:attach`（與管理員 `itinerary:attach`），傳收據照片及票券 PDF 給 Muse，實測 Secure VM `curl -X PUT` 至 R2 時 Sentinel 的放行與授權提示行為，以及草稿預覽、直接寫入、補附收據與捨棄清理。
+- [ ] **ChatGPT／Grok 跨助理驗證**。確認 Grok Bot 雲端電腦 `curl PUT` 上傳流程；若未來需支援 ChatGPT，再另測 `_meta["openai/fileParams"]` 伺服器代抓通道。
 
 ### P13 上線前
 
@@ -22,13 +28,27 @@
 
 以下尚未排期，順序可依實測結果調整。
 
-- [ ] **MCP 收據與附件上傳**。先確認助理可傳送的檔案格式與大小，再設計獨立授權、支出關聯、重送去重與未使用附件清理。
+- [ ] **ChatGPT `openai/fileParams` 通道（P14 延伸）**。實測 ChatGPT／Dot 的檔案展開後，視需要補上嚴格白名單（`*.oaiusercontent.com`、禁轉址、防 SSRF）伺服器代抓入口，共用同一套 `uploadId` 票券。
 - [ ] **操作紀錄明細與復原**。先提供變更前後差異，再界定可復原的操作。復原前須核對目前權限、角色與版本，保留他人後續變更。
 - [ ] **[Web 內建 AI 匯入退場](#web-內建-ai-匯入退場計畫)**。完成行程文字、支出文字與收據辨識的替代流程驗收及轉換說明後，再安排停用。
 
 ## Web 內建 AI 匯入退場計畫
 
 未來將停用 Web 內建的 AI 匯入，改由使用者選擇的外部助理透過 MCP 處理。現有入口仍可使用，尚未排定下線日期。退場前要核對行程文字匯入及支出文字、收據辨識的替代流程，並告知使用者如何轉換。保留手動輸入、既有資料、MCP 草稿審核和共用寫入服務。
+
+## P14 收據與附件上傳
+
+採用「帶外簽名 PUT（Presigned PUT）＋統一上傳票券（`uploadId`）」設計，二進位檔案不經 LLM context、不經過 MCP JSON-RPC 16 KiB 請求體，亦不經 Vercel 4.5 MB 中轉，直接寫入既有 R2 私有 `receipts` bucket（`receipts/<tripId>/` 與 `itinerary/<tripId>/`）。格式與上限沿用 `image/jpeg`、`image/png`、`image/webp`、`application/pdf`、單檔上限 8 MB、每筆支出或活動最多 10 個附件。
+
+- **獨立授權**：在 Web「設定 → 已連接的 AI 助理」分別勾選支出附件（`expenses:attach`，依附 `expenses:draft`）與行程附件（`itinerary:attach`，限管理員，依附 `itinerary:draft`），預設關閉。舊連線須依 [P12](#p12-既有連線的權限調整) 升級。OAuth scope 字串上限已放寬至 1024 字元。
+- **工具與流程**：
+  1. 呼叫 `prepare_attachment_upload({ tripId, requestId, target: "receipt" | "itinerary", contentType, size, fileName? })` 取得 `uploadId`、短效簽名 `upload.url`（120 秒）與必填 `upload.headers`（含 `Content-Type` 與 `If-None-Match: *`）。同一 `requestId` 與相同中繼資料重送可於票券 30 分鐘效期內重簽新 URL。
+  2. 助理在本地工作區或雲端電腦以 `curl -X PUT --data-binary @檔案` 帶上回傳的所有 header 直傳 R2。
+  3. 傳入 `uploadIds` 關聯至對應工具：
+     - 新增支出：`propose_expense`／`create_expense`（需 `expenses:attach`）。
+     - 既有支出補附收據：`propose_expense_receipts`／`attach_expense_receipts`（需 `expenses:edit` + `expenses:attach`，直接寫入另需 `expenses:write`）。
+     - 行程活動附件：`propose_itinerary`／`update_itinerary`（`append`）及 `propose_itinerary_edits`／`edit_itinerary`（`add`／`update`，保留既有附件與訂位碼），需管理員與 `itinerary:attach`。
+- **驗證與清理**：建立草稿或直接寫入前，後端以 `headObject` 核對 R2 存在、大小與 MIME 型別，並以 Range 讀取前 16 bytes 驗證檔頭 magic bytes，防偽裝檔案。跨旅行、跨連線、跨用途（`receipt` 不可用於 `itinerary`）或重複使用票券均拒絕。草稿建立與票券保留在同一筆交易完成，相同請求並行重送只保留一份草稿。Web 審核頁只為待審核的附件簽發短效預覽連結。確認寫入與票券 `committed` 同交易提交，捨棄、衝突或由 [trip-cleanup](../../src/app/api/cron/trip-cleanup/route.ts) 掃到過期票券時自動轉入 `blobcleanupjobs` 清理未引用物件。票券進入終態後才開始計算 31 天的 TTL，避免漏清理。部署前套用[上傳票券索引](../../migrations/20261214020000-mcp-attachment-uploads.js)。
 
 ## P13 建立旅行與編輯基本資料
 
@@ -264,7 +284,7 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 }
 ```
 
-每個日期只能選一種操作。`append` 可新增多個活動，已有行程時須提供 `expectedDay` 的 ID 與版本並省略 `dayTitle`。`reschedule` 僅可調整一個活動在原日期的起迄時間。結束時鐘早於開始時必須明確指定相差日數，系統不推測隔日。不支援移動開始日期、刪除、整日覆蓋或傳入備註、訂位碼和附件。
+每個日期只能選一種操作。`append` 可新增多個活動，已有行程時須提供 `expectedDay` 的 ID 與版本並省略 `dayTitle`。`reschedule` 僅可調整一個活動在原日期的起迄時間。結束時鐘早於開始時必須明確指定相差日數，系統不推測隔日。不支援移動開始日期、刪除、整日覆蓋或傳入備註與訂位碼。追加活動可依 [P14](#p14-收據與附件上傳) 傳入附件票券。
 
 ## P3 個人預算草稿
 
@@ -379,12 +399,14 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `list_expenses` | `members:read`、`expenses:read` | 付款人、分攤與支出明細。每頁 20 筆，以相同篩選條件及 `cursor` 續查，排除附件、標籤及行程關聯 |
 | `get_expense`、`propose_expense_update` | `members:read expenses:read expenses:draft expenses:edit` | 讀取單筆支出及版本，或提出修改與分帳草稿 |
 | `propose_expense_delete` | 同上，另需 `expenses:delete` | 提出單筆刪除草稿 |
+| `prepare_attachment_upload` | `expenses:attach` 或 `itinerary:attach` | 簽發 120 秒不可變 R2 `PUT` 上傳票券（收據或行程票券，最多 8 MB） |
+| `propose_expense_receipts`、`attach_expense_receipts` | `expenses:edit`、`expenses:attach`（直接寫入另需 `expenses:write`） | 將已上傳的收據關聯至既有支出，不更動金額與分攤 |
 | `get_settlement` | `members:read`、`settlement:read` | 全團支出總額、各成員餘額、建議轉帳及結算版本，排除還款備註 |
 | `propose_expense` | `members:read`、`expenses:draft` | 單筆支出及四種分攤草稿 |
 | `propose_repayment` | `members:read`、`settlement:read`、`repayment:draft` | 已支付款項的登記草稿 |
 | `get_draft_status` | 原草稿所需授權 | 建立旅行只需草稿 ID。其餘依本人、連線、旅行與草稿 ID 查詢旅行修改、行程逐日結果或預算、支出、還款及虛擬成員草稿狀態，不回傳審核時編輯的內容 |
 
-含[行程批次編輯](#p10-行程批次編輯與刪除)共十一種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。十一種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。其餘九項為唯讀。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+含[行程批次編輯](#p10-行程批次編輯與刪除)共十二種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。十二種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。另有上傳票券工具與九項唯讀工具。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -422,5 +444,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 11. **P11 支出修改、分帳調整與刪除**。已加入單筆查詢、修改與刪除的草稿和直接寫入。已測降權、外幣分攤、版本衝突與刪除重送，並行修改與舊草稿衝突待隔離 replica set 實跑。
 12. **P12 既有連線的權限調整**。已測編輯時保留勾選、降權、密碼驗證、重新授權、取消、逾時與舊權杖失效。真實助理的自動授權提示與隔離資料庫驗收待確認。
 13. **P13 建立旅行與編輯基本資料**。已測首趟旅行、授權與降權、重送、日期、版本衝突及草稿審核。並行建立和修改已加入 `test:member-db`，待隔離資料庫及真實助理驗收。
+14. **P14 收據與附件上傳**。已實作 `prepare_attachment_upload`、收據新增／補附與行程附件的草稿／直接寫入、檔頭 magic bytes 驗證、Web 預覽與過期清理 cron。待套用遷移與 Muse／Grok 實機 `PUT` 驗收。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

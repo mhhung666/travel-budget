@@ -12,6 +12,7 @@ import {
   isCreationScope,
   scopeList,
   mutationScope,
+  type ExtraScope,
   type MutationKind,
   type TripScope,
   requiresAdmin,
@@ -103,7 +104,7 @@ function allTripSelection(data: FormData, allowed: readonly string[]) {
     data.get('allTrips') !== 'on' ||
     data.getAll('permissions').length !== 1 ||
     typeof raw !== 'string' ||
-    raw.length > 512
+    raw.length > 1024
   )
     return null;
   try {
@@ -322,16 +323,17 @@ export async function draftGrant(
     direct?: boolean;
   },
   session?: mongo.ClientSession,
-  extra?: 'itinerary:edit' | 'itinerary:delete' | 'expenses:edit' | 'expenses:delete'
+  extra?: ExtraScope | readonly ExtraScope[]
 ) {
   const row = await activeGrant(db, config, ref.grantId, ref.clientId, session);
   if (!row || !row.generation || row.actorId !== ref.actorId) return null;
   const needed = mutationScope(kind, ref.direct);
+  const extras = !extra ? [] : Array.isArray(extra) ? extra : [extra];
   if (ref.direct && !row.scope?.split(' ').includes(needed)) return null;
-  if (extra && (!extra.startsWith(kind + ':') || !row.scope?.split(' ').includes(extra)))
-    return null;
+  const grantedScopeList = row.scope?.split(' ') ?? [];
+  if (extras.some((s) => !s.startsWith(kind + ':') || !grantedScopeList.includes(s))) return null;
   const covers = (scopes: TripScope[]) =>
-    hasScope(scopes, needed) && (!extra || hasScope(scopes, extra));
+    hasScope(scopes, needed) && extras.every((s) => hasScope(scopes, s));
   if (kind === 'trip-create') {
     // A pending creation has no parent. Replaying the result still requires membership.
     if (!row.allTripScopes || !covers(row.allTripScopes)) return null;

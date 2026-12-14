@@ -103,7 +103,11 @@ const parent = {
 const stored = new Map<string, mongo.Document>();
 let revoked = false;
 const legacyScopes = previousScopes.filter(
-  (s) => !s.endsWith(':write') && !s.endsWith(':edit') && !s.endsWith(':delete')
+  (s) =>
+    !s.endsWith(':write') &&
+    !s.endsWith(':edit') &&
+    !s.endsWith(':delete') &&
+    !s.endsWith(':attach')
 );
 let allowDirect = true;
 const db = {
@@ -198,23 +202,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('exposes 26 tools with all pre-trip-management permissions and does not expand previous grants', async () => {
+it('exposes 29 tools with all pre-trip-management permissions and does not expand previous grants', async () => {
   const tools = listTools(grant);
-  expect(tools).toHaveLength(26);
+  expect(tools).toHaveLength(29);
   const legacy = { ...grant, trips: [{ tripId, scopes: legacyScopes }] };
   expect(listTools(legacy)).toHaveLength(13);
-  expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(9);
+  expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(10);
   expect(await callTool(legacy, 'create_expense', expense)).toMatchObject({
     structuredContent: { error: 'NOT_FOUND' },
   });
   expect(stored.size).toBe(0);
   expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual([
     'propose_my_budget',
+    'prepare_attachment_upload',
     'propose_itinerary',
     'propose_expense_update',
     'propose_expense_delete',
+    'propose_expense_receipts',
     'update_expense',
     'delete_expense',
+    'attach_expense_receipts',
     'propose_expense',
     'propose_repayment',
     'propose_virtual_member',
@@ -688,7 +695,7 @@ it('requires expense history, draft and explicit edit access on the same trip, w
       },
     ],
   };
-  expect(listTools({ ...grant, trips: [restricted.trips[0]] })).toHaveLength(21);
+  expect(listTools({ ...grant, trips: [restricted.trips[0]] })).toHaveLength(22);
   expect(listTools(restricted).map((t) => t.name)).not.toContain('update_expense');
   for (const [tool, input] of [
     ['get_expense', { tripId, expenseId }],

@@ -31,7 +31,12 @@ import {
   ledgerStatusSchema,
   ledgerDraftId,
 } from './ledgerProposal';
-import { expenseUpdateProposal, expenseDeleteProposal } from './expenseChanges';
+import {
+  expenseUpdateProposal,
+  expenseDeleteProposal,
+  expenseReceiptsProposal,
+} from './expenseChanges';
+import { prepareAttachmentUpload, prepareUploadSchema } from './attachments';
 import {
   getExpense,
   listMembers,
@@ -50,13 +55,14 @@ const directTools = {
   create_expense: 'propose_expense',
   update_expense: 'propose_expense_update',
   delete_expense: 'propose_expense_delete',
+  attach_expense_receipts: 'propose_expense_receipts',
   record_repayment: 'propose_repayment',
   create_virtual_member: 'propose_virtual_member',
   rename_virtual_member: 'propose_rename_member',
 } as const;
 
 const editInstructions =
-  'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
+  'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. Optional uploadIds attach uploaded ticket files (requires itinerary:attach, max 10 per activity, preserving existing attachments). order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
 const changeInstructions =
   'Use get_expense revision as expectedRevision and ledger.baseCurrency. Retry only with identical input and requestId.';
 const updateInstructions =
@@ -64,6 +70,9 @@ const updateInstructions =
   changeInstructions;
 const deleteInstructions =
   'Requires expenses:delete. Removes the expense, associated comments and receipt links. ' +
+  changeInstructions;
+const receiptAttachInstructions =
+  'Requires expenses:edit and expenses:attach. Attach 1 to 10 uploaded receipt files from prepare_attachment_upload (target: receipt) to an existing expense without changing amounts or shares (max 10 receipts per expense). ' +
   changeInstructions;
 const createTripInstructions =
   'Create one trip with the user as admin. Confirm the immutable baseCurrency, check list_trips for duplicates and never guess coordinates. Use local YYYY-MM-DD dates. Retry only with identical input and requestId.';
@@ -137,10 +146,16 @@ const tools = {
       'Propose positive changes to my personal budget using the currency and revision from get_my_budget. Supply setTotal or setCategories. Reuse requestId only for identical retries. Show the reviewUrl to the user. Only Web confirmation changes the budget.',
     schema: proposalSchema,
   },
+  prepare_attachment_upload: {
+    scope: 'attach',
+    schema: prepareUploadSchema,
+    description:
+      'Create a short-lived signed HTTPS PUT URL to upload a receipt photo/PDF (target: receipt, requires expenses:attach) or itinerary ticket/booking file (target: itinerary, admin only, requires itinerary:attach). Allowed MIME types: image/jpeg, image/png, image/webp, application/pdf up to 8 MiB. Upload the raw binary bytes to upload.url using upload.method and every header in upload.headers (including Content-Type and If-None-Match), then pass the returned uploadId to an expense or itinerary tool. Retry with identical requestId and metadata if the signed URL expires.',
+  },
   propose_itinerary: {
     scope: 'itinerary:draft',
     description:
-      'Propose itinerary drafts for the authorizing admin. Read trip dates and revisions with get_itinerary first. One operation per date. Append to a versioned day or set expectedDay null and dayTitle for a new date. Reschedule replaces the times of one activity on its original date. Explicitly specify cross-day offsets. Return reviewUrl. Each day requires separate Web confirmation.',
+      'Propose itinerary drafts for the authorizing admin. Read trip dates and revisions with get_itinerary first. One operation per date. Append to a versioned day or set expectedDay null and dayTitle for a new date (optional uploadIds require itinerary:attach). Reschedule replaces the times of one activity on its original date. Explicitly specify cross-day offsets. Return reviewUrl. Each day requires separate Web confirmation.',
     schema: itineraryProposalSchema,
   },
   list_members: {
@@ -173,6 +188,13 @@ const tools = {
     description:
       'Propose deleting one expense. Show reviewUrl for Web confirmation. ' + deleteInstructions,
   },
+  propose_expense_receipts: {
+    scope: 'expenses:attach',
+    schema: expenseReceiptsProposal,
+    description:
+      'Propose attaching uploaded receipts to an existing expense. Show reviewUrl for Web confirmation. ' +
+      receiptAttachInstructions,
+  },
   update_expense: {
     scope: 'expenses:write',
     schema: expenseUpdateProposal,
@@ -187,6 +209,13 @@ const tools = {
       'Immediately delete one expense without Web review only on explicit user instructions identifying this expense. ' +
       deleteInstructions,
   },
+  attach_expense_receipts: {
+    scope: 'expenses:write',
+    schema: expenseReceiptsProposal,
+    description:
+      'Immediately attach uploaded receipts to an existing expense without Web review only on explicit user instructions. ' +
+      receiptAttachInstructions,
+  },
   get_settlement: {
     scope: 'settlement:read',
     description:
@@ -196,7 +225,7 @@ const tools = {
   propose_expense: {
     scope: 'expenses:draft',
     description:
-      'Propose one expense. Use list_members revision as expectedRevision. amount is original currency, exchangeRate is base units per original unit (1 for same currency). Never guess a rate. split.values align with memberIds, in original units, percentages or weights. Reuse requestId only for identical retries. Show reviewUrl for Web confirmation.',
+      'Propose one expense. Use list_members revision as expectedRevision. amount is original currency, exchangeRate is base units per original unit (1 for same currency). Never guess a rate. split.values align with memberIds, in original units, percentages or weights. Optional uploadIds attach uploaded receipts from prepare_attachment_upload (requires expenses:attach). Reuse requestId only for identical retries. Show reviewUrl for Web confirmation.',
     schema: expenseProposal,
   },
   propose_repayment: {
@@ -233,7 +262,7 @@ const tools = {
     scope: 'expenses:write',
     schema: expenseProposal,
     description:
-      'Writes immediately without Web review. Use only on explicit user instructions. Add one shared expense using list_members revision. Amount and split amounts are in original currency. exchangeRate is ledger units per original unit. Never guess a rate or a member. Retry only with identical input and requestId.',
+      'Writes immediately without Web review. Use only on explicit user instructions. Add one shared expense using list_members revision. Amount and split amounts are in original currency. exchangeRate is ledger units per original unit. Optional uploadIds attach uploaded receipts from prepare_attachment_upload (requires expenses:attach). Never guess a rate or a member. Retry only with identical input and requestId.',
   },
   record_repayment: {
     scope: 'repayment:write',
@@ -289,12 +318,25 @@ export function listTools(grant: ReadGrant) {
       if (!scope) return true;
       const creation = isOAuthGrant(grant) ? (grant.creationScopes ?? []) : [];
       if (scope === 'either' && hasScope(creation, 'trip-create:draft')) return true;
-      if (scope !== 'either' && isCreationScope(scope)) return hasScope(creation, scope);
+      if (scope !== 'either' && scope !== 'attach' && isCreationScope(scope))
+        return hasScope(creation, scope);
       return grant.trips.some(({ scopes }) => {
         if (scope === 'budget:read' || scope === 'itinerary:read') return scopes.includes(scope);
         if (!isOAuthGrant(grant)) return false;
+        if (scope === 'attach')
+          return hasScope(scopes, 'expenses:attach') || hasScope(scopes, 'itinerary:attach');
         if (name === 'update_expense' && !hasScope(scopes, 'expenses:edit')) return false;
         if (name === 'delete_expense' && !hasScope(scopes, 'expenses:delete')) return false;
+        if (
+          name === 'propose_expense_receipts' &&
+          (!hasScope(scopes, 'expenses:edit') || !hasScope(scopes, 'expenses:attach'))
+        )
+          return false;
+        if (
+          name === 'attach_expense_receipts' &&
+          (!hasScope(scopes, 'expenses:edit') || !hasScope(scopes, 'expenses:attach'))
+        )
+          return false;
         if (name === 'edit_itinerary' && !hasScope(scopes, 'itinerary:edit')) return false;
         return scope === 'either'
           ? scopes.some((s) => s.endsWith(':draft') && !isCreationScope(s) && hasScope(scopes, s))
@@ -306,7 +348,10 @@ export function listTools(grant: ReadGrant) {
       description: tool.description,
       inputSchema: z.toJSONSchema(tool.schema, { io: 'input' }),
       annotations: {
-        readOnlyHint: !name.startsWith('propose_') && !Object.hasOwn(directTools, name),
+        readOnlyHint:
+          name !== 'prepare_attachment_upload' &&
+          !name.startsWith('propose_') &&
+          !Object.hasOwn(directTools, name),
         destructiveHint: Object.hasOwn(directTools, name),
         idempotentHint: true,
         openWorldHint: false,
@@ -340,6 +385,12 @@ function toolError(text: string) {
       'Keep timed activities chronological. Change times to move them, or reorder equal-time or untimed activities.',
     NO_CHANGES: 'The proposed values are unchanged.',
     RESULT_TOO_LARGE: 'Narrow the date range or search filters.',
+    UPLOAD_NOT_FOUND: 'Upload ticket not found for this trip, target and connection.',
+    UPLOAD_EXPIRED: 'Upload ticket expired. Call prepare_attachment_upload with a new requestId.',
+    UPLOAD_ALREADY_USED: 'Upload ticket is already linked to another request.',
+    UPLOAD_INCOMPLETE:
+      'File was not uploaded completely or its content, size or type does not match the upload ticket.',
+    ATTACHMENT_LIMIT: 'This expense or activity would exceed the 10-attachment limit.',
   };
   return {
     isError: true,
@@ -361,6 +412,18 @@ export async function callTool(
   const direct = Object.hasOwn(directTools, name);
   const action = direct ? directTools[name as keyof typeof directTools] : name;
 
+  if (action === 'prepare_attachment_upload') {
+    if (!isOAuthGrant(grant)) return null;
+    try {
+      const data = await withLedgerV2(async () =>
+        prepareAttachmentUpload((await dbConnect()).connection.db!, grant, args)
+      );
+      if ('error' in data && data.error) return toolError(data.error);
+      return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
+    } catch {
+      return toolError('DRAFT_FAILED');
+    }
+  }
   if (
     action === 'propose_trip_create' ||
     action === 'propose_trip_update' ||
@@ -368,6 +431,7 @@ export async function callTool(
     action === 'propose_rename_member' ||
     action === 'propose_expense_update' ||
     action === 'propose_expense_delete' ||
+    action === 'propose_expense_receipts' ||
     action === 'propose_expense' ||
     action === 'propose_repayment' ||
     action === 'propose_my_budget' ||
@@ -394,6 +458,7 @@ export async function callTool(
         if (
           action === 'propose_expense_update' ||
           action === 'propose_expense_delete' ||
+          action === 'propose_expense_receipts' ||
           action === 'propose_expense' ||
           action === 'propose_repayment' ||
           (action === 'get_draft_status' && ledgerStatusSchema.safeParse(args).success)

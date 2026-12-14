@@ -91,7 +91,8 @@ it('keeps hidden fields private but includes them in revision checks and closes 
       [],
       randomUUID()
     );
-    if (!change || !('operation' in change)) throw new Error('Invalid proposal');
+    if (!change || !('operation' in change) || change.operation === 'expense.attach_receipts')
+      throw new Error('Invalid proposal');
     return () =>
       withLedgerV2(() =>
         maintainExpense(

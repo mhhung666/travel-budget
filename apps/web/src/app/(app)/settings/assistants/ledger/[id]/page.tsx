@@ -12,7 +12,8 @@ import { dbConnect } from '@/lib/mongodb';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { ledgerReview, decideLedger } from '@/lib/mcp/ledgerDrafts';
 import { ledgerLabels } from '@/lib/mcp/permissions';
-import { splitReplacement, expenseScope } from '@/lib/mcp/expenseChanges';
+import { splitReplacement, expenseScope, expenseScopes } from '@/lib/mcp/expenseChanges';
+import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
 import { ExpenseChangeForm } from './ExpenseChangeForm';
 import { LedgerReviewForm, type ReviewFeedback } from './LedgerReviewForm';
 
@@ -80,7 +81,8 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
     return null;
   }
   const scope = expenseScope(review.proposal);
-  const labels = ledgerLabels(review.kind, scope);
+  const scopes = expenseScopes(review.proposal);
+  const labels = ledgerLabels(review.kind, scopes);
   const before = review.before;
   const category = await getTranslations('category');
   const pay = await getTranslations('settlement');
@@ -148,6 +150,9 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
                 </ul>
                 <p className="text-xs text-muted-foreground">ID · {before.id}</p>
               </section>
+            )}
+            {review.attachments.length > 0 && (
+              <DraftAttachmentList attachments={review.attachments} />
             )}
             {full ? (
               <LedgerReviewForm

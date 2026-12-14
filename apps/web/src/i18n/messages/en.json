@@ -125,7 +125,8 @@
         "settlement": "Settlement",
         "repayment": "Repayments",
         "expenseUpdate": "Edit expense",
-        "expenseDelete": "Delete expense"
+        "expenseDelete": "Delete expense",
+        "expenseReceipts": "Attach receipts"
       },
       "levels": {
         "off": "Off",
@@ -179,7 +180,10 @@
       "separate": "Create a separate connection instead",
       "additions": "Pending additions",
       "noRefresh": "This connection will not renew automatically.",
-      "refreshState": "Refresh status"
+      "refreshState": "Refresh status",
+      "attachments": "Attachments",
+      "attachExpenses": "Allow uploading receipt photos or PDFs and attaching them to expenses",
+      "attachItinerary": "Allow uploading ticket or booking attachments and linking them to itinerary activities"
     },
     "tripCreateDraft": "Propose a new trip",
     "tripCreateWrite": "Create trips with me as admin without review",
@@ -328,7 +332,13 @@
     "expenseBefore": "Original expense and shares",
     "expenseUpdateHint": "Compare the original expense with the changes below. Unlisted fields are preserved. Changing shares updates group balances.",
     "expenseDeleteHint": "Deleting this expense updates group balances and removes its comments and receipt links. This cannot be undone.",
-    "acceptExpenseDelete": "I agree to delete this expense, its comments and receipt links."
+    "acceptExpenseDelete": "I agree to delete this expense, its comments and receipt links.",
+    "reviewExpenseReceipts": "Review receipt attachments",
+    "applyExpenseReceipts": "Attach receipts",
+    "expenseReceiptsHint": "Confirming attaches these uploaded receipts to the expense without changing amounts or shares.",
+    "draftAttachments": "Attachments to link ({count})",
+    "draftAttachmentsHint": "Linked on confirmation. Discarded or expired drafts automatically clean up unreferenced files.",
+    "openAttachment": "Open preview"
   },
   "settings": {
     "title": "Settings",

@@ -171,6 +171,11 @@ export default async function Assistants() {
                         (f.name === 'expenses' &&
                           grant.allTripScopes!.includes('expenses:delete'))) &&
                         ' · ' + t('permissions.deletion')}
+                      {((f.name === 'itinerary' &&
+                        grant.allTripScopes!.includes('itinerary:attach')) ||
+                        (f.name === 'expenses' &&
+                          grant.allTripScopes!.includes('expenses:attach'))) &&
+                        ' · ' + t('permissions.attachments')}
                       {f.name === 'expenses' &&
                         grant.allTripScopes!.includes('expenses:draft') &&
                         grant.allTripScopes!.includes('expenses:read') &&
@@ -224,7 +229,8 @@ export default async function Assistants() {
                     });
                 if (trip.scopes.includes('itinerary:draft') && adminIds.has(trip.tripId))
                   for (const d of itineraryPending.filter(matches)) {
-                    if (d.requiredScope && !trip.scopes.includes(d.requiredScope)) continue;
+                    const needed = d.requiredScopes ?? (d.requiredScope ? [d.requiredScope] : []);
+                    if (needed.some((s) => !trip.scopes.includes(s))) continue;
                     links.push({
                       id: d._id,
                       href: ROUTES.ITINERARY_DRAFT(d._id),
@@ -242,17 +248,21 @@ export default async function Assistants() {
                       ),
                       createdAt: d.createdAt,
                     });
-                for (const d of ledgerPending.filter(matches))
+                for (const d of ledgerPending.filter(matches)) {
+                  const needed = d.requiredScopes ?? (d.requiredScope ? [d.requiredScope] : []);
                   if (
                     trip.scopes.includes(`${d.kind}:draft`) &&
-                    (!d.requiredScope || trip.scopes.includes(d.requiredScope))
+                    needed.every((s) => trip.scopes.includes(s))
                   )
                     links.push({
                       id: d._id,
                       href: ROUTES.LEDGER_DRAFT(d._id),
-                      title: t(ledgerLabels(d.kind, d.requiredScope).review),
+                      title: t(
+                        ledgerLabels(d.kind, needed.length ? needed : d.requiredScope).review
+                      ),
                       createdAt: d.createdAt,
                     });
+                }
               }
               if (grant.allTripScopes !== undefined && !links.length) return null;
               return (

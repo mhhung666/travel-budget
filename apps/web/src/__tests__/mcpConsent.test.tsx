@@ -6,6 +6,7 @@ import MemberPage from '@/app/(app)/settings/assistants/members/[id]/page';
 import { MemberReviewForm } from '@/app/(app)/settings/assistants/members/[id]/MemberReviewForm';
 import { ExpenseChangeForm } from '@/app/(app)/settings/assistants/ledger/[id]/ExpenseChangeForm';
 import { LedgerReviewForm } from '@/app/(app)/settings/assistants/ledger/[id]/LedgerReviewForm';
+import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
 import { BatchReview } from '@/app/(app)/settings/assistants/itinerary/[id]/BatchReview';
 import { DayReview } from '@/app/(app)/settings/assistants/itinerary/[id]/DayReview';
 import ReviewPage from '@/app/(app)/settings/assistants/budget/[id]/page';
@@ -1040,3 +1041,70 @@ it.each(['origin', 'session', 'valid'])(
     }
   }
 );
+it('shows attachment consent options, previews uploaded files and confirms receipt-only drafts', async () => {
+  render(
+    <ConsentForm
+      trips={[{ id: '1', name: 'Yangshuo', isAdmin: true }]}
+      requested={[
+        'trips:read',
+        'members:read',
+        'expenses:draft',
+        'expenses:attach',
+        'itinerary:read',
+        'itinerary:draft',
+        'itinerary:attach',
+      ]}
+      decide={async () => {}}
+    />
+  );
+  fireEvent.click(screen.getByLabelText(/permissions\.all/));
+  fireEvent.change(screen.getByLabelText('features.members'), { target: { value: 'read' } });
+  fireEvent.change(screen.getByLabelText('features.expenses'), { target: { value: 'draft' } });
+  fireEvent.change(screen.getByLabelText('features.itinerary'), { target: { value: 'draft' } });
+  expect(screen.getByLabelText('attachExpenses')).toBeInTheDocument();
+  expect(screen.getByLabelText('attachItinerary')).toBeInTheDocument();
+
+  cleanup();
+  render(
+    <DraftAttachmentList
+      attachments={[
+        {
+          uploadId: 'u_' + 'a'.repeat(43),
+          contentType: 'image/jpeg',
+          size: 309000,
+          fileName: 'receipt.jpg',
+          url: 'https://r2.test/receipt.jpg',
+        },
+        {
+          uploadId: 'u_' + 'b'.repeat(43),
+          contentType: 'application/pdf',
+          size: 2 * 1024 * 1024,
+          fileName: 'flight.pdf',
+          url: 'https://r2.test/flight.pdf',
+        },
+      ]}
+    />
+  );
+  expect(screen.getByAltText('receipt.jpg')).toHaveAttribute('src', 'https://r2.test/receipt.jpg');
+  expect(screen.getByText('flight.pdf')).toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: 'openAttachment' })).toHaveLength(2);
+
+  cleanup();
+  const decide = vi.fn().mockResolvedValue(null);
+  render(
+    <ExpenseChangeForm
+      proposal={{
+        tripId: 'a'.repeat(24),
+        requestId: '10d75dc8-1e38-47d0-b9b2-5da5cb91195f',
+        baseCurrency: 'TWD',
+        expectedRevision: 'b'.repeat(64),
+        expenseId: 'c'.repeat(24),
+        uploadIds: ['u_' + 'a'.repeat(43)],
+      }}
+      decide={decide}
+    />
+  );
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  const apply = screen.getByRole('button', { name: 'applyExpenseReceipts' });
+  expect(apply).toBeEnabled();
+});
