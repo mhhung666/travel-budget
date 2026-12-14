@@ -2,7 +2,7 @@
 
 ## 目前優先
 
-**全專案第一順位為[外部 AI 助理串接](../../web/docs/plans/EXTERNAL_AI.md)。** Web 已有 MCP 查詢、OAuth 旅行授權、[全旅行權限編輯](../../web/docs/plans/EXTERNAL_AI.md#p8-全旅行授權與權限管理)與撤銷、個人預算、行程、支出分帳、還款及虛擬成員草稿與本人確認，也可按功能授權[直接寫入](../../web/docs/plans/EXTERNAL_AI.md#p9-直接寫入與操作紀錄)。Web 計畫[停用內建 AI 匯入](../../web/docs/plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫)，改由外部助理透過 MCP 接手。Meta Muse 已初驗原有六項工具，接著驗證新工具與跨平台相容性。原生 App 沿用既有預算、行程、成員與帳務介面，重新讀取後可見已寫入的變更。
+**全專案第一順位為[外部 AI 助理串接](../../web/docs/plans/EXTERNAL_AI.md)。** Web 已有 MCP 查詢、OAuth 旅行授權、[全旅行權限編輯](../../web/docs/plans/EXTERNAL_AI.md#p8-全旅行授權與權限管理)與撤銷、個人預算、行程、支出分帳、還款及虛擬成員草稿與本人確認，也可按功能授權[直接寫入](../../web/docs/plans/EXTERNAL_AI.md#p9-直接寫入與操作紀錄)。Web 計畫[停用內建 AI 匯入](../../web/docs/plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫)，改由外部助理透過 MCP 接手。Meta Muse 已初驗原有六項工具，後續依 [MCP 開發順序](../../web/docs/plans/EXTERNAL_AI.md#目前待辦清單)推進，功能完成後統一驗收。原生 App 沿用既有預算、行程、成員與帳務介面，重新讀取後可見已寫入的變更。
 
 ## 接續
 

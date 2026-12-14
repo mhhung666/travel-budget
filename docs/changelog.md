@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 2026-12-14：MCP 後續開發與跨電腦交接
+
+- 整理 [P17–P23 開發順序](../apps/web/docs/plans/EXTERNAL_AI.md#目前待辦清單)、接手步驟與完成條件。先做批次分帳支出，功能完成後統一驗收，再安排 Web 內建 AI 匯入退場。
+
 ### 2026-12-14：MCP 匯入 ChatGPT 對話附件
 
 - Web 新增 [ChatGPT 原生附件匯入](../apps/web/docs/plans/EXTERNAL_AI.md#p16-chatgpt-原生附件匯入)，收據照片和行程票券沿用既有附件授權、草稿與直接寫入流程。
