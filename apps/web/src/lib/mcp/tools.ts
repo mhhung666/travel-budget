@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { expenseBatchSchema, itineraryBatchSchema, maxBatchSize, parseBatch } from './batch';
 import { dateSchema, idSchema } from '@travel-budget/contracts';
 import { dayDiff, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itineraryDayTarget';
 import { withLedgerV2 } from '@/lib/ledger';
@@ -49,7 +50,14 @@ import {
   listExpenses,
   expenseListSchema,
 } from './ledgerReads';
-import { hasScope, isCreationScope, isOAuthGrant, type ReadGrant } from './access';
+import {
+  hasScope,
+  isCreationScope,
+  isOAuthGrant,
+  mutationScope,
+  type OAuthGrant,
+  type ReadGrant,
+} from './access';
 
 const directTools = {
   create_trip: 'propose_trip_create',
@@ -58,6 +66,8 @@ const directTools = {
   update_itinerary: 'propose_itinerary',
   edit_itinerary: 'propose_itinerary_edits',
   create_expense: 'propose_expense',
+  create_expenses: 'propose_expenses',
+  append_itinerary_batch: 'propose_itinerary_batch',
   update_expense: 'propose_expense_update',
   delete_expense: 'propose_expense_delete',
   attach_expense_receipts: 'propose_expense_receipts',
@@ -65,6 +75,14 @@ const directTools = {
   create_virtual_member: 'propose_virtual_member',
   rename_virtual_member: 'propose_rename_member',
 } as const;
+
+const batchInstructions = `One trip, 1–${maxBatchSize} items, entire RPC up to 16 KiB. Use a distinct UUID requestId per item. Items are processed independently in order. Report each result, only applied means committed. Retry unchanged items with their original IDs, including after a timeout. Use new IDs for corrected items. Never reuse an uploadId across items.`;
+const expenseBatchInstructions =
+  'Use list_members revision and base currency for the batch. Amounts and exact splits are in original currency, exchangeRate is ledger units per original unit (1 if same). Align split.values with memberIds. Never guess rates or members. Optional uploadIds require expenses:attach. ' +
+  batchInstructions;
+const dayBatchInstructions =
+  'Admin only. Read get_itinerary first. Append only, one item per date. Use expectedDay null and dayTitle for new dates, omit dayTitle for existing dates. Specify overnight offsets. Optional activity uploadIds require itinerary:attach. ' +
+  batchInstructions;
 
 const editInstructions =
   'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. Optional uploadIds attach uploaded ticket files (requires itinerary:attach, max 10 per activity, preserving existing attachments). order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
@@ -307,6 +325,33 @@ const tools = {
       'Immediately apply all edits together without Web review, only on explicit user instructions. Use propose_itinerary_edits if times overlap. ' +
       editInstructions,
   },
+  propose_expenses: {
+    scope: 'expenses:draft',
+    schema: expenseBatchSchema,
+    description:
+      'Propose multiple split expenses. Show each reviewUrl for independent Web review. ' +
+      expenseBatchInstructions,
+  },
+  create_expenses: {
+    scope: 'expenses:write',
+    schema: expenseBatchSchema,
+    description:
+      'Immediately create split expenses without review only on explicit user instructions. ' +
+      expenseBatchInstructions,
+  },
+  propose_itinerary_batch: {
+    scope: 'itinerary:draft',
+    schema: itineraryBatchSchema,
+    description:
+      'Propose separate itinerary drafts with one reviewUrl per date. ' + dayBatchInstructions,
+  },
+  append_itinerary_batch: {
+    scope: 'itinerary:write',
+    schema: itineraryBatchSchema,
+    description:
+      'Immediately append activities without review only on explicit user instructions. Use drafts for overlaps. ' +
+      dayBatchInstructions,
+  },
   get_draft_status: {
     scope: 'either',
     description:
@@ -375,6 +420,7 @@ function toolError(text: string) {
   const messages: Record<string, string> = {
     NOT_FOUND: 'Resource not found or not available to this connection.',
     INVALID_ARGUMENTS: 'Check the tool inputs, member IDs, dates and amounts.',
+    INVALID_BATCH: `Check shared inputs, unique request IDs and dates. Split into groups of 1–${maxBatchSize} items within 16 KiB.`,
     RESOURCE_CHANGED: 'Read the latest data and start a new request.',
     SETTLEMENT_CHANGED: 'Read the current settlement before proposing another repayment.',
     REQUEST_ID_REUSED: 'Use the same request ID only with the original arguments.',
@@ -419,6 +465,78 @@ function toolError(text: string) {
   };
 }
 
+function mutationFailure(error: unknown, direct: boolean) {
+  if (error instanceof TripWriteError && (error.code === 'FORBIDDEN' || error.code === 'NOT_FOUND'))
+    return 'NOT_FOUND';
+  return direct ? 'WRITE_FAILED' : 'DRAFT_FAILED';
+}
+
+async function callBatch(
+  grant: OAuthGrant,
+  action: 'propose_expenses' | 'propose_itinerary_batch',
+  args: unknown,
+  direct: boolean,
+  afterResponse?: AfterResponse
+) {
+  const batch = parseBatch(action, args);
+  if (!batch) return toolError('INVALID_BATCH');
+  const { tripId, kind } = batch;
+  if (
+    !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, mutationScope(kind, direct)))
+  )
+    return toolError('NOT_FOUND');
+  const db = (await dbConnect()).connection.db!;
+  const previewDays =
+    batch.kind === 'itinerary' && !direct
+      ? batch.items.flatMap((item) => item.input?.days ?? [])
+      : undefined;
+  const results = [];
+  // Sequential execution lets the next day see the last commit, including overnight
+  // activities. Each handler independently checks live access and recovers its own ID.
+  for (const { input, ...ref } of batch.items) {
+    const failure = (code: string) => ({
+      ...ref,
+      status:
+        code === 'RESOURCE_CHANGED' || code === 'TRIP_DATES_CHANGED' || code === 'ITINERARY_OVERLAP'
+          ? 'conflict'
+          : code === 'WRITE_FAILED' || code === 'DRAFT_FAILED'
+            ? 'unknown'
+            : 'failed',
+      ...toolError(code).structuredContent,
+    });
+    if (!input) {
+      results.push(failure('INVALID_ARGUMENTS'));
+      continue;
+    }
+    try {
+      const row =
+        kind === 'expenses'
+          ? await ledgerDraftTool(db, grant, 'propose_expense', input, direct, afterResponse)
+          : await itineraryDraftTool(db, grant, 'propose_itinerary', input, direct, previewDays);
+      if ('status' in row) results.push({ ...ref, ...row });
+      else results.push(failure(row.error ?? (direct ? 'WRITE_FAILED' : 'DRAFT_FAILED')));
+    } catch (error) {
+      results.push(failure(mutationFailure(error, direct)));
+    }
+  }
+  const states = new Set(results.map((r) => r.status));
+  const allFailed = results.every((r) => 'error' in r);
+  const status =
+    states.size === 1
+      ? results[0].status
+      : !allFailed
+        ? 'partial'
+        : states.has('unknown')
+          ? 'unknown'
+          : 'failed';
+  const data = { tripId, status, results };
+  return {
+    ...(allFailed ? { isError: true } : {}),
+    structuredContent: data,
+    content: [{ type: 'text', text: JSON.stringify(data) }],
+  };
+}
+
 export async function callTool(
   grant: ReadGrant,
   name: string,
@@ -428,6 +546,14 @@ export async function callTool(
   const direct = Object.hasOwn(directTools, name);
   const action = direct ? directTools[name as keyof typeof directTools] : name;
 
+  if (action === 'propose_expenses' || action === 'propose_itinerary_batch') {
+    if (!isOAuthGrant(grant)) return null;
+    try {
+      return await withLedgerV2(() => callBatch(grant, action, args, direct, afterResponse));
+    } catch (error) {
+      return toolError(mutationFailure(error, direct));
+    }
+  }
   if (action === 'prepare_attachment_upload' || action === 'import_chatgpt_attachment') {
     if (!isOAuthGrant(grant)) return null;
     try {
@@ -496,14 +622,7 @@ export async function callTool(
       if ('error' in data && data.error) return toolError(data.error);
       return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
     } catch (error) {
-      return toolError(
-        error instanceof TripWriteError &&
-          (error.code === 'FORBIDDEN' || error.code === 'NOT_FOUND')
-          ? 'NOT_FOUND'
-          : direct
-            ? 'WRITE_FAILED'
-            : 'DRAFT_FAILED'
-      );
+      return toolError(mutationFailure(error, direct));
     }
   }
   if (

@@ -586,6 +586,65 @@ describe('expense receipts (draft and direct write)', () => {
     };
   }
 
+  it('reserves a receipt for only one batch item and replays the original reservation', async () => {
+    const uploadId = await createUpload();
+    const { tripId, expectedRevision, baseCurrency, ...entry } = expenseWithReceipt(uploadId);
+    const batch = {
+      tripId,
+      expectedRevision,
+      baseCurrency,
+      expenses: [entry, { ...entry, requestId: randomUUID() }],
+    };
+    const run = () => callTool(makeGrant(), 'propose_expenses', batch);
+    const result = await run();
+    expect(result?.structuredContent).toMatchObject({
+      status: 'partial',
+      results: [
+        { status: 'pending', preview: { attachmentCount: 1 } },
+        { status: 'failed', error: 'UPLOAD_ALREADY_USED' },
+      ],
+    });
+    expect(await run()).toEqual(result);
+    expect(ledgerDrafts.size).toBe(1);
+    expect(uploadDocs.get(uploadId)?.status).toBe('reserved');
+  });
+
+  it('counts new items against the single-write quota while replays consume no slots', async () => {
+    const {
+      tripId,
+      expectedRevision,
+      baseCurrency,
+      uploadIds: _uploadIds,
+      ...entry
+    } = expenseWithReceipt('unused');
+    const expenses = Array.from({ length: 10 }, () => ({ ...entry, requestId: randomUUID() }));
+    const run = () =>
+      callTool(makeGrant(), 'propose_expenses', {
+        tripId,
+        expectedRevision,
+        baseCurrency,
+        expenses,
+      });
+    const first = await run();
+    expect(first?.structuredContent).toMatchObject({ status: 'pending' });
+    expect(await run()).toEqual(first);
+    expect([...limits.values()]).toEqual([10]);
+    const [key] = limits.keys();
+    limits.set(key, 19);
+    expenses[0].requestId = randomUUID();
+    expenses[1].requestId = randomUUID();
+    const result = await run();
+    expect(result?.structuredContent).toMatchObject({
+      status: 'partial',
+      results: expect.arrayContaining([
+        expect.objectContaining({ requestId: expenses[0].requestId, status: 'pending' }),
+        expect.objectContaining({ requestId: expenses[1].requestId, error: 'RATE_LIMITED' }),
+        expect.objectContaining({ requestId: expenses[2].requestId, status: 'pending' }),
+      ]),
+    });
+    expect(ledgerDrafts.size).toBe(11);
+  });
+
   it('keeps the winning reservation and replays simultaneous identical proposals', async () => {
     const uploadId = await createUpload();
     const proposal = expenseWithReceipt(uploadId);
@@ -1304,5 +1363,154 @@ describe('import_chatgpt_attachment', () => {
     expect(second).toEqual(first);
     expect(uploadDocs.size).toBe(1);
     expect(new Set(mocks.putBytes.mock.calls.map((c) => c[1])).size).toBe(1);
+  });
+});
+
+describe('independent itinerary batch appends with live calendar and grant checks', () => {
+  const makeDay = (date: string, time = '08:00') => ({
+    requestId: randomUUID(),
+    date,
+    expectedDay: null,
+    dayTitle: 'Arrival',
+    activities: [{ title: 'Breakfast', type: 'food', time }],
+  });
+  const batch = (days: object[]) => ({
+    tripId,
+    expectedStartDate: '2027-01-10',
+    expectedEndDate: '2027-01-15',
+    days,
+  });
+  const run = (days: object[], direct = true) =>
+    callTool(
+      makeGrant(),
+      direct ? 'append_itinerary_batch' : 'propose_itinerary_batch',
+      batch(days)
+    );
+  it('returns separate review URLs with overnight warnings and per-day status, without writing', async () => {
+    const first = makeDay('2027-01-12', '23:00');
+    const second = makeDay('2027-01-13', '00:30');
+    Object.assign(first.activities[0], { endTime: '01:00', endDayOffset: 1 });
+    const input = [first, second];
+    const result = await run(input, false);
+    expect(result?.structuredContent).toMatchObject({
+      status: 'pending',
+      results: input.map(({ requestId, date }) => ({
+        requestId,
+        date,
+        status: 'pending',
+        reviewUrl: expect.stringContaining(issuer),
+        days: [{ date, overlap: true }],
+      })),
+    });
+    const [draft, other] = itineraryDrafts.values();
+    expect(draft._id).not.toBe(other._id);
+    const form = new FormData();
+    form.set('decision', 'discard');
+    expect(
+      await decideItinerary(
+        db,
+        { actorId, tripId, id: draft._id, operationId: draft.operationId, date: first.date },
+        form
+      )
+    ).toBe('discarded');
+    expect((await run(input, false))?.structuredContent).toMatchObject({
+      status: 'partial',
+      results: [{ status: 'discarded' }, { status: 'pending' }],
+    });
+    expect((await run(input))?.structuredContent).toMatchObject({
+      results: input.map(() => ({ error: 'REQUEST_ID_REUSED' })),
+    });
+    expect(mocks.appendImportDay).not.toHaveBeenCalled();
+  });
+  it('retries only unsuccessful dates without duplicating successful tickets or days', async () => {
+    const ticket = await createUpload('itinerary');
+    const first = makeDay('2027-01-12');
+    Object.assign(first.activities[0], { uploadIds: [ticket] });
+    const stale = makeDay('2027-01-11');
+    const last = makeDay('2027-01-14');
+    const days = [first, stale, last];
+    const result = await run(days);
+    expect(result?.structuredContent).toMatchObject({
+      status: 'partial',
+      results: [
+        { status: 'applied', date: first.date, requestId: first.requestId },
+        { status: 'conflict', date: stale.date, error: 'RESOURCE_CHANGED' },
+        { status: 'applied', date: last.date, requestId: last.requestId },
+      ],
+    });
+    expect(await run(days)).toEqual(result);
+    expect(uploadDocs.get(ticket)?.status).toBe('committed');
+    expect(mocks.appendImportDay).toHaveBeenCalledTimes(2);
+    const fixed = {
+      ...stale,
+      dayTitle: undefined,
+      requestId: randomUUID(),
+      expectedDay: { id: dayId, revision: 1 },
+    };
+    expect((await run([fixed]))?.structuredContent).toMatchObject({ status: 'applied' });
+    expect(mocks.appendImportDay).toHaveBeenCalledTimes(3);
+    expect((await run([{ ...last, dayTitle: 'Changed' }]))?.structuredContent).toMatchObject({
+      results: [{ error: 'REQUEST_ID_REUSED' }],
+    });
+  });
+  it('rechecks earlier overnight commits before appending the next date', async () => {
+    const first = makeDay('2027-01-12', '23:00');
+    Object.assign(first.activities[0], { endTime: '02:00', endDayOffset: 1 });
+    mocks.appendImportDay.mockImplementationOnce(async (_db, { day }) => {
+      const _id = new mongo.ObjectId();
+      itineraryDays.set(_id.toString(), {
+        _id,
+        trip: new mongo.ObjectId(tripId),
+        dayNumber: 3,
+        revision: 1,
+        activities: day.activities,
+      });
+      return { status: 'success', date: day.date, addedActivities: 1 };
+    });
+    const days = [first, makeDay('2027-01-13', '01:00'), makeDay('2027-01-14')];
+    const result = await run(days);
+    expect(result?.structuredContent).toMatchObject({
+      status: 'partial',
+      results: [
+        { status: 'applied' },
+        { status: 'conflict', error: 'ITINERARY_OVERLAP' },
+        { status: 'applied' },
+      ],
+    });
+    expect(await run(days)).toEqual(result);
+    expect(mocks.appendImportDay).toHaveBeenCalledTimes(2);
+  });
+  it('rejects repeated dates or IDs before writes and limits appends to admins', async () => {
+    const first = makeDay('2027-01-12');
+    const second = makeDay('2027-01-13');
+    for (const days of [
+      [first, { ...second, date: first.date }],
+      [first, { ...second, requestId: first.requestId }],
+    ]) {
+      expect(await run(days)).toMatchObject({
+        isError: true,
+        structuredContent: { error: 'INVALID_BATCH' },
+      });
+    }
+    isAdmin = false;
+    expect(await run([first, second])).toMatchObject({
+      isError: true,
+      structuredContent: { results: [{ error: 'NOT_FOUND' }, { error: 'NOT_FOUND' }] },
+    });
+    expect(mocks.appendImportDay).not.toHaveBeenCalled();
+    expect(itineraryDrafts.size).toBe(0);
+  });
+  it('preserves an unknown outcome on a failed day and reuses its operation ID on retry', async () => {
+    const days = [makeDay('2027-01-12'), makeDay('2027-01-13')];
+    mocks.appendImportDay.mockRejectedValueOnce(new Error('timeout'));
+    expect((await run(days))?.structuredContent).toMatchObject({
+      status: 'partial',
+      results: [{ status: 'unknown', error: 'WRITE_FAILED' }, { status: 'applied' }],
+    });
+    expect((await run(days))?.structuredContent).toMatchObject({ status: 'applied' });
+    expect(mocks.appendImportDay).toHaveBeenCalledTimes(3);
+    expect(mocks.appendImportDay.mock.calls[2][1].operationId).toBe(
+      mocks.appendImportDay.mock.calls[0][1].operationId
+    );
   });
 });

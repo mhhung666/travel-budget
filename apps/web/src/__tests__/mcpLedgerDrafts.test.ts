@@ -208,12 +208,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('exposes 30 tools with all pre-trip-management permissions and does not expand previous grants', async () => {
+it('exposes 34 tools with all pre-trip-management permissions and does not expand previous grants', async () => {
   const tools = listTools(grant);
-  expect(tools).toHaveLength(30);
+  expect(tools).toHaveLength(34);
   const legacy = { ...grant, trips: [{ tripId, scopes: legacyScopes }] };
-  expect(listTools(legacy)).toHaveLength(13);
-  expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(10);
+  expect(listTools(legacy)).toHaveLength(15);
+  expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(12);
   expect(await callTool(legacy, 'create_expense', expense)).toMatchObject({
     structuredContent: { error: 'NOT_FOUND' },
   });
@@ -241,6 +241,10 @@ it('exposes 30 tools with all pre-trip-management permissions and does not expan
     'rename_virtual_member',
     'propose_itinerary_edits',
     'edit_itinerary',
+    'propose_expenses',
+    'create_expenses',
+    'propose_itinerary_batch',
+    'append_itinerary_batch',
   ]);
   const previous: OAuthGrant = {
     ...grant,
@@ -248,7 +252,7 @@ it('exposes 30 tools with all pre-trip-management permissions and does not expan
       { tripId, scopes: ['budget:read', 'itinerary:read', 'budget:draft', 'itinerary:draft'] },
     ],
   };
-  expect(listTools(previous)).toHaveLength(6);
+  expect(listTools(previous)).toHaveLength(7);
   for (const name of [
     'list_members',
     'list_expenses',
@@ -306,7 +310,13 @@ it('checks dependent permissions in both the request and per-trip consent', () =
     listTools({ ...grant, trips: [{ tripId, scopes: ['members:read', 'expenses:draft'] }] }).map(
       (t) => t.name
     )
-  ).toEqual(['list_trips', 'list_members', 'propose_expense', 'get_draft_status']);
+  ).toEqual([
+    'list_trips',
+    'list_members',
+    'propose_expense',
+    'propose_expenses',
+    'get_draft_status',
+  ]);
 });
 it('selects member identity, excludes payment notes and delegates paged filters', async () => {
   mocks.search.mockResolvedValue({
@@ -702,7 +712,7 @@ it('requires expense history, draft and explicit edit access on the same trip, w
       },
     ],
   };
-  expect(listTools({ ...grant, trips: [restricted.trips[0]] })).toHaveLength(23);
+  expect(listTools({ ...grant, trips: [restricted.trips[0]] })).toHaveLength(27);
   expect(listTools(restricted).map((t) => t.name)).not.toContain('update_expense');
   for (const [tool, input] of [
     ['get_expense', { tripId, expenseId }],
@@ -931,4 +941,196 @@ it('restores the prior virtual name with the post-write roster revision and a ne
     expect.any(Function)
   );
   expect((await activityDetail(db, actorId, target))?.restoredAt).toBeInstanceOf(Date);
+});
+
+function expenseBatch() {
+  const { tripId, expectedRevision, baseCurrency, ...first } = expense;
+  return {
+    tripId,
+    expectedRevision,
+    baseCurrency,
+    expenses: [
+      first,
+      {
+        ...first,
+        requestId: randomUUID(),
+        payerId: peer,
+        description: 'Train',
+        memberIds: [actorId, peer],
+        amount: 75,
+      },
+      {
+        ...first,
+        requestId: randomUUID(),
+        payerId: guest,
+        description: 'Taxi',
+        split: { mode: 'percent', values: [20, 30, 50] },
+      },
+    ],
+  };
+}
+it('creates independently reviewable drafts for three payers and reuses the single-item request key', async () => {
+  const batch = expenseBatch();
+  const run = () => callTool(grant, 'propose_expenses', batch);
+  const first = await run();
+  expect(first?.structuredContent).toMatchObject({
+    tripId,
+    status: 'pending',
+    results: batch.expenses.map(({ requestId }) => ({
+      requestId,
+      status: 'pending',
+      draftId: expect.stringMatching(/^e_/),
+      reviewUrl: expect.stringContaining(issuer),
+      preview: expect.anything(),
+    })),
+  });
+  expect(await run()).toEqual(first);
+  const [draft, second] = stored.values();
+  expect(stored.size).toBe(3);
+  expect((await callTool(grant, 'propose_expense', expense))?.structuredContent).toMatchObject({
+    draftId: draft._id,
+  });
+  const form = new FormData();
+  form.set('decision', 'discard');
+  expect(
+    await decideLedger(
+      db,
+      { actorId, tripId, id: draft._id, operationId: draft.operationId },
+      form,
+      vi.fn()
+    )
+  ).toBe('discarded');
+  expect((await run())?.structuredContent).toMatchObject({
+    status: 'partial',
+    results: [
+      { status: 'discarded' },
+      { status: 'pending', draftId: second._id },
+      { status: 'pending' },
+    ],
+  });
+  expect(await callTool(grant, 'create_expenses', batch, vi.fn())).toMatchObject({
+    isError: true,
+    structuredContent: { results: batch.expenses.map(() => ({ error: 'REQUEST_ID_REUSED' })) },
+  });
+  expect(mocks.expense).not.toHaveBeenCalled();
+});
+it('applies each split once and matches both reordered retries and single writes', async () => {
+  const batch = expenseBatch();
+  const run = () => callTool(grant, 'create_expenses', batch, vi.fn());
+  const first = await run();
+  expect(first?.structuredContent).toEqual({
+    tripId,
+    status: 'applied',
+    results: batch.expenses.map(({ requestId }) => ({ tripId, requestId, status: 'applied' })),
+  });
+  expect(mocks.expense.mock.calls.map(([cmd]) => cmd.input.payer_id)).toEqual([
+    actorId,
+    peer,
+    guest,
+  ]);
+  expect(mocks.expense.mock.calls[1][0].input.splits).toHaveLength(2);
+  expect(mocks.expense.mock.calls[2][0].input.splits).toEqual([
+    { user_id: guest, share_amount: 20 },
+    { user_id: peer, share_amount: 30 },
+    { user_id: actorId, share_amount: 50 },
+  ]);
+  batch.expenses.reverse();
+  expect((await run())?.structuredContent).toMatchObject({
+    results: batch.expenses.map(({ requestId }) => ({ requestId, status: 'applied' })),
+  });
+  expect(await callTool(grant, 'create_expense', expense, vi.fn())).toMatchObject({
+    structuredContent: { status: 'applied' },
+  });
+  batch.expenses[1].amount++;
+  expect((await run())?.structuredContent).toMatchObject({
+    status: 'partial',
+    results: [{ status: 'applied' }, { error: 'REQUEST_ID_REUSED' }, { status: 'applied' }],
+  });
+  expect(mocks.expense).toHaveBeenCalledTimes(3);
+});
+it('isolates invalid members, malformed amounts and item-level trip overrides', async () => {
+  for (const bad of [{ payerId: id() }, { amount: -1 }, { tripId: id() }]) {
+    const batch = expenseBatch();
+    batch.expenses[0].requestId = randomUUID();
+    Object.assign(batch.expenses[1], bad);
+    const output = await callTool(grant, 'create_expenses', batch, vi.fn());
+    expect(output?.structuredContent).toMatchObject({
+      status: 'partial',
+      results: [
+        { status: 'applied' },
+        {
+          requestId: batch.expenses[1].requestId,
+          status: 'failed',
+          error: 'INVALID_ARGUMENTS',
+          message: expect.any(String),
+        },
+        { status: 'applied' },
+      ],
+    });
+  }
+  expect(mocks.expense).toHaveBeenCalledTimes(6);
+});
+it('retries an unknown outcome alone with its original operation ID after a timeout', async () => {
+  const batch = expenseBatch();
+  mocks.expense.mockRejectedValueOnce(new Error('PRIVATE'));
+  const result = await callTool(grant, 'create_expenses', batch, vi.fn());
+  expect(result?.structuredContent).toMatchObject({
+    status: 'partial',
+    results: [
+      { status: 'unknown', error: 'WRITE_FAILED' },
+      { status: 'applied' },
+      { status: 'applied' },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toContain('PRIVATE');
+  expect(
+    await callTool(
+      grant,
+      'create_expenses',
+      { ...batch, expenses: batch.expenses.slice(0, 1) },
+      vi.fn()
+    )
+  ).toMatchObject({ structuredContent: { status: 'applied' } });
+  expect(mocks.expense.mock.calls[3][0]).toEqual(mocks.expense.mock.calls[0][0]);
+  expect(await callTool(grant, 'create_expenses', batch, vi.fn())).toMatchObject({
+    structuredContent: { status: 'applied' },
+  });
+  expect(mocks.expense).toHaveBeenCalledTimes(4);
+});
+it('rejects invalid envelopes, duplicate IDs and missing write permission before doing any work', async () => {
+  const batch = expenseBatch();
+  const first = batch.expenses[0];
+  for (const bad of [
+    { expenses: [] },
+    { expenses: Array.from({ length: 11 }, () => ({ ...first, requestId: randomUUID() })) },
+    { expenses: [first, { ...first, requestId: first.requestId.toUpperCase() }] },
+    { expenses: [first, {}] },
+    { direct: true },
+  ]) {
+    expect(await callTool(grant, 'create_expenses', { ...batch, ...bad })).toMatchObject({
+      isError: true,
+      structuredContent: { error: 'INVALID_BATCH' },
+    });
+  }
+  const legacy = { ...grant, trips: [{ tripId, scopes: legacyScopes }] };
+  expect(listTools(legacy).map((t) => t.name)).not.toContain('create_expenses');
+  expect(await callTool(legacy, 'create_expenses', batch)).toMatchObject({
+    structuredContent: { error: 'NOT_FOUND' },
+  });
+  expect(await callTool({ actorId, trips: grant.trips }, 'propose_expenses', batch)).toBeNull();
+  expect(stored.size).toBe(0);
+  expect(mocks.expense).not.toHaveBeenCalled();
+});
+it('rechecks live grants between operations and never silently downgrades writes to drafts', async () => {
+  mocks.expense.mockImplementationOnce(async (_cmd, _after, finish) => {
+    await finish(session, true);
+    revoked = true;
+  });
+  const result = await callTool(grant, 'create_expenses', expenseBatch(), vi.fn());
+  expect(result?.structuredContent).toMatchObject({
+    status: 'partial',
+    results: [{ status: 'applied' }, { error: 'NOT_FOUND' }, { error: 'NOT_FOUND' }],
+  });
+  expect(mocks.expense).toHaveBeenCalledTimes(1);
+  expect(stored.size).toBe(1);
 });

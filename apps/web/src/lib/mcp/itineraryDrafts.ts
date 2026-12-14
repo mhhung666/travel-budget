@@ -156,7 +156,12 @@ async function calendar(db: mongo.Db, trip: mongo.ObjectId, options: mongo.FindO
     )
     .toArray();
 }
-export function inspectProposal(proposal: ItineraryProposal, dates: DayDates, days: CalendarDay[]) {
+export function inspectProposal(
+  proposal: ItineraryProposal,
+  dates: DayDates,
+  days: CalendarDay[],
+  previewDays = proposal.days
+) {
   if (!datesMatch(proposal, dates)) return { error: 'TRIP_DATES_CHANGED' } as const;
   const rows: Row[] = [];
   for (const day of proposal.days) {
@@ -168,7 +173,7 @@ export function inspectProposal(proposal: ItineraryProposal, dates: DayDates, da
       date: day.date,
       updateId: randomUUID(),
       status: 'pending',
-      overlap: overlaps(day, n, days, proposal.days),
+      overlap: overlaps(day, n, days, previewDays),
     };
     if (day.kind === 'reschedule') {
       const target = current!.activities!.find(
@@ -208,7 +213,8 @@ export async function itineraryDraftTool(
   grant: OAuthGrant,
   name: 'propose_itinerary' | 'propose_itinerary_edits' | 'get_draft_status',
   args: unknown,
-  direct = false
+  direct = false,
+  previewDays?: DayProposal[]
 ) {
   const parsed =
     name === 'propose_itinerary_edits'
@@ -282,7 +288,7 @@ export async function itineraryDraftTool(
     const days = await calendar(db, parent._id, options());
     return 'edits' in proposal
       ? previewEdits(proposal, datesOf(parent), days)
-      : inspectProposal(proposal, datesOf(parent), days);
+      : inspectProposal(proposal, datesOf(parent), days, previewDays);
   });
   if (!('rows' in preview) || !preview.rows) return { error: preview.error };
   if (direct && preview.rows.some((r) => r.overlap)) return { error: 'ITINERARY_OVERLAP' };

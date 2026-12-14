@@ -223,6 +223,8 @@ it('binds direct expense creation to the selected trip without enabling expense 
     'list_members',
     'propose_expense',
     'create_expense',
+    'propose_expenses',
+    'create_expenses',
     'get_draft_status',
   ]);
   const ref = { grantId, tripId, actorId: actor.userId, clientId: client_id, direct: true };
@@ -538,6 +540,7 @@ describe('Web permission upgrades', () => {
       'list_trips',
       'get_itinerary',
       'propose_itinerary',
+      'propose_itinerary_batch',
       'get_draft_status',
     ]);
     const offer = await pendingUpgrade(db, config, actor, request);
@@ -583,7 +586,9 @@ describe('Web permission upgrades', () => {
     expect((await tools(old.access_token)).status).toBe(401);
     expect((await refresh(old.refresh_token)).status).toBe(400);
     await revoke(form({ token: old.access_token }));
-    expect(await names(upgraded.access_token)).toContain('update_itinerary');
+    expect(await names(upgraded.access_token)).toEqual(
+      expect.arrayContaining(['update_itinerary', 'append_itinerary_batch'])
+    );
     const rotated = await (await refresh(upgraded.refresh_token)).json();
     expect(await names(rotated.access_token)).toContain('update_itinerary');
     expect(await approveStep()).toBeNull();

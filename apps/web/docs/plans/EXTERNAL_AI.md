@@ -4,7 +4,7 @@
 
 ## 目前待辦清單
 
-**下一項是 P17 批次操作，先做多筆分帳支出草稿。** 截至 2026-12-14，已實作至 [P16](#p16-chatgpt-原生附件匯入)（`8957bb1d`），通過本機自動化測試。P17–P21 逐項開發和測試，實機與隔離資料庫驗收集中在 [P22](#p22-統一驗收)。P23 在替代流程驗收通過後才執行。
+**下一項是 P18 擴充復原，先做行程時間與文字修改。** 截至 2026-12-14，已實作至 [P17](#p17-批次支出與多日行程)，通過本機 MCP 測試。P18–P21 逐項開發和測試，實機與隔離資料庫驗收集中在 [P22](#p22-統一驗收)。P23 在替代流程驗收通過後才執行。
 
 ### 換電腦接手
 
@@ -16,21 +16,13 @@
 
 以下為規劃。工具名稱與目前可用權限以[工具契約](#工具契約)為準。
 
-- [ ] **P17 批次操作**。先做[多筆支出草稿與直接寫入](#p17-第一輪實作)，再補多日行程追加的批次結果與失敗重試。沿用 [P10](#p10-行程批次編輯與刪除) 的活動編輯流程。完成時，助理能逐筆說明成功、待審、衝突或失敗，重送不重複入帳或新增活動。
+- [x] **[P17 批次支出與多日行程](#p17-批次支出與多日行程)**。支援分筆草稿、直接寫入及單獨重試。已測權限、分帳、附件、跨夜重疊及重送，實機待 P22。
 - [ ] **P18 擴充復原**。沿用 [P15](#p15-操作紀錄明細與復原) 的 Web 本人復原，先涵蓋行程時間與文字修改，再處理支出金額、付款人及分帳變更。復原後核對預算、分攤與結算，其他旅伴已修改、權限失效或資料不完整時拒絕並說明原因。重送只能復原一次。
 - [ ] **P19 支出關聯行程日**。在支出查詢、新增與修改中支援關聯、改選及解除。沿用 [Expense.itineraryDays](../../src/models/Expense.ts) 與[同旅行檢查](../../src/lib/expenseCreate.ts)。省略欄位保留原關聯，空陣列解除，跨旅行或已刪除的日期拒絕。驗證多日關聯不重複計入支出，也不改分帳。
 - [ ] **P20 旅行清單與隨手記**。分開授權[清單](../../src/models/Checklist.ts)與[共享筆記](../../src/models/Note.ts)的查詢、草稿和直接寫入。支援增修項目、勾選、待辦指派及筆記增修。驗證打包清單只勾選本人，待辦與購物共用完成狀態，未授權者讀不到筆記或附件。
 - [ ] **P21 功能與權限盤點**。逐項比對 Web、[工具清單](../../src/lib/mcp/tools.ts)、[權限設定](../../src/lib/mcp/permissions.ts)和 OAuth 同意頁。更新工具契約及保留在 Web 的功能清單。自動化測試涵蓋舊連線不擴權、保留既有勾選、重新授權、降權與撤銷後的工具可見性及實際呼叫。
 - [ ] **P22 統一驗收**。完成[下方驗收清單](#p22-統一驗收)，記錄測試版本、用戶端、結果和未解限制。失敗項目修正後重測，未支援或未測項目分開標示。
 - [ ] **P23 Web 內建 AI 匯入退場**。依[退場計畫](#web-內建-ai-匯入退場計畫)確認三條替代流程可用，提供轉換說明再移除舊入口和專用依賴。回歸測試手動輸入、既有資料、MCP 草稿審核及直接寫入。
-
-### P17 第一輪實作
-
-從[支出輸入驗證](../../src/lib/mcp/ledgerProposal.ts)、[草稿與寫入](../../src/lib/mcp/ledgerDrafts.ts)和[分帳測試](../../src/__tests__/mcpLedgerDrafts.test.ts)開始。第一個案例是同一趟旅行的三筆消費，各有不同付款人與分攤對象。
-
-1. **批次草稿**。先定義單趟旅行的批次上限與逐筆結果。保留 [16 KiB 請求上限](../../src/lib/mcp/body.ts)，超量提示分批。每筆有穩定的請求識別碼，沿用既有幣別、匯率、分帳、成員版本和附件驗證，可逐筆審核或捨棄。
-2. **直接寫入**。僅在使用者明確要求且具備該功能直接寫入權限時執行。逐筆在交易內重驗角色、授權和版本。每筆結果能對回原輸入與操作紀錄，失敗不影響其他已成功項目。
-3. **回歸測試**。測三筆皆成功、其中一筆成員錯誤、同一收據跨筆重用、逾時後整批重送及中途撤權。相同識別碼搭配不同內容須拒絕。再跑 `pnpm --filter @travel-budget/web typecheck`、`lint`、`test:run` 及 `build`（各自使用同一個 filter）。
 
 ## P22 統一驗收
 
@@ -73,6 +65,20 @@
 ## Web 內建 AI 匯入退場計畫
 
 未來將停用 Web 內建的 AI 匯入，改由使用者選擇的外部助理透過 MCP 處理。現有入口仍可使用，尚未排定下線日期。退場前要核對行程文字匯入及支出文字、收據辨識的替代流程，並告知使用者如何轉換。保留手動輸入、既有資料、MCP 草稿審核和共用寫入服務。
+
+## P17 批次支出與多日行程
+
+[批次工具](../../src/lib/mcp/batch.ts)每次限同一趟旅行，依輸入順序處理 1–10 筆支出或 1–10 個日期。每個項目有獨立的 UUID `requestId`，不另設整批 ID。沿用既有 OAuth 授權、每分鐘額度、附件票券、操作紀錄和 Web 審核頁。不需新增環境變數或遷移。部署後請用戶端重新整理工具清單。
+
+| 操作 | 草稿 | 直接寫入 | 共用欄位 | 每筆輸入 |
+| --- | --- | --- | --- | --- |
+| 新增分帳支出 | `propose_expenses` | `create_expenses` | `tripId`、`list_members` 取得的 `expectedRevision` 與 `baseCurrency` | `expenses[]` 內提供 `requestId` 和[單筆支出](../../src/lib/mcp/ledgerProposal.ts)其餘欄位，可各自指定付款人、分帳、匯率及收據 |
+| 追加多日活動 | `propose_itinerary_batch` | `append_itinerary_batch` | `tripId`、`get_itinerary` 取得的 `expectedStartDate` 與 `expectedEndDate` | `days[]` 提供 `requestId`、`date`、`expectedDay` 和 `activities`，省略 `kind`。新日期需 `expectedDay: null` 和 `dayTitle`，已有日期需 ID 和版本 |
+
+- **送出前**。整份 JSON-RPC 最多 [16 KiB](../../src/lib/mcp/body.ts)，超過回 HTTP 413，請分批。同批日期與請求 ID 各自不可重複，活動合計最多 120 個。共用欄位、識別碼或批次限制不符，回 `INVALID_BATCH` 且整批不執行。收據和行程票券需另有對應附件權限，一張只能用一次。
+- **逐筆處理**。各項沿用[單筆支出](../../src/lib/mcp/ledgerDrafts.ts)或[行程](../../src/lib/mcp/itineraryDrafts.ts)流程。每個新項目分別計入原限流額度。直接寫入須經使用者明確要求，每次交易重驗授權、角色與版本。跨夜重疊時，草稿提示衝突，直接追加會保留先前已寫入的日期並拒絕重疊項目。需整批一起成功的活動移動、排序、刪除仍使用 [P10](#p10-行程批次編輯與刪除)。
+- **解讀結果**。`results[]` 依輸入順序回傳 `requestId`、狀態及行程日期。每份草稿有自己的 `draftId` 和 `reviewUrl`，可個別審核、捨棄並用 `get_draft_status` 查詢。只有 `applied` 表示已寫入。`partial` 表示結果不同，須逐筆檢查。單筆錯誤另附 `error` 和 `message`。
+- **重試**。例如第一筆成功、第二筆成員錯誤、第三筆逾時，保留第一筆，第二筆修正並換新 ID，第三筆若為 `unknown`，只可用原工具、原 ID 和相同內容重送。也可原樣重送整批。已保存的請求改內容或切換草稿與直接寫入會回 `REQUEST_ID_REUSED`。版本衝突先重讀，勿重送已成功項目的新 ID。
 
 ## P16 ChatGPT 原生附件匯入
 
@@ -210,12 +216,14 @@
 | --- | --- | --- |
 | `set_my_budget` | `budget:read budget:draft budget:write` | 更新本人總額或指定分類，保留其餘項目 |
 | `update_itinerary` | `itinerary:read itinerary:draft itinerary:write` | 管理員每次追加一天的活動或調整一個活動的時間 |
+| `append_itinerary_batch` | `itinerary:read itinerary:draft itinerary:write` | 管理員[逐日追加行程](#p17-批次支出與多日行程) |
+| `create_expenses` | `members:read expenses:draft expenses:write` | [逐筆新增分帳支出](#p17-批次支出與多日行程) |
 | `create_expense` | `members:read expenses:draft expenses:write` | 新增一筆支出與分攤，無須開放歷史明細 |
 | `update_expense`、`delete_expense` | `members:read expenses:read expenses:draft expenses:edit expenses:write`，刪除另需 `expenses:delete` | [修改一筆支出、調整分帳或刪除](#p11-支出修改分帳調整與刪除) |
 | `record_repayment` | `members:read settlement:read repayment:draft repayment:write` | 登記已完成的還款，不會轉帳 |
 | `create_virtual_member`、`rename_virtual_member` | `members:read members:draft members:write` | 管理員新增或改名一位虛擬成員 |
 
-直接工具沿用對應草稿的輸入格式與版本檢查。行程的 `days` 限一個日期，偵測到重疊時停止，可改送草稿。正式交易內重驗連線、功能權限與旅行角色。成功回傳 `tripId`、`requestId` 及 `status: "applied"`，不提供審核連結。即使已允許直接寫入，`propose_*` 仍只建立草稿，不能用相同請求 ID 將草稿改成直接寫入。
+直接工具沿用對應草稿的輸入格式與版本檢查。`update_itinerary` 的 `days` 限一個日期，偵測到重疊時停止，可改送草稿。正式交易內重驗連線、功能權限與旅行角色。單筆成功回傳 `tripId`、`requestId` 及 `status: "applied"`，不提供審核連結。即使已允許直接寫入，`propose_*` 仍只建立草稿，不能用相同請求 ID 將草稿改成直接寫入。
 
 ### 操作紀錄與重送處理
 
@@ -447,6 +455,8 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `get_itinerary` | `itinerary:read` | 指定旅行、日期範圍，回傳日和活動 ID、標題、時間、跨日、地點名稱與版本。排除日說明、備註、訂位碼、票券與分享碼 |
 | `get_my_budget` | `budget:read` | [readBudget](../../src/lib/budgetRead.ts) 的本人總額、分類、分攤進度、剩餘、幣別及版本。未設定與零分開 |
 | `propose_itinerary` | `itinerary:read` 與 `itinerary:draft`，限管理員 | 按日期新增活動，或按活動 ID 與版本調整原日期的起迄時間。首版不提供刪除或整日取代 |
+| `propose_itinerary_batch` | `itinerary:read` 與 `itinerary:draft`，限管理員 | [逐日建立活動追加草稿](#p17-批次支出與多日行程) |
+| `propose_expenses` | `members:read`、`expenses:draft` | [逐筆建立分帳支出草稿](#p17-批次支出與多日行程) |
 | `propose_my_budget` | `budget:read` 與 `budget:draft` | 只傳希望變更的總額或分類、基準幣別與讀取版本，伺服器合併後顯示差異 |
 | `list_members` | `members:read` | 成員 ID、顯示名稱、是否虛擬、本人標記、名單版本與基準幣別 |
 | `propose_virtual_member` | `members:read`、`members:draft`，限管理員 | 新增一位可參與分帳的虛擬成員草稿 |
@@ -462,7 +472,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `propose_repayment` | `members:read`、`settlement:read`、`repayment:draft` | 已支付款項的登記草稿 |
 | `get_draft_status` | 原草稿所需授權 | 建立旅行只需草稿 ID。其餘依本人、連線、旅行與草稿 ID 查詢旅行修改、行程逐日結果或預算、支出、還款及虛擬成員草稿狀態，不回傳審核時編輯的內容 |
 
-含[行程批次編輯](#p10-行程批次編輯與刪除)共十二種提案工具會保存草稿，標為寫入。嚴格驗證輸入，回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。十二種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。另有兩項附件工具與九項唯讀工具。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+含[行程批次編輯](#p10-行程批次編輯與刪除)共十四種提案工具會保存草稿，標為寫入。嚴格驗證輸入，每份草稿回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。十四種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。另有兩項附件工具與九項唯讀工具。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -503,5 +513,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 14. **P14 收據與附件上傳**。已實作 `prepare_attachment_upload`、收據新增／補附與行程附件的草稿／直接寫入、檔頭 magic bytes 驗證、Web 預覽與過期清理 cron。待套用遷移與 Muse／Grok 實機 `PUT` 驗收。
 15. **[P15 操作紀錄明細與復原](#p15-操作紀錄明細與復原)**。已測篩選、審核後差異、降權、版本衝突與重送，待隔離資料庫與實機驗收。
 16. **[P16 ChatGPT 原生附件匯入](#p16-chatgpt-原生附件匯入)**。已測檔案參數、來源限制、權限變動、並行重送、收據草稿及行程直接寫入。待跨助理與 R2 實機驗收。
+17. **[P17 批次支出與多日行程](#p17-批次支出與多日行程)**。已測分筆審核、部分失敗、相同 ID 重送、跨日撞期及撤權，待 P22 統一驗收。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

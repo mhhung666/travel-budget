@@ -34,15 +34,16 @@ const appendActivity = itineraryImportActivitySchema
   })
   .extend({ uploadIds: uploadIdListSchema.optional() })
   .strict();
+export const appendDaySchema = z.strictObject({
+  kind: z.literal('append'),
+  date: dateSchema,
+  expectedDay: expectedDay.nullable(),
+  dayTitle: z.string().trim().min(1).max(limits.dayTitleCharacters).optional(),
+  activities: z.array(appendActivity).min(1).max(limits.activitiesPerDay),
+});
 const operation = z
   .discriminatedUnion('kind', [
-    z.strictObject({
-      kind: z.literal('append'),
-      date: dateSchema,
-      expectedDay: expectedDay.nullable(),
-      dayTitle: z.string().trim().min(1).max(limits.dayTitleCharacters).optional(),
-      activities: z.array(appendActivity).min(1).max(limits.activitiesPerDay),
-    }),
+    appendDaySchema,
     z.strictObject({
       kind: z.literal('reschedule'),
       date: dateSchema,

@@ -136,6 +136,7 @@ it('limits proposal discovery to an OAuth trip with both permissions', async () 
     ['list_trips', true],
     ['get_itinerary', true],
     ['propose_itinerary', false],
+    ['propose_itinerary_batch', false],
     ['get_draft_status', true],
   ]);
   expect(tripAccess.safeParse([{ tripId, scopes: ['itinerary:draft'] }]).success).toBe(false);
