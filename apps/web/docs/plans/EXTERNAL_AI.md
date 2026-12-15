@@ -4,7 +4,7 @@
 
 ## 目前待辦清單
 
-**下一項是 P21 功能與權限盤點。** 截至 2026-12-15，已實作至 [P20](#p20-旅行清單與隨手記)，通過本機 MCP 測試。P21 接續完成盤點與回歸測試，實機與隔離資料庫驗收集中在 [P22](#p22-統一驗收)。P23 在替代流程驗收通過後才執行。
+**下一項是 P22 統一驗收。** 截至 2026-12-15，已完成 [P21 功能與權限盤點](#p21-功能與權限盤點) 並通過本機 MCP 與權限生命週期自動化測試。實機、跨助理與隔離資料庫驗收集中在 [P22](#p22-統一驗收)，P23 在替代流程驗收通過後才執行。
 
 ### 換電腦接手
 
@@ -20,7 +20,7 @@
 - [x] **[P18 擴充復原](#p18-擴充復原)**。已涵蓋行程時間與同日文字修改，以及支出基本資料、金額、付款人與分帳復原；已測預算、分攤與結算還原、旅伴修改衝突、撤權、資料不完整拒絕與單次復原，實機待 P22。
 - [x] **[P19 支出關聯行程日](#p19-支出關聯行程日)**。在支出查詢、新增（含批次）與修改中支援關聯、改選及解除。沿用 [Expense.itineraryDays](../../src/models/Expense.ts) 與[同旅行檢查](../../src/lib/expenseCreate.ts)，並整合 Web 審核與 [P18](#p18-擴充復原) 復原。已測跨旅行／已刪除日期拒絕、省略保留、空陣列解除、多日統計不重複計入及不改分帳，實機待 P22。
 - [x] **[P20 旅行清單與隨手記](#p20-旅行清單與隨手記)**。分開授權[清單](../../src/models/Checklist.ts)與[共享筆記](../../src/models/Note.ts)的查詢、草稿和直接寫入。支援增修項目、勾選、待辦指派及筆記增修，並附 Web 審核與草稿索引遷移。已測打包清單只勾選本人、待辦與購物共用完成狀態、成員指派、筆記附件隱藏與保留及撤權／並行衝突，實機待 P22。
-- [ ] **P21 功能與權限盤點**。逐項比對 Web、[工具清單](../../src/lib/mcp/tools.ts)、[權限設定](../../src/lib/mcp/permissions.ts)和 OAuth 同意頁。更新工具契約及保留在 Web 的功能清單。自動化測試涵蓋舊連線不擴權、保留既有勾選、重新授權、降權與撤銷後的工具可見性及實際呼叫。
+- [x] **[P21 功能與權限盤點](#p21-功能與權限盤點)**。已逐項比對 Web、[工具清單](../../src/lib/mcp/tools.ts)、[權限設定](../../src/lib/mcp/permissions.ts)、OAuth 同意頁及四語系翻譯，並更新下方工具契約與保留在 Web 的功能清單。自動化測試涵蓋舊連線不擴權、保留既有勾選、重新授權、降權與撤銷後的工具可見性、實際呼叫與待審草稿失效，實機待 P22。
 - [ ] **P22 統一驗收**。完成[下方驗收清單](#p22-統一驗收)，記錄測試版本、用戶端、結果和未解限制。失敗項目修正後重測，未支援或未測項目分開標示。
 - [ ] **P23 Web 內建 AI 匯入退場**。依[退場計畫](#web-內建-ai-匯入退場計畫)確認三條替代流程可用，提供轉換說明再移除舊入口和專用依賴。回歸測試手動輸入、既有資料、MCP 草稿審核及直接寫入。
 
@@ -65,6 +65,26 @@
 ## Web 內建 AI 匯入退場計畫
 
 未來將停用 Web 內建的 AI 匯入，改由使用者選擇的外部助理透過 MCP 處理。現有入口仍可使用，尚未排定下線日期。退場前要核對行程文字匯入及支出文字、收據辨識的替代流程，並告知使用者如何轉換。保留手動輸入、既有資料、MCP 草稿審核和共用寫入服務。
+
+## P21 功能與權限盤點
+
+已逐項核對 [MCP 工具定義](../../src/lib/mcp/tools.ts)（49 項工具）、[OAuth 權限清單](../../src/lib/mcp/access.ts)（32 項可選權限與 `trips:read`）、[Web 權限編輯器](../../src/lib/mcp/permissions.ts)（10 項功能與 6 項進階／刪除／附件選項）、OAuth 同意頁與繁中／簡中／英／日四語系文案。每項可選權限皆有標籤及控制項，有前置條件的權限須一併授予所需權限。建立旅行屬帳號層級授權，不要求使用者已是其他旅行的管理員。既有旅行的管理操作則逐趟檢查本人角色。
+
+[權限盤點測試](../../src/__tests__/mcpPermissionAudit.test.ts)逐一比對下表工具名稱與程式註記，並透過 OAuth 和 MCP 路由驗證一般成員、舊連線、重新授權、降權與撤銷。[設定頁測試](../../src/__tests__/mcpConsent.test.tsx)驗證新增權限時保留既有勾選。舊連線不自動取得新權限。降權後，同一權杖只能使用保留的權限，失去必要權限的草稿無法查詢或套用。撤銷後整條連線失效。
+
+### 保留在 Web 的功能清單
+
+以下 Web／App 功能刻意不開放外部 MCP 工具，維持站內操作或既有隱私邊界：
+
+| 領域 | 保留在 Web（及支援端 App）的功能 | 說明 |
+| --- | --- | --- |
+| 帳號與安全 | 註冊／登入、密碼變更、重設密碼、變更 Email、頭像、通知偏好、語系、連線管理與復原 | 本人帳號憑證、OAuth 同意頁、權限調整、草稿審核及操作紀錄復原限站內登入 |
+| 旅行生命週期 | 封存／解除封存、刪除旅行、自訂匯率與常用幣別、公開分享與加入邀請碼 | 高風險或公開分享設定由站內管理，MCP 僅讀寫名稱、說明、起訖日與目的地 |
+| 成員與好友 | 邀請／移除真人成員、轉為真人成員、認領虛擬成員、調整成員／admin 角色、好友列表 | MCP 僅支援讀取成員名單，以及管理員建立或改名虛擬成員 |
+| 行程隱私與匯出 | 讀取活動備註、讀寫訂位碼、活動刪除選取預覽、日說明編輯、行程 CSV／PDF 匯出 | MCP 進階編輯可寫入活動備註，無法讀取原備註，也無法讀取或修改訂位碼 |
+| 支出隱私與分析 | 支出留言、自訂標籤讀取與編輯、既有收據預覽與個別刪除、支出 CSV 匯出、離線記帳 | MCP 可附加新收據，無法單獨下載或刪除既有收據。刪除整筆支出會一併移除留言與收據連結，僅清理不再被引用的附件 |
+| 預算與還款細節 | 清空或歸零個人預算、撤銷已登記還款、讀取還款備註、傳送提醒還款通知 | `propose_my_budget`／`set_my_budget` 只調整正數金額；結算查詢排除還款備註 |
+| 清單、隨手記與社群 | 刪除清單或清單項目、刪除隨手記、隨手記照片附件及轉為行程、統計圖表、地圖、成就、相簿、年度回顧、站內通知 | 隨手記讀取排除照片附件且保留不變；相簿、地圖與統計分析留待站內瀏覽與匯出 |
 
 ## P20 旅行清單與隨手記
 
@@ -182,9 +202,9 @@
 
 每次操作一筆全團支出。成員重新連線時請求 `trips:read members:read expenses:read expenses:draft expenses:edit`，在 Web 開啟旅伴讀取、支出草稿及全團支出明細，勾選修改既有支出。刪除另需勾選 `expenses:delete`。若要免逐筆審核，另請求 `expenses:write` 並選「直接寫入」，這時已授權的刪除也會立即生效。原連線不自動擴權，沿用既有回呼、環境變數和帳務草稿索引。
 
-1. 用 `list_expenses` 找到目標，向使用者釐清同名或相似項目。用 `get_expense({tripId, expenseId})` 取得當前支出、成員、`ledger.baseCurrency` 和支出版本 `revision`。原始金額為 `originalAmount`，`amount` 及每人分攤為帳本幣別。回應不含附件、標籤、留言或行程關聯。
+1. 用 `list_expenses` 找到目標，向使用者釐清同名或相似項目。用 `get_expense({tripId, expenseId})` 取得當前支出、成員、`ledger.baseCurrency` 和支出版本 `revision`。原始金額為 `originalAmount`，`amount` 及每人分攤為帳本幣別。回應包含 `itineraryDayIds`，不含附件、標籤或留言。
 2. 使用新 UUID 作為 `requestId`，帶入 `tripId`、`expenseId`、`baseCurrency` 與支出的 `expectedRevision`。修改用 `propose_expense_update` 或 `update_expense`，在 `changes` 中傳入下表內容。刪除用 `propose_expense_delete` 或 `delete_expense`，省略 `changes`。
-3. 草稿須由本人在 Web 核對原始支出和每人分攤，刪除時另勾選確認。刪除會一併移除留言及收據連結，僅清理未再被引用的附件。修改保留附件、標籤及行程關聯。還款紀錄不變，重新讀取結算即可查看更新後的餘額。
+3. 草稿須由本人在 Web 核對原始支出和每人分攤，刪除時另勾選確認。刪除會一併移除留言及收據連結，僅清理未再被引用的附件。修改保留附件與標籤，省略 `itineraryDayIds` 時保留原行程關聯。還款紀錄不變，重新讀取結算即可查看更新後的餘額。
 
 | `changes.mode` | 內容 |
 | --- | --- |
@@ -199,7 +219,7 @@
 
 | 工具 | 行為 |
 | --- | --- |
-| `propose_itinerary_edits` | 產生整批草稿與 `reviewUrl`。本人可修訂提案中的標題、地點文字和備註，刪除或時間重疊須另行勾選確認。 |
+| `propose_itinerary_edits`、`edit_itinerary` | `itinerary:read`、`itinerary:draft`、`itinerary:edit`（限管理員，直接寫入另需 `itinerary:write`，刪除另需 `itinerary:delete`，含 `uploadIds` 另需 `itinerary:attach`） | 批次編輯多日標題、活動（含唯寫備註）、跨日移動、排序、附加票券及刪除活動 |
 | `edit_itinerary` | 依明確指示立即套用整批，成功回傳 `applied`。若偵測到新增的時間重疊，改送草稿或調整時間。 |
 
 先從 `list_trips` 確認該趟的角色與權限，再從 `get_itinerary` 取得日期、行程日及活動的 ID 與版本。以下範例將午餐移到隔天、改名並新增咖啡行程。實際呼叫須用查到的 ID 與版本，以及新的請求 UUID。
@@ -482,31 +502,35 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 
 | 工具 | 需要的權限 | 行為 |
 | --- | --- | --- |
-| `list_trips` | `trips:read` | 只列已授權且仍屬成員的旅行 ID、名稱、本人角色、日期、基準幣別及可用操作 |
-| [旅行管理工具](#p13-建立旅行與編輯基本資料) | 建立與基本資料讀寫分開授權 | 建立旅行、讀取與編輯基本資料 |
-| `get_itinerary` | `itinerary:read` | 指定旅行、日期範圍，回傳日和活動 ID、標題、時間、跨日、地點名稱與版本。排除日說明、備註、訂位碼、票券與分享碼 |
-| `get_my_budget` | `budget:read` | [readBudget](../../src/lib/budgetRead.ts) 的本人總額、分類、分攤進度、剩餘、幣別及版本。未設定與零分開 |
-| `propose_itinerary` | `itinerary:read` 與 `itinerary:draft`，限管理員 | 按日期新增活動，或按活動 ID 與版本調整原日期的起迄時間。首版不提供刪除或整日取代 |
-| `propose_itinerary_batch` | `itinerary:read` 與 `itinerary:draft`，限管理員 | [逐日建立活動追加草稿](#p17-批次支出與多日行程) |
-| `propose_expenses` | `members:read`、`expenses:draft` | [逐筆建立分帳支出草稿](#p17-批次支出與多日行程) |
-| `propose_my_budget` | `budget:read` 與 `budget:draft` | 只傳希望變更的總額或分類、基準幣別與讀取版本，伺服器合併後顯示差異 |
-| `list_members` | `members:read` | 成員 ID、顯示名稱、是否虛擬、本人標記、名單版本與基準幣別 |
-| `propose_virtual_member` | `members:read`、`members:draft`，限管理員 | 新增一位可參與分帳的虛擬成員草稿 |
-| `propose_rename_member` | `members:read`、`members:draft`，限管理員 | 依成員 ID 提出虛擬成員改名草稿 |
-| `list_expenses` | `members:read`、`expenses:read` | 付款人、分攤、關聯行程日 `itineraryDayIds` 與支出明細。每頁 20 筆，支援 `itineraryDayId` 等篩選與 `cursor` 續查，排除附件及標籤 |
-| `get_expense`、`propose_expense_update` | `members:read expenses:read expenses:draft expenses:edit` | 讀取單筆支出（含 `itineraryDayIds`）及版本，或提出基本資料、分帳與行程日關聯修改草稿 |
-| `propose_expense_delete` | 同上，另需 `expenses:delete` | 提出單筆刪除草稿 |
-| `prepare_attachment_upload` | `expenses:attach` 或 `itinerary:attach` | 簽發 120 秒不可變 R2 `PUT` 上傳票券（收據或行程票券，最多 8 MB） |
-| `import_chatgpt_attachment` | `expenses:attach` 或 `itinerary:attach` | 匯入一份對話附件並回傳可用的 `uploadId`，最多 8 MiB |
-| `propose_expense_receipts`、`attach_expense_receipts` | `expenses:edit`、`expenses:attach`（直接寫入另需 `expenses:write`） | 將已上傳的收據關聯至既有支出，不更動金額與分攤 |
-| `get_settlement` | `members:read`、`settlement:read` | 全團支出總額、各成員餘額、建議轉帳及結算版本，排除還款備註 |
-| `list_checklists`、`propose_checklist`、`propose_checklist_update` | `checklists:read`、`checklists:draft`（直接寫入需 `checklists:write`） | 讀取與協作待辦、打包（只勾本人）與購物清單，支援項目增修與待辦指派 |
-| `list_notes`、`propose_note`、`propose_note_update` | `notes:read`、`notes:draft`（直接寫入需 `notes:write`） | 讀取與增修共享隨手記文字及置頂狀態，排除並保留照片附件 |
-| `propose_expense` | `members:read`、`expenses:draft` | 單筆支出及四種分攤草稿 |
-| `propose_repayment` | `members:read`、`settlement:read`、`repayment:draft` | 已支付款項的登記草稿 |
-| `get_draft_status` | 原草稿所需授權 | 建立旅行只需草稿 ID。其餘依本人、連線、旅行與草稿 ID 查詢旅行修改、行程逐日結果或預算、支出、還款、虛擬成員、清單與隨手記草稿狀態，不回傳審核時編輯的內容 |
+| `list_trips` | `trips:read` | 只列已授權且仍屬成員的旅行 ID、名稱、本人角色、日期、基準幣別與可用權限 |
+| `get_trip_settings` | `trip-settings:read`（限管理員） | 讀取旅行名稱、說明、起訖日期、目的地座標、基準幣別與版本 |
+| `propose_trip_create`、`create_trip` | `trip-create:draft`（直接寫入需 `trip-create:write`，僅全旅行授權） | 建立新旅行草稿或直接建立，由本人擔任管理員 |
+| `propose_trip_update`、`update_trip` | `trip-settings:read`、`trip-settings:draft`（直接寫入需 `trip-settings:write`，限管理員） | 提案或直接修改旅行名稱、說明、起訖日期與目的地座標 |
+| `get_itinerary` | `itinerary:read` | 指定旅行與日期範圍讀取日和活動 ID、標題、時間、跨日、地點名稱與版本，排除日說明、備註、訂位碼與票券 |
+| `propose_itinerary` | `itinerary:read`、`itinerary:draft`（限管理員，含 `uploadIds` 另需 `itinerary:attach`） | 1–14 天，每日可追加活動或調整一個活動在原日的時間，逐日審核 |
+| `update_itinerary` | 同上，另需 `itinerary:write` | 直接寫入，限 1 天，追加活動或調整一個活動在原日的時間 |
+| `propose_itinerary_batch`、`append_itinerary_batch` | `itinerary:read`、`itinerary:draft`（限管理員，直接寫入另需 `itinerary:write`，含 `uploadIds` 另需 `itinerary:attach`） | 1–10 天，僅追加活動，每個日期使用獨立的 `requestId`，可逐日重試 |
+| `propose_itinerary_edits`、`edit_itinerary` | 同上，另需 `itinerary:edit`（含刪除活動另需 `itinerary:delete`；限管理員） | 批次編輯多日標題、活動（含唯寫備註）、跨日移動、排序、附件及刪除 |
+| `get_my_budget` | `budget:read` | [readBudget](../../src/lib/budgetRead.ts) 的本人總額、分類、分攤進度、剩餘、幣別與版本；未設定與零分開 |
+| `propose_my_budget`、`set_my_budget` | `budget:read`、`budget:draft`（直接寫入需 `budget:write`） | 調整本人正數總額或分類預算，採帳本幣別與既有到分規則 |
+| `list_members` | `members:read` | 列出成員 ID、顯示名稱、是否虛擬、本人標記、名單版本與基準幣別 |
+| `propose_virtual_member`、`create_virtual_member`、`propose_rename_member`、`rename_virtual_member` | `members:read`、`members:draft`（直接寫入需 `members:write`；限管理員） | 新增可參與分帳的虛擬成員或依成員 ID 改名 |
+| `list_expenses` | `members:read`、`expenses:read` | 付款人、分攤、`itineraryDayIds` 與支出明細；每頁 20 筆，支援 `itineraryDayId` 等篩選與 `cursor`，排除附件及標籤 |
+| `propose_expense`、`create_expense`、`propose_expenses`、`create_expenses` | `members:read`、`expenses:draft`（直接寫入需 `expenses:write`；含 `uploadIds` 另需 `expenses:attach`） | 單筆或多筆（1–10 筆）新增分帳支出，支援四種分攤與 `itineraryDayIds` |
+| `get_expense`、`propose_expense_update`、`update_expense` | `members:read`、`expenses:read`、`expenses:draft`、`expenses:edit`（直接寫入另需 `expenses:write`） | 讀取單筆支出（含 `itineraryDayIds`）與版本，或進行 `basic`（含 `itineraryDayIds`）／`split` 修改 |
+| `propose_expense_delete`、`delete_expense` | 同上，另需 `expenses:delete`（直接寫入另需 `expenses:write`） | 刪除單筆支出及其留言，移除收據連結，清理不再被引用的附件 |
+| `prepare_attachment_upload` | 收據需 `members:read`、`expenses:draft`、`expenses:attach`。行程票券限管理員，需 `itinerary:read`、`itinerary:draft`、`itinerary:attach` | 簽發 120 秒有效、不可覆寫的 R2 `PUT` 上傳網址，最多 8 MiB |
+| `import_chatgpt_attachment` | 同上，依收據或行程票券分別檢查 | 匯入一份對話附件並回傳可用的 `uploadId`，最多 8 MiB |
+| `propose_expense_receipts`、`attach_expense_receipts` | `members:read`、`expenses:read`、`expenses:draft`、`expenses:edit`、`expenses:attach`（直接寫入另需 `expenses:write`） | 將已上傳的收據關聯至既有支出，不更動金額與分攤 |
+| `get_settlement` | `members:read`、`settlement:read` | 全團支出總額、各成員餘額、建議轉帳與結算版本，排除還款備註 |
+| `propose_repayment`、`record_repayment` | `members:read`、`settlement:read`、`repayment:draft`（直接寫入需 `repayment:write`） | 登記已完成的基準幣還款（不進行實際轉帳） |
+| `list_checklists` | `checklists:read` | 分頁讀取待辦、打包與購物清單及版本 |
+| `propose_checklist`、`create_checklist`、`propose_checklist_update`、`update_checklist` | `checklists:read`、`checklists:draft`（直接寫入另需 `checklists:write`） | 新增清單、增修項目與指派待辦，打包項目僅能變更本人勾選 |
+| `list_notes` | `notes:read` | 分頁讀取共享隨手記及版本，排除照片附件 |
+| `propose_note`、`create_note`、`propose_note_update`、`update_note` | `notes:read`、`notes:draft`（直接寫入另需 `notes:write`） | 新增或修改文字及置頂狀態，保留照片附件與轉行程狀態 |
+| `get_draft_status` | 有任一有效的 `:draft` 權限就會列出工具。查詢時須具備該草稿所屬功能的 `:draft`、所需進階編輯、刪除或附件權限及對應角色 | 僅限本人同一助理連線。建立旅行只需草稿 ID，其餘須指定旅行與草稿 ID。只回傳狀態，不含審核時改寫的內容 |
 
-含[行程批次編輯](#p10-行程批次編輯與刪除)、清單與隨手記共十八種提案工具會保存草稿，標為寫入。嚴格驗證輸入，每份草稿回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。十八種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。另有兩項附件工具與十一項唯讀工具。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+上表合計 **49 項工具**：**18** 項提案工具（`readOnlyHint: false`、`destructiveHint: false`、`idempotentHint: true`）、**18** 項直接寫入工具（`readOnlyHint: false`、`destructiveHint: true`、`idempotentHint: true`）、**2** 項附件上傳／匯入工具（`readOnlyHint: false`、`destructiveHint: false`）與 **11** 項唯讀工具（`readOnlyHint: true`）。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -551,5 +575,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 18. **[P18 擴充復原](#p18-擴充復原)**。已測行程時間／同日文字修改與支出金額、付款人、外幣分帳復原，核對預算、分攤與結算還原，並驗證旅伴修改衝突、撤權／降權、資料不完整說明與單次復原，待 P22 統一驗收。
 19. **[P19 支出關聯行程日](#p19-支出關聯行程日)**。已測支出查詢與 `itineraryDayId` 篩選、單筆與批次新增、`basic`／`split` 修改（省略保留、取代與 `[]` 解除）、跨旅行與已刪除日期拒絕、Web 審核、P18 復原及多日統計不重複計入與分帳不變，待 P22 統一驗收。
 20. **[P20 旅行清單與隨手記](#p20-旅行清單與隨手記)**。已測清單／隨手記獨立授權、非管理員成員存取、`packing` 只勾選本人與 `todo`/`shopping` 共用狀態、成員指派、筆記附件隱藏與修改保留、並行版本衝突、撤權拒絕、操作紀錄與 Web 同意頁，待套用遷移與 P22 統一驗收。
+21. **[P21 功能與權限盤點](#p21-功能與權限盤點)**。已逐項盤點 Web、49 項 MCP 工具、32 項可選權限、OAuth 同意頁與四語系文案，整理保留在 Web 的功能清單與完整工具契約；並以自動化測試驗證結構一致性、舊連線不擴權、保留既有勾選、重新授權、降權及撤銷後的工具可見性、實際呼叫與待審草稿阻擋，實機驗收待 P22。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

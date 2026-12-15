@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-15：MCP 功能與權限盤點
+
+- 逐項盤點 Web、49 項 MCP 工具、32 項可選權限、OAuth 同意頁與四語系文案，於 [EXTERNAL_AI.md](../apps/web/docs/plans/EXTERNAL_AI.md#p21-功能與權限盤點) 補齊保留在 Web 的功能清單與完整工具契約。
+- Web 回歸測試逐項核對工具名稱與註記，驗證一般成員角色、既有勾選、舊連線不擴權、重新授權、部分降權後的草稿存取與撤銷。跨助理實機與隔離資料庫驗收留待 P22。
+
 ### 2026-12-15：MCP 旅行清單與隨手記
 
 - Web 新增分開授權的 [旅行清單與隨手記 MCP 工具](../apps/web/docs/plans/EXTERNAL_AI.md#p20-旅行清單與隨手記)（`checklists:read/draft/write`、`notes:read/draft/write`）及 Web 審核頁與操作紀錄篩選。

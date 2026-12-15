@@ -338,6 +338,64 @@ it('keeps existing direct access checked and asks only for a newly selected feat
   }
 });
 
+it('preserves existing direct, advanced, history, and checklist checkboxes when adding notes reauthorization', async () => {
+  const scopes = [
+    'budget:read',
+    'budget:draft',
+    'budget:write',
+    'members:read',
+    'expenses:read',
+    'expenses:draft',
+    'expenses:write',
+    'expenses:edit',
+    'expenses:attach',
+    'checklists:read',
+    'checklists:draft',
+    'checklists:write',
+  ];
+  mock.connections.mockResolvedValueOnce([
+    {
+      _id: 'muse',
+      clientName: 'Meta Muse',
+      expiresAt: new Date(Date.now() + 3600000),
+      scope: ['trips:read', ...scopes].join(' '),
+      trips: [],
+      allTripScopes: scopes,
+      permissionRevision: 1,
+    },
+  ]);
+  render(await Assistants());
+  fireEvent.click(screen.getByRole('button', { name: 'edit' }));
+  for (const name of [
+    'ack:budget:write',
+    'ack:expenses:write',
+    'ack:expenses:edit',
+    'ack:expenses:attach',
+    'ack:checklists:write',
+  ]) {
+    expect(document.querySelector<HTMLInputElement>(`input[name="${name}"]`)).toBeChecked();
+  }
+  expect(screen.getByLabelText('history')).toBeChecked();
+  fireEvent.change(screen.getByLabelText('features.notes'), { target: { value: 'direct' } });
+  const notesAck = document.querySelector<HTMLInputElement>('input[name="ack:notes:write"]')!;
+  expect(notesAck).toBeRequired();
+  expect(notesAck).not.toBeChecked();
+  expect(screen.getByText('reauthTitle')).toBeInTheDocument();
+  expect(screen.getByText('notesRead')).toBeInTheDocument();
+  expect(screen.getByText('notesDraft')).toBeInTheDocument();
+  expect(screen.getByText('notesWrite')).toBeInTheDocument();
+  for (const name of [
+    'ack:budget:write',
+    'ack:expenses:write',
+    'ack:expenses:edit',
+    'ack:expenses:attach',
+    'ack:checklists:write',
+  ]) {
+    expect(document.querySelector<HTMLInputElement>(`input[name="${name}"]`)).toBeChecked();
+  }
+  expect(screen.getByLabelText('history')).toBeChecked();
+});
+
 it('requires opt-in per trip and clears optional permissions on deselection', () => {
   render(
     <ConsentForm
