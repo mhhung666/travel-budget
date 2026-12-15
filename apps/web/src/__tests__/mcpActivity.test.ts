@@ -48,7 +48,9 @@ it('limits activity to active owner grants, reads metadata only and sorts indivi
       });
       expect(JSON.stringify(options.projection)).not.toMatch(/proposal|members|before|original/);
       return {
-        sort: () => ({ limit: (n: number) => ({ toArray: () => stored[name].slice(0, n) }) }),
+        sort: () => ({
+          limit: (n: number) => ({ toArray: () => (stored[name] ?? []).slice(0, n) }),
+        }),
       };
     },
   }));

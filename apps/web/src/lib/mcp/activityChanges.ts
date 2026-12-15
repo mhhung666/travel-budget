@@ -42,6 +42,10 @@ export type ActivityChange = {
     | 'payment'
     | 'receipts'
     | 'itineraryDays'
+    | 'checklistTitle'
+    | 'checklistItem'
+    | 'noteText'
+    | 'notePinned'
     | 'originalAmount'
     | 'rate';
   summaryOnly?: true;

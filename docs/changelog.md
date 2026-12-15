@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 2026-12-15：MCP 旅行清單與隨手記
+
+- Web 新增分開授權的 [旅行清單與隨手記 MCP 工具](../apps/web/docs/plans/EXTERNAL_AI.md#p20-旅行清單與隨手記)（`checklists:read/draft/write`、`notes:read/draft/write`）及 Web 審核頁與操作紀錄篩選。
+- 清單與隨手記支援分頁讀取，隨手記照片不回傳且原樣保留。打包只勾選本人，待辦與購物保留原完成者，改派給同名旅伴時顯示 ID 尾碼。
+- 新增草稿索引遷移 `20261215010000-mcp-checklist-note-drafts.js`，跨助理實機與遷移驗收留待 P22。
+
 ### 2026-12-15：MCP 支出關聯行程日
 
 - Web MCP 支出查詢（`list_expenses` 含 `itineraryDayId` 篩選、`get_expense`）、單筆與批次新增及修改（`basic`／`split`）支援[關聯、改選與解除行程日](../apps/web/docs/plans/EXTERNAL_AI.md#p19-支出關聯行程日)，省略保留原關聯、空陣列解除，並於提案前與寫入交易內拒絕跨旅行或已刪除日期。

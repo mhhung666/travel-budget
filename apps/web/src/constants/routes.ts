@@ -37,6 +37,8 @@ export const ROUTES = {
   ITINERARY_DRAFT: (id: string) => '/settings/assistants/itinerary/' + id,
   TRIP_DRAFT: (id: string) => '/settings/assistants/trips/' + id,
   MEMBER_DRAFT: (id: string) => '/settings/assistants/members/' + id,
+  CHECKLIST_DRAFT: (id: string) => '/settings/assistants/checklists/' + id,
+  NOTE_DRAFT: (id: string) => '/settings/assistants/notes/' + id,
   LEDGER_DRAFT: (id: string) => '/settings/assistants/ledger/' + id,
   BUDGET_DRAFT: (id: string) => '/settings/assistants/budget/' + id,
   SETTINGS_ASSISTANTS: '/settings/assistants',

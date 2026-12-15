@@ -25,6 +25,21 @@ import {
   renameProposal,
 } from './memberDrafts';
 import { itineraryEditsSchema } from './itineraryEdits';
+import { collectionListSchema, MAX_TOOL_RESULT_BYTES } from './collectionPage';
+import { checklistDraftTool, listChecklists } from './checklistDrafts';
+import {
+  checklistCreateProposal,
+  checklistUpdateProposal,
+  checklistDraftId,
+  checklistStatusSchema,
+} from './checklistProposal';
+import { noteDraftTool, listNotes } from './noteDrafts';
+import {
+  noteCreateProposal,
+  noteUpdateProposal,
+  noteDraftId,
+  noteStatusSchema,
+} from './noteProposal';
 import { ledgerDraftTool } from './ledgerDrafts';
 import {
   expenseProposal,
@@ -74,6 +89,10 @@ const directTools = {
   record_repayment: 'propose_repayment',
   create_virtual_member: 'propose_virtual_member',
   rename_virtual_member: 'propose_rename_member',
+  create_checklist: 'propose_checklist',
+  update_checklist: 'propose_checklist_update',
+  create_note: 'propose_note',
+  update_note: 'propose_note_update',
 } as const;
 
 const batchInstructions = `One trip, 1–${maxBatchSize} items, entire RPC up to 16 KiB. Use a distinct UUID requestId per item. Items are processed independently in order. Report each result, only applied means committed. Retry unchanged items with their original IDs, including after a timeout. Use new IDs for corrected items. Never reuse an uploadId across items.`;
@@ -352,6 +371,66 @@ const tools = {
       'Immediately append activities without review only on explicit user instructions. Use drafts for overlaps. ' +
       dayBatchInstructions,
   },
+  list_checklists: {
+    scope: 'checklists:read',
+    schema: collectionListSchema,
+    description:
+      'List trip checklists with kind (todo, packing, shopping), items, completion state, and revisions. For packing lists, done reflects only your own check; for todo and shopping lists, done is shared across the trip. Pass nextCursor as cursor until null. If the data changes, restart from the first page.',
+  },
+  propose_checklist: {
+    scope: 'checklists:draft',
+    schema: checklistCreateProposal,
+    description:
+      'Propose creating one checklist with optional initial item texts (default kind: todo; or packing/shopping). Use list_checklists revision as expectedRevision. Reuse requestId only for identical retries. Show reviewUrl for Web confirmation.',
+  },
+  create_checklist: {
+    scope: 'checklists:write',
+    schema: checklistCreateProposal,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Create one checklist using list_checklists revision as expectedRevision. Retry only with identical input and requestId.',
+  },
+  propose_checklist_update: {
+    scope: 'checklists:draft',
+    schema: checklistUpdateProposal,
+    description:
+      'Propose renaming a checklist, adding items, or updating items (text, done, assigneeId). Use the target checklist revision from list_checklists as expectedRevision. For packing lists, done updates only your own check and assignees are rejected. Only todo lists accept assigneeId. Show reviewUrl for Web confirmation.',
+  },
+  update_checklist: {
+    scope: 'checklists:write',
+    schema: checklistUpdateProposal,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Rename, add items, or update items (text, done, assigneeId) using the checklist revision as expectedRevision. For packing lists, done updates only your own check. Only todo lists accept assigneeId. Retry only with identical input and requestId.',
+  },
+  list_notes: {
+    scope: 'notes:read',
+    schema: collectionListSchema,
+    description:
+      'List shared trip notes ordered with pinned notes first, then newest first, returning text, authorName, pinned, planning status, and per-note revision. Photo attachments are excluded. Pass nextCursor as cursor until null. If the data changes, restart from the first page.',
+  },
+  propose_note: {
+    scope: 'notes:draft',
+    schema: noteCreateProposal,
+    description:
+      'Propose creating a shared markdown trip note (text, optional pinned). Use list_notes revision as expectedRevision. Reuse requestId only for identical retries. Show reviewUrl for Web confirmation.',
+  },
+  create_note: {
+    scope: 'notes:write',
+    schema: noteCreateProposal,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Create a shared trip note using list_notes revision as expectedRevision. Retry only with identical input and requestId.',
+  },
+  propose_note_update: {
+    scope: 'notes:draft',
+    schema: noteUpdateProposal,
+    description:
+      'Propose updating a shared note text and/or pinned flag using its note revision from list_notes as expectedRevision. Preserves existing attachments and planning state. Show reviewUrl for Web confirmation.',
+  },
+  update_note: {
+    scope: 'notes:write',
+    schema: noteUpdateProposal,
+    description:
+      'Writes immediately without Web review. Use only on explicit user instructions. Update note text and/or pinned flag using its revision as expectedRevision. Preserves existing attachments and planning state. Retry only with identical input and requestId.',
+  },
   get_draft_status: {
     scope: 'either',
     description:
@@ -364,6 +443,8 @@ const tools = {
         ledgerDraftId,
         memberDraftId,
         tripStatusSchema.shape.draftId,
+        checklistDraftId,
+        noteDraftId,
       ]),
     }),
   },
@@ -586,6 +667,10 @@ export async function callTool(
     action === 'propose_my_budget' ||
     action === 'propose_itinerary' ||
     action === 'propose_itinerary_edits' ||
+    action === 'propose_checklist' ||
+    action === 'propose_checklist_update' ||
+    action === 'propose_note' ||
+    action === 'propose_note_update' ||
     action === 'get_draft_status'
   ) {
     if (!isOAuthGrant(grant)) return null;
@@ -604,6 +689,18 @@ export async function callTool(
           (action === 'get_draft_status' && memberStatusSchema.safeParse(args).success)
         )
           return memberDraftTool(db, grant, action, args, direct);
+        if (
+          action === 'propose_checklist' ||
+          action === 'propose_checklist_update' ||
+          (action === 'get_draft_status' && checklistStatusSchema.safeParse(args).success)
+        )
+          return checklistDraftTool(db, grant, action, args, direct);
+        if (
+          action === 'propose_note' ||
+          action === 'propose_note_update' ||
+          (action === 'get_draft_status' && noteStatusSchema.safeParse(args).success)
+        )
+          return noteDraftTool(db, grant, action, args, direct);
         if (
           action === 'propose_expense_update' ||
           action === 'propose_expense_delete' ||
@@ -633,6 +730,8 @@ export async function callTool(
     name !== 'get_settlement' &&
     name !== 'get_expense' &&
     name !== 'list_expenses' &&
+    name !== 'list_checklists' &&
+    name !== 'list_notes' &&
     name !== 'list_trips' &&
     name !== 'get_itinerary' &&
     name !== 'get_my_budget'
@@ -663,13 +762,18 @@ export async function callTool(
       if (name === 'list_members') return listMembers(db, grant.actorId, tripId);
       if (name === 'get_settlement') return settlement(db, grant.actorId, tripId);
       if (name === 'list_expenses') return listExpenses(db, grant.actorId, tripId, input.data);
+      if (name === 'list_checklists' || name === 'list_notes') {
+        const list = name === 'list_checklists' ? listChecklists : listNotes;
+        const cursor = 'cursor' in input.data ? input.data.cursor : undefined;
+        return list(db, grant.actorId, tripId, cursor);
+      }
       return name === 'get_itinerary'
         ? getItinerary(db, grant.actorId, { ...input.data, tripId })
         : getMyBudget(db, grant.actorId, tripId);
     });
     if ('error' in data && data.error) return toolError(data.error);
     const text = JSON.stringify(data);
-    if (Buffer.byteLength(text) > 256 * 1024) return toolError('RESULT_TOO_LARGE');
+    if (Buffer.byteLength(text) > MAX_TOOL_RESULT_BYTES) return toolError('RESULT_TOO_LARGE');
     return { structuredContent: data, content: [{ type: 'text', text }] };
   } catch (error) {
     return toolError(error instanceof TripWriteError ? 'NOT_FOUND' : 'READ_FAILED');

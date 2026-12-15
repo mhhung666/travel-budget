@@ -5,6 +5,8 @@ import { features, levelFor, ledgerLabels } from '@/lib/mcp/permissions';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { pendingTripDrafts } from '@/lib/mcp/tripDrafts';
 import { pendingMemberDrafts } from '@/lib/mcp/memberDrafts';
+import { pendingChecklistDrafts } from '@/lib/mcp/checklistDrafts';
+import { pendingNoteDrafts } from '@/lib/mcp/noteDrafts';
 import { tripScopes, allTripAccess, requiresAdmin, scopeLabels } from '@/lib/mcp/access';
 import { pendingLedgerDrafts } from '@/lib/mcp/ledgerDrafts';
 import Link from 'next/link';
@@ -92,6 +94,20 @@ export default async function Assistants() {
     actorId,
     grants
       .filter((g) => g.trips.some((trip) => trip.scopes.includes('budget:draft')))
+      .map((g) => g._id)
+  );
+  const checklistPending = await pendingChecklistDrafts(
+    db,
+    actorId,
+    grants
+      .filter((g) => g.trips.some((trip) => trip.scopes.includes('checklists:draft')))
+      .map((g) => g._id)
+  );
+  const notePending = await pendingNoteDrafts(
+    db,
+    actorId,
+    grants
+      .filter((g) => g.trips.some((trip) => trip.scopes.includes('notes:draft')))
       .map((g) => g._id)
   );
   const date = (value: Date) =>
@@ -245,6 +261,30 @@ export default async function Assistants() {
                       href: ROUTES.MEMBER_DRAFT(d._id),
                       title: t(
                         d.proposal && 'memberId' in d.proposal ? 'reviewRename' : 'reviewVirtual'
+                      ),
+                      createdAt: d.createdAt,
+                    });
+                if (trip.scopes.includes('checklists:draft'))
+                  for (const d of checklistPending.filter(matches))
+                    links.push({
+                      id: d._id,
+                      href: ROUTES.CHECKLIST_DRAFT(d._id),
+                      title: t(
+                        d.proposal && 'checklistId' in d.proposal
+                          ? 'checklist.reviewUpdate'
+                          : 'checklist.reviewCreate'
+                      ),
+                      createdAt: d.createdAt,
+                    });
+                if (trip.scopes.includes('notes:draft'))
+                  for (const d of notePending.filter(matches))
+                    links.push({
+                      id: d._id,
+                      href: ROUTES.NOTE_DRAFT(d._id),
+                      title: t(
+                        d.proposal && 'noteId' in d.proposal
+                          ? 'note.reviewUpdate'
+                          : 'note.reviewCreate'
                       ),
                       createdAt: d.createdAt,
                     });

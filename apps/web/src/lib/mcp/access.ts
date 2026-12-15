@@ -28,6 +28,12 @@ export const tripScopes = [
   'trip-settings:read',
   'trip-settings:draft',
   'trip-settings:write',
+  'checklists:read',
+  'checklists:draft',
+  'checklists:write',
+  'notes:read',
+  'notes:draft',
+  'notes:write',
 ] as const;
 export type TripScope = (typeof tripScopes)[number];
 export const scopeLabels = {
@@ -57,6 +63,12 @@ export const scopeLabels = {
   'trip-settings:read': 'tripSettingsRead',
   'trip-settings:draft': 'tripSettingsDraft',
   'trip-settings:write': 'tripSettingsWrite',
+  'checklists:read': 'checklistsRead',
+  'checklists:draft': 'checklistsDraft',
+  'checklists:write': 'checklistsWrite',
+  'notes:read': 'notesRead',
+  'notes:draft': 'notesDraft',
+  'notes:write': 'notesWrite',
 } as const satisfies Record<TripScope, string>;
 export const prerequisites: Partial<Record<TripScope, TripScope[]>> = {
   'budget:draft': ['budget:read'],
@@ -80,9 +92,21 @@ export const prerequisites: Partial<Record<TripScope, TripScope[]>> = {
   'trip-create:write': ['trip-create:draft'],
   'trip-settings:draft': ['trip-settings:read'],
   'trip-settings:write': ['trip-settings:draft'],
+  'checklists:draft': ['checklists:read'],
+  'checklists:write': ['checklists:draft'],
+  'notes:draft': ['notes:read'],
+  'notes:write': ['notes:draft'],
 };
 export type MutationKind =
-  'budget' | 'itinerary' | 'expenses' | 'repayment' | 'members' | 'trip-create' | 'trip-settings';
+  | 'budget'
+  | 'itinerary'
+  | 'expenses'
+  | 'repayment'
+  | 'members'
+  | 'trip-create'
+  | 'trip-settings'
+  | 'checklists'
+  | 'notes';
 export function mutationScope(kind: MutationKind, direct = false) {
   return `${kind}:${direct ? 'write' : 'draft'}` as const;
 }

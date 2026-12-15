@@ -154,6 +154,10 @@
         "payment": "还款",
         "receipts": "新增收据数",
         "itineraryDays": "关联行程日",
+        "checklistTitle": "清单标题",
+        "checklistItem": "清单项目",
+        "noteText": "随手记内容",
+        "notePinned": "置顶状态",
         "originalAmount": "原币金额",
         "rate": "汇率"
       },
@@ -175,7 +179,9 @@
         "repayment": "还款记录",
         "expenseUpdate": "修改支出",
         "expenseDelete": "删除支出",
-        "expenseReceipts": "补附收据"
+        "expenseReceipts": "补附收据",
+        "checklists": "旅行清单",
+        "notes": "随手记"
       },
       "levels": {
         "off": "禁止",
@@ -191,7 +197,9 @@
         "members": "读取旅伴名称和 ID。管理员可授权新增虚拟成员或改名。",
         "expenses": "需先开放旅伴读取。可新增支出和分账，只读会分享全团支出明细。",
         "settlement": "需先开放旅伴读取。分享全团余额和建议转账。",
-        "repayment": "需先开放结算。只登记已还款项，不会转账。"
+        "repayment": "需先开放结算。只登记已还款项，不会转账。",
+        "checklists": "读取并协作旅行清单（待办、打包、购物）。打包清单仅勾选你自己的进度。",
+        "notes": "读取并编辑共享文字随手记（不含随手记照片附件）。"
       },
       "history": "另允许读取全团支出明细",
       "withHistory": "含支出明细",
@@ -239,6 +247,63 @@
     "tripSettingsRead": "读取旅行说明和目的地坐标（仅限管理员）",
     "tripSettingsDraft": "提交修改旅行基本信息的草稿",
     "tripSettingsWrite": "直接修改旅行基本信息与日期，无需逐笔审核",
+    "checklistsRead": "读取旅行清单和项目完成状态",
+    "checklistsDraft": "提出创建、修改或勾选清单的草稿",
+    "checklistsWrite": "直接创建、修改或勾选旅行清单，免逐条审核",
+    "notesRead": "读取共享随手记文字内容（不含照片附件）",
+    "notesDraft": "提出创建或编辑共享随手记的草稿",
+    "notesWrite": "直接创建或编辑共享随手记，免逐条审核",
+    "checklist": {
+      "reviewCreate": "审核新建旅行清单",
+      "reviewUpdate": "审核旅行清单变更",
+      "createHint": "旅伴会看到这份新清单。提交前可微调清单标题和项目文字。",
+      "updateHint": "核对清单名称、新增或修改的项目与完成状态。",
+      "packingNote": "勾选仅更新你本人的打包进度",
+      "sharedNote": "完成状态由全团成员共享",
+      "target": "原清单：{title}",
+      "titleLabel": "清单标题",
+      "itemsLabel": "清单项目",
+      "updateItemsLabel": "更新项目",
+      "addItemsLabel": "新增项目",
+      "markDone": "标记为已完成",
+      "markUndone": "取消完成标记",
+      "clearAssignee": "清除指派",
+      "assignTo": "指派给 {name}",
+      "applyCreate": "创建清单",
+      "applyUpdate": "确认清单变更",
+      "invalid": "输入无效或该清单类型不支持指派。",
+      "kinds": {
+        "todo": "行前待办",
+        "packing": "打包行李",
+        "shopping": "购物清单"
+      },
+      "result": {
+        "applied": "清单变更已保存。",
+        "discarded": "已舍弃清单草稿。",
+        "expired": "草稿已过期。",
+        "conflict": "清单已由其他人更新，无法应用此草稿。"
+      }
+    },
+    "note": {
+      "reviewCreate": "审核新建随手记",
+      "reviewUpdate": "审核随手记编辑",
+      "createHint": "旅伴会看到这则共享随手记。提交前可编辑文字内容。",
+      "updateHint": "核对原始内容与修改后的随手记（现有照片附件和行程关联保持不变）。",
+      "before": "修改前内容",
+      "pinnedOn": "已置顶",
+      "pinnedOff": "未置顶",
+      "textLabel": "随手记内容",
+      "pinnedLabel": "置顶这则随手记",
+      "applyCreate": "创建随手记",
+      "applyUpdate": "确认随手记修改",
+      "invalid": "随手记内容不能为空或超出长度上限。",
+      "result": {
+        "applied": "随手记已保存。",
+        "discarded": "已舍弃随手记草稿。",
+        "expired": "草稿已过期。",
+        "conflict": "随手记已由其他人更新，无法应用此草稿。"
+      }
+    },
     "trip": {
       "reviewCreate": "审核创建旅行",
       "reviewUpdate": "审核旅行基本信息",

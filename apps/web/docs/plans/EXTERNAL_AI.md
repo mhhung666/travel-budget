@@ -4,7 +4,7 @@
 
 ## 目前待辦清單
 
-**下一項是 P20 旅行清單與隨手記。** 截至 2026-12-15，已實作至 [P19](#p19-支出關聯行程日)，通過本機 MCP 測試。P20–P21 逐項開發和測試，實機與隔離資料庫驗收集中在 [P22](#p22-統一驗收)。P23 在替代流程驗收通過後才執行。
+**下一項是 P21 功能與權限盤點。** 截至 2026-12-15，已實作至 [P20](#p20-旅行清單與隨手記)，通過本機 MCP 測試。P21 接續完成盤點與回歸測試，實機與隔離資料庫驗收集中在 [P22](#p22-統一驗收)。P23 在替代流程驗收通過後才執行。
 
 ### 換電腦接手
 
@@ -19,7 +19,7 @@
 - [x] **[P17 批次支出與多日行程](#p17-批次支出與多日行程)**。支援分筆草稿、直接寫入及單獨重試。已測權限、分帳、附件、跨夜重疊及重送，實機待 P22。
 - [x] **[P18 擴充復原](#p18-擴充復原)**。已涵蓋行程時間與同日文字修改，以及支出基本資料、金額、付款人與分帳復原；已測預算、分攤與結算還原、旅伴修改衝突、撤權、資料不完整拒絕與單次復原，實機待 P22。
 - [x] **[P19 支出關聯行程日](#p19-支出關聯行程日)**。在支出查詢、新增（含批次）與修改中支援關聯、改選及解除。沿用 [Expense.itineraryDays](../../src/models/Expense.ts) 與[同旅行檢查](../../src/lib/expenseCreate.ts)，並整合 Web 審核與 [P18](#p18-擴充復原) 復原。已測跨旅行／已刪除日期拒絕、省略保留、空陣列解除、多日統計不重複計入及不改分帳，實機待 P22。
-- [ ] **P20 旅行清單與隨手記**。分開授權[清單](../../src/models/Checklist.ts)與[共享筆記](../../src/models/Note.ts)的查詢、草稿和直接寫入。支援增修項目、勾選、待辦指派及筆記增修。驗證打包清單只勾選本人，待辦與購物共用完成狀態，未授權者讀不到筆記或附件。
+- [x] **[P20 旅行清單與隨手記](#p20-旅行清單與隨手記)**。分開授權[清單](../../src/models/Checklist.ts)與[共享筆記](../../src/models/Note.ts)的查詢、草稿和直接寫入。支援增修項目、勾選、待辦指派及筆記增修，並附 Web 審核與草稿索引遷移。已測打包清單只勾選本人、待辦與購物共用完成狀態、成員指派、筆記附件隱藏與保留及撤權／並行衝突，實機待 P22。
 - [ ] **P21 功能與權限盤點**。逐項比對 Web、[工具清單](../../src/lib/mcp/tools.ts)、[權限設定](../../src/lib/mcp/permissions.ts)和 OAuth 同意頁。更新工具契約及保留在 Web 的功能清單。自動化測試涵蓋舊連線不擴權、保留既有勾選、重新授權、降權與撤銷後的工具可見性及實際呼叫。
 - [ ] **P22 統一驗收**。完成[下方驗收清單](#p22-統一驗收)，記錄測試版本、用戶端、結果和未解限制。失敗項目修正後重測，未支援或未測項目分開標示。
 - [ ] **P23 Web 內建 AI 匯入退場**。依[退場計畫](#web-內建-ai-匯入退場計畫)確認三條替代流程可用，提供轉換說明再移除舊入口和專用依賴。回歸測試手動輸入、既有資料、MCP 草稿審核及直接寫入。
@@ -65,6 +65,21 @@
 ## Web 內建 AI 匯入退場計畫
 
 未來將停用 Web 內建的 AI 匯入，改由使用者選擇的外部助理透過 MCP 處理。現有入口仍可使用，尚未排定下線日期。退場前要核對行程文字匯入及支出文字、收據辨識的替代流程，並告知使用者如何轉換。保留手動輸入、既有資料、MCP 草稿審核和共用寫入服務。
+
+## P20 旅行清單與隨手記
+
+沿用[打包／待辦清單](../../src/models/Checklist.ts)與[隨手記](../../src/models/Note.ts)的**成員信任模型**（任何旅行成員皆可於授權後操作，不限管理員），兩項功能在 OAuth 與設定頁分開授權：
+
+- **OAuth 權限與草稿索引**：新增 `checklists:read`、`checklists:draft`、`checklists:write` 與 `notes:read`、`notes:draft`、`notes:write`，皆須分別授權；直接寫入另需勾選風險確認。部署時套用[清單與隨手記草稿索引](../../migrations/20261215010000-mcp-checklist-note-drafts.js)（`actorId` 查詢索引與 `purgeAt` TTL 索引）。
+- **分頁查詢**。`list_checklists` 和 `list_notes` 每頁最多 20 筆，按 UTF-8 JSON 大小縮減筆數，維持 256 KiB 上限。每份清單完整回傳，不拆分項目。以同一帳號和旅行將 `nextCursor` 帶入下一次的 `cursor`，直到回傳 `null`。資料變動時回 `RESOURCE_CHANGED`，從第一頁重讀。新增用集合的 `revision`，修改用目標清單或隨手記的 `revision`。
+- **清單（`list_checklists`、`propose_checklist`、`create_checklist`、`propose_checklist_update`、`update_checklist`）**：
+  - `packing`（打包）勾選只增刪本人於 `doneBy` 的紀錄，保留其他成員進度，並拒絕成員指派。
+  - `todo`（待辦）與 `shopping`（購物）共用完成狀態。修改文字時重送 `done: true` 會保留原完成者。待辦可用 `assigneeId` 指派本旅行成員，傳 `null` 清除指派。改派給同名旅伴時，審核頁與操作紀錄會附上可區分兩人的 ID 尾碼。
+  - 新增以清單集合版本檢核、修改以單份清單版本檢核，交易內重驗版本與成員身分，避免並行覆寫。
+- **隨手記（`list_notes`、`propose_note`、`create_note`、`propose_note_update`、`update_note`）**：
+  - 依置頂優先、新到舊回傳文字、作者快照、`pinned`、規劃狀態與單筆版本；**一律隱藏照片附件與 R2 key**。
+  - 新增或修改文字與 `pinned` 時檢查版本並完整保留既有附件與已轉行程狀態。
+- **審核與紀錄**：提供 Web 清單與隨手記草稿審核頁，支援編輯標題／項目文字或筆記內容後確認或捨棄；套用結果記入助理操作紀錄。
 
 ## P19 支出關聯行程日
 
@@ -485,11 +500,13 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `import_chatgpt_attachment` | `expenses:attach` 或 `itinerary:attach` | 匯入一份對話附件並回傳可用的 `uploadId`，最多 8 MiB |
 | `propose_expense_receipts`、`attach_expense_receipts` | `expenses:edit`、`expenses:attach`（直接寫入另需 `expenses:write`） | 將已上傳的收據關聯至既有支出，不更動金額與分攤 |
 | `get_settlement` | `members:read`、`settlement:read` | 全團支出總額、各成員餘額、建議轉帳及結算版本，排除還款備註 |
+| `list_checklists`、`propose_checklist`、`propose_checklist_update` | `checklists:read`、`checklists:draft`（直接寫入需 `checklists:write`） | 讀取與協作待辦、打包（只勾本人）與購物清單，支援項目增修與待辦指派 |
+| `list_notes`、`propose_note`、`propose_note_update` | `notes:read`、`notes:draft`（直接寫入需 `notes:write`） | 讀取與增修共享隨手記文字及置頂狀態，排除並保留照片附件 |
 | `propose_expense` | `members:read`、`expenses:draft` | 單筆支出及四種分攤草稿 |
 | `propose_repayment` | `members:read`、`settlement:read`、`repayment:draft` | 已支付款項的登記草稿 |
-| `get_draft_status` | 原草稿所需授權 | 建立旅行只需草稿 ID。其餘依本人、連線、旅行與草稿 ID 查詢旅行修改、行程逐日結果或預算、支出、還款及虛擬成員草稿狀態，不回傳審核時編輯的內容 |
+| `get_draft_status` | 原草稿所需授權 | 建立旅行只需草稿 ID。其餘依本人、連線、旅行與草稿 ID 查詢旅行修改、行程逐日結果或預算、支出、還款、虛擬成員、清單與隨手記草稿狀態，不回傳審核時編輯的內容 |
 
-含[行程批次編輯](#p10-行程批次編輯與刪除)共十四種提案工具會保存草稿，標為寫入。嚴格驗證輸入，每份草稿回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。十四種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。另有兩項附件工具與九項唯讀工具。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+含[行程批次編輯](#p10-行程批次編輯與刪除)、清單與隨手記共十八種提案工具會保存草稿，標為寫入。嚴格驗證輸入，每份草稿回傳 `draftId`、`status`、`reviewUrl`、`expiresAt`，部分工具另附差異摘要。十八種直接寫入工具皆標示 `readOnlyHint: false`、`destructiveHint: true` 與 `idempotentHint: true`。另有兩項附件工具與十一項唯讀工具。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -533,5 +550,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 17. **[P17 批次支出與多日行程](#p17-批次支出與多日行程)**。已測分筆審核、部分失敗、相同 ID 重送、跨日撞期及撤權，待 P22 統一驗收。
 18. **[P18 擴充復原](#p18-擴充復原)**。已測行程時間／同日文字修改與支出金額、付款人、外幣分帳復原，核對預算、分攤與結算還原，並驗證旅伴修改衝突、撤權／降權、資料不完整說明與單次復原，待 P22 統一驗收。
 19. **[P19 支出關聯行程日](#p19-支出關聯行程日)**。已測支出查詢與 `itineraryDayId` 篩選、單筆與批次新增、`basic`／`split` 修改（省略保留、取代與 `[]` 解除）、跨旅行與已刪除日期拒絕、Web 審核、P18 復原及多日統計不重複計入與分帳不變，待 P22 統一驗收。
+20. **[P20 旅行清單與隨手記](#p20-旅行清單與隨手記)**。已測清單／隨手記獨立授權、非管理員成員存取、`packing` 只勾選本人與 `todo`/`shopping` 共用狀態、成員指派、筆記附件隱藏與修改保留、並行版本衝突、撤權拒絕、操作紀錄與 Web 同意頁，待套用遷移與 P22 統一驗收。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

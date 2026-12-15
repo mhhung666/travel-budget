@@ -57,6 +57,18 @@ export const features: Feature[] = [
     draft: 'trip-settings:draft',
     direct: 'trip-settings:write',
   },
+  {
+    name: 'checklists',
+    read: 'checklists:read',
+    draft: 'checklists:draft',
+    direct: 'checklists:write',
+  },
+  {
+    name: 'notes',
+    read: 'notes:read',
+    draft: 'notes:draft',
+    direct: 'notes:write',
+  },
 ];
 
 export function levelFor(feature: Feature, scopes: TripScope[]): Level {

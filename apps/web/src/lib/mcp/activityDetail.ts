@@ -30,7 +30,7 @@ type Entry = HistoryRow & {
 const targetSchema = z
   .object({
     source: z.enum(sources),
-    id: z.string().regex(/^(?:[iemrt]_)?[\w-]{43}$/),
+    id: z.string().regex(/^(?:[iemrtcn]_)?[\w-]{43}$/),
     date: dateSchema.optional(),
   })
   .refine((t) => (t.source === 'itinerary') === !!t.date);
@@ -43,6 +43,10 @@ function kindOf(source: (typeof sources)[number], row: Entry): MutationKind | nu
       return row.kind === 'trip-create' || row.kind === 'trip-settings' ? row.kind : null;
     case 'member':
       return 'members';
+    case 'checklist':
+      return 'checklists';
+    case 'note':
+      return 'notes';
     default:
       return source;
   }

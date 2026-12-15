@@ -154,6 +154,10 @@
         "payment": "Repayment",
         "receipts": "Receipts added",
         "itineraryDays": "Linked itinerary days",
+        "checklistTitle": "Checklist title",
+        "checklistItem": "Checklist item",
+        "noteText": "Note text",
+        "notePinned": "Pinned status",
         "originalAmount": "Original amount",
         "rate": "Exchange rate"
       },
@@ -175,7 +179,9 @@
         "repayment": "Repayments",
         "expenseUpdate": "Edit expense",
         "expenseDelete": "Delete expense",
-        "expenseReceipts": "Attach receipts"
+        "expenseReceipts": "Attach receipts",
+        "checklists": "Trip checklists",
+        "notes": "Shared notes"
       },
       "levels": {
         "off": "Off",
@@ -191,7 +197,9 @@
         "members": "Read names and IDs. Admins can allow adding and renaming virtual members.",
         "expenses": "Requires member access. Allow new expenses and splits. Read access shares group expense details.",
         "settlement": "Requires member access. Share group balances and suggested transfers.",
-        "repayment": "Requires settlement access. Only record completed repayments. No money is transferred."
+        "repayment": "Requires settlement access. Only record completed repayments. No money is transferred.",
+        "checklists": "Read and update packing, to-do and shopping lists. Packing checks apply only to yourself.",
+        "notes": "Read and edit shared text notes (excluding note photo attachments)."
       },
       "history": "Also share group expense details",
       "withHistory": "Includes history",
@@ -239,6 +247,63 @@
     "tripSettingsRead": "Read trip descriptions and destination coordinates as admin",
     "tripSettingsDraft": "Propose changes to trip details",
     "tripSettingsWrite": "Change trip details and dates without review",
+    "checklistsRead": "Read trip checklists and item completion state",
+    "checklistsDraft": "Propose creating, editing or checking checklist items",
+    "checklistsWrite": "Create, edit or check checklist items directly without review",
+    "notesRead": "Read shared trip note text (excluding photo attachments)",
+    "notesDraft": "Propose creating or editing shared trip notes",
+    "notesWrite": "Create or edit shared trip notes directly without review",
+    "checklist": {
+      "reviewCreate": "Review new checklist",
+      "reviewUpdate": "Review checklist update",
+      "createHint": "Other trip members will see this checklist. You can adjust the title and items before applying.",
+      "updateHint": "Review the checklist title, items and check states below before applying.",
+      "packingNote": "Checks update only your personal packing progress",
+      "sharedNote": "Completion state is shared with the whole trip",
+      "target": "Target checklist: {title}",
+      "titleLabel": "Checklist title",
+      "itemsLabel": "Items",
+      "updateItemsLabel": "Update items",
+      "addItemsLabel": "Add items",
+      "markDone": "Mark complete",
+      "markUndone": "Mark incomplete",
+      "clearAssignee": "Clear assignee",
+      "assignTo": "Assign to {name}",
+      "applyCreate": "Create checklist",
+      "applyUpdate": "Apply checklist changes",
+      "invalid": "Invalid checklist input or unsupported assignee for this list kind.",
+      "kinds": {
+        "todo": "To-do",
+        "packing": "Packing",
+        "shopping": "Shopping"
+      },
+      "result": {
+        "applied": "Checklist updated.",
+        "discarded": "Checklist draft discarded.",
+        "expired": "This draft has expired.",
+        "conflict": "The checklist was updated by someone else before this draft could be applied."
+      }
+    },
+    "note": {
+      "reviewCreate": "Review new shared note",
+      "reviewUpdate": "Review note edit",
+      "createHint": "All trip members can read this shared note. Review or edit the text below.",
+      "updateHint": "Compare the original note with the edit below (existing photo attachments and itinerary links are preserved).",
+      "before": "Original note",
+      "pinnedOn": "Pinned",
+      "pinnedOff": "Unpinned",
+      "textLabel": "Note text",
+      "pinnedLabel": "Pin this note",
+      "applyCreate": "Create note",
+      "applyUpdate": "Apply note edit",
+      "invalid": "Note text cannot be empty or exceed the length limit.",
+      "result": {
+        "applied": "Note saved.",
+        "discarded": "Note draft discarded.",
+        "expired": "This draft has expired.",
+        "conflict": "The note was updated by someone else before this draft could be applied."
+      }
+    },
     "trip": {
       "reviewCreate": "Review new trip",
       "reviewUpdate": "Review trip changes",

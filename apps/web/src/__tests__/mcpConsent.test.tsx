@@ -58,6 +58,8 @@ vi.mock('next-intl/server', () => ({
 vi.mock('@/lib/auth', () => ({ getSession: mock.session }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: async () => ({ connection: { db: {} } }) }));
 vi.mock('@/lib/mcp/ledgerDrafts', () => ({ pendingLedgerDrafts: async () => [] }));
+vi.mock('@/lib/mcp/checklistDrafts', () => ({ pendingChecklistDrafts: async () => [] }));
+vi.mock('@/lib/mcp/noteDrafts', () => ({ pendingNoteDrafts: async () => [] }));
 vi.mock('@/lib/mcp/tripDrafts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/mcp/tripDrafts')>()),
   pendingTripDrafts: mock.pendingTrips,
@@ -985,6 +987,34 @@ it('keeps trip creation separate from admin editing and requires independent dir
   fireEvent.change(screen.getByLabelText('features.tripSettings'), { target: { value: 'direct' } });
   expect(create).toBeChecked();
   expect(document.querySelector('input[name="ack:trip-settings:write"]')).not.toBeChecked();
+});
+
+it('independently authorizes checklists and notes with separate direct acknowledgements', () => {
+  render(
+    <ConsentForm
+      trips={[{ id: '1', name: 'Kyoto', isAdmin: false }]}
+      requested={[
+        'trips:read',
+        'checklists:read',
+        'checklists:draft',
+        'checklists:write',
+        'notes:read',
+        'notes:draft',
+        'notes:write',
+      ]}
+      decide={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText(/permissions.all/));
+  fireEvent.change(screen.getByLabelText('features.checklists'), { target: { value: 'direct' } });
+  expect(screen.getByLabelText('features.notes')).toHaveValue('off');
+  const checklistsAck = document.querySelector<HTMLInputElement>(
+    'input[name="ack:checklists:write"]'
+  )!;
+  expect(checklistsAck).toBeRequired();
+  expect(document.querySelector('input[name="ack:notes:write"]')).toBeNull();
+  fireEvent.change(screen.getByLabelText('features.notes'), { target: { value: 'draft' } });
+  expect(screen.getByLabelText('features.notes')).toHaveValue('draft');
 });
 it('shows original trip values and warns about shifted itinerary dates before saving edits', async () => {
   const before = {

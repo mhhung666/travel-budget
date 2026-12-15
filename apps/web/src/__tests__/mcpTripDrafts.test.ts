@@ -182,8 +182,8 @@ it('supports creation without an existing trip, while keeping creation out of in
       [{ id: new mongo.ObjectId().toHexString(), isAdmin: true }]
     ),
   };
-  expect(listTools(full)).toHaveLength(39);
-  expect(listTools(full).filter((t) => t.annotations.destructiveHint)).toHaveLength(14);
+  expect(listTools(full)).toHaveLength(49);
+  expect(listTools(full).filter((t) => t.annotations.destructiveHint)).toHaveLength(18);
   expect(full.trips[0].scopes).not.toContain('trip-create:write');
   expect(await call('create_trip', create, { ...full, creationScopes: undefined })).toMatchObject({
     error: 'NOT_FOUND',

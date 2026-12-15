@@ -154,6 +154,10 @@
         "payment": "返済",
         "receipts": "追加した領収書の数",
         "itineraryDays": "関連する日程",
+        "checklistTitle": "リスト名",
+        "checklistItem": "リスト項目",
+        "noteText": "メモ内容",
+        "notePinned": "ピン留め",
         "originalAmount": "元の通貨での金額",
         "rate": "為替レート"
       },
@@ -175,7 +179,9 @@
         "repayment": "返済記録",
         "expenseUpdate": "支出の変更",
         "expenseDelete": "支出の削除",
-        "expenseReceipts": "領収書の添付"
+        "expenseReceipts": "領収書の添付",
+        "checklists": "旅行チェックリスト",
+        "notes": "共有メモ"
       },
       "levels": {
         "off": "許可しない",
@@ -191,7 +197,9 @@
         "members": "名前と ID を参照します。管理者は仮想メンバーの追加や改名を許可できます。",
         "expenses": "メンバーの参照が必要です。支出と割り勘を追加できます。閲覧を許可すると全員の支出明細が共有されます。",
         "settlement": "参加者の閲覧権限が必要です。全員の残高と送金案を共有します。",
-        "repayment": "精算の参照が必要です。支払い済みの返済のみを記録し、送金は行いません。"
+        "repayment": "精算の参照が必要です。支払い済みの返済のみを記録し、送金は行いません。",
+        "checklists": "持ち物・ToDo・買い物リストを読み取り・更新します。持ち物リストは自分のチェックのみ更新されます。",
+        "notes": "共有テキストメモを読み取り・編集します（写真添付ファイルは含まれません）。"
       },
       "history": "全員の支出明細の閲覧も許可",
       "withHistory": "明細を含む",
@@ -239,6 +247,63 @@
     "tripSettingsRead": "旅行の説明と目的地の座標を参照（管理者のみ）",
     "tripSettingsDraft": "旅行の基本情報の変更を提案",
     "tripSettingsWrite": "確認なしで旅行の基本情報と日程を変更",
+    "checklistsRead": "旅行チェックリストと完了状況を読み取る",
+    "checklistsDraft": "チェックリストの作成・更新・チェックの下書きを提案する",
+    "checklistsWrite": "チェックリストを確認なしで直接作成・更新・チェックする",
+    "notesRead": "共有メモの本文を読み取る（写真添付ファイルを除く）",
+    "notesDraft": "共有メモの作成・編集の下書きを提案する",
+    "notesWrite": "共有メモを確認なしで直接作成・編集する",
+    "checklist": {
+      "reviewCreate": "新規チェックリストを確認",
+      "reviewUpdate": "チェックリストの変更を確認",
+      "createHint": "このリストは旅行メンバー全員に表示されます。作成前にタイトルや項目を調整できます。",
+      "updateHint": "リスト名、追加・変更項目、チェック状態を確認してください。",
+      "packingNote": "チェックはあなた自身の持ち物状況のみを更新します",
+      "sharedNote": "完了状態はメンバー全員で共有されます",
+      "target": "対象リスト：{title}",
+      "titleLabel": "リスト名",
+      "itemsLabel": "項目",
+      "updateItemsLabel": "更新する項目",
+      "addItemsLabel": "追加する項目",
+      "markDone": "完了にする",
+      "markUndone": "未完了にする",
+      "clearAssignee": "担当を解除",
+      "assignTo": "{name} に担当割り当て",
+      "applyCreate": "リストを作成",
+      "applyUpdate": "変更を反映",
+      "invalid": "入力が無効、またはこのリスト種類では担当設定ができません。",
+      "kinds": {
+        "todo": "ToDo",
+        "packing": "持ち物",
+        "shopping": "買い物"
+      },
+      "result": {
+        "applied": "チェックリストを更新しました。",
+        "discarded": "チェックリストの下書きを破棄しました。",
+        "expired": "下書きの有効期限が切れました。",
+        "conflict": "他のメンバーによってリストが更新されたため反映できませんでした。"
+      }
+    },
+    "note": {
+      "reviewCreate": "新規共有メモを確認",
+      "reviewUpdate": "共有メモの編集を確認",
+      "createHint": "この共有メモは旅行メンバー全員に公開されます。内容を確認・編集してください。",
+      "updateHint": "元のメモと変更内容を確認してください（写真添付と行程リンクは保持されます）。",
+      "before": "変更前の内容",
+      "pinnedOn": "ピン留め中",
+      "pinnedOff": "ピン留め解除",
+      "textLabel": "メモ本文",
+      "pinnedLabel": "このメモをピン留めする",
+      "applyCreate": "メモを作成",
+      "applyUpdate": "変更を反映",
+      "invalid": "メモ本文が空か、文字数上限を超えています。",
+      "result": {
+        "applied": "メモを保存しました。",
+        "discarded": "メモの下書きを破棄しました。",
+        "expired": "下書きの有効期限が切れました。",
+        "conflict": "他のメンバーによってメモが更新されたため反映できませんでした。"
+      }
+    },
     "trip": {
       "reviewCreate": "新しい旅行を確認",
       "reviewUpdate": "旅行の変更を確認",

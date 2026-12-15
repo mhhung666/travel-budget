@@ -55,7 +55,9 @@ const tripId = id(),
   guest = id(),
   revision = 'a'.repeat(64),
   settlementRevision = 'b'.repeat(64);
-const previousScopes = tripScopes.filter((s) => !s.startsWith('trip-'));
+const previousScopes = tripScopes.filter(
+  (s) => !s.startsWith('trip-') && !s.startsWith('checklists:') && !s.startsWith('notes:')
+);
 const grant: OAuthGrant = {
   actorId,
   clientId: 'demo',

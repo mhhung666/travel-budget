@@ -2,7 +2,15 @@ import type { ExtraScope } from './access';
 import { ledgerLabels } from './permissions';
 import type { mongo } from 'mongoose';
 
-export const sources = ['budget', 'itinerary', 'ledger', 'member', 'trip'] as const;
+export const sources = [
+  'budget',
+  'itinerary',
+  'ledger',
+  'member',
+  'trip',
+  'checklist',
+  'note',
+] as const;
 type Decision = { status: 'applied' | 'conflict' | 'discarded'; decidedAt: Date };
 export type HistoryRow = {
   restoredAt?: Date;
@@ -18,6 +26,8 @@ export type HistoryRow = {
 
 export function activityFeature(source: (typeof sources)[number], row: HistoryRow) {
   if (source === 'member') return 'members';
+  if (source === 'checklist') return 'checklists';
+  if (source === 'note') return 'notes';
   if (source === 'trip') return row.kind === 'trip-create' ? 'tripCreate' : 'tripSettings';
   if (source === 'ledger') {
     if (row.kind !== 'expenses' && row.kind !== 'repayment') return null;
@@ -30,6 +40,8 @@ export const activityFeatures = [
   'budget',
   'members',
   'itinerary',
+  'checklists',
+  'notes',
   'expenses',
   'expenseUpdate',
   'expenseReceipts',
@@ -72,7 +84,15 @@ function featureMatch(
         };
     }
   }
-  return (source === 'member' ? 'members' : source) === feature ? {} : null;
+  const sourceFeature =
+    source === 'member'
+      ? 'members'
+      : source === 'checklist'
+        ? 'checklists'
+        : source === 'note'
+          ? 'notes'
+          : source;
+  return sourceFeature === feature ? {} : null;
 }
 
 // Only read outcome metadata. No proposed amounts, participant names or private itinerary fields.
