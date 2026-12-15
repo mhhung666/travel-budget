@@ -27,7 +27,7 @@
 
 ## 待驗與未排程事項
 
-[外部 AI 助理開發順序與接手方式](plans/EXTERNAL_AI.md#目前待辦清單)集中追蹤下一項工作、完成條件和[統一驗收](plans/EXTERNAL_AI.md#p22-統一驗收)。
+外部 AI 助理下一項為 [P21.1 OAuth 用戶端設定](plans/EXTERNAL_AI.md#p211-oauth-用戶端設定)。目前仍使用 `MCP_OAUTH_CLIENTS`，完成遷移後進入 [P22 統一驗收](plans/EXTERNAL_AI.md#p22-統一驗收)。換電腦開發請先看[接手方式](plans/EXTERNAL_AI.md#換電腦接手)。
 
 跨端驗收依 [開發路線](../../mobile/docs/ROADMAP.md) 排序。各項結果與待驗案例見 [跨日活動 CD4](../../../docs/design/ITINERARY_PRESENTATION.md#cd4-驗收進度)、[同日多選收尾](../../../docs/design/ITINERARY_BATCH_DELETE.md#本項目收尾)、[我的旅行 UX-T3](../../../docs/design/MY_TRIPS.md#ux-t3-待驗證) 與 [跨端帳務 B4](../../mobile/docs/LOCAL_ACCEPTANCE.md#b4-固定帳務案例)。
 

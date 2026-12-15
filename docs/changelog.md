@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 2026-12-15：Web OAuth 用戶端設定規劃
+
+- 新增 [P21.1 遷移計畫](../apps/web/docs/plans/EXTERNAL_AI.md#p211-oauth-用戶端設定)，規劃以伺服器端常數管理助理清單，補上既有連線切換與回復驗收。現行部署仍使用 `MCP_OAUTH_CLIENTS`。
+
 ### 2026-12-15：MCP 功能與權限盤點
 
 - 逐項盤點 Web、49 項 MCP 工具、32 項可選權限、OAuth 同意頁與四語系文案，於 [EXTERNAL_AI.md](../apps/web/docs/plans/EXTERNAL_AI.md#p21-功能與權限盤點) 補齊保留在 Web 的功能清單與完整工具契約。
