@@ -101,10 +101,10 @@ vi.mock('@/lib/mcp/oauth/grants', () => ({
 }));
 
 const issuer = 'https://budget.example';
-const redirect_uri = 'https://assistant.example/callback';
+const redirect_uri = 'https://muse.ai/api/hatch/oauth/callback';
 const params = {
   response_type: 'code',
-  client_id: 'demo',
+  client_id: 'muse',
   redirect_uri,
   resource: issuer + '/api/mcp',
   code_challenge_method: 'S256',
@@ -113,10 +113,6 @@ const params = {
 };
 beforeEach(() => {
   vi.stubEnv('APP_URL', issuer);
-  vi.stubEnv(
-    'MCP_OAUTH_CLIENTS',
-    JSON.stringify([{ id: 'demo', name: 'Demo', redirectUris: [redirect_uri] }])
-  );
   mock.session.mockResolvedValue({ userId: 'owner', username: 'test' });
   mock.origin.mockReturnValue(issuer);
   mock.pending.mockResolvedValue([]);
@@ -582,7 +578,7 @@ it('binds consent to the session and origin and ignores submitted redirect and c
   expect(mock.approve).not.toHaveBeenCalled();
   await expect(decide(data)).rejects.toThrow(redirect_uri);
   expect(mock.approve.mock.calls[0][2]).toMatchObject({
-    clientId: 'demo',
+    clientId: 'muse',
     redirectUri: redirect_uri,
   });
   expect(new URL(mock.redirect.mock.calls[0][0]).searchParams.get('code')).toBe('code123');

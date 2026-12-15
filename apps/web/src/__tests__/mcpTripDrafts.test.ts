@@ -13,8 +13,8 @@ vi.mock('@/lib/env', () => ({ getEnv: () => ({ JWT_SECRET: 'trip-settings-test-o
 
 const actorId = new mongo.ObjectId().toHexString();
 const grantId = randomUUID();
-const clientId = 'demo';
-const redirectUri = 'https://test.example/callback';
+const clientId = 'muse';
+const redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
 const issuer = 'https://budget.example';
 const scopes: TripScope[] = [
   'trip-create:draft',
@@ -127,10 +127,6 @@ beforeEach(() => {
   receipts.clear();
   fence.mockClear();
   vi.stubEnv('APP_URL', issuer);
-  vi.stubEnv(
-    'MCP_OAUTH_CLIENTS',
-    JSON.stringify([{ id: clientId, name: 'Demo', redirectUris: [redirectUri] }])
-  );
   vi.mocked(dbConnect).mockResolvedValue({ connection: { db } } as unknown as Awaited<
     ReturnType<typeof dbConnect>
   >);

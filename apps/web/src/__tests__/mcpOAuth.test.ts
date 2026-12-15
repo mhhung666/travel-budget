@@ -8,6 +8,7 @@ import { GET as resourceInfo } from '@/app/.well-known/oauth-protected-resource/
 import { POST as mcp } from '@/app/api/mcp/route';
 import { POST as token } from '@/app/oauth/token/route';
 import { POST as revoke } from '@/app/oauth/revoke/route';
+import * as clientsModule from '@/lib/mcp/oauth/clients';
 import { authorizationRequest, callbackUrl, hash, oauthConfig } from '@/lib/mcp/oauth/config';
 import {
   approve,
@@ -28,9 +29,15 @@ vi.mock('@/lib/env', () => ({
 
 const issuer = 'https://budget.example';
 const resource = issuer + '/api/mcp';
-const redirect_uri = 'https://assistant.example/callback?app=demo';
-const client_id = 'demo';
-const client = { id: client_id, name: 'Test assistant', redirectUris: [redirect_uri] };
+const redirect_uri = 'https://muse.ai/api/hatch/oauth/callback';
+const client_id = 'muse';
+const other_client_id = 'chatgpt';
+const client = {
+  id: client_id,
+  name: 'Meta Muse',
+  redirectUris: [redirect_uri],
+  auth: 'public' as const,
+};
 const verifier = 'v'.repeat(50);
 const params = {
   response_type: 'code',
@@ -75,7 +82,6 @@ function matches(filter: Record<string, unknown>) {
 }
 beforeEach(() => {
   vi.stubEnv('APP_URL', issuer);
-  vi.stubEnv('MCP_OAUTH_CLIENTS', JSON.stringify([client, { ...client, id: 'other' }]));
   role = 'member';
   additional = [];
   joined = true;
@@ -558,7 +564,14 @@ describe('Web permission upgrades', () => {
       )
     ).toBeNull();
     expect(
-      await approveUpgrade(db, config, actor, { ...request, clientId: 'other' }, offer!, data)
+      await approveUpgrade(
+        db,
+        config,
+        actor,
+        { ...request, clientId: other_client_id },
+        offer!,
+        data
+      )
     ).toBeNull();
     expect(
       await approveUpgrade(db, config, actor, { ...request, redirectUri: issuer }, offer!, data)
@@ -675,10 +688,13 @@ describe('MCP OAuth', () => {
     });
     expect((await tools('mobile.jwt.signature')).status).toBe(401);
     expect((await tools('local', 'https://other.example')).status).toBe(403);
-    vi.stubEnv('MCP_OAUTH_CLIENTS', JSON.stringify([client, client]));
+    const duplicateSpy = vi
+      .spyOn(clientsModule, 'getRegisteredOAuthClients')
+      .mockReturnValue([client, client]);
     expect((await tools()).status).toBe(503);
     expect(metadata().status).toBe(404);
-    vi.stubEnv('MCP_OAUTH_CLIENTS', '');
+    duplicateSpy.mockRestore();
+    vi.stubEnv('APP_URL', '');
     expect((await redeem('anything')).status).toBe(404);
   });
   it('checks the entire authorization request before allowing any redirect', () => {
@@ -697,7 +713,9 @@ describe('MCP OAuth', () => {
       expect(authorizationRequest(config, { ...params, ...override })).toBeNull();
     }
     const request = authorizationRequest(config, params)!;
-    const denial = new URL(callbackUrl(request, issuer));
+    const denial = new URL(
+      callbackUrl({ ...request, redirectUri: redirect_uri + '?app=demo' }, issuer)
+    );
     expect(Object.fromEntries(denial.searchParams)).toEqual({
       app: 'demo',
       iss: issuer,
@@ -742,7 +760,7 @@ describe('MCP OAuth', () => {
     vi.useFakeTimers();
     const code = await consent();
     const invalid: Record<string, string>[] = [
-      { client_id: 'other' },
+      { client_id: other_client_id },
       { redirect_uri: issuer },
       { resource: issuer },
       { code_verifier: 'x'.repeat(50) },
@@ -796,9 +814,9 @@ describe('MCP OAuth', () => {
   });
   it('accepts client revocation idempotently without revealing token ownership', async () => {
     const pair = await (await redeem(await consent())).json();
-    expect((await revoke(form({ client_id: 'other', token: pair.refresh_token }))).status).toBe(
-      200
-    );
+    expect(
+      (await revoke(form({ client_id: other_client_id, token: pair.refresh_token }))).status
+    ).toBe(200);
     expect((await tools(pair.access_token)).status).toBe(200);
     for (const value of [pair.refresh_token, pair.refresh_token, 'unknown'])
       expect((await revoke(form({ token: value }))).status).toBe(200);
@@ -833,28 +851,39 @@ describe('MCP OAuth', () => {
     const next = await (await refresh(pair.refresh_token)).json();
     expect(next.expires_in).toBe(60);
     expect((await tools(next.access_token)).status).toBe(200);
-    vi.stubEnv('MCP_OAUTH_CLIENTS', JSON.stringify([{ ...client, id: 'another' }]));
+    const removedSpy = vi
+      .spyOn(clientsModule, 'getRegisteredOAuthClients')
+      .mockReturnValue([{ ...client, id: 'another' }]);
     expect((await tools(next.access_token)).status).toBe(401);
-    vi.stubEnv('MCP_OAUTH_CLIENTS', JSON.stringify([client]));
+    removedSpy.mockRestore();
     vi.advanceTimersByTime(60000);
     expect((await refresh(next.refresh_token)).status).toBe(400);
     expect((await tools(next.access_token)).status).toBe(401);
   });
   it('rejects ambiguous fields and requires the registered secret for confidential clients', async () => {
-    vi.stubEnv(
-      'MCP_OAUTH_CLIENTS',
-      JSON.stringify([
-        { ...client, secretHash: createHash('sha256').update('secret').digest('hex') },
-      ])
-    );
-    const code = await consent();
-    expect((await redeem(code)).status).toBe(401);
-    expect((await redeem(code, { client_secret: 'wrong' })).status).toBe(401);
-    const body = new URLSearchParams('client_id=demo&client_id=other');
-    expect((await token(new Request(issuer, { method: 'POST', body }))).status).toBe(400);
-    expect(
-      (await redeem(code, {}, 'Basic ' + Buffer.from('demo:secret').toString('base64'))).status
-    ).toBe(200);
+    vi.stubEnv('MCP_OAUTH_MUSE_SECRET_HASH', createHash('sha256').update('secret').digest('hex'));
+    const confidentialSpy = vi.spyOn(clientsModule, 'getRegisteredOAuthClients').mockReturnValue([
+      {
+        id: client_id,
+        name: 'Meta Muse',
+        redirectUris: [redirect_uri],
+        auth: 'confidential',
+        secretHashEnv: 'MCP_OAUTH_MUSE_SECRET_HASH',
+      },
+    ]);
+    try {
+      const code = await consent();
+      expect((await redeem(code)).status).toBe(401);
+      expect((await redeem(code, { client_secret: 'wrong' })).status).toBe(401);
+      const body = new URLSearchParams(`client_id=${client_id}&client_id=${other_client_id}`);
+      expect((await token(new Request(issuer, { method: 'POST', body }))).status).toBe(400);
+      expect(
+        (await redeem(code, {}, 'Basic ' + Buffer.from(`${client_id}:secret`).toString('base64')))
+          .status
+      ).toBe(200);
+    } finally {
+      confidentialSpy.mockRestore();
+    }
   });
 });
 

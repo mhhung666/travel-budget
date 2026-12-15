@@ -60,7 +60,7 @@ const previousScopes = tripScopes.filter(
 );
 const grant: OAuthGrant = {
   actorId,
-  clientId: 'demo',
+  clientId: 'muse',
   grantId: randomUUID(),
   trips: [{ tripId, scopes: previousScopes }],
 };
@@ -95,7 +95,7 @@ const repayment = {
   toId: actorId,
   amount: 20,
 };
-const redirectUri = 'https://demo.example/callback';
+const redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
 const issuer = 'https://budget.example';
 const session = { inTransaction: () => true, withTransaction: (f: () => unknown) => f() };
 const parent = {
@@ -172,10 +172,6 @@ beforeEach(() => {
   mocks.manageMember.mockImplementation(async (...args) => args.at(-1)(session, true));
   revoked = false;
   vi.stubEnv('APP_URL', issuer);
-  vi.stubEnv(
-    'MCP_OAUTH_CLIENTS',
-    JSON.stringify([{ id: 'demo', name: 'Demo', redirectUris: [redirectUri] }])
-  );
   vi.mocked(dbConnect).mockResolvedValue({ connection: { db } } as unknown as Awaited<
     ReturnType<typeof dbConnect>
   >);
@@ -282,7 +278,7 @@ it('exposes 34 tools with all pre-trip-management permissions and does not expan
 it('checks dependent permissions in both the request and per-trip consent', () => {
   const config = oauthConfig()!;
   const params = {
-    client_id: 'demo',
+    client_id: 'muse',
     resource: config.resource,
     response_type: 'code',
     redirect_uri: redirectUri,

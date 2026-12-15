@@ -216,27 +216,22 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
     const actorId = hex(amy),
       grantId = randomUUID();
     const grant: OAuthGrant = {
-      clientId: 'demo',
+      clientId: 'muse',
       actorId,
       grantId,
       trips: [{ tripId, scopes: [...tripScopes] }],
     };
     const issuer = 'https://budget.example',
-      redirectUri = 'https://demo.example/callback';
-    const previousUrl = process.env.APP_URL,
-      previousClients = process.env.MCP_OAUTH_CLIENTS;
+      redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
+    const previousUrl = process.env.APP_URL;
     vi.stubEnv('APP_URL', issuer);
-    vi.stubEnv(
-      'MCP_OAUTH_CLIENTS',
-      JSON.stringify([{ id: 'demo', name: 'Demo', redirectUris: [redirectUri] }])
-    );
     try {
       const grants = db().collection<mongo.Document & { _id: string }>('mcpoauthgrants');
       await grants.insertOne({
         ...grant,
         scope: ['trips:read', ...tripScopes].join(' '),
         _id: grantId,
-        clientName: 'Demo',
+        clientName: 'Meta Muse',
         resource: issuer + '/api/mcp',
         redirectUri,
         generation: 1,
@@ -389,7 +384,6 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
       await expect(apply()).rejects.toThrow('FORBIDDEN');
     } finally {
       vi.stubEnv('APP_URL', previousUrl);
-      vi.stubEnv('MCP_OAUTH_CLIENTS', previousClients);
     }
   });
   describe('v2 durable expense validation refusal', () => {

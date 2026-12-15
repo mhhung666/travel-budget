@@ -165,29 +165,25 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
   it('commits an MCP date only once, preserves tickets and rejects stale or demoted reviews', async () => {
     const db = mongoose.connection.db!;
     const issuer = 'https://budget.example',
-      redirectUri = 'https://assistant.example/oauth';
+      redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
     const tripId = trip.toString(),
       actorId = admin.toString(),
       grantId = randomUUID();
     const grant: OAuthGrant = {
       actorId,
       grantId,
-      clientId: 'demo',
+      clientId: 'muse',
       trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft'] }],
     };
     try {
       vi.stubEnv('APP_URL', issuer);
-      vi.stubEnv(
-        'MCP_OAUTH_CLIENTS',
-        JSON.stringify([{ id: 'demo', name: 'Assistant', redirectUris: [redirectUri] }])
-      );
       await db
         .collection('users')
         .updateOne({ _id: admin }, { $set: { authVersion: 0 } }, { upsert: true });
       await db.collection('mcpoauthgrants').insertOne({
         ...grant,
         _id: grantId as never,
-        clientName: 'Assistant',
+        clientName: 'Meta Muse',
         resource: issuer + '/api/mcp',
         redirectUri,
         generation: 1,
@@ -295,7 +291,7 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       grantId = randomUUID();
     const grant: OAuthGrant = {
       actorId,
-      clientId: 'demo',
+      clientId: 'muse',
       grantId,
       trips: [
         {
@@ -311,12 +307,8 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       ],
     };
     const issuer = 'https://budget.example',
-      redirectUri = 'https://assistant.example/oauth';
+      redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
     vi.stubEnv('APP_URL', issuer);
-    vi.stubEnv(
-      'MCP_OAUTH_CLIENTS',
-      JSON.stringify([{ id: 'demo', name: 'Assistant', redirectUris: [redirectUri] }])
-    );
     try {
       await db
         .collection('users')
@@ -324,7 +316,7 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       await db.collection<mongo.Document & { _id: string }>('mcpoauthgrants').insertOne({
         ...grant,
         _id: grantId,
-        clientName: 'Assistant',
+        clientName: 'Meta Muse',
         scope: grant.trips[0].scopes.join(' '),
         resource: issuer + '/api/mcp',
         redirectUri,

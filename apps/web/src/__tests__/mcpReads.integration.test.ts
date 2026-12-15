@@ -116,18 +116,17 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
         .insertMany([{ _id: actor, password: await bcrypt.hash('test-only', 4) }, { _id: peer }]);
       const issuer = 'https://budget.example';
       const resource = issuer + '/api/mcp';
-      const redirect_uri = 'https://test.example/callback';
+      const redirect_uri = 'https://muse.ai/api/hatch/oauth/callback';
       const config = {
         issuer,
         resource,
-        clients: [{ id: 'test', name: 'Test', redirectUris: [redirect_uri] }],
+        clients: [{ id: 'muse', name: 'Meta Muse', redirectUris: [redirect_uri] }],
       };
       vi.stubEnv('APP_URL', issuer);
-      vi.stubEnv('MCP_OAUTH_CLIENTS', JSON.stringify(config.clients));
       const code_verifier = 'x'.repeat(50);
       const request = authorizationRequest(config, {
         response_type: 'code',
-        client_id: 'test',
+        client_id: 'muse',
         redirect_uri,
         state: 'test',
         resource,
@@ -149,7 +148,7 @@ describe.skipIf(!uri || !allowed)('MCP read isolation on a replica set', () => {
         });
       };
       const race = await issue();
-      const redeem = (form: URLSearchParams) => exchange(db, config, 'test', form);
+      const redeem = (form: URLSearchParams) => exchange(db, config, 'muse', form);
       const results = await Promise.all([redeem(race), redeem(race)]);
       expect(results.filter(Boolean)).toHaveLength(1);
       expect(await resolveAccess(db, config, results.find(Boolean)!.access_token)).toBeNull();

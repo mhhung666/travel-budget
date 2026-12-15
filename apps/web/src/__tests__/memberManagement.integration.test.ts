@@ -113,24 +113,20 @@ describe.skipIf(!uri || !allowed)('G1b isolated member management', () => {
     const grant: OAuthGrant = {
       actorId,
       grantId,
-      clientId: 'demo',
+      clientId: 'muse',
       trips: [{ tripId, scopes: ['members:read', 'members:draft'] }],
     };
     const issuer = 'https://budget.example',
-      redirectUri = 'https://demo.example/callback';
+      redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
     vi.stubEnv('APP_URL', issuer);
     vi.stubEnv('MONGODB_URI', uri);
     vi.stubEnv('JWT_SECRET', 'isolated_member_test_secret_32_chars');
-    vi.stubEnv(
-      'MCP_OAUTH_CLIENTS',
-      JSON.stringify([{ id: 'demo', name: 'Demo', redirectUris: [redirectUri] }])
-    );
     try {
       const grants = db.collection<mongo.Document & { _id: string }>('mcpoauthgrants');
       await grants.insertOne({
         ...grant,
         _id: grantId,
-        clientName: 'Demo',
+        clientName: 'Meta Muse',
         resource: issuer + '/api/mcp',
         redirectUri,
         generation: 1,

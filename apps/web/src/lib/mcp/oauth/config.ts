@@ -1,12 +1,13 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { tripScopes, validScopes } from '../access';
+import { getRegisteredOAuthClients, type OAuthClientDefinition } from './clients';
 
 export const scopes = ['trips:read', ...tripScopes];
 export const hash = (value: string) => createHash('sha256').update(value).digest('base64url');
 export const noStore = { 'Cache-Control': 'no-store', Pragma: 'no-cache' };
 
-function validUrl(raw: string) {
+function validUrl(raw: string, nodeEnv: string | undefined = process.env.NODE_ENV) {
   try {
     const url = new URL(raw);
     return (
@@ -16,7 +17,7 @@ function validUrl(raw: string) {
       !raw.includes('*') &&
       !['code', 'error', 'state', 'iss'].some((key) => url.searchParams.has(key)) &&
       (url.protocol === 'https:' ||
-        (process.env.NODE_ENV !== 'production' &&
+        (nodeEnv !== 'production' &&
           url.protocol === 'http:' &&
           ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
     );
@@ -24,34 +25,79 @@ function validUrl(raw: string) {
     return false;
   }
 }
-const clientsSchema = z
+
+const clientFields = {
+  id: z.string().regex(/^[a-zA-Z0-9._~-]{1,128}$/),
+  name: z.string().trim().min(1).max(80),
+  redirectUris: z.array(z.string().max(2048)).min(1).max(10),
+};
+const clientDefinitionsSchema = z
   .array(
-    z.strictObject({
-      id: z.string().regex(/^[a-zA-Z0-9._~-]{1,128}$/),
-      name: z.string().trim().min(1).max(80),
-      redirectUris: z.array(z.string().max(2048).refine(validUrl)).min(1).max(10),
-      secretHash: z
-        .string()
-        .regex(/^[a-f0-9]{64}$/)
-        .optional(),
-    })
+    z.discriminatedUnion('auth', [
+      z.strictObject({ ...clientFields, auth: z.literal('public') }),
+      z.strictObject({
+        ...clientFields,
+        auth: z.literal('confidential'),
+        secretHashEnv: z.string().regex(/^MCP_OAUTH_[A-Z0-9_]+_SECRET_HASH$/),
+      }),
+    ])
   )
   .min(1)
   .max(32)
   .refine((items) => new Set(items.map((c) => c.id)).size === items.length);
-export type Client = z.infer<typeof clientsSchema>[number];
-export type OAuthConfig = { issuer: string; resource: string; clients: Client[] };
+const secretHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 
-export function oauthConfig(): OAuthConfig | null {
-  const raw = process.env.MCP_OAUTH_CLIENTS;
-  const issuer = process.env.APP_URL?.replace(/\/+$/, '');
-  if (!raw || !issuer || !validUrl(issuer) || new URL(issuer).origin !== issuer) return null;
-  try {
-    const clients = clientsSchema.parse(JSON.parse(raw));
-    return { issuer, resource: issuer + '/api/mcp', clients };
-  } catch {
+export type Client = Pick<
+  z.infer<typeof clientDefinitionsSchema>[number],
+  'id' | 'name' | 'redirectUris'
+> & { secretHash?: string };
+export type OAuthConfig = { issuer: string; resource: string; clients: Client[] };
+export type OAuthConfigState =
+  { status: 'enabled'; config: OAuthConfig } | { status: 'disabled' } | { status: 'invalid' };
+
+function validIssuer(env: NodeJS.ProcessEnv): string | null {
+  const issuer = env.APP_URL?.replace(/\/+$/, '');
+  if (!issuer || !validUrl(issuer, env.NODE_ENV) || new URL(issuer).origin !== issuer) {
     return null;
   }
+  return issuer;
+}
+
+/**
+ * Resolves OAuth configuration state from APP_URL and registered clients.
+ * OAuth is enabled by default whenever APP_URL is configured and fails closed on invalid settings.
+ */
+export function resolveOAuthConfigState(
+  env: NodeJS.ProcessEnv = process.env,
+  definitions: readonly OAuthClientDefinition[] = getRegisteredOAuthClients()
+): OAuthConfigState {
+  if (!env.APP_URL) return { status: 'disabled' };
+  const issuer = validIssuer(env);
+  if (!issuer) return { status: 'invalid' };
+  const registry = clientDefinitionsSchema.safeParse(definitions);
+  if (!registry.success) return { status: 'invalid' };
+  const clients: Client[] = [];
+  for (const def of registry.data) {
+    const { id, name, redirectUris } = def;
+    if (!redirectUris.every((uri) => validUrl(uri, env.NODE_ENV))) return { status: 'invalid' };
+    const client: Client = { id, name, redirectUris };
+    if (def.auth === 'confidential') {
+      const hash = secretHashSchema.safeParse(env[def.secretHashEnv]);
+      if (!hash.success) return { status: 'invalid' };
+      client.secretHash = hash.data;
+    }
+    clients.push(client);
+  }
+  return { status: 'enabled', config: { issuer, resource: issuer + '/api/mcp', clients } };
+}
+
+export function oauthConfigState(): OAuthConfigState {
+  return resolveOAuthConfigState();
+}
+
+export function oauthConfig(): OAuthConfig | null {
+  const state = oauthConfigState();
+  return state.status === 'enabled' ? state.config : null;
 }
 
 export function authenticateClient(

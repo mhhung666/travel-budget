@@ -328,22 +328,18 @@ describe('P19 expense itinerary-day linking across MCP reads, writes, drafts, un
   const origSecret = process.env.JWT_SECRET;
   const origMongo = process.env.MONGODB_URI;
   const origAppUrl = process.env.APP_URL;
-  const origClients = process.env.MCP_OAUTH_CLIENTS;
 
   beforeEach(async () => {
     process.env.JWT_SECRET = secret;
     process.env.MONGODB_URI = 'mongodb://localhost/test';
     process.env.APP_URL = 'https://trip.example.com';
-    process.env.MCP_OAUTH_CLIENTS = JSON.stringify([
-      { id: 'client_p19', name: 'Muse', redirectUris: ['https://muse.example.com/cb'] },
-    ]);
     const mem = createMemoryDb();
     db = mem.db;
     mocks.db = db;
     mocks.createExpense.mockReset();
 
     const grantId = 'g_' + 'a'.repeat(43);
-    const clientId = 'client_p19';
+    const clientId = 'muse';
     const scopes = [
       'members:read',
       'itinerary:read',
@@ -364,8 +360,8 @@ describe('P19 expense itinerary-day linking across MCP reads, writes, drafts, un
       _id: grantId,
       actorId,
       clientId,
-      clientName: 'Muse',
-      redirectUri: 'https://muse.example.com/cb',
+      clientName: 'Meta Muse',
+      redirectUri: 'https://muse.ai/api/hatch/oauth/callback',
       resource: 'https://trip.example.com/api/mcp',
       scope: ['trips:read', ...scopes].join(' '),
       generation: 1,
@@ -476,7 +472,6 @@ describe('P19 expense itinerary-day linking across MCP reads, writes, drafts, un
     process.env.JWT_SECRET = origSecret;
     process.env.MONGODB_URI = origMongo;
     process.env.APP_URL = origAppUrl;
-    process.env.MCP_OAUTH_CLIENTS = origClients;
   });
 
   const isToolError = (res: Awaited<ReturnType<typeof callTool>>) =>

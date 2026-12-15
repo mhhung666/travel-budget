@@ -70,7 +70,7 @@ const activityId = id();
 const rosterRevision = 'a'.repeat(64);
 const expenseRevision = 'b'.repeat(64);
 const issuer = 'https://budget.example';
-const redirectUri = 'https://assistant.example/callback';
+const redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
 
 const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -209,7 +209,7 @@ function makeCollection(store: Map<string, mongo.Document>) {
 let grantId = randomUUID();
 const makeGrant = (scopes: TripScope[] = activeGrantScopes): OAuthGrant => ({
   actorId,
-  clientId: 'demo',
+  clientId: 'muse',
   grantId,
   trips: [{ tripId, scopes }],
 });
@@ -231,7 +231,7 @@ const db = {
                 _id: grantId,
                 actorId,
                 authVersion: 0,
-                clientId: 'demo',
+                clientId: 'muse',
                 clientName: 'Muse',
                 redirectUri,
                 resource: issuer + '/api/mcp',
@@ -277,10 +277,6 @@ const db = {
 
 beforeEach(() => {
   vi.stubEnv('APP_URL', issuer);
-  vi.stubEnv(
-    'MCP_OAUTH_CLIENTS',
-    JSON.stringify([{ id: 'demo', name: 'Muse', redirectUris: [redirectUri] }])
-  );
   grantId = randomUUID();
   isAdmin = true;
   activeGrantScopes = [...tripScopes];
@@ -434,11 +430,11 @@ describe('magic-byte validation and OAuth scope ceiling', () => {
       {
         issuer,
         resource: issuer + '/api/mcp',
-        clients: [{ id: 'demo', name: 'Muse', redirectUris: [redirectUri] }],
+        clients: [{ id: 'muse', name: 'Meta Muse', redirectUris: [redirectUri] }],
       },
       {
         response_type: 'code',
-        client_id: 'demo',
+        client_id: 'muse',
         redirect_uri: redirectUri,
         state: 's',
         resource: issuer + '/api/mcp',
@@ -1078,7 +1074,7 @@ describe('itinerary attachments and expiry cleanup', () => {
       _id: expiredId,
       actorId,
       grantId,
-      clientId: 'demo',
+      clientId: 'muse',
       tripId,
       requestId: randomUUID(),
       target: 'receipt',
@@ -1094,7 +1090,7 @@ describe('itinerary attachments and expiry cleanup', () => {
       _id: liveId,
       actorId,
       grantId,
-      clientId: 'demo',
+      clientId: 'muse',
       tripId,
       requestId: randomUUID(),
       target: 'receipt',

@@ -4,9 +4,10 @@
 
 ## Unreleased
 
-### 2026-12-15：Web OAuth 用戶端設定規劃
+### 2026-12-15：Web OAuth 用戶端設定遷移（P21.1）
 
-- 新增 [P21.1 遷移計畫](../apps/web/docs/plans/EXTERNAL_AI.md#p211-oauth-用戶端設定)，規劃以伺服器端常數管理助理清單，補上既有連線切換與回復驗收。現行部署仍使用 `MCP_OAUTH_CLIENTS`。
+- Web 預設從 [clients.ts](../apps/web/src/lib/mcp/oauth/clients.ts) 載入六個公開助理，沿用 `APP_URL`，不需額外開關或 JSON 清單。無效設定或機密用戶端缺少有效雜湊時，MCP 入口回 `503`。
+- 補測 OAuth 探索與 Muse 兩組回呼的授權、續期及撤銷。實機連線與 Grok Bot 回呼核對留待 P22。
 
 ### 2026-12-15：MCP 功能與權限盤點
 

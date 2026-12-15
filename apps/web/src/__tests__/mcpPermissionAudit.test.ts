@@ -308,8 +308,8 @@ describe('P21 MCP feature & permission audit', () => {
   const secret = 'p21-audit-test-secret-01234567890123456789';
   const issuer = 'https://budget.example';
   const resource = issuer + '/api/mcp';
-  const redirectUri = 'https://assistant.example/callback';
-  const clientId = 'audit_client';
+  const redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
+  const clientId = 'muse';
   const password = 'AuditPassword123!';
   const passwordHash = bcrypt.hashSync(password, 4);
 
@@ -326,15 +326,11 @@ describe('P21 MCP feature & permission audit', () => {
   const origSecret = process.env.JWT_SECRET;
   const origMongo = process.env.MONGODB_URI;
   const origAppUrl = process.env.APP_URL;
-  const origClients = process.env.MCP_OAUTH_CLIENTS;
 
   beforeEach(async () => {
     process.env.JWT_SECRET = secret;
     process.env.MONGODB_URI = 'mongodb://localhost/test';
     process.env.APP_URL = issuer;
-    process.env.MCP_OAUTH_CLIENTS = JSON.stringify([
-      { id: clientId, name: 'Audit Assistant', redirectUris: [redirectUri] },
-    ]);
     db = createMemoryDb().db;
     mocks.db = db;
     vi.mocked(dbConnect).mockResolvedValue({ connection: { db } } as unknown as Awaited<
@@ -371,7 +367,6 @@ describe('P21 MCP feature & permission audit', () => {
     process.env.JWT_SECRET = origSecret;
     process.env.MONGODB_URI = origMongo;
     process.env.APP_URL = origAppUrl;
-    process.env.MCP_OAUTH_CLIENTS = origClients;
   });
 
   async function mcpRpc(

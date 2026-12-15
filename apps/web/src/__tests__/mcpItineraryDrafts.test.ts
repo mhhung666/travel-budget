@@ -38,7 +38,7 @@ const actorId = actor.toHexString(),
   tripId = trip.toHexString();
 const grant: OAuthGrant = {
   actorId,
-  clientId: 'demo',
+  clientId: 'muse',
   grantId: randomUUID(),
   trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft'] }],
 };
@@ -109,13 +109,9 @@ const form = (decision = 'apply') => {
   return f;
 };
 const issuer = 'https://budget.example';
-const redirectUri = 'https://demo.example/callback';
+const redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
 beforeEach(() => {
   vi.stubEnv('APP_URL', issuer);
-  vi.stubEnv(
-    'MCP_OAUTH_CLIENTS',
-    JSON.stringify([{ id: 'demo', name: 'Demo', redirectUris: [redirectUri] }])
-  );
   vi.mocked(appendImportDay).mockResolvedValue({
     status: 'success',
     date: append.date,

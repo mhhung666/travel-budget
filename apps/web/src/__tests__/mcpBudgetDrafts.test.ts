@@ -21,11 +21,11 @@ const actor = new mongo.ObjectId(),
 const tripId = trip.toHexString(),
   actorId = actor.toHexString();
 const issuer = 'https://budget.example';
-const redirectUri = 'https://demo.example/callback';
+const redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
 const grant: OAuthGrant = {
   actorId,
   grantId: randomUUID(),
-  clientId: 'demo',
+  clientId: 'muse',
   trips: [{ tripId, scopes: ['budget:read', 'budget:draft'] }],
 };
 const request = {
@@ -43,10 +43,6 @@ const apply = (amount = '7000.75') => {
 };
 beforeEach(() => {
   vi.stubEnv('APP_URL', issuer);
-  vi.stubEnv(
-    'MCP_OAUTH_CLIENTS',
-    JSON.stringify([{ id: 'demo', name: 'Assistant', redirectUris: [redirectUri] }])
-  );
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -199,7 +195,7 @@ it('requires explicit read and draft permission on the same trip and an OAuth co
   const config = oauthConfig()!;
   const params = {
     response_type: 'code',
-    client_id: 'demo',
+    client_id: 'muse',
     redirect_uri: redirectUri,
     resource: config.resource,
     code_challenge_method: 'S256',

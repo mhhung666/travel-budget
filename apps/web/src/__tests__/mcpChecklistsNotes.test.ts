@@ -282,7 +282,7 @@ describe('P20 trip checklists & shared notes MCP integration', () => {
   const outsiderId = outsiderObj.toString();
   const tripId = tripObj.toString();
 
-  const clientId = 'client_p20';
+  const clientId = 'muse';
   const aliceGrantId = 'g_' + 'a'.repeat(43);
   const bobGrantId = 'g_' + 'b'.repeat(43);
 
@@ -290,7 +290,6 @@ describe('P20 trip checklists & shared notes MCP integration', () => {
   const origSecret = process.env.JWT_SECRET;
   const origMongo = process.env.MONGODB_URI;
   const origAppUrl = process.env.APP_URL;
-  const origClients = process.env.MCP_OAUTH_CLIENTS;
 
   const isToolError = (res: Awaited<ReturnType<typeof callTool>>) =>
     !!res && 'isError' in res && res.isError === true;
@@ -299,9 +298,6 @@ describe('P20 trip checklists & shared notes MCP integration', () => {
     process.env.JWT_SECRET = secret;
     process.env.MONGODB_URI = 'mongodb://localhost/test';
     process.env.APP_URL = 'https://trip.example.com';
-    process.env.MCP_OAUTH_CLIENTS = JSON.stringify([
-      { id: clientId, name: 'Muse', redirectUris: ['https://muse.example.com/cb'] },
-    ]);
     db = createMemoryDb().db;
     mocks.db = db;
 
@@ -338,7 +334,6 @@ describe('P20 trip checklists & shared notes MCP integration', () => {
     process.env.JWT_SECRET = origSecret;
     process.env.MONGODB_URI = origMongo;
     process.env.APP_URL = origAppUrl;
-    process.env.MCP_OAUTH_CLIENTS = origClients;
   });
 
   async function seedGrant(
@@ -350,8 +345,8 @@ describe('P20 trip checklists & shared notes MCP integration', () => {
       _id: grantId,
       actorId,
       clientId,
-      clientName: 'Muse',
-      redirectUri: 'https://muse.example.com/cb',
+      clientName: 'Meta Muse',
+      redirectUri: 'https://muse.ai/api/hatch/oauth/callback',
       resource: 'https://trip.example.com/api/mcp',
       scope: ['trips:read', ...scopes].join(' '),
       generation: 1,

@@ -36,7 +36,7 @@ const dayId = id();
 const activityId = id();
 const expenseId = id();
 const issuer = 'https://budget.example';
-const redirectUri = 'https://assistant.example/callback';
+const redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
 const rosterRevision = 'a'.repeat(64);
 const secret = 'mcp-p18-undo-test-secret';
 
@@ -211,7 +211,7 @@ const users = new Map<string, mongo.Document>([
 
 const makeGrant = (): OAuthGrant => ({
   actorId,
-  clientId: 'demo',
+  clientId: 'muse',
   grantId,
   trips: [{ tripId, scopes: activeGrantScopes }],
 });
@@ -244,7 +244,7 @@ const db = {
                 _id: grantId,
                 actorId,
                 authVersion: 0,
-                clientId: 'demo',
+                clientId: 'muse',
                 clientName: 'Muse',
                 redirectUri,
                 resource: issuer + '/api/mcp',
@@ -286,10 +286,6 @@ const db = {
 
 beforeEach(() => {
   vi.stubEnv('APP_URL', issuer);
-  vi.stubEnv(
-    'MCP_OAUTH_CLIENTS',
-    JSON.stringify([{ id: 'demo', name: 'Muse', redirectUris: [redirectUri] }])
-  );
   grantId = randomUUID();
   isAdmin = true;
   grantRevoked = false;

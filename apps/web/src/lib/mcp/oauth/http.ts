@@ -1,6 +1,6 @@
 import { dbConnect } from '@/lib/mongodb';
 import { localGrantFor } from '../localGrant';
-import { authenticateClient, noStore, oauthConfig, scopes } from './config';
+import { authenticateClient, noStore, oauthConfig, oauthConfigState, scopes } from './config';
 import { exchange, resolveAccess, revokeToken, withinLimit } from './grants';
 import { readText } from '../body';
 
@@ -57,10 +57,10 @@ export async function tokenRequest(request: Request, revoke = false) {
 }
 
 export async function authorizeMcp(request: Request) {
-  const config = oauthConfig();
+  const state = oauthConfigState();
   const headers = { ...noStore, Vary: 'Authorization, Origin' };
-  if (!config) {
-    if (process.env.MCP_OAUTH_CLIENTS) return new Response(null, { status: 503, headers });
+  if (state.status === 'invalid') return new Response(null, { status: 503, headers });
+  if (state.status === 'disabled') {
     const local = localGrantFor(request);
     return typeof local === 'number'
       ? new Response(null, {
@@ -69,6 +69,7 @@ export async function authorizeMcp(request: Request) {
         })
       : local;
   }
+  const { config } = state;
   const origin = request.headers.get('origin');
   if (origin !== null && origin !== config.issuer)
     return new Response(null, { status: 403, headers });
