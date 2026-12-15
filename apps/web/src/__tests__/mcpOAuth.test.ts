@@ -34,13 +34,19 @@ const issuer = 'https://budget.example';
 const resource = issuer + '/api/mcp';
 const redirect_uri = 'https://muse.ai/api/hatch/oauth/callback';
 const client_id = 'muse';
-const other_client_id = 'chatgpt';
+const other_client_id = 'test-client';
 const client = {
   id: client_id,
   name: 'Meta Muse',
   redirectUris: [redirect_uri],
   auth: 'public' as const,
 };
+// Exercise cross-client isolation without registering a second production client.
+function registerTestClient() {
+  return vi
+    .spyOn(clientsModule, 'getRegisteredOAuthClients')
+    .mockReturnValue([client, { ...client, id: other_client_id, name: 'Test client' }]);
+}
 const verifier = 'v'.repeat(50);
 const params = {
   response_type: 'code',
@@ -783,6 +789,7 @@ describe('MCP OAuth', () => {
     expect(row).toBeUndefined();
   });
   it('binds code to client, verifier, redirect and resource and advertises only authorized tools', async () => {
+    registerTestClient();
     vi.useFakeTimers();
     const code = await consent();
     const invalid: Record<string, string>[] = [
@@ -839,6 +846,7 @@ describe('MCP OAuth', () => {
     expect((await refresh(pair.refresh_token)).status).toBe(400);
   });
   it('accepts client revocation idempotently without revealing token ownership', async () => {
+    registerTestClient();
     const pair = await (await redeem(await consent())).json();
     expect(
       (await revoke(form({ client_id: other_client_id, token: pair.refresh_token }))).status
@@ -869,6 +877,37 @@ describe('MCP OAuth', () => {
     expect(pair.refresh_token).toBeUndefined();
     vi.advanceTimersByTime(900000);
     expect((await tools(pair.access_token)).status).toBe(401);
+  });
+  it('blocks access and renewal of a removed registration while leaving Muse connected', async () => {
+    const muse = await (await redeem(await consent())).json();
+    const registry = registerTestClient();
+    const config = oauthConfig()!;
+    const request = authorizationRequest(config, { ...params, client_id: other_client_id })!;
+    const code = await approve(
+      db,
+      config,
+      request,
+      actor,
+      [{ tripId, scopes: ['itinerary:read'] }],
+      randomUUID()
+    );
+    const other = await (await redeem(code!, { client_id: other_client_id })).json();
+    expect((await tools(other.access_token)).status).toBe(200);
+    registry.mockRestore();
+    expect((await tools(other.access_token)).status).toBe(401);
+    expect(
+      (
+        await token(
+          form({
+            client_id: other_client_id,
+            grant_type: 'refresh_token',
+            refresh_token: other.refresh_token,
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect((await tools(muse.access_token)).status).toBe(200);
+    expect((await refresh(muse.refresh_token)).status).toBe(200);
   });
   it('keeps the original offline expiry across renewals and rejects removed clients', async () => {
     vi.useFakeTimers();

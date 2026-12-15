@@ -440,7 +440,7 @@ describe('P21 MCP feature & permission audit', () => {
     return data;
   }
 
-  it('maintains structural parity across scopes, permissions, 49 MCP tools, activity types, and all 4 locales', () => {
+  it('maintains structural parity across scopes, permissions, 48 MCP tools, activity types, and all 4 locales', () => {
     // 1. Scopes & prerequisites
     expect(tripScopes).toHaveLength(32);
     expect(new Set(Object.keys(scopeLabels))).toEqual(new Set(tripScopes));
@@ -492,7 +492,7 @@ describe('P21 MCP feature & permission audit', () => {
       allTripScopes: [...tripScopes],
     });
 
-    // 4. 49 MCP tools (11 read-only, 2 attachment, 18 propose, 18 direct) & admin-only isolation
+    // 4. 48 MCP tools (11 read-only, 1 attachment, 18 propose, 18 direct) & admin-only isolation
     const fullAdminGrant: OAuthGrant = {
       actorId,
       clientId,
@@ -501,7 +501,7 @@ describe('P21 MCP feature & permission audit', () => {
       trips: [{ tripId, scopes: tripScopes.filter((s) => !s.startsWith('trip-create:')) }],
     };
     const adminTools = listTools(fullAdminGrant);
-    expect(adminTools).toHaveLength(49);
+    expect(adminTools).toHaveLength(48);
     expect(adminTools.filter((t) => t.annotations.readOnlyHint)).toHaveLength(11);
     expect(adminTools.filter((t) => t.annotations.destructiveHint)).toHaveLength(18);
     expect(adminTools.filter((t) => t.name.startsWith('propose_'))).toHaveLength(18);
@@ -516,12 +516,12 @@ describe('P21 MCP feature & permission audit', () => {
     expect(documented.sort()).toEqual(adminTools.map((tool) => tool.name).sort());
     for (const tool of adminTools) {
       const read = /^(get_|list_)/.test(tool.name);
-      const upload = ['prepare_attachment_upload', 'import_chatgpt_attachment'].includes(tool.name);
+      const upload = tool.name === 'prepare_attachment_upload';
       expect(tool.annotations, tool.name).toEqual({
         readOnlyHint: read,
         destructiveHint: !read && !upload && !tool.name.startsWith('propose_'),
         idempotentHint: true,
-        openWorldHint: tool.name === 'import_chatgpt_attachment',
+        openWorldHint: false,
       });
     }
     for (const [name, maxItems] of [

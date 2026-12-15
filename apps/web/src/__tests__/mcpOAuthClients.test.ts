@@ -82,8 +82,6 @@ function matches(filter: Record<string, unknown>) {
 beforeEach(() => {
   vi.stubEnv('APP_URL', issuer);
   vi.stubEnv('MCP_LOCAL_GRANTS', '');
-  vi.stubEnv('MCP_OAUTH_GEMINI_REDIRECT_URIS', '');
-  vi.stubEnv('MCP_OAUTH_GEMINI_SECRET_HASH', '');
   row = undefined;
 
   const collections = {
@@ -161,129 +159,59 @@ function redeemToken(fields: Record<string, string>) {
 }
 
 describe('P21.1 static OAuth client registry', () => {
-  it('enables all registered assistant clients by default in production when APP_URL is configured', () => {
+  it('only registers Muse and its two exact callbacks even with legacy environment settings', async () => {
+    vi.stubEnv(
+      'MCP_OAUTH_GEMINI_REDIRECT_URIS',
+      'https://oauth-redirect.googleusercontent.com/r/example'
+    );
+    vi.stubEnv('MCP_OAUTH_GEMINI_SECRET_HASH', 'a'.repeat(64));
     expect(getRegisteredOAuthClients()).toBe(registeredOAuthClients);
     const state = resolveOAuthConfigState({
+      ...process.env,
       NODE_ENV: 'production',
-      APP_URL: `${issuer}/`,
+      APP_URL: issuer + '/',
     });
     expect(state.status).toBe('enabled');
     if (state.status !== 'enabled') return;
-
-    expect(state.config.issuer).toBe(issuer);
-    expect(state.config.resource).toBe(resource);
-    expect(state.config.clients.map((c) => c.id)).toEqual([
-      'chatgpt',
+    const { config } = state;
+    expect(config.issuer).toBe(issuer);
+    expect(config.resource).toBe(resource);
+    expect(config.clients).toEqual([
+      {
+        id: museId,
+        name: 'Meta Muse',
+        redirectUris: [museCallback, museSecondaryCallback],
+      },
+    ]);
+    expect(registeredOAuthClients[0].auth).toBe('public');
+    for (const client_id of [
+      'gemini',
+      'gemini-enterprise',
       'claude',
+      'chatgpt',
       'grok',
       'grok-bot',
-      'muse',
-    ]);
-    expect(registeredOAuthClients.every((c) => c.auth === 'public')).toBe(true);
-    expect(state.config.clients.every((c) => c.secretHash === undefined)).toBe(true);
-    expect(state.config.clients.find((c) => c.id === 'muse')).toEqual({
-      id: 'muse',
-      name: 'Meta Muse',
-      redirectUris: [museCallback, museSecondaryCallback],
-    });
-    expect(state.config.clients.find((c) => c.id === 'claude')?.redirectUris).toEqual([
-      'https://claude.ai/api/mcp/auth_callback',
-      'https://claude.com/api/mcp/auth_callback',
-    ]);
-  });
-
-  it('binds Gemini Apps to exact per-app callbacks and a secret, rejecting the retired enterprise client', async () => {
-    const callback = 'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-test';
-    const alternate =
-      'https://oauth-redirect-sandbox.googleusercontent.com/a/user_bound_custom-mcp-test';
-    const secret = 'test-only-gemini-secret';
-    vi.stubEnv('MCP_OAUTH_GEMINI_REDIRECT_URIS', callback + ', ' + alternate);
-    vi.stubEnv('MCP_OAUTH_GEMINI_SECRET_HASH', createHash('sha256').update(secret).digest('hex'));
-    const config = oauthConfig()!;
-    const input = {
-      response_type: 'code',
-      client_id: 'gemini',
-      redirect_uri: callback,
-      resource,
-      state: 'gemini-state',
-      code_challenge: hash(verifier),
-      code_challenge_method: 'S256',
-      scope: 'trips:read itinerary:read offline_access',
-    };
-    const request = authorizationRequest(config, input)!;
-    expect(request.clientName).toBe('Gemini Apps');
-    expect(authorizationRequest(config, { ...input, redirect_uri: alternate })).toBeTruthy();
-    expect(
-      authorizationRequest(config, {
-        ...input,
-        client_id: 'gemini-enterprise',
-        redirect_uri: 'https://vertexaisearch.cloud.google.com/oauth-redirect',
-      })
-    ).toBeNull();
-    expect(
-      authenticateClient(config, new URLSearchParams({ client_id: 'gemini-enterprise' }), null)
-    ).toBeNull();
-    for (const redirect_uri of [
-      callback + '-other',
-      callback + '?next=x',
-      'https://vertexaisearch.cloud.google.com/oauth-redirect',
-    ]) {
-      expect(authorizationRequest(config, { ...input, redirect_uri })).toBeNull();
-    }
-    const code = await approve(
-      db,
-      config,
-      request,
-      actor,
-      [{ tripId, scopes: ['itinerary:read'] }],
-      grantId
-    );
-    const fields = {
-      client_id: 'gemini',
-      grant_type: 'authorization_code',
-      code: code!,
-      code_verifier: verifier,
-      redirect_uri: callback,
-    };
-    expect((await redeemToken(fields)).status).toBe(401);
-    const pair = await (await redeemToken({ ...fields, client_secret: secret })).json();
-    expect(await resolveAccess(db, config, pair.access_token)).toMatchObject({
-      clientId: 'gemini',
-      grantId,
-    });
-    const renewal = {
-      client_id: 'gemini',
-      grant_type: 'refresh_token',
-      refresh_token: pair.refresh_token,
-    };
-    expect((await redeemToken({ ...renewal, client_secret: 'wrong' })).status).toBe(401);
-    expect((await redeemToken({ ...renewal, client_secret: secret })).status).toBe(200);
-  });
-
-  it('leaves the default clients available when the optional Gemini Apps entry is incomplete or invalid', () => {
-    const callback = 'https://oauth-redirect.googleusercontent.com/r/example';
-    const env = {
-      NODE_ENV: 'production' as const,
-      APP_URL: issuer,
-      MCP_OAUTH_GEMINI_REDIRECT_URIS: callback,
-    };
-    const defaults = resolveOAuthConfigState({ NODE_ENV: 'production', APP_URL: issuer });
-    expect(resolveOAuthConfigState(env)).toEqual(defaults);
-    for (const invalid of [
-      '',
-      callback + '/*',
-      callback + '#bad',
-      callback.replace('.com/', '.com.example/'),
-      callback + ',https://example.org/r/other',
     ]) {
       expect(
-        resolveOAuthConfigState({
-          ...env,
-          MCP_OAUTH_GEMINI_SECRET_HASH: 'a'.repeat(64),
-          MCP_OAUTH_GEMINI_REDIRECT_URIS: invalid,
+        authorizationRequest(config, {
+          response_type: 'code',
+          client_id,
+          redirect_uri: museCallback,
+          resource,
+          state: 'not-registered',
+          code_challenge: hash(verifier),
+          code_challenge_method: 'S256',
         })
-      ).toEqual(defaults);
+      ).toBeNull();
+      const result = await redeemToken({
+        client_id,
+        grant_type: 'refresh_token',
+        refresh_token: 'unused',
+      });
+      expect(result.status).toBe(401);
+      expect(await result.json()).toEqual({ error: 'invalid_client' });
     }
+    expect(dbConnect).not.toHaveBeenCalled();
   });
 
   it('advertises OAuth on the MCP endpoint by default without granting anonymous access', async () => {

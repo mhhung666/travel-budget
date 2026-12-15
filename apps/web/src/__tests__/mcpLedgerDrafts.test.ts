@@ -206,9 +206,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('exposes 34 tools with all pre-trip-management permissions and does not expand previous grants', async () => {
+it('exposes 33 tools with all pre-trip-management permissions and does not expand previous grants', async () => {
   const tools = listTools(grant);
-  expect(tools).toHaveLength(34);
+  expect(tools).toHaveLength(33);
   const legacy = { ...grant, trips: [{ tripId, scopes: legacyScopes }] };
   expect(listTools(legacy)).toHaveLength(15);
   expect(tools.filter((t) => t.annotations.destructiveHint)).toHaveLength(12);
@@ -219,7 +219,6 @@ it('exposes 34 tools with all pre-trip-management permissions and does not expan
   expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual([
     'propose_my_budget',
     'prepare_attachment_upload',
-    'import_chatgpt_attachment',
     'propose_itinerary',
     'propose_expense_update',
     'propose_expense_delete',
@@ -726,7 +725,7 @@ it('requires expense history, draft and explicit edit access on the same trip, w
       },
     ],
   };
-  expect(listTools({ ...grant, trips: [restricted.trips[0]] })).toHaveLength(27);
+  expect(listTools({ ...grant, trips: [restricted.trips[0]] })).toHaveLength(26);
   expect(listTools(restricted).map((t) => t.name)).not.toContain('update_expense');
   for (const [tool, input] of [
     ['get_expense', { tripId, expenseId }],

@@ -4,7 +4,7 @@
 
 ## 目前待辦清單
 
-**[P22 先驗 Muse](#p22-統一驗收)**，下一步用隔離帳號重測續期後的 401 與撤權。Gemini Apps、ChatGPT／Dot、Grok 與跨助理比較延後。三條替代流程通過後才執行 P23。
+**[P22 僅驗收 Meta Muse](#p22-統一驗收)**，下一步用隔離帳號重測續期後的 401 與撤權。三條替代流程通過後才執行 P23。
 
 ### 換電腦接手
 
@@ -40,24 +40,16 @@
 
 ## P21.1 OAuth 用戶端設定
 
-**已實作，實機連線驗收待 [P22](#p22-統一驗收)。** Web 預設從 [clients.ts](../../src/lib/mcp/oauth/clients.ts) 載入 ChatGPT、Claude、Grok、Grok Bot 和 Meta Muse。[Gemini Apps 個人版](#gemini-apps-個人版選用)需另行設定。使用者仍須逐一授權助理。既有連線需保留原用戶端 ID 與精確回呼 URI。
+Web 的外部 MCP 目前只支援 **Meta Muse**。設定有效的 `APP_URL` 後，以 `<APP_URL>/api/mcp` 連線，Client ID 填 `muse`，Client Secret 留空。無須新增助理專用環境變數。兩個精確回呼由 [clients.ts](../../src/lib/mcp/oauth/clients.ts) 維護，沿用原有 Muse 授權與使用者同意範圍。
 
-### 設定分工
+- 未設定 `APP_URL` 時停用 OAuth。站台網址或登記清單無效時，[MCP 入口](../../src/lib/mcp/oauth/http.ts) 回 `503`，不回退到本機憑證。
+- 部署後，移除的用戶端無法取得授權、使用舊存取權杖或續期。既有授權與操作紀錄不會自動刪除，使用者仍可從 Web 撤銷舊連線。
 
-| 位置 | 實作內容 |
-| --- | --- |
-| Web 伺服器端 [`clients.ts`](../../src/lib/mcp/oauth/clients.ts) | 集中維護每個助理的 `id`、`name`、精確的 `redirectUris` 和 `auth` 模式（`public` 或 `confidential`）。機密用戶端只登記 `MCP_OAUTH_<CLIENT>_SECRET_HASH` 環境變數名稱，程式碼不存放任何密鑰或雜湊。 |
-| 部署環境與 [config.ts](../../src/lib/mcp/oauth/config.ts) | 沿用站台的 `APP_URL`，未設定或留空時停用 OAuth。目前五個公開用戶端均無須額外設定。只有新增機密用戶端才需提供對應的 SHA-256 小寫十六進位雜湊。 |
-| 失敗保護與 MongoDB | `APP_URL` 無效、已登記的清單格式有誤或機密用戶端缺少有效雜湊時，[MCP 入口](../../src/lib/mcp/oauth/http.ts) 回 `503`，不接受 P1 憑證。MongoDB 沿用既有授權與撤銷紀錄。 |
+### 未來擴充
 
-### Gemini Apps 個人版（選用）
-
-[個人版自訂應用程式](https://support.google.com/gemini/answer/17209137?hl=en)由 Gemini 網頁版新增。Google 目前列出的條件包括美國、年滿 18 歲、個人 Google 帳號、英文及開啟歷史記錄。台灣可用性與實機串接待驗證。
-
-1. 在 Gemini 網頁版的「連結的應用程式」新增自訂應用程式，填入站台的 `/api/mcp` 完整網址。展開進階設定，使用[手動登記](https://developers.google.com/connected-apps/mcp/dev-mode/usage)，用戶端 ID 為 `gemini`。企業版登記與回呼已移除，舊授權不能沿用。本站尚未實作動態註冊。
-2. 將 Google 為該應用程式提供的[精確回呼網址](https://developers.google.com/connected-apps/mcp/oauth)逐一填入 Web 的 `MCP_OAUTH_GEMINI_REDIRECT_URIS`，以逗號分隔，最多六個。只接受 Google 指定的正式、sandbox 或 test 主機及完整的 `/r/` 或 `/a/` 路徑。沒有實際網址時留空，禁止萬用字元。
-3. Gemini 端填入此連線的 Client Secret，Web 只設定對應的 `MCP_OAUTH_GEMINI_SECRET_HASH`（SHA-256 小寫十六進位）。兩項環境設定缺漏或格式不符時略過個人版，其他用戶端維持原設定。設定後需重新部署。
-4. 依 [P22 待驗項目](#延後驗收本輪不計入-muse-結果)核對實際連線。自動化測試僅涵蓋模擬授權、交換與續期，以及拒絕舊企業版 ID 和回呼。
+1. 先確認助理支援的 OAuth 登記方式、精確回呼、PKCE S256、`resource` 和 scope。支援預先登記的用戶端可在清單新增 ID、名稱、回呼及驗證方式；機密用戶端另指定密鑰雜湊的環境變數名稱。需要自動登記時另見[助理自動取得 Client ID](#助理自動取得-client-id)。
+2. 沿用授權、旅行角色與工具權限檢查。恢復舊用戶端前先處理尚未到期的舊授權，避免相同 ID 與回呼讓舊連線重新生效。
+3. 實測工具探索、讀取、未授權寫入、續期、降權與撤銷。附件先驗證能否使用 [P14 簽名上傳](#p14-收據與附件上傳)，需要平台專屬檔案介面時再追加。
 
 ### 遷移與回歸測試
 
@@ -75,14 +67,14 @@
 
 **Muse 實機**（依使用者提供的《Travel Budget MCP 功能評估》14:55 快照、15:17 分析及 Vercel 紀錄，當時部署的 Git 版本未確認）
 
-- [x] **授權與探索**。完整授權可列出 49 個工具、取得 34 項 scope，舊連線仍列出 37 個工具，未自動擴權。
+- [x] **授權與探索**。移除原生附件匯入前，完整授權實測列出 49 個工具、取得 34 項 scope，舊連線仍列出 37 個工具。現行清單為 48 個工具，待部署後重新探索。
 - [x] **讀取**。已查旅行、行程、本人預算、旅伴、支出、結算、清單、隨手記與草稿狀態。
 - [x] **草稿**。行程、預算、支出提案成功。還款、清單與隨手記可建立草稿並查到 `pending` 和審核連結。
 - [x] **批次支出草稿**。`propose_expenses` 同內容重送結果一致，能關聯行程日，不存在的日期回 `ITINERARY_DAY_NOT_FOUND`。
 - [x] **部分直接寫入與讀回**。已新增行程活動、單筆支出及虛擬成員。修改分帳、調整行程時間後讀回相符。
 - [x] **短期續期**。p22b 連續 22 次唯讀檢查通過，跨越 15 分鐘存取權杖效期。Vercel 另記錄 14:52 有一次成功續期，無法單憑時間對應連線別名。
 
-**本機驗證**（Web 的 `src/__tests__/mcp` 測試通過 273 項，跳過 1 項需獨立 MongoDB replica set 的整合測試。續期使用模擬資料庫與時鐘，無正式站效能數據。）
+**本機驗證**（隔離測試需要獨立 MongoDB replica set。續期使用模擬資料庫與時鐘，無正式站效能數據。）
 
 - [x] [兩組 Muse 回呼](../../src/__tests__/mcpOAuthClients.test.ts)皆可交換、續期、升級和撤銷。[權限測試](../../src/__tests__/mcpPermissionAudit.test.ts)確認降權後工具、實際呼叫與待審草稿同步受限。
 - [x] [續期與連線可見性](../../src/__tests__/mcpOAuth.test.ts)。模擬三條連線續期 84 分鐘互不影響。閒置 24 小時後舊存取權杖回 401，連線仍列出，續期後能讀取旅行。並行重用同一更新權杖時，一次成功、一次回 `invalid_grant`，該連線隨後從有效清單消失，另一條仍可讀取及續期。
@@ -118,24 +110,13 @@
 
 - [ ] **帳務與行程**。以隔離帳號驗證個人預算、虛擬成員、分帳、還款、跨日移動與刪除。檢查並行操作、回滾、附件清理、撤銷後禁止套用，以及 Web 操作紀錄與寫入結果一致。
 
-### 延後驗收（本輪不計入 Muse 結果）
-
-- [ ] **Gemini Apps 個人版**。使用符合條件的測試帳號完成[手動登記](#gemini-apps-個人版選用)，確認實際請求的 `resource`、PKCE S256 和 scope 與本站相容。以唯讀授權驗證 `list_trips`、續期與撤銷，確認未授權的寫入工具不可用。
-- [ ] **跨助理相容性**。依[連接方式](#連接方式)驗證 ChatGPT／Dot 與 Grok 的 OAuth 回呼、工具探索、權限升級、續期與撤銷。核對 `grok-bot` 的 Cursor 網域回呼，使用相同測試旅行比對 Muse 的批次、復原及匯入結果。
-- [ ] **Grok 實機驗收**。確認 Grok Bot 雲端電腦可透過 `curl PUT` 上傳收據和行程附件。
-
-#### P16 附件匯入待驗收
-
-- [ ] **ChatGPT／Dot**。重新整理工具清單，確認授權後能選取對話附件，核對實際下載主機與轉址行為，不記錄簽名網址。分別匯入收據照片與訂房 PDF，核對預覽、直接寫入、重送、捨棄清理及原生 App 重新讀取的結果。
-- [ ] **來源限制**。驗證過期連結、非允許來源及撤銷授權後都無法匯入。用戶端不支援檔案參數時，若能傳送二進位檔案，改驗 [P14](#p14-收據與附件上傳) 的簽名上傳。
-
 ## Web 內建 AI 匯入退場計畫
 
 未來將停用 Web 內建的 AI 匯入，改由使用者選擇的外部助理透過 MCP 處理。現有入口仍可使用，尚未排定下線日期。退場前要核對行程文字匯入及支出文字、收據辨識的替代流程，並告知使用者如何轉換。保留手動輸入、既有資料、MCP 草稿審核和共用寫入服務。
 
 ## P21 功能與權限盤點
 
-已逐項核對 [MCP 工具定義](../../src/lib/mcp/tools.ts)（49 項工具）、[OAuth 權限清單](../../src/lib/mcp/access.ts)（32 項可選權限與 `trips:read`）、[Web 權限編輯器](../../src/lib/mcp/permissions.ts)（10 項功能與 6 項進階／刪除／附件選項）、OAuth 同意頁與繁中／簡中／英／日四語系文案。每項可選權限皆有標籤及控制項，有前置條件的權限須一併授予所需權限。建立旅行屬帳號層級授權，不要求使用者已是其他旅行的管理員。既有旅行的管理操作則逐趟檢查本人角色。
+已逐項核對 [MCP 工具定義](../../src/lib/mcp/tools.ts)（48 項工具）、[OAuth 權限清單](../../src/lib/mcp/access.ts)（32 項可選權限與 `trips:read`）、[Web 權限編輯器](../../src/lib/mcp/permissions.ts)（10 項功能與 6 項進階／刪除／附件選項）、OAuth 同意頁與繁中／簡中／英／日四語系文案。每項可選權限皆有標籤及控制項，有前置條件的權限須一併授予所需權限。建立旅行屬帳號層級授權，不要求使用者已是其他旅行的管理員。既有旅行的管理操作則逐趟檢查本人角色。
 
 [權限盤點測試](../../src/__tests__/mcpPermissionAudit.test.ts)逐一比對下表工具名稱與程式註記，並透過 OAuth 和 MCP 路由驗證一般成員、舊連線、重新授權、降權與撤銷。[設定頁測試](../../src/__tests__/mcpConsent.test.tsx)驗證新增權限時保留既有勾選。舊連線不自動取得新權限。降權後，同一權杖只能使用保留的權限，失去必要權限的草稿無法查詢或套用。撤銷後整條連線失效。
 
@@ -198,15 +179,6 @@
 - **逐筆處理**。各項沿用[單筆支出](../../src/lib/mcp/ledgerDrafts.ts)或[行程](../../src/lib/mcp/itineraryDrafts.ts)流程。每個新項目分別計入原限流額度。直接寫入須經使用者明確要求，每次交易重驗授權、角色與版本。跨夜重疊時，草稿提示衝突，直接追加會保留先前已寫入的日期並拒絕重疊項目。需整批一起成功的活動移動、排序、刪除仍使用 [P10](#p10-行程批次編輯與刪除)。
 - **解讀結果**。`results[]` 依輸入順序回傳 `requestId`、狀態及行程日期。每份草稿有自己的 `draftId` 和 `reviewUrl`，可個別審核、捨棄並用 `get_draft_status` 查詢。只有 `applied` 表示已寫入。`partial` 表示結果不同，須逐筆檢查。單筆錯誤另附 `error` 和 `message`。
 - **重試**。例如第一筆成功、第二筆成員錯誤、第三筆逾時，保留第一筆，第二筆修正並換新 ID，第三筆若為 `unknown`，只可用原工具、原 ID 和相同內容重送。也可原樣重送整批。已保存的請求改內容或切換草稿與直接寫入會回 `REQUEST_ID_REUSED`。版本衝突先重讀，勿重送已成功項目的新 ID。
-
-## P16 ChatGPT 原生附件匯入
-
-支援[OpenAI 檔案參數規格](https://developers.openai.com/plugins/reference#define-file-inputs)的用戶端可直接提供對話附件。沿用 [P14](#p14-收據與附件上傳) 的附件授權、私有 R2、索引與清理排程，無須新增環境變數或資料庫遷移。Muse 和 Grok 仍可使用原本的簽名 PUT 流程。
-
-1. `import_chatgpt_attachment({ tripId, requestId, target, file })` 宣告 `_meta["openai/fileParams"] = ["file"]`。用戶端填入 `file.download_url`、`file.file_id`，可另附 `mime_type` 和 `file_name`。每次匯入一份 JPEG、PNG、WebP 或 PDF，最大 8 MiB。收據用 `receipt`，行程票券用 `itinerary`（限管理員）。
-2. [下載服務](../../src/lib/mcp/chatgptFile.ts)目前只接受 `*.oaiusercontent.com` 透過 HTTPS 443 直連公開 IPv4，拒絕轉址、壓縮和不完整回應，逾時 12 秒。此為本專案的來源限制，ChatGPT／Dot 實際支援情形待驗。不要請使用者貼上簽名網址。
-3. 後端檢查檔頭、大小及型別，下載前後重查權限。檔案以不可覆寫方式存入 R2，成功後回傳 `uploadId`，無須再 PUT。相同檔案重送可沿用原 `requestId` 和更新後的下載連結。票券只保存檔案 ID 的雜湊與內容摘要，不保存下載連結。兩種上傳方式共用速率限制。
-4. 匯入只建立短效票券，不辨識金額或建立支出、行程。將票券放入 [P14 對應工具](#p14-收據與附件上傳)的 `uploadIds`，依授權建立草稿或直接寫入，每筆最多 10 份。未使用的票券最長 30 分鐘到期。
 
 ## P15 操作紀錄明細與復原
 
@@ -484,7 +456,7 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 ### 隔離環境設定
 
 1. 確認 Web 指向測試用 MongoDB replica set，執行 `pnpm --filter @travel-budget/web migrate:up` 建立[授權查詢與 TTL 索引](../../migrations/20261212100000-mcp-oauth-grants.js)。此命令會套用所有待執行的遷移。到期與撤銷判斷不依賴背景清理。
-2. 將 Web 的 `APP_URL` 設為對外 HTTPS 來源並重新啟動，開發環境可使用本機回送位址的 HTTP URL。公開助理直接使用[登記清單](../../src/lib/mcp/oauth/clients.ts)。若新增機密用戶端，另依清單指定的變數名稱提供密鑰雜湊，切勿將密鑰或雜湊提交至 Git。
+2. 將 Web 的 `APP_URL` 設為對外 HTTPS 來源並重新啟動，開發環境可使用本機回送位址的 HTTP URL。Muse 使用[內建登記清單](../../src/lib/mcp/oauth/clients.ts)。
 
    ```dotenv
    APP_URL=https://budget.example
@@ -560,14 +532,9 @@ unset token
 
 ## 連接方式
 
-P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) JSON 子集。採 Node runtime，跨請求狀態存既有 MongoDB。工具走 Web 後端 [v2 帳本 context](../../src/lib/ledger.ts) 及既有領域服務。Web cookie 與 Mobile bearer 不能呼叫 MCP。仍待驗證官方 TypeScript MCP SDK 及各助理的用戶端登記方式。
+P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) JSON 子集。採 Node runtime，跨請求狀態存既有 MongoDB。工具走 Web 後端 [v2 帳本 context](../../src/lib/ledger.ts) 及既有領域服務。Web cookie 與 Mobile bearer 不能呼叫 MCP。
 
-| 助理 | 個人測試途徑 | 需確認 |
-| --- | --- | --- |
-| ChatGPT 的 dot | 在 [ChatGPT Plugins](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) 新增自訂 MCP，完成 [OAuth](https://developers.openai.com/plugins/build/auth)。[dot 可使用既有連線](https://help.openai.com/en/articles/20001529-dots-privacy-security-and-safety-faqs) | 權限可能跨 ChatGPT、Codex 與多個 dot 共用。授權頁顯示實際的用戶端，勿承諾只限某個 dot |
-| Grok Bot | [加入未上架的 MCP URL](https://docs.grok.com/grok-bot/computer-and-apps)，使用 [Streamable HTTP 與 OAuth](https://docs.grok.com/grok-bot/mcp) | 先驗純工具與連結，對話卡片為選配 |
-| Gemini Apps | [個人版手動登記](#gemini-apps-個人版選用) | 確認帳號資格及 Google 提供的應用程式專屬回呼，舊企業版授權不能沿用 |
-| Meta Muse | 依[官方說明](https://www.meta.com/help/superintelligence/1687253048996149/)要求建立 Custom Connector | 見 [Muse 驗證結果](#2026-12-15-驗證結果)，仍需重測長時間續期與撤權。[正式目錄送審](https://platform.muse.ai/docs)另案處理 |
+依 [Meta Muse 官方說明](https://www.meta.com/help/superintelligence/1687253048996149/)建立 Custom Connector，填入[連線設定](#p211-oauth-用戶端設定)。見 [Muse 驗證結果](#2026-12-15-驗證結果)，長時間續期與撤權仍待重測。
 
 ## 授權與撤銷
 
@@ -598,7 +565,6 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `get_expense`、`propose_expense_update`、`update_expense` | `members:read`、`expenses:read`、`expenses:draft`、`expenses:edit`（直接寫入另需 `expenses:write`） | 讀取單筆支出（含 `itineraryDayIds`）與版本，或進行 `basic`（含 `itineraryDayIds`）／`split` 修改 |
 | `propose_expense_delete`、`delete_expense` | 同上，另需 `expenses:delete`（直接寫入另需 `expenses:write`） | 刪除單筆支出及其留言，移除收據連結，清理不再被引用的附件 |
 | `prepare_attachment_upload` | 收據需 `members:read`、`expenses:draft`、`expenses:attach`。行程票券限管理員，需 `itinerary:read`、`itinerary:draft`、`itinerary:attach` | 簽發 120 秒有效、不可覆寫的 R2 `PUT` 上傳網址，最多 8 MiB |
-| `import_chatgpt_attachment` | 同上，依收據或行程票券分別檢查 | 匯入一份對話附件並回傳可用的 `uploadId`，最多 8 MiB |
 | `propose_expense_receipts`、`attach_expense_receipts` | `members:read`、`expenses:read`、`expenses:draft`、`expenses:edit`、`expenses:attach`（直接寫入另需 `expenses:write`） | 將已上傳的收據關聯至既有支出，不更動金額與分攤 |
 | `get_settlement` | `members:read`、`settlement:read` | 全團支出總額、各成員餘額、建議轉帳與結算版本，排除還款備註 |
 | `propose_repayment`、`record_repayment` | `members:read`、`settlement:read`、`repayment:draft`（直接寫入需 `repayment:write`） | 登記已完成的基準幣還款（不進行實際轉帳） |
@@ -608,7 +574,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `propose_note`、`create_note`、`propose_note_update`、`update_note` | `notes:read`、`notes:draft`（直接寫入另需 `notes:write`） | 新增或修改文字及置頂狀態，保留照片附件與轉行程狀態 |
 | `get_draft_status` | 有任一有效的 `:draft` 權限就會列出工具。查詢時須具備該草稿所屬功能的 `:draft`、所需進階編輯、刪除或附件權限及對應角色 | 僅限本人同一助理連線。建立旅行只需草稿 ID，其餘須指定旅行與草稿 ID。只回傳狀態，不含審核時改寫的內容 |
 
-上表合計 **49 項工具**：**18** 項提案工具（`readOnlyHint: false`、`destructiveHint: false`、`idempotentHint: true`）、**18** 項直接寫入工具（`readOnlyHint: false`、`destructiveHint: true`、`idempotentHint: true`）、**2** 項附件上傳／匯入工具（`readOnlyHint: false`、`destructiveHint: false`）與 **11** 項唯讀工具（`readOnlyHint: true`）。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+上表合計 **48 項工具**：**18** 項提案工具（`readOnlyHint: false`、`destructiveHint: false`、`idempotentHint: true`）、**18** 項直接寫入工具（`readOnlyHint: false`、`destructiveHint: true`、`idempotentHint: true`）、**1** 項附件上傳工具（`readOnlyHint: false`、`destructiveHint: false`）與 **11** 項唯讀工具（`readOnlyHint: true`）。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 
@@ -646,14 +612,14 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 11. **P11 支出修改、分帳調整與刪除**。已加入單筆查詢、修改與刪除的草稿和直接寫入。已測降權、外幣分攤、版本衝突與刪除重送，並行修改與舊草稿衝突待隔離 replica set 實跑。
 12. **P12 既有連線的權限調整**。已測編輯時保留勾選、降權、密碼驗證、重新授權、取消、逾時與舊權杖失效。真實助理的自動授權提示與隔離資料庫驗收待確認。
 13. **P13 建立旅行與編輯基本資料**。已測首趟旅行、授權與降權、重送、日期、版本衝突及草稿審核。並行建立和修改已加入 `test:member-db`，待隔離資料庫及真實助理驗收。
-14. **P14 收據與附件上傳**。已實作 `prepare_attachment_upload`、收據新增／補附與行程附件的草稿／直接寫入、檔頭 magic bytes 驗證、Web 預覽與過期清理 cron。待套用遷移與 Muse／Grok 實機 `PUT` 驗收。
+14. **P14 收據與附件上傳**。已實作 `prepare_attachment_upload`、收據新增／補附與行程附件的草稿／直接寫入、檔頭 magic bytes 驗證、Web 預覽與過期清理 cron。待套用遷移與 Muse 實機 `PUT` 驗收。
 15. **[P15 操作紀錄明細與復原](#p15-操作紀錄明細與復原)**。已測篩選、審核後差異、降權、版本衝突與重送，待隔離資料庫與實機驗收。
-16. **[P16 ChatGPT 原生附件匯入](#p16-chatgpt-原生附件匯入)**。已測檔案參數、來源限制、權限變動、並行重送、收據草稿及行程直接寫入。待跨助理與 R2 實機驗收。
+16. **P16 平台專屬附件匯入已移除**。Muse 使用 [P14 簽名上傳](#p14-收據與附件上傳)。
 17. **[P17 批次支出與多日行程](#p17-批次支出與多日行程)**。已測分筆審核、部分失敗、相同 ID 重送、跨日撞期及撤權，待 P22 統一驗收。
 18. **[P18 擴充復原](#p18-擴充復原)**。已測行程時間／同日文字修改與支出金額、付款人、外幣分帳復原，核對預算、分攤與結算還原，並驗證旅伴修改衝突、撤權／降權、資料不完整說明與單次復原，待 P22 統一驗收。
 19. **[P19 支出關聯行程日](#p19-支出關聯行程日)**。已測支出查詢與 `itineraryDayId` 篩選、單筆與批次新增、`basic`／`split` 修改（省略保留、取代與 `[]` 解除）、跨旅行與已刪除日期拒絕、Web 審核、P18 復原及多日統計不重複計入與分帳不變，待 P22 統一驗收。
 20. **[P20 旅行清單與隨手記](#p20-旅行清單與隨手記)**。已測清單／隨手記獨立授權、非管理員成員存取、`packing` 只勾選本人與 `todo`/`shopping` 共用狀態、成員指派、筆記附件隱藏與修改保留、並行版本衝突、撤權拒絕、操作紀錄與 Web 同意頁，待套用遷移與 P22 統一驗收。
-21. **[P21 功能與權限盤點](#p21-功能與權限盤點)**。已逐項盤點 Web、49 項 MCP 工具、32 項可選權限、OAuth 同意頁與四語系文案，整理保留在 Web 的功能清單與完整工具契約；並以自動化測試驗證結構一致性、舊連線不擴權、保留既有勾選、重新授權、降權及撤銷後的工具可見性、實際呼叫與待審草稿阻擋，實機驗收待 P22。
+21. **[P21 功能與權限盤點](#p21-功能與權限盤點)**。已逐項盤點 Web、48 項 MCP 工具、32 項可選權限、OAuth 同意頁與四語系文案，整理保留在 Web 的功能清單與完整工具契約；並以自動化測試驗證結構一致性、舊連線不擴權、保留既有勾選、重新授權、降權及撤銷後的工具可見性、實際呼叫與待審草稿阻擋，實機驗收待 P22。
 22. **[P21.1 OAuth 用戶端設定](#p211-oauth-用戶端設定)**。已改用伺服器端常數及站台網址，實機驗收待 P22。
 
 如需原生 App 審核，再於 `packages/contracts` 定義版本化 HTTP 契約並產生及驗證 OpenAPI。團體共同預算需要另定所有權與計算規則。

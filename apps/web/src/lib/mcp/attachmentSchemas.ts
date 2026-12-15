@@ -49,16 +49,3 @@ export type AttachmentPreview = {
   fileName?: string;
   url: string;
 };
-
-// ChatGPT scans the descriptor for all four string properties on this top-level file input.
-// Only the URL and ID are guaranteed. The connector supplies them, never the end user.
-export const importAttachmentSchema = prepareUploadSchema
-  .pick({ tripId: true, requestId: true, target: true })
-  .extend({
-    file: z.strictObject({
-      download_url: z.string().min(1).max(8192),
-      file_id: z.string().min(1).max(512).regex(/^\S+$/),
-      mime_type: z.string().min(1).max(128).optional(),
-      file_name: prepareUploadSchema.shape.fileName,
-    }),
-  });

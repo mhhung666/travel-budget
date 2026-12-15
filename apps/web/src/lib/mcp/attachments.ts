@@ -1,14 +1,6 @@
-import { createHash } from 'node:crypto';
-import { chatgptFileUrl, downloadChatgptFile } from './chatgptFile';
 import { mongo } from 'mongoose';
 import { assertBlobsAvailable, retireUnreferencedBlobs } from '@/lib/blobReferences';
-import {
-  getObjectHeadBytes,
-  headObject,
-  presignGet,
-  presignPut,
-  putObjectBytes,
-} from '@/lib/storage';
+import { getObjectHeadBytes, headObject, presignGet, presignPut } from '@/lib/storage';
 import { buildObjectKey, RECEIPT_CONTENT_TYPES, validateUpload } from '@/lib/uploads';
 import { TripWriteError } from '@/lib/tripWriteTransaction';
 import { hasScope, type OAuthGrant } from './access';
@@ -18,7 +10,6 @@ import {
   attachmentTargetSchema,
   attachmentUploadId,
   prepareUploadSchema,
-  importAttachmentSchema,
   uploadIdListSchema,
   type AttachmentPreview,
   type AttachmentTarget,
@@ -54,7 +45,8 @@ type UploadDoc = {
   contentType: (typeof RECEIPT_CONTENT_TYPES)[number];
   size: number;
   fileName?: string;
-  imported?: { fileHash: string; digest: string; ready: boolean };
+  // Legacy imports must never be reissued as signed PUT tickets.
+  imported?: { ready: boolean };
   status: 'pending' | 'reserved' | 'committed' | 'retired';
   draftId?: string;
   createdAt: Date;
@@ -211,102 +203,6 @@ export async function prepareAttachmentUpload(db: mongo.Db, grant: OAuthGrant, a
     () => uploads(db).findOne({ _id, ...ref })
   );
   return issueUrl(stored);
-}
-
-// The same request ID namespace is shared with presigned PUT. Only a file hash and a
-// digest survive a retry. A refreshed temporary URL is never persisted or returned.
-export async function importChatgptAttachment(db: mongo.Db, grant: OAuthGrant, args: unknown) {
-  const input = importAttachmentSchema.safeParse(args).data;
-  if (!input || !chatgptFileUrl(input.file.download_url)) return { error: 'INVALID_ARGUMENTS' };
-  const { target, tripId, requestId, file } = input;
-  const context = await uploadAccess(db, grant, input);
-  if (!context) return hidden;
-  const { _id, ref } = context;
-  const fileHash = hash(file.file_id);
-  const mime = (v?: string) => v?.split(';')[0].trim().toLowerCase();
-  const matchesType = (value: string | undefined, actual: string) =>
-    value === undefined || mime(value) === 'application/octet-stream' || mime(value) === actual;
-  const check = (row: UploadDoc) => {
-    if (
-      row.imported?.fileHash !== fileHash ||
-      (file.file_name && file.file_name !== row.fileName) ||
-      !matchesType(file.mime_type, row.contentType)
-    )
-      return { error: 'REQUEST_ID_REUSED' };
-    if (row.status === 'retired' || row.expiresAt.getTime() <= Date.now())
-      return { error: 'UPLOAD_EXPIRED' };
-    if (row.status !== 'pending') return { error: 'UPLOAD_ALREADY_USED' };
-    if (row.imported.ready) return ticket(row);
-  };
-  const load = () => uploads(db).findOne({ _id, ...ref });
-  const previous = await load();
-  const replay = previous && check(previous);
-  if (replay) return replay;
-  if (!(await withinLimit(db, 'upload:' + ref.actorId + ':' + ref.clientId, 30)))
-    return { error: 'RATE_LIMITED' };
-  const downloaded = await downloadChatgptFile(file.download_url);
-  if ('error' in downloaded) return downloaded;
-  const { bytes } = downloaded;
-  const contentType = RECEIPT_CONTENT_TYPES.find((type) =>
-    matchesAttachmentMagicBytes(type, bytes)
-  );
-  if (
-    !contentType ||
-    !matchesType(downloaded.mime, contentType) ||
-    !matchesType(file.mime_type, contentType) ||
-    !validateUpload(target, contentType, bytes.length).ok
-  )
-    return { error: 'INVALID_ATTACHMENT' };
-
-  // A grant or admin role may have changed during the external download.
-  const current = await uploadAccess(db, grant, input);
-  if (!current) return hidden;
-  const now = Date.now();
-  const expiresAt = new Date(Math.min(now + ticketLifetimeMs, current.access.expiresAt.getTime()));
-  if (now + presignLifetimeMs >= expiresAt.getTime()) return { error: 'REQUEST_EXPIRED' };
-  const digest = createHash('sha256').update(bytes).digest('hex');
-  // Register cleanup ownership before writing R2. Only the winning ticket's key is used.
-  const row =
-    previous ??
-    (await insertOnce<UploadDoc>(
-      {
-        _id,
-        ...ref,
-        requestId,
-        target,
-        contentType,
-        size: bytes.length,
-        ...(file.file_name ? { fileName: file.file_name } : {}),
-        key: buildObjectKey(target, tripId, contentType),
-        imported: { fileHash, digest, ready: false },
-        status: 'pending',
-        createdAt: new Date(now),
-        expiresAt,
-      },
-      (value) => uploads(db).insertOne(value),
-      load
-    ));
-  if (row.imported?.digest !== digest) return { error: 'REQUEST_ID_REUSED' };
-  const result = check(row);
-  if (result) return result;
-  if (Date.now() + presignLifetimeMs >= row.expiresAt.getTime()) return { error: 'UPLOAD_EXPIRED' };
-  try {
-    await putObjectBytes('receipts', row.key, contentType, bytes, { immutable: true });
-  } catch (error) {
-    // A concurrent identical PUT or a lost acknowledgement can leave the object present.
-    // Only this immutable, digest-bound server ticket can write this key.
-    if ((error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode !== 412)
-      return { error: 'FILE_IMPORT_FAILED' };
-    const head = await headObject('receipts', row.key, { strict: true });
-    if (head?.size !== row.size || head.contentType !== row.contentType)
-      return { error: 'FILE_IMPORT_FAILED' };
-  }
-  const saved = await uploads(db).updateOne(
-    { _id, ...ref, status: 'pending', key: row.key, expiresAt: { $gt: new Date() } },
-    { $set: { imported: { fileHash, digest, ready: true } } }
-  );
-  if (!saved.matchedCount) return { error: 'UPLOAD_ALREADY_USED' };
-  return ticket(row);
 }
 
 async function verifyUploads(
