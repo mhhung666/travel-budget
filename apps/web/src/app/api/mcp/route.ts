@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { OAuthDiagnostic } from '@/lib/mcp/oauth/diagnostics';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { authorizeMcp } from '@/lib/mcp/oauth/http';
 import { readText } from '@/lib/mcp/body';
 import { logger } from '@/lib/logger';
 import { after } from 'next/server';
-import { callTool, listTools } from '@/lib/mcp/tools';
+import { callTool, listTools, toolDiagnostic } from '@/lib/mcp/tools';
 
 export const runtime = 'nodejs';
 
@@ -44,7 +45,8 @@ async function parseBody(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const grant = await authorizeMcp(request);
+  const trace = new OAuthDiagnostic('access');
+  const grant = await authorizeMcp(request, trace);
   if (grant instanceof Response) return grant;
   if (
     request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
@@ -87,7 +89,9 @@ export async function POST(request: Request) {
       if ('takeScopeChallenge' in grant && typeof grant.takeScopeChallenge === 'function') {
         const config = oauthConfig();
         const scope = await grant.takeScopeChallenge();
-        if (config && scope)
+        if (config && scope) {
+          trace.reason = 'scope_upgrade_required';
+          trace.record(403);
           return new Response(null, {
             status: 403,
             headers: {
@@ -95,20 +99,30 @@ export async function POST(request: Request) {
               'WWW-Authenticate': `Bearer error="insufficient_scope", resource_metadata="${config.issuer}/.well-known/oauth-protected-resource/api/mcp", scope="${scope}"`,
             },
           });
+        }
       }
+      if ('grantId' in grant) trace.record(200);
       return ok({ tools: listTools(grant) });
     }
     case 'tools/call': {
       const tool = call.safeParse(params);
-      if (!tool.success) return rpcError(id, -32602, 'Invalid params');
-      const result = await callTool(grant, tool.data.name, tool.data.arguments ?? {}, after);
-      if ('grantId' in grant && 'clientId' in grant)
+      const startedAt = Date.now();
+      const result = tool.success
+        ? await callTool(grant, tool.data.name, tool.data.arguments ?? {}, after)
+        : null;
+      if ('grantId' in grant && 'clientId' in grant) {
+        const finishedAt = Date.now();
         logger.info('MCP tool call', {
+          requestId: trace.requestId,
           grantId: grant.grantId,
           clientId: grant.clientId,
-          tool: result ? tool.data.name : 'unknown',
-          outcome: !result || 'isError' in result ? 'rejected' : 'ok',
+          tokenGeneration: trace.tokenGeneration,
+          durationMs: finishedAt - trace.startedAt,
+          toolDurationMs: finishedAt - startedAt,
+          ...toolDiagnostic(tool.data?.name, result),
         });
+      }
+      if (!tool.success) return rpcError(id, -32602, 'Invalid params');
       return result ? ok(result) : rpcError(id, -32602, 'Unknown tool');
     }
     default:

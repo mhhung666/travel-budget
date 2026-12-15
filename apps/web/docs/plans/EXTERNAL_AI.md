@@ -58,6 +58,11 @@
 
 功能完成後，使用隔離帳號、可丟棄的 MongoDB replica set 和測試儲存空間。沿用[既有驗收案例](#開發順序與驗收)，保留先前已通過的紀錄。以下未勾選項目不代表已上線。
 
+### 2026-12-15 驗證結果
+
+- 本機在 `apps/web` 以 Vitest 執行 `run src/__tests__/mcp`，基準 `a79013ee` 通過 262 項，含診斷變更的工作樹重跑通過 267 項，兩次均跳過 1 項 MongoDB 整合測試。涵蓋 OAuth、Muse 兩組回呼的模擬授權流程、工具權限、附件、草稿與復原。
+- 正式站的 OAuth 探索與未授權 MCP 請求在測試環境因 DNS 解析失敗而未取得 HTTP 回應。隔離 replica set 尚未驗證，本機 Docker socket 無法存取。跨助理實機回呼、Grok Bot 回呼 URI、附件上傳、資料庫索引與原生 App 結果仍待驗收。
+
 ### P17–P21.1 跨功能驗收
 
 - [ ] **OAuth 常數清單驗證**。在隔離環境確認既有 Muse 連線能列出工具、讀取旅行、續期、重新授權及撤銷。另核對 `grok-bot` 登記的 Cursor 網域回呼是否與實機提供的 URI 完全相同。
@@ -462,6 +467,15 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 - `POST /oauth/token` 以 URL 編碼表單傳送用戶端身分、相同的 `resource`、`grant_type=authorization_code`、`redirect_uri`、`code_verifier` 和 2 分鐘內有效的一次性 `code`。實際權限以回傳的 `scope` 和 `list_trips` 各旅行權限為準。MCP 使用 Bearer access token，最長 15 分鐘。
 - 只有請求且另行勾選離線存取才核發 refresh token。續期傳送用戶端身分、`resource`、`grant_type=refresh_token` 和 `refresh_token`。每次輪替立即取代前一組，最長自首次交換起 30 天。避免並行兌換，重用仍在效期內的舊憑證會撤銷同一連線。用戶端可向 `POST /oauth/revoke` 以表單提交用戶端身分與 `token` 撤銷。
 - 執行 `pnpm --filter @travel-budget/web exec vitest run src/__tests__/mcp` 驗證表單、授權流程和路由。依[隔離資料庫說明](../../../../docs/DEVELOPMENT.md#契約與驗證)執行 `pnpm --filter @travel-budget/web test:member-db`，驗證並行兌換、跨帳號撤銷及退團後的資料隔離。對外開放前仍需真實助理回呼與續期驗收。
+
+### OAuth 與工具呼叫診斷
+
+在 Vercel 依時間與 `clientId` 查 `MCP OAuth` 和 `MCP tool call`，再按 `grantId` 分開追蹤。相同助理可以有多條連線。每筆的 `requestId` 由後端產生，與助理寫入用的冪等 ID 分開。未通過簽章驗證的憑證不提供連線識別碼。
+
+- `MCP OAuth` 的 `operation` 區分首次交換（`code`）、權限升級（`upgrade`）、續期（`refresh`）、撤銷（`revoke`）與存取檢查（`access`）。查 `status`、`error`、`reason`。續期成功可比對 `issuedGeneration`、`expiresIn`（秒）與 `refreshIssued`。工具清單成功也會留下 `access` 紀錄。
+- 遇到 401，先比對同一連線最近核發的版本與 `tokenGeneration`。權杖版本不符會出現 `generation_mismatch`，到期為 `expired_token`，缺少憑證為 `missing_bearer`。若為 `grant_inactive`，查之前的撤銷或到期紀錄。設定頁撤銷另記 `MCP authorization revoked`。
+- 交換時若送來的版本已落後於 `grantGeneration`，記為 `stale_generation`。讀取時版本相同、原子更新未成功則記為 `rotation_conflict`，仍須查是否有並行更新、撤銷或到期。以 `familyRevoked: true` 確認該次操作實際撤銷了這條連線的權杖。
+- `MCP tool call` 的 `durationMs` 包含授權與解析，`toolDurationMs` 只計工具執行。單筆拒絕查 `errorCode`，批次部分成功（`partial`）或全部失敗查 `errorCodes` 與 `failedCount`。只記已知工具名稱與錯誤碼，不記憑證、工具參數、回傳內容或原始例外。
 
 ## P1 本機唯讀原型
 

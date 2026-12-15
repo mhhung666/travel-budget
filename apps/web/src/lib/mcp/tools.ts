@@ -497,53 +497,89 @@ export function listTools(grant: ReadGrant) {
     }));
 }
 
+const toolErrorMessages: Record<string, string> = {
+  NOT_FOUND: 'Resource not found or not available to this connection.',
+  INVALID_ARGUMENTS: 'Check the tool inputs, member IDs, dates and amounts.',
+  INVALID_BATCH: `Check shared inputs, unique request IDs and dates. Split into groups of 1–${maxBatchSize} items within 16 KiB.`,
+  RESOURCE_CHANGED: 'Read the latest data and start a new request.',
+  SETTLEMENT_CHANGED: 'Read the current settlement before proposing another repayment.',
+  REQUEST_ID_REUSED: 'Use the same request ID only with the original arguments.',
+  LEDGER_CURRENCY_MISMATCH: 'Read the current ledger currency before proposing changes.',
+  RATE_LIMITED: 'Too many requests. Try again later.',
+  WRITE_FAILED:
+    'Unable to verify the write. Retry only with the same request ID and unchanged input.',
+  ITINERARY_OVERLAP: 'Conflicting times. Use a draft for Web review or choose another time.',
+  REQUEST_EXPIRED: 'Request expired. Check the latest data before starting a new request.',
+  DRAFT_FAILED: 'Unable to process the draft. Retry with the same request ID and unchanged input.',
+  READ_FAILED: 'Unable to read trip data. Retry the request.',
+  TRIP_START_DATE_REQUIRED: 'Set the trip start date before filtering by calendar dates.',
+  TRIP_DATES_CHANGED: 'Refresh the trip dates and prepare a new draft.',
+  DATE_OUTSIDE_TRIP: 'Choose dates within the trip.',
+  END_DATE_REQUIRED: 'Specify the end day offset explicitly for an earlier end time.',
+  INVALID_TIME: 'Provide a start time before specifying an end time or offset.',
+  ACTIVITY_LIMIT: 'The itinerary day would exceed its activity limit.',
+  INVALID_ORDER:
+    'Keep timed activities chronological. Change times to move them, or reorder equal-time or untimed activities.',
+  NO_CHANGES: 'The proposed values are unchanged.',
+  RESULT_TOO_LARGE: 'Narrow the date range or search filters.',
+  UPLOAD_NOT_FOUND: 'Upload ticket not found for this trip, target and connection.',
+  UPLOAD_EXPIRED: 'Upload ticket expired. Import or upload the file again with a new requestId.',
+  INVALID_ATTACHMENT: 'Use a valid JPEG, PNG, WebP or PDF up to 8 MiB with a matching file type.',
+  FILE_DOWNLOAD_FAILED:
+    'Could not download the attachment. Retry with a fresh ChatGPT file reference and the same requestId.',
+  FILE_IMPORT_FAILED: 'Could not save the attachment. Retry the same file and requestId.',
+  UPLOAD_ALREADY_USED: 'Upload ticket is already linked to another request.',
+  UPLOAD_INCOMPLETE:
+    'File was not uploaded completely or its content, size or type does not match the upload ticket.',
+  ATTACHMENT_LIMIT: 'This expense or activity would exceed the 10-attachment limit.',
+  ITINERARY_DAY_NOT_FOUND:
+    'One or more itineraryDayIds do not exist in this trip. Read get_itinerary first.',
+};
+
+// Only log known codes and names. Client arguments, raw messages and batch rows stay private.
+export function toolDiagnostic(
+  name: string | undefined,
+  result: { structuredContent: object; isError?: boolean } | null
+) {
+  if (!result || !name || !Object.hasOwn(tools, name))
+    return {
+      tool: 'unknown',
+      outcome: 'rejected',
+      errorCode: name === undefined ? 'INVALID_PARAMS' : 'UNKNOWN_TOOL',
+    };
+  const code = (value: unknown) =>
+    typeof value === 'string' && Object.hasOwn(toolErrorMessages, value) ? value : 'UNKNOWN_ERROR';
+  const data = result.structuredContent;
+  if ('results' in data && Array.isArray(data.results)) {
+    const errors = data.results.flatMap((item: unknown) =>
+      item && typeof item === 'object' && 'error' in item ? [code(item.error)] : []
+    );
+    if (errors.length)
+      return {
+        tool: name,
+        outcome: result.isError ? 'rejected' : 'partial',
+        errorCodes: [...new Set(errors)],
+        failedCount: errors.length,
+      };
+  }
+  if (result.isError)
+    return {
+      tool: name,
+      outcome: 'rejected',
+      errorCode: code('error' in data ? data.error : undefined),
+    };
+  return { tool: name, outcome: 'ok' };
+}
+
 function toolError(text: string) {
-  const messages: Record<string, string> = {
-    NOT_FOUND: 'Resource not found or not available to this connection.',
-    INVALID_ARGUMENTS: 'Check the tool inputs, member IDs, dates and amounts.',
-    INVALID_BATCH: `Check shared inputs, unique request IDs and dates. Split into groups of 1–${maxBatchSize} items within 16 KiB.`,
-    RESOURCE_CHANGED: 'Read the latest data and start a new request.',
-    SETTLEMENT_CHANGED: 'Read the current settlement before proposing another repayment.',
-    REQUEST_ID_REUSED: 'Use the same request ID only with the original arguments.',
-    LEDGER_CURRENCY_MISMATCH: 'Read the current ledger currency before proposing changes.',
-    RATE_LIMITED: 'Too many requests. Try again later.',
-    WRITE_FAILED:
-      'Unable to verify the write. Retry only with the same request ID and unchanged input.',
-    ITINERARY_OVERLAP: 'Conflicting times. Use a draft for Web review or choose another time.',
-    REQUEST_EXPIRED: 'Request expired. Check the latest data before starting a new request.',
-    DRAFT_FAILED:
-      'Unable to process the draft. Retry with the same request ID and unchanged input.',
-    READ_FAILED: 'Unable to read trip data. Retry the request.',
-    TRIP_START_DATE_REQUIRED: 'Set the trip start date before filtering by calendar dates.',
-    TRIP_DATES_CHANGED: 'Refresh the trip dates and prepare a new draft.',
-    DATE_OUTSIDE_TRIP: 'Choose dates within the trip.',
-    END_DATE_REQUIRED: 'Specify the end day offset explicitly for an earlier end time.',
-    INVALID_TIME: 'Provide a start time before specifying an end time or offset.',
-    ACTIVITY_LIMIT: 'The itinerary day would exceed its activity limit.',
-    INVALID_ORDER:
-      'Keep timed activities chronological. Change times to move them, or reorder equal-time or untimed activities.',
-    NO_CHANGES: 'The proposed values are unchanged.',
-    RESULT_TOO_LARGE: 'Narrow the date range or search filters.',
-    UPLOAD_NOT_FOUND: 'Upload ticket not found for this trip, target and connection.',
-    UPLOAD_EXPIRED: 'Upload ticket expired. Import or upload the file again with a new requestId.',
-    INVALID_ATTACHMENT: 'Use a valid JPEG, PNG, WebP or PDF up to 8 MiB with a matching file type.',
-    FILE_DOWNLOAD_FAILED:
-      'Could not download the attachment. Retry with a fresh ChatGPT file reference and the same requestId.',
-    FILE_IMPORT_FAILED: 'Could not save the attachment. Retry the same file and requestId.',
-    UPLOAD_ALREADY_USED: 'Upload ticket is already linked to another request.',
-    UPLOAD_INCOMPLETE:
-      'File was not uploaded completely or its content, size or type does not match the upload ticket.',
-    ATTACHMENT_LIMIT: 'This expense or activity would exceed the 10-attachment limit.',
-    ITINERARY_DAY_NOT_FOUND:
-      'One or more itineraryDayIds do not exist in this trip. Read get_itinerary first.',
-  };
   return {
     isError: true,
     content: [{ type: 'text', text }],
     structuredContent: {
       error: text,
       message:
-        messages[text] ?? 'The request failed. Check the tool arguments and current trip data.',
+        toolErrorMessages[text] ??
+        'The request failed. Check the tool arguments and current trip data.',
     },
   };
 }

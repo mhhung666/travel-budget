@@ -20,6 +20,8 @@ import {
   draftGrant,
   editPermissions,
 } from '@/lib/mcp/oauth/grants';
+import { logger } from '@/lib/logger';
+import { toolDiagnostic } from '@/lib/mcp/tools';
 import { dbConnect } from '@/lib/mongodb';
 
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
@@ -63,21 +65,18 @@ let count: number;
 let db: mongo.Db;
 let row: Record<string, unknown> | undefined;
 
-function matches(filter: Record<string, unknown>) {
-  return (
-    !!row &&
-    Object.entries(filter).every(([key, value]) =>
-      key === 'expiresAt'
-        ? (row!.expiresAt as Date) > (value as { $gt: Date }).$gt
-        : key === 'upgrade.until'
-          ? !!(row!.upgrade as { until: Date } | null)?.until &&
-            (row!.upgrade as { until: Date }).until > (value as { $gt: Date }).$gt
-          : key === 'generation' && typeof value === 'object'
-            ? Number(row!.generation) > (value as { $gt: number }).$gt
-            : (key === 'permissionRevision' || key === 'family') && typeof value === 'object'
-              ? !(key in row!)
-              : row![key] === value
-    )
+function matches(row: Record<string, unknown>, filter: Record<string, unknown>) {
+  return Object.entries(filter).every(([key, value]) =>
+    key === 'expiresAt'
+      ? (row.expiresAt as Date) > (value as { $gt: Date }).$gt
+      : key === 'upgrade.until'
+        ? !!(row.upgrade as { until: Date } | null)?.until &&
+          (row.upgrade as { until: Date }).until > (value as { $gt: Date }).$gt
+        : key === 'generation' && typeof value === 'object'
+          ? Number(row.generation) > (value as { $gt: number }).$gt
+          : (key === 'permissionRevision' || key === 'family') && typeof value === 'object'
+            ? !(key in row)
+            : row[key] === value
   );
 }
 beforeEach(() => {
@@ -88,7 +87,11 @@ beforeEach(() => {
   authVersion = 0;
   count = 1;
   row = undefined;
+  const grants: Record<string, unknown>[] = [];
+  const select = (filter: Record<string, unknown>) => grants.find((item) => matches(item, filter));
   const collections = {
+    expenses: { findOne: () => null },
+    payments: { findOne: () => null },
     mcpoauthlimits: { findOneAndUpdate: () => ({ count }) },
     users: { findOne: () => ({ authVersion, password: passwordHash }) },
     trips: {
@@ -96,7 +99,15 @@ beforeEach(() => {
         sort: () => ({
           toArray: () =>
             [
-              ...(joined ? [{ _id: trip, name: 'Ski', members: [{ role }] }] : []),
+              ...(joined
+                ? [
+                    {
+                      _id: trip,
+                      name: 'Ski',
+                      members: [{ role, user: new mongo.ObjectId(actor.userId) }],
+                    },
+                  ]
+                : []),
               ...additional.map((_id) => ({ _id, name: 'New', members: [{ role: 'member' }] })),
             ].filter((t) => !query._id || query._id.$in.some((id) => t._id.equals(id))),
         }),
@@ -104,27 +115,34 @@ beforeEach(() => {
     },
     mcpoauthgrants: {
       find: (filter: Record<string, unknown>) => ({
-        limit: () => ({ toArray: () => (matches(filter) ? [{ ...row }] : []) }),
+        limit: () => ({
+          toArray: () =>
+            grants.filter((item) => matches(item, filter)).map((item) => ({ ...item })),
+        }),
       }),
       insertOne: (item: Record<string, unknown>) => {
         row = { ...item };
+        grants.push(row);
       },
-      findOne: (filter: Record<string, unknown>) => (matches(filter) ? { ...row } : null),
+      findOne: (filter: Record<string, unknown>) => {
+        const found = select(filter);
+        return found ? { ...found } : null;
+      },
       findOneAndUpdate: (
         filter: Record<string, unknown>,
         update: { $set: object; $inc: { generation: number } }
       ) => {
-        if (!matches(filter)) return null;
-        row = {
-          ...row,
-          ...update.$set,
-          generation: Number(row!.generation) + update.$inc.generation,
-        };
-        return { ...row };
+        const found = select(filter);
+        if (!found) return null;
+        Object.assign(found, update.$set, {
+          generation: Number(found.generation) + update.$inc.generation,
+        });
+        return { ...found };
       },
       updateOne: (filter: Record<string, unknown>, update: { $set: object }) => {
-        const hit = Number(matches(filter));
-        if (hit) row = { ...row, ...update.$set };
+        const found = select(filter);
+        const hit = Number(!!found);
+        if (found) Object.assign(found, update.$set);
         return { matchedCount: hit, modifiedCount: hit };
       },
     },
@@ -137,10 +155,11 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
 });
 
-async function consent(scope = params.scope) {
+async function consent(scope = params.scope, id = grantId) {
   const config = oauthConfig()!;
   const request = authorizationRequest(config, { ...params, scope })!;
   const code = await approve(
@@ -149,7 +168,7 @@ async function consent(scope = params.scope) {
     request,
     actor,
     [{ tripId, scopes: ['itinerary:read'] }],
-    grantId
+    id
   );
   expect(code).toBeTruthy();
   return code!;
@@ -177,7 +196,7 @@ function redeem(code: string, overrides: Record<string, string> = {}, auth?: str
 }
 const refresh = (refresh_token: string) =>
   token(form({ grant_type: 'refresh_token', refresh_token }));
-function tools(bearer?: string, origin?: string) {
+function tools(bearer?: string, origin?: string, params?: object) {
   return mcp(
     new Request(resource, {
       method: 'POST',
@@ -188,7 +207,12 @@ function tools(bearer?: string, origin?: string) {
         ...(bearer ? { authorization: 'Bearer ' + bearer } : {}),
         ...(origin ? { origin } : {}),
       },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: params ? 'tools/call' : 'tools/list',
+        params,
+      }),
     })
   );
 }
@@ -836,7 +860,9 @@ describe('MCP OAuth', () => {
     const code = await consent();
     vi.advanceTimersByTime(121000);
     expect((await redeem(code)).status).toBe(400);
-    const pair = await (await redeem(await consent('trips:read itinerary:read'))).json();
+    const pair = await (
+      await redeem(await consent('trips:read itinerary:read', randomUUID()))
+    ).json();
     expect(pair.access_token).toBeTruthy();
     expect(pair.refresh_token).toBeUndefined();
     vi.advanceTimersByTime(900000);
@@ -970,4 +996,205 @@ it('separates account creation from admin settings and offers creation before th
     await editPermissions(db, config, actor, grantId, 0, permissions(['trip-settings:read']))
   ).toBe(true);
   expect(await names()).toEqual(['list_trips', 'get_trip_settings']);
+});
+
+describe('MCP diagnostics', () => {
+  it('keeps three Muse grants independent over repeated renewals and identifies a replay', async () => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
+    const ids = [grantId, randomUUID(), randomUUID()];
+    const pairs = [];
+    for (const id of ids) pairs.push(await (await redeem(await consent(params.scope, id))).json());
+    const first = pairs[0];
+    for (let cycle = 1; cycle <= 6; cycle++) {
+      vi.advanceTimersByTime(14 * 60_000);
+      for (const [i, pair] of pairs.entries()) {
+        pairs[i] = await (await refresh(pair.refresh_token)).json();
+        expect(log).toHaveBeenLastCalledWith(
+          'MCP OAuth',
+          expect.objectContaining({
+            operation: 'refresh',
+            status: 200,
+            clientId: client_id,
+            grantId: ids[i],
+            tokenGeneration: cycle,
+            grantGeneration: cycle,
+            issuedGeneration: cycle + 1,
+            expiresIn: 900,
+            refreshIssued: true,
+            durationMs: expect.any(Number),
+            requestId: expect.any(String),
+          })
+        );
+        expect((await tools(pairs[i].access_token)).status).toBe(200);
+      }
+    }
+    const replay = await refresh(first.refresh_token);
+    expect(replay.status).toBe(400);
+    expect(await replay.json()).toEqual({ error: 'invalid_grant' });
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        operation: 'refresh',
+        status: 400,
+        reason: 'stale_generation',
+        familyRevoked: true,
+        grantId,
+        tokenGeneration: 1,
+        grantGeneration: 7,
+      })
+    );
+    expect((await tools(pairs[0].access_token)).status).toBe(401);
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        operation: 'access',
+        status: 401,
+        reason: 'grant_inactive',
+        grantId,
+      })
+    );
+    for (const pair of pairs.slice(1)) expect((await tools(pair.access_token)).status).toBe(200);
+  });
+
+  it('distinguishes a missed atomic update from an already stale token', async () => {
+    const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
+    const pair = await (await redeem(await consent())).json();
+    vi.spyOn(db.collection('mcpoauthgrants'), 'findOneAndUpdate').mockResolvedValueOnce(null);
+    expect((await refresh(pair.refresh_token)).status).toBe(400);
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        operation: 'refresh',
+        reason: 'rotation_conflict',
+        familyRevoked: true,
+        tokenGeneration: 1,
+        grantGeneration: 1,
+        grantId,
+      })
+    );
+  });
+
+  it('separates expired, replaced and invalid access credentials without logging secrets', async () => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
+    const code = await consent();
+    const first = await (await redeem(code)).json();
+    const next = await (await refresh(first.refresh_token)).json();
+    expect((await tools(first.access_token)).status).toBe(401);
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        reason: 'generation_mismatch',
+        tokenGeneration: 1,
+        grantGeneration: 2,
+        grantId,
+      })
+    );
+    vi.advanceTimersByTime(901000);
+    expect((await tools(next.access_token)).status).toBe(401);
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        reason: 'expired_token',
+        tokenGeneration: 2,
+        grantId,
+      })
+    );
+    const invalid = next.access_token.split('.').slice(0, 2).join('.') + '.invalid';
+    expect((await tools(invalid)).status).toBe(401);
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        reason: 'invalid_token',
+        grantId: undefined,
+        clientId: undefined,
+      })
+    );
+    expect((await revoke(form({ token: next.refresh_token }))).status).toBe(200);
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        operation: 'revoke',
+        status: 200,
+        familyRevoked: true,
+        grantId,
+      })
+    );
+    for (const value of [
+      code,
+      verifier,
+      first.access_token,
+      first.refresh_token,
+      next.access_token,
+      next.refresh_token,
+      invalid,
+      actor.userId,
+      tripId,
+      redirect_uri,
+    ])
+      expect(JSON.stringify(log.mock.calls)).not.toContain(value);
+  });
+
+  it('logs safe tool codes and timings without arguments or unknown names', async () => {
+    const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
+    const pair = await (await redeem(await consent())).json();
+    const send = (params: object) =>
+      tools(pair.access_token, undefined, params).then((r) => r.json());
+    const rejected = await send({ name: 'edit_itinerary', arguments: { tripId, note: 'PRIVATE' } });
+    expect(rejected.result.structuredContent.error).toBe('INVALID_ARGUMENTS');
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP tool call',
+      expect.objectContaining({
+        grantId,
+        clientId: client_id,
+        tokenGeneration: 1,
+        tool: 'edit_itinerary',
+        outcome: 'rejected',
+        errorCode: 'INVALID_ARGUMENTS',
+        durationMs: expect.any(Number),
+        toolDurationMs: expect.any(Number),
+      })
+    );
+    for (const [params, errorCode] of [
+      [{ name: 'PRIVATE' }, 'UNKNOWN_TOOL'],
+      [{ name: 42 }, 'INVALID_PARAMS'],
+    ] as const) {
+      expect((await send(params)).error.code).toBe(-32602);
+      expect(log).toHaveBeenLastCalledWith(
+        'MCP tool call',
+        expect.objectContaining({
+          tool: 'unknown',
+          outcome: 'rejected',
+          errorCode,
+        })
+      );
+    }
+    expect((await send({ name: 'list_trips' })).result.isError).toBeUndefined();
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP tool call',
+      expect.objectContaining({
+        tool: 'list_trips',
+        outcome: 'ok',
+      })
+    );
+    for (const value of [pair.access_token, tripId, actor.userId, 'PRIVATE', 'Ski'])
+      expect(JSON.stringify(log.mock.calls)).not.toContain(value);
+  });
+
+  it('summarizes partial and failed batches without logging result values', () => {
+    const failure = { error: 'RESOURCE_CHANGED', message: 'PRIVATE' };
+    const unknown = { error: 'PRIVATE' };
+    for (const isError of [true, false]) {
+      const results = [failure, failure, unknown, ...(isError ? [] : [{ status: 'applied' }])];
+      expect(
+        toolDiagnostic('create_expenses', { isError, structuredContent: { results } })
+      ).toEqual({
+        tool: 'create_expenses',
+        outcome: isError ? 'rejected' : 'partial',
+        errorCodes: ['RESOURCE_CHANGED', 'UNKNOWN_ERROR'],
+        failedCount: 3,
+      });
+    }
+  });
 });

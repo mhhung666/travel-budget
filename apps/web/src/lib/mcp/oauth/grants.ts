@@ -1,12 +1,13 @@
 import bcrypt from 'bcryptjs';
 import { createHmac, randomUUID } from 'node:crypto';
-import { SignJWT, jwtVerify } from 'jose';
+import { errors, SignJWT, jwtVerify } from 'jose';
 import { mongo } from 'mongoose';
 import { z } from 'zod';
 import { idSchema, passwordChangeInput } from '@travel-budget/contracts';
 import { getEnv } from '@/lib/env';
 import { toDateOnly } from '@/lib/itineraryDayTarget';
 import { logger } from '@/lib/logger';
+import { rejected, type OAuthDiagnostic } from './diagnostics';
 import {
   allTripAccess,
   isCreationScope,
@@ -195,7 +196,7 @@ async function sign(
     .setExpirationTime(expiry)
     .sign(key(kind));
 }
-async function verify(config: OAuthConfig, token: string, kind: Kind) {
+async function verify(config: OAuthConfig, token: string, kind: Kind, trace?: OAuthDiagnostic) {
   try {
     const { payload } = await jwtVerify(token, key(kind), {
       algorithms: ['HS256'],
@@ -204,10 +205,23 @@ async function verify(config: OAuthConfig, token: string, kind: Kind) {
       audience: config.resource,
     });
     return claims.parse(payload);
-  } catch {
+  } catch (error) {
+    // Only a signature-verified expiration may contribute identifiers to the log.
+    if (trace && error instanceof errors.JWTExpired) {
+      const expired = claims.safeParse(error.payload);
+      if (expired.success) identify(trace, expired.data);
+      trace.reason = 'expired_token';
+    }
     return null;
   }
 }
+function identify(trace: OAuthDiagnostic | undefined, payload: z.infer<typeof claims>) {
+  if (!trace) return;
+  trace.grantId = payload.sub;
+  trace.clientId ??= payload.clientId;
+  trace.tokenGeneration = payload.generation;
+}
+
 export async function approve(
   db: mongo.Db,
   config: OAuthConfig,
@@ -279,7 +293,8 @@ async function activeGrant(
   config: OAuthConfig,
   id: string,
   identity: string | { actorId: string },
-  session?: mongo.ClientSession
+  session?: mongo.ClientSession,
+  trace?: OAuthDiagnostic
 ) {
   const row = await grants(db).findOne(
     {
@@ -291,23 +306,26 @@ async function activeGrant(
     },
     { session }
   );
+  if (!row) return rejected(trace, 'grant_inactive');
+  if (trace) trace.grantGeneration = row.generation;
   if (
-    !row ||
-    !config.clients.some(
-      (c) => c.id === row.clientId && c.redirectUris.includes(row.redirectUri)
-    ) ||
-    (row.allTripScopes !== undefined &&
-      (!scopeList.safeParse(row.allTripScopes).success ||
-        row.allTripScopes.some((s) => !row.scope.split(' ').includes(s))))
+    !config.clients.some((c) => c.id === row.clientId && c.redirectUris.includes(row.redirectUri))
   )
-    return null;
+    return rejected(trace, 'registration_changed');
+  if (
+    row.allTripScopes !== undefined &&
+    (!scopeList.safeParse(row.allTripScopes).success ||
+      row.allTripScopes.some((s) => !row.scope.split(' ').includes(s)))
+  )
+    return rejected(trace, 'invalid_scopes');
   const user = await db
     .collection('users')
     .findOne(
       { _id: new mongo.ObjectId(row.actorId), isVirtual: { $ne: true } },
       { session, projection: { authVersion: 1 } }
     );
-  if (!user || (user.authVersion ?? 0) !== row.authVersion) return null;
+  if (!user) return rejected(trace, 'user_unavailable');
+  if ((user.authVersion ?? 0) !== row.authVersion) return rejected(trace, 'auth_version_changed');
   return row;
 }
 // A write to the same authorization document serializes confirmation with revocation.
@@ -532,24 +550,37 @@ export async function revokeGrant(db: mongo.Db, actorId: string, id: string) {
     { _id: id, actorId, revokedAt: null },
     { $set: { revokedAt: new Date() } }
   );
-  if (changed.modifiedCount) logger.info('MCP authorization revoked', { grantId: id });
+  if (changed.modifiedCount)
+    logger.info('MCP authorization revoked', { grantId: id, source: 'settings' });
 }
 export async function revokeToken(
   db: mongo.Db,
   config: OAuthConfig,
   clientId: string,
-  token: string
+  token: string,
+  trace?: OAuthDiagnostic
 ) {
   const payload =
-    (await verify(config, token, 'access')) ?? (await verify(config, token, 'refresh'));
-  if (!payload || payload.clientId !== clientId) return;
-  const row = await activeGrant(db, config, payload.sub, clientId);
-  if (row && row.family === payload.family) await revokeFamily(db, row);
+    (await verify(config, token, 'access', trace)) ??
+    (await verify(config, token, 'refresh', trace));
+  if (!payload || payload.clientId !== clientId) {
+    if (trace) trace.reason ??= payload ? 'client_mismatch' : 'invalid_token';
+    return;
+  }
+  identify(trace, payload);
+  const row = await activeGrant(db, config, payload.sub, clientId, undefined, trace);
+  if (!row) return;
+  if (row.family !== payload.family) {
+    if (trace) trace.reason = 'family_mismatch';
+    return;
+  }
+  const changed = await revokeFamily(db, row);
+  if (trace) trace.familyRevoked = changed;
 }
 
 async function revokeFamily(db: mongo.Db, row: Grant) {
   // A delayed revocation or a replay of the previous family must not revoke its successor.
-  await grants(db).updateOne(
+  const result = await grants(db).updateOne(
     {
       _id: row._id,
       actorId: row.actorId,
@@ -558,23 +589,30 @@ async function revokeFamily(db: mongo.Db, row: Grant) {
     },
     { $set: { revokedAt: new Date() } }
   );
+  return result.modifiedCount === 1;
 }
 export async function exchange(
   db: mongo.Db,
   config: OAuthConfig,
   clientId: string,
-  form: URLSearchParams
+  form: URLSearchParams,
+  trace?: OAuthDiagnostic
 ) {
   const refresh = form.get('grant_type') === 'refresh_token';
   const value = form.get(refresh ? 'refresh_token' : 'code');
-  if (!value || form.get('resource') !== config.resource) return null;
+  if (!value || form.get('resource') !== config.resource) return rejected(trace, 'invalid_token');
   const payload = refresh
-    ? await verify(config, value, 'refresh')
-    : ((await verify(config, value, 'code')) ?? (await verify(config, value, 'upgrade')));
-  if (!payload || payload.clientId !== clientId) return null;
-  const row = await activeGrant(db, config, payload.sub, clientId);
-  if (!row || row.family !== payload.family) return null;
+    ? await verify(config, value, 'refresh', trace)
+    : ((await verify(config, value, 'code', trace)) ??
+      (await verify(config, value, 'upgrade', trace)));
+  if (!payload) return rejected(trace, trace?.reason ?? 'invalid_token');
+  if (payload.clientId !== clientId) return rejected(trace, 'client_mismatch');
+  identify(trace, payload);
   const step = payload.step;
+  if (step && trace) trace.operation = 'upgrade';
+  const row = await activeGrant(db, config, payload.sub, clientId, undefined, trace);
+  if (!row) return null;
+  if (row.family !== payload.family) return rejected(trace, 'family_mismatch');
   if (
     step &&
     (!row.upgrade ||
@@ -582,10 +620,12 @@ export async function exchange(
       row.upgrade.until.getTime() <= Date.now() ||
       !scopeList.safeParse(row.upgrade.scopes).success)
   )
-    return null;
+    return rejected(trace, 'upgrade_unavailable');
   const offline = step ? step.offline : row.scope.split(' ').includes('offline_access');
   if (refresh) {
-    if (!offline || (form.has('scope') && form.get('scope') !== row.scope)) return null;
+    if (!offline) return rejected(trace, 'offline_not_granted');
+    if (form.has('scope') && form.get('scope') !== row.scope)
+      return rejected(trace, 'scope_mismatch');
   } else {
     const verifier = form.get('code_verifier') ?? '';
     if (
@@ -593,7 +633,7 @@ export async function exchange(
       hash(verifier) !== (step?.challenge ?? row.challenge) ||
       form.get('redirect_uri') !== row.redirectUri
     )
-      return null;
+      return rejected(trace, 'code_binding_mismatch');
   }
   const expiresAt = step
     ? new Date(
@@ -639,10 +679,16 @@ export async function exchange(
   );
   if (!next) {
     // Reuse of an authenticated credential invalidates its whole token family.
-    if (!step) await revokeFamily(db, row);
+    if (step) return rejected(trace, 'upgrade_unavailable');
+    // Distinguish already-stale tokens from requests that lost the atomic update.
+    if (trace)
+      trace.reason =
+        payload.generation !== row.generation ? 'stale_generation' : 'rotation_conflict';
+    const changed = await revokeFamily(db, row);
+    if (trace) trace.familyRevoked = changed;
     return null;
   }
-  logger.info('MCP authorization exchanged', { grantId: row._id, clientId, refresh });
+  if (trace) trace.issuedGeneration = next.generation;
   return {
     access_token: await sign(config, next, 'access'),
     token_type: 'Bearer',
@@ -655,17 +701,20 @@ export async function exchange(
   };
 }
 
-export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: string) {
-  const payload = await verify(config, token, 'access');
-  if (!payload) return null;
-  const row = await activeGrant(db, config, payload.sub, payload.clientId);
-  if (
-    !row ||
-    !row.generation ||
-    row.family !== payload.family ||
-    row.generation !== payload.generation
-  )
-    return null;
+export async function resolveAccess(
+  db: mongo.Db,
+  config: OAuthConfig,
+  token: string,
+  trace?: OAuthDiagnostic
+) {
+  const payload = await verify(config, token, 'access', trace);
+  if (!payload) return rejected(trace, trace?.reason ?? 'invalid_token');
+  identify(trace, payload);
+  const row = await activeGrant(db, config, payload.sub, payload.clientId, undefined, trace);
+  if (!row) return null;
+  if (row.family !== payload.family) return rejected(trace, 'family_mismatch');
+  if (!row.generation || row.generation !== payload.generation)
+    return rejected(trace, 'generation_mismatch');
   if (!(await withinLimit(db, 'read:' + row.actorId + ':' + row.clientId, 120)))
     return 'limited' as const;
   const touched = await grants(db).updateOne(
@@ -678,7 +727,7 @@ export async function resolveAccess(db: mongo.Db, config: OAuthConfig, token: st
     },
     { $set: { lastUsedAt: new Date() } }
   );
-  if (!touched.matchedCount) return null;
+  if (!touched.matchedCount) return rejected(trace, 'grant_changed');
   const prompt =
     row.upgrade &&
     row.promptRevision &&

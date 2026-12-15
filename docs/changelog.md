@@ -4,6 +4,15 @@
 
 ## Unreleased
 
+### 2026-12-15：Web MCP 連線與工具診斷
+
+- 新增 [OAuth 續期、撤銷與工具拒絕原因](../apps/web/docs/plans/EXTERNAL_AI.md#oauth-與工具呼叫診斷)，可依連線追蹤權杖版本、批次失敗與耗時，維持原有授權規則。
+- 模擬三條 Muse 連線跨 84 分鐘續期與舊憑證重用，驗證撤銷隔離與日誌隱私。正式環境的 401 原因仍待新紀錄確認。
+
+### 2026-12-15：Web MCP P22 驗收
+
+- 記錄 [P22 驗證結果](../apps/web/docs/plans/EXTERNAL_AI.md#2026-12-15-驗證結果)。本機 MCP 測試通過，正式站連線、隔離資料庫與跨助理實機驗收待完成。
+
 ### 2026-12-15：Web MCP 連線設定待辦
 
 - 新增[助理自動取得 Client ID](../apps/web/docs/plans/EXTERNAL_AI.md#助理自動取得-client-id)待辦，列出 Muse 免手填、授權驗收及舊連線相容條件。

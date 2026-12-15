@@ -3,23 +3,29 @@ import { localGrantFor } from '../localGrant';
 import { authenticateClient, noStore, oauthConfig, oauthConfigState, scopes } from './config';
 import { exchange, resolveAccess, revokeToken, withinLimit } from './grants';
 import { readText } from '../body';
-
-function failure(error: string, status = 400) {
-  return Response.json(
-    { error },
-    {
-      status,
-      headers: {
-        ...noStore,
-        ...(status === 401 ? { 'WWW-Authenticate': 'Basic realm="MCP"' } : {}),
-      },
-    }
-  );
-}
+import { OAuthDiagnostic } from './diagnostics';
 
 export async function tokenRequest(request: Request, revoke = false) {
+  const trace = new OAuthDiagnostic(revoke ? 'revoke' : 'token');
+  function failure(error: string, status = 400) {
+    trace.record(status, error);
+    return Response.json(
+      { error },
+      {
+        status,
+        headers: {
+          ...noStore,
+          ...(status === 401 ? { 'WWW-Authenticate': 'Basic realm="MCP"' } : {}),
+        },
+      }
+    );
+  }
+
   const config = oauthConfig();
-  if (!config) return new Response(null, { status: 404, headers: noStore });
+  if (!config) {
+    trace.record(404);
+    return new Response(null, { status: 404, headers: noStore });
+  }
   const type = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   if (type !== 'application/x-www-form-urlencoded') return failure('invalid_request', 415);
   let fields: URLSearchParams;
@@ -32,34 +38,51 @@ export async function tokenRequest(request: Request, revoke = false) {
   } catch {
     return failure('invalid_request');
   }
+  const grantType = fields.get('grant_type');
+  if (!revoke && grantType === 'refresh_token') trace.operation = 'refresh';
+  if (!revoke && grantType === 'authorization_code') trace.operation = 'code';
   const client = authenticateClient(config, fields, request.headers.get('authorization'));
   if (!client) return failure('invalid_client', 401);
+  trace.clientId = client.id;
   if (!revoke) {
-    if (!['authorization_code', 'refresh_token'].includes(fields.get('grant_type') ?? ''))
+    if (grantType !== 'refresh_token' && grantType !== 'authorization_code')
       return failure('unsupported_grant_type');
     if (fields.get('resource') !== config.resource) return failure('invalid_target');
   }
   try {
     const db = (await dbConnect()).connection.db!;
-    if (!(await withinLimit(db, 'token:' + client.id, 300)))
+    if (!(await withinLimit(db, 'token:' + client.id, 300))) {
+      trace.reason = 'rate_limited';
       return failure('temporarily_unavailable', 429);
+    }
     if (revoke) {
       const token = fields.get('token');
       if (!token) return failure('invalid_request');
-      await revokeToken(db, config, client.id, token);
+      await revokeToken(db, config, client.id, token, trace);
+      trace.record(200);
       return new Response(null, { status: 200, headers: noStore });
     }
-    const result = await exchange(db, config, client.id, fields);
-    return result ? Response.json(result, { headers: noStore }) : failure('invalid_grant');
+    const result = await exchange(db, config, client.id, fields, trace);
+    if (!result) return failure('invalid_grant');
+    const response = Response.json(result, { headers: noStore });
+    trace.expiresIn = result.expires_in;
+    trace.refreshIssued = !!result.refresh_token;
+    trace.record(200);
+    return response;
   } catch {
+    trace.reason ??= 'unavailable';
     return failure('temporarily_unavailable', 503);
   }
 }
 
-export async function authorizeMcp(request: Request) {
+export async function authorizeMcp(request: Request, trace = new OAuthDiagnostic('access')) {
   const state = oauthConfigState();
   const headers = { ...noStore, Vary: 'Authorization, Origin' };
-  if (state.status === 'invalid') return new Response(null, { status: 503, headers });
+  if (state.status === 'invalid') {
+    trace.reason = 'invalid_config';
+    trace.record(503);
+    return new Response(null, { status: 503, headers });
+  }
   if (state.status === 'disabled') {
     const local = localGrantFor(request);
     return typeof local === 'number'
@@ -71,10 +94,14 @@ export async function authorizeMcp(request: Request) {
   }
   const { config } = state;
   const origin = request.headers.get('origin');
-  if (origin !== null && origin !== config.issuer)
+  if (origin !== null && origin !== config.issuer) {
+    trace.reason = 'origin_denied';
+    trace.record(403);
     return new Response(null, { status: 403, headers });
-  const unauthorized = () =>
-    new Response(null, {
+  }
+  const unauthorized = () => {
+    trace.record(401);
+    return new Response(null, {
       status: 401,
       headers: {
         ...headers,
@@ -86,14 +113,23 @@ export async function authorizeMcp(request: Request) {
           '"',
       },
     });
+  };
   const token = /^Bearer ([\w.-]{1,4096})$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-  if (!token) return unauthorized();
+  if (!token) {
+    trace.reason = request.headers.has('authorization') ? 'invalid_token' : 'missing_bearer';
+    return unauthorized();
+  }
   try {
-    const access = await resolveAccess((await dbConnect()).connection.db!, config, token);
-    if (access === 'limited')
+    const access = await resolveAccess((await dbConnect()).connection.db!, config, token, trace);
+    if (access === 'limited') {
+      trace.reason = 'rate_limited';
+      trace.record(429);
       return new Response(null, { status: 429, headers: { ...headers, 'Retry-After': '60' } });
+    }
     return access ?? unauthorized();
   } catch {
+    trace.reason = 'unavailable';
+    trace.record(503);
     return new Response(null, { status: 503, headers });
   }
 }
