@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-15：Web MCP 連線設定待辦
+
+- 新增[助理自動取得 Client ID](../apps/web/docs/plans/EXTERNAL_AI.md#助理自動取得-client-id)待辦，列出 Muse 免手填、授權驗收及舊連線相容條件。
+- 新增[功能權限快速設定](../apps/web/docs/plans/EXTERNAL_AI.md#功能權限快速設定)待辦，規劃一鍵套用全部唯讀或全部授權，保留逐項調整與寫入確認。
+
 ### 2026-12-15：Web OAuth 用戶端設定遷移（P21.1）
 
 - Web 預設從 [clients.ts](../apps/web/src/lib/mcp/oauth/clients.ts) 載入六個公開助理，沿用 `APP_URL`，不需額外開關或 JSON 清單。無效設定或機密用戶端缺少有效雜湊時，MCP 入口回 `503`。
