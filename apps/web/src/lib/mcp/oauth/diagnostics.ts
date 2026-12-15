@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { logger } from '@/lib/logger';
 
 type Operation = 'token' | 'code' | 'upgrade' | 'refresh' | 'revoke' | 'access';
+type RefreshPhase =
+  'connect' | 'rateLimit' | 'verify' | 'grant' | 'user' | 'rotate' | 'revoke' | 'sign' | 'response';
 type Reason =
   | 'invalid_config'
   | 'origin_denied'
@@ -40,10 +42,27 @@ export class OAuthDiagnostic {
   refreshIssued?: boolean;
   familyRevoked?: boolean;
   reason?: Reason;
+  firstTokenRequest?: boolean;
+  private timingsMs?: Partial<Record<RefreshPhase, number>>;
+  private phase?: RefreshPhase;
+  private phaseStart = 0;
 
   constructor(public operation: Operation) {}
 
+  // Rotation is sequential. Close the current phase even on an early return or DB error.
+  refreshPhase(next?: RefreshPhase) {
+    if (this.operation !== 'refresh') return;
+    const now = performance.now();
+    if (this.phase) {
+      this.timingsMs ??= {};
+      this.timingsMs[this.phase] = Math.round(now - this.phaseStart);
+    }
+    this.phase = next;
+    this.phaseStart = now;
+  }
+
   record(status: number, error?: string) {
+    this.refreshPhase();
     logger.info('MCP OAuth', {
       requestId: this.requestId,
       durationMs: Date.now() - this.startedAt,
@@ -59,6 +78,11 @@ export class OAuthDiagnostic {
       expiresIn: this.expiresIn,
       refreshIssued: this.refreshIssued,
       familyRevoked: this.familyRevoked,
+      ...(this.timingsMs && {
+        timingsMs: this.timingsMs,
+        firstTokenRequest: this.firstTokenRequest,
+        region: process.env.VERCEL_REGION,
+      }),
     });
   }
 }

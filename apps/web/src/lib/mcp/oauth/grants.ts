@@ -59,7 +59,7 @@ export async function withinLimit(db: mongo.Db, key: string, maximum: number) {
     .findOneAndUpdate(
       { _id: hash(key) + ':' + minute },
       { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((minute + 2) * 60000) } },
-      { upsert: true, returnDocument: 'after' }
+      { upsert: true, returnDocument: 'after', projection: { _id: 0, count: 1 } }
     );
   return !!row && row.count <= maximum;
 }
@@ -175,7 +175,7 @@ const claims = z.object({
 });
 async function sign(
   config: OAuthConfig,
-  grant: Grant,
+  grant: Pick<Grant, '_id' | 'clientId' | 'generation' | 'family' | 'expiresAt'>,
   kind: Kind,
   step?: z.infer<typeof claims>['step']
 ) {
@@ -296,6 +296,7 @@ async function activeGrant(
   session?: mongo.ClientSession,
   trace?: OAuthDiagnostic
 ) {
+  trace?.refreshPhase('grant');
   const row = await grants(db).findOne(
     {
       _id: id,
@@ -318,6 +319,7 @@ async function activeGrant(
       row.allTripScopes.some((s) => !row.scope.split(' ').includes(s)))
   )
     return rejected(trace, 'invalid_scopes');
+  trace?.refreshPhase('user');
   const user = await db
     .collection('users')
     .findOne(
@@ -643,6 +645,7 @@ export async function exchange(
       ? row.expiresAt
       : new Date(Date.now() + (offline ? grantMs : accessSeconds * 1000));
   // One compare-and-swap consumes the code or rotates the refresh token even under concurrent requests.
+  trace?.refreshPhase('rotate');
   const next = await grants(db).findOneAndUpdate(
     {
       _id: row._id,
@@ -675,7 +678,10 @@ export async function exchange(
           : {}),
       },
     },
-    { returnDocument: 'after' }
+    {
+      returnDocument: 'after',
+      projection: { _id: 1, clientId: 1, generation: 1, family: 1, expiresAt: 1, scope: 1 },
+    }
   );
   if (!next) {
     // Reuse of an authenticated credential invalidates its whole token family.
@@ -684,20 +690,26 @@ export async function exchange(
     if (trace)
       trace.reason =
         payload.generation !== row.generation ? 'stale_generation' : 'rotation_conflict';
+    trace?.refreshPhase('revoke');
     const changed = await revokeFamily(db, row);
     if (trace) trace.familyRevoked = changed;
     return null;
   }
   if (trace) trace.issuedGeneration = next.generation;
+  trace?.refreshPhase('sign');
+  const [accessToken, refreshToken] = await Promise.all([
+    sign(config, next, 'access'),
+    offline ? sign(config, next, 'refresh') : undefined,
+  ]);
   return {
-    access_token: await sign(config, next, 'access'),
+    access_token: accessToken,
     token_type: 'Bearer',
     scope: next.scope,
     expires_in: Math.min(
       accessSeconds,
       Math.floor(expiresAt.getTime() / 1000) - Math.floor(Date.now() / 1000)
     ),
-    ...(offline ? { refresh_token: await sign(config, next, 'refresh') } : {}),
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
   };
 }
 

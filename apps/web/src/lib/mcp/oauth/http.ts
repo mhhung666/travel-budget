@@ -5,8 +5,15 @@ import { exchange, resolveAccess, revokeToken, withinLimit } from './grants';
 import { readText } from '../body';
 import { OAuthDiagnostic } from './diagnostics';
 
+// A per-module hint only. Platform startup happens before tokenRequest starts.
+let seenTokenRequest = false;
+
 export async function tokenRequest(request: Request, revoke = false) {
   const trace = new OAuthDiagnostic(revoke ? 'revoke' : 'token');
+  if (!revoke) {
+    trace.firstTokenRequest = !seenTokenRequest;
+    seenTokenRequest = true;
+  }
   function failure(error: string, status = 400) {
     trace.record(status, error);
     return Response.json(
@@ -50,7 +57,9 @@ export async function tokenRequest(request: Request, revoke = false) {
     if (fields.get('resource') !== config.resource) return failure('invalid_target');
   }
   try {
+    trace.refreshPhase('connect');
     const db = (await dbConnect()).connection.db!;
+    trace.refreshPhase('rateLimit');
     if (!(await withinLimit(db, 'token:' + client.id, 300))) {
       trace.reason = 'rate_limited';
       return failure('temporarily_unavailable', 429);
@@ -62,8 +71,10 @@ export async function tokenRequest(request: Request, revoke = false) {
       trace.record(200);
       return new Response(null, { status: 200, headers: noStore });
     }
+    trace.refreshPhase('verify');
     const result = await exchange(db, config, client.id, fields, trace);
     if (!result) return failure('invalid_grant');
+    trace.refreshPhase('response');
     const response = Response.json(result, { headers: noStore });
     trace.expiresIn = result.expires_in;
     trace.refreshIssued = !!result.refresh_token;

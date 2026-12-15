@@ -4,7 +4,7 @@
 
 ## 目前待辦清單
 
-**下一項是 [P22 統一驗收](#p22-統一驗收)。** [P21.1 OAuth 用戶端設定](#p211-oauth-用戶端設定) 已通過本機自動化測試。實機、跨助理與隔離資料庫驗收集中在 P22，替代流程通過後才執行 P23。
+**[P22 先驗 Muse](#p22-統一驗收)**，下一步用隔離帳號重測續期後的 401 與撤權。Gemini Apps、ChatGPT／Dot、Grok 與跨助理比較延後。三條替代流程通過後才執行 P23。
 
 ### 換電腦接手
 
@@ -40,15 +40,24 @@
 
 ## P21.1 OAuth 用戶端設定
 
-**已實作，實機連線驗收待 [P22](#p22-統一驗收)。** Web 預設從 [clients.ts](../../src/lib/mcp/oauth/clients.ts) 載入 ChatGPT、Claude、Gemini Enterprise、Grok、Grok Bot 和 Meta Muse。新增或修改公開用戶端只需更新這份清單並重新部署。使用者仍須逐一授權助理。既有連線需保留原用戶端 ID 與精確回呼 URI。
+**已實作，實機連線驗收待 [P22](#p22-統一驗收)。** Web 預設從 [clients.ts](../../src/lib/mcp/oauth/clients.ts) 載入 ChatGPT、Claude、Grok、Grok Bot 和 Meta Muse。[Gemini Apps 個人版](#gemini-apps-個人版選用)需另行設定。使用者仍須逐一授權助理。既有連線需保留原用戶端 ID 與精確回呼 URI。
 
 ### 設定分工
 
 | 位置 | 實作內容 |
 | --- | --- |
 | Web 伺服器端 [`clients.ts`](../../src/lib/mcp/oauth/clients.ts) | 集中維護每個助理的 `id`、`name`、精確的 `redirectUris` 和 `auth` 模式（`public` 或 `confidential`）。機密用戶端只登記 `MCP_OAUTH_<CLIENT>_SECRET_HASH` 環境變數名稱，程式碼不存放任何密鑰或雜湊。 |
-| 部署環境與 [config.ts](../../src/lib/mcp/oauth/config.ts) | 沿用站台的 `APP_URL`，未設定或留空時停用 OAuth。目前六個公開用戶端均無須額外設定。只有新增機密用戶端才需提供對應的 SHA-256 小寫十六進位雜湊。 |
-| 失敗保護與 MongoDB | `APP_URL` 無效、清單格式有誤或機密用戶端缺少有效雜湊時，[MCP 入口](../../src/lib/mcp/oauth/http.ts) 回 `503`，不接受 P1 憑證。MongoDB 沿用既有授權與撤銷紀錄。 |
+| 部署環境與 [config.ts](../../src/lib/mcp/oauth/config.ts) | 沿用站台的 `APP_URL`，未設定或留空時停用 OAuth。目前五個公開用戶端均無須額外設定。只有新增機密用戶端才需提供對應的 SHA-256 小寫十六進位雜湊。 |
+| 失敗保護與 MongoDB | `APP_URL` 無效、已登記的清單格式有誤或機密用戶端缺少有效雜湊時，[MCP 入口](../../src/lib/mcp/oauth/http.ts) 回 `503`，不接受 P1 憑證。MongoDB 沿用既有授權與撤銷紀錄。 |
+
+### Gemini Apps 個人版（選用）
+
+[個人版自訂應用程式](https://support.google.com/gemini/answer/17209137?hl=en)由 Gemini 網頁版新增。Google 目前列出的條件包括美國、年滿 18 歲、個人 Google 帳號、英文及開啟歷史記錄。台灣可用性與實機串接待驗證。
+
+1. 在 Gemini 網頁版的「連結的應用程式」新增自訂應用程式，填入站台的 `/api/mcp` 完整網址。展開進階設定，使用[手動登記](https://developers.google.com/connected-apps/mcp/dev-mode/usage)，用戶端 ID 為 `gemini`。企業版登記與回呼已移除，舊授權不能沿用。本站尚未實作動態註冊。
+2. 將 Google 為該應用程式提供的[精確回呼網址](https://developers.google.com/connected-apps/mcp/oauth)逐一填入 Web 的 `MCP_OAUTH_GEMINI_REDIRECT_URIS`，以逗號分隔，最多六個。只接受 Google 指定的正式、sandbox 或 test 主機及完整的 `/r/` 或 `/a/` 路徑。沒有實際網址時留空，禁止萬用字元。
+3. Gemini 端填入此連線的 Client Secret，Web 只設定對應的 `MCP_OAUTH_GEMINI_SECRET_HASH`（SHA-256 小寫十六進位）。兩項環境設定缺漏或格式不符時略過個人版，其他用戶端維持原設定。設定後需重新部署。
+4. 依 [P22 待驗項目](#延後驗收本輪不計入-muse-結果)核對實際連線。自動化測試僅涵蓋模擬授權、交換與續期，以及拒絕舊企業版 ID 和回呼。
 
 ### 遷移與回歸測試
 
@@ -56,24 +65,37 @@
 
 ## P22 統一驗收
 
-功能完成後，使用隔離帳號、可丟棄的 MongoDB replica set 和測試儲存空間。沿用[既有驗收案例](#開發順序與驗收)，保留先前已通過的紀錄。以下未勾選項目不代表已上線。
+本輪只驗 Meta Muse。沿用[既有驗收案例](#開發順序與驗收)，新增寫入、撤權與並行測試使用隔離帳號、可丟棄的 MongoDB replica set 和測試儲存空間。以下分開記錄實測與模擬，勾選只涵蓋該子項。
 
 ### 2026-12-15 驗證結果
 
-- 本機在 `apps/web` 以 Vitest 執行 `run src/__tests__/mcp`，基準 `a79013ee` 通過 262 項，含診斷變更的工作樹重跑通過 267 項，兩次均跳過 1 項 MongoDB 整合測試。涵蓋 OAuth、Muse 兩組回呼的模擬授權流程、工具權限、附件、草稿與復原。
-- 正式站的 OAuth 探索與未授權 MCP 請求在測試環境因 DNS 解析失敗而未取得 HTTP 回應。隔離 replica set 尚未驗證，本機 Docker socket 無法存取。跨助理實機回呼、Grok Bot 回呼 URI、附件上傳、資料庫索引與原生 App 結果仍待驗收。
+**正式站公開設定**（瀏覽器讀取，未登入）
 
-### P17–P21.1 跨功能驗收
+- [x] [MCP 資源探索](https://budget.mhhung.com/.well-known/oauth-protected-resource/api/mcp)與[授權伺服器探索](https://budget.mhhung.com/.well-known/oauth-authorization-server)的授權來源相符。資源列出 33 項權限，授權端另列 `offline_access`，並公告授權、換發、撤銷端點與 PKCE S256。
 
-- [ ] **OAuth 常數清單驗證**。在隔離環境確認既有 Muse 連線能列出工具、讀取旅行、續期、重新授權及撤銷。另核對 `grok-bot` 登記的 Cursor 網域回呼是否與實機提供的 URI 完全相同。
-- [ ] 用 Muse、ChatGPT／Dot、Grok 分別驗證可用的工具與授權。以同一趟測試旅行批次新增支出與行程、重送、關聯行程日、修改分帳並復原，核對操作紀錄、Web 及原生 App 支援畫面的結果。
+**Muse 實機**（依使用者提供的《Travel Budget MCP 功能評估》14:55 快照、15:17 分析及 Vercel 紀錄，當時部署的 Git 版本未確認）
+
+- [x] **授權與探索**。完整授權可列出 49 個工具、取得 34 項 scope，舊連線仍列出 37 個工具，未自動擴權。
+- [x] **讀取**。已查旅行、行程、本人預算、旅伴、支出、結算、清單、隨手記與草稿狀態。
+- [x] **草稿**。行程、預算、支出提案成功。還款、清單與隨手記可建立草稿並查到 `pending` 和審核連結。
+- [x] **批次支出草稿**。`propose_expenses` 同內容重送結果一致，能關聯行程日，不存在的日期回 `ITINERARY_DAY_NOT_FOUND`。
+- [x] **部分直接寫入與讀回**。已新增行程活動、單筆支出及虛擬成員。修改分帳、調整行程時間後讀回相符。
+- [x] **短期續期**。p22b 連續 22 次唯讀檢查通過，跨越 15 分鐘存取權杖效期。Vercel 另記錄 14:52 有一次成功續期，無法單憑時間對應連線別名。
+
+**本機驗證**（Web 的 `src/__tests__/mcp` 測試通過 273 項，跳過 1 項需獨立 MongoDB replica set 的整合測試。續期使用模擬資料庫與時鐘，無正式站效能數據。）
+
+- [x] [兩組 Muse 回呼](../../src/__tests__/mcpOAuthClients.test.ts)皆可交換、續期、升級和撤銷。[權限測試](../../src/__tests__/mcpPermissionAudit.test.ts)確認降權後工具、實際呼叫與待審草稿同步受限。
+- [x] [續期與連線可見性](../../src/__tests__/mcpOAuth.test.ts)。模擬三條連線續期 84 分鐘互不影響。閒置 24 小時後舊存取權杖回 401，連線仍列出，續期後能讀取旅行。並行重用同一更新權杖時，一次成功、一次回 `invalid_grant`，該連線隨後從有效清單消失，另一條仍可讀取及續期。
+- [x] 模擬續期後 38 秒仍重送舊權杖，確認記錄輪替與撤銷耗時。使用者查詢失敗回 503 時保留該階段耗時，未消耗更新權杖。
+
+### Muse 連線與跨功能待驗收
+
+- [ ] **閒置後續期未通過**。p22d 同一授權於台灣時間 15:45:35 續期成功，16:22:09 再次續期回 200，耗時 2,413 ms，核發第 3 代。隨後四次存取仍用過期的第 2 代（401 `expired_token`）。16:22:47 重用第 2 代更新權杖，回 400 `invalid_grant`（`stale_generation`），並撤銷該連線（`familyRevoked: true`）。伺服器無法確認 Muse 是否收到並保存新版。14:33、14:55 的 401 缺少同等證據。
+  - 用隔離帳號重新授權，閒置超過 15 分鐘後先單次讀取。依同一 `grantId` 的[診斷紀錄](#oauth-與工具呼叫診斷)比對每次續期的 `issuedGeneration` 與後續成功呼叫的 `tokenGeneration`，跨多次續期並隔夜讀取後再判定。若已出現 `familyRevoked: true`，停止重試該連線並保留紀錄。
+- [ ] **既有連線**。用隔離帳號核對未授權請求的 401 與探索提示。實測既有 Muse 連線重新授權、降權及撤銷，確認工具清單、實際呼叫、草稿與續期同步受限。
+- [ ] **批次與直接寫入**。用同一趟測試旅行直接批次新增支出、批次新增行程、關聯行程日、重送、修改分帳並復原，核對操作紀錄、Web 與原生 App 的結果。
 - [ ] 用兩名成員驗證打包、待辦、購物和隨手記的權限及並行修改。在審核前降權或撤銷，確認不能繼續寫入。
 - [ ] 分別用行程文字、支出文字、收據照片完成匯入與審核，核對金額、分帳、日期及附件。記錄每個用戶端的限制，供 P23 判斷能否退場。
-
-### P16 附件匯入待驗收
-
-- [ ] **ChatGPT／Dot**。重新整理工具清單，確認授權後能選取對話附件，核對實際下載主機與轉址行為，不記錄簽名網址。分別匯入收據照片與訂房 PDF，核對預覽、直接寫入、重送、捨棄清理及原生 App 重新讀取的結果。
-- [ ] **來源限制**。驗證過期連結、非允許來源及撤銷授權後都無法匯入。用戶端不支援檔案參數時，若能傳送二進位檔案，改驗 [P14](#p14-收據與附件上傳) 的簽名上傳。
 
 ### P15 上線前
 
@@ -84,7 +106,6 @@
 
 - [ ] **遷移與清理索引**。部署時套用[上傳票券索引](../../migrations/20261214020000-mcp-attachment-uploads.js)，確認 `mcpattachmentuploads` 的查詢與 TTL 索引已建立，且 [trip-cleanup](../../src/app/api/cron/trip-cleanup/route.ts) 排程會回收過期上傳與未關聯 R2 物件。
 - [ ] **Muse 實機 PUT 驗收**。依 [P12](#p12-既有連線的權限調整) 開啟 `expenses:attach`（與管理員 `itinerary:attach`），傳收據照片及票券 PDF 給 Muse，實測 Secure VM `curl -X PUT` 至 R2 時 Sentinel 的放行與授權提示行為，以及草稿預覽、直接寫入、補附收據與捨棄清理。
-- [ ] **Grok 實機驗收**。確認 Grok Bot 雲端電腦可透過 `curl PUT` 上傳收據和行程附件。
 
 ### P13 上線前
 
@@ -96,7 +117,17 @@
 ### 既有功能待驗收
 
 - [ ] **帳務與行程**。以隔離帳號驗證個人預算、虛擬成員、分帳、還款、跨日移動與刪除。檢查並行操作、回滾、附件清理、撤銷後禁止套用，以及 Web 操作紀錄與寫入結果一致。
-- [ ] **跨助理相容性**。依[連接方式](#連接方式)逐一驗證 Muse、ChatGPT／Dot、Grok 的 OAuth 回呼、工具探索、權限升級、續期與撤銷。Muse 已驗過的讀取與草稿流程見 [P5](#開發順序與驗收)。
+
+### 延後驗收（本輪不計入 Muse 結果）
+
+- [ ] **Gemini Apps 個人版**。使用符合條件的測試帳號完成[手動登記](#gemini-apps-個人版選用)，確認實際請求的 `resource`、PKCE S256 和 scope 與本站相容。以唯讀授權驗證 `list_trips`、續期與撤銷，確認未授權的寫入工具不可用。
+- [ ] **跨助理相容性**。依[連接方式](#連接方式)驗證 ChatGPT／Dot 與 Grok 的 OAuth 回呼、工具探索、權限升級、續期與撤銷。核對 `grok-bot` 的 Cursor 網域回呼，使用相同測試旅行比對 Muse 的批次、復原及匯入結果。
+- [ ] **Grok 實機驗收**。確認 Grok Bot 雲端電腦可透過 `curl PUT` 上傳收據和行程附件。
+
+#### P16 附件匯入待驗收
+
+- [ ] **ChatGPT／Dot**。重新整理工具清單，確認授權後能選取對話附件，核對實際下載主機與轉址行為，不記錄簽名網址。分別匯入收據照片與訂房 PDF，核對預覽、直接寫入、重送、捨棄清理及原生 App 重新讀取的結果。
+- [ ] **來源限制**。驗證過期連結、非允許來源及撤銷授權後都無法匯入。用戶端不支援檔案參數時，若能傳送二進位檔案，改驗 [P14](#p14-收據與附件上傳) 的簽名上傳。
 
 ## Web 內建 AI 匯入退場計畫
 
@@ -473,6 +504,8 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 在 Vercel 依時間與 `clientId` 查 `MCP OAuth` 和 `MCP tool call`，再按 `grantId` 分開追蹤。相同助理可以有多條連線。每筆的 `requestId` 由後端產生，與助理寫入用的冪等 ID 分開。未通過簽章驗證的憑證不提供連線識別碼。
 
 - `MCP OAuth` 的 `operation` 區分首次交換（`code`）、權限升級（`upgrade`）、續期（`refresh`）、撤銷（`revoke`）與存取檢查（`access`）。查 `status`、`error`、`reason`。續期成功可比對 `issuedGeneration`、`expiresIn`（秒）與 `refreshIssued`。工具清單成功也會留下 `access` 紀錄。
+- 續期的 `timingsMs` 依序記錄取得連線（`connect`）、限流（`rateLimit`）、驗章（`verify`）、授權與帳號檢查（`grant`、`user`）、原子輪替（`rotate`）、簽發（`sign`）及建立回應（`response`）。失敗只記到最後執行的步驟，重放觸發撤銷另記 `revoke`。
+- 按執行區域 `region` 及 `firstTokenRequest`（此模組首次處理權杖請求）分組，對照 Vercel 的冷啟動與請求時間。連線池重用時，首筆資料庫操作仍可能花時間建立實體連線。暖機後續期暫以 `durationMs` 低於 500 ms 為目標，從進入處理函式計至建立回應，不含平台啟動及網路送達。另確認 Muse 後續使用新版本。
 - 遇到 401，先比對同一連線最近核發的版本與 `tokenGeneration`。權杖版本不符會出現 `generation_mismatch`，到期為 `expired_token`，缺少憑證為 `missing_bearer`。若為 `grant_inactive`，查之前的撤銷或到期紀錄。設定頁撤銷另記 `MCP authorization revoked`。
 - 交換時若送來的版本已落後於 `grantGeneration`，記為 `stale_generation`。讀取時版本相同、原子更新未成功則記為 `rotation_conflict`，仍須查是否有並行更新、撤銷或到期。以 `familyRevoked: true` 確認該次操作實際撤銷了這條連線的權杖。
 - `MCP tool call` 的 `durationMs` 包含授權與解析，`toolDurationMs` 只計工具執行。單筆拒絕查 `errorCode`，批次部分成功（`partial`）或全部失敗查 `errorCodes` 與 `failedCount`。只記已知工具名稱與錯誤碼，不記憑證、工具參數、回傳內容或原始例外。
@@ -533,7 +566,8 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | --- | --- | --- |
 | ChatGPT 的 dot | 在 [ChatGPT Plugins](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) 新增自訂 MCP，完成 [OAuth](https://developers.openai.com/plugins/build/auth)。[dot 可使用既有連線](https://help.openai.com/en/articles/20001529-dots-privacy-security-and-safety-faqs) | 權限可能跨 ChatGPT、Codex 與多個 dot 共用。授權頁顯示實際的用戶端，勿承諾只限某個 dot |
 | Grok Bot | [加入未上架的 MCP URL](https://docs.grok.com/grok-bot/computer-and-apps)，使用 [Streamable HTTP 與 OAuth](https://docs.grok.com/grok-bot/mcp) | 先驗純工具與連結，對話卡片為選配 |
-| Meta Muse | 依[官方說明](https://www.meta.com/help/superintelligence/1687253048996149/)要求建立 Custom Connector | 已初驗原有六項工具，需再驗證帳務提案、續期及撤銷。[正式目錄送審](https://platform.muse.ai/docs)另案處理 |
+| Gemini Apps | [個人版手動登記](#gemini-apps-個人版選用) | 確認帳號資格及 Google 提供的應用程式專屬回呼，舊企業版授權不能沿用 |
+| Meta Muse | 依[官方說明](https://www.meta.com/help/superintelligence/1687253048996149/)要求建立 Custom Connector | 見 [Muse 驗證結果](#2026-12-15-驗證結果)，仍需重測長時間續期與撤權。[正式目錄送審](https://platform.muse.ai/docs)另案處理 |
 
 ## 授權與撤銷
 
@@ -603,7 +637,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 2. **P2 OAuth**。以兩個測試帳號、兩趟旅行驗證授權、續期與撤銷，完成正式環境開放前的限流及稽核。
 3. **P3 個人預算**。已實作草稿、Web 審核與恢復。模擬資料測試涵蓋單一分類、JPY、跨帳號、過期、版本衝突及回應遺失。已加入 replica set 並行確認測試，待實跑。
 4. **P4 行程**。已實作新增活動與原日調時。模擬測試涵蓋跨日、容量、版本衝突、降權、私密欄位與逐日結果。已加入 replica set 並行確認測試，待實跑與跨端驗收。
-5. **P5 跨平台驗收**。使用者回報 Muse 已驗 OAuth 連線、讀取、行程與預算提案、同鍵重送與待審狀態。寫入、續期、撤銷及其他助理待驗。
+5. **P5 跨平台驗收**。Muse 實測進度與其餘助理待驗項目見 [P22](#p22-統一驗收)。
 6. **P6 帳務**。已加入三項讀取與兩項提案，涵蓋分攤、跨旅行授權、過期與重試測試。並行確認與回滾見 `test:member-db`，待隔離資料庫實跑與助理驗收。
 7. **P7 虛擬成員**。已加入新增與改名提案、Web 審核及權限測試。並行確認、名單衝突和分帳參照保留已加入 `test:member-db`，待隔離資料庫實跑與助理驗收。
 8. **P8 全旅行授權**。已加入每個連線的權限編輯與舊連線升級。測試涵蓋新增旅行、退團、降權、重複儲存及續期，待隔離資料庫與真實助理驗收。

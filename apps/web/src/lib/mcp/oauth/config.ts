@@ -1,7 +1,11 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { tripScopes, validScopes } from '../access';
-import { getRegisteredOAuthClients, type OAuthClientDefinition } from './clients';
+import {
+  getRegisteredOAuthClients,
+  isOAuthSecretHash,
+  type OAuthClientDefinition,
+} from './clients';
 
 export const scopes = ['trips:read', ...tripScopes];
 export const hash = (value: string) => createHash('sha256').update(value).digest('base64url');
@@ -45,7 +49,6 @@ const clientDefinitionsSchema = z
   .min(1)
   .max(32)
   .refine((items) => new Set(items.map((c) => c.id)).size === items.length);
-const secretHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 
 export type Client = Pick<
   z.infer<typeof clientDefinitionsSchema>[number],
@@ -69,7 +72,7 @@ function validIssuer(env: NodeJS.ProcessEnv): string | null {
  */
 export function resolveOAuthConfigState(
   env: NodeJS.ProcessEnv = process.env,
-  definitions: readonly OAuthClientDefinition[] = getRegisteredOAuthClients()
+  definitions: readonly OAuthClientDefinition[] = getRegisteredOAuthClients(env)
 ): OAuthConfigState {
   if (!env.APP_URL) return { status: 'disabled' };
   const issuer = validIssuer(env);
@@ -82,9 +85,9 @@ export function resolveOAuthConfigState(
     if (!redirectUris.every((uri) => validUrl(uri, env.NODE_ENV))) return { status: 'invalid' };
     const client: Client = { id, name, redirectUris };
     if (def.auth === 'confidential') {
-      const hash = secretHashSchema.safeParse(env[def.secretHashEnv]);
-      if (!hash.success) return { status: 'invalid' };
-      client.secretHash = hash.data;
+      const secretHash = env[def.secretHashEnv];
+      if (!isOAuthSecretHash(secretHash)) return { status: 'invalid' };
+      client.secretHash = secretHash;
     }
     clients.push(client);
   }

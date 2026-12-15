@@ -13,6 +13,7 @@ import { authorizationRequest, callbackUrl, hash, oauthConfig } from '@/lib/mcp/
 import {
   approve,
   approveUpgrade,
+  connections,
   pendingUpgrade,
   revokeGrant,
   selection,
@@ -114,12 +115,13 @@ beforeEach(() => {
       }),
     },
     mcpoauthgrants: {
-      find: (filter: Record<string, unknown>) => ({
-        limit: () => ({
-          toArray: () =>
-            grants.filter((item) => matches(item, filter)).map((item) => ({ ...item })),
-        }),
-      }),
+      find: (filter: Record<string, unknown>) => {
+        const rows = grants.filter((item) => matches(item, filter)).map((item) => ({ ...item }));
+        return {
+          limit: (n: number) => ({ toArray: () => rows.slice(0, n) }),
+          sort: () => ({ toArray: () => [...rows].reverse() }),
+        };
+      },
       insertOne: (item: Record<string, unknown>) => {
         row = { ...item };
         grants.push(row);
@@ -999,6 +1001,130 @@ it('separates account creation from admin settings and offers creation before th
 });
 
 describe('MCP diagnostics', () => {
+  it('times a refresh per phase and records the lost-response retry without issuing another pair', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('VERCEL_REGION', 'cle1');
+    const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
+    const first = await (await redeem(await consent())).json();
+    const second = await (await refresh(first.refresh_token)).json();
+    vi.advanceTimersByTime(32 * 60_000);
+    const connection = await dbConnect();
+    vi.mocked(dbConnect).mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(230);
+      return connection;
+    });
+    const third = await (await refresh(second.refresh_token)).json();
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        status: 200,
+        tokenGeneration: 2,
+        issuedGeneration: 3,
+        firstTokenRequest: false,
+        region: 'cle1',
+        durationMs: 230,
+        timingsMs: {
+          connect: 230,
+          rateLimit: 0,
+          verify: 0,
+          grant: 0,
+          user: 0,
+          rotate: 0,
+          sign: 0,
+          response: 0,
+        },
+      })
+    );
+    expect((await tools(second.access_token)).status).toBe(401);
+    vi.advanceTimersByTime(38_000);
+    expect((await refresh(second.refresh_token)).status).toBe(400);
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        reason: 'stale_generation',
+        familyRevoked: true,
+        issuedGeneration: undefined,
+        timingsMs: expect.objectContaining({ revoke: 0, rotate: 0 }),
+      })
+    );
+    expect((await tools(third.access_token)).status).toBe(401);
+  });
+
+  it('reports the last attempted refresh phase on database failure without exposing the error', async () => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
+    const pair = await (await redeem(await consent())).json();
+    vi.spyOn(db.collection('users'), 'findOne').mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(175);
+      throw new Error('private database error');
+    });
+    expect((await refresh(pair.refresh_token)).status).toBe(503);
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        status: 503,
+        reason: 'unavailable',
+        timingsMs: { connect: 0, rateLimit: 0, verify: 0, grant: 0, user: 175 },
+      })
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private database error');
+    expect((await refresh(pair.refresh_token)).status).toBe(200);
+  });
+
+  it('keeps a Muse connection visible after 24 hours idle and resumes reads with a refresh', async () => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
+    const pair = await (await redeem(await consent())).json();
+    const [original] = await connections(db, actor.userId, authVersion);
+    expect(original._id).toBe(grantId);
+    vi.advanceTimersByTime(24 * 60 * 60_000);
+    expect((await tools(pair.access_token)).status).toBe(401);
+    expect(log).toHaveBeenLastCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({ grantId, reason: 'expired_token' })
+    );
+    expect(await connections(db, actor.userId, authVersion)).toHaveLength(1);
+    const renewed = await refresh(pair.refresh_token);
+    expect(renewed.status).toBe(200);
+    const next = await renewed.json();
+    expect(next.scope).toBe(pair.scope);
+    const read = await tools(next.access_token, undefined, { name: 'list_trips' });
+    expect(await read.json()).toMatchObject({
+      result: { structuredContent: { trips: [{ tripId, scopes: ['itinerary:read'] }] } },
+    });
+    expect(await connections(db, actor.userId, authVersion)).toMatchObject([
+      { _id: grantId, expiresAt: original.expiresAt, lastUsedAt: new Date() },
+    ]);
+  });
+
+  it('removes only the affected Muse connection after two simultaneous refreshes of one token', async () => {
+    const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
+    const pair = await (await redeem(await consent())).json();
+    const otherId = randomUUID();
+    const other = await (await redeem(await consent(params.scope, otherId))).json();
+    expect(await connections(db, actor.userId, authVersion)).toHaveLength(2);
+    const attempts = await Promise.all([refresh(pair.refresh_token), refresh(pair.refresh_token)]);
+    expect(attempts.map((res) => res.status).sort()).toEqual([200, 400]);
+    expect(await attempts.find((res) => !res.ok)!.json()).toEqual({ error: 'invalid_grant' });
+    // Rotation may complete before the other request reads the grant or before it updates it.
+    expect(log).toHaveBeenCalledWith(
+      'MCP OAuth',
+      expect.objectContaining({
+        operation: 'refresh',
+        grantId,
+        status: 400,
+        familyRevoked: true,
+        reason: expect.stringMatching(/^(stale_generation|rotation_conflict)$/),
+      })
+    );
+    const issued = await attempts.find((res) => res.ok)!.json();
+    expect((await tools(issued.access_token)).status).toBe(401);
+    expect((await refresh(issued.refresh_token)).status).toBe(400);
+    expect(await connections(db, actor.userId, authVersion)).toMatchObject([{ _id: otherId }]);
+    expect((await tools(other.access_token)).status).toBe(200);
+    expect((await refresh(other.refresh_token)).status).toBe(200);
+  });
+
   it('keeps three Muse grants independent over repeated renewals and identifies a replay', async () => {
     vi.useFakeTimers();
     const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
