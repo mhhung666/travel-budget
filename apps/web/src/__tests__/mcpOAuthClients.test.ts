@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as metadata } from '@/app/.well-known/oauth-authorization-server/route';
 import { GET as resourceInfo } from '@/app/.well-known/oauth-protected-resource/api/mcp/route';
 import { POST as mcp } from '@/app/api/mcp/route';
+import { POST as register } from '@/app/oauth/register/route';
+import { logger } from '@/lib/logger';
 import { POST as token } from '@/app/oauth/token/route';
 import {
   getRegisteredOAuthClients,
@@ -158,6 +160,103 @@ function redeemToken(fields: Record<string, string>) {
   );
 }
 
+function registration(body: unknown, contentType = 'application/json; charset=utf-8') {
+  return register(
+    new Request(issuer + '/oauth/register', {
+      method: 'POST',
+      headers: { 'content-type': contentType },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    })
+  );
+}
+
+describe('Muse dynamic client registration', () => {
+  it('returns the same public registration without trusting branding or creating a grant', async () => {
+    const log = vi.spyOn(logger, 'info');
+    try {
+      const result = await registration({
+        client_name: 'Untrusted product',
+        logo_uri: 'https://untrusted.example/logo',
+        redirect_uris: [museSecondaryCallback, museCallback],
+        scope: 'trips:read offline_access',
+      });
+      expect(result.status).toBe(201);
+      expect(result.headers.get('cache-control')).toBe('no-store');
+      expect(await result.json()).toEqual({
+        client_id: museId,
+        client_name: 'Meta Muse',
+        redirect_uris: [museCallback, museSecondaryCallback],
+        token_endpoint_auth_method: 'none',
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+        scope: 'trips:read offline_access',
+      });
+      expect(log).toHaveBeenCalledWith(
+        'MCP OAuth',
+        expect.objectContaining({ operation: 'register', status: 201, clientId: museId })
+      );
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/Untrusted|untrusted.example|callback/);
+      expect(dbConnect).not.toHaveBeenCalled();
+      expect(row).toBeUndefined();
+      expect((await callMcp()).status).toBe(401);
+      expect((await callMcp(museId)).status).toBe(401);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it.each(
+    [
+      [],
+      [museCallback, museCallback],
+      [museCallback, 'https://other.example/callback'],
+      [museCallback + '?unexpected=1'],
+      [museCallback + '#fragment'],
+      [museCallback + '/'],
+      ['https://muse.ai.example/api/hatch/oauth/callback'],
+      ['http://muse.ai/api/hatch/oauth/callback'],
+      ['https://muse.ai/api/hatch/oauth/*'],
+      ['https://muse.ai/api/hatch/../hatch/oauth/callback'],
+    ].map((redirect_uris) => ({ redirect_uris }))
+  )('rejects an unapproved callback list $redirect_uris', async (input) => {
+    const result = await registration(input);
+    expect(result.status).toBe(400);
+    expect(await result.json()).toEqual({ error: 'invalid_redirect_uri' });
+    expect(dbConnect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { client_id: 'muse' },
+    { client_secret: 'unused' },
+    { software_statement: 'unsigned' },
+    { token_endpoint_auth_method: 'client_secret_post' },
+    { grant_types: ['client_credentials'] },
+    { grant_types: ['refresh_token'] },
+    { response_types: ['token'] },
+    { scope: 'trips:read unknown' },
+  ])('rejects unsupported registration metadata %j', async (extra) => {
+    const result = await registration({ redirect_uris: [museCallback], ...extra });
+    expect(result.status).toBe(400);
+    expect(await result.json()).toEqual({ error: 'invalid_client_metadata' });
+    expect(dbConnect).not.toHaveBeenCalled();
+  });
+
+  it('limits input size and rejects malformed data and non-JSON requests', async () => {
+    for (const body of ['{', '', null, [], {}, { redirect_uris: museCallback }]) {
+      expect((await registration(body)).status).toBe(400);
+    }
+    expect((await registration('{}', 'text/plain')).status).toBe(415);
+    expect((await registration('x'.repeat(16385))).status).toBe(413);
+    expect(dbConnect).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'not-an-issuer'])('disables registration with APP_URL %j', async (url) => {
+    vi.stubEnv('APP_URL', url);
+    expect(metadata().status).toBe(404);
+    expect((await registration({ redirect_uris: [museCallback] })).status).toBe(404);
+  });
+});
+
 describe('P21.1 static OAuth client registry', () => {
   it('only registers Muse and its two exact callbacks even with legacy environment settings', async () => {
     vi.stubEnv(
@@ -229,6 +328,9 @@ describe('P21.1 static OAuth client registry', () => {
       issuer,
       authorization_endpoint: issuer + '/oauth/authorize',
       token_endpoint: issuer + '/oauth/token',
+      registration_endpoint: issuer + '/oauth/register',
+      token_endpoint_auth_methods_supported: ['none'],
+      revocation_endpoint_auth_methods_supported: ['none'],
       code_challenge_methods_supported: ['S256'],
     });
   });
@@ -399,13 +501,31 @@ describe('P21.1 static OAuth client registry', () => {
     expect(authenticateClient(config, new URLSearchParams(), `Basic ${basic}`)?.id).toBe('partner');
   });
 
-  it.each([museCallback, museSecondaryCallback])(
-    'supports the Muse grant lifecycle for %s with only APP_URL configured',
-    async (redirectUri) => {
+  it.each(
+    [museCallback, museSecondaryCallback].flatMap((redirectUri) =>
+      [true, false].map((dynamic) => ({ redirectUri, dynamic }))
+    )
+  )(
+    'supports the Muse grant lifecycle for $redirectUri with dynamic registration $dynamic',
+    async ({ redirectUri, dynamic }) => {
+      let clientId = museId;
+      if (dynamic) {
+        const result = await registration({
+          client_name: 'Muse',
+          redirect_uris: [redirectUri],
+          token_endpoint_auth_method: 'none',
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+        });
+        expect(result.status).toBe(201);
+        clientId = (await result.json()).client_id;
+        expect(clientId).toBe(museId);
+        expect(dbConnect).not.toHaveBeenCalled();
+      }
       const config = oauthConfig()!;
       const authReq = authorizationRequest(config, {
         response_type: 'code',
-        client_id: museId,
+        client_id: clientId,
         redirect_uri: redirectUri,
         resource,
         state: 'muse-state-1',
@@ -414,6 +534,23 @@ describe('P21.1 static OAuth client registry', () => {
         scope: 'trips:read itinerary:read offline_access',
       })!;
       expect(authReq).toBeTruthy();
+      if (dynamic) {
+        const fields = {
+          response_type: 'code',
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          resource,
+          state: 'test',
+          code_challenge: hash(verifier),
+          code_challenge_method: 'S256',
+        };
+        expect(
+          authorizationRequest(config, { ...fields, code_challenge_method: 'plain' })
+        ).toBeNull();
+        expect(
+          authorizationRequest(config, { ...fields, redirect_uri: redirectUri + '?x' })
+        ).toBeNull();
+      }
 
       const code = await approve(
         db,
@@ -425,8 +562,20 @@ describe('P21.1 static OAuth client registry', () => {
       );
       expect(code).toBeTruthy();
 
+      if (dynamic) {
+        const fields = {
+          client_id: clientId,
+          grant_type: 'authorization_code',
+          code: code!,
+          redirect_uri: redirectUri,
+          code_verifier: verifier,
+        };
+        const other = redirectUri === museCallback ? museSecondaryCallback : museCallback;
+        expect((await redeemToken({ ...fields, redirect_uri: other })).status).toBe(400);
+        expect((await redeemToken({ ...fields, code_verifier: 'x'.repeat(50) })).status).toBe(400);
+      }
       const exchanged = await redeemToken({
-        client_id: museId,
+        client_id: clientId,
         grant_type: 'authorization_code',
         code: code!,
         code_verifier: verifier,
@@ -446,8 +595,10 @@ describe('P21.1 static OAuth client registry', () => {
       });
       expect((await callMcp(pair1.access_token)).status).toBe(200);
 
+      // Re-registering cannot rotate or invalidate an existing connection.
+      expect((await registration({ redirect_uris: [redirectUri] })).status).toBe(201);
       const refreshed = await redeemToken({
-        client_id: museId,
+        client_id: clientId,
         grant_type: 'refresh_token',
         refresh_token: pair1.refresh_token,
       });
@@ -464,7 +615,7 @@ describe('P21.1 static OAuth client registry', () => {
 
       const upgradeReq = authorizationRequest(config, {
         response_type: 'code',
-        client_id: museId,
+        client_id: clientId,
         redirect_uri: redirectUri,
         resource,
         state: 'muse-state-upgrade',
@@ -483,7 +634,7 @@ describe('P21.1 static OAuth client registry', () => {
       expect(upgradeCode).toBeTruthy();
 
       const upgradedRes = await redeemToken({
-        client_id: museId,
+        client_id: clientId,
         grant_type: 'authorization_code',
         code: upgradeCode!,
         code_verifier: 'u'.repeat(50),
@@ -502,7 +653,7 @@ describe('P21.1 static OAuth client registry', () => {
       expect(
         (
           await redeemToken({
-            client_id: museId,
+            client_id: clientId,
             grant_type: 'refresh_token',
             refresh_token: pair3.refresh_token,
           })

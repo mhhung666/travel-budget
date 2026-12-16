@@ -27,7 +27,7 @@
 
 ## 待驗與未排程事項
 
-[外部 MCP](plans/EXTERNAL_AI.md#p211-oauth-用戶端設定)目前只支援 Meta Muse。沿用站台的 `APP_URL`，Client ID 填 `muse`，不需 Client Secret。[P22](plans/EXTERNAL_AI.md#p22-統一驗收) 已通過[隔夜續期、隨手記降權與行程票券驗收](plans/EXTERNAL_AI.md#2026-12-16-驗證結果)。本輪人工核對暫緩，隔離環境與跨端測試仍待完成。換電腦開發請先看[接手方式](plans/EXTERNAL_AI.md#換電腦接手)。
+[外部 MCP](plans/EXTERNAL_AI.md#p211-oauth-用戶端設定)目前只支援 Meta Muse。沿用站台的 `APP_URL`，支援 [Muse 自動取得 Client ID](plans/EXTERNAL_AI.md#助理自動取得-client-id)，免手填仍待實測。若表單要求編號可填 `muse`，Client Secret 留空。[P22](plans/EXTERNAL_AI.md#p22-統一驗收) 已通過[隔夜續期、隨手記降權與行程票券驗收](plans/EXTERNAL_AI.md#2026-12-16-驗證結果)。本輪人工核對暫緩，隔離環境與跨端測試仍待完成。換電腦開發請先看[接手方式](plans/EXTERNAL_AI.md#換電腦接手)。
 
 跨端驗收依 [開發路線](../../mobile/docs/ROADMAP.md) 排序。各項結果與待驗案例見 [跨日活動 CD4](../../../docs/design/ITINERARY_PRESENTATION.md#cd4-驗收進度)、[同日多選收尾](../../../docs/design/ITINERARY_BATCH_DELETE.md#本項目收尾)、[我的旅行 UX-T3](../../../docs/design/MY_TRIPS.md#ux-t3-待驗證) 與 [跨端帳務 B4](../../mobile/docs/LOCAL_ACCEPTANCE.md#b4-固定帳務案例)。
 

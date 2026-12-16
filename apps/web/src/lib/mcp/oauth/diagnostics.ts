@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { logger } from '@/lib/logger';
 
-type Operation = 'token' | 'code' | 'upgrade' | 'refresh' | 'revoke' | 'access';
+type Operation = 'register' | 'token' | 'code' | 'upgrade' | 'refresh' | 'revoke' | 'access';
 type RefreshPhase =
   'connect' | 'rateLimit' | 'verify' | 'grant' | 'user' | 'rotate' | 'revoke' | 'sign' | 'response';
 type Reason =

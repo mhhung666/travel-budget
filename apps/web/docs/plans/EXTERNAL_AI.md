@@ -27,9 +27,11 @@
 
 ### 助理自動取得 Client ID
 
-- [ ] **讓 Muse 自動申請 Client ID**。新增連線時，使用者只需提供 MCP 網址、登入 Travel Budget 並確認分享範圍與權限，無須手填 Client ID 或密鑰。
-  - 依 [MCP 授權規格](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) 優先支援助理以用戶端中繼資料文件（CIMD）網址作為 `client_id`。若 Muse 需要動態註冊（DCR），透過 `registration_endpoint` 自動申請並取得 `client_id`，保留預先登記的 `muse` 與既有連線。
-  - 在隔離環境以全新 Muse 連線驗證免手填、工具探索、續期與撤銷。核對回呼 URI、PKCE 及使用者同意流程，拒絕未核准的回呼，確認註冊本身不授予旅行資料存取權。
+- [x] Web 支援限定 Muse 的 [OAuth 動態用戶端註冊（DCR）](https://www.rfc-editor.org/rfc/rfc7591.html#section-3.2.1)。[授權伺服器中繼資料](../../src/app/.well-known/oauth-authorization-server/route.ts)提供 `registration_endpoint`。Muse 可向 [POST /oauth/register](../../src/app/oauth/register/route.ts) 傳送 JSON，`redirect_uris` 必須是已登記回呼的非空子集，驗證方式為 `none`。成功回 `201` 和既有公開編號 `muse`、正式名稱與兩個核准回呼。重複申請不改既有連線，不建立資料庫紀錄，不簽發密鑰或權杖。
+- [x] [自動測試](../../src/__tests__/mcpOAuthClients.test.ts)覆蓋手填與自動取得、兩個回呼、PKCE、工具探索、續期、重新授權及撤銷。授權碼仍綁定使用者同意時的單一回呼。註冊不代表登入或取得旅行權限。
+- [ ] 部署後用獨立的 Muse 連線實測，保留舊連線。依[連線設定](#p211-oauth-用戶端設定)留空 Client ID，核對 Vercel 的 `MCP OAuth` 日誌有 `operation=register`、`status=201`，完成登入與同意後驗證工具探索、續期及撤銷。若表單不允許留空，記錄用戶端版本及限制，勿標記免手填通過。
+
+[MCP 授權規格](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)優先採用用戶端中繼資料文件（CIMD），保留 DCR 相容途徑。現階段有 [Muse 使用 DCR 的案例](https://github.com/pensados/sentinelx-cloud-core/issues/49)，尚未確認 Muse 官方 CIMD 網址，故未宣告 CIMD，也不讀取任意用戶端提供的網址。
 
 ### 功能權限快速設定
 
@@ -52,7 +54,7 @@
 
 ## P21.1 OAuth 用戶端設定
 
-Web 的外部 MCP 目前只支援 **Meta Muse**。設定有效的 `APP_URL` 後，以 `<APP_URL>/api/mcp` 連線，Client ID 填 `muse`，Client Secret 留空。無須新增助理專用環境變數。兩個精確回呼由 [clients.ts](../../src/lib/mcp/oauth/clients.ts) 維護，沿用原有 Muse 授權與使用者同意範圍。
+Web 的外部 MCP 目前只支援 **Meta Muse**。設定有效的 `APP_URL` 後，新增自訂連接器，網址填 `<APP_URL>/api/mcp`，選 OAuth，Client ID 與 Client Secret 先留空。若 Muse 表單要求 Client ID，填 `muse`，Client Secret 仍留空。既有連線不需重建。無須新增助理專用環境變數。兩個精確回呼由 [clients.ts](../../src/lib/mcp/oauth/clients.ts) 維護，沿用原有 Muse 授權與使用者同意範圍。
 
 - 未設定 `APP_URL` 時停用 OAuth。站台網址或登記清單無效時，[MCP 入口](../../src/lib/mcp/oauth/http.ts) 回 `503`，不回退到本機憑證。
 - 部署後，移除的用戶端無法取得授權、使用舊存取權杖或續期。既有授權與操作紀錄不會自動刪除，使用者仍可從 Web 撤銷舊連線。
@@ -566,7 +568,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 
 ## 授權與撤銷
 
-- 依 [MCP 授權規格](https://modelcontextprotocol.io/specification/latest/basic/authorization)採預先登記模式，尚未提供 CIMD 或動態註冊。Web 以 `jose` 簽驗專用授權碼和權杖，分別衍生簽章金鑰，資料庫不保存原始憑證。
+- 依 [MCP 授權規格](https://modelcontextprotocol.io/specification/latest/basic/authorization)保留預先登記的公開用戶端，支援 [Muse 自動取得 Client ID](#助理自動取得-client-id)。Web 以 `jose` 簽驗專用授權碼和權杖，分別衍生簽章金鑰，資料庫不保存原始憑證。
 - 登入與同意畫面使用 Web session。後端保存授權紀錄，綁定帳號、OAuth client、選擇的旅行範圍及功能權限、到期和撤銷時間。工具僅接受 MCP 專用 token，逐次驗簽或查驗 token、核對 issuer、audience、期限及授權紀錄。身分從憑證取得，拒絕由參數指定本人。
 - 每次讀取檢查帳號驗證版本與目前的旅行成員資格，變更密碼後舊權杖失效。草稿查詢與提交重驗授權。
 - 每分鐘限制同意 20 次／帳號、換發與撤銷合計 300 次／用戶端、MCP 120 次及預算、行程、帳務（支出與還款合計）、虛擬成員（新增與改名合計）、旅行（建立與修改合計）各 20 次新請求／帳號與用戶端。草稿與直接寫入共用該類額度。紀錄工具、授權識別碼、時間與結果，不記 token、原始對話、預算金額或訂位資料。所有旅行文字當作資料處理，不得改變工具權限。

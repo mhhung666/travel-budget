@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-16：Web Muse 自動取得 Client ID
+
+- 新增 [Muse 動態註冊](../apps/web/docs/plans/EXTERNAL_AI.md#助理自動取得-client-id)，支援自動取得公開編號 `muse`。限原有兩個回呼，保留手填與既有連線，不需新增環境變數。
+- 已補兩種連線方式的授權、續期及撤銷測試。Muse 表單能否全程免手填仍待實測。
+
 ### 2026-12-16：Web Muse 授權頁改版
 
 - [授權頁](../apps/web/docs/plans/EXTERNAL_AI.md#功能權限快速設定)可搜尋旅行，批次套用只讀取、先審核或全部授權。直接寫入等操作須逐項確認，編輯時顯示受影響的待審草稿數。
