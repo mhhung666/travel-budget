@@ -595,7 +595,7 @@ describe('P21 MCP feature & permission audit', () => {
     }
   });
 
-  async function authorizeAllTrips(scopes: TripScope[], user = actor) {
+  async function authorizeAllTrips(scopes: TripScope[], user = actor, offline = false) {
     const config = oauthConfig()!;
     const verifier = 'audit-verifier-'.padEnd(50, 'x');
     const request = authorizationRequest(config, {
@@ -606,12 +606,21 @@ describe('P21 MCP feature & permission audit', () => {
       resource,
       code_challenge: hash(verifier),
       code_challenge_method: 'S256',
-      scope: ['trips:read', ...scopes].join(' '),
+      scope: ['trips:read', ...scopes, ...(offline ? ['offline_access'] : [])].join(' '),
     })!;
     const grantId = randomUUID();
     const code = await approve(db, config, request, user, { allTripScopes: scopes }, grantId);
     const { status, json: pair } = await redeemCode(code!, verifier);
     expect(status).toBe(200);
+    const refresh = async () => {
+      const response = await redeemRefresh(pair.refresh_token);
+      expect(response.status).toBe(200);
+      const renewed = await response.json();
+      expect(renewed.access_token).toEqual(expect.any(String));
+      expect(renewed.access_token).not.toBe(pair.access_token);
+      pair.access_token = renewed.access_token;
+      pair.refresh_token = renewed.refresh_token;
+    };
     const names = async () => {
       const response = await mcpRpc(pair.access_token, 'tools/list');
       expect(response.status).toBe(200);
@@ -626,7 +635,7 @@ describe('P21 MCP feature & permission audit', () => {
       };
       return body.result.structuredContent;
     };
-    return { config, grantId, names, call };
+    return { config, grantId, names, call, refresh };
   }
 
   it('resolves the second member’s own role while keeping account-level trip creation', async () => {
@@ -682,6 +691,48 @@ describe('P21 MCP feature & permission audit', () => {
     for (const name of ['list_checklists', 'list_notes']) {
       expect(await call(name, { tripId })).toMatchObject({ revision: expect.any(String) });
     }
+  });
+
+  it('keeps notes draft-only and then disabled across successive token rotations', async () => {
+    const draftOnly: TripScope[] = ['checklists:read', 'notes:read', 'notes:draft'];
+    const { config, grantId, names, call, refresh } = await authorizeAllTrips(
+      [...draftOnly, 'notes:write'],
+      actor,
+      true
+    );
+    expect(await names()).toEqual(expect.arrayContaining(['create_note', 'update_note']));
+    expect(await editPermissions(db, config, actor, grantId, 0, permForm(draftOnly))).toBe(true);
+    await refresh();
+    const tools = await names();
+    expect(tools).not.toContain('create_note');
+    expect(tools).not.toContain('update_note');
+    const input = {
+      tripId,
+      requestId: randomUUID(),
+      text: 'Train times',
+      expectedRevision: (await call('list_notes', { tripId })).revision,
+    };
+    expect(await call('create_note', input)).toMatchObject({ error: 'NOT_FOUND' });
+    const draft = await call('propose_note', input);
+    expect(draft.draftId).toEqual(expect.any(String));
+
+    expect(
+      await editPermissions(db, config, actor, grantId, 1, permForm(['checklists:read']))
+    ).toBe(true);
+    await refresh();
+    expect((await names()).sort()).toEqual(['list_checklists', 'list_trips']);
+    expect(await call('list_checklists', { tripId })).toMatchObject({
+      revision: expect.any(String),
+    });
+    expect(await call('list_notes', { tripId })).toMatchObject({ error: 'NOT_FOUND' });
+    for (const tool of ['propose_note', 'create_note']) {
+      expect(await call(tool, { ...input, requestId: randomUUID() })).toMatchObject({
+        error: 'NOT_FOUND',
+      });
+    }
+    expect(await call('get_draft_status', { tripId, draftId: draft.draftId })).toMatchObject({
+      error: 'NOT_FOUND',
+    });
   });
 
   it('keeps draft status available only for the retained feature after a partial downgrade', async () => {
