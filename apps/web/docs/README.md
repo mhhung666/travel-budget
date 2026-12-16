@@ -6,6 +6,7 @@
 | --- | --- |
 | [變更紀錄](../../../docs/changelog.md) | 全專案的簡短變更摘要 |
 | [現有功能](FEATURES.md) | 使用者能做什麼、主要操作流程與使用限制 |
+| [Meta Muse 與 MCP](plans/EXTERNAL_AI.md) | [連接教學](plans/EXTERNAL_AI.md#功能權限快速設定)、[OAuth 設定](plans/EXTERNAL_AI.md#p211-oauth-用戶端設定)、[工具契約](plans/EXTERNAL_AI.md#工具契約)與[驗收結果](plans/EXTERNAL_AI.md#p22-統一驗收) |
 | [AI 退場與轉換](AI.md) | Web 內建 AI 退場說明、外部 MCP 助理轉換對照與歷史存檔入口 |
 | [架構摘要](ARCHITECTURE.md) | 核心資料流、程式入口與維護原則 |
 | [跨端產品設計](../../../docs/design/README.md) | Web／App 功能對照與專規，含旅行卡、建立幣別、行程版面與同日多選 |
@@ -23,13 +24,13 @@
 
 ## 開發優先順序
 
-外部 AI 助理本輪開發已收尾，接續工作見[專案路線](../../mobile/docs/ROADMAP.md#目前優先)。[MCP、OAuth 旅行授權、預算、行程、分帳、還款及虛擬成員草稿](plans/EXTERNAL_AI.md)已預先登記用戶端並在設定 `APP_URL` 後預設啟用（未設定 `APP_URL` 時停用）。Muse 已累計實測通過[全部 48 項工具](plans/EXTERNAL_AI.md#2026-12-15-驗證結果)，[全旅行連線可編輯權限](plans/EXTERNAL_AI.md#p8-全旅行授權與權限管理)，[直接寫入與操作紀錄](plans/EXTERNAL_AI.md#p9-直接寫入與操作紀錄)支援按功能授權，超出原同意範圍可由助理[重新授權並保留原連線](plans/EXTERNAL_AI.md#p12-既有連線的權限調整)。管理員可另授權[行程批次編輯與刪除](plans/EXTERNAL_AI.md#p10-行程批次編輯與刪除)。成員可另授權[支出修改、分帳調整與刪除](plans/EXTERNAL_AI.md#p11-支出修改分帳調整與刪除)。已支援[建立旅行與編輯基本資料](plans/EXTERNAL_AI.md#p13-建立旅行與編輯基本資料)及[收據與行程附件上傳](plans/EXTERNAL_AI.md#p14-收據與附件上傳)。[批次新增支出與多日行程](plans/EXTERNAL_AI.md#p17-批次支出與多日行程)可按筆審核或重試。可在 Web [查看操作差異與復原部分變更](plans/EXTERNAL_AI.md#p15-操作紀錄明細與復原)，並已於 [P18](plans/EXTERNAL_AI.md#p18-擴充復原) 擴充支援行程時間／文字修改與支出金額、付款人及分帳復原，[P19](plans/EXTERNAL_AI.md#p19-支出關聯行程日) 支援支出查詢、新增與修改關聯行程日，[P20](plans/EXTERNAL_AI.md#p20-旅行清單與隨手記) 支援旅行清單與隨手記的獨立授權讀寫，並已完成 [P21 功能與權限盤點](plans/EXTERNAL_AI.md#p21-功能與權限盤點)。Web 內建 AI 匯入已於 [P23](plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫) 退場，改由外部助理透過 MCP 處理。
+依 [Web／Mobile 開發路線](../../mobile/docs/ROADMAP.md#目前優先)安排後續工作，人工驗收暫緩。
 
 ## 待驗與未排程事項
 
-[外部 MCP](plans/EXTERNAL_AI.md#p211-oauth-用戶端設定)目前只支援 Meta Muse。沿用站台的 `APP_URL`。[Muse 自動取得 Client ID](plans/EXTERNAL_AI.md#助理自動取得-client-id) 已通過正式站驗收。依[連接教學](plans/EXTERNAL_AI.md#功能權限快速設定)複製整句到 Muse 對話送出，點選連接卡片登入並授權。[P22](plans/EXTERNAL_AI.md#p22-統一驗收) 已通過[隔夜續期、隨手記降權與行程票券驗收](plans/EXTERNAL_AI.md#2026-12-16-驗證結果)。本輪人工核對暫緩，[隔離資料庫測試](plans/EXTERNAL_AI.md#隔離資料庫驗收)已通過，三種匯入流程與跨端驗收仍待完成。換電腦開發請先看[接手方式](plans/EXTERNAL_AI.md#換電腦接手)。
+[Meta Muse](plans/EXTERNAL_AI.md#目前待辦清單) 已完成本輪開發，仍須核對[三種匯入流程與跨端操作](plans/EXTERNAL_AI.md#muse-連線與跨功能待驗收)及[部署環境](plans/EXTERNAL_AI.md#部署環境待驗收)。
 
-跨端驗收依 [開發路線](../../mobile/docs/ROADMAP.md) 排序。各項結果與待驗案例見 [跨日活動 CD4](../../../docs/design/ITINERARY_PRESENTATION.md#cd4-驗收進度)、[同日多選收尾](../../../docs/design/ITINERARY_BATCH_DELETE.md#本項目收尾)、[我的旅行 UX-T3](../../../docs/design/MY_TRIPS.md#ux-t3-待驗證) 與 [跨端帳務 B4](../../mobile/docs/LOCAL_ACCEPTANCE.md#b4-固定帳務案例)。
+其他跨端驗收見 [跨日活動 CD4](../../../docs/design/ITINERARY_PRESENTATION.md#cd4-驗收進度)、[同日多選收尾](../../../docs/design/ITINERARY_BATCH_DELETE.md#本項目收尾)、[我的旅行 UX-T3](../../../docs/design/MY_TRIPS.md#ux-t3-待驗證) 與 [跨端帳務 B4](../../mobile/docs/LOCAL_ACCEPTANCE.md#b4-固定帳務案例)。
 
 | Web 專項           | 剩餘工作                                                                                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
