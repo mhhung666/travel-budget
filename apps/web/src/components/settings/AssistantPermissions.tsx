@@ -4,142 +4,207 @@ import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { tripScopes, prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
-import { enabledScopes, changeLevel, features, levelFor, type Level } from '@/lib/mcp/permissions';
+import { PermissionPresets } from './PermissionPresets';
+import {
+  selectionSummary,
+  enabledScopes,
+  changeLevel,
+  features,
+  levelFor,
+  type Level,
+} from '@/lib/mcp/permissions';
 
 export function PermissionFields({
   allowed,
   initial = [],
   onSelection,
   current = [],
+  editing = false,
 }: {
-  onSelection?: (next: TripScope[]) => void;
+  editing?: boolean;
+  onSelection?: (next: TripScope[], confirmed: TripScope[]) => void;
   current?: TripScope[];
   allowed: string[];
   initial?: TripScope[];
 }) {
   const t = useTranslations('assistants.permissions');
   const [scopes, setLocal] = useState<TripScope[]>(initial);
-  function setScopes(value: TripScope[]) {
+  const labels = useTranslations('assistants');
+  const [ack, setAck] = useState(current);
+  const [cascade, setCascade] = useState<TripScope[]>([]);
+  function setScopes(value: TripScope[], confirmed = ack, changed?: string) {
+    const next = confirmed.filter((s) => value.includes(s));
+    setAck(next);
+    setCascade(
+      changed
+        ? scopes.filter((s) => !value.includes(s) && s !== changed && !s.startsWith(changed + ':'))
+        : []
+    );
     setLocal(value);
-    onSelection?.(value);
+    onSelection?.(value, next);
   }
   const levels: Level[] = ['off', 'read', 'draft', 'direct'];
   return (
     <fieldset className="space-y-3">
       <legend className="text-sm font-semibold">{t('title')}</legend>
       <input type="hidden" name="permissions" value={JSON.stringify(scopes)} />
-      <div className="divide-y rounded-xl border bg-background px-3">
-        {features.map((feature) => {
-          const available =
-            (feature.read && allowed.includes(feature.read)) ||
-            (feature.draft && allowed.includes(feature.draft));
-          const value = levelFor(feature, scopes);
-          return (
-            <div key={feature.name} className="py-3">
-              <label className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium">{t('features.' + feature.name)}</span>
-                <select
-                  className="h-11 min-w-32 rounded-lg border bg-background px-2 text-base disabled:opacity-60"
-                  value={value}
-                  disabled={!available}
-                  onChange={(e) => {
-                    const next = changeLevel(scopes, allowed, feature, e.target.value as Level);
-                    if (next) setScopes(next);
-                  }}
-                >
-                  {levels
-                    .filter((l) => l === 'off' || (l === 'read' ? feature.read : feature.draft))
-                    .map((l) => (
-                      <option
-                        key={l}
-                        value={l}
-                        disabled={changeLevel(scopes, allowed, feature, l) === null}
-                      >
-                        {t('levels.' + l)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {available ? t('hints.' + feature.name) : t('unavailable')}
-              </p>
-              {value === 'direct' && feature.direct && (
-                <label className="mt-2 flex items-start gap-2 rounded-lg border border-destructive/30 p-3 text-sm font-medium">
-                  <input
-                    required
-                    defaultChecked={current.includes(feature.direct)}
-                    name={'ack:' + feature.direct}
-                    type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 accent-primary"
-                  />
-                  {t('acknowledge', { feature: t('features.' + feature.name) })}
+      <PermissionPresets
+        groups={[{ name: t('all'), allowed, scopes, acknowledged: ack }]}
+        apply={([values]) => setScopes(values, values)}
+        restore={editing ? () => setScopes(initial, current) : undefined}
+      />
+      <details
+        onInvalidCapture={(e) => {
+          e.currentTarget.open = true;
+        }}
+      >
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+          {t('customize')} · {scopes.length}
+        </summary>
+        <div className="divide-y rounded-xl border bg-background px-3">
+          {features.map((feature) => {
+            const available =
+              (feature.read && allowed.includes(feature.read)) ||
+              (feature.draft && allowed.includes(feature.draft));
+            const value = levelFor(feature, scopes);
+            return (
+              <div key={feature.name} className="py-3">
+                <label className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-medium">{t('features.' + feature.name)}</span>
+                  <select
+                    className="h-11 min-w-32 rounded-lg border bg-background px-2 text-base disabled:opacity-60"
+                    value={value}
+                    disabled={!available}
+                    onChange={(e) => {
+                      const next = changeLevel(scopes, allowed, feature, e.target.value as Level);
+                      if (next)
+                        setScopes(
+                          next,
+                          ack,
+                          feature.read?.split(':')[0] ?? feature.draft?.split(':')[0]
+                        );
+                    }}
+                  >
+                    {levels
+                      .filter((l) => l === 'off' || (l === 'read' ? feature.read : feature.draft))
+                      .map((l) => (
+                        <option
+                          key={l}
+                          value={l}
+                          disabled={changeLevel(scopes, allowed, feature, l) === null}
+                        >
+                          {t('levels.' + l)}
+                        </option>
+                      ))}
+                  </select>
                 </label>
-              )}
-              {feature.name === 'expenses' &&
-                (value === 'draft' || value === 'direct') &&
-                allowed.includes('expenses:read') && (
-                  <label className="mt-1 flex min-h-11 items-center gap-2 text-sm">
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {!available
+                    ? t('unavailable')
+                    : (feature.name === 'expenses' || feature.name === 'settlement') &&
+                        !scopes.includes('members:read')
+                      ? t('needsMembers')
+                      : feature.name === 'repayment' && !scopes.includes('settlement:read')
+                        ? t('needsSettlement')
+                        : t('hints.' + feature.name)}
+                </p>
+                {value === 'direct' && feature.direct && (
+                  <label className="mt-2 flex items-start gap-2 rounded-lg border border-destructive/30 p-3 text-sm font-medium">
                     <input
-                      className="size-4 accent-primary"
-                      type="checkbox"
-                      checked={scopes.includes('expenses:read')}
+                      required
+                      checked={ack.includes(feature.direct)}
                       onChange={(e) =>
                         setScopes(
+                          scopes,
                           e.target.checked
-                            ? [...scopes, 'expenses:read']
-                            : enabledScopes(scopes.filter((s) => s !== 'expenses:read'))
+                            ? [...ack, feature.direct!]
+                            : ack.filter((s) => s !== feature.direct)
                         )
                       }
+                      name={'ack:' + feature.direct}
+                      type="checkbox"
+                      className="mt-0.5 size-4 shrink-0 accent-primary"
                     />
-                    {t('history')}
+                    {t('acknowledge', { feature: t('features.' + feature.name) })}
                   </label>
                 )}
-              {(value === 'draft' || value === 'direct') &&
-                (
-                  [
-                    'itinerary:edit',
-                    'itinerary:delete',
-                    'itinerary:attach',
-                    'expenses:edit',
-                    'expenses:delete',
-                    'expenses:attach',
-                  ] as const
-                ).map((scope) => {
-                  if (
-                    !allowed.includes(scope) ||
-                    !scope.startsWith(feature.name + ':') ||
-                    prerequisites[scope]?.some((s) => !scopes.includes(s))
-                  )
-                    return null;
-                  return (
-                    <label
-                      key={scope}
-                      className="mt-2 flex min-h-11 items-start gap-2 py-2 text-sm"
-                    >
+                {feature.name === 'expenses' &&
+                  (value === 'draft' || value === 'direct') &&
+                  allowed.includes('expenses:read') && (
+                    <label className="mt-1 flex min-h-11 items-center gap-2 text-sm">
                       <input
-                        name={'ack:' + scope}
+                        className="size-4 accent-primary"
                         type="checkbox"
-                        className="mt-0.5 size-4 shrink-0 accent-primary"
-                        checked={scopes.includes(scope)}
+                        checked={scopes.includes('expenses:read')}
                         onChange={(e) =>
                           setScopes(
                             e.target.checked
-                              ? [...scopes, scope]
-                              : enabledScopes(scopes.filter((s) => s !== scope))
+                              ? [...scopes, 'expenses:read']
+                              : enabledScopes(scopes.filter((s) => s !== 'expenses:read')),
+                            ack,
+                            'expenses:read'
                           )
                         }
                       />
-                      <span className={scope.endsWith(':delete') ? 'text-destructive' : undefined}>
-                        {t(scopeLabels[scope].slice('permissions.'.length))}
-                      </span>
+                      {t('history')}
                     </label>
-                  );
-                })}
-            </div>
-          );
-        })}
-      </div>
-      {!onSelection && <p className="text-xs leading-5 text-muted-foreground">{t('draftHint')}</p>}
+                  )}
+                {(value === 'draft' || value === 'direct') &&
+                  (
+                    [
+                      'itinerary:edit',
+                      'itinerary:delete',
+                      'itinerary:attach',
+                      'expenses:edit',
+                      'expenses:delete',
+                      'expenses:attach',
+                    ] as const
+                  ).map((scope) => {
+                    if (
+                      !allowed.includes(scope) ||
+                      !scope.startsWith(feature.name + ':') ||
+                      prerequisites[scope]?.some((s) => !scopes.includes(s))
+                    )
+                      return null;
+                    return (
+                      <label
+                        key={scope}
+                        className="mt-2 flex min-h-11 items-start gap-2 py-2 text-sm"
+                      >
+                        <input
+                          name={'ack:' + scope}
+                          type="checkbox"
+                          className="mt-0.5 size-4 shrink-0 accent-primary"
+                          checked={scopes.includes(scope)}
+                          onChange={(e) =>
+                            setScopes(
+                              e.target.checked
+                                ? [...scopes, scope]
+                                : enabledScopes(scopes.filter((s) => s !== scope)),
+                              e.target.checked ? [...ack, scope] : ack,
+                              scope
+                            )
+                          }
+                        />
+                        <span
+                          className={scope.endsWith(':delete') ? 'text-destructive' : undefined}
+                        >
+                          {t(scopeLabels[scope].slice('permissions.'.length))}
+                        </span>
+                      </label>
+                    );
+                  })}
+              </div>
+            );
+          })}
+        </div>
+      </details>
+      {cascade.length > 0 && (
+        <p role="status" className="text-sm">
+          {t('alsoRemoved')} {cascade.map((s) => labels(scopeLabels[s])).join(' · ')}
+        </p>
+      )}
+      {!editing && <p className="text-xs leading-5 text-muted-foreground">{t('draftHint')}</p>}
     </fieldset>
   );
 }
@@ -151,11 +216,13 @@ export function PermissionEditor({
   initial,
   legacyDefaults,
   requestedUpgrade,
+  draftRequirements = [],
   save,
 }: {
   allowed: string[];
   initial?: TripScope[];
   legacyDefaults: TripScope[];
+  draftRequirements?: TripScope[][];
   requestedUpgrade?: { scopes: TripScope[]; until: string };
   save: (previous: EditResult, data: FormData) => Promise<EditResult>;
 }) {
@@ -163,12 +230,17 @@ export function PermissionEditor({
   const labels = useTranslations('assistants');
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(initial ?? legacyDefaults);
-  const verify = initial === undefined || selected.some((s) => !initial.includes(s));
+  const removed = initial?.filter((s) => !selected.includes(s)) ?? [];
+  const added = selected.filter((s) => !initial?.includes(s));
+  const verify = initial === undefined || added.length > 0;
+  const affected = draftRequirements.filter((required) =>
+    required.some((s) => !selected.includes(s))
+  ).length;
   const external = selected.some((s) => !allowed.includes(s));
   const [confirmed, setConfirmed] = useState(false);
   const [feedback, setFeedback] = useState<EditResult>(null);
   const [, submit, pending] = useActionState(async (previous: EditResult, data: FormData) => {
-    const outcome = await save(previous, data);
+    const outcome = await save(previous, data).catch(() => 'failed' as const);
     setFeedback(outcome);
     if (outcome === 'saved' || outcome === 'reauthorize') {
       setOpen(false);
@@ -257,6 +329,7 @@ export function PermissionEditor({
       </div>
       <fieldset disabled={pending} className="min-w-0">
         <PermissionFields
+          editing
           allowed={[...tripScopes]}
           initial={initial ?? legacyDefaults}
           current={initial}
@@ -280,6 +353,21 @@ export function PermissionEditor({
         </label>
       ) : (
         <input name="allTrips" type="hidden" value="on" />
+      )}
+      {affected > 0 && (
+        <p className="text-sm font-medium text-destructive">{t('affected', { count: affected })}</p>
+      )}
+      {removed.length > 0 && (
+        <div className="text-sm">
+          <p className="font-medium">{t('removals')}</p>
+          <p>{removed.map((s) => labels(scopeLabels[s])).join(' · ')}</p>
+        </div>
+      )}
+      {!external && added.length > 0 && (
+        <div className="text-sm">
+          <p className="font-medium">{t('additions')}</p>
+          <p>{added.map((s) => labels(scopeLabels[s])).join(' · ')}</p>
+        </div>
       )}
       {external && (
         <div
@@ -318,7 +406,10 @@ export function PermissionEditor({
         </p>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 rounded-xl border bg-background p-2 shadow-sm md:bottom-3">
+        <span className="mr-auto text-xs font-medium">
+          {t('all')} · {t(selectionSummary([{ name: '', allowed: tripScopes, scopes: selected }]))}
+        </span>
         <Button
           type="button"
           variant="outline"

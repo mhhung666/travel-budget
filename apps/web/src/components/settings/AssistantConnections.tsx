@@ -1,0 +1,193 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { Ellipsis, Unplug } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+
+type Connection = {
+  id: string;
+  name: string;
+  range: string;
+  lastUsed: string;
+  expires: string;
+  summary: string;
+  count: number;
+  permissions: ReactNode;
+  drafts: ReactNode;
+  editor: ReactNode;
+  revoke: () => Promise<'revoked' | 'inactive' | 'failed'>;
+};
+
+export function AssistantConnections({ connections }: { connections: Connection[] }) {
+  const t = useTranslations('assistants');
+  const router = useRouter();
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [notice, setNotice] = useState('');
+  const [target, setTarget] = useState<string>();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const active = connections.filter((c) => !removed.includes(c.id));
+  const current = active.find((c) => c.id === target);
+  const identity = (c: Connection) => c.name + ' · #' + c.id.slice(-8);
+
+  async function confirm(connection: Connection) {
+    if (pending) return;
+    setPending(true);
+    setFailed(false);
+    try {
+      const result = await connection.revoke();
+      if (result === 'revoked' || result === 'inactive') {
+        setRemoved((ids) => [...ids, connection.id]);
+        setNotice(t('permissions.' + result, { name: identity(connection) }));
+        setTarget(undefined);
+      } else setFailed(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+      // Reconcile the list even if a response was lost after the database write.
+      router.refresh();
+    }
+  }
+
+  return (
+    <>
+      <p aria-live="polite" className="mb-4 text-sm font-medium text-primary empty:hidden">
+        {notice}
+      </p>
+      {!active.length && (
+        <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
+          <Unplug aria-hidden="true" className="mx-auto mb-3 size-6" />
+          {t('empty')}
+        </div>
+      )}
+      {active.map((c) => (
+        <article key={c.id} className="mb-4 space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
+          <header className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="break-words text-lg font-semibold">{c.name}</h2>
+                <span className="font-mono text-xs text-muted-foreground">#{c.id.slice(-8)}</span>
+              </div>
+              <p className="mt-1 break-words text-sm font-medium">{c.range}</p>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="size-11 shrink-0"
+                  aria-label={t('permissions.more', { name: identity(c) })}
+                >
+                  <Ellipsis aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  className="min-h-11 text-destructive"
+                  onSelect={() => {
+                    setTarget(c.id);
+                    setFailed(false);
+                    setNotice('');
+                  }}
+                >
+                  <Unplug aria-hidden className="mr-2 size-4" />
+                  {t('revoke')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </header>
+          <div className="text-xs leading-5 text-muted-foreground">
+            <p>{c.lastUsed}</p>
+            <p>{c.expires}</p>
+          </div>
+          <details className="border-t text-sm">
+            <summary className="cursor-pointer py-3 font-medium">{c.summary}</summary>
+            {c.permissions}
+          </details>
+          {c.count > 0 ? (
+            <details open className="rounded-xl bg-primary/5 px-3">
+              <summary className="cursor-pointer py-3 text-sm font-semibold text-primary">
+                {t('permissions.pendingCount', { count: c.count })}
+              </summary>
+              {c.drafts}
+            </details>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {t('permissions.pendingCount', { count: 0 })}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">{c.editor}</div>
+        </article>
+      ))}
+      <AlertDialog
+        open={!!current}
+        onOpenChange={(open) => {
+          if (!pending && !open) setTarget(undefined);
+        }}
+      >
+        {current && (
+          <AlertDialogContent
+            className="max-h-[90dvh] overflow-y-auto"
+            onEscapeKeyDown={(event) => {
+              if (pending) event.preventDefault();
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {t('permissions.revokeTitle', { name: identity(current) })}
+              </AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div className="space-y-2">
+                  <p className="break-words font-medium text-foreground">
+                    {current.range} · {t('permissions.pendingCount', { count: current.count })}
+                  </p>
+                  <p>{t('permissions.consequences')}</p>
+                </div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {failed && (
+              <p role="alert" className="text-sm text-destructive">
+                {t('permissions.revokeFailed')}
+              </p>
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={pending}>{t('permissions.cancel')}</AlertDialogCancel>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={pending}
+                onClick={() => confirm(current)}
+              >
+                {t(
+                  pending
+                    ? 'permissions.revoking'
+                    : failed
+                      ? 'permissions.retry'
+                      : 'permissions.confirmRevoke'
+                )}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
+    </>
+  );
+}

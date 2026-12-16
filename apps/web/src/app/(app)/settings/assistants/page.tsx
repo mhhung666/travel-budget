@@ -7,7 +7,14 @@ import { pendingTripDrafts } from '@/lib/mcp/tripDrafts';
 import { pendingMemberDrafts } from '@/lib/mcp/memberDrafts';
 import { pendingChecklistDrafts } from '@/lib/mcp/checklistDrafts';
 import { pendingNoteDrafts } from '@/lib/mcp/noteDrafts';
-import { tripScopes, allTripAccess, requiresAdmin, scopeLabels } from '@/lib/mcp/access';
+import {
+  type TripScope,
+  tripScopes,
+  requiresAcknowledgement,
+  allTripAccess,
+  requiresAdmin,
+  scopeLabels,
+} from '@/lib/mcp/access';
 import { pendingLedgerDrafts } from '@/lib/mcp/ledgerDrafts';
 import Link from 'next/link';
 import { pendingItineraries } from '@/lib/mcp/itineraryDrafts';
@@ -15,9 +22,8 @@ import { pendingBudgetDrafts } from '@/lib/mcp/budgetDrafts';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getFormatter, getTranslations } from 'next-intl/server';
-import { Unplug } from 'lucide-react';
+import { AssistantConnections } from '@/components/settings/AssistantConnections';
 import { SettingsSubpage } from '@/components/settings/SettingsSubpage';
-import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/constants/routes';
 import { getSession } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -143,226 +149,287 @@ export default async function Assistants() {
   async function revoke(id: string) {
     'use server';
     const viewer = await getSession();
-    if (!viewer || viewer.userId !== actorId) redirect(ROUTES.SETTINGS);
-    await revokeGrant((await dbConnect()).connection.db!, viewer.userId, id);
-    revalidatePath(ROUTES.SETTINGS_ASSISTANTS);
+
+    if (!viewer || viewer.userId !== actorId || (viewer.authVersion ?? 0) !== authVersion)
+      return 'failed' as const;
+    const db = (await dbConnect()).connection.db!;
+    try {
+      const result = await revokeGrant(db, viewer.userId, id);
+      revalidatePath(ROUTES.SETTINGS_ASSISTANTS);
+      return result;
+    } catch {
+      const active = await connections(db, actorId, authVersion);
+      if (active.some((g) => g._id === id)) return 'failed' as const;
+      revalidatePath(ROUTES.SETTINGS_ASSISTANTS);
+      return 'inactive' as const;
+    }
   }
   return (
     <SettingsSubpage title={t('title')}>
       <p className="mb-5 text-sm leading-6 text-muted-foreground">{t('manage')}</p>
-      {!grants.length && (
-        <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
-          <Unplug aria-hidden="true" className="mx-auto mb-3 size-6" />
-          {t('empty')}
-        </div>
-      )}
-      {grants.map((grant) => (
-        <article key={grant._id} className="mb-4 rounded-xl border bg-card p-5">
-          <h2 className="break-words text-lg font-semibold">{grant.clientName}</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {t('expires', { date: date(grant.expiresAt) })}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {grant.lastUsedAt ? t('lastUsed', { date: date(grant.lastUsedAt) }) : t('unused')}
-          </p>
-          {grant.allTripScopes !== undefined && (
-            <div className="my-4 rounded-xl bg-muted/50 p-4">
-              <p className="font-semibold">{t('permissions.all')}</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {t('permissions.allHint')}
-              </p>
-              <ul className="mt-3 space-y-2 text-sm">
-                {features.map((f) => (
-                  <li key={f.name} className="flex flex-wrap items-center justify-between gap-2">
-                    <span>{t('permissions.features.' + f.name)}</span>
-                    <strong className="rounded-md bg-background px-2 py-1 text-xs">
-                      {t('permissions.levels.' + levelFor(f, grant.allTripScopes!))}
-                      {((f.name === 'itinerary' &&
-                        grant.allTripScopes!.includes('itinerary:edit')) ||
-                        (f.name === 'expenses' &&
-                          grant.allTripScopes!.includes('expenses:edit'))) &&
-                        ' · ' + t('permissions.advanced')}
-                      {((f.name === 'itinerary' &&
-                        grant.allTripScopes!.includes('itinerary:delete')) ||
-                        (f.name === 'expenses' &&
-                          grant.allTripScopes!.includes('expenses:delete'))) &&
-                        ' · ' + t('permissions.deletion')}
-                      {((f.name === 'itinerary' &&
-                        grant.allTripScopes!.includes('itinerary:attach')) ||
-                        (f.name === 'expenses' &&
-                          grant.allTripScopes!.includes('expenses:attach'))) &&
-                        ' · ' + t('permissions.attachments')}
-                      {f.name === 'expenses' &&
-                        grant.allTripScopes!.includes('expenses:draft') &&
-                        grant.allTripScopes!.includes('expenses:read') &&
-                        ' · ' + t('permissions.withHistory')}
-                    </strong>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {grant.allTripScopes?.includes('trip-create:draft') &&
-            tripPending
-              .filter((d) => d.grantId === grant._id && d.kind === 'trip-create')
-              .map((d) => (
-                <Link
-                  key={d._id}
-                  href={ROUTES.TRIP_DRAFT(d._id)}
-                  prefetch={false}
-                  className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
-                >
-                  {t('trip.reviewCreate')}
-                  <span className="text-xs font-normal">{date(d.createdAt)}</span>
-                </Link>
-              ))}
-          <ul className="my-4 divide-y empty:hidden">
-            {grant.trips.map((trip) => {
-              const matches = (d: { grantId: string; tripId: string }) =>
-                d.grantId === grant._id && d.tripId === trip.tripId;
-              const links: { id: string; href: string; title: string; createdAt: Date }[] = [];
-              if (names.has(trip.tripId)) {
-                if (trip.scopes.includes('trip-settings:draft') && adminIds.has(trip.tripId))
-                  for (const d of tripPending)
-                    if (
-                      d.grantId === grant._id &&
-                      d.tripId === trip.tripId &&
-                      d.kind === 'trip-settings'
-                    )
-                      links.push({
-                        id: d._id,
-                        href: ROUTES.TRIP_DRAFT(d._id),
-                        title: t('trip.reviewUpdate'),
-                        createdAt: d.createdAt,
-                      });
-                if (trip.scopes.includes('budget:draft'))
-                  for (const d of pending.filter(matches))
-                    links.push({
-                      id: d._id,
-                      href: ROUTES.BUDGET_DRAFT(d._id),
-                      title: t('review'),
-                      createdAt: d.createdAt,
-                    });
-                if (trip.scopes.includes('itinerary:draft') && adminIds.has(trip.tripId))
-                  for (const d of itineraryPending.filter(matches)) {
-                    const needed = d.requiredScopes ?? (d.requiredScope ? [d.requiredScope] : []);
-                    if (needed.some((s) => !trip.scopes.includes(s))) continue;
-                    links.push({
-                      id: d._id,
-                      href: ROUTES.ITINERARY_DRAFT(d._id),
-                      title: t('reviewItinerary'),
-                      createdAt: d.createdAt,
-                    });
-                  }
-                if (trip.scopes.includes('members:draft') && adminIds.has(trip.tripId))
-                  for (const d of memberPending.filter(matches))
-                    links.push({
-                      id: d._id,
-                      href: ROUTES.MEMBER_DRAFT(d._id),
-                      title: t(
-                        d.proposal && 'memberId' in d.proposal ? 'reviewRename' : 'reviewVirtual'
-                      ),
-                      createdAt: d.createdAt,
-                    });
-                if (trip.scopes.includes('checklists:draft'))
-                  for (const d of checklistPending.filter(matches))
-                    links.push({
-                      id: d._id,
-                      href: ROUTES.CHECKLIST_DRAFT(d._id),
-                      title: t(
-                        d.proposal && 'checklistId' in d.proposal
-                          ? 'checklist.reviewUpdate'
-                          : 'checklist.reviewCreate'
-                      ),
-                      createdAt: d.createdAt,
-                    });
-                if (trip.scopes.includes('notes:draft'))
-                  for (const d of notePending.filter(matches))
-                    links.push({
-                      id: d._id,
-                      href: ROUTES.NOTE_DRAFT(d._id),
-                      title: t(
-                        d.proposal && 'noteId' in d.proposal
-                          ? 'note.reviewUpdate'
-                          : 'note.reviewCreate'
-                      ),
-                      createdAt: d.createdAt,
-                    });
-                for (const d of ledgerPending.filter(matches)) {
-                  const needed = d.requiredScopes ?? (d.requiredScope ? [d.requiredScope] : []);
+      <AssistantConnections
+        connections={grants.map((grant) => {
+          const create = grant.allTripScopes?.includes('trip-create:draft')
+            ? tripPending.filter((d) => d.grantId === grant._id && d.kind === 'trip-create')
+            : [];
+          const draftRequirements: TripScope[][] = create.map(() => ['trip-create:draft']);
+          const rows = grant.trips.map((trip) => {
+            const matches = (d: { grantId: string; tripId: string }) =>
+              d.grantId === grant._id && d.tripId === trip.tripId;
+            const links: {
+              required: TripScope[];
+              id: string;
+              href: string;
+              title: string;
+              createdAt: Date;
+            }[] = [];
+            if (names.has(trip.tripId)) {
+              if (trip.scopes.includes('trip-settings:draft') && adminIds.has(trip.tripId))
+                for (const d of tripPending)
                   if (
-                    trip.scopes.includes(`${d.kind}:draft`) &&
-                    needed.every((s) => trip.scopes.includes(s))
+                    d.grantId === grant._id &&
+                    d.tripId === trip.tripId &&
+                    d.kind === 'trip-settings'
                   )
                     links.push({
                       id: d._id,
-                      href: ROUTES.LEDGER_DRAFT(d._id),
-                      title: t(
-                        ledgerLabels(d.kind, needed.length ? needed : d.requiredScope).review
-                      ),
+                      required: ['trip-settings:draft'],
+                      href: ROUTES.TRIP_DRAFT(d._id),
+                      title: t('trip.reviewUpdate'),
                       createdAt: d.createdAt,
                     });
+              if (trip.scopes.includes('budget:draft'))
+                for (const d of pending.filter(matches))
+                  links.push({
+                    id: d._id,
+                    required: ['budget:draft'],
+                    href: ROUTES.BUDGET_DRAFT(d._id),
+                    title: t('review'),
+                    createdAt: d.createdAt,
+                  });
+              if (trip.scopes.includes('itinerary:draft') && adminIds.has(trip.tripId))
+                for (const d of itineraryPending.filter(matches)) {
+                  const needed = d.requiredScopes ?? (d.requiredScope ? [d.requiredScope] : []);
+                  if (needed.some((s) => !trip.scopes.includes(s))) continue;
+                  links.push({
+                    id: d._id,
+                    required: ['itinerary:draft', ...needed],
+                    href: ROUTES.ITINERARY_DRAFT(d._id),
+                    title: t('reviewItinerary'),
+                    createdAt: d.createdAt,
+                  });
                 }
+              if (trip.scopes.includes('members:draft') && adminIds.has(trip.tripId))
+                for (const d of memberPending.filter(matches))
+                  links.push({
+                    id: d._id,
+                    required: ['members:draft'],
+                    href: ROUTES.MEMBER_DRAFT(d._id),
+                    title: t(
+                      d.proposal && 'memberId' in d.proposal ? 'reviewRename' : 'reviewVirtual'
+                    ),
+                    createdAt: d.createdAt,
+                  });
+              if (trip.scopes.includes('checklists:draft'))
+                for (const d of checklistPending.filter(matches))
+                  links.push({
+                    id: d._id,
+                    required: ['checklists:draft'],
+                    href: ROUTES.CHECKLIST_DRAFT(d._id),
+                    title: t(
+                      d.proposal && 'checklistId' in d.proposal
+                        ? 'checklist.reviewUpdate'
+                        : 'checklist.reviewCreate'
+                    ),
+                    createdAt: d.createdAt,
+                  });
+              if (trip.scopes.includes('notes:draft'))
+                for (const d of notePending.filter(matches))
+                  links.push({
+                    id: d._id,
+                    required: ['notes:draft'],
+                    href: ROUTES.NOTE_DRAFT(d._id),
+                    title: t(
+                      d.proposal && 'noteId' in d.proposal
+                        ? 'note.reviewUpdate'
+                        : 'note.reviewCreate'
+                    ),
+                    createdAt: d.createdAt,
+                  });
+              for (const d of ledgerPending.filter(matches)) {
+                const needed = d.requiredScopes ?? (d.requiredScope ? [d.requiredScope] : []);
+                if (
+                  trip.scopes.includes(`${d.kind}:draft`) &&
+                  needed.every((s) => trip.scopes.includes(s))
+                )
+                  links.push({
+                    id: d._id,
+                    required: [`${d.kind}:draft`, ...needed],
+                    href: ROUTES.LEDGER_DRAFT(d._id),
+                    title: t(ledgerLabels(d.kind, needed.length ? needed : d.requiredScope).review),
+                    createdAt: d.createdAt,
+                  });
               }
-              if (grant.allTripScopes !== undefined && !links.length) return null;
-              return (
-                <li key={trip.tripId} className="break-words py-3">
-                  <div className="font-medium">{names.get(trip.tripId) ?? t('unavailable')}</div>
-                  {grant.allTripScopes === undefined && names.has(trip.tripId) && (
-                    <p className="text-sm text-muted-foreground">
-                      {[
-                        t('basic'),
-                        ...trip.scopes
-                          .filter((scope) => !requiresAdmin(scope) || adminIds.has(trip.tripId))
-                          .map((scope) => t(scopeLabels[scope])),
-                      ].join(' · ')}
-                    </p>
-                  )}
-                  {links
-                    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-                    .map((link) => (
-                      <Link
-                        key={link.id}
-                        href={link.href}
-                        prefetch={false}
-                        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
+            }
+
+            if (!links.length) return null;
+            draftRequirements.push(...links.map((link) => link.required));
+            return (
+              <li key={trip.tripId} className="break-words py-3">
+                <div className="font-medium">{names.get(trip.tripId) ?? t('unavailable')}</div>
+                {links
+                  .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+                  .map((link) => (
+                    <Link
+                      key={link.id}
+                      href={link.href}
+                      prefetch={false}
+                      className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
+                    >
+                      {link.title}
+                      <span className="text-xs font-normal">{date(link.createdAt)}</span>
+                    </Link>
+                  ))}
+              </li>
+            );
+          });
+          const effective =
+            grant.allTripScopes ??
+            grant.trips.flatMap((trip) =>
+              names.has(trip.tripId)
+                ? trip.scopes.filter((scope) => !requiresAdmin(scope) || adminIds.has(trip.tripId))
+                : []
+            );
+          const summary = effective.some(requiresAcknowledgement)
+            ? 'advancedAccess'
+            : effective.some((s) => s.endsWith(':draft'))
+              ? 'presetDraft'
+              : effective.length
+                ? 'presetRead'
+                : 'basicOnly';
+          return {
+            id: grant._id,
+            name: grant.clientName,
+            range:
+              grant.allTripScopes !== undefined
+                ? t('permissions.all')
+                : [
+                    t('permissions.tripCount', { count: grant.trips.length }),
+                    ...grant.trips
+                      .map((trip) => names.get(trip.tripId))
+                      .filter(Boolean)
+                      .slice(0, 3),
+                  ].join(' · ') + (grant.trips.length > 3 ? ' …' : ''),
+            summary: t('permissions.' + summary),
+            lastUsed: grant.lastUsedAt
+              ? t('lastUsed', { date: date(grant.lastUsedAt) })
+              : t('unused'),
+            expires: t('expires', { date: date(grant.expiresAt) }),
+            count: draftRequirements.length,
+            revoke: revoke.bind(null, grant._id),
+            permissions:
+              grant.allTripScopes !== undefined ? (
+                <div className="my-4 rounded-xl bg-muted/50 p-4">
+                  <p className="font-semibold">{t('permissions.all')}</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                    {t('permissions.allHint')}
+                  </p>
+                  <ul className="mt-3 space-y-2 text-sm">
+                    {features.map((f) => (
+                      <li
+                        key={f.name}
+                        className="flex flex-wrap items-center justify-between gap-2"
                       >
-                        {link.title}
-                        <span className="text-xs font-normal">{date(link.createdAt)}</span>
-                      </Link>
+                        <span>{t('permissions.features.' + f.name)}</span>
+                        <strong className="rounded-md bg-background px-2 py-1 text-xs">
+                          {t('permissions.levels.' + levelFor(f, grant.allTripScopes!))}
+                          {((f.name === 'itinerary' &&
+                            grant.allTripScopes!.includes('itinerary:edit')) ||
+                            (f.name === 'expenses' &&
+                              grant.allTripScopes!.includes('expenses:edit'))) &&
+                            ' · ' + t('permissions.advanced')}
+                          {((f.name === 'itinerary' &&
+                            grant.allTripScopes!.includes('itinerary:delete')) ||
+                            (f.name === 'expenses' &&
+                              grant.allTripScopes!.includes('expenses:delete'))) &&
+                            ' · ' + t('permissions.deletion')}
+                          {((f.name === 'itinerary' &&
+                            grant.allTripScopes!.includes('itinerary:attach')) ||
+                            (f.name === 'expenses' &&
+                              grant.allTripScopes!.includes('expenses:attach'))) &&
+                            ' · ' + t('permissions.attachments')}
+                          {f.name === 'expenses' &&
+                            grant.allTripScopes!.includes('expenses:draft') &&
+                            grant.allTripScopes!.includes('expenses:read') &&
+                            ' · ' + t('permissions.withHistory')}
+                        </strong>
+                      </li>
                     ))}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="flex flex-wrap items-center gap-3">
-            <PermissionEditor
-              allowed={grant.scope?.split(' ') ?? []}
-              requestedUpgrade={
-                grant.upgrade
-                  ? { scopes: grant.upgrade.scopes, until: date(grant.upgrade.until) }
-                  : undefined
-              }
-              initial={grant.allTripScopes}
-              legacyDefaults={
-                grant.allTripScopes === undefined && grant.trips.length
-                  ? tripScopes.filter(
-                      (scope) =>
-                        grant.scope?.split(' ').includes(scope) &&
-                        grant.trips.every((trip) => trip.scopes.includes(scope))
-                    )
-                  : []
-              }
-              save={save.bind(null, grant._id, grant.permissionRevision ?? 0)}
-            />
-            <form action={revoke.bind(null, grant._id)}>
-              <Button type="submit" variant="outline" className="text-destructive">
-                {t('revoke')}
-              </Button>
-            </form>
-          </div>
-        </article>
-      ))}
+                  </ul>
+                </div>
+              ) : (
+                <ul className="divide-y">
+                  {grant.trips.map((trip) => (
+                    <li key={trip.tripId} className="py-2">
+                      <div className="font-medium">
+                        {names.get(trip.tripId) ?? t('unavailable')}
+                      </div>
+                      {grant.allTripScopes === undefined && names.has(trip.tripId) && (
+                        <p className="text-sm text-muted-foreground">
+                          {[
+                            t('basic'),
+                            ...trip.scopes
+                              .filter((scope) => !requiresAdmin(scope) || adminIds.has(trip.tripId))
+                              .map((scope) => t(scopeLabels[scope])),
+                          ].join(' · ')}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ),
+            drafts: (
+              <>
+                {create.map((d) => (
+                  <Link
+                    key={d._id}
+                    href={ROUTES.TRIP_DRAFT(d._id)}
+                    prefetch={false}
+                    className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
+                  >
+                    {t('trip.reviewCreate')}
+                    <span className="text-xs font-normal">{date(d.createdAt)}</span>
+                  </Link>
+                ))}
+
+                <ul className="divide-y">{rows}</ul>
+              </>
+            ),
+            editor: (
+              <PermissionEditor
+                draftRequirements={draftRequirements}
+                allowed={grant.scope?.split(' ') ?? []}
+                requestedUpgrade={
+                  grant.upgrade
+                    ? { scopes: grant.upgrade.scopes, until: date(grant.upgrade.until) }
+                    : undefined
+                }
+                initial={grant.allTripScopes}
+                legacyDefaults={
+                  grant.allTripScopes === undefined && grant.trips.length
+                    ? tripScopes.filter(
+                        (scope) =>
+                          grant.scope?.split(' ').includes(scope) &&
+                          grant.trips.every((trip) => trip.scopes.includes(scope))
+                      )
+                    : []
+                }
+                save={save.bind(null, grant._id, grant.permissionRevision ?? 0)}
+              />
+            ),
+          };
+        })}
+      />
       {activity.length > 0 && (
         <section className="mt-7">
           <div className="flex items-center justify-between gap-2">

@@ -547,13 +547,14 @@ export async function approveUpgrade(
 }
 
 export async function revokeGrant(db: mongo.Db, actorId: string, id: string) {
-  if (!z.uuid().safeParse(id).success) return;
+  if (!z.uuid().safeParse(id).success) return 'failed' as const;
   const changed = await grants(db).updateOne(
     { _id: id, actorId, revokedAt: null },
     { $set: { revokedAt: new Date() } }
   );
   if (changed.modifiedCount)
     logger.info('MCP authorization revoked', { grantId: id, source: 'settings' });
+  return changed.modifiedCount ? ('revoked' as const) : ('inactive' as const);
 }
 export async function revokeToken(
   db: mongo.Db,

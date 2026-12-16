@@ -91,7 +91,7 @@ export default async function Authorize({
     redirect(callbackUrl(pending, current.issuer, code ?? undefined));
   }
   return (
-    <main className="mx-auto max-w-xl px-4 py-10">
+    <main className="mx-auto max-w-2xl px-4 py-10">
       <div className="mb-5 flex items-center gap-2 font-semibold text-primary">
         <ShieldCheck aria-hidden="true" className="size-5" />
         Travel Budget

@@ -36,6 +36,7 @@ const mock = vi.hoisted(() => ({
   memberReview: vi.fn(),
   decideMember: vi.fn(),
   revokeGrant: vi.fn(),
+  refresh: vi.fn(),
   revalidate: vi.fn(),
   origin: vi.fn(),
   redirect: vi.fn((target: string) => {
@@ -43,7 +44,7 @@ const mock = vi.hoisted(() => ({
   }),
 }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ back: vi.fn() }),
+  useRouter: () => ({ back: vi.fn(), refresh: mock.refresh }),
   redirect: mock.redirect,
   notFound: () => {
     throw new Error('not found');
@@ -662,6 +663,13 @@ it('shows recent activity for the signed-in user with unavailable trip names red
   expect(screen.getByText(/activity.reviewed.*activity.discarded/)).toBeVisible();
   expect(screen.getByText(/2027-01-02/)).toBeVisible();
 });
+async function openRevoke(index = 0) {
+  fireEvent.keyDown(screen.getAllByRole('button', { name: 'permissions.more' })[index], {
+    key: 'Enter',
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'revoke' }));
+  await screen.findByRole('alertdialog');
+}
 it('shows only current trip names in settings and revokes the selected connection', async () => {
   mock.pending.mockResolvedValue([
     { _id: 'draft1', grantId: 'grant1', tripId: '1', createdAt: new Date() },
@@ -681,7 +689,8 @@ it('shows only current trip names in settings and revokes the selected connectio
   render(await Assistants());
   expect(mock.connections).toHaveBeenCalledWith({}, 'owner', 0);
   expect(screen.getByRole('heading', { name: 'Demo' })).toBeVisible();
-  expect(screen.getByText('Ski')).toBeVisible();
+  fireEvent.click(screen.getByText('permissions.presetDraft'));
+  expect(screen.getAllByText('Ski')).toHaveLength(2);
   expect(screen.getByRole('link', { name: /review/ })).toHaveAttribute(
     'href',
     '/settings/assistants/budget/draft1'
@@ -689,7 +698,15 @@ it('shows only current trip names in settings and revokes the selected connectio
   expect(screen.getByText(/budget/)).toBeVisible();
   expect(screen.getByText('unavailable')).toBeVisible();
   expect(screen.queryByText(/itinerary/)).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'revoke' }));
+  mock.revokeGrant.mockResolvedValueOnce('revoked');
+  await openRevoke();
+  expect(mock.revokeGrant).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'permissions.cancel' }));
+  expect(mock.revokeGrant).not.toHaveBeenCalled();
+  await openRevoke();
+  fireEvent.click(screen.getByRole('button', { name: 'permissions.confirmRevoke' }));
+  expect(await screen.findByText('empty')).toBeVisible();
+  expect(mock.refresh).toHaveBeenCalledOnce();
   await waitFor(() => expect(mock.revalidate).toHaveBeenCalledWith('/settings/assistants'));
   expect(mock.revokeGrant).toHaveBeenCalledWith({}, 'owner', 'grant1');
 });
@@ -1324,4 +1341,151 @@ it('explains incomplete undo reasons both statically and when undo fails validat
   render(await Activity({ params: Promise.resolve(target), searchParams: Promise.resolve({}) }));
   fireEvent.click(screen.getByRole('button', { name: /undo/ }));
   expect(await screen.findByRole('alert')).toHaveTextContent('incomplete');
+});
+
+it('applies one preset to selected trips, preserving the role limits and separate all-trip settings', () => {
+  render(
+    <ConsentForm
+      trips={[
+        { id: '1', name: 'Ski', isAdmin: true },
+        { id: '2', name: 'City' },
+        { id: '3', name: 'Beach' },
+      ]}
+      requested={[
+        'trips:read',
+        'itinerary:read',
+        'itinerary:draft',
+        'itinerary:write',
+        'budget:read',
+        'budget:draft',
+        'expenses:read',
+        'trip-create:draft',
+        'offline_access',
+      ]}
+      decide={vi.fn()}
+    />
+  );
+  const toggle = (name: string | RegExp) => fireEvent.click(screen.getByLabelText(name));
+  const preset = (name: string) =>
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
+  const form = () => new FormData(screen.getByLabelText('offline').closest('form')!);
+  toggle('Ski');
+  toggle('City');
+  toggle('offline');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'City' } });
+  expect(screen.getByLabelText('Beach')).not.toBeVisible();
+  expect(screen.getByLabelText('Ski')).toBeVisible();
+  preset('presetDraft');
+  expect(form().getAll('trip')).toEqual(['1', '2']);
+  expect(form().get('itinerary:draft:1')).toBe('on');
+  expect(form().has('itinerary:draft:2')).toBe(false);
+  expect(form().get('budget:draft:2')).toBe('on');
+  expect(form().has('expenses:read:1')).toBe(false);
+  expect(form().has('trip-create:draft:1')).toBe(false);
+  toggle(/permissions.all/);
+  preset('presetRead');
+  expect(form().has('trip')).toBe(false);
+  expect(JSON.parse(String(form().get('permissions')))).toEqual(['itinerary:read', 'budget:read']);
+  toggle(/permissions.all/);
+  expect(form().get('itinerary:draft:1')).toBe('on');
+  expect(form().has('permissions')).toBe(false);
+  preset('presetFull');
+  const apply = screen.getByRole('button', { name: 'applyPreset' });
+  expect(apply).toBeDisabled();
+  const box = screen.getByRole('checkbox', { name: /itineraryWrite/ });
+  expect(box).not.toBeChecked();
+  expect(box).toHaveAccessibleName(/Ski/);
+  expect(box).not.toHaveAccessibleName(/City/);
+  fireEvent.click(box);
+  fireEvent.click(apply);
+  expect(form().get('itinerary:write:1')).toBe('on');
+  expect(form().has('itinerary:write:2')).toBe(false);
+  preset('presetRead');
+  expect([...form().keys()].filter((k) => k.includes(':draft') || k.includes(':write'))).toEqual(
+    []
+  );
+  preset('clear');
+  expect([...form().keys()]).toEqual(['trip', 'trip', 'offline_access']);
+  toggle(/permissions.all/);
+  expect(JSON.parse(String(form().get('permissions')))).toEqual(['itinerary:read', 'budget:read']);
+});
+
+it('requires each new direct and advanced authorization, with no acknowledgement left after downgrading', () => {
+  render(
+    <ConsentForm
+      trips={[]}
+      requested={[
+        'trips:read',
+        'itinerary:read',
+        'itinerary:draft',
+        'itinerary:write',
+        'itinerary:edit',
+        'itinerary:delete',
+        'itinerary:attach',
+      ]}
+      decide={vi.fn()}
+    />
+  );
+  const all = screen.getByLabelText(/permissions.all/);
+  fireEvent.click(all);
+  const form = () => new FormData(all.closest('form')!);
+  const full = screen.getByRole('button', { name: /presetFull/ });
+  fireEvent.click(full);
+  const apply = screen.getByRole('button', { name: 'applyPreset' });
+  const boxes = screen.getAllByRole('checkbox');
+  expect(boxes).toHaveLength(4);
+  for (const box of boxes) {
+    expect(box).not.toBeChecked();
+    expect(apply).toBeDisabled();
+    fireEvent.click(box);
+  }
+  expect(form().get('permissions')).toBe('[]');
+  fireEvent.click(apply);
+  for (const op of ['edit', 'delete', 'attach', 'write'])
+    expect(form().getAll('ack:itinerary:' + op)).toEqual(['on']);
+  fireEvent.click(screen.getByRole('button', { name: /presetRead/ }));
+  expect([...form().keys()]).toEqual(['allTrips', 'permissions']);
+  expect(JSON.parse(String(form().get('permissions')))).toEqual(['itinerary:read']);
+  fireEvent.click(full);
+  expect(screen.getByRole('button', { name: 'applyPreset' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+  expect(JSON.parse(String(form().get('permissions')))).toEqual(['itinerary:read']);
+});
+
+it('keeps edits to a different connection when retrying an uncertain revocation', async () => {
+  const grants = ['first', 'second'].map((id) => ({
+    _id: id,
+    clientName: 'Muse',
+    expiresAt: new Date(),
+    scope: 'trips:read budget:read budget:draft',
+    allTripScopes: ['budget:read', 'budget:draft'],
+    trips: [],
+  }));
+  mock.connections.mockResolvedValue(grants);
+  const pending = Promise.withResolvers<string>();
+  mock.revokeGrant.mockRejectedValueOnce(new Error('timeout')).mockReturnValueOnce(pending.promise);
+  render(await Assistants());
+  fireEvent.click(screen.getAllByRole('button', { name: 'edit' })[0]);
+  const budget = screen.getByLabelText('features.budget');
+  fireEvent.change(budget, { target: { value: 'read' } });
+  await openRevoke(1);
+  const cancel = screen.getByRole('button', { name: 'permissions.cancel' });
+  await waitFor(() => expect(cancel).toHaveFocus());
+  fireEvent.click(screen.getByRole('button', { name: 'permissions.confirmRevoke' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('permissions.revokeFailed');
+  expect(mock.connections).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('#second')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'permissions.retry' }));
+  const processing = screen.getByRole('button', { name: 'permissions.revoking' });
+  expect(processing).toBeDisabled();
+  fireEvent.click(processing);
+  expect(cancel).toBeDisabled();
+  pending.resolve('inactive');
+  expect(await screen.findByText('permissions.inactive')).toBeVisible();
+  expect(mock.revokeGrant).toHaveBeenCalledTimes(2);
+  expect(mock.revokeGrant).toHaveBeenLastCalledWith({}, 'owner', 'second');
+  expect(screen.queryByText('#second')).toBeNull();
+  expect(screen.getByText('#first')).toBeVisible();
+  expect(budget).toBeInTheDocument();
+  expect(budget).toHaveValue('read');
 });

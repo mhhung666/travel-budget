@@ -485,7 +485,9 @@ describe('all-trip assistant permissions', () => {
       trips: [{ scopes: ['itinerary:read'] }, { scopes: ['itinerary:read'] }],
     });
     expect(row!.expiresAt).toEqual(expiresAt);
-    await revokeGrant(db, actor.userId, grantId);
+    expect(await revokeGrant(db, actor.userId, 'invalid')).toBe('failed');
+    expect(await revokeGrant(db, actor.userId, grantId)).toBe('revoked');
+    expect(await revokeGrant(db, actor.userId, grantId)).toBe('inactive');
     expect(await edit(3, [])).toBe(false);
   });
   it('blocks pending reviews and tools immediately after a downgrade, rejects concurrent edits and invalidates after a password change', async () => {
