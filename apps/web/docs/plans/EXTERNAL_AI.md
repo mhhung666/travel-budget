@@ -23,7 +23,7 @@
 
 1. 在 Web「我的 → 連接與管理 Meta Muse」開啟[設定教學](../../src/components/settings/MuseSetup.tsx)，按「複製整句」，取得含本站 MCP 網址的連接請求。首次連接和升級時，按複製會以裝置當地時間產生建議名稱，例如 `Travel Budget 20261216-213051`。名稱由 Muse 決定，時間代表複製時刻。已有連線時展開「連接另一個 Muse 助理」。
 2. 貼到 Muse 對話送出，點選 Muse 顯示的連接卡片。Muse 自動取得 Client ID。
-3. 登入 Travel Budget，在[初次授權](../../src/app/oauth/authorize/ConsentForm.tsx)頁核對帳號及回呼網域。連接即分享[所有現在與未來的旅行](#p8-全旅行授權與權限管理)基本資料。可選「先讓我審核」再按「同意並連接」。持續使用須另外勾選自動續期。回到 Muse 試問「請列出我在 Travel Budget 的旅行」。
+3. 登入 Travel Budget，在[初次授權](../../src/app/oauth/authorize/ConsentForm.tsx)頁核對帳號及回呼網域。連接即分享[所有現在與未來的旅行](#p8-全旅行授權與權限管理)基本資料。可選「先讓我審核」再按「同意並連接」。如需持續使用，另勾選「允許 Muse 自動續期」。每次成功續期（含背景續期）都會重新起算 90 天。回到 Muse 試問「請列出我在 Travel Budget 的旅行」。
 
 [權限方案](../../src/components/settings/PermissionPresets.tsx)只顯示本次請求支援的選項。展開「逐項調整」可依功能選擇禁止、唯讀、先審核或直接寫入。選「只留基本資料」會關閉選用功能。退團或角色變更後，後端依[現有成員資格與角色](../../src/lib/mcp/access.ts)限制操作。請在 Travel Budget 管理這些權限，Muse 的背景同步開關不會變更 Web 授權。
 
@@ -228,7 +228,7 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 2. 編輯全旅行連線時，原有的直接寫入會維持勾選。若將「行程規劃」由草稿改成直接寫入，勾選同意並輸入 Travel Budget 目前的密碼。若這條連線上次 OAuth 授權已包含直接寫入，降權後再開啟時，只需在 Web 確認並驗證密碼。若需要新的範圍，按「開始重新授權」。移除權限會立即生效，新增權限在完成授權前不生效。
 3. 依畫面顯示的裝置當地時間，在期限前複製重新授權請求並貼到 Muse 對話，請 Muse 用新名稱建立新的連接卡片。原卡片顯示「已新增」時無法點選。等待期間 `tools/list` 正常列出原連線仍可用的工具，重新整理不會擴權。
 4. 點新卡片，用同一帳號登入。用戶端、回呼網址與資源必須相符，且只能有一筆符合條件的待處理要求。核對「更新原連線」的編號末八碼和權限，勾選操作（可全選），另行同意更新。若要自動續期，助理須請求 `offline_access` 且本人再勾選。若沒有新卡片、未顯示更新選項或編號不符，請停止並在 Web 取消這次要求，保留原連線。如需獨立連線，可另走初次連接流程。
-5. 成功換發權杖後，切回等待中的設定分頁會重新查詢狀態，也可按「重新整理狀態」。看到「原連線已更新」後，使用新卡片連接的助理查詢 `tools/list` 與 `list_trips`，無需撤銷這條連線。下次修改權限時清除更新提示。既有連線識別碼、草稿與操作紀錄保留，舊權杖失效。重新授權不延長原到期時間。取消、超過十分鐘或原連線先到期均不會開放新權限，已移除的權限維持關閉。
+5. 成功換發權杖後，切回等待中的設定分頁會重新查詢狀態，也可按「重新整理狀態」。看到「原連線已更新」後，使用新卡片連接的助理查詢 `tools/list` 與 `list_trips`，無需撤銷這條連線。下次修改權限時清除更新提示。既有連線識別碼、草稿與操作紀錄保留，舊權杖失效。重新授權時若同意自動續期，新憑證有效 90 天。未同意則最多使用 15 分鐘，且不晚於原到期時間。取消、超過十分鐘或原連線先到期均不會開放新權限，已移除的權限維持關閉。
 
 ## P11 支出修改、分帳調整與刪除
 
@@ -313,7 +313,7 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 
 在 Web「我的 → 連接與管理 Meta Muse」底部查看本人有效連線最近 20 筆已處理的操作。每筆顯示助理、旅行、功能、直接寫入或人工審核、處理時間及套用、捨棄或衝突結果，行程按日列出。退團後隱藏旅行名稱。連線撤銷或到期後不再顯示。摘要只讀取結果欄位，不含金額、旅伴名單或對話。完整清單與本人復原見 [P15](#p15-操作紀錄明細與復原)。
 
-處理時間與操作結果在同一筆交易儲存，重送不會更新原時間。紀錄自請求建立起保留 31 天，沿用草稿 TTL。舊資料沒有處理時間時不推算，未處理或單純到期的草稿也不列入。
+處理時間與操作結果在同一筆交易儲存，重送不會更新原時間。紀錄自請求建立起保留 31 天，沿用草稿 TTL。連線續期不延長紀錄保留期限，紀錄清除後無法靠原草稿去重，請先核對寫入結果再決定是否重送。舊資料沒有處理時間時不推算，未處理或單純到期的草稿也不列入。
 
 助理若未收到操作結果，請以相同工具、授權、旅行、`requestId` 和內容重送。遇到重複鍵或資料庫寫入回覆遺失時，[共用寫入流程](../../src/lib/mcp/insertOnce.ts)依原帳號、連線和旅行查回同一筆，仍須通過內容比對。查無結果時回報失敗，避免把未知結果視為成功。收到 `WRITE_FAILED` 時，保留原請求重試。若收到 `RESOURCE_CHANGED` 或 `REQUEST_EXPIRED`，先重讀資料再決定是否發出新請求。
 
@@ -440,7 +440,7 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 3. 本人開啟 `reviewUrl` 或從「我的 → 連接與管理 Meta Muse」查看最近 50 筆待審草稿。核對旅行、助理、幣別及差異，可修改提案金額後確認或捨棄。僅本人預算會變動，不新增支出。草稿有效期為 24 小時與授權剩餘時間兩者中較短者。撤銷、變更密碼、退團後無法再審核。
 4. 同一連線用 `get_draft_status` 傳入 `tripId` 和 `draftId` 查詢結果。只有 `applied` 代表已更新。其餘為 `pending`、`discarded`、`expired` 或 `conflict`。若 Web 或 App 先改過預算，須重讀後重新提案。回應遺失時重新開啟原連結即可查看同一筆結果。
 
-草稿只保存本人的預算快照與提案。草稿的不可變版本以伺服器產生的操作 UUID 識別。本人確認時在同一筆旅行交易重驗 OAuth 授權、成員與帳本，沿用 `budget.set` 的版本檢查和收據，與草稿終態一起提交。重複提交讀取已保存的結果。草稿建立 31 天後由 TTL 清理，涵蓋最長 30 天的授權。測試命令見下方「協定與驗證」。
+草稿只保存本人的預算快照與提案。草稿的不可變版本以伺服器產生的操作 UUID 識別。本人確認時在同一筆旅行交易重驗 OAuth 授權、成員與帳本，沿用 `budget.set` 的版本檢查和收據，與草稿終態一起提交。重複提交讀取已保存的結果。草稿建立 31 天後由 TTL 清理。測試命令見下方「協定與驗證」。
 
 ## P2 OAuth 旅行授權與撤銷
 
@@ -461,7 +461,8 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 
 - `GET /oauth/authorize` 使用 `response_type=code`、`client_id`、`redirect_uri`、隨機 `state`、`code_challenge_method=S256`、`code_challenge` 及指向完整 MCP URL 的 `resource`。空白分隔的 `scope` 預設為 `trips:read`，可追加 `itinerary:read`、`itinerary:draft`（需同時請求 `itinerary:read`，限管理員）、`budget:read`、`budget:draft`（需同時請求 `budget:read`）、`offline_access`。[帳務權限](#p6-支出分帳與還款)與[虛擬成員草稿](#p7-虛擬成員新增與改名)另行選擇。[直接寫入](#p9-直接寫入與操作紀錄)另需相應權限。同意畫面有效 10 分鐘。用戶端須驗證回呼的 `state` 和 `iss`。
 - `POST /oauth/token` 以 URL 編碼表單傳送用戶端身分、相同的 `resource`、`grant_type=authorization_code`、`redirect_uri`、`code_verifier` 和 2 分鐘內有效的一次性 `code`。實際權限以回傳的 `scope` 和 `list_trips` 各旅行權限為準。MCP 使用 Bearer access token，最長 15 分鐘。
-- 只有請求且另行勾選離線存取才核發 refresh token。續期傳送用戶端身分、`resource`、`grant_type=refresh_token` 和 `refresh_token`。每次輪替立即取代前一組，最長自首次交換起 30 天。避免並行兌換，重用仍在效期內的舊憑證會撤銷同一連線。用戶端可向 `POST /oauth/revoke` 以表單提交用戶端身分與 `token` 撤銷。
+- 只有請求且另行勾選離線存取才核發 refresh token。續期傳送用戶端身分、`resource`、`grant_type=refresh_token` 和 `refresh_token`。[每次核發 refresh token](../../src/lib/mcp/oauth/grants.ts)（首次、重新授權或成功續期）均將授權和新憑證的到期時間設為當下起 90 天，沒有固定總期限。單純使用 access token、編輯權限或續期驗證失敗不延長期限。
+- 既有 refresh token 仍須在原期限內成功換發，之後自動套用滑動 90 天。已到期的連線須重新授權。每次輪替立即取代前一組。避免並行兌換，重用仍在效期內的舊憑證會撤銷同一連線。用戶端可向 `POST /oauth/revoke` 以表單提交用戶端身分與 `token` 撤銷。
 - 執行 `pnpm --filter @travel-budget/web exec vitest run src/__tests__/mcp` 驗證表單、授權流程和路由。依[隔離資料庫說明](../../../../docs/DEVELOPMENT.md#契約與驗證)執行 `pnpm --filter @travel-budget/web test:member-db`，驗證並行兌換、跨帳號撤銷及退團後的資料隔離。實機回呼與續期結果見 [P22](#p22-統一驗收)。
 
 ### OAuth 與工具呼叫診斷

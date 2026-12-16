@@ -1,6 +1,7 @@
 // @vitest-environment node
 import bcrypt from 'bcryptjs';
 import { createHash, randomUUID } from 'node:crypto';
+import { decodeJwt } from 'jose';
 import { mongo } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as metadata } from '@/app/.well-known/oauth-authorization-server/route';
@@ -59,6 +60,7 @@ const params = {
   scope: 'trips:read itinerary:read budget:read offline_access',
 };
 const password = 'Test only 123';
+const day = 86_400_000;
 const passwordHash = bcrypt.hashSync(password, 4);
 const actor = { userId: new mongo.ObjectId().toHexString() };
 const trip = new mongo.ObjectId();
@@ -448,11 +450,13 @@ describe('all-trip assistant permissions', () => {
     additional = [];
     expect(await read()).toMatchObject({ trips: [] });
   });
-  it('keeps a legacy grant isolated until consent, then changes access without resetting expiry or refresh generation', async () => {
+  it('keeps a legacy grant isolated until consent and only slides expiry on refresh', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     const config = oauthConfig()!;
     const pair = await (await redeem(await consent())).json();
     delete row!.permissionRevision;
-    const expiresAt = row!.expiresAt;
+    const expiresAt = row!.expiresAt as Date;
+    vi.setSystemTime(Date.now() + 60_000);
     additional = [new mongo.ObjectId()];
     const read = () => resolveAccess(db, config, pair.access_token);
     expect(await read()).toMatchObject({ trips: [{ tripId, scopes: ['itinerary:read'] }] });
@@ -481,7 +485,7 @@ describe('all-trip assistant permissions', () => {
     expect(await resolveAccess(db, config, renewed.access_token)).toMatchObject({
       trips: [{ scopes: ['itinerary:read'] }, { scopes: ['itinerary:read'] }],
     });
-    expect(row!.expiresAt).toEqual(expiresAt);
+    expect(row!.expiresAt).toEqual(new Date(expiresAt.getTime() + 60_000));
     expect(await revokeGrant(db, actor.userId, 'invalid')).toBe('failed');
     expect(await revokeGrant(db, actor.userId, grantId)).toBe('revoked');
     expect(await revokeGrant(db, actor.userId, grantId)).toBe('inactive');
@@ -547,8 +551,8 @@ describe('Web permission upgrades', () => {
     return { config, request, pair, edit, data, scopes };
   }
   it('requires password and acknowledgement, then changes the existing connection only on fresh PKCE exchange', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     const { config, request, pair, edit, data, scopes } = await setup();
-    const expiry = row!.expiresAt;
     expect(await edit()).toBe('password');
     data.set('password', 'incorrect');
     expect(await edit()).toBe('password');
@@ -614,7 +618,10 @@ describe('Web permission upgrades', () => {
     expect(code).toBeTruthy();
     expect((await redeem(code!)).status).toBe(400);
     expect(await names(pair.access_token)).not.toContain('update_itinerary');
+    vi.setSystemTime(Date.now() + 30_000);
     const old = await (await refresh(pair.refresh_token)).json();
+    expect(row!.expiresAt).toEqual(new Date(Date.now() + 90 * day));
+    vi.setSystemTime(Date.now() + 30_000);
     expect(old.scope).not.toContain('itinerary:write');
     expect(row?.upgradedAt).toBeNull();
     const exchange = () => redeem(code!, { code_verifier: 'n'.repeat(50) });
@@ -625,7 +632,7 @@ describe('Web permission upgrades', () => {
       permissionRevision: 2,
       upgrade: null,
       upgradedAt: expect.any(Date),
-      expiresAt: expiry,
+      expiresAt: new Date(Date.now() + 90 * day),
     });
     expect((await exchange()).status).toBe(400);
     expect((await tools(old.access_token)).status).toBe(401);
@@ -933,23 +940,65 @@ describe('MCP OAuth', () => {
     expect((await tools(muse.access_token)).status).toBe(200);
     expect((await refresh(muse.refresh_token)).status).toBe(200);
   });
-  it('keeps the original offline expiry across renewals and rejects removed clients', async () => {
-    vi.useFakeTimers();
+  it('slides both the grant and refresh token by 90 days only on successful rotation', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const code = await consent();
+    vi.setSystemTime(Date.now() + 60_000);
+    const first = await (await redeem(code)).json();
+    function checkWindow(pair: typeof first) {
+      const until = Date.now() + 90 * day;
+      expect(row!.expiresAt).toEqual(new Date(until));
+      expect(decodeJwt(pair.refresh_token).exp).toBe(Math.floor(until / 1000));
+      expect(decodeJwt(pair.access_token).exp).toBe(Math.floor(Date.now() / 1000) + 900);
+      expect(pair.expires_in).toBe(900);
+    }
+    checkWindow(first);
+    const initial = row!.expiresAt;
+    vi.setSystemTime(Date.now() + 60_000);
+    expect((await tools(first.access_token)).status).toBe(200);
+    expect(row!.expiresAt).toEqual(initial);
+    vi.setSystemTime(Date.now() + 90 * day - 120_000);
+    const denied = await token(
+      form({
+        grant_type: 'refresh_token',
+        refresh_token: first.refresh_token,
+        scope: 'trips:read budget:write',
+      })
+    );
+    expect(denied.status).toBe(400);
+    expect(row!.expiresAt).toEqual(initial);
+    const second = await (await refresh(first.refresh_token)).json();
+    checkWindow(second);
+    vi.setSystemTime(Date.now() + 89 * day);
+    const third = await (await refresh(second.refresh_token)).json();
+    checkWindow(third);
+    const finalExpiry = row!.expiresAt;
+    vi.setSystemTime(Date.now() + 90 * day);
+    expect((await refresh(third.refresh_token)).status).toBe(400);
+    expect(row!.expiresAt).toEqual(finalExpiry);
+    expect(await connections(db, actor.userId, authVersion)).toHaveLength(0);
+  });
+  it('renews a still-active grant with a legacy deadline without reconnecting', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     const pair = await (await redeem(await consent())).json();
-    const day = 24 * 60 * 60 * 1000;
-    vi.advanceTimersByTime(30 * day - 60000);
-    expect((await tools(pair.access_token)).status).toBe(401);
+    row!.expiresAt = new Date(Date.now() + 30 * day);
+    vi.setSystemTime(Date.now() + 30 * day - 60_000);
     const next = await (await refresh(pair.refresh_token)).json();
-    expect(next.expires_in).toBe(60);
+    expect(next.expires_in).toBe(900);
+    expect(next.scope).toBe(pair.scope);
+    expect(row).toMatchObject({
+      _id: grantId,
+      generation: 2,
+      expiresAt: new Date(Date.now() + 90 * day),
+    });
+    vi.setSystemTime(Date.now() + 60_000);
     expect((await tools(next.access_token)).status).toBe(200);
     const removedSpy = vi
       .spyOn(clientsModule, 'getRegisteredOAuthClients')
       .mockReturnValue([{ ...client, id: 'another' }]);
     expect((await tools(next.access_token)).status).toBe(401);
     removedSpy.mockRestore();
-    vi.advanceTimersByTime(60000);
-    expect((await refresh(next.refresh_token)).status).toBe(400);
-    expect((await tools(next.access_token)).status).toBe(401);
+    expect((await refresh(next.refresh_token)).status).toBe(200);
   });
   it('rejects ambiguous fields and requires the registered secret for confidential clients', async () => {
     vi.stubEnv('MCP_OAUTH_MUSE_SECRET_HASH', createHash('sha256').update('secret').digest('hex'));
@@ -1156,7 +1205,11 @@ describe('MCP diagnostics', () => {
       result: { structuredContent: { trips: [{ tripId, scopes: ['itinerary:read'] }] } },
     });
     expect(await connections(db, actor.userId, authVersion)).toMatchObject([
-      { _id: grantId, expiresAt: original.expiresAt, lastUsedAt: new Date() },
+      {
+        _id: grantId,
+        expiresAt: new Date(original.expiresAt.getTime() + day),
+        lastUsedAt: new Date(),
+      },
     ]);
   });
 

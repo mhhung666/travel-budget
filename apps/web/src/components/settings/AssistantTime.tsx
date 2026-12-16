@@ -9,7 +9,7 @@ export function AssistantTime({
   label,
 }: {
   value: string;
-  label?: 'created' | 'lastUsed' | 'expires' | 'permissions.next';
+  label?: 'created' | 'lastUsed' | 'expires' | 'slidingExpires' | 'permissions.next';
 }) {
   const locale = intlLocale(useLocale());
   const t = useTranslations('assistants');

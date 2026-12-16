@@ -325,6 +325,7 @@ export default async function Assistants() {
             createdAt: grant.createdAt?.toISOString(),
             lastUsedAt: grant.lastUsedAt?.toISOString(),
             expiresAt: grant.expiresAt.toISOString(),
+            autoRenew: grant.scope?.split(' ').includes('offline_access') ?? false,
             upgradedAt: grant.upgradedAt?.toISOString(),
             count: draftRequirements.length,
             revoke: revoke.bind(null, grant._id),

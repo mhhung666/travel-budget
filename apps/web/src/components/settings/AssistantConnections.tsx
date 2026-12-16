@@ -24,6 +24,7 @@ type Connection = {
   createdAt?: string;
   lastUsedAt?: string;
   expiresAt: string;
+  autoRenew: boolean;
   upgradedAt?: string;
   summary: string;
   count: number;
@@ -109,7 +110,10 @@ export function AssistantConnections({
           <div className="flex flex-wrap gap-x-4 text-xs leading-5 text-muted-foreground">
             {connectionTimes(c)}
             <p>
-              <AssistantTime value={c.expiresAt} label="expires" />
+              <AssistantTime
+                value={c.expiresAt}
+                label={c.autoRenew ? 'slidingExpires' : 'expires'}
+              />
             </p>
           </div>
           {c.upgradedAt && (

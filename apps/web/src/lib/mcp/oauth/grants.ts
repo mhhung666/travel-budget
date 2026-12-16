@@ -26,7 +26,7 @@ import {
 import { consentLifetimeMs, hash, type Authorization, type OAuthConfig } from './config';
 
 const accessSeconds = 900;
-const grantMs = 30 * 24 * 60 * 60 * 1000;
+const refreshWindowMs = 90 * 24 * 60 * 60 * 1000;
 type Grant = ReadGrant & {
   _id: string;
   clientId: string;
@@ -616,13 +616,11 @@ export async function exchange(
     )
       return rejected(trace, 'code_binding_mismatch');
   }
-  const expiresAt = step
-    ? new Date(
-        Math.min(row.expiresAt.getTime(), Date.now() + (offline ? grantMs : accessSeconds * 1000))
-      )
-    : refresh
-      ? row.expiresAt
-      : new Date(Date.now() + (offline ? grantMs : accessSeconds * 1000));
+  // Every newly issued refresh token starts a new window, including for existing grants.
+  const deadline = Date.now() + (offline ? refreshWindowMs : accessSeconds * 1000);
+  const expiresAt = new Date(
+    step && !offline ? Math.min(row.expiresAt.getTime(), deadline) : deadline
+  );
   // One compare-and-swap consumes the code or rotates the refresh token even under concurrent requests.
   trace?.refreshPhase('rotate');
   const next = await grants(db).findOneAndUpdate(

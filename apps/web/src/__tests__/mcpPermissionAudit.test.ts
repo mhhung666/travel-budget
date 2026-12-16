@@ -584,6 +584,8 @@ describe('P21 MCP feature & permission audit', () => {
       };
       const assistants = json.assistants;
       expect(assistants.created).toContain('{date}');
+      expect(assistants.slidingExpires).toContain('{date}');
+      expect(assistants.offline).toContain('90');
       for (const key of ['prompt', 'upgradePrompt']) {
         expect(getNested(assistants, 'transition.' + key)).toContain('{name}');
       }
