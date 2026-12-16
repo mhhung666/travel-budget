@@ -6,7 +6,7 @@ Web 內建的三種 AI 匯入功能（行程文字匯入、自然語言記帳、
 
 - **站內手動輸入**：行程日與活動維護、多幣別記帳與四種分帳不受影響；新增與編輯支出皆可在表單的「更多設定」手動上傳收據。
 - **既有資料相容**：既有活動、地點文字及歷史動態牆 `itinerary_imported` 紀錄仍可顯示。伺服器保留 `appliedImportKeys` 以避免重送時新增重複活動；刪除旅行時仍會一併清理遺留的 `aiimportusages` 紀錄。
-- **外部 AI 助理（MCP）**：於「我的 → 連接與管理 Meta Muse」取得 MCP 網址，在 Meta Muse 新增連接器並授權（目前支援 Meta Muse，見 [外部 AI 助理串接](plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫)）：
+- **外部 AI 助理（MCP）**：在「我的 → 連接與管理 Meta Muse」[複製整句](plans/EXTERNAL_AI.md#功能權限快速設定)，貼到 Muse 對話並點選連接卡片授權。
   - **行程匯入**：改用 `propose_itinerary`／`propose_itinerary_batch`／`propose_itinerary_edits`（或經授權的直接寫入工具）。
   - **支出文字記帳**：改用 `propose_expense`／`propose_expenses`（或直接寫入工具）。
   - **收據辨識**：由外部助理讀取收據後呼叫 `prepare_attachment_upload` 簽名上傳，再關聯至支出草稿或既有支出。

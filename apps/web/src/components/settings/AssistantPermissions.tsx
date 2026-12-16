@@ -1,11 +1,11 @@
 'use client';
 
 import { useActionState, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { tripScopes, prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
-import { intlLocale } from '@/lib/relativeTime';
-import { ClientQueryBoundary } from '@/components/common/ClientQueryBoundary';
+import { AssistantTime } from './AssistantTime';
 import { MusePrompt } from './MuseSetup';
 import { PermissionPresets } from './PermissionPresets';
 import {
@@ -217,8 +217,15 @@ export function PermissionFields({
 
 function UpgradeInstructions({ until, endpoint }: { until: string; endpoint?: string }) {
   const t = useTranslations('assistants.permissions');
-  const locale = intlLocale(useLocale());
+  const router = useRouter();
   const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    function onReturn() {
+      if (document.visibilityState === 'visible') router.refresh();
+    }
+    document.addEventListener('visibilitychange', onReturn);
+    return () => document.removeEventListener('visibilitychange', onReturn);
+  }, [router]);
   useEffect(() => {
     const timer = window.setTimeout(
       () => setExpired(true),
@@ -227,23 +234,10 @@ function UpgradeInstructions({ until, endpoint }: { until: string; endpoint?: st
     return () => window.clearTimeout(timer);
   }, [until]);
   if (expired) return <p>{t('upgradeExpired')}</p>;
-  const deadline = (timeZone?: string) =>
-    t('next', {
-      date: new Intl.DateTimeFormat(locale, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZoneName: 'short',
-        timeZone,
-      }).format(new Date(until)),
-    });
   return (
     <>
       <p>
-        <time dateTime={until}>
-          <ClientQueryBoundary fallback={deadline('UTC')}>{deadline()}</ClientQueryBoundary>
-        </time>
+        <AssistantTime value={until} label="permissions.next" />
       </p>
       <ol className="list-decimal space-y-3 ps-5 leading-6">
         <li>

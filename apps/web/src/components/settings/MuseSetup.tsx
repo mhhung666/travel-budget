@@ -3,16 +3,31 @@
 import { useState } from 'react';
 import { Check, ChevronDown, Copy, Link2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { ClientQueryBoundary } from '@/components/common/ClientQueryBoundary';
 import { Button } from '@/components/ui/button';
+import { localDateKey } from '@/lib/tripStatus';
+
+function connectionName() {
+  const now = new Date();
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('');
+  return `Travel Budget ${localDateKey(now).replaceAll('-', '')}-${time}`;
+}
 
 export function MusePrompt({ endpoint, upgrade = false }: { endpoint: string; upgrade?: boolean }) {
   const t = useTranslations('assistants.transition');
   const [status, setStatus] = useState<'copy' | 'copied' | 'failed'>('copy');
+  const [name, setName] = useState(connectionName);
 
-  const message = t(upgrade ? 'upgradePrompt' : 'prompt') + ' ' + endpoint;
+  const message = (name: string) =>
+    t(upgrade ? 'upgradePrompt' : 'prompt', { name }) + ' ' + endpoint;
   async function copy() {
+    // The settings tab may have been open since a previous connection.
+    const current = connectionName();
+    setName(current);
     try {
-      await navigator.clipboard.writeText(message);
+      await navigator.clipboard.writeText(message(current));
       setStatus('copied');
     } catch {
       setStatus('failed');
@@ -23,7 +38,9 @@ export function MusePrompt({ endpoint, upgrade = false }: { endpoint: string; up
     <>
       <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border bg-muted/40 p-2">
         <p className="min-w-0 flex-1 basis-48 select-all [overflow-wrap:anywhere] px-1 text-sm leading-6">
-          {message}
+          <ClientQueryBoundary fallback={message('Travel Budget')}>
+            {message(name)}
+          </ClientQueryBoundary>
         </p>
         <Button type="button" className="min-h-11 w-full sm:w-auto" onClick={copy}>
           {status === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}

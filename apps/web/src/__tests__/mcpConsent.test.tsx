@@ -43,6 +43,11 @@ const mock = vi.hoisted(() => ({
     throw new Error(target);
   }),
 }));
+vi.mock('next-intl', () => ({
+  useLocale: () => 'zh',
+  useTranslations: (namespace: string) => (key: string, values?: { name?: string }) =>
+    namespace === 'assistants.transition' && values?.name ? key + ' ' + values.name : key,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: vi.fn(), refresh: mock.refresh }),
   redirect: mock.redirect,
@@ -246,6 +251,8 @@ it('enables direct itinerary changes on an existing draft-only connection and re
   expect(screen.getByRole('button', { name: 'save' })).toBeEnabled();
 });
 it('offers a new Muse card with a local deadline while keeping the old connection', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 0, 2, 3, 4, 5));
   const until = new Date(Date.now() + 600000);
   mock.connections.mockResolvedValueOnce([
     {
@@ -262,13 +269,57 @@ it('offers a new Muse card with a local deadline while keeping the old connectio
   vi.stubGlobal('navigator', { clipboard: { writeText } });
   render(await Assistants());
   expect(screen.getByText('#12345678')).toBeVisible();
-  expect(screen.getByText('next')).toHaveAttribute('datetime', until.toISOString());
+  expect(screen.getByText('permissions.next')).toHaveAttribute('datetime', until.toISOString());
+  expect(screen.queryByText('permissions.upgraded')).toBeNull();
+  fireEvent(document, new Event('visibilitychange'));
+  expect(mock.refresh).toHaveBeenCalledTimes(1);
   expect(screen.getByText('upgradeMatch')).toBeVisible();
   expect(screen.getByText('upgradeFallback')).toBeVisible();
   const guide = within(screen.getByText('upgradeMatch').closest('[role="status"]') as HTMLElement);
   fireEvent.click(guide.getByRole('button', { name: 'copy' }));
   expect(await screen.findByText('copied')).toBeVisible();
-  expect(writeText).toHaveBeenCalledWith('upgradePrompt ' + issuer + '/api/mcp');
+  expect(writeText).toHaveBeenCalledWith(
+    'upgradePrompt Travel Budget 20260102-030405 ' + issuer + '/api/mcp'
+  );
+  expect(mock.revokeGrant).not.toHaveBeenCalled();
+});
+it('identifies only the updated connection and repeats the correct last use before revocation', async () => {
+  const expiresAt = new Date(Date.now() + 3600000);
+  const upgradedAt = new Date(Date.now() - 120000);
+  const createdAt = new Date(Date.now() - 3600000);
+  const lastUsedAt = new Date();
+  const grant = { clientName: 'Meta Muse', expiresAt, trips: [], allTripScopes: [] };
+  mock.connections.mockResolvedValueOnce([
+    { ...grant, _id: 'separate-11111111' },
+    { ...grant, _id: 'original-22222222', createdAt, upgradedAt, lastUsedAt },
+  ]);
+  render(await Assistants());
+  expect(screen.getByText('permissions.multiple')).toBeVisible();
+  const [separate, original] = screen.getAllByRole('article').map((article) => within(article));
+  expect(separate.getByText('unused')).toBeVisible();
+  expect(separate.queryByText('created')).toBeNull();
+  expect(separate.queryByText('permissions.upgraded')).toBeNull();
+  expect(original.getByText('#22222222')).toBeVisible();
+  expect(original.getByText('created')).toHaveAttribute('datetime', createdAt.toISOString());
+  expect(original.getByText('permissions.upgraded')).toBeVisible();
+  expect(within(original.getByRole('status')).getByRole('time')).toHaveAttribute(
+    'datetime',
+    upgradedAt.toISOString()
+  );
+  expect(original.getByText('permissions.useNewCard')).toBeVisible();
+  expect(original.getByText('expires')).toHaveAttribute('datetime', expiresAt.toISOString());
+  expect(original.getByText('lastUsed')).toHaveAttribute('datetime', lastUsedAt.toISOString());
+  fireEvent(document, new Event('visibilitychange'));
+  expect(mock.refresh).not.toHaveBeenCalled();
+  await openRevoke(1);
+  expect(within(screen.getByRole('alertdialog')).getByText('created')).toHaveAttribute(
+    'datetime',
+    createdAt.toISOString()
+  );
+  expect(within(screen.getByRole('alertdialog')).getByText('lastUsed')).toHaveAttribute(
+    'datetime',
+    lastUsedAt.toISOString()
+  );
   expect(mock.revokeGrant).not.toHaveBeenCalled();
 });
 it('selects the requested upgrade operations separately from replacement and renewal', async () => {
@@ -1494,7 +1545,9 @@ it('keeps edits to a different connection when retrying an uncertain revocation'
   expect(budget).toHaveValue('read');
 });
 
-it('copies the whole Muse chat request with the public URL', async () => {
+it('names Muse connections using the local time at copy, even in the same minute', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 16, 23, 59, 59));
   mock.connections.mockResolvedValueOnce([]);
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('navigator', { clipboard: { writeText } });
@@ -1511,9 +1564,20 @@ it('copies the whole Muse chat request with the public URL', async () => {
     'example',
   ])
     expect(screen.getAllByText(key).some((el) => el.closest('details[open]'))).toBe(true);
+  expect(
+    screen.getByText('prompt Travel Budget 20261216-235959 ' + issuer + '/api/mcp')
+  ).toBeVisible();
+  vi.setSystemTime(new Date(2026, 11, 17, 0, 0, 1));
   fireEvent.click(screen.getByRole('button', { name: 'copy' }));
   expect(await screen.findByText('copied')).toBeVisible();
-  expect(writeText).toHaveBeenCalledWith('prompt ' + issuer + '/api/mcp');
+  expect(writeText).toHaveBeenCalledWith(
+    'prompt Travel Budget 20261217-000001 ' + issuer + '/api/mcp'
+  );
+  vi.setSystemTime(new Date(2026, 11, 17, 0, 0, 2));
+  fireEvent.click(screen.getByRole('button', { name: 'copied' }));
+  const latest = 'prompt Travel Budget 20261217-000002 ' + issuer + '/api/mcp';
+  expect(writeText).toHaveBeenLastCalledWith(latest);
+  expect(await screen.findByText(latest)).toBeVisible();
 });
 
 it('keeps a manually selectable prompt when clipboard access fails', async () => {
@@ -1524,7 +1588,9 @@ it('keeps a manually selectable prompt when clipboard access fails', async () =>
   render(await Assistants());
   fireEvent.click(screen.getByRole('button', { name: 'copy' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('failed');
-  expect(screen.getByText('prompt ' + issuer + '/api/mcp')).toBeVisible();
+  expect(screen.getByText(/^prompt Travel Budget \d{8}-\d{6} /)).toHaveTextContent(
+    issuer + '/api/mcp'
+  );
 });
 
 it('hides the setup steps until requested on an existing connection', async () => {

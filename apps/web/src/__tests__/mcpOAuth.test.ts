@@ -616,6 +616,7 @@ describe('Web permission upgrades', () => {
     expect(await names(pair.access_token)).not.toContain('update_itinerary');
     const old = await (await refresh(pair.refresh_token)).json();
     expect(old.scope).not.toContain('itinerary:write');
+    expect(row?.upgradedAt).toBeNull();
     const exchange = () => redeem(code!, { code_verifier: 'n'.repeat(50) });
     const upgraded = await (await exchange()).json();
     expect(upgraded.scope).toBe(request.requested.join(' '));
@@ -623,6 +624,7 @@ describe('Web permission upgrades', () => {
       _id: grantId,
       permissionRevision: 2,
       upgrade: null,
+      upgradedAt: expect.any(Date),
       expiresAt: expiry,
     });
     expect((await exchange()).status).toBe(400);
@@ -632,9 +634,25 @@ describe('Web permission upgrades', () => {
     expect(await names(upgraded.access_token)).toEqual(
       expect.arrayContaining(['update_itinerary', 'append_itinerary_batch'])
     );
+    const upgradedAt = row!.upgradedAt;
     const rotated = await (await refresh(upgraded.refresh_token)).json();
     expect(await names(rotated.access_token)).toContain('update_itinerary');
     expect(await approveStep()).toBeNull();
+    expect((await connections(db, actor.userId, 0))[0].upgradedAt).toEqual(upgradedAt);
+
+    // Removing and restoring a previously granted scope does not require another card.
+    const change = (revision: number, form: FormData) =>
+      editPermissions(db, config, actor, grantId, revision, form);
+    expect(await change(2, permissions(['itinerary:read']))).toBe(true);
+    expect(row?.upgradedAt).toBeNull();
+    expect(await names(rotated.access_token)).not.toContain('update_itinerary');
+    const restore = permissions(scopes);
+    restore.set('ack:itinerary:write', 'on');
+    expect(await change(3, restore)).toBe('password');
+    restore.set('password', password);
+    expect(await change(3, restore)).toBe(true);
+    expect(await names(rotated.access_token)).toContain('update_itinerary');
+    expect(row).toMatchObject({ upgrade: null, upgradedAt: null });
   });
   it('cancels an upgrade without restoring removed permissions or rotating the token', async () => {
     const { config, request, pair, edit, data } = await setup();
@@ -659,7 +677,12 @@ describe('Web permission upgrades', () => {
     expect(await resolveAccess(db, config, pair.access_token)).toMatchObject({
       trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft'] }],
     });
-    expect(row).toMatchObject({ generation: 1, permissionRevision: 2, upgrade: null });
+    expect(row).toMatchObject({
+      generation: 1,
+      permissionRevision: 2,
+      upgrade: null,
+      upgradedAt: null,
+    });
   });
 
   it('lets an unanswered upgrade expire without challenging discovery or expanding access', async () => {

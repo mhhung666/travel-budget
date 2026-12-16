@@ -583,6 +583,10 @@ describe('P21 MCP feature & permission audit', () => {
         activity: Record<string, unknown>;
       };
       const assistants = json.assistants;
+      expect(assistants.created).toContain('{date}');
+      for (const key of ['prompt', 'upgradePrompt']) {
+        expect(getNested(assistants, 'transition.' + key)).toContain('{name}');
+      }
       for (const key of [
         'presetFullHint',
         'confirmHint',
@@ -621,8 +625,6 @@ describe('P21 MCP feature & permission audit', () => {
         'copied',
         'failed',
         'another',
-        'prompt',
-        'upgradePrompt',
         'card',
         'changes',
         'approve',

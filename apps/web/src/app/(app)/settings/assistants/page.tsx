@@ -21,7 +21,8 @@ import { pendingItineraries } from '@/lib/mcp/itineraryDrafts';
 import { pendingBudgetDrafts } from '@/lib/mcp/budgetDrafts';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { AssistantTime } from '@/components/settings/AssistantTime';
 import { AssistantConnections } from '@/components/settings/AssistantConnections';
 import { SettingsSubpage } from '@/components/settings/SettingsSubpage';
 import { ROUTES } from '@/constants/routes';
@@ -34,7 +35,6 @@ export default async function Assistants() {
   const session = await getSession();
   if (!session) redirect(ROUTES.LOGIN);
   const t = await getTranslations('assistants');
-  const format = await getFormatter();
   const oauth = oauthConfig();
   const actorId = session.userId;
   const db = (await dbConnect()).connection.db!;
@@ -117,8 +117,6 @@ export default async function Assistants() {
       .filter((g) => g.trips.some((trip) => trip.scopes.includes('notes:draft')))
       .map((g) => g._id)
   );
-  const date = (value: Date) =>
-    format.dateTime(value, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
   async function save(
     id: string,
     revision: number,
@@ -288,7 +286,9 @@ export default async function Assistants() {
                       className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
                     >
                       {link.title}
-                      <span className="text-xs font-normal">{date(link.createdAt)}</span>
+                      <span className="text-xs font-normal">
+                        <AssistantTime value={link.createdAt.toISOString()} />
+                      </span>
                     </Link>
                   ))}
               </li>
@@ -322,10 +322,10 @@ export default async function Assistants() {
                       .slice(0, 3),
                   ].join(' · ') + (grant.trips.length > 3 ? ' …' : ''),
             summary: t('permissions.' + summary),
-            lastUsed: grant.lastUsedAt
-              ? t('lastUsed', { date: date(grant.lastUsedAt) })
-              : t('unused'),
-            expires: t('expires', { date: date(grant.expiresAt) }),
+            createdAt: grant.createdAt?.toISOString(),
+            lastUsedAt: grant.lastUsedAt?.toISOString(),
+            expiresAt: grant.expiresAt.toISOString(),
+            upgradedAt: grant.upgradedAt?.toISOString(),
             count: draftRequirements.length,
             revoke: revoke.bind(null, grant._id),
             permissions:
@@ -399,7 +399,9 @@ export default async function Assistants() {
                     className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
                   >
                     {t('trip.reviewCreate')}
-                    <span className="text-xs font-normal">{date(d.createdAt)}</span>
+                    <span className="text-xs font-normal">
+                      <AssistantTime value={d.createdAt.toISOString()} />
+                    </span>
                   </Link>
                 ))}
 
@@ -466,12 +468,9 @@ export default async function Assistants() {
                     : t('permissions.features.tripCreate')}
                 </p>
                 <div className="flex items-center justify-between gap-2">
-                  <time
-                    dateTime={item.decidedAt.toISOString()}
-                    className="text-xs text-muted-foreground"
-                  >
-                    {date(item.decidedAt)}
-                  </time>
+                  <span className="text-xs text-muted-foreground">
+                    <AssistantTime value={item.decidedAt.toISOString()} />
+                  </span>
                   {item.status === 'applied' && item.tripId && names.has(item.tripId) && (
                     <Link
                       prefetch={false}

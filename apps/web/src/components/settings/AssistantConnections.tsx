@@ -15,13 +15,16 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { MuseSetup } from './MuseSetup';
+import { AssistantTime } from './AssistantTime';
 
 type Connection = {
   id: string;
   name: string;
   range: string;
-  lastUsed: string;
-  expires: string;
+  createdAt?: string;
+  lastUsedAt?: string;
+  expiresAt: string;
+  upgradedAt?: string;
   summary: string;
   count: number;
   permissions: ReactNode;
@@ -47,6 +50,16 @@ export function AssistantConnections({
   const active = connections.filter((c) => !removed.includes(c.id));
   const current = active.find((c) => c.id === target);
   const identity = (c: Connection) => c.name + ' · #' + c.id.slice(-8);
+  const connectionTimes = (c: Connection) => (
+    <>
+      {c.createdAt && (
+        <p>
+          <AssistantTime value={c.createdAt} label="created" />
+        </p>
+      )}
+      <p>{c.lastUsedAt ? <AssistantTime value={c.lastUsedAt} label="lastUsed" /> : t('unused')}</p>
+    </>
+  );
 
   async function confirm(connection: Connection) {
     if (pending) return;
@@ -75,6 +88,9 @@ export function AssistantConnections({
       </p>
       <MuseSetup endpoint={endpoint} connected={active.length > 0} />
       {!active.length && !endpoint && <p className="text-sm text-muted-foreground">{t('empty')}</p>}
+      {active.length > 1 && (
+        <p className="mb-4 text-sm leading-6 text-muted-foreground">{t('permissions.multiple')}</p>
+      )}
       {active.map((c) => (
         <article key={c.id} className="mb-4 space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
           <header className="flex items-start justify-between gap-2">
@@ -91,9 +107,22 @@ export function AssistantConnections({
             </span>
           </header>
           <div className="flex flex-wrap gap-x-4 text-xs leading-5 text-muted-foreground">
-            <p>{c.lastUsed}</p>
-            <p>{c.expires}</p>
+            {connectionTimes(c)}
+            <p>
+              <AssistantTime value={c.expiresAt} label="expires" />
+            </p>
           </div>
+          {c.upgradedAt && (
+            <div role="status" className="rounded-xl bg-primary/5 p-3 text-sm leading-6">
+              <p className="mb-1 flex flex-wrap items-baseline gap-x-2">
+                <span className="font-semibold text-primary">{t('permissions.upgraded')}</span>
+                <span className="text-xs text-muted-foreground">
+                  <AssistantTime value={c.upgradedAt} />
+                </span>
+              </p>
+              <p>{t('permissions.useNewCard')}</p>
+            </div>
+          )}
           <details className="border-t text-sm">
             <summary className="cursor-pointer py-3 font-medium">{c.summary}</summary>
             {c.permissions}
@@ -147,6 +176,7 @@ export function AssistantConnections({
                   <p className="break-words font-medium text-foreground">
                     {current.range} · {t('permissions.pendingCount', { count: current.count })}
                   </p>
+                  {connectionTimes(current)}
                   <p>{t('permissions.consequences')}</p>
                   <p>{t('manage')}</p>
                 </div>

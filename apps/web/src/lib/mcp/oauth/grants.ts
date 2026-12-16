@@ -43,6 +43,8 @@ type Grant = ReadGrant & {
   permissionRevision?: number;
   // The old token family can only see current scopes, never the requested ones.
   upgrade?: { scopes: TripScope[]; until: Date } | null;
+  // Only the successful code exchange marks the current permissions as upgraded.
+  upgradedAt?: Date | null;
   family?: string;
   expiresAt: Date;
   createdAt: Date;
@@ -435,6 +437,7 @@ export async function editPermissions(
     $set: {
       ...rights,
       upgrade,
+      upgradedAt: null,
       permissionRevision: revision + 1,
     },
   });
@@ -649,6 +652,7 @@ export async function exchange(
               allTripScopes: row.upgrade.scopes,
               permissionRevision: step.revision + 1,
               upgrade: null,
+              upgradedAt: new Date(),
             }
           : {}),
       },
@@ -759,6 +763,8 @@ export async function connections(db: mongo.Db, actorId: string, authVersion: nu
           allTripScopes: 1,
           permissionRevision: 1,
           upgrade: 1,
+          upgradedAt: 1,
+          createdAt: 1,
           lastUsedAt: 1,
           expiresAt: 1,
         },
