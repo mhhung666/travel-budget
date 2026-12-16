@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { OAuthDiagnostic } from '@/lib/mcp/oauth/diagnostics';
-import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { authorizeMcp } from '@/lib/mcp/oauth/http';
 import { readText } from '@/lib/mcp/body';
 import { logger } from '@/lib/logger';
@@ -84,23 +83,7 @@ export async function POST(request: Request) {
     case 'ping':
       return ok({});
     case 'tools/list': {
-      // One interactive challenge per explicit Web request. A client without
-      // step-up support can retry discovery and keep using its existing tools.
-      if ('takeScopeChallenge' in grant && typeof grant.takeScopeChallenge === 'function') {
-        const config = oauthConfig();
-        const scope = await grant.takeScopeChallenge();
-        if (config && scope) {
-          trace.reason = 'scope_upgrade_required';
-          trace.record(403);
-          return new Response(null, {
-            status: 403,
-            headers: {
-              ...headers,
-              'WWW-Authenticate': `Bearer error="insufficient_scope", resource_metadata="${config.issuer}/.well-known/oauth-protected-resource/api/mcp", scope="${scope}"`,
-            },
-          });
-        }
-      }
+      // A pending upgrade does not change which tools this token can discover.
       if ('grantId' in grant) trace.record(200);
       return ok({ tools: listTools(grant) });
     }

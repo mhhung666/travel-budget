@@ -3,6 +3,7 @@
 import type { UpgradeOffer } from '@/lib/mcp/oauth/grants';
 import { requiresAcknowledgement, scopeLabels, type TripScope } from '@/lib/mcp/access';
 import { selectionSummary } from '@/lib/mcp/permissions';
+import { PermissionSelectAll } from '@/components/settings/PermissionSelectAll';
 import { PermissionFields } from '@/components/settings/AssistantPermissions';
 import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
@@ -43,12 +44,16 @@ export function ConsentForm({
 }) {
   const t = useTranslations('assistants');
   const [scopes, setScopes] = useState<TripScope[]>([]);
+  const [confirmed, setConfirmed] = useState<TripScope[]>([]);
   const [separate, setSeparate] = useState(false);
   if (offer && !separate) {
+    const operations = offer.scopes.filter(requiresAcknowledgement);
     const missing = offer.scopes.filter((scope) => !requested.includes(scope));
     return (
       <form action={decide} className="space-y-4">
-        <h2 className="text-lg font-semibold">{t('permissions.complete')}</h2>
+        <h2 className="text-lg font-semibold">
+          {t('permissions.complete')} · <span className="font-mono">#{offer.id.slice(-8)}</span>
+        </h2>
         <p className="text-sm">{t('permissions.switchHint')}</p>
         {missing.length > 0 ? (
           <div role="alert" className="rounded-lg border p-3 text-sm">
@@ -58,6 +63,7 @@ export function ConsentForm({
         ) : (
           <>
             <input type="hidden" name="permissions" value={JSON.stringify(offer.scopes)} />
+            <PermissionSelectAll scopes={operations} checked={confirmed} onChange={setConfirmed} />
             <ul className="divide-y rounded-lg border px-3 text-sm">
               {offer.scopes.map((s) => (
                 <li key={s} className="py-2">
@@ -65,11 +71,23 @@ export function ConsentForm({
                     <label className="flex min-h-11 items-center gap-2">
                       <input
                         required
-                        className="size-4 shrink-0"
+                        className="size-5 shrink-0 accent-primary"
                         type="checkbox"
                         name={'ack:' + s}
+                        checked={confirmed.includes(s)}
+                        onChange={(e) =>
+                          setConfirmed(
+                            e.target.checked
+                              ? [...confirmed, s]
+                              : confirmed.filter((scope) => scope !== s)
+                          )
+                        }
                       />
-                      {t(scopeLabels[s])}
+                      <span
+                        className={s.endsWith(':delete') ? 'font-medium text-warning' : undefined}
+                      >
+                        {t(scopeLabels[s])}
+                      </span>
                     </label>
                   ) : (
                     t(scopeLabels[s])
@@ -79,7 +97,7 @@ export function ConsentForm({
             </ul>
             <label className="flex gap-2 text-sm font-medium">
               <input required className="size-4 shrink-0" type="checkbox" name="allTrips" />
-              {t('permissions.replace')}
+              {t('permissions.acceptUpgrade')}
             </label>
             {offer.offline && !requested.includes('offline_access') && (
               <p className="text-sm text-destructive">{t('permissions.noRefresh')}</p>

@@ -7,7 +7,6 @@ type RefreshPhase =
 type Reason =
   | 'invalid_config'
   | 'origin_denied'
-  | 'scope_upgrade_required'
   | 'missing_bearer'
   | 'invalid_token'
   | 'expired_token'

@@ -5,21 +5,44 @@ import { Check, ChevronDown, Copy, Link2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 
-export function MuseSetup({ endpoint, connected }: { endpoint?: string; connected: boolean }) {
+export function MusePrompt({ endpoint, upgrade = false }: { endpoint: string; upgrade?: boolean }) {
   const t = useTranslations('assistants.transition');
   const [status, setStatus] = useState<'copy' | 'copied' | 'failed'>('copy');
 
-  if (!endpoint)
-    return <p className="mb-5 text-sm text-muted-foreground">{t('connectUnavailable')}</p>;
-
-  async function copy(url: string) {
+  const message = t(upgrade ? 'upgradePrompt' : 'prompt') + ' ' + endpoint;
+  async function copy() {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(message);
       setStatus('copied');
     } catch {
       setStatus('failed');
     }
   }
+
+  return (
+    <>
+      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border bg-muted/40 p-2">
+        <p className="min-w-0 flex-1 basis-48 select-all [overflow-wrap:anywhere] px-1 text-sm leading-6">
+          {message}
+        </p>
+        <Button type="button" className="min-h-11 w-full sm:w-auto" onClick={copy}>
+          {status === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}
+          <span aria-live="polite">{t(status === 'copied' ? 'copied' : 'copy')}</span>
+        </Button>
+      </div>
+      {status === 'failed' && (
+        <p role="alert" className="mt-1 text-destructive">
+          {t('failed')}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function MuseSetup({ endpoint, connected }: { endpoint?: string; connected: boolean }) {
+  const t = useTranslations('assistants.transition');
+  if (!endpoint)
+    return <p className="mb-5 text-sm text-muted-foreground">{t('connectUnavailable')}</p>;
 
   return (
     <details
@@ -51,46 +74,17 @@ export function MuseSetup({ endpoint, connected }: { endpoint?: string; connecte
               <div className="min-w-0 flex-1">
                 <h3 className="font-semibold">{t(step)}</h3>
                 {step === 'endpointLabel' ? (
-                  <>
-                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border bg-muted/40 p-2">
-                      <code className="min-w-0 flex-1 basis-40 select-all break-all px-1 text-xs leading-5">
-                        {endpoint}
-                      </code>
-                      <Button
-                        type="button"
-                        className="min-h-11 w-full sm:w-auto"
-                        onClick={() => copy(endpoint)}
-                      >
-                        {status === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}
-                        <span aria-live="polite">{t(status === 'copied' ? 'copied' : 'copy')}</span>
-                      </Button>
-                    </div>
-                    {status === 'failed' && (
-                      <p role="alert" className="mt-1 text-destructive">
-                        {t('failed')}
-                      </p>
-                    )}
-                  </>
-                ) : step === 'connectHint' ? (
-                  <>
-                    <p className="mt-1 text-muted-foreground">{t('fields')}</p>
-                    <dl className="my-2 grid grid-cols-[auto_1fr] gap-x-4 rounded-xl bg-muted/50 px-3 py-2">
-                      <dt className="text-muted-foreground">{t('name')}</dt>
-                      <dd className="font-medium">Travel Budget</dd>
-                      <dt className="text-muted-foreground">MCP URL</dt>
-                      <dd>{t('paste')}</dd>
-                      <dt className="text-muted-foreground">{t('auth')}</dt>
-                      <dd className="font-medium">OAuth</dd>
-                    </dl>
-                    <p className="text-xs leading-5 text-muted-foreground">{t('optional')}</p>
-                  </>
+                  <MusePrompt endpoint={endpoint} />
                 ) : (
-                  <p className="mt-1 text-muted-foreground">{t('approveHint')}</p>
+                  <p className="mt-1 text-muted-foreground">
+                    {t(step === 'connectHint' ? 'card' : 'approveHint')}
+                  </p>
                 )}
               </div>
             </li>
           ))}
         </ol>
+        <p className="text-muted-foreground">{t('changes')}</p>
         <div className="rounded-xl bg-primary/5 px-4 py-3">
           <p className="font-semibold">{t('try')}</p>
           <p className="mt-1 select-all">{t('example')}</p>

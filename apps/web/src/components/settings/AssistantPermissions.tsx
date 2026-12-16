@@ -1,9 +1,12 @@
 'use client';
 
-import { useActionState, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useActionState, useEffect, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { tripScopes, prerequisites, scopeLabels, type TripScope } from '@/lib/mcp/access';
+import { intlLocale } from '@/lib/relativeTime';
+import { ClientQueryBoundary } from '@/components/common/ClientQueryBoundary';
+import { MusePrompt } from './MuseSetup';
 import { PermissionPresets } from './PermissionPresets';
 import {
   selectionSummary,
@@ -212,6 +215,48 @@ export function PermissionFields({
   );
 }
 
+function UpgradeInstructions({ until, endpoint }: { until: string; endpoint?: string }) {
+  const t = useTranslations('assistants.permissions');
+  const locale = intlLocale(useLocale());
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setExpired(true),
+      Math.max(0, Date.parse(until) - Date.now())
+    );
+    return () => window.clearTimeout(timer);
+  }, [until]);
+  if (expired) return <p>{t('upgradeExpired')}</p>;
+  const deadline = (timeZone?: string) =>
+    t('next', {
+      date: new Intl.DateTimeFormat(locale, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+        timeZone,
+      }).format(new Date(until)),
+    });
+  return (
+    <>
+      <p>
+        <time dateTime={until}>
+          <ClientQueryBoundary fallback={deadline('UTC')}>{deadline()}</ClientQueryBoundary>
+        </time>
+      </p>
+      <ol className="list-decimal space-y-3 ps-5 leading-6">
+        <li>
+          {t('upgradeConnector')}
+          {endpoint && <MusePrompt upgrade endpoint={endpoint} />}
+        </li>
+        <li>{t('upgradeMatch')}</li>
+      </ol>
+      <p className="text-muted-foreground">{t('upgradeFallback')}</p>
+    </>
+  );
+}
+
 export type EditResult =
   'saved' | 'failed' | 'password' | 'limited' | 'reauthorize' | 'canceled' | null;
 export function PermissionEditor({
@@ -226,7 +271,7 @@ export function PermissionEditor({
   initial?: TripScope[];
   legacyDefaults: TripScope[];
   draftRequirements?: TripScope[][];
-  requestedUpgrade?: { scopes: TripScope[]; until: string };
+  requestedUpgrade?: { scopes: TripScope[]; until: string; endpoint?: string };
   save: (previous: EditResult, data: FormData) => Promise<EditResult>;
 }) {
   const t = useTranslations('assistants.permissions');
@@ -272,14 +317,21 @@ export function PermissionEditor({
             className="w-full space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm"
           >
             <h3 className="font-semibold">{t('waiting')}</h3>
-            <p>{t('next', { date: requestedUpgrade.until })}</p>
-            <ul className="list-disc space-y-1 ps-5">
-              {requestedUpgrade.scopes
-                .filter((s) => !initial?.includes(s))
-                .map((s) => (
-                  <li key={s}>{labels(scopeLabels[s])}</li>
-                ))}
-            </ul>
+            <UpgradeInstructions
+              key={requestedUpgrade.until}
+              until={requestedUpgrade.until}
+              endpoint={requestedUpgrade.endpoint}
+            />
+            <details>
+              <summary className="cursor-pointer py-2">{t('additions')}</summary>
+              <ul className="list-disc space-y-1 ps-5">
+                {requestedUpgrade.scopes
+                  .filter((s) => !initial?.includes(s))
+                  .map((s) => (
+                    <li key={s}>{labels(scopeLabels[s])}</li>
+                  ))}
+              </ul>
+            </details>
             <details>
               <summary className="cursor-pointer py-2">{t('scopes')}</summary>
               <code className="block select-all break-words">

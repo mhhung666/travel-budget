@@ -583,6 +583,21 @@ describe('P21 MCP feature & permission audit', () => {
         activity: Record<string, unknown>;
       };
       const assistants = json.assistants;
+      for (const key of [
+        'presetFullHint',
+        'confirmHint',
+        'selectAll',
+        'acceptUpgrade',
+        'reauthHint',
+        'next',
+        'upgradeConnector',
+        'upgradeMatch',
+        'upgradeFallback',
+        'upgradeExpired',
+        'switchHint',
+      ]) {
+        expect(typeof getNested(assistants, 'permissions.' + key)).toBe('string');
+      }
       for (const labelKey of Object.values(scopeLabels)) {
         expect(typeof getNested(assistants, labelKey)).toBe('string');
       }
@@ -606,11 +621,10 @@ describe('P21 MCP feature & permission audit', () => {
         'copied',
         'failed',
         'another',
-        'fields',
-        'auth',
-        'optional',
-        'paste',
-        'name',
+        'prompt',
+        'upgradePrompt',
+        'card',
+        'changes',
         'approve',
         'approveHint',
         'try',
@@ -910,8 +924,6 @@ describe('P21 MCP feature & permission audit', () => {
         permForm(desired, { password, reauthorize: 'on' })
       )
     ).toBe('reauthorize');
-    // Consume the one-time 403 challenge, then verify advertised tools remain unchanged
-    expect((await mcpRpc(pair.access_token, 'tools/list')).status).toBe(403);
     const stillLegacy = (
       (await (await mcpRpc(pair.access_token, 'tools/list')).json()) as {
         result: { tools: { name: string }[] };
@@ -967,12 +979,12 @@ describe('P21 MCP feature & permission audit', () => {
       )
     ).toBe('reauthorize');
 
-    // Before PKCE re-authorization: first tools/list returns 403 challenge; next keeps old tools
-    const challengeRes = await mcpRpc(token1, 'tools/list');
-    expect(challengeRes.status).toBe(403);
-    expect(challengeRes.headers.get('www-authenticate')).toContain('checklists:write notes:read');
+    // Even the first discovery during an upgrade must return the current tools.
+    const first = await mcpRpc(token1, 'tools/list');
+    expect(first.status).toBe(200);
+    expect(first.headers.has('www-authenticate')).toBe(false);
     const preUpgradeTools = (
-      (await (await mcpRpc(token1, 'tools/list')).json()) as {
+      (await first.json()) as {
         result: { tools: { name: string }[] };
       }
     ).result.tools.map((t) => t.name);

@@ -43,7 +43,6 @@ type Grant = ReadGrant & {
   permissionRevision?: number;
   // The old token family can only see current scopes, never the requested ones.
   upgrade?: { scopes: TripScope[]; until: Date } | null;
-  promptRevision?: number | null;
   family?: string;
   expiresAt: Date;
   createdAt: Date;
@@ -387,7 +386,7 @@ export async function editPermissions(
   if (data.get('cancelUpgrade') === 'on') {
     if (!row.upgrade) return false;
     const canceled = await grants(db).updateOne(expected, {
-      $set: { upgrade: null, promptRevision: null, permissionRevision: revision + 1 },
+      $set: { upgrade: null, permissionRevision: revision + 1 },
     });
     return canceled.modifiedCount ? ('canceled' as const) : false;
   }
@@ -436,7 +435,6 @@ export async function editPermissions(
     $set: {
       ...rights,
       upgrade,
-      promptRevision: external ? revision + 1 : null,
       permissionRevision: revision + 1,
     },
   });
@@ -651,7 +649,6 @@ export async function exchange(
               allTripScopes: row.upgrade.scopes,
               permissionRevision: step.revision + 1,
               upgrade: null,
-              promptRevision: null,
             }
           : {}),
       },
@@ -718,39 +715,9 @@ export async function resolveAccess(
     { $set: { lastUsedAt: new Date() } }
   );
   if (!touched.matchedCount) return rejected(trace, 'grant_changed');
-  const prompt =
-    row.upgrade &&
-    row.promptRevision &&
-    row.promptRevision === row.permissionRevision &&
-    row.upgrade.until.getTime() > Date.now() &&
-    scopeList.safeParse(row.upgrade.scopes).success
-      ? {
-          takeScopeChallenge: async () => {
-            const claimed = await grants(db).updateOne(
-              {
-                _id: row._id,
-                generation: row.generation,
-                permissionRevision: row.permissionRevision,
-                promptRevision: row.promptRevision,
-                revokedAt: null,
-                expiresAt: { $gt: new Date() },
-                'upgrade.until': { $gt: new Date() },
-              },
-              { $set: { promptRevision: null } }
-            );
-            if (!claimed.modifiedCount) return null;
-            return [
-              'trips:read',
-              ...row.upgrade!.scopes,
-              ...(row.scope.split(' ').includes('offline_access') ? ['offline_access'] : []),
-            ].join(' ');
-          },
-        }
-      : {};
   if (row.allTripScopes !== undefined) {
     const trips = allTripAccess(row.allTripScopes, await memberTrips(db, row.actorId));
     return {
-      ...prompt,
       actorId: row.actorId,
       trips,
       creationScopes: row.allTripScopes.filter(isCreationScope),
@@ -767,7 +734,6 @@ export async function resolveAccess(
       if (!admins.has(t.tripId)) t.scopes = t.scopes.filter((s) => !requiresAdmin(s));
   }
   return {
-    ...prompt,
     actorId: row.actorId,
     trips: row.trips,
     grantId: row._id,

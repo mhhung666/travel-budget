@@ -412,7 +412,11 @@ export default async function Assistants() {
                 allowed={grant.scope?.split(' ') ?? []}
                 requestedUpgrade={
                   grant.upgrade
-                    ? { scopes: grant.upgrade.scopes, until: date(grant.upgrade.until) }
+                    ? {
+                        scopes: grant.upgrade.scopes,
+                        until: grant.upgrade.until.toISOString(),
+                        endpoint: oauth?.resource,
+                      }
                     : undefined
                 }
                 initial={grant.allTripScopes}

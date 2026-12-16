@@ -12,8 +12,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { requiresAcknowledgement, scopeLabels, type TripScope } from '@/lib/mcp/access';
-import { presets, presetScopes, selectionSummary } from '@/lib/mcp/permissions';
+import {
+  prerequisites,
+  requiresAcknowledgement,
+  scopeLabels,
+  type TripScope,
+} from '@/lib/mcp/access';
+import { PermissionSelectAll } from './PermissionSelectAll';
+import { enabledScopes, presets, presetScopes, selectionSummary } from '@/lib/mcp/permissions';
 
 const icons = { presetRead: Eye, presetDraft: ListChecks, presetFull: ShieldCheck };
 
@@ -37,6 +43,11 @@ export function PermissionPresets({
   const summary = selectionSummary(scopes, allowed);
   const full = presetScopes('presetFull', allowed);
   const confirmations = full.filter((s) => requiresAcknowledgement(s) && !acknowledged.includes(s));
+  // Only add the operations explicitly confirmed in this dialog. Removing an
+  // edit permission also removes the corresponding delete permission.
+  const pendingScopes = enabledScopes(
+    full.filter((s) => !confirmations.includes(s) || checked.includes(s))
+  );
   return (
     <div className="space-y-2">
       <div className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col">
@@ -104,37 +115,50 @@ export function PermissionPresets({
         </div>
       </div>
       <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]">
-          <DialogHeader>
+        <DialogContent className="max-h-[94dvh] grid-rows-[auto_minmax(5rem,1fr)_auto] gap-3 overflow-y-auto p-4 sm:p-6">
+          <DialogHeader className="text-start">
             <DialogTitle>{t('presetFull')}</DialogTitle>
-            <DialogDescription>{t('confirmHint')}</DialogDescription>
+            <DialogDescription className="pe-4">{t('confirmHint')}</DialogDescription>
+            <PermissionSelectAll scopes={confirmations} checked={checked} onChange={setChecked} />
           </DialogHeader>
-          <div className="divide-y overflow-y-auto text-sm">
+          <div className="min-h-0 divide-y overflow-y-auto overscroll-contain text-sm">
             {confirmations.map((scope) => (
-              <label className="flex min-h-11 items-start gap-3 py-3" key={scope}>
+              <label
+                className="flex min-h-11 items-start gap-3 py-3 has-[:disabled]:opacity-60"
+                key={scope}
+              >
                 <input
                   type="checkbox"
                   className="mt-0.5 size-5 shrink-0 accent-primary"
+                  disabled={prerequisites[scope]?.some((s) => !pendingScopes.includes(s))}
                   checked={checked.includes(scope)}
                   onChange={(e) =>
                     setChecked(
-                      e.target.checked ? [...checked, scope] : checked.filter((s) => s !== scope)
+                      e.target.checked
+                        ? [...checked, scope]
+                        : enabledScopes(pendingScopes.filter((s) => s !== scope)).filter((s) =>
+                            confirmations.includes(s)
+                          )
                     )
                   }
                 />
-                <span className="break-words">{labels(scopeLabels[scope])}</span>
+                <span
+                  className={scope.endsWith(':delete') ? 'font-medium text-warning' : undefined}
+                >
+                  {labels(scopeLabels[scope])}
+                </span>
               </label>
             ))}
           </div>
-          <DialogFooter>
+          <DialogFooter className="flex-row justify-end gap-2 sm:space-x-0">
             <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
               {t('cancel')}
             </Button>
             <Button
               type="button"
-              disabled={!confirmations.every((scope) => checked.includes(scope))}
+              disabled={!checked.length}
               onClick={() => {
-                apply(full);
+                apply(pendingScopes);
                 setConfirming(false);
               }}
             >

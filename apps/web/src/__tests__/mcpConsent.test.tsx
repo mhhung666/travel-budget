@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TripReviewForm } from '@/app/(app)/settings/assistants/trips/[id]/TripReviewForm';
 import TripPage from '@/app/(app)/settings/assistants/trips/[id]/page';
@@ -245,6 +245,69 @@ it('enables direct itinerary changes on an existing draft-only connection and re
   expect(screen.queryByLabelText('verify')).toBeNull();
   expect(screen.getByRole('button', { name: 'save' })).toBeEnabled();
 });
+it('offers a new Muse card with a local deadline while keeping the old connection', async () => {
+  const until = new Date(Date.now() + 600000);
+  mock.connections.mockResolvedValueOnce([
+    {
+      _id: 'original-12345678',
+      clientName: 'Meta Muse',
+      expiresAt: new Date(Date.now() + 3600000),
+      trips: [],
+      allTripScopes: ['budget:read'],
+      scope: 'trips:read budget:read',
+      upgrade: { until, scopes: ['budget:read', 'budget:draft'] },
+    },
+  ]);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  render(await Assistants());
+  expect(screen.getByText('#12345678')).toBeVisible();
+  expect(screen.getByText('next')).toHaveAttribute('datetime', until.toISOString());
+  expect(screen.getByText('upgradeMatch')).toBeVisible();
+  expect(screen.getByText('upgradeFallback')).toBeVisible();
+  const guide = within(screen.getByText('upgradeMatch').closest('[role="status"]') as HTMLElement);
+  fireEvent.click(guide.getByRole('button', { name: 'copy' }));
+  expect(await screen.findByText('copied')).toBeVisible();
+  expect(writeText).toHaveBeenCalledWith('upgradePrompt ' + issuer + '/api/mcp');
+  expect(mock.revokeGrant).not.toHaveBeenCalled();
+});
+it('selects the requested upgrade operations separately from replacement and renewal', async () => {
+  const scopes: import('@/lib/mcp/access').TripScope[] = [
+    'budget:read',
+    'budget:draft',
+    'budget:write',
+    'itinerary:read',
+    'itinerary:draft',
+    'itinerary:write',
+  ];
+  const decide = vi.fn().mockResolvedValue(undefined);
+  render(
+    <ConsentForm
+      offer={{ id: 'original-12345678', revision: 1, scopes, offline: true }}
+      requested={['trips:read', ...scopes, 'offline_access']}
+      decide={decide}
+    />
+  );
+  expect(screen.getByText('#12345678')).toBeVisible();
+  const master = screen.getByRole('checkbox', { name: /selectAll/ });
+  fireEvent.click(master);
+  const replacement = screen.getByLabelText('permissions.acceptUpgrade');
+  expect(replacement).not.toBeChecked();
+  expect(screen.getByLabelText('offline')).not.toBeChecked();
+  fireEvent.click(replacement);
+  fireEvent.click(screen.getByLabelText('budgetWrite'));
+  expect(master).toBePartiallyChecked();
+  const submit = screen.getByRole('button', { name: 'permissions.complete' });
+  fireEvent.click(submit);
+  expect(decide).not.toHaveBeenCalled();
+  fireEvent.click(master);
+  fireEvent.click(submit);
+  await waitFor(() => expect(decide).toHaveBeenCalledOnce());
+  const data = decide.mock.calls[0][0] as FormData;
+  expect(data.getAll('ack:budget:write')).toEqual(['on']);
+  expect(data.getAll('ack:itinerary:write')).toEqual(['on']);
+  expect(data.has('offline_access')).toBe(false);
+});
 it('requires renewed consent for the exact settings selection and reports incomplete client scopes', async () => {
   const offer = {
     id: 'g',
@@ -264,7 +327,7 @@ it('requires renewed consent for the exact settings selection and reports incomp
   expect(screen.getByLabelText('budgetWrite')).not.toBeChecked();
   expect(screen.queryByLabelText('offline')).toBeNull();
   fireEvent.click(screen.getByLabelText('budgetWrite'));
-  fireEvent.click(screen.getByLabelText('permissions.replace'));
+  fireEvent.click(screen.getByLabelText('permissions.acceptUpgrade'));
   fireEvent.click(screen.getByRole('button', { name: 'permissions.complete' }));
   await waitFor(() => expect(decide).toHaveBeenCalledOnce());
   expect(decide.mock.calls[0][0].get('decision')).toBe('upgrade');
@@ -1299,6 +1362,7 @@ it('applies one preset to every trip without enabling renewal or unrequested wri
   preset('presetFull');
   const apply = screen.getByRole('button', { name: 'applyPreset' });
   expect(apply).toBeDisabled();
+  expect(screen.queryByRole('checkbox', { name: /selectAll/ })).toBeNull();
   fireEvent.click(screen.getByRole('checkbox', { name: /itineraryWrite/ }));
   fireEvent.click(apply);
   expect(form().get('ack:itinerary:write')).toBe('on');
@@ -1330,13 +1394,22 @@ it('requires each new direct and advanced authorization, with no acknowledgement
   const full = screen.getByRole('button', { name: /presetFull/ });
   fireEvent.click(full);
   const apply = screen.getByRole('button', { name: 'applyPreset' });
-  const boxes = screen.getAllByRole('checkbox');
-  expect(boxes).toHaveLength(4);
-  for (const box of boxes) {
-    expect(box).not.toBeChecked();
-    expect(apply).toBeDisabled();
-    fireEvent.click(box);
-  }
+  const master = screen.getByRole('checkbox', { name: /selectAll/ });
+  expect(master).not.toBeChecked();
+  expect(apply).toBeDisabled();
+  fireEvent.click(master);
+  expect(master).toBeChecked();
+  expect(master.closest('label')).toHaveTextContent('4 / 4');
+  fireEvent.click(screen.getByRole('checkbox', { name: /editActivities/ }));
+  const deletion = screen.getByRole('checkbox', { name: /deleteActivities/ });
+  expect(deletion).toBeDisabled();
+  expect(deletion).not.toBeChecked();
+  expect(master).toBePartiallyChecked();
+  expect(master.closest('label')).toHaveTextContent('2 / 4');
+  fireEvent.click(master);
+  fireEvent.click(master);
+  expect(apply).toBeDisabled();
+  fireEvent.click(master);
   expect(form().get('permissions')).toBe('[]');
   fireEvent.click(apply);
   for (const op of ['edit', 'delete', 'attach', 'write'])
@@ -1348,6 +1421,39 @@ it('requires each new direct and advanced authorization, with no acknowledgement
   expect(screen.getByRole('button', { name: 'applyPreset' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
   expect(JSON.parse(String(form().get('permissions')))).toEqual(['itinerary:read']);
+});
+
+it('applies only the checked actions and discards cancelled selections', () => {
+  const decide = vi.fn();
+  render(
+    <ConsentForm
+      requested={[
+        'trips:read',
+        'itinerary:read',
+        'itinerary:draft',
+        'itinerary:edit',
+        'itinerary:delete',
+        'offline_access',
+      ]}
+      decide={decide}
+    />
+  );
+  const full = screen.getByRole('button', { name: /presetFull/ });
+  const master = () => screen.getByRole('checkbox', { name: /selectAll/ });
+  fireEvent.click(full);
+  fireEvent.click(master());
+  fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+  fireEvent.click(full);
+  expect(master()).not.toBeChecked();
+  fireEvent.click(master());
+  fireEvent.click(screen.getByRole('checkbox', { name: /deleteActivities/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'applyPreset' }));
+  const data = new FormData(full.closest('form')!);
+  expect(data.get('ack:itinerary:edit')).toBe('on');
+  expect(data.has('ack:itinerary:delete')).toBe(false);
+  expect(JSON.parse(String(data.get('permissions')))).not.toContain('itinerary:delete');
+  expect(data.has('offline_access')).toBe(false);
+  expect(decide).not.toHaveBeenCalled();
 });
 
 it('keeps edits to a different connection when retrying an uncertain revocation', async () => {
@@ -1388,7 +1494,7 @@ it('keeps edits to a different connection when retrying an uncertain revocation'
   expect(budget).toHaveValue('read');
 });
 
-it('walks through setup and copies just the public connector URL', async () => {
+it('copies the whole Muse chat request with the public URL', async () => {
   mock.connections.mockResolvedValueOnce([]);
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('navigator', { clipboard: { writeText } });
@@ -1398,11 +1504,8 @@ it('walks through setup and copies just the public connector URL', async () => {
     'body',
     'endpointLabel',
     'connectHint',
-    'fields',
-    'OAuth',
-    'MCP URL',
-    'paste',
-    'optional',
+    'card',
+    'changes',
     'approve',
     'approveHint',
     'example',
@@ -1410,10 +1513,10 @@ it('walks through setup and copies just the public connector URL', async () => {
     expect(screen.getAllByText(key).some((el) => el.closest('details[open]'))).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'copy' }));
   expect(await screen.findByText('copied')).toBeVisible();
-  expect(writeText).toHaveBeenCalledWith(issuer + '/api/mcp');
+  expect(writeText).toHaveBeenCalledWith('prompt ' + issuer + '/api/mcp');
 });
 
-it('keeps a manually selectable URL when clipboard access fails', async () => {
+it('keeps a manually selectable prompt when clipboard access fails', async () => {
   mock.connections.mockResolvedValueOnce([]);
   vi.stubGlobal('navigator', {
     clipboard: { writeText: vi.fn().mockRejectedValue(new Error('blocked')) },
@@ -1421,7 +1524,7 @@ it('keeps a manually selectable URL when clipboard access fails', async () => {
   render(await Assistants());
   fireEvent.click(screen.getByRole('button', { name: 'copy' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('failed');
-  expect(screen.getByText(issuer + '/api/mcp')).toBeVisible();
+  expect(screen.getByText('prompt ' + issuer + '/api/mcp')).toBeVisible();
 });
 
 it('hides the setup steps until requested on an existing connection', async () => {

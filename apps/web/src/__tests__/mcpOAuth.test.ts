@@ -567,10 +567,9 @@ describe('Web permission upgrades', () => {
       permissionRevision: 1,
     });
     expect(JSON.stringify(row)).not.toContain(password);
-    const challenge = await tools(pair.access_token);
-    expect(challenge.status).toBe(403);
-    expect(challenge.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
-    expect(challenge.headers.get('www-authenticate')).toContain(request.requested.join(' '));
+    const discovery = await tools(pair.access_token);
+    expect(discovery.status).toBe(200);
+    expect(discovery.headers.has('www-authenticate')).toBe(false);
     const names = async (t: string) =>
       (await (await tools(t)).json()).result.tools.map((v: { name: string }) => v.name);
     expect(await names(pair.access_token)).toEqual([
@@ -660,7 +659,7 @@ describe('Web permission upgrades', () => {
     expect(await resolveAccess(db, config, pair.access_token)).toMatchObject({
       trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft'] }],
     });
-    expect(row).toMatchObject({ generation: 1, permissionRevision: 2, promptRevision: null });
+    expect(row).toMatchObject({ generation: 1, permissionRevision: 2, upgrade: null });
   });
 
   it('lets an unanswered upgrade expire without challenging discovery or expanding access', async () => {
