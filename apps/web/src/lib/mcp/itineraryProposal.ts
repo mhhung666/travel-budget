@@ -6,12 +6,10 @@ import {
   itineraryActivityInput,
   itineraryEndDayOffsetSchema,
 } from '@travel-budget/contracts';
-import { itineraryImportActivitySchema } from '@/lib/ai/itineraryImportSchema';
 import {
-  createItineraryImportPreview,
-  validateItineraryImportPreview,
-} from '@/lib/ai/itineraryImportPreview';
-import { ITINERARY_IMPORT_LIMITS as limits } from '@/lib/ai/importLimits';
+  ITINERARY_APPEND_ACTIVITY_TYPES,
+  ITINERARY_WRITE_LIMITS as limits,
+} from '@/lib/itineraryLimits';
 import { dayDiff, dayNumberForDate, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itineraryDayTarget';
 import type { LeanDay } from '@/lib/itineraryRead';
 import { uploadIdListSchema } from './attachmentSchemas';
@@ -23,16 +21,17 @@ export const revision = z
   .max(Number.MAX_SAFE_INTEGER - 1);
 export const expectedDay = z.strictObject({ id: idSchema, revision });
 const clock = itineraryActivityInput.shape.time;
-const appendActivity = itineraryImportActivitySchema
-  .pick({
-    title: true,
-    type: true,
-    locationName: true,
-    time: true,
-    endTime: true,
-    endDayOffset: true,
+const timeSchema = clock.unwrap();
+const appendActivity = z
+  .object({
+    time: timeSchema.optional(),
+    endTime: timeSchema.optional(),
+    endDayOffset: itineraryEndDayOffsetSchema.optional(),
+    title: z.string().trim().min(1).max(limits.activityTitleCharacters),
+    type: z.enum(ITINERARY_APPEND_ACTIVITY_TYPES),
+    locationName: z.string().trim().min(1).max(limits.locationNameCharacters).optional(),
+    uploadIds: uploadIdListSchema.optional(),
   })
-  .extend({ uploadIds: uploadIdListSchema.optional() })
   .strict();
 export const appendDaySchema = z.strictObject({
   kind: z.literal('append'),
@@ -138,22 +137,7 @@ export function checkDay(day: DayProposal, dates: DayDates, current?: CalendarDa
   if (day.kind === 'append') {
     if ((current?.activities?.length ?? 0) + day.activities.length > limits.activitiesPerDay)
       return 'ACTIVITY_LIMIT';
-    const range = { ...dates, existingDates: current ? [day.date] : [] };
-    const preview = createItineraryImportPreview(
-      {
-        sourceSummary: '',
-        warnings: [],
-        days: [
-          {
-            date: day.date,
-            title: day.dayTitle,
-            activities: day.activities.map(({ uploadIds: _u, ...rest }) => rest),
-          },
-        ],
-      },
-      range
-    );
-    if (validateItineraryImportPreview(preview, range).length) return 'INVALID_ARGUMENTS';
+    if (!operation.safeParse(day).success) return 'INVALID_ARGUMENTS';
   } else {
     const target = current?.activities?.find(
       (a) => a._id.toString() === day.activityId.toLowerCase()

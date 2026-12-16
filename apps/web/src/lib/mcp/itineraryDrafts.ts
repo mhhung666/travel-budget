@@ -1,5 +1,6 @@
 import { dayChanges, batchChanges, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
 import {
@@ -260,7 +261,8 @@ export async function itineraryDraftTool(
   const proposal = { ...input, tripId, requestId: input.requestId.toLowerCase() };
   const _id = 'i_' + hash(JSON.stringify([grantId, tripId, proposal.requestId]));
   async function response(row: Draft) {
-    if (!!row.direct !== direct || JSON.stringify(row.proposal) !== JSON.stringify(proposal))
+    // Older schemas serialized the same activity fields in a different order.
+    if (!!row.direct !== direct || !isDeepStrictEqual(row.proposal, proposal))
       return { error: 'REQUEST_ID_REUSED' };
     if (direct)
       return directResult(
@@ -520,7 +522,7 @@ export async function decideItinerary(
             if (form) return 'overlap';
             next = 'conflict';
           } else if (day.kind === 'append') {
-            const { appendImportDay } = await import('@/lib/ai/itineraryImportDay');
+            const { appendImportDay } = await import('@/lib/itineraryAppend');
             if (scopedUploads.length) {
               const { assertBlobsAvailable } = await import('@/lib/blobReferences');
               await assertBlobsAvailable(

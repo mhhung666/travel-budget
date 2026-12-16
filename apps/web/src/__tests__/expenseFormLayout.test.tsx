@@ -289,3 +289,68 @@ it('still rejects a finite quote whose converted amount exceeds the ledger limit
   expect(onSubmit).not.toHaveBeenCalled();
   expect(screen.getByText('error.exchangeRateRequired')).toBeInTheDocument();
 });
+
+it('omits built-in AI draft inputs and keeps manual receipt upload in add mode', async () => {
+  const user = userEvent.setup();
+  renderForm();
+
+  expect(screen.queryByRole('button', { name: /form\.ai/ })).not.toBeInTheDocument();
+  expect(screen.queryByTestId('receipt-uploader')).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: /form\.moreSettings/ }));
+  expect(screen.getByTestId('receipt-uploader')).toBeInTheDocument();
+});
+
+it('shows restored receipts and submits them even after collapsing more settings', async () => {
+  const scopedKey = 'expense-draft:v1:http://localhost:3000:me:trip:TWD:v2';
+  localStorage.setItem(
+    scopedKey,
+    JSON.stringify({
+      version: 1,
+      savedAt: Date.now(),
+      snapshot: {
+        ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+        contractVersion: 2,
+        form: {
+          payer_id: 'me',
+          original_amount: '150',
+          currency: 'TWD',
+          exchange_rate: '1.0',
+          description: 'Receipt draft',
+          category: 'food',
+          date: '2026-10-21',
+        },
+        splitMode: 'equal',
+        splitState: {
+          me: { selected: true, value: '' },
+          ben: { selected: true, value: '' },
+        },
+        itineraryDayIds: [],
+        tags: [],
+        attachments: [
+          {
+            key: 'receipts/trip/r1.jpg',
+            content_type: 'image/jpeg',
+            size: 1024,
+            uploaded_by: 'me',
+            uploaded_at: '2026-10-21T00:00:00.000Z',
+          },
+        ],
+      },
+    })
+  );
+
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  renderForm({ onSubmit });
+  expect(screen.getByText('form.draft.restored')).toBeInTheDocument();
+  expect(screen.getByTestId('receipt-uploader')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: /form\.moreSettings/ }));
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      original_amount: '150',
+      attachments: [expect.objectContaining({ key: 'receipts/trip/r1.jpg' })],
+    })
+  );
+});

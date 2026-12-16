@@ -92,7 +92,6 @@ vi.mock('@/components/trips/DeferredDialogs', async () => ({
     ) : null,
   ActivityFormDialog: (await import('@/components/trips/detail/itinerary/ActivityFormDialog'))
     .default,
-  ItineraryImportDialog: () => null,
   NewChecklistSheet: () => null,
   NoteEditDialog: () => null,
   PlanNoteSheet: () => null,
@@ -332,6 +331,13 @@ describe('empty states follow what the viewer may actually do', () => {
     renderPage(ItineraryPage);
     expect(screen.getByText('emptyStateHintReadOnly')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'addDay' })).not.toBeInTheDocument();
+  });
+
+  it('itinerary omits the built-in AI import entry while keeping manual day creation for admins', () => {
+    state.role = 'admin';
+    renderPage(ItineraryPage);
+    expect(screen.queryByRole('button', { name: /aiImport/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'addDay' })).toBeInTheDocument();
   });
 });
 

@@ -33,7 +33,6 @@ const cascade = {
   photo: vi.fn(),
   flight: vi.fn(),
   stay: vi.fn(),
-  usage: vi.fn(),
 };
 
 const entry = vi.hoisted(() => ({ enter: vi.fn() }));
@@ -103,7 +102,6 @@ vi.mock('@/models', () => ({
   Photo: { deleteMany: (...args: unknown[]) => cascade.photo(...args) },
   FlightRecord: { updateMany: (...args: unknown[]) => cascade.flight(...args) },
   StayRecord: { updateMany: (...args: unknown[]) => cascade.stay(...args) },
-  AiImportUsage: { deleteMany: (...args: unknown[]) => cascade.usage(...args) },
 }));
 
 import {

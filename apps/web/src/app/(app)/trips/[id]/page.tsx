@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { CalendarDays, Plus, Sparkles } from 'lucide-react';
+import { CalendarDays, Plus } from 'lucide-react';
 import { EmptyState } from '@/components/common';
 import { ClientQueryBoundary } from '@/components/common/ClientQueryBoundary';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
@@ -67,7 +67,6 @@ function ItineraryPageContent() {
     setViewingPhotos,
     pdfOpen,
     setPdfOpen,
-    setAiImportOpen,
     itineraryContent,
     hasImportable,
     importedActivityIds,
@@ -139,17 +138,6 @@ function ItineraryPageContent() {
             fileBaseName={`${trip?.name ?? 'trip'}-${tExport('itinerary.heading')}`}
             disabled={days.length === 0}
           />
-          {isAdmin && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setAiImportOpen(true)}
-              className="gap-2"
-            >
-              <Sparkles className="h-4 w-4" />
-              {tItinerary('aiImport.action')}
-            </Button>
-          )}
           {/* 旅程內的日期都建立後就沒有可新增的目標，入口改成導向既有卡片。 */}
           {isAdmin &&
             days.length > 0 &&

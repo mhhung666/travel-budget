@@ -158,3 +158,24 @@ describe.each(cases)('$name query feedback', ({ Page, action, key, rows, text, e
     expect(screen.queryByText(empty)).not.toBeInTheDocument();
   });
 });
+
+it('renders historical itinerary_imported activity logs cleanly', async () => {
+  mocks.activity.mockResolvedValueOnce({
+    success: true,
+    data: [
+      {
+        id: 'log-1',
+        type: 'itinerary_imported',
+        actor_name: 'Alice',
+        meta: { days: 2, activities: 5 },
+        created_at: '2026-09-08T00:00:00Z',
+      },
+    ],
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <ActivityFeed tripId="trip" />
+    </QueryClientProvider>
+  );
+  await screen.findByText('itineraryImported');
+});

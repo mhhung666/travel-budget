@@ -109,10 +109,10 @@ export function DayReview({
                 {i + 1} · {trip('activities.types.' + item.type)}
               </legend>
               <div className="grid gap-3 sm:grid-cols-2">
-                {field('title:' + i, trip('aiImport.activityTitle'), item.title, 'text', true)}
+                {field('title:' + i, trip('activities.title'), item.title, 'text', true)}
                 {field(
                   'location:' + i,
-                  trip('aiImport.locationName'),
+                  trip('activities.locationName'),
                   item.locationName ?? '',
                   'text',
                   false,

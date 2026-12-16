@@ -6,7 +6,7 @@ import {
   idSchema,
   itineraryActivityInput,
 } from '@travel-budget/contracts';
-import { ITINERARY_IMPORT_LIMITS as limits } from '@/lib/ai/importLimits';
+import { ITINERARY_WRITE_LIMITS as limits } from '@/lib/itineraryLimits';
 import { dayNumberForDate } from '@/lib/itineraryDayTarget';
 import { sortActivities } from '@/lib/itineraryActivities';
 import type { LeanActivity } from '@/lib/itineraryRead';

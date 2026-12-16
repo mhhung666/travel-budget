@@ -13,9 +13,6 @@ export const BudgetDialog = lazyDialog(() => import('./detail/dialogs/BudgetDial
 export const EditTripDialog = lazyDialog(() => import('./detail/dialogs/EditTripDialog'));
 export const ItineraryDayDialog = lazyDialog(() => import('./detail/itinerary/ItineraryDayDialog'));
 export const ActivityFormDialog = lazyDialog(() => import('./detail/itinerary/ActivityFormDialog'));
-export const ItineraryImportDialog = lazyDialog(
-  () => import('@/components/ai-import/ItineraryImportDialog')
-);
 export const NoteEditDialog = lazyDialog<
   ComponentProps<typeof import('./detail/notes/NoteEditDialog').NoteEditDialog> & { open: boolean }
 >(async () => ({

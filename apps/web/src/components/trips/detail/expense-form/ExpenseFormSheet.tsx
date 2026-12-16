@@ -23,7 +23,6 @@ import { CategoryPicker } from './CategoryPicker';
 import { SplitSection } from './SplitSection';
 import { AdvancedFields } from './AdvancedFields';
 import { PayerDateFields } from './PayerDateFields';
-import { ExpenseAiInput } from './ExpenseAiInput';
 import { useExpenseForm, type ExpenseFormData } from './useExpenseForm';
 
 interface ExpenseFormSheetProps {
@@ -66,7 +65,7 @@ interface PendingLeave {
  * 新增／編輯支出表單（UI/UX 重設計 5.3 —— 最高頻操作）。
  * 欄位按輸入頻率排序（docs/archive/history/UX_IMPROVEMENTS.md）：
  * 旅行名稱（可切換）→ 金額（大字、自動聚焦）＋幣別 → 描述 → 分類
- * → 直接可改的付款人／日期／分帳摘要（點開即改分帳）→ 一句話記帳／掃描收據
+ * → 直接可改的付款人／日期／分帳摘要（點開即改分帳）
  * →「更多設定」折疊區（行程日／標籤／匯率／收據）。
  * 預設值＝我付款、今天、全員均分，理想流程三步完成。
  * 行動端為全螢幕 Sheet、桌機為 Dialog（ResponsiveFormSheet 雙形態）。
@@ -146,8 +145,6 @@ export default function ExpenseFormSheet({
     handleValueChange,
     handleSelectAll,
     handleItineraryDayToggle,
-    applyTextDraft,
-    applyReceiptDraft,
     isDirty,
     draftEnabled,
     draftRestored,
@@ -490,20 +487,7 @@ export default function ExpenseFormSheet({
               )}
             </div>
 
-            {/* 5. 次要入口：一句話記帳／掃描收據（AI 只產生草稿，套用後仍可在上方修改） */}
-            {mode === 'add' && (
-              <ExpenseAiInput
-                open={open}
-                tripId={tripId}
-                attachments={attachments}
-                onAttachmentsChange={setAttachments}
-                members={members}
-                onApplyTextDraft={applyTextDraft}
-                onApplyReceiptDraft={applyReceiptDraft}
-              />
-            )}
-
-            {/* 6. 更多設定（折疊）：行程日／標籤／匯率／收據 */}
+            {/* 5. 更多設定（折疊）：行程日／標籤／匯率／收據 */}
             <Button
               type="button"
               variant="ghost"
@@ -514,11 +498,7 @@ export default function ExpenseFormSheet({
             >
               <span className="flex min-w-0 flex-col items-start">
                 <span className="font-medium text-foreground">{tExpense('form.moreSettings')}</span>
-                <span className="text-xs">
-                  {mode === 'edit'
-                    ? tExpense('form.moreSettingsHintWithReceipts')
-                    : tExpense('form.moreSettingsHint')}
-                </span>
+                <span className="text-xs">{tExpense('form.moreSettingsHint')}</span>
               </span>
               {advancedOpen ? (
                 <ChevronUp className="h-4 w-4" />
@@ -547,16 +527,10 @@ export default function ExpenseFormSheet({
                   onRefreshRates={handleRefreshRates}
                 />
 
-                {mode === 'edit' && (
-                  <div className="space-y-2">
-                    <Label>{tExpense('receipts.label')}</Label>
-                    <ReceiptUploader
-                      tripId={tripId}
-                      value={attachments}
-                      onChange={setAttachments}
-                    />
-                  </div>
-                )}
+                <div className="space-y-2">
+                  <Label>{tExpense('receipts.label')}</Label>
+                  <ReceiptUploader tripId={tripId} value={attachments} onChange={setAttachments} />
+                </div>
               </div>
             )}
 

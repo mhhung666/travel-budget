@@ -19,8 +19,6 @@ import {
 import { getPinnedRate, getTripDefaultCurrency } from '@/lib/tripCurrency';
 import { toDateInputValue, toLocalDateInputValue } from '@/lib/dateInput';
 import type { Expense, ExpenseAttachment, Member, TripCurrencySettings } from '@/types';
-import type { NormalizedExpenseTextDraft } from '@/lib/ai/normalizeExpenseTextDraft';
-import type { ReceiptDraft } from '@/lib/ai/receiptDraftSchema';
 
 export interface ExpenseFormData {
   preserve_money?: boolean;
@@ -206,7 +204,10 @@ export function useExpenseForm({
     setTags(snapshot.tags);
     setShowSplit(expandFilled && snapshot.splitMode !== 'equal');
     setShowAdvanced(
-      expandFilled && (snapshot.tags.length > 0 || snapshot.itineraryDayIds.length > 0)
+      expandFilled &&
+        (snapshot.tags.length > 0 ||
+          snapshot.itineraryDayIds.length > 0 ||
+          snapshot.attachments.length > 0)
     );
   }, []);
 
@@ -259,7 +260,7 @@ export function useExpenseForm({
           expense.currency !== baseCurrency ||
             (expense.tags?.length ?? 0) > 0 ||
             (expense.itinerary_day_ids?.length ?? 0) > 0 ||
-            (mode === 'edit' && (expense.attachments?.length ?? 0) > 0)
+            (expense.attachments?.length ?? 0) > 0
         );
         // 關閉時要能分辨「沒動過」和「改到一半」，因此記下帶入當下的內容。
         baselineRef.current = {
@@ -534,89 +535,6 @@ export function useExpenseForm({
     );
   };
 
-  const applyTextDraft = (draft: NormalizedExpenseTextDraft) => {
-    setForm((previous) => {
-      const currency = draft.currency ?? previous.currency;
-      const pinnedRate = getPinnedRate(currencySettings, currency, baseCurrency);
-      const exchangeRate =
-        currency === previous.currency
-          ? previous.exchange_rate
-          : currency === baseCurrency
-            ? '1.0'
-            : pinnedRate != null
-              ? String(pinnedRate)
-              : (exchangeRates[currency]?.toString() ?? '');
-      return {
-        ...previous,
-        description: draft.description,
-        original_amount: String(draft.originalAmount),
-        currency,
-        exchange_rate: exchangeRate,
-        date: draft.date ?? previous.date,
-        category: draft.category ?? previous.category,
-        payer_id: draft.payerId ?? previous.payer_id,
-      };
-    });
-    if (draft.resolvedSplit) {
-      const entries = new Map(
-        draft.resolvedSplit.entries.map((entry) => [entry.memberId, entry.value])
-      );
-      setSplitMode(draft.resolvedSplit.mode);
-      setSplitState(
-        Object.fromEntries(
-          members.map((member) => [
-            member.id,
-            {
-              selected: entries.has(member.id),
-              value: entries.get(member.id) ?? '',
-            },
-          ])
-        )
-      );
-    }
-    // 付款人已直接露出；分帳與標籤有被草稿改動時才展開對應區塊供確認。
-    if (draft.resolvedSplit) setShowSplit(true);
-    if (draft.tags) {
-      setTags(draft.tags);
-      if (draft.tags.length > 0) setShowAdvanced(true);
-    }
-  };
-
-  /** Applies only fields the receipt parser identified unambiguously. */
-  const applyReceiptDraft = (draft: ReceiptDraft) => {
-    const totals = draft.amountCandidates.filter((candidate) => candidate.kind === 'total');
-    const total = totals[0];
-    const canApplyTotal = draft.fieldStatus.total === 'read' && totals.length === 1 && total;
-    const canApplyCurrency = draft.fieldStatus.currency === 'read' && draft.currency;
-    setForm((previous) => {
-      const currency = canApplyCurrency ? draft.currency! : previous.currency;
-      const pinnedRate = getPinnedRate(currencySettings, currency, baseCurrency);
-      const exchangeRate =
-        currency === baseCurrency
-          ? '1.0'
-          : pinnedRate != null
-            ? String(pinnedRate)
-            : (exchangeRates[currency]?.toString() ??
-              (currency === previous.currency ? previous.exchange_rate : ''));
-      return {
-        ...previous,
-        description:
-          draft.fieldStatus.merchantName === 'read' && draft.merchantName
-            ? draft.merchantName
-            : previous.description,
-        original_amount: canApplyTotal ? String(total!.amount) : previous.original_amount,
-        currency,
-        exchange_rate: exchangeRate,
-        date:
-          draft.fieldStatus.transactionDate === 'read' && draft.transactionDate
-            ? draft.transactionDate
-            : previous.date,
-        category: draft.suggestedCategory ?? previous.category,
-      };
-    });
-    return draft.warnings.length > 0 || !canApplyTotal || !canApplyCurrency;
-  };
-
   return {
     form,
     setForm,
@@ -653,8 +571,6 @@ export function useExpenseForm({
     handleValueChange,
     handleSelectAll,
     handleItineraryDayToggle,
-    applyTextDraft,
-    applyReceiptDraft,
     isDirty,
     draftEnabled: draftTripId != null,
     draftRestored,

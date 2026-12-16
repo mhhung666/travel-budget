@@ -87,7 +87,7 @@ CD0 已新增可空的 `endDayOffset`（相對來源日的整數日差）：0＝
 | 舊客戶端         | 更新省略欄位時保留原值，明確 null 才清除；新增省略則未確認。盤點單筆與整天重寫路徑，避免舊 App round-trip 靜默抹除新欄位；無法安全保留的路徑明確拒絕並提示更新                        |
 | Web              | `ItineraryDayCard`、活動表單／`activityDraft`、時間與詳情、批次確認、快取失效及所有讀取投影                                                                                           |
 | App              | `ItineraryScreen`、`DayActions`／`ActivityActions`、`ActivityEditorScreen`／`activityForm`／`presentation`、批次頁、編輯上下文與 operation 恢復解析；保留帳號隔離與登入世代           |
-| AI／匯出／公開   | AI 有明確日期證據才產生日差，否則未確認；預覽可編輯後確認。CSV／PDF 明示起訖日期或未知狀態；公開分享沿用權限。匯出一筆原活動，不把提示匯出成重複活動                                  |
+| MCP／匯出／公開  | MCP 追加活動時若結束時間早於開始時間，須明示結束日。行程草稿可在 Web 編輯後確認。CSV／PDF 明示起訖日期或未知狀態；公開分享沿用權限。匯出一筆原活動，不把提示匯出成重複活動            |
 | 衍生功能         | 盤點首頁今日／下一活動提示、照片時間關聯及其他時間消費者；無時區不能新增精確進行中判斷，也不得因新增日差暗改現有關聯                                                                  |
 
 後端先提供相容讀寫，再上線 Web，最後 App。保留舊資料不批次猜測回填；新 App 面對尚不支援的後端，需明確能力判斷並停用新欄位寫入，不靜默降級。CD0 必須證明舊 App 解析、新舊命令重試及整日寫入安全後，CD1 才能開放新輸入。
@@ -95,7 +95,7 @@ CD0 已新增可空的 `endDayOffset`（相對來源日的整數日差）：0＝
 ## CD0 實作與交接
 
 - MongoDB 欄位為 `activities.endDayOffset`，Web DTO／輸入為 `end_day_offset`，v2／contracts 為 `endDayOffset`；讀取缺欄一律代表未確認，不由起迄時間推定翌日。`itineraryActivityTiming` 共用純 date-only 換算與未知警示，沒有時區／時長判斷；[共同 fixture](fixtures/itinerary-cross-day.json) 涵蓋同日、翌日、多日、較早日期、未知、閏日／跨年、缺時間與無旅行日期，Web／App 測試讀同一份資料。
-- 新增省略欄位儲存 null；單筆更新與 Web 整日覆寫依穩定活動 ID 保留原值，顯式 null 才清除。新值經共用範圍驗證，變動沿既有 revision／trip fence 協調；保留票券、照片／支出關聯與原排序。模型、成員／公開 DTO、Native 閱讀／edit context 同步，公開仍移除訂位碼與票券。筆記新增維持未確認，不新增猜測；AI 日期證據與匯出文案已由 CD1 接入。
+- 新增省略欄位儲存 null；單筆更新與 Web 整日覆寫依穩定活動 ID 保留原值，顯式 null 才清除。新值經共用範圍驗證，變動沿既有 revision／trip fence 協調；保留票券、照片／支出關聯與原排序。模型、成員／公開 DTO、Native 閱讀／edit context 同步，公開仍移除訂位碼與票券。筆記新增維持未確認，不新增猜測；匯出文案已由 CD1 接入。
 - 編輯 context 新增可選 `capabilities.activityEndDayOffset: true`；舊回應缺能力時，新版表單必須停用新日期輸入並提示需要更新後端，不能試送後靜默降級（表單接 CD1／CD2）。舊 App 忽略 additive 讀取欄位，其省略更新保留日期。
 - BD1／BD2 歷史預覽的 target 為 strict decoder，因此預覽及刪除命令新增可選 `includeEndDayOffset: true`；只有主動要求時 targets 才帶日期。舊請求的預覽形狀不變，完整原活動（包含日差）仍參與確認 hash；改日差會使先前確認失效。CD1／CD2 須帶此選項並呈現日期，不能只加入一般閱讀時間。
 - 命令 schema 不替省略欄位補預設；原 frozen payload、UUID hash、終局 receipt 不改寫。重開 SQLite 的舊／新 body、原 UUID 查詢／重送及不可變舊 receipt 保持相容；未知結果不換 UUID。Web 讀取快取 buster 更新，舊讀取資料重抓；獨立 outbox／confirmed journal 不清除。
@@ -105,7 +105,7 @@ CD0 已新增可空的 `endDayOffset`（相對來源日的整數日差）：0＝
 
 - 活動草稿與單筆表單已傳遞日差：新建預設當日、舊活動缺欄仍為未確認；共用時間區依序為開始、結束、結束於、摘要。其他日期支援負日差，未設旅行日期改填第幾天；非法／超出日差上限會停用保存，時鐘倒序只提供可採用的翌日建議，不自動更改或拒絕明確當日。儲存失敗保留草稿。Web 表單與同版 Server Actions 一起部署；獨立 App 的後端能力判斷已由 CD2 接入。
 - 成員／公開日卡、活動選取與無障礙名稱、批次確認、CSV／Markdown／PDF 共用日期摘要：翌日有文字、其他日有完整日期／Day N，缺時間不補午夜，未知不冒充當日／翌日；旅行範圍外仍保留日期並提示。批次新預覽及新提交帶 `includeEndDayOffset: true`，接受衝突後更新選取內的日差；既有持久化 body 及原 UUID 恢復不加新欄位。CSV 現改為每個原活動一列，增加活動／開始日期時間／結束日期時間欄，空日保留一列；PDF 時間摘要改全寬以容納日期，不重複活動。公開 DTO 仍由既有白名單排除訂位碼與私有票券。
-- AI 只保留能在來源找到、且包含日期／同日／翌日等日曆證據的日差；僅有兩個時鐘、證據不存在或無法辨識則保持未確認，預覽可手動修正後才確認。證據摘錄不寫入活動；舊匯入 payload 省略欄位保持省略，原操作重試不重複新增。這是保守的證據檢查，仍須使用者核對，不宣稱 AI 日期推論已獨立驗收。
+- [P23](../../apps/web/docs/AI.md) 已移除內建 AI 匯入與日期證據解析。外部助理透過 MCP 提交結構化活動，後端核對日期範圍與日差，保留既有活動與逐日重送紀錄。
 - 今日／下一活動提示沿用來源日開始時間、照片自動關聯仍依每日行程範圍；沒有新增時區／進行中或跨日照片推論。
 
 ## CD2 App 實作與交接
@@ -148,7 +148,7 @@ CD0 已新增可空的 `endDayOffset`（相對來源日的整數日差）：0＝
 - **iPhone 18 Pro 模擬器**：簡中、最大字級。在表單向左轉、在確認畫面向右轉，裝置方向有變、App 維持 402 × 874 pt 直向；兩次均能捲到操作按鈕。點「繼續編輯」可回表單，單筆刪除預覽也保留起訖日期及取消入口。[確認畫面](evidence/itinerary-cd4-2026-11-07/iphone-review-nov19.png)
 - **iPad Pro 11 吋模擬器**：直向全寬 834 pt 與系統左半視窗 412 pt，各驗四語 × 深淺色 × 預設／最大字級，共 32 組。每組捲到「檢視變更」，核對「確認保存」可用，再點最後的「繼續編輯」。另在日文與 Safari 左右並排操作，確認保存後查回只有原航班、日差仍為 +1、版本只增加一次。[並排確認畫面](evidence/itinerary-cd4-2026-11-07/ipad-split-review-nov19.jpg)
 
-### Web AI 草稿匯入
+### Web AI 草稿匯入（退場前紀錄）
 
 兩份合成航班已從 Web 呼叫 GPT-5 mini，經預覽、確認及隔離 MongoDB 查回。確認前行程均未變動。[兩份原文、修正前後的草稿與保存結果](evidence/itinerary-cd4-2026-11-07/ai-import-nov19.json)
 

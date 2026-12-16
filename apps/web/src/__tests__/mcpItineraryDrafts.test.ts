@@ -16,11 +16,11 @@ import {
   type ItineraryProposal,
 } from '@/lib/mcp/itineraryProposal';
 import { itineraryEditsSchema, planEdits, type EditSource } from '@/lib/mcp/itineraryEdits';
-import { appendImportDay } from '@/lib/ai/itineraryImportDay';
+import { appendImportDay } from '@/lib/itineraryAppend';
 import { rescheduleInTransaction } from '@/lib/itineraryWrite';
 
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
-vi.mock('@/lib/ai/itineraryImportDay', () => ({ appendImportDay: vi.fn() }));
+vi.mock('@/lib/itineraryAppend', () => ({ appendImportDay: vi.fn() }));
 vi.mock('@/lib/itineraryWrite', () => ({
   readItineraryAdmin: async (
     db: mongo.Db,
@@ -589,7 +589,7 @@ it('orders only complete chronological permutations and preserves untimed ties',
 it.each([append, reschedule])(
   'allows a single non-overlapping $kind and no implicit multi-day write',
   async (day) => {
-    const { access } = fixture();
+    const { access, getRecord } = fixture();
     const direct: OAuthGrant = {
       ...grant,
       trips: [{ tripId, scopes: ['itinerary:read', 'itinerary:draft', 'itinerary:write'] }],
@@ -609,6 +609,15 @@ it.each([append, reschedule])(
       tripId,
       requestId: proposal.requestId,
     });
+    if (day.kind === 'append') {
+      // Simulate a direct write stored before the built-in importer was removed.
+      const stored = (getRecord()!.proposal as ItineraryProposal).days[0];
+      if (stored.kind !== 'append') throw new Error('Expected an append');
+      stored.activities = [{ title: 'Breakfast', type: 'food', time: '08:00', endTime: '09:00' }];
+      expect(
+        await run([{ ...day, activities: [{ ...day.activities[0], time: '08:15' }] }])
+      ).toMatchObject({ structuredContent: { error: 'REQUEST_ID_REUSED' } });
+    }
     expect(await run([day])).toEqual(result);
     expect(day.kind === 'append' ? appendImportDay : rescheduleInTransaction).toHaveBeenCalledTimes(
       1

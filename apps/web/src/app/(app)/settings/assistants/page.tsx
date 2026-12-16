@@ -35,6 +35,7 @@ export default async function Assistants() {
   if (!session) redirect(ROUTES.LOGIN);
   const t = await getTranslations('assistants');
   const format = await getFormatter();
+  const oauth = oauthConfig();
   const actorId = session.userId;
   const db = (await dbConnect()).connection.db!;
   const authVersion = session.authVersion ?? 0;
@@ -167,6 +168,23 @@ export default async function Assistants() {
   return (
     <SettingsSubpage title={t('title')}>
       <p className="mb-5 text-sm leading-6 text-muted-foreground">{t('manage')}</p>
+      <section className="mb-6 space-y-2 rounded-2xl border bg-muted/40 p-4 text-sm">
+        <h2 className="font-semibold text-foreground">{t('transition.title')}</h2>
+        <p className="leading-6 text-muted-foreground">{t('transition.body')}</p>
+        {oauth ? (
+          <div className="space-y-1.5 pt-1">
+            <p className="text-xs font-medium text-muted-foreground">
+              {t('transition.endpointLabel')}
+            </p>
+            <p className="break-all rounded-lg border bg-background px-3 py-2 font-mono text-xs text-foreground">
+              {oauth.resource}
+            </p>
+            <p className="text-xs leading-5 text-muted-foreground">{t('transition.connectHint')}</p>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">{t('transition.connectUnavailable')}</p>
+        )}
+      </section>
       <AssistantConnections
         connections={grants.map((grant) => {
           const create = grant.allTripScopes?.includes('trip-create:draft')

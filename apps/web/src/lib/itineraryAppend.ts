@@ -1,12 +1,15 @@
-import { activityCapacityFilter } from '@/lib/itineraryLimits';
+import {
+  activityCapacityFilter,
+  ITINERARY_WRITE_LIMITS,
+  type ItineraryAppendActivityType,
+} from '@/lib/itineraryLimits';
 import { dayNumberForDate } from '@/lib/itineraryDayTarget';
 import { createHash } from 'node:crypto';
 import { rebindAutoPhotosInTransaction } from '@/lib/photoItineraryTransaction';
 import { ItineraryDay } from '@/models';
 import { activitySchema } from '@/lib/validation';
-import { ITINERARY_IMPORT_LIMITS } from '@/lib/ai/importLimits';
 import mongoose from 'mongoose';
-import type { ItineraryImportActivity, ItineraryImportDay } from './itineraryImportSchema';
+
 export type ItineraryImportDayStatus = 'success' | 'already_imported' | 'failed';
 export type ItineraryImportDayErrorCode =
   | 'FORBIDDEN'
@@ -25,6 +28,24 @@ export type ItineraryImportDayResult = {
   errorCode?: ItineraryImportDayErrorCode;
 };
 
+export type ItineraryAppendActivity = {
+  time?: string;
+  endTime?: string;
+  endDayOffset?: number | null;
+  title: string;
+  type: ItineraryAppendActivityType;
+  locationName?: string;
+  note?: string;
+  confirmationCode?: string;
+};
+
+export type ItineraryAppendDay = {
+  date?: string;
+  title?: string;
+  content?: string;
+  activities: Array<ItineraryAppendActivity & { attachments?: ActivityAttachment[] }>;
+};
+
 type ExistingDay = {
   _id: unknown;
   appliedImportKeys?: string[];
@@ -37,12 +58,8 @@ type ActivityAttachment = {
   uploadedBy: string;
   uploadedAt: Date;
 };
-type ImportActivityWithAttachments = ItineraryImportActivity & {
+type ImportActivityWithAttachments = ItineraryAppendActivity & {
   attachments?: ActivityAttachment[];
-};
-type GroupedDay = Omit<ItineraryImportDay, 'activities'> & {
-  date?: string;
-  activities: ImportActivityWithAttachments[];
 };
 
 function importKey(tripId: string, operationId: string, date: string): string {
@@ -103,7 +120,7 @@ async function appendToExistingDay(input: {
     return { date: input.date, status: 'already_imported', addedActivities: 0 };
   }
 
-  const maximumExisting = ITINERARY_IMPORT_LIMITS.activitiesPerDay - input.activities.length;
+  const maximumExisting = ITINERARY_WRITE_LIMITS.activitiesPerDay - input.activities.length;
   if (maximumExisting < 0 || (current.activities?.length ?? 0) > maximumExisting) {
     return failed(input.date, 'ACTIVITY_LIMIT');
   }
@@ -147,7 +164,7 @@ async function applyDay(input: {
   operationId: string;
   startDate: string;
   endDate: string | null;
-  day: GroupedDay;
+  day: ItineraryAppendDay;
   session: mongoose.mongo.ClientSession;
 }): Promise<ItineraryImportDayResult> {
   const date = input.day.date;
@@ -155,7 +172,7 @@ async function applyDay(input: {
   if (date < input.startDate || (input.endDate && date > input.endDate)) {
     return failed(date, 'DATE_OUTSIDE_TRIP');
   }
-  if (input.day.activities.length > ITINERARY_IMPORT_LIMITS.activitiesPerDay) {
+  if (input.day.activities.length > ITINERARY_WRITE_LIMITS.activitiesPerDay) {
     return failed(date, 'ACTIVITY_LIMIT');
   }
 

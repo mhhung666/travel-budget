@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useQueryClient } from '@tanstack/react-query';
 import { itineraryDayAnchorId } from '@/components/trips/detail/itinerary';
 import type { LocationOption } from '@/components/location/LocationAutocomplete';
 import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
@@ -17,7 +16,6 @@ import {
   useTripCollectionLinks,
   useTripShell,
 } from '@/hooks/queries';
-import { tripKeys } from '@/hooks/queries/keys';
 import type { ActivityPayload } from '@/hooks/queries/useItineraryMutations';
 import { useToast } from '@/hooks/use-toast';
 import { useEditTrip } from '@/hooks/useEditTrip';
@@ -32,7 +30,7 @@ import {
 } from '@/lib/collectionImport';
 import { exportItinerary, type ExportFormat } from '@/lib/exporters';
 import { activityAnchorId, projectItineraryContinuations } from '@/lib/itineraryContinuations';
-import { dateForDayNumber, toDateOnly, tripDateList } from '@/lib/itineraryDayTarget';
+import { toDateOnly, tripDateList } from '@/lib/itineraryDayTarget';
 import { intlLocale } from '@/lib/relativeTime';
 import { getTripPhase, ongoingDayNumber } from '@/lib/tripStatus';
 import type {
@@ -60,21 +58,12 @@ export function useItineraryPageController() {
   const locale = useLocale();
 
   const { toast } = useToast();
-  const queryClient = useQueryClient();
 
   const itineraryQuery = useItinerary(tripId);
-  const { data: days = [], isLoading: loading, refetch: refetchItinerary } = itineraryQuery;
+  const { data: days = [], isLoading: loading } = itineraryQuery;
   const continuations = useMemo(() => projectItineraryContinuations(days), [days]);
   const tripQuery = useTrip(tripId);
   const { data: trip } = tripQuery;
-  const tripStart = toDateOnly(trip?.start_date);
-  const existingImportDates = useMemo(
-    () =>
-      tripStart
-        ? itineraryQuery.data?.map((day) => dateForDayNumber(tripStart, day.day_number))
-        : undefined,
-    [itineraryQuery.data, tripStart]
-  );
   const { data: shell } = useTripShell(tripId);
   const phase = trip ? getTripPhase(trip.start_date, trip.end_date).phase : null;
   // Secondary overview data is phase-specific and does not block itinerary content.
@@ -138,7 +127,6 @@ export function useItineraryPageController() {
   // Dialog states
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dayEditorFocus, setDayEditorFocus] = useState<'notes' | undefined>();
-  const [aiImportOpen, setAiImportOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<'add' | 'edit'>('add');
   const [editingDay, setEditingDay] = useState<ItineraryDay | null>(null);
   // 輕量單一活動對話框；activity 未給＝新增、給了＝編輯該筆。null＝關閉。
@@ -418,11 +406,6 @@ export function useItineraryPageController() {
     }
   };
 
-  const handleAiImported = () => {
-    void refetchItinerary();
-    void queryClient.invalidateQueries({ queryKey: tripKeys.activity(tripId) });
-  };
-
   const notifyCollectionImported = () => toast({ title: tAct('importedSuccess') });
 
   return {
@@ -443,8 +426,6 @@ export function useItineraryPageController() {
     loading,
     continuations,
     trip,
-    tripStart,
-    existingImportDates,
     shell,
     phase,
     checklists,
@@ -464,8 +445,6 @@ export function useItineraryPageController() {
     dialogOpen,
     setDialogOpen,
     dayEditorFocus,
-    aiImportOpen,
-    setAiImportOpen,
     dialogMode,
     editingDay,
     activityDialog,
@@ -500,7 +479,6 @@ export function useItineraryPageController() {
     handleDeleteDay,
     confirmDeleteDay,
     handleDialogSubmit,
-    handleAiImported,
     notifyCollectionImported,
   };
 }

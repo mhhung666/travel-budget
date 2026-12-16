@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 2026-12-16：Web 移除內建 AI 匯入（P23）
+
+- 依 [P23 退場說明](../apps/web/docs/plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫)移除 Web 內建 AI 行程匯入、自然語言記帳、收據掃描、每日額度卡、`/api/ai/*`、`src/lib/ai/*`、`AiImportUsage` 與 `@ai-sdk/gateway`、`@ai-sdk/openai`、`ai` 依賴及 `AI_*` 環境變數。
+- 於「設定 → 已連接的 AI 助理」新增外部 MCP 轉換說明與端點指引，並在新增支出表單「更多設定」恢復手動收據上傳；既有歷史資料（`itinerary_imported` 動態紀錄、`appliedImportKeys`）與 48 項 MCP 工具、草稿審核及直接寫入維持不變。
+- 修正 MCP 重送舊行程草稿或直接寫入時因欄位順序不同而遭拒的問題。[隔離資料庫補跑 697 項](../apps/web/docs/plans/EXTERNAL_AI.md#隔離資料庫驗收)全部通過。Muse 三種匯入流程與跨端實機驗收仍待完成。
+
 ### 2026-12-16：Web Muse 自動取得 Client ID
 
 - 新增 [Muse 動態註冊](../apps/web/docs/plans/EXTERNAL_AI.md#助理自動取得-client-id)，支援自動取得公開編號 `muse`。限原有兩個回呼，保留手填與既有連線，不需新增環境變數。

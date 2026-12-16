@@ -242,6 +242,16 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       };
       const review = await propose(proposal.requestId),
         stale = await propose(randomUUID());
+      // Pre-P23 drafts stored activity fields in title/type/time order.
+      await db.collection<mongo.Document & { _id: string }>('mcpitinerarydrafts').updateOne(
+        { _id: review.id },
+        {
+          $set: {
+            'proposal.days.1.activities': [{ title: 'Lunch', type: 'food', time: '12:00' }],
+          },
+        }
+      );
+      expect((await propose(proposal.requestId)).id).toBe(review.id);
       const decide = (row: typeof review, date: string) => {
         const form = new FormData();
         for (const [k, v] of Object.entries({

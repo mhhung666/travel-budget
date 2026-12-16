@@ -7,7 +7,6 @@ import {
   ActivityFormDialog,
   EditTripDialog,
   ItineraryDayDialog,
-  ItineraryImportDialog,
 } from '@/components/trips/DeferredDialogs';
 import {
   AlertDialog,
@@ -28,7 +27,6 @@ export function ItineraryPageDialogs({ controller: c }: { controller: ItineraryP
   const {
     tripId,
     trip,
-    tripStart,
     days,
     isAdmin,
     tItinerary,
@@ -40,10 +38,6 @@ export function ItineraryPageDialogs({ controller: c }: { controller: ItineraryP
     setViewingPhotos,
     editTripDialog,
     handleEditTrip,
-    aiImportOpen,
-    setAiImportOpen,
-    existingImportDates,
-    handleAiImported,
     dayEditorFocus,
     dialogMode,
     dialogOpen,
@@ -88,16 +82,6 @@ export function ItineraryPageDialogs({ controller: c }: { controller: ItineraryP
         onClose={editTripDialog.closeDialog}
         onSubmit={handleEditTrip}
         trip={trip ?? null}
-      />
-
-      <ItineraryImportDialog
-        open={aiImportOpen}
-        onClose={() => setAiImportOpen(false)}
-        tripId={tripId}
-        existingDates={existingImportDates}
-        tripStartDate={tripStart}
-        tripEndDate={toDateOnly(trip?.end_date)}
-        onImported={handleAiImported}
       />
 
       {/* Add/Edit Dialog */}

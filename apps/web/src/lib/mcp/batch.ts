@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { dateSchema } from '@travel-budget/contracts';
-import { ITINERARY_IMPORT_LIMITS as limits } from '@/lib/ai/importLimits';
+import { ITINERARY_WRITE_LIMITS as limits } from '@/lib/itineraryLimits';
 import { expenseProposal, identity } from './ledgerProposal';
 import { appendDaySchema, type DayProposal } from './itineraryProposal';
 

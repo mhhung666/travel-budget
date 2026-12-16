@@ -8,7 +8,7 @@
 
 - 多人旅程、真人／虛擬成員、多幣別支出、四種分攤方式、個人預算與還款結算。
 - 每日行程、票券、共享相簿、清單、筆記與活動紀錄。
-- AI 行程匯入、自然語言記帳與收據草稿（受限試用，確認後才寫入）。
+- 透過 MCP 連接外部 AI 助理（Meta Muse），支援個人預算、行程、分帳、還款、虛擬成員、清單與隨手記的草稿審核與授權直接寫入。
 - 個人／群組統計、旅行地圖、年度回顧、旅行成就。
 - 站內／Email／Web Push 通知、PWA 與離線新增支出、四語系與深色模式。
 
@@ -90,11 +90,9 @@ cp .env.example .env
 | `JWT_SECRET` | ✅ | session JWT 簽章密鑰（至少 32 字元，無 fallback）。產生：`openssl rand -base64 48` |
 | `MONGODB_URI` | ✅ | MongoDB 連線字串（**不帶** `NEXT_PUBLIC_`，不暴露給前端） |
 | `R2_*`（6 個） | ⬜ | Cloudflare R2：收據 / 票券 / 頭像。未設定則上傳功能停用，其餘正常 |
-| `RESEND_API_KEY` / `RESEND_FROM` / `APP_URL` | ⬜ | Email 通知。未設定則不寄信，站內通知不受影響 |
+| `RESEND_API_KEY` / `RESEND_FROM` / `APP_URL` | ⬜ | Email 通知。站台網址 `APP_URL` 也用於啟用 [MCP OAuth](docs/plans/EXTERNAL_AI.md#p211-oauth-用戶端設定) |
 | `CRON_SECRET` | ⬜ | 保護 `/api/cron/*` 排程路由。未設定則 cron route 一律拒絕 |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | ⬜ | Web Push。未設定則推播停用 |
-| `AI_PROVIDER` / `AI_MODEL` / provider key | ⬜ | AI 行程匯入、收據與文字記帳；支援 Vercel AI Gateway 或 OpenAI 直連。三種功能共用 `AI_MODEL`，模型須支援圖片輸入。未設定時只停用 AI 解析 |
-| `AI_DAILY_*` / `AI_*_MICRO_USD*` | ⬜ | 所有 AI 草稿共用的 MongoDB 持久化每日 request／成本上限；預設適合低流量試用，舊 `AI_IMPORT_*` 名稱仍相容 |
 
 > 所有選用的外部服務皆 **env-gated**：未設定也能正常啟動與 CI build，只有對應功能停用。各變數的詳細說明見 [.env.example](.env.example)。
 
@@ -121,9 +119,6 @@ pnpm dev
 | `pnpm format` / `pnpm format:check` | Prettier 格式化 / 檢查 |
 | `pnpm test` / `pnpm test:run` | Vitest（watch / 單次） |
 | `pnpm test:coverage` | 測試覆蓋率報告 |
-| `pnpm test:ai-import-eval` | 明確啟用 live AI fixture 評估（會使用額度；可由 `AI_IMPORT_EVAL_CASE_LIMIT` 限制樣本） |
-| `pnpm test:ai-expense-text-eval` | 明確啟用自然語言記帳 live 評估（會使用額度；可限制案例數與間隔） |
-| `pnpm test:ai-receipt-eval` | 明確啟用收據圖片 live 評估（會使用圖片模型額度；可由 `AI_RECEIPT_EVAL_CASE_LIMIT` 限制樣本） |
 | `pnpm migrate:status` / `:up` / `:down` / `:create` | migrate-mongo 資料遷移（見 [docs/archive/details/MIGRATIONS.md](docs/archive/details/MIGRATIONS.md)） |
 
 ## 部署與版本

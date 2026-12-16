@@ -27,4 +27,3 @@ export {
   type DatePrecision,
 } from './FlightRecord';
 export { StayRecord, type StayRecordDoc } from './StayRecord';
-export { AiImportUsage, AI_IMPORT_USAGE_SCOPES, type AiImportUsageDoc } from './AiImportUsage';

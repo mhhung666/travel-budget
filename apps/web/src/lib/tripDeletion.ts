@@ -29,6 +29,7 @@ export async function clearTripChildren(
     await db.collection(name).updateMany({ trip }, { $set: { trip: null } }, { session });
   const tripId = trip.toHexString();
   await db.collection('receiptwrites').deleteMany({ trip: tripId }, { session });
+  // Clean up any legacy Web AI quota rows within their TTL.
   await db
     .collection('aiimportusages')
     .deleteMany({ scope: 'trip', scopeKey: tripId }, { session });

@@ -10,7 +10,7 @@ export const ACTIVITY_TYPES = [
   'expense_deleted', // 刪除支出
   'payment_recorded', // 登記還款
   'member_joined', // 新成員加入
-  'itinerary_imported', // AI 匯入行程
+  'itinerary_imported', // 歷史紀錄：舊版 Web AI 匯入行程（保留相容）
 ] as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];

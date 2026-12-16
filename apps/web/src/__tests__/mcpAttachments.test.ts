@@ -49,7 +49,7 @@ vi.mock('@/lib/expenseMaintenance', () => ({
   readAssistantExpense: mocks.readAssistantExpense,
 }));
 vi.mock('@/lib/memberManagement', () => ({ roster: mocks.roster }));
-vi.mock('@/lib/ai/itineraryImportDay', () => ({ appendImportDay: mocks.appendImportDay }));
+vi.mock('@/lib/itineraryAppend', () => ({ appendImportDay: mocks.appendImportDay }));
 vi.mock('@/lib/mcp/itineraryEditWrite', () => ({ writeEdits: mocks.writeEdits }));
 vi.mock('@/lib/itineraryWrite', () => ({ readItineraryAdmin: mocks.readItineraryAdmin }));
 

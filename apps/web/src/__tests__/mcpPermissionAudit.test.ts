@@ -577,7 +577,11 @@ describe('P21 MCP feature & permission audit', () => {
     for (const locale of ['zh', 'zh-CN', 'en', 'jp']) {
       const json = JSON.parse(
         readFileSync(resolve(process.cwd(), 'src/i18n/messages', locale + '.json'), 'utf8')
-      ) as { assistants: Record<string, unknown> };
+      ) as {
+        assistants: Record<string, unknown>;
+        itinerary: Record<string, unknown>;
+        activity: Record<string, unknown>;
+      };
       const assistants = json.assistants;
       for (const labelKey of Object.values(scopeLabels)) {
         expect(typeof getNested(assistants, labelKey)).toBe('string');
@@ -592,6 +596,12 @@ describe('P21 MCP feature & permission audit', () => {
       for (const field of activityChangeFields) {
         expect(typeof getNested(assistants, 'activity.fields.' + field)).toBe('string');
       }
+      for (const key of ['title', 'body', 'endpointLabel', 'connectHint', 'connectUnavailable']) {
+        expect(typeof getNested(assistants, 'transition.' + key)).toBe('string');
+      }
+      expect(typeof getNested(json.itinerary, 'activities.title')).toBe('string');
+      expect(typeof getNested(json.itinerary, 'activities.locationName')).toBe('string');
+      expect(typeof json.activity.itineraryImported).toBe('string');
     }
   });
 

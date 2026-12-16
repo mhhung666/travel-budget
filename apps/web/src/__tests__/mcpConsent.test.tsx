@@ -695,7 +695,7 @@ it('shows only current trip names in settings and revokes the selected connectio
     'href',
     '/settings/assistants/budget/draft1'
   );
-  expect(screen.getByText(/budget/)).toBeVisible();
+  expect(screen.getByText('basic · budget · draft')).toBeVisible();
   expect(screen.getByText('unavailable')).toBeVisible();
   expect(screen.queryByText(/itinerary/)).toBeNull();
   mock.revokeGrant.mockResolvedValueOnce('revoked');
@@ -891,7 +891,7 @@ it('shows the target and requests explicit deletion confirmation on an editable 
   expect(screen.getByLabelText('acceptDeletion')).toBeRequired();
   fireEvent.click(screen.getByRole('button', { name: 'applyBatch' }));
   expect(decide).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('aiImport.activityTitle'), { target: { value: 'Park' } });
+  fireEvent.change(screen.getByLabelText('activities.title'), { target: { value: 'Park' } });
   fireEvent.click(screen.getByLabelText('acceptDeletion'));
   fireEvent.click(screen.getByRole('button', { name: 'applyBatch' }));
   await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
@@ -941,13 +941,13 @@ it('preserves edits when an overlap needs acknowledgment and displays the explic
     />
   );
   expect(screen.getByLabelText('timing.endDate')).toHaveValue('2028-03-01');
-  fireEvent.change(screen.getByLabelText('aiImport.activityTitle'), {
+  fireEvent.change(screen.getByLabelText('activities.title'), {
     target: { value: 'Red-eye' },
   });
   expect(decide).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'applyDay' }));
   const check = await screen.findByRole('checkbox');
-  expect(screen.getByLabelText('aiImport.activityTitle')).toHaveValue('Red-eye');
+  expect(screen.getByLabelText('activities.title')).toHaveValue('Red-eye');
   fireEvent.click(check);
   fireEvent.click(screen.getByRole('button', { name: 'applyDay' }));
   await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
@@ -1488,4 +1488,22 @@ it('keeps edits to a different connection when retrying an uncertain revocation'
   expect(screen.getByText('#first')).toBeVisible();
   expect(budget).toBeInTheDocument();
   expect(budget).toHaveValue('read');
+});
+
+it('renders the external assistant transition guide and MCP URL when APP_URL is configured', async () => {
+  mock.connections.mockResolvedValueOnce([]);
+  render(await Assistants());
+  expect(screen.getByRole('heading', { name: 'transition.title' })).toBeInTheDocument();
+  expect(screen.getByText('transition.body')).toBeInTheDocument();
+  expect(screen.getByText(issuer + '/api/mcp')).toBeInTheDocument();
+  expect(screen.getByText('transition.connectHint')).toBeInTheDocument();
+});
+
+it('shows the unavailable connection notice when APP_URL is unset', async () => {
+  vi.stubEnv('APP_URL', '');
+  mock.connections.mockResolvedValueOnce([]);
+  render(await Assistants());
+  expect(screen.getByRole('heading', { name: 'transition.title' })).toBeInTheDocument();
+  expect(screen.getByText('transition.connectUnavailable')).toBeInTheDocument();
+  expect(screen.queryByText('transition.connectHint')).not.toBeInTheDocument();
 });

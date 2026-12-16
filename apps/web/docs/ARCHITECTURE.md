@@ -12,7 +12,7 @@
 
 ## 核心資料流
 
-Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新整理及瀏覽器快取。主要業務操作透過 Server Actions，資料由 Mongoose 存入 MongoDB；API routes 另處理 AI 草稿、公開分享、匯率與排程等入口。
+Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新整理及瀏覽器快取。主要業務操作透過 Server Actions，資料由 Mongoose 存入 MongoDB；API routes 另處理 MCP、公開分享、匯率、排程與手機 `/api/v2` 等入口。
 
 | 程式位置                             | 職責                                                           |
 | ------------------------------------ | -------------------------------------------------------------- |
@@ -21,7 +21,7 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 | [src/actions](../src/actions/)       | 業務操作、授權與資料寫入                                       |
 | [src/hooks](../src/hooks/)           | 頁面／表單狀態協調（如 `useItineraryPageController`）與快取更新 |
 | [src/models](../src/models/)         | 帳號、旅程、支出、還款及其他資料模型  |
-| [src/lib](../src/lib/)               | 分帳、權限、儲存、通知、AI 與離線同步 |
+| [src/lib](../src/lib/)               | 分帳、權限、儲存、通知、MCP 與離線同步 |
 | [src/i18n](../src/i18n/)             | 繁中、簡中、英文、日文                |
 | [migrations](../migrations/)         | 資料結構、索引與回填遷移              |
 
@@ -38,7 +38,7 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 - 公開分享採獨立資料邊界：不輸出私人預算、收據或成員限定筆記；公開相簿不輸出位置、EXIF 或內部 key。
 - 行程與跨資料集合的寫入使用交易及衝突檢查，需要支援交易的 MongoDB replica set 或 sharded cluster。刪除相關資料須明確處理，外部檔案清理由持久化工作補送。
 - [外部 MCP 助理](plans/EXTERNAL_AI.md#p10-行程批次編輯與刪除)可經 Web 分項授權直接寫入，行程批次交易會重驗管理員身分、版本及刪除權限。[支出修改、分帳調整與刪除](plans/EXTERNAL_AI.md#p11-支出修改分帳調整與刪除)沿用 `maintainExpense`，變更、授權重驗、草稿狀態與操作收據在同一交易提交。
-- Web 內建 AI 只產生可編輯草稿，使用者確認後才走既有寫入流程；行程匯入限 admin，支出草稿限成員。支出文字／收據草稿入口由伺服器啟用 v2 帳本授權，支援既有非 TWD 旅行，仍先核對成員與收據 key 歸屬、不寫帳務（收據於 `headObject` 驗證中繼資料後先預扣配額再下載檔案，讀取失敗時自動釋放額度）；三種 AI 入口共用每日使用量及成本限制；模型設定、格式相容性與正規化入口見 [AI 維護與測試](AI.md)。
+- Web 內建 AI 匯入（行程匯入、文字記帳、收據掃描）已於 [P23](plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫) 移除；[行程按日追加服務](../src/lib/itineraryAppend.ts)與[容量／長度上限](../src/lib/itineraryLimits.ts)保留供 MCP 使用。資料庫保留 `ActivityLog.itinerary_imported` 歷史事件、`ItineraryDay.appliedImportKeys` 與 `tripDeletion.ts` 的遺留 `aiimportusages` 清理，確保既有紀錄正常顯示與刪除；退場說明見 [AI 退場與轉換指南](AI.md)。
 - Service worker 快取頁面與資源；查詢快取及離線新增支出保存於 IndexedDB，登出時一併清除查詢快取、離線佇列與 SW 的 `'r2-images'` 快取。不可快取 Server Action POST 或 API 寫入；改變持久化快取格式時須更新 `PERSIST_BUSTER`。
 - 新增介面字串須補齊四語。路由不帶語系前綴，路徑使用 [routes.ts](../src/constants/routes.ts) 的 builder。
 - PWA 需以 `pnpm build`（webpack）及 `pnpm start` 驗證；開發模式不啟用 service worker。
@@ -51,7 +51,7 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 
 跨旅行統計、金額排序／分頁及年度回顧按帳本幣別分組，不加總混合幣別。旅行列表、跨旅行統計與年度回顧的子文件單位驗證按幣別批次查詢，每批固定兩次索引探查，仍逐一核對成員預算；年度回顧也檢查所有目前名冊成員的預算，任一單位與旅程基準不符便拒絕整頁帳務讀取，與 stats 相同。讀取 action 保留 LEDGER_DATA_INVALID 等帳本錯誤碼，不轉為可重試的 INTERNAL_ERROR。CSV／Markdown 欄位明示基準及原幣／匯率，JSON 支出匯出使用 `{ version: 2, ledger, expenses }`，空匯出也保留單位；結算輸出帶單位。年度回顧 PNG 依目前選取幣別輸出。既有 PDF 是行程閱讀器，沒有帳務金額，不新增帳務 PDF。結算與旅行統計首版只顯示基準，不換算成第三種幣別。
 
-Web 畫面只透過在 v2 context 執行的 Server Action 身分（`withLedgerAuth`，如 `getLedger*`、`createLedgerExpense`）及 `/api/public/v2/trips/:code/*` 分享 adapter；舊版 bundle 用的 v1 Server Action 身分已於 B5d-3 刪除。舊公開路徑 `/api/public/trips/*` 已於 B5e 刪除（404）。AI 草稿與行程匯入 route 也在 v2 context 讀旅行（行程匯入於 B5e 補上，非 TWD 旅行不再回 500）。共用服務只有一套 v2 路徑：v1 分支已於 B5 後續整理移除，`lib/ledger.ts` 不再提供版本判斷，沒有 context 時需要單位的讀寫直接回 `LEDGER_DATA_INVALID`，不會退回 v1；不接受 header 切換單位。無版本的 receipt 是 v1 留下的，查詢或重送都回 `CLIENT_UPGRADE_REQUIRED`。寫入的首次回應即是保存的終局（含 `ledger`），重播結果與首次相同。新版公開財務讀取使用唯一 URL 與 no-store，避免舊 service worker 回傳 TWD 快取；公開輸出仍不含私人預算、收據 key 或私人 revision。11 組公開 v2 route 使用中立 handler（唯讀快照 `lib/publicTripReads.ts`、匿名認領 `lib/publicMemberClaims.ts`），以 `withPublicLedgerV2` 在帳本 context 執行，不讀 session。PWA 離線佇列中缺 `contractVersion` 的舊紀錄（舊 bundle 存的 v1 body）只解碼列出、不再送出，也不計入本機預估，僅能由使用者匯出或明確捨棄。
+Web 畫面只透過在 v2 context 執行的 Server Action 身分（`withLedgerAuth`，如 `getLedger*`、`createLedgerExpense`）及 `/api/public/v2/trips/:code/*` 分享 adapter；舊版 bundle 用的 v1 Server Action 身分已於 B5d-3 刪除。舊公開路徑 `/api/public/trips/*` 已於 B5e 刪除（404）。共用服務只有一套 v2 路徑：v1 分支已於 B5 後續整理移除，`lib/ledger.ts` 不再提供版本判斷，沒有 context 時需要單位的讀寫直接回 `LEDGER_DATA_INVALID`，不會退回 v1；不接受 header 切換單位。無版本的 receipt 是 v1 留下的，查詢或重送都回 `CLIENT_UPGRADE_REQUIRED`。寫入的首次回應即是保存的終局（含 `ledger`），重播結果與首次相同。新版公開財務讀取使用唯一 URL 與 no-store，避免舊 service worker 回傳 TWD 快取；公開輸出仍不含私人預算、收據 key 或私人 revision。11 組公開 v2 route 使用中立 handler（唯讀快照 `lib/publicTripReads.ts`、匿名認領 `lib/publicMemberClaims.ts`），以 `withPublicLedgerV2` 在帳本 context 執行，不讀 session。PWA 離線佇列中缺 `contractVersion` 的舊紀錄（舊 bundle 存的 v1 body）只解碼列出、不再送出，也不計入本機預估，僅能由使用者匯出或明確捨棄。
 
 建立／加入、修改／刪除支出、登記／撤銷還款及預算／幣別設定先將固定 UUID、原 body、版本、單位及 revision 存入帳號／環境隔離的 IndexedDB：全新 UUID 初次確認直接送出寫入（由服務交易內核對原 receipt，省去預查往返），重啟恢復或既有 UUID 才先查詢原 receipt 且只有 `not_found` 重送相同操作；載入日誌時僅對 `pending` 項目執行完整 Zod 驗證，未受旅行保留參照的已結案項目依 7 天期限與 50 筆上限自動修剪。不明結果保留，透過全域恢復提示補查，不換 UUID 或讓使用者捨棄。明確的寫入拒絕（包含服務驗證前拒絕）先將 journal 終局保存為 rejected，再解除旅行保留，允許使用者修正並重新確認。手動恢復被拒時，保留四語說明直到使用者關閉提示；關閉不刪除 journal，結果不明仍可補查。receipt 補查的拒絕不能推斷原寫入失敗。BC1c 建立表單透過 `useTripCreationConfirmation` 追蹤同一 journal，恢復後完成回呼只處理一次；本機來源離線仍可讀，登入世代失效便遮蔽舊確認與晚到結果。選配好友不在建立 journal 內，恢復不自動重送。C 新增只呼叫一次寫入 action，由服務先查原 receipt，再於交易內核對，避免瀏覽器重複補查。終局衝突重讀後須再次確認；支出、設定與結算各有 HMAC revision。修改／刪除活動與 receipt 同交易，重播不增加紀錄。設定使用同一 `actor:UUID` receipt 唯一 namespace，其中 `budget.set` 由 Web 與 Mobile 共用，`currency.set` 保留 Web 設定路徑。
 
@@ -155,6 +155,6 @@ Web TripList 與 Native list 模式共用 tripListOrder 的日曆日／封存置
 
 ## 行程共用寫入（2A）
 
-Web `itinerary.actions.ts` 保留 cookie 身分／RPC，資料維護抽至 `lib/itineraryMaintenance.ts`；Native `lib/itineraryWrite.ts` 把共用效果與 actor:UUID receipt 包進同一管理員 trip fence 交易。create／update／delete helper 可明確接收已授權 transaction context，不開巢狀交易；附件 storage 僅在提交後清理，工作先同交易保存。既有 Web 舊輸入及附件／AI 路徑不變。Native edit-context／receipt 是 readonly snapshot，日／活動版本與刪除關聯摘要用於重新確認；契約／限制集中於 [2A](../../mobile/docs/BACKEND_CONTRACT.md#2a-行程維護服務與恢復契約)。
+Web `itinerary.actions.ts` 保留 cookie 身分／RPC，資料維護抽至 `lib/itineraryMaintenance.ts`；Native `lib/itineraryWrite.ts` 把共用效果與 actor:UUID receipt 包進同一管理員 trip fence 交易。create／update／delete helper 可明確接收已授權 transaction context，不開巢狀交易；附件 storage 僅在提交後清理，工作先同交易保存。既有 Web 舊輸入及附件路徑不變。Native edit-context／receipt 是 readonly snapshot，日／活動版本與刪除關聯摘要用於重新確認；契約／限制集中於 [2A](../../mobile/docs/BACKEND_CONTRACT.md#2a-行程維護服務與恢復契約)。
 
 BD1 `itineraryBatchDelete.ts` 在既有 parent fence 內一次驗證所選版本／確認上下文、移除活動、退役無引用票券並寫入 `itinerarymutationrequests` 終局，與單筆 command 共用 actor／UUID namespace。cookie `itineraryBatch.actions.ts` 與 bearer `mobile/itineraryBatchDelete.ts` 分別授權後共用服務；preview／lookup 走管理員唯讀 snapshot。Web `ActivityBatchDeletionProvider` 管理單日選取，`confirmedWebWrites` 新增 `activities.delete` 並沿用隔離／限速／旅行保留；未知結果只查原 UUID，終局落盤才解鎖。契約與待驗見 [共同設計](../../../docs/design/ITINERARY_BATCH_DELETE.md#bd1-實作與交接)，App 多選留待 BD2。

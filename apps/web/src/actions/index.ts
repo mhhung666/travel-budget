@@ -18,9 +18,6 @@ export {
 } from './auth.actions';
 export type { AuthUser, AuthUserWithCreatedAt } from './auth.actions';
 
-// AI usage allowance
-export { getAiUsageSummary, type AiUsageSummary } from './aiUsage.actions';
-
 // Trip actions
 export { getLedgerTripLanding as getTripLanding } from './tripLanding.actions';
 export {
@@ -85,12 +82,6 @@ export {
   deleteItineraryDay,
   getItineraryAttachmentUrl,
 } from './itinerary.actions';
-
-export {
-  confirmItineraryImport,
-  type ItineraryImportConfirmation,
-  type ItineraryImportDayResult,
-} from './itineraryImport.actions';
 
 // Checklist actions（打包清單 / 待辦）
 export {

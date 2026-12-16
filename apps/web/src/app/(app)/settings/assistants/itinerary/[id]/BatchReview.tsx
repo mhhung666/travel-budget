@@ -107,7 +107,7 @@ export function BatchReview({
                   </p>
                 )}
                 {item.title !== undefined &&
-                  field('title' + suffix, trip('aiImport.activityTitle'), item.title, 200, true)}
+                  field('title' + suffix, trip('activities.title'), item.title, 200, true)}
                 {item.locationName !== undefined &&
                   field('locationName' + suffix, t('replaceLocation'), item.locationName, 300)}
                 {item.note !== undefined &&

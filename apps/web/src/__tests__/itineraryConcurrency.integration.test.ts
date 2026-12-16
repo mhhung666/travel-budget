@@ -15,7 +15,12 @@ import {
   mutateItineraryActivity,
   updateItineraryDay,
 } from '@/actions/itinerary.actions';
-import { confirmItineraryImport } from '@/actions/itineraryImport.actions';
+import { appendImportDay, failed, type ItineraryImportDayResult } from '@/lib/itineraryAppend';
+import {
+  ItineraryDayUpdateError,
+  withItineraryDayUpdateTransaction,
+} from '@/lib/itineraryDayUpdate';
+import { getTripMembership } from '@/lib/permissions';
 import { withNotePlanningTransaction } from '@/lib/notePlanningTransaction';
 import { addTripPhotos, deletePhotos, updatePhoto } from '@/actions/photo.actions';
 import { updateTrip } from '@/actions/trip.actions';
@@ -1306,12 +1311,71 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
             date: '2026-09-01',
             title: 'Imported day',
             activities: Array.from({ length: count }, (_, i) => ({
-              title: `AI ${i}`,
-              type: 'other',
+              title: `Visit ${i}`,
+              type: 'other' as const,
             })),
           },
         ],
         warnings: [],
+      },
+    };
+  }
+  async function runItineraryAppend(tripIdOrCode: string, input: ReturnType<typeof importDraft>) {
+    const session = (await mocks.session()) as { userId: string } | null;
+    if (!session) return { success: false as const, code: 'UNAUTHORIZED' };
+    const membership = await getTripMembership(session.userId, tripIdOrCode, {
+      validateChildren: false,
+    });
+    if (!membership) return { success: false as const, code: 'NOT_FOUND' };
+    if (membership.role !== 'admin') return { success: false as const, code: 'FORBIDDEN' };
+    const db = mongoose.connection.db!;
+    const days: ItineraryImportDayResult[] = [];
+    for (const day of input.draft.days) {
+      try {
+        days.push(
+          await withItineraryDayUpdateTransaction(
+            db,
+            membership.tripId,
+            session.userId,
+            async (transactionSession, parent) => {
+              const startDate = parent.startDate
+                ? parent.startDate.toISOString().slice(0, 10)
+                : null;
+              if (!startDate) return failed(day.date ?? '', 'TRIP_DATES_REQUIRED');
+              return appendImportDay(
+                db,
+                {
+                  tripId: membership.tripId,
+                  operationId: input.operationId,
+                  startDate,
+                  endDate: parent.endDate ? parent.endDate.toISOString().slice(0, 10) : null,
+                  day,
+                  session: transactionSession,
+                },
+                parent
+              );
+            }
+          )
+        );
+      } catch (error) {
+        const code =
+          error instanceof ItineraryDayUpdateError && error.code === 'FORBIDDEN'
+            ? 'FORBIDDEN'
+            : 'INTERNAL_ERROR';
+        days.push(failed(day.date ?? '', code));
+      }
+    }
+    return {
+      success: true as const,
+      data: {
+        operationId: input.operationId,
+        days,
+        summary: {
+          successfulDays: days.filter((d) => d.status === 'success').length,
+          addedActivities: days.reduce((sum, d) => sum + d.addedActivities, 0),
+          alreadyImportedDays: days.filter((d) => d.status === 'already_imported').length,
+          failedDays: days.filter((d) => d.status === 'failed').length,
+        },
       },
     };
   }
@@ -1631,7 +1695,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
     expect(callback).not.toHaveBeenCalled();
   });
 
-  it('shares capacity and revision contracts with note planning and AI import', async () => {
+  it('shares capacity and revision contracts with note planning and itinerary appends', async () => {
     const day = await seed(12);
     const note = await Note.create({ trip: tripId, text: 'From note', createdBy: member });
     const gate = headBarrier(1);
@@ -1644,13 +1708,13 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
     expect(await planNote(tripId, note.id, { day_id: day.id })).toMatchObject({ success: true });
     mocks.session.mockResolvedValue({ userId: admin.toHexString() });
     const draft = importDraft(2);
-    expect(await confirmItineraryImport(tripId, draft)).toMatchObject({
+    expect(await runItineraryAppend(tripId, draft)).toMatchObject({
       success: true,
       data: { summary: { addedActivities: 2 } },
     });
     gate.release();
     expect(await pending).toMatchObject({ code: 'CONFLICT' });
-    expect(await confirmItineraryImport(tripId, draft)).toMatchObject({
+    expect(await runItineraryAppend(tripId, draft)).toMatchObject({
       success: true,
       data: { summary: { alreadyImportedDays: 1 } },
     });
@@ -1669,13 +1733,13 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
   });
 
   it.each([false, true])(
-    'deduplicates concurrent AI confirmations (existing day: %s)',
+    'deduplicates concurrent itinerary appends (existing day: %s)',
     async (existing) => {
       if (existing) await seed();
       const input = importDraft();
       const results = await Promise.all([
-        confirmItineraryImport('r2verify', input),
-        confirmItineraryImport(tripId, input),
+        runItineraryAppend('r2verify', input),
+        runItineraryAppend(tripId, input),
       ]);
       expect(
         results
@@ -1719,7 +1783,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
         return original.apply(this, args);
       });
       try {
-        expect(await confirmItineraryImport(tripId, input)).toMatchObject({
+        expect(await runItineraryAppend(tripId, input)).toMatchObject({
           success: true,
           data: {
             days: [{ status: 'failed', errorCode: 'INTERNAL_ERROR' }, { status: 'success' }],
@@ -1735,7 +1799,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
         expect(first!.revision).toBe(0);
         expect(first!.appliedImportKeys).toHaveLength(0);
       } else expect(first).toBeNull();
-      expect(await confirmItineraryImport(tripId, input)).toMatchObject({
+      expect(await runItineraryAppend(tripId, input)).toMatchObject({
         success: true,
         data: {
           days: [{ status: 'success' }, { status: 'already_imported' }],
@@ -1750,7 +1814,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
   );
 
   it.each(['demoted', 'deleting', 'deleted'])(
-    'rejects an AI import when the trip is %s after initial authorization',
+    'rejects an itinerary append when the trip is %s after initial authorization',
     async (change) => {
       const db = mongoose.connection.db!;
       const trip = new mongo.ObjectId(tripId);
@@ -1777,7 +1841,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
           return original.apply(this, args);
         });
       try {
-        expect(await confirmItineraryImport(tripId, importDraft())).toMatchObject({
+        expect(await runItineraryAppend(tripId, importDraft())).toMatchObject({
           success: true,
           data: {
             days: [{ status: 'failed', errorCode: 'FORBIDDEN' }],
@@ -1808,7 +1872,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
         return original.apply(this, args);
       });
     try {
-      expect(await confirmItineraryImport(tripId, importDraft())).toMatchObject({
+      expect(await runItineraryAppend(tripId, importDraft())).toMatchObject({
         success: true,
         data: {
           days: [{ status: 'success' }],
@@ -1820,8 +1884,8 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
     }
   });
 
-  it('initializes revisions when AI import creates a day', async () => {
-    expect(await confirmItineraryImport(tripId, importDraft())).toMatchObject({
+  it('initializes revisions when an append creates a day', async () => {
+    expect(await runItineraryAppend(tripId, importDraft())).toMatchObject({
       success: true,
       data: { summary: { successfulDays: 1 } },
     });
