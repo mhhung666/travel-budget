@@ -22,6 +22,7 @@ const suites = [
   'itineraryWrite',
   'ledger',
   'mcpReads',
+  'mcpWorkflows',
   'memberIdentity',
   'memberManagement',
   'mobileExpenseWrite',

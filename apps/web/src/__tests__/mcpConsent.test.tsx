@@ -126,6 +126,7 @@ afterEach(() => {
   vi.useRealTimers();
   cleanup();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -133,7 +134,6 @@ it('uses one opt-in for future trips and keeps expense history separate from dra
   const decide = vi.fn().mockResolvedValue(undefined);
   render(
     <ConsentForm
-      trips={[{ id: '1', name: 'Ski' }]}
       requested={[
         'trips:read',
         'members:read',
@@ -145,11 +145,9 @@ it('uses one opt-in for future trips and keeps expense history separate from dra
       decide={decide}
     />
   );
-  fireEvent.click(screen.getByLabelText('Ski'));
-  fireEvent.click(screen.getByLabelText(/permissions.all/));
   expect(screen.queryByLabelText('Ski')).toBeNull();
   const field = (key: string) => screen.getByLabelText('features.' + key);
-  expect(field('budget')).toBeDisabled();
+  expect(screen.queryByLabelText('features.budget')).toBeNull();
   const draft = (key: string) => field(key).querySelector('option[value="draft"]');
   expect(draft('expenses')).toBeDisabled();
   expect(field('expenses').querySelector('option[value="direct"]')).toBeDisabled();
@@ -257,18 +255,11 @@ it('requires renewed consent for the exact settings selection and reports incomp
     offline: true,
   };
   const decide = vi.fn().mockResolvedValue(undefined);
-  const view = render(
-    <ConsentForm trips={[]} offer={offer} requested={['trips:read']} decide={decide} />
-  );
+  const view = render(<ConsentForm offer={offer} requested={['trips:read']} decide={decide} />);
   expect(screen.getByRole('alert')).toHaveTextContent('budget:write');
   expect(screen.queryByRole('button', { name: 'permissions.complete' })).toBeNull();
   view.rerender(
-    <ConsentForm
-      trips={[]}
-      offer={offer}
-      requested={['trips:read', ...offer.scopes]}
-      decide={decide}
-    />
+    <ConsentForm offer={offer} requested={['trips:read', ...offer.scopes]} decide={decide} />
   );
   expect(screen.getByLabelText('budgetWrite')).not.toBeChecked();
   expect(screen.queryByLabelText('offline')).toBeNull();
@@ -393,47 +384,30 @@ it('preserves existing direct, advanced, history, and checklist checkboxes when 
   expect(screen.getByLabelText('history')).toBeChecked();
 });
 
-it('requires opt-in per trip and clears optional permissions on deselection', () => {
-  render(
-    <ConsentForm
-      trips={[
-        { id: '1', name: 'Ski' },
-        { id: '2', name: 'City' },
-      ]}
-      requested={['trips:read', 'budget:read', 'budget:draft']}
-      decide={vi.fn()}
-    />
-  );
-  const allow = screen.getByRole('button', { name: 'allow' });
-  expect(allow).toBeDisabled();
-  const ski = screen.getByLabelText('Ski');
-  fireEvent.click(ski);
-  expect(allow).toBeEnabled();
-  expect(screen.queryByLabelText('itinerary')).toBeNull();
-  const budget = screen.getByLabelText('budget');
-  expect(budget).not.toBeChecked();
-  expect(screen.queryByLabelText('draft')).toBeNull();
-  fireEvent.click(budget);
-  expect(screen.getByLabelText('draft')).not.toBeChecked();
-  fireEvent.click(screen.getByLabelText('draft'));
-  fireEvent.click(budget);
-  expect(screen.queryByLabelText('draft')).toBeNull();
-  fireEvent.click(budget);
-  expect(screen.getByLabelText('draft')).not.toBeChecked();
-  fireEvent.click(ski);
-  expect(allow).toBeDisabled();
-  fireEvent.click(ski);
-  expect(screen.getByLabelText('budget')).not.toBeChecked();
+it('shares only basic trip details until a permission is selected, even with no trips', async () => {
+  const decide = vi.fn().mockResolvedValue(undefined);
+  render(<ConsentForm requested={['trips:read']} decide={decide} />);
+  expect(screen.getByText('permissions.all')).toBeVisible();
+  expect(screen.getByText('permissions.allHint')).toBeVisible();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: /preset/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'permissions.allowAll' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledOnce());
+  expect(Object.fromEntries(decide.mock.calls[0][0])).toEqual({
+    allTrips: 'on',
+    permissions: '[]',
+    decision: 'allow',
+  });
 });
 it('requires a fresh acknowledgement for direct access and clears it on downgrade', () => {
   render(
     <ConsentForm
-      trips={[]}
       requested={['trips:read', 'budget:read', 'budget:draft', 'budget:write']}
       decide={vi.fn()}
     />
   );
-  fireEvent.click(screen.getByLabelText(/permissions.all/));
   const budget = screen.getByLabelText('features.budget');
   expect(budget).toHaveValue('off');
   fireEvent.change(budget, { target: { value: 'direct' } });
@@ -459,14 +433,12 @@ it('preserves a validated login return path and never redirects an invalid reque
   expect(target.pathname).toBe('/oauth/authorize');
   expect(Object.fromEntries(target.searchParams)).toEqual(params);
 });
-it('keeps group accounting permissions separate and clears dependent checkboxes for the same trip', () => {
+it('does not re-enable dependent permissions when restoring member access', () => {
   render(
     <ConsentForm
-      trips={[{ id: '1', name: 'Ski' }]}
       requested={[
         'trips:read',
         'members:read',
-        'expenses:read',
         'expenses:draft',
         'settlement:read',
         'repayment:draft',
@@ -474,19 +446,11 @@ it('keeps group accounting permissions separate and clears dependent checkboxes 
       decide={vi.fn()}
     />
   );
-  fireEvent.click(screen.getByLabelText('Ski'));
-  expect(screen.queryByLabelText('expensesDraft')).toBeNull();
-  fireEvent.click(screen.getByLabelText('membersRead'));
-  fireEvent.click(screen.getByLabelText('expensesDraft'));
-  expect(screen.getByLabelText('expensesRead')).not.toBeChecked();
-  expect(screen.queryByLabelText('repaymentDraft')).toBeNull();
-  fireEvent.click(screen.getByLabelText('settlementRead'));
-  fireEvent.click(screen.getByLabelText('repaymentDraft'));
-  fireEvent.click(screen.getByLabelText('membersRead'));
-  fireEvent.click(screen.getByLabelText('membersRead'));
-  expect(screen.getByLabelText('expensesDraft')).not.toBeChecked();
-  fireEvent.click(screen.getByLabelText('settlementRead'));
-  expect(screen.getByLabelText('repaymentDraft')).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: /presetDraft/ }));
+  const members = screen.getByLabelText('features.members');
+  for (const role of ['off', 'read']) fireEvent.change(members, { target: { value: role } });
+  for (const key of ['expenses', 'settlement', 'repayment'])
+    expect(screen.getByLabelText('features.' + key)).toHaveValue('off');
 });
 const ownerId = '1'.repeat(24),
   peerId = '2'.repeat(24);
@@ -664,10 +628,7 @@ it('shows recent activity for the signed-in user with unavailable trip names red
   expect(screen.getByText(/2027-01-02/)).toBeVisible();
 });
 async function openRevoke(index = 0) {
-  fireEvent.keyDown(screen.getAllByRole('button', { name: 'permissions.more' })[index], {
-    key: 'Enter',
-  });
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'revoke' }));
+  fireEvent.click(screen.getAllByRole('button', { name: 'permissions.revokeName' })[index]);
   await screen.findByRole('alertdialog');
 }
 it('shows only current trip names in settings and revokes the selected connection', async () => {
@@ -705,7 +666,8 @@ it('shows only current trip names in settings and revokes the selected connectio
   expect(mock.revokeGrant).not.toHaveBeenCalled();
   await openRevoke();
   fireEvent.click(screen.getByRole('button', { name: 'permissions.confirmRevoke' }));
-  expect(await screen.findByText('empty')).toBeVisible();
+  expect(await screen.findByText('permissions.revoked')).toBeVisible();
+  expect(screen.getByText('endpointLabel')).toBeVisible();
   expect(mock.refresh).toHaveBeenCalledOnce();
   await waitFor(() => expect(mock.revalidate).toHaveBeenCalledWith('/settings/assistants'));
   expect(mock.revokeGrant).toHaveBeenCalledWith({}, 'owner', 'grant1');
@@ -793,30 +755,26 @@ it.each(['origin', 'session', 'valid'])(
     }
   }
 );
-it('gates virtual member drafts on admin status and explicit roster access for each trip', () => {
-  render(
-    <ConsentForm
-      trips={[
-        { id: '1', name: 'Admin trip', isAdmin: true },
-        { id: '2', name: 'Other trip', isAdmin: false },
-      ]}
-      requested={['trips:read', 'members:read', 'members:draft']}
-      decide={vi.fn()}
-    />
-  );
-  fireEvent.click(screen.getByLabelText('Other trip'));
-  fireEvent.click(screen.getByLabelText('membersRead'));
-  expect(screen.queryByLabelText('membersDraft')).toBeNull();
-  fireEvent.click(screen.getByLabelText('Other trip'));
-  fireEvent.click(screen.getByLabelText('Admin trip'));
-  expect(screen.queryByLabelText('membersDraft')).toBeNull();
-  fireEvent.click(screen.getByLabelText('membersRead'));
-  expect(screen.getByLabelText('membersDraft')).not.toBeChecked();
-  fireEvent.click(screen.getByLabelText('membersDraft'));
-  fireEvent.click(screen.getByLabelText('membersRead'));
-  fireEvent.click(screen.getByLabelText('membersRead'));
-  expect(screen.getByLabelText('membersDraft')).not.toBeChecked();
-});
+it.each(['members', 'itinerary'])(
+  'keeps %s drafts dependent on read access even when changing presets',
+  (feature) => {
+    render(
+      <ConsentForm
+        requested={['trips:read', feature + ':read', feature + ':draft']}
+        decide={vi.fn()}
+      />
+    );
+    const level = screen.getByLabelText('features.' + feature);
+    const scopes = () =>
+      JSON.parse(String(new FormData(level.closest('form')!).get('permissions')));
+    fireEvent.change(level, { target: { value: 'draft' } });
+    expect(scopes()).toEqual([feature + ':read', feature + ':draft']);
+    fireEvent.click(screen.getByRole('button', { name: /presetRead/ }));
+    expect(scopes()).toEqual([feature + ':read']);
+    expect(level).toHaveValue('read');
+    expect(screen.queryByRole('button', { name: /presetFull/ })).toBeNull();
+  }
+);
 it('shows the fixed rename target, allows editing only the new name and rejects no-ops', async () => {
   const decide = vi.fn().mockResolvedValue(null);
   render(
@@ -848,11 +806,9 @@ it('keeps advanced editing and deletion opt-in, clearing both when draft access 
         'itinerary:delete',
         'itinerary:write',
       ]}
-      trips={[]}
       decide={vi.fn()}
     />
   );
-  fireEvent.click(screen.getByLabelText(/permissions.all/));
   const feature = screen.getByLabelText('features.itinerary');
   fireEvent.change(feature, { target: { value: 'direct' } });
   expect(screen.queryByLabelText('deleteActivities')).toBeNull();
@@ -898,31 +854,6 @@ it('shows the target and requests explicit deletion confirmation on an editable 
   expect(decide.mock.calls[0][1].get('title:0:1')).toBe('Park');
   expect(decide.mock.calls[0][1].get('acceptDeletion')).toBe('on');
 });
-it('offers itinerary proposals only to an admin who opted into reading the same trip', () => {
-  render(
-    <ConsentForm
-      trips={[
-        { id: '1', name: 'Ski', isAdmin: true },
-        { id: '2', name: 'City', isAdmin: false },
-      ]}
-      requested={['trips:read', 'itinerary:read', 'itinerary:draft']}
-      decide={vi.fn()}
-    />
-  );
-  fireEvent.click(screen.getByLabelText('City'));
-  fireEvent.click(screen.getByLabelText('itinerary'));
-  expect(screen.queryByLabelText('itineraryDraft')).toBeNull();
-  fireEvent.click(screen.getByLabelText('City'));
-  fireEvent.click(screen.getByLabelText('Ski'));
-  expect(screen.queryByLabelText('itineraryDraft')).toBeNull();
-  fireEvent.click(screen.getByLabelText('itinerary'));
-  const draft = screen.getByLabelText('itineraryDraft');
-  expect(draft).not.toBeChecked();
-  fireEvent.click(draft);
-  fireEvent.click(screen.getByLabelText('itinerary'));
-  fireEvent.click(screen.getByLabelText('itinerary'));
-  expect(screen.getByLabelText('itineraryDraft')).not.toBeChecked();
-});
 it('preserves edits when an overlap needs acknowledgment and displays the explicit end date', async () => {
   const decide = vi.fn().mockResolvedValueOnce('overlap').mockResolvedValueOnce(null);
   render(
@@ -961,7 +892,6 @@ it('preserves edits when an overlap needs acknowledgment and displays the explic
 it('requires reading expense history before enabling edits and clears deletion when history is removed', () => {
   render(
     <ConsentForm
-      trips={[]}
       requested={[
         'trips:read',
         'members:read',
@@ -973,7 +903,6 @@ it('requires reading expense history before enabling edits and clears deletion w
       decide={vi.fn()}
     />
   );
-  fireEvent.click(screen.getByLabelText(/permissions.all/));
   fireEvent.change(screen.getByLabelText('features.members'), { target: { value: 'read' } });
   fireEvent.change(screen.getByLabelText('features.expenses'), { target: { value: 'draft' } });
   expect(screen.queryByLabelText('editExpenses')).toBeNull();
@@ -1034,7 +963,6 @@ it('submits an empty basic proposal when only itineraryDayIds are updated', asyn
 it('keeps trip creation separate from admin editing and requires independent direct consent', () => {
   render(
     <ConsentForm
-      trips={[{ id: '1', name: 'Ski', isAdmin: true }]}
       requested={[
         'trips:read',
         'trip-create:draft',
@@ -1046,10 +974,6 @@ it('keeps trip creation separate from admin editing and requires independent dir
       decide={vi.fn()}
     />
   );
-  fireEvent.click(screen.getByLabelText('Ski'));
-  expect(screen.queryByLabelText('tripCreateDraft')).toBeNull();
-  expect(screen.getByLabelText('tripSettingsRead')).not.toBeChecked();
-  fireEvent.click(screen.getByLabelText(/permissions.all/));
   fireEvent.change(screen.getByLabelText('features.tripCreate'), { target: { value: 'direct' } });
   expect(screen.getByLabelText('features.tripSettings')).toHaveValue('off');
   const create = document.querySelector<HTMLInputElement>('input[name="ack:trip-create:write"]')!;
@@ -1063,7 +987,6 @@ it('keeps trip creation separate from admin editing and requires independent dir
 it('independently authorizes checklists and notes with separate direct acknowledgements', () => {
   render(
     <ConsentForm
-      trips={[{ id: '1', name: 'Kyoto', isAdmin: false }]}
       requested={[
         'trips:read',
         'checklists:read',
@@ -1076,7 +999,6 @@ it('independently authorizes checklists and notes with separate direct acknowled
       decide={vi.fn()}
     />
   );
-  fireEvent.click(screen.getByLabelText(/permissions.all/));
   fireEvent.change(screen.getByLabelText('features.checklists'), { target: { value: 'direct' } });
   expect(screen.getByLabelText('features.notes')).toHaveValue('off');
   const checklistsAck = document.querySelector<HTMLInputElement>(
@@ -1178,7 +1100,6 @@ it.each(['origin', 'session', 'valid'])(
 it('shows attachment consent options, previews uploaded files and confirms receipt-only drafts', async () => {
   render(
     <ConsentForm
-      trips={[{ id: '1', name: 'Yangshuo', isAdmin: true }]}
       requested={[
         'trips:read',
         'members:read',
@@ -1191,7 +1112,6 @@ it('shows attachment consent options, previews uploaded files and confirms recei
       decide={async () => {}}
     />
   );
-  fireEvent.click(screen.getByLabelText(/permissions\.all/));
   fireEvent.change(screen.getByLabelText('features.members'), { target: { value: 'read' } });
   fireEvent.change(screen.getByLabelText('features.expenses'), { target: { value: 'draft' } });
   fireEvent.change(screen.getByLabelText('features.itinerary'), { target: { value: 'draft' } });
@@ -1343,14 +1263,9 @@ it('explains incomplete undo reasons both statically and when undo fails validat
   expect(await screen.findByRole('alert')).toHaveTextContent('incomplete');
 });
 
-it('applies one preset to selected trips, preserving the role limits and separate all-trip settings', () => {
+it('applies one preset to every trip without enabling renewal or unrequested writes', () => {
   render(
     <ConsentForm
-      trips={[
-        { id: '1', name: 'Ski', isAdmin: true },
-        { id: '2', name: 'City' },
-        { id: '3', name: 'Beach' },
-      ]}
       requested={[
         'trips:read',
         'itinerary:read',
@@ -1358,62 +1273,46 @@ it('applies one preset to selected trips, preserving the role limits and separat
         'itinerary:write',
         'budget:read',
         'budget:draft',
-        'expenses:read',
         'trip-create:draft',
         'offline_access',
       ]}
       decide={vi.fn()}
     />
   );
-  const toggle = (name: string | RegExp) => fireEvent.click(screen.getByLabelText(name));
+  const offline = screen.getByLabelText('offline');
+  const form = () => new FormData(offline.closest('form')!);
+  const scopes = () => JSON.parse(String(form().get('permissions')));
   const preset = (name: string) =>
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
-  const form = () => new FormData(screen.getByLabelText('offline').closest('form')!);
-  toggle('Ski');
-  toggle('City');
-  toggle('offline');
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'City' } });
-  expect(screen.getByLabelText('Beach')).not.toBeVisible();
-  expect(screen.getByLabelText('Ski')).toBeVisible();
   preset('presetDraft');
-  expect(form().getAll('trip')).toEqual(['1', '2']);
-  expect(form().get('itinerary:draft:1')).toBe('on');
-  expect(form().has('itinerary:draft:2')).toBe(false);
-  expect(form().get('budget:draft:2')).toBe('on');
-  expect(form().has('expenses:read:1')).toBe(false);
-  expect(form().has('trip-create:draft:1')).toBe(false);
-  toggle(/permissions.all/);
-  preset('presetRead');
+  expect(form().get('allTrips')).toBe('on');
   expect(form().has('trip')).toBe(false);
-  expect(JSON.parse(String(form().get('permissions')))).toEqual(['itinerary:read', 'budget:read']);
-  toggle(/permissions.all/);
-  expect(form().get('itinerary:draft:1')).toBe('on');
-  expect(form().has('permissions')).toBe(false);
+  expect(offline).not.toBeChecked();
+  expect(scopes().sort()).toEqual([
+    'budget:draft',
+    'budget:read',
+    'itinerary:draft',
+    'itinerary:read',
+    'trip-create:draft',
+  ]);
+  fireEvent.click(offline);
   preset('presetFull');
   const apply = screen.getByRole('button', { name: 'applyPreset' });
   expect(apply).toBeDisabled();
-  const box = screen.getByRole('checkbox', { name: /itineraryWrite/ });
-  expect(box).not.toBeChecked();
-  expect(box).toHaveAccessibleName(/Ski/);
-  expect(box).not.toHaveAccessibleName(/City/);
-  fireEvent.click(box);
+  fireEvent.click(screen.getByRole('checkbox', { name: /itineraryWrite/ }));
   fireEvent.click(apply);
-  expect(form().get('itinerary:write:1')).toBe('on');
-  expect(form().has('itinerary:write:2')).toBe(false);
+  expect(form().get('ack:itinerary:write')).toBe('on');
+  expect(scopes()).not.toContain('budget:write');
   preset('presetRead');
-  expect([...form().keys()].filter((k) => k.includes(':draft') || k.includes(':write'))).toEqual(
-    []
-  );
+  expect(scopes().sort()).toEqual(['budget:read', 'itinerary:read']);
+  expect(form().has('ack:itinerary:write')).toBe(false);
   preset('clear');
-  expect([...form().keys()]).toEqual(['trip', 'trip', 'offline_access']);
-  toggle(/permissions.all/);
-  expect(JSON.parse(String(form().get('permissions')))).toEqual(['itinerary:read', 'budget:read']);
+  expect(scopes()).toEqual([]);
+  expect(offline).toBeChecked();
 });
-
 it('requires each new direct and advanced authorization, with no acknowledgement left after downgrading', () => {
   render(
     <ConsentForm
-      trips={[]}
       requested={[
         'trips:read',
         'itinerary:read',
@@ -1426,8 +1325,7 @@ it('requires each new direct and advanced authorization, with no acknowledgement
       decide={vi.fn()}
     />
   );
-  const all = screen.getByLabelText(/permissions.all/);
-  fireEvent.click(all);
+  const all = screen.getByRole('button', { name: 'permissions.allowAll' });
   const form = () => new FormData(all.closest('form')!);
   const full = screen.getByRole('button', { name: /presetFull/ });
   fireEvent.click(full);
@@ -1490,20 +1388,57 @@ it('keeps edits to a different connection when retrying an uncertain revocation'
   expect(budget).toHaveValue('read');
 });
 
-it('renders the external assistant transition guide and MCP URL when APP_URL is configured', async () => {
+it('walks through setup and copies just the public connector URL', async () => {
   mock.connections.mockResolvedValueOnce([]);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
   render(await Assistants());
-  expect(screen.getByRole('heading', { name: 'transition.title' })).toBeInTheDocument();
-  expect(screen.getByText('transition.body')).toBeInTheDocument();
-  expect(screen.getByText(issuer + '/api/mcp')).toBeInTheDocument();
-  expect(screen.getByText('transition.connectHint')).toBeInTheDocument();
+  for (const key of [
+    'title',
+    'body',
+    'endpointLabel',
+    'connectHint',
+    'fields',
+    'OAuth',
+    'MCP URL',
+    'paste',
+    'optional',
+    'approve',
+    'approveHint',
+    'example',
+  ])
+    expect(screen.getAllByText(key).some((el) => el.closest('details[open]'))).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'copy' }));
+  expect(await screen.findByText('copied')).toBeVisible();
+  expect(writeText).toHaveBeenCalledWith(issuer + '/api/mcp');
+});
+
+it('keeps a manually selectable URL when clipboard access fails', async () => {
+  mock.connections.mockResolvedValueOnce([]);
+  vi.stubGlobal('navigator', {
+    clipboard: { writeText: vi.fn().mockRejectedValue(new Error('blocked')) },
+  });
+  render(await Assistants());
+  fireEvent.click(screen.getByRole('button', { name: 'copy' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('failed');
+  expect(screen.getByText(issuer + '/api/mcp')).toBeVisible();
+});
+
+it('hides the setup steps until requested on an existing connection', async () => {
+  mock.connections.mockResolvedValueOnce([
+    { _id: 'g', clientName: 'Muse', expiresAt: new Date(), trips: [], allTripScopes: [] },
+  ]);
+  render(await Assistants());
+  expect(screen.getByText('connected')).toBeVisible();
+  expect(screen.getByText('endpointLabel')).not.toBeVisible();
+  fireEvent.click(screen.getByText('another'));
+  expect(screen.getByText('endpointLabel')).toBeVisible();
 });
 
 it('shows the unavailable connection notice when APP_URL is unset', async () => {
   vi.stubEnv('APP_URL', '');
   mock.connections.mockResolvedValueOnce([]);
   render(await Assistants());
-  expect(screen.getByRole('heading', { name: 'transition.title' })).toBeInTheDocument();
-  expect(screen.getByText('transition.connectUnavailable')).toBeInTheDocument();
-  expect(screen.queryByText('transition.connectHint')).not.toBeInTheDocument();
+  expect(screen.getByText('connectUnavailable')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'copy' })).toBeNull();
 });

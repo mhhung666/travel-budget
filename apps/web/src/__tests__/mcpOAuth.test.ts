@@ -230,19 +230,18 @@ function permissions(scopes: string[]) {
   data.set('permissions', JSON.stringify(scopes));
   return data;
 }
-it('binds direct expense creation to the selected trip without enabling expense history', async () => {
+it('binds direct expenses to current memberships without enabling expense history', async () => {
   const config = oauthConfig()!;
   const request = authorizationRequest(config, {
     ...params,
     scope: 'trips:read members:read expenses:read expenses:draft expenses:write',
   })!;
-  const data = new FormData();
-  data.set('trip', tripId);
-  data.set('members:read:' + tripId, 'on');
-  const key = 'expenses:write:' + tripId;
+  const scopes = ['members:read', 'expenses:draft', 'expenses:write'];
+  const data = permissions(['members:read', 'expenses:write']);
+  const key = 'ack:expenses:write';
   data.set(key, 'on');
   expect(selection(data, request)).toBeNull();
-  data.set('expenses:draft:' + tripId, 'on');
+  data.set('permissions', JSON.stringify(scopes));
   data.set(key, 'off');
   expect(selection(data, request)).toBeNull();
   data.set(key, 'on');
@@ -250,9 +249,7 @@ it('binds direct expense creation to the selected trip without enabling expense 
   expect(selection(data, request)).toBeNull();
   data.set(key, 'on');
   const chosen = selection(data, request)!;
-  expect(chosen).toEqual([
-    { tripId, scopes: ['members:read', 'expenses:draft', 'expenses:write'] },
-  ]);
+  expect(chosen).toEqual({ allTripScopes: scopes });
   const code = await approve(db, config, request, actor, chosen, grantId);
   const pair = await (await redeem(code!)).json();
   const listed = await (await tools(pair.access_token)).json();
@@ -758,7 +755,7 @@ describe('MCP OAuth', () => {
     });
     expect(new URL(callbackUrl(request, issuer, 'abc')).searchParams.get('code')).toBe('abc');
   });
-  it('limits each selection to requested scopes, validates IDs and rechecks membership', async () => {
+  it('rejects stale per-trip forms and still validates membership for legacy grants', async () => {
     const config = oauthConfig()!;
     const request = authorizationRequest(config, {
       ...params,
@@ -768,9 +765,12 @@ describe('MCP OAuth', () => {
     expect(selection(data, request)).toBeNull();
     data.append('trip', tripId);
     data.append('budget:read:' + tripId, 'on');
-    expect(selection(data, request)).toEqual([{ tripId, scopes: [] }]);
+    expect(selection(data, request)).toBeNull();
     data.append('itinerary:read:' + tripId, 'on');
-    expect(selection(data, request)).toEqual([{ tripId, scopes: ['itinerary:read'] }]);
+    expect(selection(data, request)).toBeNull();
+    expect(selection(permissions(['itinerary:read']), request)).toEqual({
+      allTripScopes: ['itinerary:read'],
+    });
     data.append('trip', tripId);
     expect(selection(data, request)).toBeNull();
     data.set('trip', 'invalid');

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Ellipsis, Unplug } from 'lucide-react';
+import { Unplug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -14,12 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { MuseSetup } from './MuseSetup';
 
 type Connection = {
   id: string;
@@ -35,7 +30,13 @@ type Connection = {
   revoke: () => Promise<'revoked' | 'inactive' | 'failed'>;
 };
 
-export function AssistantConnections({ connections }: { connections: Connection[] }) {
+export function AssistantConnections({
+  connections,
+  endpoint,
+}: {
+  connections: Connection[];
+  endpoint?: string;
+}) {
   const t = useTranslations('assistants');
   const router = useRouter();
   const [removed, setRemoved] = useState<string[]>([]);
@@ -72,12 +73,8 @@ export function AssistantConnections({ connections }: { connections: Connection[
       <p aria-live="polite" className="mb-4 text-sm font-medium text-primary empty:hidden">
         {notice}
       </p>
-      {!active.length && (
-        <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
-          <Unplug aria-hidden="true" className="mx-auto mb-3 size-6" />
-          {t('empty')}
-        </div>
-      )}
+      <MuseSetup endpoint={endpoint} connected={active.length > 0} />
+      {!active.length && !endpoint && <p className="text-sm text-muted-foreground">{t('empty')}</p>}
       {active.map((c) => (
         <article key={c.id} className="mb-4 space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
           <header className="flex items-start justify-between gap-2">
@@ -88,33 +85,12 @@ export function AssistantConnections({ connections }: { connections: Connection[
               </div>
               <p className="mt-1 break-words text-sm font-medium">{c.range}</p>
             </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="size-11 shrink-0"
-                  aria-label={t('permissions.more', { name: identity(c) })}
-                >
-                  <Ellipsis aria-hidden />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  className="min-h-11 text-destructive"
-                  onSelect={() => {
-                    setTarget(c.id);
-                    setFailed(false);
-                    setNotice('');
-                  }}
-                >
-                  <Unplug aria-hidden className="mr-2 size-4" />
-                  {t('revoke')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+              <span aria-hidden className="size-1.5 rounded-full bg-current" />
+              {t('connected')}
+            </span>
           </header>
-          <div className="text-xs leading-5 text-muted-foreground">
+          <div className="flex flex-wrap gap-x-4 text-xs leading-5 text-muted-foreground">
             <p>{c.lastUsed}</p>
             <p>{c.expires}</p>
           </div>
@@ -122,19 +98,31 @@ export function AssistantConnections({ connections }: { connections: Connection[
             <summary className="cursor-pointer py-3 font-medium">{c.summary}</summary>
             {c.permissions}
           </details>
-          {c.count > 0 ? (
+          {c.count > 0 && (
             <details open className="rounded-xl bg-primary/5 px-3">
               <summary className="cursor-pointer py-3 text-sm font-semibold text-primary">
                 {t('permissions.pendingCount', { count: c.count })}
               </summary>
               {c.drafts}
             </details>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {t('permissions.pendingCount', { count: 0 })}
-            </p>
           )}
-          <div className="flex flex-wrap items-center gap-3">{c.editor}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {c.editor}
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-h-11 text-destructive hover:text-destructive"
+              aria-label={t('permissions.revokeName', { name: identity(c) })}
+              onClick={() => {
+                setTarget(c.id);
+                setFailed(false);
+                setNotice('');
+              }}
+            >
+              <Unplug aria-hidden />
+              {t('revoke')}
+            </Button>
+          </div>
         </article>
       ))}
       <AlertDialog
@@ -160,6 +148,7 @@ export function AssistantConnections({ connections }: { connections: Connection[
                     {current.range} · {t('permissions.pendingCount', { count: current.count })}
                   </p>
                   <p>{t('permissions.consequences')}</p>
+                  <p>{t('manage')}</p>
                 </div>
               </AlertDialogDescription>
             </AlertDialogHeader>

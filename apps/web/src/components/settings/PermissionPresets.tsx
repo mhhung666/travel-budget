@@ -12,62 +12,50 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { requiresAcknowledgement, scopeLabels, tripScopes, type TripScope } from '@/lib/mcp/access';
-import {
-  presets,
-  presetScopes,
-  selectionSummary,
-  type PermissionGroup,
-} from '@/lib/mcp/permissions';
+import { requiresAcknowledgement, scopeLabels, type TripScope } from '@/lib/mcp/access';
+import { presets, presetScopes, selectionSummary } from '@/lib/mcp/permissions';
 
 const icons = { presetRead: Eye, presetDraft: ListChecks, presetFull: ShieldCheck };
 
 export function PermissionPresets({
-  groups,
+  scopes,
+  allowed,
+  acknowledged,
   apply,
   restore,
 }: {
-  groups: PermissionGroup[];
-  apply: (values: TripScope[][]) => void;
+  scopes: TripScope[];
+  allowed: string[];
+  acknowledged: TripScope[];
+  apply: (values: TripScope[]) => void;
   restore?: () => void;
 }) {
   const t = useTranslations('assistants.permissions');
   const labels = useTranslations('assistants');
   const [confirming, setConfirming] = useState(false);
   const [checked, setChecked] = useState<TripScope[]>([]);
-  const summary = selectionSummary(groups);
-  const full = groups.map((g) => presetScopes('presetFull', g.allowed));
-  const confirmations = tripScopes
-    .filter(requiresAcknowledgement)
-    .map((scope) => ({
-      scope,
-      targets: groups.filter(
-        (g, i) => full[i].includes(scope) && !(g.acknowledged ?? g.scopes).includes(scope)
-      ),
-    }))
-    .filter((c) => c.targets.length);
-  const history = groups.filter((g) => g.scopes.includes('expenses:read'));
+  const summary = selectionSummary(scopes, allowed);
+  const full = presetScopes('presetFull', allowed);
+  const confirmations = full.filter((s) => requiresAcknowledgement(s) && !acknowledged.includes(s));
   return (
     <div className="space-y-2">
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col">
         {presets.map((preset) => {
           const Icon = icons[preset];
           const selected = summary === preset;
-          const values = groups.map((g) => presetScopes(preset, g.allowed));
-          const available = values.some((row) =>
-            row.some((s) =>
-              preset === 'presetFull'
-                ? requiresAcknowledgement(s)
-                : s.endsWith(preset === 'presetRead' ? ':read' : ':draft')
-            )
+          const values = presetScopes(preset, allowed);
+          const available = values.some((s) =>
+            preset === 'presetFull'
+              ? requiresAcknowledgement(s)
+              : s.endsWith(preset === 'presetRead' ? ':read' : ':draft')
           );
+          if (!available) return null;
           return (
             <button
               key={preset}
               type="button"
               aria-pressed={selected}
-              disabled={!available}
-              className="flex items-start gap-3 rounded-xl border bg-background p-3 text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:ring-1 aria-pressed:ring-primary sm:flex-col sm:gap-2"
+              className="flex items-start gap-3 rounded-xl border bg-background p-3 text-left transition-colors hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:ring-1 aria-pressed:ring-primary sm:flex-col sm:gap-2"
               onClick={() => {
                 if (preset === 'presetFull' && confirmations.length) {
                   setChecked([]);
@@ -75,14 +63,17 @@ export function PermissionPresets({
                 } else apply(values);
               }}
             >
-              <span className="flex shrink-0 items-center justify-between text-primary sm:w-full">
-                <Icon className="size-5" aria-hidden />
-                {selected && <Check className="hidden size-4 sm:block" aria-hidden />}
+              <span className="flex shrink-0 items-center justify-between gap-1 text-primary sm:w-full">
+                {selected ? (
+                  <Check className="size-5" aria-hidden />
+                ) : (
+                  <Icon className="size-5" aria-hidden />
+                )}
               </span>
               <span>
                 <span className="block text-sm font-semibold">{t(preset)}</span>
                 <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                  {t(available ? preset + 'Hint' : 'unavailable')}
+                  {t(preset + 'Hint')}
                 </span>
               </span>
             </button>
@@ -91,7 +82,10 @@ export function PermissionPresets({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
         <span aria-live="polite" className="font-medium">
-          {t(summary)} · {t(history.length ? 'withHistory' : 'noHistory')}
+          {t(summary)}
+          {allowed.includes('expenses:read') && (
+            <> · {t(scopes.includes('expenses:read') ? 'withHistory' : 'noHistory')}</>
+          )}
         </span>
         <div className="flex gap-3">
           {restore && (
@@ -103,13 +97,12 @@ export function PermissionPresets({
             type="button"
             className="min-h-11 text-primary disabled:opacity-50"
             disabled={summary === 'basicOnly'}
-            onClick={() => apply(groups.map(() => []))}
+            onClick={() => apply([])}
           >
             {t('clear')}
           </button>
         </div>
       </div>
-      <p className="text-xs leading-5 text-muted-foreground">{t('basicHint')}</p>
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]">
           <DialogHeader>
@@ -117,7 +110,7 @@ export function PermissionPresets({
             <DialogDescription>{t('confirmHint')}</DialogDescription>
           </DialogHeader>
           <div className="divide-y overflow-y-auto text-sm">
-            {confirmations.map(({ scope, targets }) => (
+            {confirmations.map((scope) => (
               <label className="flex min-h-11 items-start gap-3 py-3" key={scope}>
                 <input
                   type="checkbox"
@@ -129,12 +122,7 @@ export function PermissionPresets({
                     )
                   }
                 />
-                <span className="break-words">
-                  {labels(scopeLabels[scope])}
-                  <span className="block text-xs text-muted-foreground">
-                    {targets.map((g) => g.name).join(' · ')}
-                  </span>
-                </span>
+                <span className="break-words">{labels(scopeLabels[scope])}</span>
               </label>
             ))}
           </div>
@@ -144,7 +132,7 @@ export function PermissionPresets({
             </Button>
             <Button
               type="button"
-              disabled={!confirmations.every((c) => checked.includes(c.scope))}
+              disabled={!confirmations.every((scope) => checked.includes(scope))}
               onClick={() => {
                 apply(full);
                 setConfirming(false);

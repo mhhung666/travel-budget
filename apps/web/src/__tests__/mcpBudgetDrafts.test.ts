@@ -206,11 +206,11 @@ it('requires explicit read and draft permission on the same trip and an OAuth co
   expect(authorizationRequest(config, params)).toBeNull();
   const auth = authorizationRequest(config, { ...params, scope: params.scope + ' budget:read' })!;
   const form = new FormData();
-  form.append('trip', tripId);
-  form.append('budget:draft:' + tripId, 'on');
+  form.set('allTrips', 'on');
+  form.set('permissions', JSON.stringify(['budget:draft']));
   expect(selection(form, auth)).toBeNull();
-  form.append('budget:read:' + tripId, 'on');
-  expect(selection(form, auth)).toEqual(grant.trips);
+  form.set('permissions', JSON.stringify(['budget:read', 'budget:draft']));
+  expect(selection(form, auth)).toEqual({ allTripScopes: ['budget:read', 'budget:draft'] });
   expect(tripAccess.safeParse([{ tripId, scopes: ['budget:draft'] }]).success).toBe(false);
   expect(listTools(grant).map((t) => [t.name, t.annotations.readOnlyHint])).toEqual([
     ['list_trips', true],

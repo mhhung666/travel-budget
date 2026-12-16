@@ -11,13 +11,7 @@ import {
   callbackUrl,
   oauthConfig,
 } from '@/lib/mcp/oauth/config';
-import {
-  approve,
-  memberTrips,
-  selection,
-  pendingUpgrade,
-  approveUpgrade,
-} from '@/lib/mcp/oauth/grants';
+import { approve, selection, pendingUpgrade, approveUpgrade } from '@/lib/mcp/oauth/grants';
 import { ConsentForm } from './ConsentForm';
 
 export const dynamic = 'force-dynamic';
@@ -47,7 +41,6 @@ export default async function Authorize({
     redirect('/login?redirect=' + encodeURIComponent('/oauth/authorize?' + query));
   }
   const db = (await dbConnect()).connection.db!;
-  const trips = await memberTrips(db, session.userId);
   const consent = createConsent(request, session);
   const offer = await pendingUpgrade(db, config, session, request);
   // Next encrypts the captured request, actor, expiry and one-time grant ID.
@@ -91,7 +84,7 @@ export default async function Authorize({
     redirect(callbackUrl(pending, current.issuer, code ?? undefined));
   }
   return (
-    <main className="mx-auto max-w-2xl px-4 py-10">
+    <main className="mx-auto max-w-2xl px-4 py-6 sm:py-10">
       <div className="mb-5 flex items-center gap-2 font-semibold text-primary">
         <ShieldCheck aria-hidden="true" className="size-5" />
         Travel Budget
@@ -99,12 +92,10 @@ export default async function Authorize({
       <h1 className="break-words text-2xl font-bold">
         {t('authorize', { name: request.clientName })}
       </h1>
-      <p className="mt-2 break-all text-sm text-muted-foreground">
+      <p className="mt-2 mb-6 break-all text-sm text-muted-foreground">
         @{session.username} · {new URL(request.redirectUri).origin}
       </p>
-      <p className="mt-5 text-sm leading-6">{t('explain')}</p>
-      <p className="my-3 text-sm text-muted-foreground">{t('short')}</p>
-      <ConsentForm offer={offer} trips={trips} requested={request.requested} decide={decide} />
+      <ConsentForm offer={offer} requested={request.requested} decide={decide} />
     </main>
   );
 }

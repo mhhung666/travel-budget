@@ -66,7 +66,7 @@ export default function SettingsPage() {
   const items: { icon: LucideIcon; label: string; href: string }[] = [
     { icon: User, label: t('profile.title'), href: ROUTES.SETTINGS_ACCOUNT },
     { icon: Users, label: tFriends('title'), href: ROUTES.SETTINGS_FRIENDS },
-    { icon: Bot, label: tAssistants('title'), href: ROUTES.SETTINGS_ASSISTANTS },
+    { icon: Bot, label: tAssistants('entry'), href: ROUTES.SETTINGS_ASSISTANTS },
     { icon: Lock, label: t('password.title'), href: ROUTES.SETTINGS_SECURITY },
     { icon: Bell, label: t('notifications.title'), href: ROUTES.SETTINGS_NOTIFICATIONS },
     { icon: Palette, label: t('appearance.title'), href: ROUTES.SETTINGS_APPEARANCE },

@@ -110,13 +110,6 @@ export function changeLevel(
 
 export const presets = ['presetRead', 'presetDraft', 'presetFull'] as const;
 export type Preset = (typeof presets)[number];
-export type PermissionGroup = {
-  name: string;
-  allowed: readonly string[];
-  scopes: TripScope[];
-  acknowledged?: TripScope[];
-};
-
 export function presetScopes(preset: Preset, allowed: readonly string[]) {
   return enabledScopes(
     tripScopes.filter(
@@ -129,14 +122,12 @@ export function presetScopes(preset: Preset, allowed: readonly string[]) {
   );
 }
 
-export function selectionSummary(groups: PermissionGroup[]) {
-  if (!groups.some((g) => g.scopes.length)) return 'basicOnly';
+export function selectionSummary(scopes: TripScope[], allowed: readonly string[] = tripScopes) {
+  if (!scopes.length) return 'basicOnly';
   return (
-    presets.find((preset) =>
-      groups.every((g) => {
-        const next = presetScopes(preset, g.allowed);
-        return next.length === g.scopes.length && next.every((s) => g.scopes.includes(s));
-      })
-    ) ?? 'custom'
+    presets.find((preset) => {
+      const next = presetScopes(preset, allowed);
+      return next.length === scopes.length && next.every((s) => scopes.includes(s));
+    }) ?? 'custom'
   );
 }

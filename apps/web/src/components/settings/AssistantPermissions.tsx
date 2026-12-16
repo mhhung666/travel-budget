@@ -22,7 +22,7 @@ export function PermissionFields({
   editing = false,
 }: {
   editing?: boolean;
-  onSelection?: (next: TripScope[], confirmed: TripScope[]) => void;
+  onSelection?: (next: TripScope[]) => void;
   current?: TripScope[];
   allowed: string[];
   initial?: TripScope[];
@@ -41,40 +41,46 @@ export function PermissionFields({
         : []
     );
     setLocal(value);
-    onSelection?.(value, next);
+    onSelection?.(value);
   }
   const levels: Level[] = ['off', 'read', 'draft', 'direct'];
+  const visible = features.filter(
+    (f) => (f.read && allowed.includes(f.read)) || (f.draft && allowed.includes(f.draft))
+  );
+  const selected = visible.filter((f) => levelFor(f, scopes) !== 'off');
+  if (!visible.length) return <input type="hidden" name="permissions" value="[]" />;
   return (
-    <fieldset className="space-y-3">
-      <legend className="text-sm font-semibold">{t('title')}</legend>
+    <fieldset className="min-w-0 space-y-3">
+      <legend className="font-semibold">{t('title')}</legend>
       <input type="hidden" name="permissions" value={JSON.stringify(scopes)} />
       <PermissionPresets
-        groups={[{ name: t('all'), allowed, scopes, acknowledged: ack }]}
-        apply={([values]) => setScopes(values, values)}
+        scopes={scopes}
+        acknowledged={ack}
+        allowed={allowed}
+        apply={(values) => setScopes(values, values)}
         restore={editing ? () => setScopes(initial, current) : undefined}
       />
       <details
+        open={editing || visible.length <= 3}
+        className="rounded-xl border bg-card px-3"
         onInvalidCapture={(e) => {
           e.currentTarget.open = true;
         }}
       >
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
-          {t('customize')} · {scopes.length}
+          {t('customize')} · {selected.length}/{visible.length}
         </summary>
-        <div className="divide-y rounded-xl border bg-background px-3">
-          {features.map((feature) => {
-            const available =
-              (feature.read && allowed.includes(feature.read)) ||
-              (feature.draft && allowed.includes(feature.draft));
+        <p className="pb-3 text-xs leading-5 text-muted-foreground">{t('draftHint')}</p>
+        <div className="divide-y border-t">
+          {visible.map((feature) => {
             const value = levelFor(feature, scopes);
             return (
               <div key={feature.name} className="py-3">
                 <label className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium">{t('features.' + feature.name)}</span>
                   <select
-                    className="h-11 min-w-32 rounded-lg border bg-background px-2 text-base disabled:opacity-60"
+                    className="h-11 max-w-full rounded-lg bg-muted px-2 text-base font-medium text-foreground focus-visible:outline-primary"
                     value={value}
-                    disabled={!available}
                     onChange={(e) => {
                       const next = changeLevel(scopes, allowed, feature, e.target.value as Level);
                       if (next)
@@ -99,14 +105,12 @@ export function PermissionFields({
                   </select>
                 </label>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  {!available
-                    ? t('unavailable')
-                    : (feature.name === 'expenses' || feature.name === 'settlement') &&
-                        !scopes.includes('members:read')
-                      ? t('needsMembers')
-                      : feature.name === 'repayment' && !scopes.includes('settlement:read')
-                        ? t('needsSettlement')
-                        : t('hints.' + feature.name)}
+                  {(feature.name === 'expenses' || feature.name === 'settlement') &&
+                  !scopes.includes('members:read')
+                    ? t('needsMembers')
+                    : feature.name === 'repayment' && !scopes.includes('settlement:read')
+                      ? t('needsSettlement')
+                      : t('hints.' + feature.name)}
                 </p>
                 {value === 'direct' && feature.direct && (
                   <label className="mt-2 flex items-start gap-2 rounded-lg border border-destructive/30 p-3 text-sm font-medium">
@@ -204,7 +208,6 @@ export function PermissionFields({
           {t('alsoRemoved')} {cascade.map((s) => labels(scopeLabels[s])).join(' · ')}
         </p>
       )}
-      {!editing && <p className="text-xs leading-5 text-muted-foreground">{t('draftHint')}</p>}
     </fieldset>
   );
 }
@@ -408,7 +411,7 @@ export function PermissionEditor({
 
       <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 rounded-xl border bg-background p-2 shadow-sm md:bottom-3">
         <span className="mr-auto text-xs font-medium">
-          {t('all')} · {t(selectionSummary([{ name: '', allowed: tripScopes, scopes: selected }]))}
+          {t('all')} · {t(selectionSummary(selected))}
         </span>
         <Button
           type="button"

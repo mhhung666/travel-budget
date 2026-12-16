@@ -596,7 +596,26 @@ describe('P21 MCP feature & permission audit', () => {
       for (const field of activityChangeFields) {
         expect(typeof getNested(assistants, 'activity.fields.' + field)).toBe('string');
       }
-      for (const key of ['title', 'body', 'endpointLabel', 'connectHint', 'connectUnavailable']) {
+      for (const key of [
+        'title',
+        'body',
+        'endpointLabel',
+        'connectHint',
+        'connectUnavailable',
+        'copy',
+        'copied',
+        'failed',
+        'another',
+        'fields',
+        'auth',
+        'optional',
+        'paste',
+        'name',
+        'approve',
+        'approveHint',
+        'try',
+        'example',
+      ]) {
         expect(typeof getNested(assistants, 'transition.' + key)).toBe('string');
       }
       expect(typeof getNested(json.itinerary, 'activities.title')).toBe('string');

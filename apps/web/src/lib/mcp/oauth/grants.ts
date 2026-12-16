@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { errors, SignJWT, jwtVerify } from 'jose';
 import { mongo } from 'mongoose';
 import { z } from 'zod';
-import { idSchema, passwordChangeInput } from '@travel-budget/contracts';
+import { passwordChangeInput } from '@travel-budget/contracts';
 import { getEnv } from '@/lib/env';
 import { toDateOnly } from '@/lib/itineraryDayTarget';
 import { logger } from '@/lib/logger';
@@ -125,31 +125,8 @@ function allTripSelection(data: FormData, allowed: readonly string[]) {
 }
 
 export function selection(data: FormData, request: Authorization) {
-  if (data.has('allTrips') || data.has('permissions'))
-    return allTripSelection(data, request.requested);
-  const ids = data.getAll('trip');
-  if (!ids.length || ids.length > 20 || !ids.every((id) => idSchema.safeParse(id).success))
-    return null;
-  for (const tripId of ids) {
-    for (const scope of tripScopes) {
-      const key = scope + ':' + tripId;
-      if (
-        requiresAcknowledgement(scope) &&
-        data.has(key) &&
-        (data.getAll(key).length !== 1 || data.get(key) !== 'on')
-      )
-        return null;
-    }
-  }
-  const parsed = tripAccess.safeParse(
-    ids.map((tripId) => ({
-      tripId,
-      scopes: tripScopes.filter(
-        (scope) => request.requested.includes(scope) && data.has(scope + ':' + tripId)
-      ),
-    }))
-  );
-  return parsed.success ? parsed.data : null;
+  // Never reinterpret an old per-trip form as permission to share all trips.
+  return allTripSelection(data, request.requested);
 }
 
 // A code, an access token and a refresh token each have their own signing domain.
