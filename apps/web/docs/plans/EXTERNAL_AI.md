@@ -4,7 +4,7 @@
 
 ## 目前待辦清單
 
-**[P22 僅驗收 Meta Muse](#p22-統一驗收)**，48 項工具、隔夜續期、隨手記降權和行程票券均已實測通過。[本輪人工驗收暫緩](#本輪暫緩的人工驗收)，隔離環境與跨端驗證仍待完成。三條替代流程通過後才執行 P23。
+**[P22 僅驗收 Meta Muse](#p22-統一驗收)**，48 項工具、隔夜續期、隨手記降權、行程票券及[免手填 Client ID](#助理自動取得-client-id)均已實測通過。[本輪人工驗收暫緩](#本輪暫緩的人工驗收)，隔離環境與跨端驗證仍待完成。三條替代流程通過後才執行 P23。
 
 ### 換電腦接手
 
@@ -29,9 +29,9 @@
 
 - [x] Web 支援限定 Muse 的 [OAuth 動態用戶端註冊（DCR）](https://www.rfc-editor.org/rfc/rfc7591.html#section-3.2.1)。[授權伺服器中繼資料](../../src/app/.well-known/oauth-authorization-server/route.ts)提供 `registration_endpoint`。Muse 可向 [POST /oauth/register](../../src/app/oauth/register/route.ts) 傳送 JSON，`redirect_uris` 必須是已登記回呼的非空子集，驗證方式為 `none`。成功回 `201` 和既有公開編號 `muse`、正式名稱與兩個核准回呼。重複申請不改既有連線，不建立資料庫紀錄，不簽發密鑰或權杖。
 - [x] [自動測試](../../src/__tests__/mcpOAuthClients.test.ts)覆蓋手填與自動取得、兩個回呼、PKCE、工具探索、續期、重新授權及撤銷。授權碼仍綁定使用者同意時的單一回呼。註冊不代表登入或取得旅行權限。
-- [ ] 部署後用獨立的 Muse 連線實測，保留舊連線。依[連線設定](#p211-oauth-用戶端設定)留空 Client ID，核對 Vercel 的 `MCP OAuth` 日誌有 `operation=register`、`status=201`，完成登入與同意後驗證工具探索、續期及撤銷。若表單不允許留空，記錄用戶端版本及限制，勿標記免手填通過。
+- [x] [2026-12-16 正式站驗收](#2026-12-16-驗證結果)通過。Muse 可依[連線設定](#p211-oauth-用戶端設定)自動取得編號，完成授權、工具探索、唯讀查詢及閒置續期。保留舊連線及手填 `muse` 的相容方式。
 
-[MCP 授權規格](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)優先採用用戶端中繼資料文件（CIMD），保留 DCR 相容途徑。現階段有 [Muse 使用 DCR 的案例](https://github.com/pensados/sentinelx-cloud-core/issues/49)，尚未確認 Muse 官方 CIMD 網址，故未宣告 CIMD，也不讀取任意用戶端提供的網址。
+[MCP 授權規格](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)優先採用用戶端中繼資料文件（CIMD），保留 DCR 相容途徑。Muse 已實測通過 DCR。尚未確認 Muse 官方 CIMD 網址，故未宣告 CIMD，也不讀取任意用戶端提供的網址。
 
 ### 功能權限快速設定
 
@@ -71,13 +71,16 @@ Web 的外部 MCP 目前只支援 **Meta Muse**。設定有效的 `APP_URL` 後�
 
 ## P22 統一驗收
 
-依《Travel Budget MCP 功能評估》2026-12-16 10:27 快照，Muse 在正式站累計實測 48/48 項工具通過。各次部署的 Git 版本未確認。以下時間均為台灣時間。
+依《Travel Budget MCP 功能評估》2026-12-16 11:32 快照，Muse 在正式站累計實測 48/48 項工具通過。本次 DCR 驗收另用唯讀連線，已核對部署版本 `1a6a1b64`。先前各次驗收的 Git 版本未確認。以下時間均為台灣時間。
 
 ### 2026-12-16 驗證結果
 
 - [x] **P0 隔夜續期**。原訂 11:10 的檢查提前至 10:27 執行。p22e 閒置約 11.5 小時後，未重新授權，旅行、行程、支出、預算與成員五項讀取一次成功，無 401 或重試。`list_trips` 全程 10.22 秒，無法據此推算換發權杖的耗時。
 - [x] **P1 隨手記即時降權**。12/15 23:00–23:01 在獨立連線 p22g 從直接寫入改為僅草稿，再改為禁止，可見工具由 46 減至 44 再減至 41。僅草稿時直接新增被拒，提案成功。禁止後讀取、提案與直接新增都被拒，旅行與行程仍可讀。降權當下第一次查工具清單回 403，重試成功，原因未確認。
 - [x] **P2 行程票券**。12/15 22:55–22:56 在測試旅行上傳 PDF，簽名 PUT 回 200，直接附加至活動及建立含附件的待審草稿均成功。
+- [x] **Muse 自動取得 Client ID（DCR）**。11:12–11:14，探索資訊回 `200` 並列出 `registration_endpoint`，直接測試 `POST /oauth/register` 回 `201`。另以獨立連線「Travel Budget DCR Test」留空 Client ID 與 Client Secret，Muse 自動取得 `muse` 並完成授權。`tools/list` 列出 5 個唯讀工具，`list_trips` 讀到 12 趟旅行，`get_itinerary` 成功。
+- [x] **DCR 連線續期**。閒置約 18 分鐘後，Vercel 日誌確認同一條連線在 11:32:35 換發權杖成功（`200`，第 1 代轉為第 2 代），11:32:42 以第 2 代呼叫 `list_trips` 成功，未見 `401`。Muse 回報全程 10.67 秒，後端換發耗時 1,131 ms。原連線也成功續期。
+- [ ] **DCR 連線撤銷**。本次保留測試連線。撤銷已有自動測試，待清理時再確認撤銷該連線後無法讀取或續期，且日常連線仍可使用。
 
 **降權後續期仍缺 Muse 實測**。12/15 23:22 的檢查遇到本機憑證服務 403，據報告請求未到達後端。其後隨手記權限已改回，隔日 p22e 列出 48 項工具，不能據此判斷 p22g 在禁止狀態下續期的結果。
 

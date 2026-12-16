@@ -7,7 +7,7 @@
 ### 2026-12-16：Web Muse 自動取得 Client ID
 
 - 新增 [Muse 動態註冊](../apps/web/docs/plans/EXTERNAL_AI.md#助理自動取得-client-id)，支援自動取得公開編號 `muse`。限原有兩個回呼，保留手填與既有連線，不需新增環境變數。
-- 已補兩種連線方式的授權、續期及撤銷測試。Muse 表單能否全程免手填仍待實測。
+- [Muse 正式站驗收](../apps/web/docs/plans/EXTERNAL_AI.md#2026-12-16-驗證結果)通過。留空 Client ID 與 Client Secret 即可完成授權，唯讀查詢和閒置約 18 分鐘後的自動續期均成功。
 
 ### 2026-12-16：Web Muse 授權頁改版
 
