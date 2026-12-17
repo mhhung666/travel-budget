@@ -8,6 +8,19 @@ import * as contracts from '../src/index.ts';
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '../src');
 
 describe('@travel-budget/contracts platform independence and public surface', () => {
+  it('keeps one shared category per quick item and covers every ledger category', () => {
+    const all = [...contracts.quickExpenseItems, ...contracts.travelExpenseItems];
+    assert.equal(new Set(all.map(([item]) => item)).size, all.length);
+    assert.deepEqual(
+      new Set(all.map(([, category]) => category)),
+      new Set(contracts.expenseCategories)
+    );
+    for (const [item, category] of all) {
+      assert.ok(contracts.expenseCategorySchema.safeParse(category).success);
+      assert.ok(!contracts.expenseCategorySchema.safeParse(item).success);
+    }
+  });
+
   it('bounds personal report windows, offsets and estimates, without shifting ledger dates', () => {
     const time = Date.parse('2026-12-31T16:30:00Z');
     assert.equal(contracts.localReportDay(time, 480), '2027-01-01');

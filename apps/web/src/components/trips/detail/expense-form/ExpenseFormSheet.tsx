@@ -1,5 +1,10 @@
 'use client';
-import { travelExpenseItems, expenseCategories } from '@travel-budget/contracts';
+import {
+  quickExpenseItems,
+  travelExpenseItems,
+  expenseCategories,
+  type ExpenseShortcut,
+} from '@travel-budget/contracts';
 import { CategoryIcon } from '@/components/TravelIcon';
 import { ledgerErrorMessage } from '@/lib/ledgerErrorMessage';
 import { useLedgerCurrency, TripLedgerProvider } from '@/components/trips/space/LedgerCurrency';
@@ -55,14 +60,6 @@ interface ExpenseFormSheetProps {
 }
 
 const FORM_ID = 'expense-form';
-const shortcuts = [
-  ['breakfast', 'food'],
-  ['lunch', 'food'],
-  ['dinner', 'food'],
-  ['coffee', 'food'],
-  ['taxi', 'transportation'],
-  ['ticket', 'tickets'],
-] as const;
 function subscribeStorage(onChange: () => void) {
   window.addEventListener('storage', onChange);
   return () => window.removeEventListener('storage', onChange);
@@ -362,16 +359,13 @@ export default function ExpenseFormSheet({
     (!preserveMoney &&
       (!isValidSplit || !hasValidAmount || !hasValidExchangeRate || !form.original_amount));
   const tCategory = useTranslations('category');
-  const extraItems = travelExpenseItems.map(([key, category]) => ({
+  const localizeItem = ([key, category]: ExpenseShortcut) => ({
     key,
     category,
     description: tExpense(`form.quick.${key}`),
-  }));
-  const quickItems = shortcuts.map(([key, category]) => ({
-    key,
-    category,
-    description: tExpense(`form.quick.${key}`),
-  }));
+  });
+  const quickItems = quickExpenseItems.map(localizeItem);
+  const extraItems = travelExpenseItems.map(localizeItem);
   const showQuickItems =
     draftEnabled &&
     !activityLink &&

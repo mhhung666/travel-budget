@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { travelExpenseItems } from '@travel-budget/contracts';
+import {
+  quickExpenseItems,
+  travelExpenseItems,
+  type ExpenseShortcut,
+} from '@travel-budget/contracts';
 import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
 import { formatIcuMessage } from '@/i18n/icu';
 import { Keyboard, Text, View } from 'react-native';
@@ -34,29 +38,23 @@ import {
   type NewExpenseEntryController,
 } from './useNewExpenseEntryController';
 
-const shortcuts = [
-  ['quickBreakfast', 'food'],
-  ['quickLunch', 'food'],
-  ['quickDinner', 'food'],
-  ['quickCoffee', 'food'],
-  ['quickTaxi', 'transportation'],
-  ['quickTicket', 'tickets'],
-] as const;
-
 export function EntryForm(props: EntryFormProps) {
   const c = useNewExpenseEntryController(props);
   const messages = activityExpenseMessages[c.f.locale];
   const [expanded, setExpanded] = useState(false);
   const [quick, setQuick] = useState(!!c.draft.activity);
-  const choices = shortcuts.filter(([, category]) => c.options.categories.includes(category));
   const [showMore, setShowMore] = useState(false);
-  const extraItems = travelExpenseItems
-    .filter(([, code]) => c.options.categories.includes(code))
-    .map(([id, category]) => {
-      const key =
-        `quick${id.charAt(0).toUpperCase()}${id.slice(1)}` as `quick${Capitalize<typeof id>}`;
-      return { key, category, description: c.t[key] };
-    });
+  function choicesFor(items: readonly ExpenseShortcut[]) {
+    return items
+      .filter(([, code]) => c.options.categories.includes(code))
+      .map(([id, category]) => {
+        const key =
+          `quick${id.charAt(0).toUpperCase()}${id.slice(1)}` as `quick${Capitalize<typeof id>}`;
+        return { key, category, description: c.t[key] };
+      });
+  }
+  const choices = choicesFor(quickExpenseItems);
+  const extraItems = choicesFor(travelExpenseItems);
   function pickItem(description: string, category: typeof c.draft.category) {
     setQuick(true);
     setShowMore(false);
@@ -68,8 +66,7 @@ export function EntryForm(props: EntryFormProps) {
     !c.draft.activity &&
     (choices.length > 0 || extraItems.length > 0) &&
     (!c.draft.description.trim() ||
-      choices.some(([key]) => c.draft.description === c.t[key]) ||
-      extraItems.some((item) => item.description === c.draft.description));
+      [...choices, ...extraItems].some((item) => item.description === c.draft.description));
   const compact =
     quick &&
     !expanded &&
@@ -111,15 +108,15 @@ export function EntryForm(props: EntryFormProps) {
         <View style={{ gap: spacing.small }}>
           <Copy>{c.t.quickItems}</Copy>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small }}>
-            {choices.map(([key, category]) => (
+            {choices.map(({ key, category, description }) => (
               <Chip
                 key={key}
                 testID={`new-expense-${key}`}
                 role="button"
-                label={c.t[key]}
+                label={description}
                 disabled={c.locked}
-                selected={c.draft.description === c.t[key] && c.draft.category === category}
-                onPress={() => pickItem(c.t[key], category)}
+                selected={c.draft.description === description && c.draft.category === category}
+                onPress={() => pickItem(description, category)}
               />
             ))}
           </View>

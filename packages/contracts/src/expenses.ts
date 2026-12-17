@@ -34,6 +34,16 @@ export const expenseCategories = [
 export const expenseCategorySchema = z.enum(expenseCategories);
 
 // Editable entry shortcuts. Only the translated description and existing category go on the wire.
+type ShortcutList = readonly (readonly [string, (typeof expenseCategories)[number]])[];
+export const quickExpenseItems = [
+  ['breakfast', 'food'],
+  ['lunch', 'food'],
+  ['dinner', 'food'],
+  ['coffee', 'food'],
+  ['taxi', 'transportation'],
+  ['ticket', 'tickets'],
+] as const satisfies ShortcutList;
+
 export const travelExpenseItems = [
   ['hotel', 'accommodation'],
   ['stay', 'accommodation'],
@@ -58,7 +68,11 @@ export const travelExpenseItems = [
   ['insurance', 'other'],
   ['esim', 'other'],
   ['fee', 'other'],
-] as const satisfies readonly (readonly [string, (typeof expenseCategories)[number]])[];
+] as const satisfies ShortcutList;
+
+export type ExpenseShortcut =
+  (typeof quickExpenseItems)[number] | (typeof travelExpenseItems)[number];
+
 // Member ids are null only when a stored reference no longer resolves to a user.
 const memberIdSchema = idSchema.nullable();
 // Lists omit private attachments, tags and itinerary links. Only details expose an activity ID.
