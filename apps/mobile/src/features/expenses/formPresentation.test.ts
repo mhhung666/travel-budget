@@ -1029,6 +1029,33 @@ it('waits for fresh context authorization and catalog persistence before falling
   expect(id(page, 'new-expense-switch-trip')).toBeDefined();
 });
 
+it.each(['zh', 'zh-CN', 'en', 'jp'] as const)(
+  'only offers supported travel items and keeps the draft editable in %s',
+  async (locale) => {
+    h.locale = locale;
+    h.draft.description = '';
+    h.draft.amountText = '53';
+    press(id(form().entryTree, 'quick-expense-more'));
+    expect(nodes(form().entryTree).some((n) => n.props.testID === 'new-expense-quickFlight')).toBe(
+      false
+    );
+    h.options.categories.push('transportation');
+    const flight = id(form().entryTree, 'new-expense-quickFlight');
+    expect(flight.props.label).toBe(messages[locale].quickFlight);
+    press(flight);
+    await flush();
+    expect(h.draft).toMatchObject({
+      description: messages[locale].quickFlight,
+      category: 'transportation',
+      amountText: '53',
+    });
+    expect(h.submit).not.toHaveBeenCalled();
+    expect(nodes(form().entryTree).some((n) => n.props.testID === 'new-expense-quickFlight')).toBe(
+      false
+    );
+  }
+);
+
 it('previews a supported shortcut with the typed amount and keeps save explicit', async () => {
   h.draft.description = '';
   h.draft.amountText = '';

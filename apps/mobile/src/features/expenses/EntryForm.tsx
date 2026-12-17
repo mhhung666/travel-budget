@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { travelExpenseItems } from '@travel-budget/contracts';
 import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
 import { formatIcuMessage } from '@/i18n/icu';
 import { Keyboard, Text, View } from 'react-native';
@@ -23,7 +24,7 @@ import { isTwdQueueDraft } from '@/storage/expenseDrafts';
 import { spacing } from '@/theme/tokens';
 import { currencyDefaults, draftCurrencies } from './draft';
 import { ExpenseFormSection, ExpenseMemberSelection } from './ExpenseFormParts';
-import { CategoryPicker } from './CategoryPicker';
+import { CategoryPicker, CategoryLine } from './CategoryPicker';
 import { categoryLabel } from './rows';
 import { SplitFields } from './SplitFields';
 import { splitLabel, splitModeOf, supportsSplitCreate } from './splitInput';
@@ -48,10 +49,27 @@ export function EntryForm(props: EntryFormProps) {
   const [expanded, setExpanded] = useState(false);
   const [quick, setQuick] = useState(!!c.draft.activity);
   const choices = shortcuts.filter(([, category]) => c.options.categories.includes(category));
+  const [showMore, setShowMore] = useState(false);
+  const extraItems = travelExpenseItems
+    .filter(([, code]) => c.options.categories.includes(code))
+    .map(([id, category]) => {
+      const key =
+        `quick${id.charAt(0).toUpperCase()}${id.slice(1)}` as `quick${Capitalize<typeof id>}`;
+      return { key, category, description: c.t[key] };
+    });
+  function pickItem(description: string, category: typeof c.draft.category) {
+    setQuick(true);
+    setShowMore(false);
+    c.chooseShortcut(description, category);
+    if (c.draft.amountText) Keyboard.dismiss();
+    else c.amountInput.current?.focus();
+  }
   const showChoices =
     !c.draft.activity &&
-    choices.length > 0 &&
-    (!c.draft.description.trim() || choices.some(([key]) => c.draft.description === c.t[key]));
+    (choices.length > 0 || extraItems.length > 0) &&
+    (!c.draft.description.trim() ||
+      choices.some(([key]) => c.draft.description === c.t[key]) ||
+      extraItems.some((item) => item.description === c.draft.description));
   const compact =
     quick &&
     !expanded &&
@@ -101,15 +119,47 @@ export function EntryForm(props: EntryFormProps) {
                 label={c.t[key]}
                 disabled={c.locked}
                 selected={c.draft.description === c.t[key] && c.draft.category === category}
-                onPress={() => {
-                  setQuick(true);
-                  c.chooseShortcut(c.t[key], category);
-                  if (c.draft.amountText) Keyboard.dismiss();
-                  else c.amountInput.current?.focus();
-                }}
+                onPress={() => pickItem(c.t[key], category)}
               />
             ))}
           </View>
+          {extraItems.length > 0 && (
+            <Action
+              variant="ghost"
+              label={showMore ? c.t.quickLess : c.t.quickMore}
+              testID="quick-expense-more"
+              disabled={c.locked}
+              onPress={() => setShowMore((old) => !old)}
+            />
+          )}
+          {showMore &&
+            c.options.categories.map((code) => {
+              const group = extraItems.filter((item) => item.category === code);
+              return (
+                group.length > 0 && (
+                  <View key={code} style={{ gap: spacing.small }}>
+                    <CategoryLine code={code}>
+                      <Copy>{categoryLabel(code, c.t)}</Copy>
+                    </CategoryLine>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small }}>
+                      {group.map(({ key, category, description }) => (
+                        <Chip
+                          key={key}
+                          testID={'new-expense-' + key}
+                          role="button"
+                          label={description}
+                          disabled={c.locked}
+                          selected={
+                            c.draft.description === description && c.draft.category === category
+                          }
+                          onPress={() => pickItem(description, category)}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                )
+              );
+            })}
         </View>
       )}
       {compact ? (

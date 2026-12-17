@@ -1,4 +1,6 @@
 'use client';
+import { travelExpenseItems, expenseCategories } from '@travel-budget/contracts';
+import { CategoryIcon } from '@/components/TravelIcon';
 import { ledgerErrorMessage } from '@/lib/ledgerErrorMessage';
 import { useLedgerCurrency, TripLedgerProvider } from '@/components/trips/space/LedgerCurrency';
 
@@ -359,6 +361,12 @@ export default function ExpenseFormSheet({
     submitting ||
     (!preserveMoney &&
       (!isValidSplit || !hasValidAmount || !hasValidExchangeRate || !form.original_amount));
+  const tCategory = useTranslations('category');
+  const extraItems = travelExpenseItems.map(([key, category]) => ({
+    key,
+    category,
+    description: tExpense(`form.quick.${key}`),
+  }));
   const quickItems = shortcuts.map(([key, category]) => ({
     key,
     category,
@@ -367,7 +375,12 @@ export default function ExpenseFormSheet({
   const showQuickItems =
     draftEnabled &&
     !activityLink &&
-    (!form.description.trim() || quickItems.some((item) => item.description === form.description));
+    (!form.description.trim() ||
+      [...quickItems, ...extraItems].some((item) => item.description === form.description));
+  const pickItem = (description: string, category: string) => {
+    setForm((prev) => ({ ...prev, description, category }));
+    if (!form.original_amount) focusAmount();
+  };
   const submitLabel = mode === 'add' ? tExpense('add') : tCommon('save');
   // 外幣缺匯率時強制展開「更多設定」，讓匯率欄位與錯誤訊息不被藏起來。
   const rateMissing = form.currency !== baseCurrency && !hasValidExchangeRate && !loadingRates;
@@ -625,14 +638,50 @@ export default function ExpenseFormSheet({
                     variant="outline"
                     aria-pressed={form.description === description && form.category === category}
                     className="h-auto whitespace-normal rounded-full px-1 text-sm [overflow-wrap:anywhere] aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
-                    onClick={() => {
-                      setForm((prev) => ({ ...prev, description, category }));
-                      if (!form.original_amount) focusAmount();
-                    }}
+                    onClick={() => pickItem(description, category)}
                   >
                     {description}
                   </Button>
                 ))}
+                <details className="col-span-full">
+                  <summary className="min-h-11 cursor-pointer py-3 text-center text-sm font-medium text-primary">
+                    {tExpense('form.quick.more')}
+                  </summary>
+                  <div className="grid gap-3 border-y py-3">
+                    {expenseCategories.map((code) => (
+                      <div key={code} className="flex flex-wrap items-center gap-2">
+                        <span className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
+                          <CategoryIcon code={code} size={18} />
+                          {tCategory(code)}
+                        </span>
+                        {extraItems
+                          .filter((item) => item.category === code)
+                          .map(({ key, description, category }) => (
+                            <Button
+                              key={key}
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-pressed={
+                                form.description === description && form.category === category
+                              }
+                              className="h-auto min-h-11 max-w-full whitespace-normal rounded-full px-3 text-sm [overflow-wrap:anywhere] aria-pressed:border-primary aria-pressed:bg-primary/10"
+                              onClick={(event) => {
+                                const panel = event.currentTarget.closest('details');
+                                if (panel) {
+                                  panel.open = false;
+                                  panel.querySelector('summary')?.focus();
+                                }
+                                pickItem(description, category);
+                              }}
+                            >
+                              {description}
+                            </Button>
+                          ))}
+                      </div>
+                    ))}
+                  </div>
+                </details>
               </div>
             )}
 

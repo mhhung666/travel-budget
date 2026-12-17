@@ -450,6 +450,27 @@ it('requires explicit unlinking when a source disappeared and removes its missin
   expect(onSubmit.mock.calls[0][0].itinerary_day_ids).toEqual([]);
 });
 
+it('picks an extra travel item without writing or changing the amount, hides shortcuts for custom descriptions', async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  renderForm({ onSubmit });
+  const amount = screen.getByLabelText('amount');
+  const description = screen.getByLabelText('form.description');
+  await user.type(amount, '128');
+  await user.click(screen.getByText('form.quick.more'));
+  await user.click(screen.getByRole('button', { name: 'form.quick.flight' }));
+  expect(description).toHaveValue('form.quick.flight');
+  expect(screen.getByRole('button', { name: 'category.transportation' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  expect((amount as HTMLInputElement).value).toBe('128');
+  expect(screen.getByText('form.quick.more').closest('details')?.open).toBe(false);
+  await user.type(description, ' Tokyo');
+  expect(screen.queryByText('form.quick.more')).toBeNull();
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
 it('queues a shortcut once, waits for acknowledgement and starts a clean second expense', async () => {
   const user = userEvent.setup();
   const onClose = vi.fn();
