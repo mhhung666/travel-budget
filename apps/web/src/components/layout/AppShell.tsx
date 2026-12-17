@@ -1,18 +1,10 @@
 'use client';
 
+import { TravelIcon } from '@/components/TravelIcon';
 import { ExpenseDraftRecovery } from '@/components/expenses/ExpenseDraftRecovery';
 import { useState } from 'react';
 import Image from 'next/image';
-import {
-  LogOut,
-  Compass,
-  Settings,
-  BarChart3,
-  Map as MapIcon,
-  Sparkles,
-  Medal,
-  ReceiptText,
-} from 'lucide-react';
+import { LogOut, Settings, Sparkles, Medal, ReceiptText } from 'lucide-react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { logger } from '@/lib/logger';
@@ -79,9 +71,9 @@ export function AppShell({
   };
 
   const primaryNavLinks = [
-    { href: '/trips', label: t('trips'), icon: Compass, target: 'trips' },
-    { href: '/map', label: t('map'), icon: MapIcon, target: 'map' },
-    { href: '/stats', label: t('stats'), icon: BarChart3, target: 'stats' },
+    { href: '/trips', label: t('trips'), icon: 'trips', target: 'trips' },
+    { href: '/map', label: t('map'), icon: 'map', target: 'map' },
+    { href: '/stats', label: t('stats'), icon: 'stats', target: 'stats' },
   ] as const;
 
   const personalNavLinks = [
@@ -131,7 +123,7 @@ export function AppShell({
     <div className="flex min-h-screen flex-col bg-background">
       <header
         className={cn(
-          'app-header sticky top-0 z-50 border-b bg-background pt-[env(safe-area-inset-top)]',
+          'app-header sticky top-0 z-50 border-b pt-[env(safe-area-inset-top)]',
           inTripSpace && 'hidden md:block'
         )}
       >
@@ -164,14 +156,22 @@ export function AppShell({
                 key={link.href}
                 variant="ghost"
                 asChild
-                className={cn('gap-2', isActive(link.href) && 'bg-accent text-accent-foreground')}
+                className={cn(
+                  'relative min-h-11 gap-2 text-muted-foreground hover:bg-transparent hover:text-foreground',
+                  isActive(link.href) &&
+                    'font-semibold text-primary after:absolute after:inset-x-3 after:bottom-0 after:h-[2px] after:rounded-full after:bg-current'
+                )}
               >
                 <Link
                   href={link.href}
                   aria-current={isActive(link.href) ? 'page' : undefined}
                   onClick={() => trackNavigation(link.target, 'desktop_header')}
                 >
-                  <link.icon size={20} />
+                  <TravelIcon
+                    name={link.icon}
+                    accent={isActive(link.href) ? 'active' : 'none'}
+                    size={23}
+                  />
                   {link.label}
                 </Link>
               </Button>

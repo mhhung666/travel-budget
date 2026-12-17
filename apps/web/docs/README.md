@@ -24,7 +24,7 @@
 
 ## 開發優先順序
 
-依 [Web／Mobile 開發路線](../../mobile/docs/ROADMAP.md#目前優先)安排後續工作。[P11 導覽與消費類別設計](../../../docs/design/README.md#p11-導覽與消費類別設計評估)仍在評估，人工驗收暫緩。
+依 [Web／Mobile 開發路線](../../mobile/docs/ROADMAP.md#目前優先)安排後續工作。[P11 導覽與消費類別設計](../../../docs/design/README.md#p11-導覽與消費類別設計評估)採用墨綠旅券，人工驗收暫緩。
 
 ## 待驗與未排程事項
 

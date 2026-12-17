@@ -1,3 +1,4 @@
+import { CategoryLine } from '@/features/expenses/CategoryPicker';
 import { expenseCategories } from '@/api/contracts';
 import { categoryLabel } from '@/features/expenses/rows';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
@@ -245,14 +246,21 @@ export function BudgetScreen({ tripId, source }: { tripId: string; source?: stri
     label: string,
     spent: number,
     limit: number | null,
-    remaining: number | null
+    remaining: number | null,
+    code?: string
   ) => (
     <Card
       key={label}
       testID={label === t.budgetTotal ? 'budget-personal-progress' : undefined}
       style={{ gap: spacing.compact }}
     >
-      <Copy>{label}</Copy>
+      {code ? (
+        <CategoryLine code={code}>
+          <Copy>{label}</Copy>
+        </CategoryLine>
+      ) : (
+        <Copy>{label}</Copy>
+      )}
       {remaining !== null && (
         <Notice tone={remaining < 0 ? 'warning' : 'info'}>
           {remaining < 0 ? t.budgetOver : t.budgetRemaining}: {f.money(Math.abs(remaining))}
@@ -327,12 +335,14 @@ export function BudgetScreen({ tripId, source }: { tripId: string; source?: stri
             )}
             {context.progress.categories
               .filter((c) => c.remaining !== null && c.remaining < 0)
-              .map((c) => progress(label(c.category), c.spent, c.budget, c.remaining))}
+              .map((c) => progress(label(c.category), c.spent, c.budget, c.remaining, c.category))}
             {context.progress.categories.some((c) => c.remaining === null || c.remaining >= 0) && (
               <Disclosure title={t.categoryBudgets} testID="budget-category-progress">
                 {context.progress.categories
                   .filter((c) => c.remaining === null || c.remaining >= 0)
-                  .map((c) => progress(label(c.category), c.spent, c.budget, c.remaining))}
+                  .map((c) =>
+                    progress(label(c.category), c.spent, c.budget, c.remaining, c.category)
+                  )}
               </Disclosure>
             )}
           </Section>

@@ -51,10 +51,22 @@ function NavigationItem({
         alignItems: 'center',
         justifyContent: 'center',
         gap: spacing.tiny,
-        backgroundColor: pressed || selected ? p.selected : p.surface,
+        backgroundColor: pressed ? p.selected : p.surface,
       })}
     >
-      {icon && <Icon name={icon} color={p.primary} />}
+      {selected && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            width: 36,
+            height: 3,
+            borderRadius: 2,
+            backgroundColor: p.primary,
+          }}
+        />
+      )}
+      {icon && <Icon name={icon} color={selected || action ? p.primary : p.muted} />}
       <Text
         onTextLayout={onTextLayout}
         style={[
@@ -63,7 +75,6 @@ function NavigationItem({
             color: selected || action ? p.primary : p.text,
             textAlign: 'center',
             fontWeight: selected ? '700' : '500',
-            textDecorationLine: selected ? 'underline' : 'none',
           },
         ]}
       >
@@ -102,7 +113,7 @@ export function GlobalTabBar(
         choices={[
           {
             label: t.navTrips,
-            icon: 'map-pin',
+            icon: 'trips',
             selected: props.state.routes[props.state.index].name === 'trips',
             testID: 'nav-trips',
             onPress: () => selectTab(props, 'trips'),
@@ -136,7 +147,7 @@ export function GlobalTabBar(
       <NavigationItem
         onTextLayout={props.fit?.onTextLayout}
         label={t.navTrips}
-        icon="map-pin"
+        icon="trips"
         selected={props.state.routes[props.state.index].name === 'trips'}
         testID="nav-trips"
         onPress={() => {

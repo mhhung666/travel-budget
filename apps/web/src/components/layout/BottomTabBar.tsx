@@ -1,6 +1,7 @@
 'use client';
 
-import { BarChart3, Compass, Map as MapIcon, ReceiptText, UserRound } from 'lucide-react';
+import { ReceiptText, UserRound } from 'lucide-react';
+import { TravelIcon } from '@/components/TravelIcon';
 import { Link, usePathname } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
@@ -20,29 +21,29 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
     {
       href: '/trips',
       label: t('trips'),
-      icon: Compass,
+      icon: 'trips',
       match: ['/trips'],
       target: 'trips',
     },
-    { href: '/map', label: t('map'), icon: MapIcon, match: ['/map'], target: 'map' },
+    { href: '/map', label: t('map'), icon: 'map', match: ['/map'], target: 'map' },
     {
       href: '/stats',
       label: t('stats'),
-      icon: BarChart3,
+      icon: 'stats',
       match: ['/stats'],
       target: 'stats',
     },
     {
       href: '/settings',
       label: t('me'),
-      icon: UserRound,
+      icon: 'me',
       match: ['/settings', '/wrapped', '/collections'],
       target: 'me',
     },
   ] satisfies {
     href: string;
     label: string;
-    icon: typeof Compass;
+    icon: 'trips' | 'map' | 'stats' | 'me';
     match: string[];
     target: NavigationTarget;
   }[];
@@ -50,30 +51,38 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
   const isActive = (match: readonly string[]) =>
     match.some((m) => pathname === m || pathname.startsWith(`${m}/`));
 
+  const renderTabs = (items: typeof tabs) =>
+    items.map((tab) => {
+      const active = isActive(tab.match);
+      return (
+        <Link
+          key={tab.href}
+          href={tab.href}
+          onClick={() => trackNavigation(tab.target, 'mobile_tab')}
+          aria-current={active ? 'page' : undefined}
+          className={cn(
+            'flex min-w-0 flex-col items-center justify-center gap-1 font-medium transition-colors',
+            active
+              ? 'relative font-semibold text-primary before:absolute before:inset-x-1/4 before:top-0 before:h-[2px] before:bg-current'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          {tab.icon === 'me' ? (
+            <UserRound size={21} aria-hidden />
+          ) : (
+            <TravelIcon name={tab.icon} accent={active ? 'active' : 'none'} size={22} />
+          )}
+          <span className="max-w-full text-balance">{tab.label}</span>
+        </Link>
+      );
+    });
   return (
     <nav
       aria-label={t('bottomNav')}
       className="app-tabs fixed inset-x-0 bottom-0 z-50 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <div className="grid h-16 grid-cols-5 text-center text-[0.6875rem] leading-[1.1] [overflow-wrap:anywhere]">
-        {tabs.slice(0, 2).map((tab) => {
-          const active = isActive(tab.match);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              onClick={() => trackNavigation(tab.target, 'mobile_tab')}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex min-w-0 flex-col items-center justify-center gap-1 font-medium transition-colors',
-                active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <tab.icon className="h-5 w-5 shrink-0" aria-hidden />
-              <span className="max-w-full text-balance">{tab.label}</span>
-            </Link>
-          );
-        })}
+        {renderTabs(tabs.slice(0, 2))}
         <button
           type="button"
           onClick={() => {
@@ -87,24 +96,7 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
           </span>
           <span className="max-w-full text-balance">{t('quickAdd')}</span>
         </button>
-        {tabs.slice(2).map((tab) => {
-          const active = isActive(tab.match);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              onClick={() => trackNavigation(tab.target, 'mobile_tab')}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex min-w-0 flex-col items-center justify-center gap-1 font-medium transition-colors',
-                active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <tab.icon className="h-5 w-5 shrink-0" aria-hidden />
-              <span className="max-w-full text-balance">{tab.label}</span>
-            </Link>
-          );
-        })}
+        {renderTabs(tabs.slice(2))}
       </div>
     </nav>
   );

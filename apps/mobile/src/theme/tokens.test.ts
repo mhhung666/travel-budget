@@ -24,6 +24,7 @@ describe.each(Object.entries(colors))('%s semantic palette', (_name, palette) =>
       [palette.muted, palette.background],
       [palette.muted, palette.surface],
       [palette.onPrimary, palette.primary],
+      [palette.onTicket, palette.ticket],
       [palette.onPrimary, palette.primaryPressed],
       [palette.primary, palette.surface],
       [palette.primary, palette.background],

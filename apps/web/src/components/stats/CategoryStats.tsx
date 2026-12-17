@@ -7,7 +7,7 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { Grid2X2, Receipt, Calendar } from 'lucide-react';
-import { getCategoryIcon } from '@/constants/categories';
+import { CategoryIcon } from '@/components/TravelIcon';
 import type { CategoryStat } from '@/types';
 
 interface CategoryStatsProps {
@@ -48,7 +48,7 @@ export default function CategoryStats({
                   <div className="flex w-full items-center justify-between pr-2">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-xl">
-                        {getCategoryIcon(cat.category)}
+                        <CategoryIcon code={cat.category} size={25} />
                       </div>
                       <div className="text-left">
                         <div className="font-semibold text-base leading-tight">

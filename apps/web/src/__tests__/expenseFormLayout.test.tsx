@@ -81,6 +81,22 @@ it('identifies the selected category without relying on the icon or color', asyn
   renderForm();
   const food = screen.getByRole('button', { name: 'category.food' });
   const tickets = screen.getByRole('button', { name: 'category.tickets' });
+  const choices = screen.getAllByRole('button', { name: /^category\./ });
+  expect(choices).toHaveLength(7);
+  expect(
+    choices.map((choice) =>
+      choice.querySelector('svg[aria-hidden=true]')?.getAttribute('data-travel-icon')
+    )
+  ).toEqual([
+    'accommodation',
+    'transportation',
+    'food',
+    'shopping',
+    'entertainment',
+    'tickets',
+    'other',
+  ]);
+  expect(choices.filter((c) => c.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
   await user.click(food);
   expect(food).toHaveAttribute('aria-pressed', 'true');
   expect(tickets).toHaveAttribute('aria-pressed', 'false');

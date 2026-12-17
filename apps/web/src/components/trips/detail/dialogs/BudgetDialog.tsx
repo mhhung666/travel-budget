@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { ChevronDown, Loader2, LockKeyhole, RotateCcw, Wallet } from 'lucide-react';
 import type { Budget } from '@/types';
 import type { SetBudgetInput } from '@/lib/validation';
+import { CategoryIcon } from '@/components/TravelIcon';
 import { CATEGORIES } from '@/constants/categories';
 import { formatCurrency } from '@/constants/currencies';
 import { cn } from '@/lib/utils';
@@ -309,7 +310,7 @@ export default function BudgetDialog({
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-base"
                         aria-hidden
                       >
-                        {category.icon}
+                        <CategoryIcon code={category.code} />
                       </span>
                       <Label
                         htmlFor={`budget-category-${category.code}`}

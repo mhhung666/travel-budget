@@ -17,7 +17,7 @@ import { spacing } from '@/theme/tokens';
 import { currencyDefaults, draftCurrencies } from './draft';
 import { ExpenseFormSection, ExpenseMemberSelection } from './ExpenseFormParts';
 import { canRecalculate, canSplitEdit, editDraft } from './maintenance';
-import { categoryLabel } from './rows';
+import { CategoryPicker } from './CategoryPicker';
 import { SplitFields } from './SplitFields';
 import { splitLabel } from './splitInput';
 import type { EditExpenseController } from './useEditExpenseController';
@@ -243,17 +243,13 @@ export function renderEditFormSections(c: EditExpenseController) {
         />
         <Section title={t.category}>
           <Copy>{c.categoryName(fields.category)}</Copy>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small }}>
-            {context.options.categories.map((category) => (
-              <Chip
-                key={category}
-                label={categoryLabel(category, t)}
-                selected={fields.category === category}
-                disabled={busy}
-                onPress={() => c.change({ category })}
-              />
-            ))}
-          </View>
+          <CategoryPicker
+            codes={context.options.categories}
+            selected={fields.category}
+            disabled={busy}
+            onChange={(category) => c.change({ category })}
+            testPrefix="expense-maintain-category-"
+          />
         </Section>
         <TextField
           testID="expense-maintain-date"

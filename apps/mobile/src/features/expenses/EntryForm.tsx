@@ -23,6 +23,7 @@ import { isTwdQueueDraft } from '@/storage/expenseDrafts';
 import { spacing } from '@/theme/tokens';
 import { currencyDefaults, draftCurrencies } from './draft';
 import { ExpenseFormSection, ExpenseMemberSelection } from './ExpenseFormParts';
+import { CategoryPicker } from './CategoryPicker';
 import { categoryLabel } from './rows';
 import { SplitFields } from './SplitFields';
 import { splitLabel, splitModeOf, supportsSplitCreate } from './splitInput';
@@ -281,18 +282,13 @@ function renderDetailsSection(c: NewExpenseEntryController) {
         error={c.message('description')}
       />
       <Section title={t.category}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {options.categories.map((category) => (
-            <Chip
-              key={category}
-              testID={`new-expense-category-${category}`}
-              label={categoryLabel(category, t)}
-              selected={draft.category === category}
-              disabled={locked}
-              onPress={() => c.edit({ category })}
-            />
-          ))}
-        </View>
+        <CategoryPicker
+          codes={options.categories}
+          selected={draft.category}
+          disabled={locked}
+          onChange={(category) => c.edit({ category })}
+          testPrefix="new-expense-category-"
+        />
         {!!c.message('category') && <FieldError message={c.message('category')!} />}
       </Section>
       <TextField

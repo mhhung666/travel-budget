@@ -1,3 +1,4 @@
+import { CategoryLine } from './CategoryPicker';
 import { Keyboard, View } from 'react-native';
 import { expenseCategories, type ExpenseSearchResult } from '@travel-budget/contracts';
 import { Action, Card, Chip, Copy, DetailRow, Notice, Section, TextField } from '@/components/ui';
@@ -166,7 +167,9 @@ export function ExpenseSearchControls({
               <Section title={t.category}>
                 {data.summary.categories.map((c) => (
                   <Card key={c.category}>
-                    <DetailRow label={categoryLabel(c.category, t)} value={f.money(c.total)} />
+                    <CategoryLine code={c.category}>
+                      <DetailRow label={categoryLabel(c.category, t)} value={f.money(c.total)} />
+                    </CategoryLine>
                     <DetailRow label={t.searchCount} value={String(c.count)} />
                   </Card>
                 ))}

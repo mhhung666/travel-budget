@@ -12,9 +12,12 @@ describe('Phase 3 information architecture contracts', () => {
 
     expect(shell).toContain('primaryNavLinks');
     expect(shell).toContain('personalNavLinks');
-    expect(shell).toContain(
-      "{ href: '/stats', label: t('stats'), icon: BarChart3, target: 'stats' }"
-    );
+    for (const destination of ['trips', 'map', 'stats']) {
+      expect(shell).toContain(
+        `href: '/${destination}', label: t('${destination}'), icon: '${destination}', target: '${destination}'`
+      );
+      expect(mobile).toContain(`icon: '${destination}'`);
+    }
     expect(shell).toContain("trackNavigation(link.target, 'desktop_header')");
     expect(mobile).toContain("target: 'trips'");
     expect(mobile).toContain("target: 'map'");

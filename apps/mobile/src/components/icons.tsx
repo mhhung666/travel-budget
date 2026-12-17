@@ -1,7 +1,10 @@
 import { ActivityIndicator, View, type ViewStyle } from 'react-native';
+import { TravelIcon } from './TravelIcon';
 import { sizing } from '@/theme/tokens';
 
 export type IconName =
+  | 'trips'
+  | 'stats'
   | 'bell'
   | 'plane'
   | 'bed'
@@ -44,83 +47,6 @@ const paths: Partial<Record<IconName, readonly Segment[]>> = {
     [8, 10, 4, 17],
     [3, 10, 1, 6],
   ],
-  bed: [
-    [2, 4, 2, 18],
-    [2, 12, 18, 12],
-    [18, 8, 18, 18],
-    [2, 8, 7, 8],
-    [7, 8, 7, 12],
-    [7, 8, 18, 8],
-  ],
-  train: [
-    [4, 2, 16, 2],
-    [16, 2, 16, 15],
-    [16, 15, 4, 15],
-    [4, 15, 4, 2],
-    [4, 9, 16, 9],
-    [10, 2, 10, 9],
-    [6, 15, 3, 19],
-    [14, 15, 17, 19],
-    [6, 12, 7, 12],
-    [13, 12, 14, 12],
-  ],
-  utensils: [
-    [3, 1, 3, 6],
-    [6, 1, 6, 19],
-    [9, 1, 9, 6],
-    [3, 6, 9, 6],
-    [17, 1, 13, 9],
-    [13, 9, 17, 9],
-    [17, 1, 17, 19],
-  ],
-  'shopping-bag': [
-    [3, 7, 17, 7],
-    [17, 7, 18, 18],
-    [18, 18, 2, 18],
-    [2, 18, 3, 7],
-    [6, 7, 6, 3],
-    [6, 3, 14, 3],
-    [14, 3, 14, 7],
-  ],
-  sparkles: [
-    [8, 2, 10, 7],
-    [10, 7, 15, 9],
-    [15, 9, 10, 11],
-    [10, 11, 8, 16],
-    [8, 16, 6, 11],
-    [6, 11, 1, 9],
-    [1, 9, 6, 7],
-    [6, 7, 8, 2],
-    [16, 1, 16, 5],
-    [14, 3, 18, 3],
-    [17, 14, 17, 18],
-    [15, 16, 19, 16],
-  ],
-  ticket: [
-    [2, 4, 18, 4],
-    [18, 4, 18, 8],
-    [18, 8, 15, 10],
-    [15, 10, 18, 12],
-    [18, 12, 18, 16],
-    [18, 16, 2, 16],
-    [2, 16, 2, 12],
-    [2, 12, 5, 10],
-    [5, 10, 2, 8],
-    [2, 8, 2, 4],
-    [12, 6, 12, 8],
-    [12, 12, 12, 14],
-  ],
-  receipt: [
-    [3, 2, 17, 2],
-    [17, 2, 17, 18],
-    [17, 18, 13, 16],
-    [13, 16, 10, 18],
-    [10, 18, 7, 16],
-    [7, 16, 3, 18],
-    [3, 18, 3, 2],
-    [6, 6, 14, 6],
-    [6, 10, 14, 10],
-  ],
   menu: [
     [3, 5, 17, 5],
     [3, 10, 17, 10],
@@ -159,8 +85,29 @@ const paths: Partial<Record<IconName, readonly Segment[]>> = {
   info: [[10, 9, 10, 14]],
 };
 
+const travelNames = {
+  trips: 'trips',
+  stats: 'stats',
+  bed: 'accommodation',
+  train: 'transportation',
+  utensils: 'food',
+  'shopping-bag': 'shopping',
+  sparkles: 'entertainment',
+  ticket: 'tickets',
+  receipt: 'other',
+} as const;
+
 /** Decorative native outlines: their owning control supplies the translated accessible label. */
 export function Icon({ name, color }: { name: IconName; color: string }) {
+  if (Object.hasOwn(travelNames, name))
+    return (
+      <TravelIcon
+        name={travelNames[name as keyof typeof travelNames]}
+        color={color}
+        tint={color}
+        size={sizing.icon}
+      />
+    );
   const stroke = sizing.iconStroke;
   const outline = (style: ViewStyle) => (
     <View style={[{ position: 'absolute', borderWidth: stroke, borderColor: color }, style]} />

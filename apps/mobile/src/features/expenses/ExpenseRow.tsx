@@ -3,7 +3,7 @@ import { baseCurrency } from '@/api/ledger';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import type { Expense } from '@/api/contracts';
-import { Icon } from '@/components/icons';
+import { TravelIcon } from '@/components/TravelIcon';
 import { usePalette } from '@/components/ui';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
 import { useMessages } from '@/i18n/useMessages';
@@ -85,7 +85,7 @@ export function ExpenseRow({
       })}
     >
       <View style={{ paddingTop: spacing.tiny }}>
-        <Icon name={categoryIcon(expense.category)} color={p.muted} />
+        <TravelIcon name={categoryIcon(expense.category)} color={p.text} tint={p.travelGold} />
       </View>
       <View
         testID="expense-row-content"

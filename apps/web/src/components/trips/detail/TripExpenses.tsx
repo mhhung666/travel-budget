@@ -6,7 +6,8 @@ import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { Plus, ReceiptText, Search, SearchX, SlidersHorizontal, X } from 'lucide-react';
 import { EmptyState } from '@/components/common';
 import { useTranslations } from 'next-intl';
-import { getCategoryIcon, CATEGORY_CODES } from '@/constants/categories';
+import { CategoryIcon } from '@/components/TravelIcon';
+import { CATEGORY_CODES } from '@/constants/categories';
 import { formatCurrency } from '@/constants/currencies';
 import { roundMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
@@ -229,7 +230,10 @@ export default function TripExpenses({
                     <SelectItem value="all">{tExpense('filterAll')}</SelectItem>
                     {CATEGORY_CODES.map((code) => (
                       <SelectItem key={code} value={code}>
-                        {getCategoryIcon(code)} {tCategory(code)}
+                        <span className="inline-flex items-center gap-2">
+                          <CategoryIcon code={code} size={18} />
+                          {tCategory(code)}
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectContent>

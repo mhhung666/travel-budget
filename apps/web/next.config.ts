@@ -48,7 +48,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@travel-budget/contracts'],
+  transpilePackages: ['@travel-budget/contracts', '@travel-budget/icons'],
   outputFileTracingRoot: path.resolve(process.cwd(), '../..'),
   turbopack: { root: path.resolve(process.cwd(), '../..') },
   env: {

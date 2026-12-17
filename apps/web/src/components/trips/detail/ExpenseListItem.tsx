@@ -4,7 +4,7 @@ import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 import { useState } from 'react';
 import { CalendarDays, ChevronDown, CloudOff, Edit2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { getCategoryIcon } from '@/constants/categories';
+import { CategoryIcon } from '@/components/TravelIcon';
 import { formatCurrency } from '@/constants/currencies';
 import type { Expense } from '@/types';
 import { roundMoney } from '@/lib/money';
@@ -71,7 +71,7 @@ export default function ExpenseListItem({
           aria-hidden
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-base"
         >
-          {getCategoryIcon(expense.category)}
+          <CategoryIcon code={expense.category} />
         </span>
 
         <span className="min-w-0 flex-1">

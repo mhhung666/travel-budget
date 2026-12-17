@@ -1,56 +1,47 @@
 'use client';
 
+import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { CATEGORIES } from '@/constants/categories';
-import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/utils';
+import { CategoryIcon } from '@/components/TravelIcon';
 
 interface CategoryPickerProps {
   value: string;
   onChange: (categoryCode: string) => void;
 }
 
-/** 消費類別 icon 網格（點選即選取）。 */
 export function CategoryPicker({ value, onChange }: CategoryPickerProps) {
   const t = useTranslations();
-  const tExpense = useTranslations('expense');
-
   return (
-    <div>
-      <Label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        {tExpense('form.category')}
-      </Label>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(4rem,20%)),1fr))] gap-2">
+    <fieldset className="expense-categories min-w-0">
+      <legend className="mb-2 text-sm font-semibold text-foreground">
+        {t('expense.form.category')}
+      </legend>
+      <div className="flex flex-wrap justify-center gap-1">
         {CATEGORIES.map((cat) => {
-          const isSelected = value === cat.code;
+          const selected = value === cat.code;
           return (
             <button
-              type="button"
-              aria-pressed={isSelected}
               key={cat.code}
+              type="button"
+              aria-pressed={selected}
               onClick={() => onChange(cat.code)}
-              className={cn(
-                'flex min-h-11 cursor-pointer flex-col items-center justify-center rounded-lg border p-2 transition-all',
-                isSelected
-                  ? 'border-primary bg-primary/10 text-foreground'
-                  : 'border-transparent bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
-              )}
+              className="expense-ticket relative flex flex-col items-center justify-center gap-2 rounded-2xl px-1 pb-3 pt-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring motion-reduce:transition-none"
             >
-              <span aria-hidden className="mb-1 text-2xl">
-                {cat.icon}
-              </span>
-              <span
-                className={cn(
-                  'w-full text-center text-xs [overflow-wrap:anywhere]',
-                  isSelected && 'font-semibold'
-                )}
-              >
-                {t(cat.nameKey)}
-              </span>
+              <CategoryIcon code={cat.code} size={30} accent={selected ? 'active' : 'gold'} />
+              <span className="w-full text-balance [overflow-wrap:anywhere]">{t(cat.nameKey)}</span>
+              {selected && (
+                <span
+                  className="ticket-check absolute right-1 top-1 flex size-[14px] items-center justify-center rounded-full"
+                  aria-hidden
+                >
+                  <Check size={10} strokeWidth={3} />
+                </span>
+              )}
             </button>
           );
         })}
       </div>
-    </div>
+    </fieldset>
   );
 }
