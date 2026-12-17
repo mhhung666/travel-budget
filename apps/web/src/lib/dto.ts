@@ -7,9 +7,6 @@ import type {
   Trip as TripDto,
   PaymentRecord,
   Checklist,
-  NotificationItem,
-  NotificationType,
-  NotificationMeta,
   ActivityLogItem,
   ActivityLogType,
   ActivityLogMeta,
@@ -366,38 +363,6 @@ export function toPaymentRecord(p: PaymentDtoInput): PaymentRecord {
   };
 }
 
-/** Minimal lean Notification shape `toNotificationDto` needs (display fields denormalized). */
-export type NotificationDtoInput = {
-  _id: { toString(): string };
-  type: NotificationType;
-  // 好友邀請等非旅程通知沒有 trip；DTO 以空字串表示。
-  trip?: { toString(): string } | null;
-  tripName?: string | null;
-  actorName?: string | null;
-  meta?: NotificationMeta | null;
-  read: boolean;
-  createdAt: Date;
-};
-
-/**
- * Lean Notification doc → frontend DTO. Display fields (trip/actor name) are
- * already denormalized on the doc, so this needs no populate. The localized
- * message is rendered client-side from `type` + `meta` (the recipient's locale,
- * not the writer's), so we pass the structured data through untouched.
- */
-export function toNotificationDto(n: NotificationDtoInput): NotificationItem {
-  return {
-    id: n._id.toString(),
-    type: n.type,
-    trip_id: n.trip ? n.trip.toString() : '',
-    trip_name: n.tripName ?? '',
-    actor_name: n.actorName ?? '',
-    meta: n.meta ?? {},
-    read: n.read,
-    created_at: n.createdAt.toISOString(),
-  };
-}
-
 /** Minimal lean ActivityLog shape `toActivityLogDto` needs (actorName denormalized). */
 export type ActivityLogDtoInput = {
   _id: { toString(): string };
@@ -412,7 +377,7 @@ export type ActivityLogDtoInput = {
  * the doc, so this needs no populate. The localized message is rendered
  * client-side from `type` + `meta` (the viewer's locale), so we pass the
  * structured data through untouched. Trip-scoped (no per-recipient `read`
- * state), unlike `toNotificationDto`.
+ * state).
  */
 export function toActivityLogDto(a: ActivityLogDtoInput): ActivityLogItem {
   return {

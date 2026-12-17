@@ -229,6 +229,7 @@ vi.mock('./useLastExpenseTrip', () => ({ useLastExpenseTrip: () => null }));
 vi.mock('@/providers/useOnline', () => ({ useOnline: () => h.online }));
 vi.mock('@/i18n/useDisplayFormat', () => ({ useDisplayFormat: () => ({ locale: 'en' }) }));
 vi.mock('@/i18n/useMessages', () => ({
+  useAppLocale: () => 'en',
   useMessages: () => new Proxy({}, { get: (_object, key) => String(key) }),
 }));
 
@@ -312,6 +313,7 @@ it.each(['local', 'signedIn', 'signedOut', 'loading', 'error'])(
         'avatar',
         'password',
         'email',
+        'inbox',
         'notifications',
         'friends',
       ]);
@@ -414,6 +416,7 @@ it('keeps account controls available after logout fails, and prevents duplicate 
     'my-email',
     'my-password',
     'my-friends',
+    'my-inbox',
     'my-preferences',
     'my-local-work',
     'my-about',
@@ -431,6 +434,8 @@ it('keeps account controls available after logout fails, and prevents duplicate 
   expect(h.push).toHaveBeenLastCalledWith('/preferences');
   press(find(element, 'testID', 'my-local-work'));
   expect(h.push).toHaveBeenLastCalledWith('/work');
+  press(find(element, 'testID', 'my-inbox'));
+  expect(h.push).toHaveBeenLastCalledWith('/inbox');
   press(find(element, 'testID', 'my-profile'));
   expect(h.push).toHaveBeenLastCalledWith('/profile');
   press(find(element, 'testID', 'my-password'));
@@ -454,6 +459,7 @@ it('orders account, preferences/about and local work before logout, with existin
     'my-email',
     'my-password',
     'my-friends',
+    'my-inbox',
     'my-preferences',
     'my-local-work',
     'my-about',

@@ -6,12 +6,14 @@ import { EntryGroup } from '@/components/EntryGroup';
 import { LocalWorkLink } from '@/features/trips/LocalWorkLink';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { errorMessage } from '@/features/auth/errorMessage';
-import { useMessages } from '@/i18n/useMessages';
+import { inboxMessages } from '@/i18n/inboxMessages';
+import { useAppLocale, useMessages } from '@/i18n/useMessages';
 import { usePreferences } from '@/features/preferences/context';
 
 export function MyScreen() {
   const { manager, user } = useAuth();
   const t = useMessages();
+  const inbox = inboxMessages[useAppLocale()];
   const { value, loaded } = usePreferences();
   const language = {
     system: t.preferenceSystem,
@@ -53,6 +55,12 @@ export function MyScreen() {
         </Card>
         <EntryGroup
           entries={[
+            {
+              testID: 'my-inbox',
+              label: inbox.title,
+              disabled: busy,
+              onPress: () => router.push('/inbox'),
+            },
             {
               testID: 'my-profile',
               label: t.profileTitle,

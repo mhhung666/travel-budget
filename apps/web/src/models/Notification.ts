@@ -1,26 +1,16 @@
 import mongoose, { Schema, type InferSchemaType, type Model } from 'mongoose';
 
-/**
- * 站內通知類型。新增類型時這裡加列舉、i18n 各語系補對應訊息字串
- * （notifications.<type>），UI 才能在「檢視當下」依收件者語系算出文案。
- */
-export const NOTIFICATION_TYPES = [
-  'expense_added', // 有人新增支出
-  'payment_recorded', // 有人登記了與你有關的還款
-  'member_joined', // 有新成員加入旅程
-  'expense_comment_added', // 有人在支出下留言
-  'friend_request', // 有人送出好友邀請（不屬於任何旅程）
-  'friend_accepted', // 對方接受了你的好友邀請
-] as const;
+import { friendNotificationTypes, tripNotificationTypes } from '@travel-budget/contracts';
 
+export const NOTIFICATION_TYPES = [...tripNotificationTypes, ...friendNotificationTypes] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /**
  * 一則「站內通知」——每位收件者一份（fan-out 寫入）。
  *
  * 設計取捨：
- * - **per-user**（非 per-trip）：`user` 為收件者，跨旅程的個人收件匣，查詢只認
- *   `user`，故不走 getTripMembership（比照 getStats 的個人視角）。
+ * - **per-user**（非 per-trip）：`user` 為收件者，跨旅程的個人收件匣，旅程事件在
+ *   讀取、計數與標記時另驗目前成員身分，好友事件限定沒有旅行的紀錄。
  * - **去正規化顯示欄位**（`tripName` / `actorName`）：通知是「事件當下」的快照，
  *   即時性與低成本讀取優先（讀取無需 populate，符合避免 N+1 的慣例）；事後改名
  *   不回溯是可接受且語意正確的。

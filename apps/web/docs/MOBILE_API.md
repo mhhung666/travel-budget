@@ -172,6 +172,10 @@ replace 等待期限 24 小時，最後五分鐘不再簽發／完成，未完�
 
 `test:mobile-api` 核對未配置 sender 明確失敗、嚴格 HTTP、自身驗碼及丟回應後本人 GET，並執行十一項隔離 replica-set 故障／競態測試（provider mocked）。真 provider 投遞、四語郵件與 iOS／Web 操作由 [M3b 交接](../../mobile/docs/LOCAL_ACCEPTANCE.md#m3b-email-變更交接) 驗收；未操作遠端 mail／DB，E2 匿名額度風險未解。
 
+## 通知中心
+
+Web 鈴鐺與 [Mobile 通知 API](../../mobile/docs/BACKEND_CONTRACT.md#通知中心)共用 `lib/notificationInbox.ts`。依目前登入者和有效成員關係在同一份快照讀寫，沿用站內通知集合與索引。開啟結果只回傳受限目的地，不接受外部網址，不產生帳務異動或推播。
+
 ## M4a 本人通知偏好
 
 新增 GET／PATCH `/api/v2/me/notification-preferences`，本人 bearer、嚴格部分更新及 no-store／Vary Authorization；Web RPC 與 Native 共用服務，通知語言與 Web cookie／Mobile 顯示語言獨立，身分／旅行 DTO 不變。欄位、舊值預設及未知結果恢復見 [M4a 契約](../../mobile/docs/BACKEND_CONTRACT.md#m4a-本人通知偏好)。`test:mobile-api` 增加本人隔離／非法欄位／部分保存與現值核對；真通知及 iOS 操作仍由他人驗收。

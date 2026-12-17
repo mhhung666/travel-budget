@@ -66,7 +66,6 @@ export type {
   Checklist,
   ChecklistItem,
   ChecklistKind,
-  NotificationItem,
   NotificationType,
   NotificationMeta,
   ActivityLogItem,

@@ -35,7 +35,7 @@ export type { ItineraryDay, Activity, ActivityType } from './itinerary';
 export type { Checklist, ChecklistItem, ChecklistKind } from './checklist';
 
 // Notification
-export type { NotificationItem, NotificationType, NotificationMeta } from './notification';
+export type { NotificationType, NotificationMeta } from './notification';
 
 // Activity feed (動態牆)
 export type { ActivityLogItem, ActivityLogType, ActivityLogMeta } from './activity';

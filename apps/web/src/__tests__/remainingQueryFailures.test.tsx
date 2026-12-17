@@ -89,7 +89,11 @@ const cases = [
   { action: 'getVisitedPlaces', useRead: () => useVisitedPlaces(true, null), empty: [] },
   { action: 'getComments', useRead: () => useExpenseComments('trip', 'expense', true), empty: [] },
   { action: 'getCommentCounts', useRead: () => useCommentCounts('trip'), empty: {} },
-  { action: 'getNotifications', useRead: () => useNotificationList(), empty: [] },
+  {
+    action: 'getNotifications',
+    useRead: () => useNotificationList(),
+    empty: { items: [], unreadCount: 0 },
+  },
   {
     action: 'getUnreadNotificationCount',
     useRead: () => useUnreadNotificationCount(),

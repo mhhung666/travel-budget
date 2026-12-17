@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-17 Web 與 Mobile 通知中心
+
+- App 新增[通知中心](design/README.md#通知中心)與未讀數，可開啟單則或一次標為已讀，狀態與 Web 同步。原生推播未納入。
+- 兩端重新核對旅行成員資格，失去權限時隱藏內容並阻止跳轉。全部已讀會保留清單載入後抵達的通知。
+
 ### 2026-12-17 Mobile 隔離測試環境
 
 - [本機驗收](../apps/mobile/docs/LOCAL_ACCEPTANCE.md#保留環境供裝置操作)使用 `EXPO_NO_DOTENV=1` 時，Metro 也會排除本機環境檔，避免測試 API 被已存網址覆蓋。

@@ -26,6 +26,7 @@ const suites = [
   'memberIdentity',
   'memberManagement',
   'mobileExpenseWrite',
+  'notificationInbox',
   'paymentWrite',
   'receiptRead',
   'receiptWrite',

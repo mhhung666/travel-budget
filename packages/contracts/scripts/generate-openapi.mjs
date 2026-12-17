@@ -22,6 +22,10 @@ import {
   accountProfileInput,
   notificationPreferencesSchema,
   notificationPreferencesInput,
+  inboxCommandInput,
+  inboxSchema,
+  inboxResultSchema,
+  unreadCountSchema,
   friendsSchema,
   friendInviteInput,
   friendCommandInput,
@@ -143,6 +147,10 @@ const schemas = Object.fromEntries(
     AccountProfileInput: accountProfileInput,
     NotificationPreferences: notificationPreferencesSchema,
     NotificationPreferencesInput: notificationPreferencesInput,
+    Inbox: inboxSchema,
+    InboxCommand: inboxCommandInput,
+    InboxResult: inboxResultSchema,
+    UnreadCount: unreadCountSchema,
     Friends: friendsSchema,
     FriendInviteInput: friendInviteInput,
     FriendCommandInput: friendCommandInput,
@@ -320,6 +328,25 @@ const templates = {
       description:
         'Recipient accepts/declines pending invitations; requester withdraws; either participant removes an accepted friendship. Unknown outcomes must be checked by reading current friends; never automatically resend.',
     },
+  },
+  '/me/notifications/unread-count': {
+    get: operation('unreadNotificationCount', 'UnreadCount', undefined, {
+      authenticated: true,
+      description: 'Count all unread notifications still visible to this account.',
+    }),
+  },
+  '/me/notifications': {
+    get: operation('notificationInbox', 'Inbox', undefined, {
+      authenticated: true,
+      description:
+        'Latest 30 visible summaries, newest first. The unread count covers the entire inbox.',
+    }),
+    patch: operation('readNotifications', 'InboxResult', 'InboxCommand', {
+      authenticated: true,
+      description:
+        'Recheck access even for read items. Open returns a destination after marking one read. All marks through the newest listed item inclusive in (createdAt, id) order. Refresh on an unknown outcome.',
+      errors: { 404: 'Notification or boundary missing or no longer visible.' },
+    }),
   },
   '/me/notification-preferences': {
     get: operation('notificationPreferences', 'NotificationPreferences', undefined, {

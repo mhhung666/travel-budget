@@ -9,7 +9,6 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
 } from '@/actions';
-import type { NotificationItem } from '@/types';
 import { notificationKeys } from './keys';
 
 /**
@@ -61,13 +60,18 @@ export function useNotificationPushSync() {
  * the bell panel is opened.
  */
 export function useNotificationList(enabled = true) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: notificationKeys.list,
-    queryFn: async (): Promise<NotificationItem[]> => {
-      const res = await getNotifications();
-      return unwrapActionResult(res);
+    queryFn: async ({ signal }) => {
+      const data = unwrapActionResult(await getNotifications());
+      if (!signal.aborted) client.setQueryData(notificationKeys.unreadCount, data.unreadCount);
+      return data;
     },
     enabled,
+    staleTime: 0,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: 'always',
   });
 }
 
@@ -77,16 +81,22 @@ export function useNotificationList(enabled = true) {
  */
 export function useNotificationMutations() {
   const queryClient = useQueryClient();
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+  const options = {
+    networkMode: 'always',
+    retry: false,
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+    },
+  } as const;
 
   const markRead = useMutation({
-    mutationFn: (id: string) => markNotificationRead(id),
-    onSuccess: invalidate,
+    ...options,
+    mutationFn: async (id: string) => unwrapActionResult(await markNotificationRead(id)),
   });
 
   const markAllRead = useMutation({
-    mutationFn: () => markAllNotificationsRead(),
-    onSuccess: invalidate,
+    ...options,
+    mutationFn: async (id: string) => unwrapActionResult(await markAllNotificationsRead(id)),
   });
 
   return { markRead, markAllRead };

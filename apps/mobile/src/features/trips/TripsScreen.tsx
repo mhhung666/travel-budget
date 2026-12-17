@@ -1,3 +1,4 @@
+import { InboxBell } from '@/features/notifications/InboxBell';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -127,13 +128,23 @@ export function TripsScreen() {
                 gap: spacing.small,
               }}
             >
-              <Text
-                ref={focusTarget}
-                accessibilityRole="header"
-                style={[typography.page, { color: p.text, fontWeight: '700' }]}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: spacing.small,
+                  maxWidth: '100%',
+                }}
               >
-                {t.trips}
-              </Text>
+                <Text
+                  ref={focusTarget}
+                  accessibilityRole="header"
+                  style={[typography.page, { color: p.text, fontWeight: '700', flexShrink: 1 }]}
+                >
+                  {t.trips}
+                </Text>
+                <InboxBell />
+              </View>
               {!noTrips && (
                 <View style={{ maxWidth: '100%' }}>
                   <Action

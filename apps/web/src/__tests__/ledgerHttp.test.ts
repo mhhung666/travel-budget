@@ -74,8 +74,20 @@ describe('explicit v2 response contracts', () => {
     const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((file) =>
       file.endsWith('route.ts')
     );
-    // 32 ledger routes, 18 auth/me routes and seven itinerary routes.
-    expect(files).toHaveLength(57);
+    const spec = JSON.parse(
+      readFileSync(join(process.cwd(), '../../packages/contracts/openapi.json'), 'utf8')
+    );
+    // Route parameters may have different internal names, e.g. uuid vs clientRequestId.
+    const declared = Object.keys(spec.paths).map((path) => path.replace(/\{[^}]+\}/g, ':param'));
+    const implemented = files.map(
+      (file) =>
+        '/v2/' +
+        file
+          .replaceAll('\\', '/')
+          .replace('/route.ts', '')
+          .replace(/\[[^\]]+\]/g, ':param')
+    );
+    expect(implemented.sort()).toEqual(declared.sort());
     for (const file of files) {
       const source = readFileSync(join(root, file), 'utf8');
       const methods = source.match(/export async function [A-Z]+/g) ?? [];

@@ -75,6 +75,7 @@ export {
 } from './primitives.ts';
 export { COMMON_CURRENCY_CODES, CURRENCY_SYMBOLS, formatLedgerAmount } from './currencyDisplay.ts';
 export * from './auth.ts';
+export * from './notifications.ts';
 export * from './itinerary.ts';
 export * from './trips.ts';
 export * from './expenses.ts';

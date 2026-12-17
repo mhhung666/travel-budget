@@ -1,7 +1,9 @@
 'use client';
 import { QueryStatus } from '@/components/common/QueryStatus';
+import { ActionQueryError } from '@/lib/actionQuery';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Bell,
   CheckCheck,
@@ -17,7 +19,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from '@/i18n/navigation';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { ROUTES } from '@/constants/routes';
 import {
   useUnreadNotificationCount,
@@ -25,11 +26,11 @@ import {
   useNotificationMutations,
   useNotificationPushSync,
 } from '@/hooks/queries';
-import type { NotificationItem, NotificationType } from '@/types';
+import type { InboxItem, InboxResult } from '@travel-budget/contracts';
 import { cn } from '@/lib/utils';
 import { formatRelativeTime } from '@/lib/relativeTime';
 
-const TYPE_ICON: Record<NotificationType, typeof Bell> = {
+const TYPE_ICON: Record<InboxItem['type'], typeof Bell> = {
   expense_added: Receipt,
   payment_recorded: Coins,
   member_joined: UserPlus,
@@ -38,19 +39,17 @@ const TYPE_ICON: Record<NotificationType, typeof Bell> = {
   friend_accepted: UserCheck,
 };
 
-/** 點通知後該去哪：好友 → 設定好友卡片，還款 → 結算頁，支出 → 支出分頁，其餘 → 旅程落點。 */
-function targetRoute(n: NotificationItem): string {
-  if (n.type === 'friend_request' || n.type === 'friend_accepted') return ROUTES.SETTINGS_FRIENDS;
-  if (n.type === 'payment_recorded') return ROUTES.TRIP_SETTLEMENT(n.trip_id);
-  if (n.type === 'expense_added' || n.type === 'expense_comment_added')
-    return ROUTES.TRIP_EXPENSES(n.trip_id);
-  return ROUTES.TRIP_DETAIL(n.trip_id);
+function targetRoute(n: Exclude<InboxResult, { target: 'all' }>): string {
+  if (n.target === 'friends') return ROUTES.SETTINGS_FRIENDS;
+  if (n.target === 'settlement') return ROUTES.TRIP_SETTLEMENT(n.tripId);
+  if (n.target === 'expenses') return ROUTES.TRIP_EXPENSES(n.tripId);
+  return ROUTES.TRIP_DETAIL(n.tripId);
 }
 
 /**
  * 站內通知鈴鐺（#9 Phase 1）。未讀數以輪詢（見 useUnreadNotificationCount）維持
  * 概略即時，並由 Web Push 即時催更（useNotificationPushSync，#9 Phase 3）；清單在
- * 面板開啟時才載入。訊息文案在此依**收件者語系** + meta 即時組出，故後端只存結構化
+ * 面板開啟時才載入。訊息文案在此依**收件者語系**即時組出，故後端只存結構化
  * 資料、不存預先算好的字串。
  */
 export function NotificationBell() {
@@ -59,25 +58,40 @@ export function NotificationBell() {
   const t = useTranslations('notifications');
   const router = useRouter();
 
-  const countQuery = useUnreadNotificationCount();
-  const { data: unreadCount = 0 } = countQuery;
-  const query = useNotificationList(open);
-  const { data: notifications = [], isLoading } = query;
+  const online = useOnlineStatus();
+  const opening = useRef(0);
+  const countQuery = useUnreadNotificationCount(!open);
+  const query = useNotificationList(open && online);
   const { markRead, markAllRead } = useNotificationMutations();
+  const busy = markRead.isPending || markAllRead.isPending;
+  const failed = markRead.error || markAllRead.error;
+  const changeOpen = (show: boolean) => {
+    opening.current++;
+    markRead.reset();
+    markAllRead.reset();
+    setOpen(show);
+  };
+  // Never render an old snapshot on reopen, offline or after a failed access check.
+  const inbox =
+    open && online && !query.isFetching && !query.isPaused && !query.isError
+      ? query.data
+      : undefined;
+  const unreadCount =
+    inbox?.unreadCount ?? (online && !countQuery.isError ? (countQuery.data ?? 0) : 0);
   // 收到 Web Push 時即時 invalidate 未讀數/清單（SW → client 訊息橋接）。
   useNotificationPushSync();
 
-  const renderMessage = (n: NotificationItem): string => {
-    const actor = n.actor_name || t('someone');
+  const renderMessage = (n: InboxItem): string => {
+    const actor = n.actorName || t('someone');
     switch (n.type) {
       case 'expense_added':
-        return t('expenseAdded', { actor, description: n.meta.description ?? '' });
+        return t('expenseAdded', { actor, description: n.description });
       case 'payment_recorded':
         return t('paymentRecorded', { actor });
       case 'member_joined':
         return t('memberJoined', { actor });
       case 'expense_comment_added':
-        return t('expenseCommentAdded', { actor, description: n.meta.description ?? '' });
+        return t('expenseCommentAdded', { actor, description: n.description });
       case 'friend_request':
         return t('friendRequest', { actor });
       case 'friend_accepted':
@@ -87,20 +101,26 @@ export function NotificationBell() {
     }
   };
 
-  const handleClick = (n: NotificationItem) => {
-    if (!n.read) markRead.mutate(n.id);
-    setOpen(false);
-    router.push(targetRoute(n));
+  const handleClick = (n: InboxItem) => {
+    markAllRead.reset();
+    const current = opening.current;
+    markRead.mutate(n.id, {
+      onSuccess: (result) => {
+        if (current !== opening.current || result.target === 'all' || !navigator.onLine) return;
+        changeOpen(false);
+        router.push(targetRoute(result));
+      },
+    });
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
           className="relative text-foreground"
-          aria-label={t('title')}
+          aria-label={unreadCount ? t('withCount', { count: unreadCount }) : t('title')}
         >
           {countQuery.isError && <span aria-label={t('title')}>!</span>}
           <Bell className="h-[1.2rem] w-[1.2rem]" />
@@ -111,16 +131,19 @@ export function NotificationBell() {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
         <div className="flex items-center justify-between border-b px-4 py-2.5">
           <span className="text-sm font-semibold">{t('title')}</span>
-          {unreadCount > 0 && (
+          {inbox && inbox.unreadCount > 0 && inbox.items.length > 0 && (
             <Button
               variant="ghost"
               size="sm"
               className="h-auto gap-1 px-2 py-1 text-xs text-muted-foreground"
-              onClick={() => markAllRead.mutate()}
-              disabled={markAllRead.isPending}
+              onClick={() => {
+                markRead.reset();
+                markAllRead.mutate(inbox.items[0].id);
+              }}
+              disabled={busy}
             >
               <CheckCheck className="h-3.5 w-3.5" />
               {t('markAllRead')}
@@ -128,21 +151,34 @@ export function NotificationBell() {
           )}
         </div>
 
-        <ScrollArea className="max-h-96">
-          <QueryStatus query={countQuery} />
-          {query.data !== undefined && <QueryStatus query={query} />}
-          {query.data === undefined && !isLoading ? (
-            <QueryStatus query={query} />
-          ) : isLoading ? (
-            <div className="flex flex-col items-center justify-center gap-2 px-4 py-8 text-sm text-muted-foreground">
+        {failed && (
+          <p role="alert" className="px-4 py-2 text-sm text-destructive">
+            {t(
+              failed instanceof ActionQueryError && failed.code === 'NOT_FOUND'
+                ? 'unavailable'
+                : 'updateFailed'
+            )}
+          </p>
+        )}
+        <div
+          className="max-h-[min(24rem,65dvh)] overflow-y-auto"
+          aria-busy={busy || query.isFetching}
+        >
+          {busy || (online && query.isFetching) ? (
+            <div
+              role="status"
+              className="flex items-center justify-center gap-2 p-4 text-sm text-muted-foreground"
+            >
               <Loader2 className="h-5 w-5 animate-spin text-primary" />
-              <span>{t('loading')}</span>
+              {t('loading')}
             </div>
-          ) : notifications.length === 0 ? (
+          ) : !inbox ? (
+            <QueryStatus query={{ ...query, data: undefined }} />
+          ) : inbox.items.length === 0 ? (
             <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t('empty')}</p>
           ) : (
             <ul className="divide-y">
-              {notifications.map((n) => {
+              {inbox.items.map((n) => {
                 const Icon = TYPE_ICON[n.type] ?? Bell;
                 return (
                   <li key={n.id}>
@@ -158,11 +194,14 @@ export function NotificationBell() {
                         <Icon className="h-4 w-4" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm leading-snug">{renderMessage(n)}</span>
+                        <span className="block text-sm leading-snug [overflow-wrap:anywhere]">
+                          {!n.read && <span className="sr-only">{t('unread')} </span>}
+                          {renderMessage(n)}
+                        </span>
                         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                          {n.trip_name
-                            ? `${n.trip_name} · ${formatRelativeTime(n.created_at, locale)}`
-                            : formatRelativeTime(n.created_at, locale)}
+                          {n.tripId && n.tripName
+                            ? `${n.tripName} · ${formatRelativeTime(n.createdAt, locale)}`
+                            : formatRelativeTime(n.createdAt, locale)}
                         </span>
                       </span>
                       {!n.read && (
@@ -174,7 +213,7 @@ export function NotificationBell() {
               })}
             </ul>
           )}
-        </ScrollArea>
+        </div>
       </PopoverContent>
     </Popover>
   );

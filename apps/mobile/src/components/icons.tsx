@@ -2,6 +2,7 @@ import { ActivityIndicator, View, type ViewStyle } from 'react-native';
 import { sizing } from '@/theme/tokens';
 
 export type IconName =
+  | 'bell'
   | 'plane'
   | 'bed'
   | 'train'
@@ -26,6 +27,15 @@ export type IconName =
 
 type Segment = readonly [number, number, number, number];
 const paths: Partial<Record<IconName, readonly Segment[]>> = {
+  bell: [
+    [10, 1, 10, 3],
+    [5, 9, 4, 13],
+    [15, 9, 16, 13],
+    [4, 13, 2, 15],
+    [16, 13, 18, 15],
+    [2, 15, 18, 15],
+    [8, 18, 12, 18],
+  ],
   plane: [
     [2, 10, 18, 10],
     [18, 10, 14, 6],
@@ -167,6 +177,16 @@ export function Icon({ name, color }: { name: IconName; color: string }) {
         <ActivityIndicator size="small" color={color} style={{ width: 20, height: 20 }} />
       ) : (
         <>
+          {name === 'bell' &&
+            outline({
+              left: 4,
+              top: 2,
+              width: 12,
+              height: 8,
+              borderTopLeftRadius: 6,
+              borderTopRightRadius: 6,
+              borderBottomWidth: 0,
+            })}
           {name === 'more' &&
             [4, 10, 16].map((x) => (
               <View
