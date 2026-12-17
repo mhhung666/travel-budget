@@ -1,11 +1,12 @@
-import { useState, useSyncExternalStore } from 'react';
-import { View } from 'react-native';
+import { useId, useState, useSyncExternalStore } from 'react';
+import { Keyboard, View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { focusManager, useQuery } from '@tanstack/react-query';
 import { spendingPreset, spendingQuery, type SpendingQuery } from '@travel-budget/contracts';
 import { ApiError } from '@/api/client';
 import { FormPage } from '@/components/screen';
-import { Action, Card, Chip, Copy, Notice, TextField } from '@/components/ui';
+import { Action, Card, Chip, Copy, Notice, TextField, usePalette } from '@/components/ui';
+import { iosKeyboardAccessory } from '@/components/keyboardAccessory';
 import { goBack } from '@/components/navigation';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { errorMessage } from '@/features/auth/errorMessage';
@@ -33,6 +34,39 @@ export function SpendingScreen() {
   );
 }
 
+function DateField({
+  label,
+  testID,
+  value,
+  onChange,
+}: {
+  label: string;
+  testID: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  // Each iOS number pad needs its own toolbar when focus moves between dates.
+  const nativeID = `${testID}-${useId()}`;
+  const palette = usePalette();
+  const { done } = useMessages();
+  return (
+    <>
+      <TextField
+        label={label}
+        testID={testID}
+        value={value}
+        placeholder="YYYY-MM-DD"
+        keyboardType="number-pad"
+        returnKeyType="done"
+        onSubmitEditing={Keyboard.dismiss}
+        inputAccessoryViewID={nativeID}
+        onChangeText={(text) => onChange(dateInput(text))}
+      />
+      {iosKeyboardAccessory({ nativeID, testID: testID + '-done', label: done, palette })}
+    </>
+  );
+}
+
 function ReportScreen({ source }: { source: SpendingSource }) {
   const focused = useIsFocused();
   const active = useSyncExternalStore(focusManager.subscribe, () => focusManager.isFocused());
@@ -54,6 +88,7 @@ function ReportScreen({ source }: { source: SpendingSource }) {
     offsetMinutes: -new Date().getTimezoneOffset(),
   };
   const apply = () => {
+    Keyboard.dismiss();
     const valid = !!custom.startDate && !!custom.endDate && spendingQuery.safeParse(custom).success;
     setInvalid(!valid);
     if (!valid) return;
@@ -95,25 +130,21 @@ function ReportScreen({ source }: { source: SpendingSource }) {
           </View>
           {editing && (
             <Card>
-              <TextField
+              <DateField
                 label={t.start}
                 value={custom.startDate}
                 testID="stats-start"
-                placeholder="YYYY-MM-DD"
-                keyboardType="number-pad"
-                onChangeText={(v) => {
-                  setCustom({ ...custom, startDate: dateInput(v) });
+                onChange={(startDate) => {
+                  setCustom({ ...custom, startDate });
                   setInvalid(false);
                 }}
               />
-              <TextField
+              <DateField
                 label={t.end}
                 value={custom.endDate}
                 testID="stats-end"
-                placeholder="YYYY-MM-DD"
-                keyboardType="number-pad"
-                onChangeText={(v) => {
-                  setCustom({ ...custom, endDate: dateInput(v) });
+                onChange={(endDate) => {
+                  setCustom({ ...custom, endDate });
                   setInvalid(false);
                 }}
               />

@@ -136,8 +136,19 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await today.getByText(/954/).first().waitFor();
   assert.match(await today.innerText(), /142/);
   assert.doesNotMatch(await today.innerText(), /TK999/);
+  // Day two of three. The member has spent 46 of 1,000 with two days still available.
+  const pace = today.getByTestId('budget-pace');
+  await pace.waitFor();
+  assert.match(await today.innerText(), /477/);
+  const budget = pace.locator('summary');
+  await budget.press('Enter');
+  await pace.getByText(messages.budget.paceProjection).waitFor();
+  assert.match(await pace.innerText(), /69/);
   await check('today');
-  const booking = today.locator('summary').first();
+  await budget.press('Enter');
+  const booking = today
+    .locator('summary')
+    .filter({ hasText: messages.trip.context.todayMode.bookings });
   await booking.press('Enter');
   await today.getByText('TK999').waitFor();
   await booking.press('Enter');

@@ -107,16 +107,14 @@ describe.skipIf(!uri || !allowed)('M1 self profile on an owned database', () => 
     await db
       .collection('trips')
       .insertOne({ _id: trip, name: 'Previous trip', members: [{ user }] });
-    await db
-      .collection('expenses')
-      .insertOne({
-        trip,
-        date: new Date('2024-02-02'),
-        amount: 10,
-        description: 'Private purchase',
-        category: 'food',
-        splits: [{ user, shareAmount: 10 }],
-      });
+    await db.collection('expenses').insertOne({
+      trip,
+      date: new Date('2024-02-02'),
+      amount: 10,
+      description: 'Private purchase',
+      category: 'food',
+      splits: [{ user, shareAmount: 10 }],
+    });
     await saveCurrencyPreference({ preferredCurrency: 'USD' });
     const fetcher = vi.fn(async () => {
       await db.collection('trips').updateOne({ _id: trip }, { $set: { members: [] } });

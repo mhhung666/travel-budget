@@ -198,7 +198,7 @@
   }
 
   .expense-ticket {
-    flex: 0 0 calc((100% - 12px) / 4);
+    flex: 0 0 calc((100% - 0.75rem) / 4);
     min-width: 0;
     min-height: 88px;
     color: hsl(var(--foreground) / 0.86);
@@ -228,34 +228,34 @@
     color: var(--ticket);
   }
 
-  @container expense-picker (min-width: 36rem) {
+  @container expense-picker (min-width: 32rem) {
     .expense-ticket {
-      flex-basis: calc((100% - 24px) / 7);
+      flex-basis: calc((100% - 1.5rem) / 7);
     }
   }
   @container expense-picker (max-width: 16rem) {
     .expense-ticket {
-      flex-basis: calc((100% - 8px) / 3);
+      flex-basis: calc((100% - 0.5rem) / 3);
     }
   }
   @container expense-picker (max-width: 12rem) {
     .expense-ticket {
-      flex-basis: calc((100% - 4px) / 2);
+      flex-basis: calc((100% - 0.25rem) / 2);
     }
   }
   @container expense-picker (max-width: 53rem) {
     .expense-ticket:lang(en) {
-      flex-basis: calc((100% - 12px) / 4);
+      flex-basis: calc((100% - 0.75rem) / 4);
     }
   }
   @container expense-picker (max-width: 29rem) {
     :lang(en) .expense-ticket {
-      flex-basis: calc((100% - 8px) / 3);
+      flex-basis: calc((100% - 0.5rem) / 3);
     }
   }
   @container expense-picker (max-width: 23rem) {
     :lang(en) .expense-ticket {
-      flex-basis: calc((100% - 4px) / 2);
+      flex-basis: calc((100% - 0.25rem) / 2);
     }
   }
   @container expense-picker (max-width: 14rem) {
