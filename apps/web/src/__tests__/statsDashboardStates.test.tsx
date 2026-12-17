@@ -343,6 +343,36 @@ describe('personal statistics recovery states', () => {
 });
 
 describe('personal statistics dashboard interactions', () => {
+  it('uses spending days, compares the matching period and drills into an exact item without sending its text', async () => {
+    const user = userEvent.setup();
+    const itemId = 'a'.repeat(24);
+    const onViewStateChange = vi.fn();
+    renderDashboard({
+      stats: {
+        ...populatedStats,
+        spendingDays: 1,
+        averagePerDay: 500,
+        itemStats: [{ itemId, category: 'food', description: 'Coffee', total: 500, count: 1 }],
+        comparison: {
+          startDate: '2025-07-01',
+          endDate: '2025-07-31',
+          totalAmount: 400,
+          estimated: false,
+        },
+      },
+      viewState: { ...viewState, dimension: 'item' },
+      onViewStateChange,
+    });
+    expect(screen.getByText('dayAverage')).toBeInTheDocument();
+    expect(screen.getByText('changeUp')).toBeInTheDocument();
+    expect(screen.getByText('lastYearShare')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Coffee/ }));
+    expect(onViewStateChange).toHaveBeenCalledWith({
+      ...viewState,
+      dimension: 'item',
+      detailFilters: { category: undefined, itemId, expenseId: undefined },
+    });
+  });
   it('lets mobile users switch dimensions and select an analysis row by tap', async () => {
     const user = userEvent.setup();
     const onViewStateChange = vi.fn();

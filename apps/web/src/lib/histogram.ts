@@ -157,8 +157,8 @@ function formatPeriodLabel(
   interval: TimeInterval,
   locale: string
 ): string {
-  const startDate = new Date(period.startDate);
-  const endDate = new Date(period.endDate);
+  const startDate = new Date(period.startDate + 'T00:00:00');
+  const endDate = new Date(period.endDate + 'T00:00:00');
   const intlLocale =
     locale === 'zh' ? 'zh-TW' : locale === 'jp' ? 'ja-JP' : locale === 'zh-CN' ? 'zh-CN' : 'en-US';
 

@@ -17,7 +17,7 @@ interface StatsExpensePageFilters {
 
 export function useStatsExpensePages(options: StatsExpensePageFilters, enabled = true) {
   const { startDate, endDate, filters = {}, sort } = options;
-  const { tripId, category, tag, expenseId, periodStart, periodEnd } = filters;
+  const { tripId, category, tag, expenseId, itemId, periodStart, periodEnd } = filters;
 
   return useInfiniteQuery({
     queryKey: [
@@ -34,6 +34,7 @@ export function useStatsExpensePages(options: StatsExpensePageFilters, enabled =
       category ?? null,
       tag ?? null,
       expenseId ?? null,
+      itemId ?? null,
       periodStart ?? null,
       periodEnd ?? null,
     ],
@@ -48,7 +49,7 @@ export function useStatsExpensePages(options: StatsExpensePageFilters, enabled =
         endDate: endDate || undefined,
         sort,
         cursor: pageParam,
-        filters: { tripId, category, tag, expenseId, periodStart, periodEnd },
+        filters: { tripId, category, tag, expenseId, itemId, periodStart, periodEnd },
       });
       if (!result.success) throw new Error(result.error);
       return result.data;

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StatsDashboard, type StatsDashboardViewState } from '@/components/stats';
 import { useCurrentUser, useStats, useStatsExpensePages } from '@/hooks/queries';
 import type { StatsExpenseSort } from '@/types';
+import { spendingPreset } from '@travel-budget/contracts';
 import { toLocalDateInputValue } from '@/lib/dateInput';
 import {
   DEFAULT_STATS_VIEW_STATE,
@@ -14,11 +15,7 @@ import {
 } from '@/lib/statsViewState';
 
 function defaultRange() {
-  const today = new Date();
-  return {
-    startDate: toLocalDateInputValue(new Date(today.getFullYear(), today.getMonth(), 1)),
-    endDate: toLocalDateInputValue(new Date(today.getFullYear(), today.getMonth() + 1, 0)),
-  };
+  return spendingPreset('month', toLocalDateInputValue(new Date()));
 }
 
 // 登入守衛與 user 注入由 (app)/layout.tsx 的 App Shell 處理。
@@ -35,8 +32,15 @@ export default function StatsPage() {
   const initialUrl = useRef<{ query: string; search: string } | null>(null);
   const { startDate, endDate } = filters;
   const setStartDate = (value: string) =>
-    setFilters((current) => ({ ...current, startDate: value }));
-  const setEndDate = (value: string) => setFilters((current) => ({ ...current, endDate: value }));
+    setFilters((current) => ({
+      startDate: value,
+      endDate: current.endDate && value > current.endDate ? value : current.endDate,
+    }));
+  const setEndDate = (value: string) =>
+    setFilters((current) => ({
+      startDate: value && current.startDate > value ? value : current.startDate,
+      endDate: value,
+    }));
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -51,8 +55,8 @@ export default function StatsPage() {
     } else {
       const queryStart = params.get('start');
       const queryEnd = params.get('end');
-      if (queryStart && queryEnd) {
-        setFilters({ startDate: queryStart, endDate: queryEnd });
+      if (queryStart || queryEnd) {
+        setFilters({ startDate: queryStart ?? '', endDate: queryEnd ?? '' });
       }
     }
     setHydrated(true);
@@ -101,6 +105,7 @@ export default function StatsPage() {
         category: viewState.detailFilters.category,
         tag: viewState.detailFilters.tag,
         expenseId: viewState.detailFilters.expenseId,
+        itemId: viewState.detailFilters.itemId,
       },
     },
     hydrated && Boolean(userQuery.data && (baseCurrency || displayCurrency))

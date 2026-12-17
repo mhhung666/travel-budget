@@ -1,12 +1,11 @@
 'use client';
+import { SpendingOverview } from './SpendingOverview';
 import { CategoryIcon } from '@/components/TravelIcon';
 
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  Calculator,
-  CircleDollarSign,
   Layers3,
   Loader2,
   Plane,
@@ -48,11 +47,12 @@ type DimensionItem = {
   total: number;
   count: number;
   href?: string;
+  category?: string;
 };
 type InsightItem = {
   key: string;
   label: string;
-  dimension: Dimension;
+  dimension: Exclude<Dimension, 'item'>;
   item: DimensionItem;
   icon: typeof Plane;
 };
@@ -87,9 +87,17 @@ interface StatsDashboardProps {
 
 function dimensionItems(
   dimension: Dimension,
-  stats: Pick<StatsData, 'categoryStats' | 'tripStats' | 'tagStats'>,
+  stats: Pick<StatsData, 'categoryStats' | 'tripStats' | 'tagStats' | 'itemStats'>,
   categoryName: (key: string) => string
 ): DimensionItem[] {
+  if (dimension === 'item')
+    return (stats.itemStats ?? []).map((item) => ({
+      id: item.itemId,
+      name: item.description,
+      category: item.category,
+      total: item.total,
+      count: item.count,
+    }));
   if (dimension === 'trip') {
     return stats.tripStats.map((item) => ({
       id: item.tripId,
@@ -160,7 +168,12 @@ export default function StatsDashboard({
       year: 'numeric',
     }).format(new Date(`${date}T00:00:00`));
 
-  const { dimension, metric, interval, detailFilters } = viewState;
+  const { metric, interval, detailFilters } = viewState;
+  const dimension =
+    (viewState.dimension === 'item' && !stats?.itemStats?.length) ||
+    (viewState.dimension === 'tag' && !stats?.tagStats.length)
+      ? 'category'
+      : viewState.dimension;
   const selectedPeriod =
     detailFilters.periodStart && detailFilters.periodEnd
       ? { startDate: detailFilters.periodStart, endDate: detailFilters.periodEnd }
@@ -170,7 +183,9 @@ export default function StatsDashboard({
       ? detailFilters.tripId
       : dimension === 'tag'
         ? detailFilters.tag
-        : detailFilters.category;
+        : dimension === 'item'
+          ? detailFilters.itemId
+          : detailFilters.category;
   const updateViewState = (patch: Partial<StatsDashboardViewState>) =>
     onViewStateChange({ ...viewState, ...patch });
   const updateDetailFilters = (patch: Partial<StatsDetailFilters>) =>
@@ -220,37 +235,8 @@ export default function StatsDashboard({
       },
     ].filter((insight): insight is InsightItem => Boolean(insight));
   }, [stats, t, tCategory]);
-  if (loading && !stats) return <StatsDashboardSkeleton />;
 
   const hasExpenses = (stats?.totalExpenses ?? 0) > 0;
-  const cards = [
-    {
-      label: partial ? tReport('subtotal') : report ? tReport('myShare') : t('totalSpent'),
-      isAmount: true,
-      value:
-        stats?.totalAmount === null ? tReport('waiting') : formatCurrency(stats?.totalAmount ?? 0),
-      icon: CircleDollarSign,
-    },
-    {
-      label: partial ? tReport('included') : t('averagePerTrip'),
-      isAmount: true,
-      value: partial
-        ? `${report.includedCount} / ${report.totalCount}`
-        : formatCurrency(stats?.averagePerTrip ?? 0),
-      icon: Calculator,
-    },
-    {
-      label: t('tripCount'),
-      value: t('tripCountValue', { count: stats?.tripCount ?? 0 }),
-      icon: Plane,
-    },
-    {
-      label: t('expenseTotal'),
-      value: t('expenseCount', { count: stats?.totalExpenses ?? 0 }),
-      icon: ReceiptText,
-    },
-  ];
-
   const selectInsight = (insight: InsightItem) => {
     const filterKey =
       insight.dimension === 'trip' ? 'tripId' : insight.dimension === 'tag' ? 'tag' : 'category';
@@ -262,7 +248,7 @@ export default function StatsDashboard({
     });
     globalThis.requestAnimationFrame?.(() => {
       document.getElementById('stats-expense-details')?.scrollIntoView?.({
-        behavior: 'smooth',
+        behavior: 'auto',
         block: 'start',
       });
     });
@@ -288,7 +274,7 @@ export default function StatsDashboard({
     });
     globalThis.requestAnimationFrame?.(() => {
       document.getElementById('stats-expense-details')?.scrollIntoView?.({
-        behavior: 'smooth',
+        behavior: 'auto',
         block: 'start',
       });
     });
@@ -311,38 +297,41 @@ export default function StatsDashboard({
       startDate={startDate}
       endDate={endDate}
       onStartDateChange={(value) => {
-        updateDetailFilters({ periodStart: undefined, periodEnd: undefined });
+        updateDetailFilters({ periodStart: undefined, periodEnd: undefined, itemId: undefined });
         onStartDateChange(value);
       }}
       onEndDateChange={(value) => {
-        updateDetailFilters({ periodStart: undefined, periodEnd: undefined });
+        updateDetailFilters({ periodStart: undefined, periodEnd: undefined, itemId: undefined });
         onEndDateChange(value);
       }}
       onYearSelect={(year) => {
-        updateDetailFilters({ periodStart: undefined, periodEnd: undefined });
+        updateDetailFilters({ periodStart: undefined, periodEnd: undefined, itemId: undefined });
         onYearSelect(year);
       }}
       onClearDates={() => {
-        updateDetailFilters({ periodStart: undefined, periodEnd: undefined });
+        updateDetailFilters({ periodStart: undefined, periodEnd: undefined, itemId: undefined });
         onClearDates();
       }}
       t={t}
     />
   );
 
+  const currencyControls = (
+    <ReportCurrency
+      report={report}
+      baseCurrency={baseCurrency}
+      loading={loading}
+      onRetry={onRetry}
+      onLedgerChange={onLedgerChange}
+    />
+  );
   const pageHeader = (
-    <div className="mb-6 flex flex-col gap-1">
-      <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
+    <div className="mb-3 flex flex-col gap-1">
+      <h1 className="sr-only text-2xl font-bold tracking-tight md:not-sr-only">{t('title')}</h1>
       <p className="text-sm text-muted-foreground">
         {report ? tReport('scope') : t('dashboardSubtitle')}
       </p>
-      <ReportCurrency
-        report={report}
-        baseCurrency={baseCurrency}
-        loading={loading}
-        onRetry={onRetry}
-        onLedgerChange={onLedgerChange}
-      />
+      {(!hasExpenses || partial || baseCurrency) && currencyControls}
     </div>
   );
 
@@ -350,7 +339,7 @@ export default function StatsDashboard({
     return (
       <main className="container mx-auto max-w-7xl px-4 py-6 pb-12">
         {pageHeader}
-        <div className="mb-6">{dateFilter}</div>
+        <div className="mb-3">{dateFilter}</div>
         {paused ? (
           <QueryFeedback
             hasData={false}
@@ -393,7 +382,7 @@ export default function StatsDashboard({
         </Alert>
       )}
 
-      <div className="mb-6">{dateFilter}</div>
+      <div className="mb-3">{dateFilter}</div>
 
       {loading && stats && (
         <div
@@ -405,7 +394,9 @@ export default function StatsDashboard({
         </div>
       )}
 
-      {!hasExpenses ? (
+      {loading && !stats ? (
+        <StatsDashboardSkeleton />
+      ) : !hasExpenses ? (
         <EmptyState
           icon={ReceiptText}
           title={startDate || endDate ? t('emptyPeriodTitle') : t('emptyAllTimeTitle')}
@@ -433,34 +424,8 @@ export default function StatsDashboard({
         />
       ) : (
         <>
-          <section
-            className="mb-6 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 lg:grid-cols-4"
-            aria-label={t('statsSummary')}
-          >
-            {cards.map((card) => {
-              const Icon = card.icon;
-              return (
-                <div
-                  key={card.label}
-                  className={
-                    card.isAmount ? 'min-w-0 min-[360px]:col-span-2 lg:col-span-1' : 'min-w-0'
-                  }
-                >
-                  <Card className="h-full border-muted">
-                    <CardContent className="p-4 sm:p-5">
-                      <div className="mb-4 flex items-center justify-between">
-                        <span className="text-sm text-muted-foreground">{card.label}</span>
-                        <Icon size={18} className="text-primary" aria-hidden />
-                      </div>
-                      <p className="break-words text-xl font-bold tabular-nums sm:text-2xl">
-                        {card.value}
-                      </p>
-                    </CardContent>
-                  </Card>
-                </div>
-              );
-            })}
-          </section>
+          <SpendingOverview stats={stats!} currency={currency} formatDate={formatDate} />
+          <div className="mb-6">{!partial && !baseCurrency && currencyControls}</div>
 
           {!partial && (
             <section className="mb-6" aria-labelledby="stats-insights-heading">
@@ -470,7 +435,12 @@ export default function StatsDashboard({
                 </h2>
                 <p className="text-sm text-muted-foreground">{t('insightHint')}</p>
               </div>
-              <div className="grid gap-3 md:grid-cols-3">
+              <div
+                className={cn(
+                  'grid gap-3 md:grid-cols-2',
+                  insights.length === 3 && 'lg:grid-cols-3'
+                )}
+              >
                 {insights.map((insight) => {
                   const Icon = insight.icon;
                   const selected = dimensionValue === insight.item.id;
@@ -554,14 +524,16 @@ export default function StatsDashboard({
             <Card className="min-w-0 border-muted">
               <CardContent className="p-5">
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                  <div className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 sm:w-auto">
+                  <div className="flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
                     {(
                       [
                         ['category', Layers3],
+                        ['item', ReceiptText],
                         ['trip', Plane],
                         ['tag', Tag],
                       ] as const
                     )
+                      .filter(([value]) => value !== 'item' || !!stats?.itemStats?.length)
                       .filter(([value]) => value !== 'tag' || (stats?.tagStats.length ?? 0) > 0)
                       .map(([value, Icon]) => (
                         <button
@@ -593,10 +565,25 @@ export default function StatsDashboard({
                   </select>
                 </div>
 
+                {dimension === 'item' && (
+                  <p className="mb-4 text-sm text-muted-foreground">{t('itemHint')}</p>
+                )}
                 {Object.keys(detailFilters).some(
                   (key) => detailFilters[key as keyof StatsDetailFilters]
                 ) && (
                   <div className="mb-4 flex flex-wrap gap-2">
+                    {detailFilters.itemId && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+                        onClick={() => updateDetailFilters({ itemId: undefined })}
+                      >
+                        {stats?.itemStats?.find((item) => item.itemId === detailFilters.itemId)
+                          ?.description ?? t('dimensionItem')}
+                        <X size={14} aria-hidden />
+                      </Button>
+                    )}
                     {detailFilters.tripId && (
                       <Button
                         variant="secondary"
@@ -667,29 +654,45 @@ export default function StatsDashboard({
                           className="min-h-11 w-full text-left"
                           aria-pressed={dimensionValue === item.id}
                           onClick={() => {
-                            const filterKey =
-                              dimension === 'trip'
-                                ? 'tripId'
-                                : dimension === 'tag'
-                                  ? 'tag'
-                                  : 'category';
+                            const filterKey = {
+                              trip: 'tripId',
+                              tag: 'tag',
+                              category: 'category',
+                              item: 'itemId',
+                            }[dimension];
                             updateDetailFilters({
+                              ...(dimension === 'item'
+                                ? { category: undefined }
+                                : dimension === 'category'
+                                  ? { itemId: undefined }
+                                  : {}),
                               [filterKey]: dimensionValue === item.id ? undefined : item.id,
                               expenseId: undefined,
                             });
+                            if (
+                              dimensionValue !== item.id &&
+                              window.matchMedia?.('(max-width: 1023px)').matches
+                            ) {
+                              globalThis.requestAnimationFrame?.(() =>
+                                document
+                                  .getElementById('stats-expense-details')
+                                  ?.scrollIntoView?.({ block: 'start' })
+                              );
+                            }
                           }}
                         >
-                          <div className="mb-2 flex items-start justify-between gap-3">
+                          <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0">
                               <p className="flex items-center gap-2 break-words font-medium">
-                                {dimension === 'category' && (
-                                  <CategoryIcon code={item.id} size={20} />
+                                {(dimension === 'category' || item.category) && (
+                                  <CategoryIcon code={item.category ?? item.id} size={22} />
                                 )}
                                 <span className="min-w-0 [overflow-wrap:anywhere]">
                                   {item.name}
                                 </span>
                               </p>
                               <p className="text-xs text-muted-foreground">
+                                {item.category && tCategory(item.category) + ' · '}
                                 {partial
                                   ? t('expenseCount', { count: item.count })
                                   : t('dimensionMeta', { count: item.count, percentage })}
@@ -730,7 +733,7 @@ export default function StatsDashboard({
               </CardContent>
             </Card>
 
-            <Card id="stats-expense-details" className="min-w-0 scroll-mt-4 border-muted">
+            <Card id="stats-expense-details" className="min-w-0 scroll-mt-20 border-muted">
               <CardContent className="p-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">

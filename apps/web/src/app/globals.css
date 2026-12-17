@@ -17,6 +17,11 @@
     --ticket: #09584e;
     --on-ticket: #fffdf9;
     --travel-surface: #fffefa;
+    /* Inverted receipt panel retains the same ink in both appearance modes. */
+    --pass-ink: #073f38;
+    --pass-wash: #12675a;
+    --pass-text: #f5fff7;
+    --pass-muted: #c8f3e5;
     --foreground: 240 10% 3.9%;
     --card: 0 0% 100%;
     --card-foreground: 240 10% 3.9%;

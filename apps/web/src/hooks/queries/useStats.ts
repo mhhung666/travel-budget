@@ -15,6 +15,7 @@ interface StatsFilters {
     category?: string;
     tag?: string;
     expenseId?: string;
+    itemId?: string;
   };
 }
 
@@ -29,7 +30,7 @@ interface StatsFilters {
 export function useStats(filters: StatsFilters, enabled = true) {
   const { startDate, endDate, timelineInterval = 'day', timelineFilters = {} } = filters;
   const offsetMinutes = -new Date().getTimezoneOffset();
-  const { tripId, category, tag, expenseId } = timelineFilters;
+  const { tripId, category, tag, expenseId, itemId } = timelineFilters;
   return useQuery({
     queryKey: [
       'stats',
@@ -43,6 +44,7 @@ export function useStats(filters: StatsFilters, enabled = true) {
       category ?? null,
       tag ?? null,
       expenseId ?? null,
+      itemId ?? null,
       offsetMinutes,
     ],
     queryFn: async (): Promise<StatsData> => {
@@ -53,7 +55,7 @@ export function useStats(filters: StatsFilters, enabled = true) {
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         timelineInterval,
-        timelineFilters: { tripId, category, tag, expenseId },
+        timelineFilters: { tripId, category, tag, expenseId, itemId },
       });
       if (!result.success) throw new Error(result.error);
       return result.data;

@@ -30,6 +30,18 @@ describe('personal stats URL state', () => {
     );
   });
 
+  it('preserves a selected item by an opaque ID without putting a description into the URL', () => {
+    const id = 'a'.repeat(24);
+    const valid = parseStatsViewState(new URLSearchParams('dimension=item&item=' + id));
+    const query = new URLSearchParams();
+    writeStatsViewState(query, valid);
+    expect(query.get('item')).toBe(id);
+    expect(valid.dimension).toBe('item');
+    expect(
+      parseStatsViewState(new URLSearchParams('item=Coffee')).detailFilters.itemId
+    ).toBeUndefined();
+  });
+
   it('converts legacy dimension and value links into the matching filter', () => {
     expect(parseStatsViewState(new URLSearchParams('dimension=trip&value=trip-1'))).toEqual({
       dimension: 'trip',
