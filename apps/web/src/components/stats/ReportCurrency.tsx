@@ -6,7 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { Button } from '@/components/ui/button';
-import { formatCurrency } from '@/constants/currencies';
+import { formatCurrency, getCurrencySymbol } from '@/constants/currencies';
 import type { ExpenseDetail, PersonalReport } from '@/types';
 
 type ReportProps = {
@@ -16,6 +16,11 @@ type ReportProps = {
   onRetry: () => void;
   loading: boolean;
 };
+
+function ledgerAmount(amount: number, code: string, locale: string) {
+  const formatted = formatCurrency(amount, code, locale);
+  return getCurrencySymbol(code) === code ? formatted : `${code} · ${formatted}`;
+}
 
 /** Exact ledger totals stay available for reconciliation without a second default currency picker. */
 export function ReportCurrency({
@@ -45,9 +50,7 @@ export function ReportCurrency({
   const showGroups = byCurrency.some((group) => group.currency !== displayCurrency);
   const waiting = byCurrency
     .filter((group) => group.pendingCount > 0)
-    .map(
-      (group) => group.currency + ' ' + formatCurrency(group.pendingAmount, group.currency, locale)
-    )
+    .map((group) => ledgerAmount(group.pendingAmount, group.currency, locale))
     .join(' · ');
   return (
     <div className="space-y-3">
@@ -95,7 +98,7 @@ export function ReportCurrency({
                 className="flex flex-wrap items-center justify-between gap-2 py-2"
               >
                 <span className="break-words tabular-nums">
-                  {group.currency} · {formatCurrency(group.amount, group.currency, locale)}
+                  {ledgerAmount(group.amount, group.currency, locale)}
                 </span>
                 {onLedgerChange && (
                   <Button
@@ -128,19 +131,22 @@ export function ReportExpenseAmount({
   const t = useTranslations('reportCurrency');
   const locale = useLocale();
   const source = detail.ledger?.baseCurrency ?? currency;
-  const native = formatCurrency(detail.amount, source, locale);
   const price = detail.conversion;
   if (!price || source === currency)
-    return <span className="break-words text-sm font-semibold tabular-nums">{native}</span>;
+    return (
+      <span className="break-words text-sm font-semibold tabular-nums">
+        {formatCurrency(detail.amount, source, locale)}
+      </span>
+    );
   return (
     <span className="min-w-0 break-words text-right tabular-nums">
       <span className="block text-sm font-semibold">
         {price.displayAmount === null
-          ? t('waiting')
-          : '≈ ' + formatCurrency(price.displayAmount, currency, locale)}
+          ? t(price.unavailableReason === 'future' ? 'future' : 'waiting')
+          : (detail.amount ? '≈ ' : '') + formatCurrency(price.displayAmount, currency, locale)}
       </span>
       <span className="block text-xs text-muted-foreground">
-        {source} · {native}
+        {ledgerAmount(detail.amount, source, locale)}
       </span>
       {price.quoteDate && price.rate !== null && (
         <span className="block text-xs text-muted-foreground">

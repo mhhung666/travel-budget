@@ -106,9 +106,11 @@ Web 與 Mobile 的支出修改／刪除經 [expenseMaintenance.ts](../src/lib/ex
 
 ## 個人報表匯率
 
-本人 `User.preferredCurrency` 缺值採 TWD，由 [帳號服務](../src/lib/accountProfile.ts) 處理。無須回填舊帳，也不會影響入帳匯率或結算。後端的 [歷史匯率](../src/lib/reportingRates.ts) 只以日期與幣別向 Frankfurter v2 分段取價，按每單位外幣值多少 TWD 存入共用 `fxDailyRates`。部署前以 `pnpm --filter @travel-budget/web migrate:up` 建立來源、幣別及實際報價日的唯一索引。既有報價不覆寫，回復索引也保留歷史值。
+本人 `User.preferredCurrency` 缺值採 TWD，由 [帳號服務](../src/lib/accountProfile.ts) 處理。無須回填舊帳，也不會影響入帳匯率或結算。後端的 [歷史匯率](../src/lib/reportingRates.ts) 只以日期與幣別向 [Frankfurter v2](https://frankfurter.dev/) 分段取價，按每單位外幣值多少 TWD 存入共用 `fxDailyRates`。部署前以 `pnpm --filter @travel-budget/web migrate:up` 建立來源、幣別及實際報價日的唯一索引。既有報價不覆寫，回復索引也保留歷史值。
 
-同幣直接採用帳本分攤。跨幣只用支出日或往前最多七日的同日報價，未來的支出與缺價以待換算處理。單次查詢限制期間數、併發與等待時間。分頁沿用摘要的報價截止時間，既有表單的最新參考匯率路徑不變。
+同幣直接採用帳本分攤。跨幣只用支出日或往前最多七日的同日報價，未來的支出與缺價以待換算處理。單次查詢限制期間數、併發與等待時間，優先補齊缺價，再為已有較早報價的支出查當日報價。分頁沿用摘要的報價截止時間，既有表單的最新參考匯率路徑不變。
+
+用 `pnpm --filter @travel-budget/web test:offline-browser` 在獨立資料庫驗證顯示幣別切換、離線重載與舊連結。這個測試使用固定報價。
 
 ## G4a 私人預算 API
 

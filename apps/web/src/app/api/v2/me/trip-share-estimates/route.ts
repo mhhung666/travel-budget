@@ -6,7 +6,7 @@ import { readTripShareEstimates } from '@/lib/tripShareEstimates';
 
 export const runtime = 'nodejs';
 
-export function GET(request: Request) {
+export async function GET(request: Request) {
   return apiLedgerResponse(v2Output.service(tripShareEstimatesSchema), async () => {
     const actor = await requireMobileUser(request);
     const params = new URL(request.url).searchParams;

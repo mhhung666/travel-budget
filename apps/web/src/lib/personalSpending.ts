@@ -27,16 +27,33 @@ export function personalShare(expense: ShareExpense, userId: string): LedgerShar
   };
 }
 
+export function readShareRates(shares: LedgerShare[], target: string, cutoff?: number) {
+  return readReportRates(
+    shares.filter((share) => share.shareAmount !== 0),
+    target,
+    cutoff
+  );
+}
+
 export function convertShare(share: LedgerShare, rates: ReportRates): ShareConversion {
+  // A member can carry a zero share after cent allocation. No rate is needed for zero.
+  if (share.shareAmount === 0) return { displayAmount: 0, rate: null, quoteDate: null };
   const quote = rates.quote(share);
-  if (!quote) return { displayAmount: null, rate: null, quoteDate: null };
+  if (!quote)
+    return {
+      displayAmount: null,
+      rate: null,
+      quoteDate: null,
+      unavailableReason:
+        share.date > new Date(rates.asOf).toISOString().slice(0, 10) ? 'future' : 'missing',
+    };
   // Check the unrounded product before roundMoney can collapse a non-finite value to zero.
   return { ...quote, displayAmount: moneyTotal([share.shareAmount * quote.rate]) };
 }
 
 /** The report, annual review and every breakdown sum the same per-expense rounded values. */
 export async function projectShares(shares: LedgerShare[], displayCurrency: string) {
-  const rates = await readReportRates(shares, displayCurrency);
+  const rates = await readShareRates(shares, displayCurrency);
   const byCurrency = new Map<string, PersonalReport['byCurrency'][number]>();
   let includedCount = 0;
   let estimated = false;
@@ -57,7 +74,7 @@ export async function projectShares(shares: LedgerShare[], displayCurrency: stri
       bucket.pendingCount++;
     } else {
       includedCount++;
-      if (currency !== displayCurrency) estimated = true;
+      if (shareAmount !== 0 && currency !== displayCurrency) estimated = true;
     }
     byCurrency.set(currency, bucket);
     return displayAmount;

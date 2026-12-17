@@ -2,7 +2,7 @@
 
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { StatsDashboardSkeleton } from '@/components/skeletons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StatsDashboard, type StatsDashboardViewState } from '@/components/stats';
 import { useCurrentUser, useStats, useStatsExpensePages } from '@/hooks/queries';
 import type { StatsExpenseSort } from '@/types';
@@ -32,6 +32,7 @@ export default function StatsPage() {
   const [viewState, setViewState] = useState<StatsDashboardViewState>(DEFAULT_STATS_VIEW_STATE);
   const [expenseSort, setExpenseSort] = useState<StatsExpenseSort>('dateDesc');
   const [hydrated, setHydrated] = useState(false);
+  const initialUrl = useRef<{ query: string; search: string } | null>(null);
   const { startDate, endDate } = filters;
   const setStartDate = (value: string) =>
     setFilters((current) => ({ ...current, startDate: value }));
@@ -69,7 +70,16 @@ export default function StatsPage() {
     }
     writeStatsViewState(params, viewState);
     const query = params.toString();
-    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+    // The service worker cached the incoming document URL. Inserting default filters on
+    // hydration (e.g. interval=day) makes an offline reload miss that exact document.
+    initialUrl.current ??= { query, search: window.location.search };
+    const search = query === initialUrl.current.query ? initialUrl.current.search : `?${query}`;
+    if (search !== window.location.search)
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + search + window.location.hash
+      );
   }, [startDate, endDate, viewState, hydrated, baseCurrency]);
 
   const {

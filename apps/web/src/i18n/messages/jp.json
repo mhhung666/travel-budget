@@ -2389,6 +2389,7 @@
     "waiting": "換算待ち",
     "pending": "{amounts} は未集計です",
     "limited": "一部のレートを取得できていません。小計は換算済みの支出のみ、件数は全件を含みます。",
+    "future": "支出日以降に換算します",
     "quote": "{date} · 1 {from} ≈ {rate} {to}"
   },
   "currencyPicker": {

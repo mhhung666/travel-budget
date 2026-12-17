@@ -647,9 +647,10 @@ export default function StatsDashboard({
 
                 <div className="space-y-2">
                   {items.map((item) => {
-                    const percentage = Math.round(
-                      (item.total / Math.max(stats?.totalAmount ?? 1, 1)) * 100
-                    );
+                    const sharePercent = stats?.totalAmount
+                      ? (item.total / stats.totalAmount) * 100
+                      : 0;
+                    const percentage = Math.round(sharePercent);
                     return (
                       <div
                         key={item.id}
@@ -697,7 +698,7 @@ export default function StatsDashboard({
                               <div
                                 className="h-full rounded-full bg-primary"
                                 style={{
-                                  width: `${Math.max(2, (item.total / Math.max(items[0]?.total ?? 1, 1)) * 100)}%`,
+                                  width: `${Math.min(100, sharePercent)}%`,
                                 }}
                               />
                             </div>

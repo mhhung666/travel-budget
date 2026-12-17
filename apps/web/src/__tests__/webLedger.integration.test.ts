@@ -439,6 +439,44 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
   const usdRate = { base: 'TWD', quote: 'USD', rate: 1 / 32, date: '2026-10-08' };
   afterEach(() => vi.unstubAllGlobals());
 
+  it('keeps a zero ledger share in counts without fetching a rate or blocking the report', async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    await db.collection('expenses').updateOne(
+      { _id: expense },
+      {
+        $set: {
+          splits: [
+            { user: actor, shareAmount: 0 },
+            { user: peer, shareAmount: 20.1 },
+          ],
+        },
+      }
+    );
+    const result = await getStats({ displayCurrency: 'TWD' });
+    if (!result.success) throw new Error(result.error);
+    expect(result.data).toMatchObject({
+      totalAmount: 100,
+      totalExpenses: 2,
+      report: { status: 'complete', estimated: false, includedCount: 2 },
+    });
+    const page = await getStatsExpensePage({
+      displayCurrency: 'TWD',
+      ratesAsOf: result.data.report!.ratesAsOf,
+      sort: 'amountAsc',
+    });
+    if (!page.success) throw new Error(page.error);
+    expect(page.data.items[0]).toMatchObject({
+      amount: 0,
+      conversion: { displayAmount: 0, quoteDate: null, rate: null },
+    });
+    expect(await getYearInReview(2026, 'TWD')).toMatchObject({
+      data: { report: { status: 'complete', estimated: false }, review: { totalSpend: 100 } },
+    });
+    expect(await tripEstimates([trip.toString()])).toMatchObject({ data: { items: [] } });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('batches own card estimates, rechecks membership and omits a trip with any missing rate', async () => {
     const fetcher = vi.fn(async () => Response.json([usdRate]));
     vi.stubGlobal('fetch', fetcher);
@@ -664,7 +702,12 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
           {
             amount: 8,
             ledger: { baseCurrency: 'USD' },
-            conversion: { displayAmount: null, rate: null, quoteDate: null },
+            conversion: {
+              displayAmount: null,
+              rate: null,
+              quoteDate: null,
+              unavailableReason: 'missing',
+            },
           },
         ],
       },
@@ -693,6 +736,61 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
       success: true,
       data: { totalAmount: 0, totalExpenses: 0 },
     });
+  });
+
+  it('keeps future foreign expenses visible without requesting a price before their date', async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    await db
+      .collection('expenses')
+      .updateOne({ _id: expense }, { $set: { date: new Date('2999-12-31') } });
+    const query = { displayCurrency: 'TWD', startDate: '2999-12-31' };
+    const result = await getStats(query);
+    if (!result.success) throw new Error(result.error);
+    expect(result.data).toMatchObject({ totalExpenses: 1, totalAmount: null });
+    expect(
+      await getStatsExpensePage({ ...query, ratesAsOf: result.data.report!.ratesAsOf })
+    ).toMatchObject({
+      data: {
+        items: [{ amount: 8, conversion: { displayAmount: null, unavailableReason: 'future' } }],
+      },
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('does not lose the highest converted share at a cross-batch boundary', async () => {
+    const fetcher = vi.fn(async () => Response.json([usdRate]));
+    vi.stubGlobal('fetch', fetcher);
+    const rows = Array.from({ length: 510 }, (_, i) => {
+      const amount = i === 509 ? 20 : 1;
+      return {
+        trip,
+        baseCurrency: 'USD',
+        payer: peer,
+        amount,
+        splits: [{ user: actor, shareAmount: amount }],
+        date: new Date(usdRate.date),
+        category: 'food',
+        description: 'Row ' + i,
+      };
+    });
+    await db.collection('expenses').insertMany(rows);
+    const summary = await getStats({ displayCurrency: 'TWD' });
+    if (!summary.success) throw new Error(summary.error);
+    expect(summary.data).toMatchObject({ totalExpenses: 512, totalAmount: 356 + 529 * 32 });
+    const query = {
+      displayCurrency: 'TWD',
+      ratesAsOf: summary.data.report!.ratesAsOf,
+      sort: 'amountDesc' as const,
+    };
+    const page = await getStatsExpensePage(query);
+    if (!page.success) throw new Error(page.error);
+    expect(page.data.items).toHaveLength(20);
+    expect(page.data.items.slice(0, 3).map((item) => item.conversion?.displayAmount)).toEqual([
+      640, 256, 100,
+    ]);
+    expect(page.data.items[0].description).toBe('Row 509');
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it('sorts the whole mixed result before paging and binds continuation to the same account, filters, currency and quote cutoff', async () => {

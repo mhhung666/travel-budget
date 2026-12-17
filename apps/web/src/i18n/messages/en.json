@@ -2396,6 +2396,7 @@
     "waiting": "Awaiting rate",
     "pending": "{amounts} not yet included",
     "limited": "Some rates are unavailable. The subtotal includes priced expenses only. Counts include all expenses.",
+    "future": "Future expense · awaiting rate",
     "quote": "{date} · 1 {from} ≈ {rate} {to}"
   },
   "currencyPicker": {

@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 
 export interface CurrencySearchPanelProps {
@@ -96,7 +97,7 @@ export function CurrencySearchPanel({
       className={cn(
         'flex min-h-0 flex-col',
         layout === 'sheet'
-          ? 'h-full'
+          ? 'h-full overflow-y-auto [overflow-wrap:anywhere]'
           : 'max-h-[min(32rem,var(--radix-popover-content-available-height,80dvh))]'
       )}
       onKeyDown={(event) => {
@@ -107,7 +108,7 @@ export function CurrencySearchPanel({
         }
       }}
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b p-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b p-3">
         <h2
           ref={heading}
           id={`${id}-title`}
@@ -116,7 +117,12 @@ export function CurrencySearchPanel({
         >
           {title ?? t('title')}
         </h2>
-        <Button type="button" variant="ghost" onClick={onCancel} className="min-h-12 shrink-0">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onCancel}
+          className="ml-auto h-auto min-h-[48px] shrink-0 px-2"
+        >
           {tCommon('cancel')}
         </Button>
       </div>
@@ -188,7 +194,7 @@ export function CurrencySearchPanel({
           <Button
             type="button"
             variant="ghost"
-            className="min-h-12 whitespace-normal"
+            className="h-auto min-h-[48px] max-w-full whitespace-normal"
             onClick={() => {
               updateSearch('');
               input.current?.focus();
@@ -205,7 +211,7 @@ export function CurrencySearchPanel({
         aria-labelledby={`${id}-title`}
         className={cn(
           'min-h-0 overflow-y-auto overscroll-contain p-2',
-          layout === 'sheet' ? 'flex-1' : 'max-h-80'
+          layout === 'sheet' ? 'min-h-[96px] flex-1' : 'max-h-80'
         )}
       >
         {groups.map(
@@ -235,14 +241,14 @@ export function CurrencySearchPanel({
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => select(option.code)}
                     className={cn(
-                      'flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-base',
+                      'flex min-h-12 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-base',
                       value === option.code && 'bg-accent text-accent-foreground',
                       active?.code === option.code && 'outline-2 -outline-offset-2 outline-ring',
                       disabled && 'cursor-default opacity-50'
                     )}
                   >
                     <span className="shrink-0 font-medium">{option.code}</span>
-                    <span className="min-w-0 flex-1 break-words">
+                    <span className="min-w-0 flex-[1_1_5rem] break-words">
                       {option.label !== option.code ? option.label : null}
                     </span>
                     {value === option.code && (
@@ -271,7 +277,7 @@ interface CurrencyPickerProps extends Omit<CurrencySearchPanelProps, 'onCancel'>
   onCloseAutoFocus?: (event: Event) => void;
 }
 
-/** Popover shell; narrow creation can mount the same panel inside its existing sheet. */
+/** A narrow settings page needs room for the keyboard and results away from the trigger. */
 export function CurrencyPicker({
   open,
   onOpenChange,
@@ -281,6 +287,35 @@ export function CurrencyPicker({
   ...panel
 }: CurrencyPickerProps) {
   const t = useTranslations('currencyPicker');
+  const content = (
+    <CurrencySearchPanel
+      {...panel}
+      onCancel={() => onOpenChange(false)}
+      onSelect={(code) => {
+        onSelect(code);
+        onOpenChange(false);
+      }}
+    />
+  );
+  if (panel.layout === 'sheet')
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetTrigger asChild>{trigger}</SheetTrigger>
+        <SheetContent
+          side="bottom"
+          aria-describedby={undefined}
+          className="h-[100dvh] border-0 p-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] [&>button]:hidden"
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={onCloseAutoFocus}
+          onEscapeKeyDown={(event) => {
+            if (event.isComposing || event.keyCode === 229) event.preventDefault();
+          }}
+        >
+          <SheetTitle className="sr-only">{panel.title ?? t('title')}</SheetTitle>
+          {content}
+        </SheetContent>
+      </Sheet>
+    );
   return (
     <Popover open={open} onOpenChange={onOpenChange} modal>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -294,14 +329,7 @@ export function CurrencyPicker({
           if (event.isComposing || event.keyCode === 229) event.preventDefault();
         }}
       >
-        <CurrencySearchPanel
-          {...panel}
-          onCancel={() => onOpenChange(false)}
-          onSelect={(code) => {
-            onSelect(code);
-            onOpenChange(false);
-          }}
-        />
+        {content}
       </PopoverContent>
     </Popover>
   );

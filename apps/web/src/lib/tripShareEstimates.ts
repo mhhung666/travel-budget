@@ -5,8 +5,7 @@ import { dbConnect } from './mongodb';
 import { readCurrencyPreference } from './accountProfile';
 import { baseCurrency, ledgerOf, validateLedgerChildrenBatch } from './ledger';
 import { moneyTotal } from './money';
-import { convertShare, personalShare } from './personalSpending';
-import { readReportRates } from './reportingRates';
+import { convertShare, personalShare, readShareRates } from './personalSpending';
 
 type TripRow = {
   _id: Types.ObjectId;
@@ -40,7 +39,7 @@ export async function readTripShareEstimates(
     ...personalShare(expense, actor),
     tripId: expense.trip.toString(),
   }));
-  const rates = await readReportRates(shares, displayCurrency);
+  const rates = await readShareRates(shares, displayCurrency);
   const totals = new Map<string, { mySpent: number; displayAmount: number | null }>();
   for (const share of shares) {
     const sum = totals.get(share.tripId) ?? { mySpent: 0, displayAmount: 0 };

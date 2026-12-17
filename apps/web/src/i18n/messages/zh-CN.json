@@ -2389,6 +2389,7 @@
     "waiting": "待换算",
     "pending": "{amounts} 尚未计入",
     "limited": "部分汇率尚未取得。补齐前仅显示已换算的小计与全部笔数。",
+    "future": "支出日还没到，暂不换算",
     "quote": "{date} · 1 {from} ≈ {rate} {to}"
   },
   "currencyPicker": {

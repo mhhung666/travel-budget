@@ -166,10 +166,19 @@ export async function readReportRates(
     };
     await load();
     if (cutoff === undefined) {
-      const missing = [...required.values()].filter(
-        ({ date, currency }) => !days.get(date)?.[currency] || !days.get(date)?.[target]
-      );
+      // On a long history, retrying a whole set of holiday dates must not use up
+      // the request budget before unpriced expenses have a chance to load.
+      const missing: RateNeed[] = [];
+      const fallback: RateNeed[] = [];
+      for (const need of required.values()) {
+        const day = days.get(need.date);
+        if (day?.[need.currency] && day[target]) continue;
+        if (findQuote(days, need, target, today)) fallback.push(need);
+        else missing.push(need);
+      }
       const queue = rateWindows(missing, target);
+      if (queue.length < MAX_WINDOWS)
+        queue.push(...rateWindows(fallback, target).slice(0, MAX_WINDOWS - queue.length));
       if (queue.length) {
         const signal = AbortSignal.timeout(8000);
         async function worker() {

@@ -7,8 +7,7 @@ import type { ExpenseDetail, StatsExpensePage } from '@/types';
 import type { personalStatsPageSchema } from './validation';
 import { baseCurrency, ledgerOf, LedgerError } from './ledger';
 import { roundMoney } from './money';
-import { convertShare } from './personalSpending';
-import { readReportRates } from './reportingRates';
+import { convertShare, readShareRates } from './personalSpending';
 import {
   decodeStatsExpenseCursor,
   encodeStatsExpenseCursor,
@@ -53,7 +52,7 @@ async function details(
     shareAmount: roundMoney(row.shareAmount),
   }));
   const rates = options.displayCurrency
-    ? await readReportRates(shares, options.displayCurrency, options.ratesAsOf)
+    ? await readShareRates(shares, options.displayCurrency, options.ratesAsOf)
     : null;
   return rows.map((row, i) => ({
     ledger: ledgerOf(row),

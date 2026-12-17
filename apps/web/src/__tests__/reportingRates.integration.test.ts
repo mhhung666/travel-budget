@@ -120,4 +120,24 @@ describe.skipIf(!uri || !optIn)('daily report rates on a dedicated database', ()
     expect(await db().collection('fxDailyRates').countDocuments({ quoteDate: need.date })).toBe(1);
     await up(db());
   });
+
+  it('prices older missing dates before improving recent holiday quotes in a long history', async () => {
+    const history = Array.from({ length: 13 }, (_, i) => ({
+      currency: 'EUR',
+      date: `${2000 + i}-03-05`,
+    }));
+    const fetcher = vi.fn(async (input: string) => {
+      const date = new URL(input).searchParams.get('to')!.replace('-03-05', '-03-04');
+      return Response.json([{ base: 'TWD', quote: 'EUR', rate: 1 / 40, date }]);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const first = await readReportRates(history, 'TWD');
+    expect(fetcher).toHaveBeenCalledTimes(12);
+    expect(history.filter((need) => !first.quote(need))).toEqual([history[0]]);
+    fetcher.mockClear();
+    const next = await readReportRates(history, 'TWD');
+    expect(fetcher.mock.calls.length).toBeLessThanOrEqual(12);
+    expect(history.every((need) => next.quote(need)?.rate === 40)).toBe(true);
+    expect(next.quote(history[0])?.quoteDate).toBe('2000-03-04');
+  });
 });

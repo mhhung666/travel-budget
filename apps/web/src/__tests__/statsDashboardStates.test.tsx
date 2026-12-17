@@ -5,6 +5,12 @@ import StatsDashboard, { type StatsDashboardViewState } from '@/components/stats
 import type { StatsData } from '@/types';
 import { generateStatsInsights, STATS_INSIGHT_RULE_VERSION } from '@/lib/statsInsights';
 
+vi.mock('next-intl', () => ({
+  useLocale: () => 'zh',
+  useTranslations: () => (key: string, values?: { percentage?: number }) =>
+    key === 'dimensionMeta' ? `${values?.percentage}%` : key,
+}));
+
 vi.mock('@/i18n/navigation', () => ({
   Link: ({
     href,
@@ -124,6 +130,67 @@ function renderDashboard(overrides: Partial<React.ComponentProps<typeof StatsDas
 }
 
 describe('personal statistics recovery states', () => {
+  it.each([
+    [0.5, 100],
+    [0, 0],
+  ])('shows the actual share of a converted total of %s', (amount, percent) => {
+    renderDashboard({
+      stats: {
+        ...populatedStats,
+        categoryStats: [{ category: 'food', total: amount, count: 1 }],
+        totalAmount: amount,
+        report: {
+          displayCurrency: 'USD',
+          ratesAsOf: 1234,
+          status: 'complete',
+          estimated: true,
+          includedCount: 1,
+          totalCount: 1,
+          byCurrency: [
+            { currency: 'TWD', amount: amount * 32, count: 1, pendingCount: 0, pendingAmount: 0 },
+          ],
+        },
+      },
+    });
+    const label = screen.getByText(`${percent}%`);
+    expect(label.closest('button')?.querySelector('[style]')).toHaveStyle({ width: `${percent}%` });
+  });
+
+  it('shows a single ISO code and an exact zero when no rate is required', () => {
+    renderDashboard({
+      stats: {
+        ...populatedStats,
+        report: {
+          displayCurrency: 'TWD',
+          ratesAsOf: 1234,
+          status: 'complete',
+          estimated: false,
+          includedCount: 2,
+          totalCount: 2,
+          byCurrency: [
+            { currency: 'TWD', amount: 500, count: 1, pendingCount: 0, pendingAmount: 0 },
+            { currency: 'GBP', amount: 0, count: 1, pendingCount: 0, pendingAmount: 0 },
+          ],
+        },
+      },
+      expenseDetails: [
+        {
+          id: 'e',
+          date: '2026-07-12',
+          description: 'Dinner',
+          tripName: 'London',
+          amount: 0,
+          ledger: { baseCurrency: 'GBP', moneyScale: 2 },
+          conversion: { displayAmount: 0, quoteDate: null, rate: null },
+        },
+      ],
+    });
+    expect(screen.getAllByText('GBP 0')).toHaveLength(2);
+    expect(screen.getByText('NT$0')).toBeInTheDocument();
+    expect(screen.queryByText('estimated')).not.toBeInTheDocument();
+    expect(screen.queryByText('waiting')).not.toBeInTheDocument();
+  });
+
   it('keeps date controls when an uncached report is paused without claiming there are no expenses', () => {
     renderDashboard({ stats: null, paused: true });
     expect(screen.getByText('queryPaused')).toBeInTheDocument();

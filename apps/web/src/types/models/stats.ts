@@ -18,6 +18,7 @@ export interface PersonalReport {
 
 export interface ShareConversion {
   displayAmount: number | null;
+  unavailableReason?: 'future' | 'missing';
   quoteDate: string | null;
   rate: number | null;
 }

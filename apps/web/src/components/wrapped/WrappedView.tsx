@@ -183,7 +183,11 @@ export default function WrappedView() {
 
           {/* 分享 / 下載 */}
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button onClick={handleDownload} disabled={downloading} className="gap-2">
+            <Button
+              onClick={handleDownload}
+              disabled={downloading}
+              className="h-auto max-w-full gap-2 whitespace-normal [overflow-wrap:anywhere]"
+            >
               {downloading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (

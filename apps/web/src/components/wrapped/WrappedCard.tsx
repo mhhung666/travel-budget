@@ -42,7 +42,7 @@ function StatTile({
   suffix?: string;
 }) {
   return (
-    <div className="flex flex-col gap-1 rounded-2xl bg-white/10 p-4 backdrop-blur-sm">
+    <div className="flex min-w-[min(100%,7rem)] flex-[1_1_calc(50%_-_0.375rem)] flex-col gap-1 rounded-2xl bg-white/10 p-[min(1rem,5%)] backdrop-blur-sm">
       <Icon className="h-5 w-5 text-white/80" />
       <div className="text-2xl font-extrabold leading-none tracking-tight tabular-nums sm:text-3xl">
         {value}
@@ -75,7 +75,7 @@ export const WrappedCard = forwardRef<HTMLDivElement, WrappedCardProps>(function
   return (
     <div
       ref={ref}
-      className="relative mx-auto flex w-full max-w-md flex-col gap-5 overflow-hidden rounded-3xl bg-brand-gradient p-6 text-white shadow-xl sm:p-8"
+      className="relative mx-auto flex w-full max-w-md flex-col gap-5 overflow-hidden rounded-3xl bg-brand-gradient p-[min(1.5rem,7%)] text-white shadow-xl [overflow-wrap:anywhere] sm:p-8"
     >
       {/* 裝飾光暈 */}
       <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/15 blur-3xl" />
@@ -87,14 +87,14 @@ export const WrappedCard = forwardRef<HTMLDivElement, WrappedCardProps>(function
           <Compass className="h-4 w-4" />
           {t('title')}
         </div>
-        <div className="mt-1 text-4xl font-black tracking-tight sm:text-5xl">
+        <div className="mt-1 text-balance text-3xl font-black tracking-tight min-[375px]:text-4xl sm:text-5xl">
           {t('heading', { year: review.year })}
         </div>
         <div className="mt-1 text-sm text-white/80">{t('subtitle')}</div>
       </div>
 
       {/* 地理數字（恆顯示） */}
-      <div className="relative z-10 grid grid-cols-2 gap-3">
+      <div className="relative z-10 flex flex-wrap gap-3">
         <StatTile icon={Plane} value={review.tripCount} label={t('stat.trips')} />
         <StatTile icon={Globe2} value={review.countryCount} label={t('stat.countries')} />
         <StatTile icon={Building2} value={review.cityCount} label={t('stat.cities')} />
@@ -106,18 +106,17 @@ export const WrappedCard = forwardRef<HTMLDivElement, WrappedCardProps>(function
       {/* 花費（僅本人/登入檢視） */}
       {includeMoney && (
         <div className="relative z-10 rounded-2xl bg-white/10 p-4 backdrop-blur-sm">
-          <div className="flex items-center gap-2 text-xs font-medium text-white/70">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-white/70">
             <Wallet className="h-4 w-4" />
             {t('stat.spend')}
             {currency && <span>· {currency}</span>}
+            <span className="ml-auto">
+              {review.expenseCount} {t('stat.expenses')}
+            </span>
           </div>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-            <span className="min-w-0 break-words text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-              {money(review.totalSpend)}
-            </span>
-            <span className="text-xs font-medium text-white/70">
-              · {review.expenseCount} {t('stat.expenses')}
-            </span>
+          {/* 匯出 PNG 時以整行容納估算符號與金額，避免字寬誤差讓金額蓋住分類。 */}
+          <div className="mt-1 break-words text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+            {money(review.totalSpend)}
           </div>
           {review.topCategory && (
             <div className="mt-2 flex items-center gap-1.5 text-sm text-white/80">

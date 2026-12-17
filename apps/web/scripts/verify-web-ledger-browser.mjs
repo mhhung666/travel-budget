@@ -8,6 +8,9 @@ export async function verifyWebLedgerBrowser({
   origin,
   userId,
   idbRead,
+  cacheKey,
+  setConnectivityOffline,
+  reloadPage,
   eventually,
   pass,
 }) {
@@ -220,4 +223,89 @@ export async function verifyWebLedgerBrowser({
   assert.ok((await page.locator('body').innerText()).includes('JPY'));
   assert.equal(await page.getByText('NT$0.01', { exact: true }).count(), 0);
   pass('B2 production PWA displays JPY ledger cents without TWD relabeling');
+
+  // Use an isolated date so other offline and recovery fixtures cannot affect either total.
+  const date = '2024-02-29';
+  const sample = [
+    { trip: usdTrip, baseCurrency: 'USD', amount: 8 },
+    { trip: jpyTrip, baseCurrency: 'JPY', amount: 500 },
+  ].map(({ trip, baseCurrency, amount }) => ({
+    trip,
+    baseCurrency,
+    amount,
+    originalAmount: amount,
+    currency: baseCurrency,
+    exchangeRate: 1,
+    payer: peer,
+    createdBy: userId,
+    description: 'Currency check ' + baseCurrency,
+    category: 'food',
+    date: new Date(date),
+    createdAt: now,
+    splits: [{ user: userId, shareAmount: amount }],
+    tags: [],
+    attachments: [],
+  }));
+  await db.collection('expenses').insertMany(sample);
+  const stats = `${origin}/stats?start=${date}&end=${date}`;
+  const report = en.reportCurrency;
+  const waitForTotal = async (total) => {
+    await page.getByText(total, { exact: true }).first().waitFor();
+    await page.getByText('Currency check USD', { exact: true }).waitFor();
+    await page.getByText('Currency check JPY', { exact: true }).waitFor();
+  };
+  const selectUnit = async (code) => {
+    await page
+      .locator('#display-currency')
+      .getByRole('button', { name: new RegExp(report.title, 'i') })
+      .click();
+    await page.getByRole('combobox').fill(code);
+    await page.getByRole('option', { name: new RegExp('^' + code + ' ') }).click();
+    await page.getByText(report.saved.replace('{currency}', code), { exact: true }).waitFor();
+  };
+  await page.goto(stats);
+  await waitForTotal('≈ NT$356');
+  await page.getByRole('link', { name: report.inCurrency.replace('{currency}', 'TWD') }).click();
+  await selectUnit('USD');
+  await page.goto(stats);
+  await waitForTotal('≈ $11.13');
+  assert.equal(page.url(), stats, 'Hydration must keep the cached document URL');
+  await eventually(async () => {
+    const cached = await idbRead(cacheKey);
+    const queries = cached ? JSON.parse(cached).clientState.queries : [];
+    return queries.some(
+      ({ queryKey, state }) =>
+        queryKey[0] === 'stats' &&
+        queryKey[1] === 'USD' &&
+        state.data?.pages?.[0]?.items?.length === 2
+    );
+  }, 'The personal report was not persisted for the selected currency');
+  await setConnectivityOffline(true);
+  try {
+    await reloadPage(page);
+    await setConnectivityOffline(true);
+    await waitForTotal('≈ $11.13');
+    await page.getByText(report.cached.split('{date}')[0], { exact: false }).waitFor();
+    assert.equal(await page.getByText('≈ NT$356', { exact: true }).count(), 0);
+  } finally {
+    await setConnectivityOffline(false);
+  }
+  await page.goto(stats + '&currency=JPY');
+  await page.getByText('Currency check JPY', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Currency check USD', { exact: true }).count(), 0);
+  await page.getByRole('button', { name: new RegExp(report.allTrips) }).click();
+  await waitForTotal('≈ $11.13');
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(origin + '/settings#display-currency');
+  await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
+  await selectUnit('TWD');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+  await page.setViewportSize(viewport);
+  for (const row of sample)
+    assert.deepEqual(await db.collection('expenses').findOne({ _id: row._id }), row);
+  pass(
+    'Personal currency: ledger shares, desktop and narrow settings, offline reload and legacy link preserve the source expenses'
+  );
 }

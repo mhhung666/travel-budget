@@ -86,30 +86,33 @@ export function CurrencyPreferenceRow() {
         value={current}
         title={t('title')}
         onSelect={(code) => void save(code)}
+        layout={desktop ? 'popover' : 'sheet'}
         autoFocusSearch={desktop}
         enterSelection={desktop ? 'active' : 'navigated'}
         trigger={
           <button
             type="button"
             disabled={!user || busy || !online || !codes.length || state === 'uncertain'}
-            className="flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm hover:bg-muted disabled:opacity-70"
+            className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[8px] gap-y-1 rounded-lg px-[12px] py-3 text-left text-sm [overflow-wrap:anywhere] hover:bg-muted disabled:opacity-70"
           >
-            <Coins className="size-4 shrink-0 text-primary" aria-hidden />
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium">{t('title')}</span>
-              <span className="mt-1 block text-xs text-muted-foreground">{t('settingHint')}</span>
-            </span>
-            <span className="max-w-[42%] break-words text-right font-medium">
-              {user ? current : '…'}
-              {user && label !== current && (
-                <span className="block text-xs text-muted-foreground">{label}</span>
-              )}
+            <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 font-medium">
+              <span className="flex min-w-0 items-center gap-[8px]">
+                <Coins className="size-[16px] shrink-0 text-primary" aria-hidden />
+                <span>{t('title')}</span>
+              </span>
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+                {user ? current : '…'}
+                {user && label !== current && (
+                  <span className="text-xs text-muted-foreground">{label}</span>
+                )}
+              </span>
             </span>
             {busy ? (
               <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
             ) : (
-              <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <ChevronDown className="size-[16px] text-muted-foreground" aria-hidden />
             )}
+            <span className="col-span-full text-xs text-muted-foreground">{t('settingHint')}</span>
           </button>
         }
       />

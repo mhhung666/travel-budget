@@ -208,6 +208,17 @@ try {
         {base:'TWD',quote:'JPY',rate:4.7,date:'2026-10-08'},
         {base:'TWD',quote:'EUR',rate:0.028,date:'2026-10-08'}
       ]), {status:200,headers:{'Content-Type':'application/json'}}));
+      if (url.startsWith('https://api.frankfurter.dev/v2/rates?')) {
+        const rates = new URL(url).searchParams;
+        const date = '2024-02-29';
+        const values = [
+          {base:'TWD',quote:'USD',rate:1/32,date}, {base:'TWD',quote:'JPY',rate:5,date}
+        ];
+        const codes = (rates.get('quotes') ?? '').split(',');
+        return Promise.resolve(Response.json(values.filter(row =>
+          rates.get('base') === 'TWD' && rates.get('from') <= date &&
+          rates.get('to') >= date && codes.includes(row.quote))));
+      }
       return original(input, init);
     };`
   );
@@ -824,7 +835,18 @@ try {
     'a request queued before v2 is listed but never sent, and only an explicit discard clears it'
   );
 
-  await verifyWebLedgerBrowser({ db, page, origin, userId, idbRead, eventually, pass });
+  await verifyWebLedgerBrowser({
+    db,
+    page,
+    origin,
+    userId,
+    idbRead,
+    eventually,
+    pass,
+    cacheKey,
+    setConnectivityOffline,
+    reloadPage,
+  });
   await verifyItineraryLedgerBrowser({
     db,
     page,

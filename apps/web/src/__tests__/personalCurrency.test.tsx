@@ -10,6 +10,7 @@ import { useTripShareEstimates } from '@/hooks/queries/useTripShareEstimates';
 import type { TripWithMembers } from '@/types';
 
 const h = vi.hoisted(() => ({
+  desktop: true,
   save: vi.fn(),
   user: vi.fn(),
   stats: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('@/actions', () => ({
   getStats: h.stats,
   getStatsExpensePage: h.page,
 }));
-vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => true }));
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => h.desktop }));
 vi.mock('@/hooks/queries', async () => ({
   ...(await import('@/hooks/queries/keys')),
   ...(await import('@/hooks/queries/useTripQueries')),
@@ -55,6 +56,7 @@ function view(element: React.ReactNode) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  h.desktop = true;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   h.user.mockResolvedValue({ success: true, data: actor });
   h.save.mockResolvedValue({ success: true, data: { preferredCurrency: 'JPY' } });
@@ -96,6 +98,27 @@ it('saves a searchable selection once and updates the signed-in Web account cach
   });
 });
 
+it('uses a full-height picker on small screens and waits for an explicit choice', async () => {
+  h.desktop = false;
+  const user = userEvent.setup();
+  view(<CurrencyPreferenceRow />);
+  const trigger = await screen.findByRole('button', { name: /USD/ });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  expect(await screen.findByRole('dialog', { name: 'title' })).toBeVisible();
+  const input = screen.getByRole('combobox');
+  expect(input).not.toHaveFocus();
+  await user.type(input, 'JPY{Enter}');
+  expect(h.save).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'cancel' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(h.save).not.toHaveBeenCalled();
+  await user.click(trigger);
+  await user.click(await screen.findByRole('option', { name: /JPY/ }));
+  await screen.findByText('saved');
+  expect(h.save).toHaveBeenCalledExactlyOnceWith({ preferredCurrency: 'JPY' });
+});
+
 it('reads the account after an unknown result and never resubmits the write', async () => {
   h.save.mockRejectedValueOnce(new Error('network'));
   const user = await selectYen();
@@ -107,11 +130,22 @@ it('reads the account after an unknown result and never resubmits the write', as
   expect(h.save).toHaveBeenCalledOnce();
 });
 
+it.each(['', '?preset=all', '?start=2024-02-29&end=2024-02-29'])(
+  'keeps the original document cache key on hydration for /stats%s',
+  async (search) => {
+    window.history.replaceState(null, '', '/stats' + search);
+    view(<StatsPage />);
+    await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+    expect(window.location.search).toBe(search);
+  }
+);
+
 it('keeps bookmarked ledger filters separate from account reporting and passes the overview cutoff to pages', async () => {
   window.history.replaceState(null, '', '/stats?currency=JPY&preset=all&category=food');
   const user = userEvent.setup();
   view(<StatsPage />);
   await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+  expect(window.location.search).toBe('?currency=JPY&preset=all&category=food');
   expect(h.stats).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ baseCurrency: 'JPY', displayCurrency: undefined })
   );
