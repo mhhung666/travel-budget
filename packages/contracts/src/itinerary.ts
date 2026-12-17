@@ -79,6 +79,8 @@ export const itineraryActivitySchema = z.object({
   locationName: z.string(),
   note: z.string(),
   confirmationCode: z.string(),
+  // Member reader only. No attachment keys, file names or signed URLs.
+  hasTicket: z.literal(true).optional(),
 });
 export const itineraryDaySchema = z.object({
   id: idSchema,
@@ -153,6 +155,86 @@ export type Itinerary = z.infer<typeof itinerarySchema>;
 export type ItineraryDay = z.infer<typeof itineraryDaySchema>;
 export type ItineraryActivity = z.infer<typeof itineraryActivitySchema>;
 export type ItineraryLocation = z.infer<typeof itineraryLocationSchema>;
+
+type TodayActivity = Pick<
+  ItineraryActivity,
+  'id' | 'time' | 'title' | 'endTime' | 'endDayOffset' | 'confirmationCode' | 'hasTicket'
+>;
+export type TodayEntry<T extends TodayActivity = TodayActivity> = {
+  activity: T;
+  dayId: string;
+  dayNumber: number;
+  continuation: boolean;
+  state: 'past' | 'active' | 'next' | 'untimed';
+};
+
+// The viewer supplies a local calendar date and wall time. UTC is used only to
+// subtract day numbers, so daylight-saving changes never shift the itinerary.
+export function todayItinerary<T extends TodayActivity>(
+  trip: {
+    startDate: string | null;
+    endDate: string | null;
+    days: readonly { id: string; dayNumber: number; activities: readonly T[] }[];
+  },
+  date: string,
+  time: string
+) {
+  const { startDate, endDate, days } = trip;
+  if (!startDate || !endDate || date < startDate || date > endDate) return null;
+  const ordinal = (value: string) => Date.parse(value.slice(0, 10) + 'T00:00:00Z') / 86400000;
+  const dayNumber = ordinal(date) - ordinal(startDate) + 1;
+  const lastDay = ordinal(endDate) - ordinal(startDate) + 1;
+  if (!Number.isInteger(dayNumber) || !Number.isInteger(lastDay)) return null;
+  const today = days.find((d) => d.dayNumber === dayNumber);
+  const schedule: TodayEntry<T>[] = [];
+  const tickets: TodayEntry<T>[] = [];
+  for (const day of [...days].sort((a, b) => a.dayNumber - b.dayNumber)) {
+    if (day.dayNumber > lastDay) continue;
+    const earlier = day.dayNumber < dayNumber;
+    const later = day.dayNumber > dayNumber;
+    for (const activity of [...day.activities].sort((a, b) =>
+      (a.time ?? '99:99').localeCompare(b.time ?? '99:99')
+    )) {
+      // Only explicit positive offsets can carry an activity into another day.
+      const offset = activity.endDayOffset;
+      const end = offset == null ? null : day.dayNumber + offset;
+      if (earlier && (!today || end === null || end < dayNumber)) continue;
+      const continuing =
+        end !== null &&
+        (end > dayNumber ||
+          (end === dayNumber && (activity.endTime ? activity.endTime >= time : earlier)));
+      const entry: TodayEntry<T> = {
+        activity,
+        dayId: day.id,
+        dayNumber: day.dayNumber,
+        continuation: earlier,
+        state: earlier
+          ? continuing
+            ? 'active'
+            : 'past'
+          : !activity.time
+            ? 'untimed'
+            : later || activity.time >= time
+              ? 'next'
+              : continuing
+                ? 'active'
+                : 'past',
+      };
+      if (!later) schedule.push(entry);
+      if (entry.state !== 'past' && (activity.hasTicket || activity.confirmationCode.trim()))
+        tickets.push(entry);
+    }
+  }
+  const next = schedule.find((item) => item.state === 'next');
+  const active = schedule.find((item) => item.state === 'active');
+  const untimed = schedule.find((item) => item.state === 'untimed');
+  return { dayNumber, dayId: today?.id, schedule, next, active, untimed, tickets };
+}
+
+// Both inputs are already in the same ledger unit. Keep a zero budget distinct from missing.
+export function remainingTripBudget(total: number | null, mySpent: number) {
+  return total === null ? null : (Math.round(total * 100) - Math.round(mySpent * 100)) / 100;
+}
 
 export type ItineraryContinuationSource = {
   id: string;

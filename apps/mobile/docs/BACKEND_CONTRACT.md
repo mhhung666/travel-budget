@@ -12,7 +12,7 @@ App 只呼叫同一 repository 後端的 `/api/v2`；端點與欄位以 [共用 
 
 支出明細與編輯內容以 `activityId` 找到當下活動。只有編輯回應提供 `capabilities.activityLink` 才可調整。保留原關聯時省略欄位，新選擇記住當時所在日，變更要重新確認。
 
-基本欄位為 `{ tripId, startDate, endDate, days }`；日包含 `id, dayNumber, date, outsideTripRange, title, content, location, activities`。date 從開始日期加 dayNumber−1 以 UTC 日曆運算，開始日未知為 null；跳日不補、舊資料超出範圍仍保留。活動包含 `id, title, type, time, endTime, location, locationName, note, confirmationCode`；開始時間升序、無時間最後、相同時間穩定排序（含舊 transport 類型）。位置沿用 Web 名稱／在地化名稱／地址／經緯度形狀；不簽票券 URL。
+基本欄位為 `{ tripId, startDate, endDate, days }`；日包含 `id, dayNumber, date, outsideTripRange, title, content, location, activities`。date 從開始日期加 dayNumber−1 以 UTC 日曆運算，開始日未知為 null；跳日不補、舊資料超出範圍仍保留。活動包含 `id, title, type, time, endTime, location, locationName, note, confirmationCode`；開始時間升序、無時間最後、相同時間穩定排序（含舊 transport 類型）。位置沿用 Web 名稱／在地化名稱／地址／經緯度形狀；附件存在時另回 `hasTicket: true` 供[今日旅行模式](../../../docs/design/README.md#今日旅行模式)提示，未提供時仍可按訂位碼顯示訂位，不簽票券 URL。
 
 App Query key 包含環境／帳號／旅行／v2，以 requestAs 固定帳號、signal 取消及原 session 世代處理回應；送出前後檢查 catalog 撤權世代。行程 403／404 與其他整趟旅行拒絕一樣，立即且持久遮蔽；普通斷網不清合法舊資料，但不能解除先前拒絕。成功讀行程不寫入 SQLite 或自行解除 catalog 隱藏，重新授權仍經原 options 讀取守衛。相容後端需先部署，再發布使用本端點的 App。
 

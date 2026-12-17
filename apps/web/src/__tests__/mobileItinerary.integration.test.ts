@@ -115,6 +115,7 @@ describe.skipIf(!uri || !allowed)('member itinerary reader on isolated MongoDB',
     }
     expect(native.days[0].activities[0]).toMatchObject({
       confirmationCode: 'MEMBER-ONLY',
+      hasTicket: true,
       note: '多行\n原文',
       location,
     });

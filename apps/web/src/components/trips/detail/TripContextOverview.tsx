@@ -1,6 +1,7 @@
 'use client';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
+import { TripToday } from './TripToday';
 import { useState } from 'react';
 import {
   CalendarRange,
@@ -28,7 +29,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 interface TripContextOverviewProps {
   trip: Trip;
   days: ItineraryDay[];
-  todaySpent: number;
+  todaySpent?: number;
+  now?: Date;
+  mySpent?: number;
+  budgetTotal?: number | null;
   /** 行前才查；undefined＝尚未載入，不顯示清單狀態。 */
   checklists?: Checklist[];
   /** 旅後才查；undefined＝尚未載入，不顯示結算狀態。 */
@@ -47,6 +51,9 @@ export default function TripContextOverview({
   trip,
   days,
   todaySpent,
+  now = new Date(),
+  mySpent = 0,
+  budgetTotal = null,
   checklists,
   settlement,
   isMember,
@@ -62,9 +69,14 @@ export default function TripContextOverview({
   const [open, setOpen] = useState(false);
   const dateLocale = locale === 'zh' ? 'zh-TW' : locale === 'jp' ? 'ja-JP' : locale;
   const formatDate = (value: string | null) =>
-    value ? new Date(value).toLocaleDateString(dateLocale) : '';
+    value
+      ? new Date(value.slice(0, 10) + 'T00:00:00Z').toLocaleDateString(dateLocale, {
+          timeZone: 'UTC',
+        })
+      : '';
 
-  const phase = getTripPhase(trip.start_date, trip.end_date);
+  const phase = getTripPhase(trip.start_date, trip.end_date, now);
+  const todayMode = isMember && phase.phase === 'ongoing' && !!trip.start_date && !!trip.end_date;
   const hasDates = Boolean(trip.start_date || trip.end_date);
 
   // 狀態列文字依階段組合，以「·」串成一句
@@ -79,12 +91,12 @@ export default function TripContextOverview({
       const incomplete = items.filter((item) => !item.done).length;
       summary.push(incomplete === 0 ? t('checklistDone') : t('tasksLeft', { count: incomplete }));
     }
-  } else if (phase.phase === 'ongoing') {
+  } else if (phase.phase === 'ongoing' && !todayMode) {
     summary.push(t('ongoingDay', { day: phase.day ?? 1 }));
     const currentDay = days.find((day) => day.day_number === phase.day);
     if (currentDay) currentDayNumber = currentDay.day_number;
     const activities = currentDay ? sortActivities(currentDay.activities) : [];
-    const currentTime = new Date().toTimeString().slice(0, 5);
+    const currentTime = now.toTimeString().slice(0, 5);
     const nextActivity = activities.find(
       (activity) => !activity.time || activity.time >= currentTime
     );
@@ -98,9 +110,9 @@ export default function TripContextOverview({
           ? t('todayActivitiesDone')
           : t('noActivityToday')
     );
-    if (isMember)
+    if (isMember && todaySpent !== undefined)
       summary.push(t('todaySpent', { amount: formatCurrency(todaySpent, baseCurrency) }));
-  } else if (settlement) {
+  } else if (phase.phase === 'postTrip' && settlement) {
     const outstanding = settlement.transactions.reduce(
       (sum, transaction) => sum + transaction.amount,
       0
@@ -156,63 +168,75 @@ export default function TripContextOverview({
           </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-          {/* 窄螢幕讓狀態句獨佔一列，旅中「下一個活動」不被按鈕擠到截斷 */}
-          <div className="flex min-w-0 basis-full items-center gap-2 sm:flex-1 sm:basis-auto">
-            <Badge variant="secondary" className="shrink-0">
-              {t(`phase.${phase.phase}`)}
-            </Badge>
-            {summary.length > 0 && (
-              <p className="min-w-0 text-sm font-medium text-foreground sm:truncate">
-                {summary.join(' · ')}
-              </p>
-            )}
-          </div>
+        {todayMode ? (
+          <TripToday
+            now={now}
+            trip={trip}
+            days={days}
+            todaySpent={todaySpent}
+            mySpent={mySpent}
+            budgetTotal={budgetTotal}
+            onAddExpense={onAddExpense}
+          />
+        ) : (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+            {/* 窄螢幕讓狀態句獨佔一列，旅中「下一個活動」不被按鈕擠到截斷 */}
+            <div className="flex min-w-0 basis-full items-center gap-2 sm:flex-1 sm:basis-auto">
+              <Badge variant="secondary" className="shrink-0">
+                {t(`phase.${phase.phase}`)}
+              </Badge>
+              {summary.length > 0 && (
+                <p className="min-w-0 text-sm font-medium text-foreground sm:truncate">
+                  {summary.join(' · ')}
+                </p>
+              )}
+            </div>
 
-          <div className="flex shrink-0 flex-wrap gap-2">
-            {phase.phase === 'preTrip' && (
-              <Button variant="outline" size="sm" asChild>
-                <Link href={ROUTES.TRIP_CHECKLISTS(trip.hash_code)}>
-                  <ListChecks className="h-4 w-4" />
-                  {t('viewChecklist')}
-                </Link>
-              </Button>
-            )}
-            {phase.phase === 'ongoing' && (
-              <>
-                {currentDayNumber !== null && (
-                  <Button variant="outline" size="sm" asChild>
-                    <a href={`#itinerary-day-${currentDayNumber}`}>{t('viewToday')}</a>
-                  </Button>
-                )}
-                {isMember && (
-                  <Button size="sm" onClick={onAddExpense}>
-                    <ReceiptText className="h-4 w-4" />
-                    {t('quickExpense')}
-                  </Button>
-                )}
-              </>
-            )}
-            {phase.phase === 'postTrip' && (
-              <>
-                {isMember && (
-                  <Button variant="outline" size="sm" asChild>
-                    <Link href={ROUTES.TRIP_ALBUM(trip.hash_code)}>
-                      <Camera className="h-4 w-4" />
-                      {t('viewAlbum')}
-                    </Link>
-                  </Button>
-                )}
-                <Button size="sm" asChild>
-                  <Link href={ROUTES.TRIP_SETTLEMENT(trip.hash_code)}>
-                    <WalletCards className="h-4 w-4" />
-                    {t('viewSettlement')}
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {phase.phase === 'preTrip' && (
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={ROUTES.TRIP_CHECKLISTS(trip.hash_code)}>
+                    <ListChecks className="h-4 w-4" />
+                    {t('viewChecklist')}
                   </Link>
                 </Button>
-              </>
-            )}
+              )}
+              {phase.phase === 'ongoing' && (
+                <>
+                  {currentDayNumber !== null && (
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={`#itinerary-day-${currentDayNumber}`}>{t('viewToday')}</a>
+                    </Button>
+                  )}
+                  {isMember && (
+                    <Button size="sm" onClick={onAddExpense}>
+                      <ReceiptText className="h-4 w-4" />
+                      {t('quickExpense')}
+                    </Button>
+                  )}
+                </>
+              )}
+              {phase.phase === 'postTrip' && (
+                <>
+                  {isMember && (
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={ROUTES.TRIP_ALBUM(trip.hash_code)}>
+                        <Camera className="h-4 w-4" />
+                        {t('viewAlbum')}
+                      </Link>
+                    </Button>
+                  )}
+                  <Button size="sm" asChild>
+                    <Link href={ROUTES.TRIP_SETTLEMENT(trip.hash_code)}>
+                      <WalletCards className="h-4 w-4" />
+                      {t('viewSettlement')}
+                    </Link>
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <CollapsibleContent>
           {trip.description && (

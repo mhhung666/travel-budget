@@ -1388,6 +1388,23 @@
         "postTrip": "旅後"
       },
       "viewChecklist": "查看清單",
+      "todayMode": {
+        "heading": "今日旅行 · 第 {day} 天",
+        "next": "下一個活動",
+        "active": "進行中",
+        "untimed": "時間未定",
+        "done": "今日行程已結束",
+        "empty": "今天尚未安排活動",
+        "spent": "今日全團花費",
+        "remaining": "我的剩餘預算",
+        "over": "我的超支金額",
+        "noBudget": "尚未設定",
+        "plan": "今日行程",
+        "continuing": "接續第 {day} 天",
+        "bookings": "即將使用的票券與訂位",
+        "day": "第 {day} 天",
+        "code": "訂位代號"
+      },
       "noActivityToday": "今天尚未安排活動",
       "todayActivitiesDone": "今日行程已結束",
       "quickExpense": "記一筆",

@@ -1,0 +1,205 @@
+'use client';
+
+import { useMemo } from 'react';
+import { ChevronDown, ReceiptText, Ticket } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { todayItinerary, remainingTripBudget, type TodayEntry } from '@travel-budget/contracts';
+import { formatCurrency } from '@/constants/currencies';
+import { activityAnchorId } from '@/lib/itineraryContinuations';
+import { localDateKey } from '@/lib/tripStatus';
+import type { ItineraryDay, Trip } from '@/types';
+import { Button } from '@/components/ui/button';
+import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
+import { TicketThumb } from './ReceiptAttachments';
+
+interface Props {
+  now: Date;
+  trip: Trip;
+  days: ItineraryDay[];
+  todaySpent?: number;
+  budgetTotal: number | null;
+  mySpent: number;
+  onAddExpense: () => void;
+}
+
+export function TripToday({
+  now,
+  trip,
+  days,
+  todaySpent,
+  budgetTotal,
+  mySpent,
+  onAddExpense,
+}: Props) {
+  const t = useTranslations('trip.context.todayMode');
+  const context = useTranslations('trip.context');
+  const locale = useLocale();
+  const unit = useLedgerCurrency();
+  const money = (value: number) => formatCurrency(value, unit, locale);
+  const remaining = remainingTripBudget(budgetTotal, mySpent);
+  const date = localDateKey(now);
+  const time = now.toTimeString().slice(0, 5);
+  const view = useMemo(
+    () =>
+      todayItinerary(
+        {
+          startDate: trip.start_date?.slice(0, 10) ?? null,
+          endDate: trip.end_date?.slice(0, 10) ?? null,
+          days: days.map((d) => ({
+            id: d.id,
+            dayNumber: d.day_number,
+            activities: d.activities.map((a) => ({
+              id: a.id,
+              title: a.title,
+              time: a.time,
+              endTime: a.end_time,
+              endDayOffset: a.end_day_offset,
+              hasTicket: a.attachments.length ? (true as const) : undefined,
+              confirmationCode: a.confirmation_code,
+              attachments: a.attachments,
+            })),
+          })),
+        },
+        date,
+        time
+      ),
+    [date, time, days, trip.start_date, trip.end_date]
+  );
+  if (!view) return null;
+  const featured = view.next ?? view.active ?? view.untimed;
+  const heading = t('heading', { day: view.dayNumber });
+  const entryLink = (entry: TodayEntry, showDay = false) => {
+    const prefix = entry.continuation
+      ? t('continuing', { day: entry.dayNumber })
+      : [showDay ? t('day', { day: entry.dayNumber }) : null, entry.activity.time ?? t('untimed')]
+          .filter(Boolean)
+          .join(' · ');
+    const anchor = activityAnchorId(entry.dayId, entry.activity.id);
+    return (
+      <a
+        href={'#' + anchor}
+        className="inline-flex min-h-11 min-w-0 items-center gap-2 text-left text-sm hover:underline [overflow-wrap:anywhere]"
+        onClick={(event) => {
+          const row = document.getElementById(anchor);
+          if (!row || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          row.scrollIntoView({ block: 'center' });
+          row.focus({ preventScroll: true });
+        }}
+      >
+        <span className="font-medium tabular-nums text-primary">{prefix}</span>
+        <span>{entry.activity.title}</span>
+      </a>
+    );
+  };
+  return (
+    <section aria-label={heading} className="mt-2 space-y-2 border-t pt-3" data-testid="trip-today">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">{heading}</h2>
+        <Button size="sm" className="min-h-11" onClick={onAddExpense}>
+          <ReceiptText aria-hidden className="h-4 w-4" />
+          {context('quickExpense')}
+        </Button>
+      </div>
+      {featured ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+          <span className="text-sm font-medium text-muted-foreground">
+            {t(
+              featured.state === 'active'
+                ? 'active'
+                : featured.state === 'untimed'
+                  ? 'plan'
+                  : 'next'
+            )}
+          </span>
+          {entryLink(featured)}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {t(view.schedule.length ? 'done' : 'empty')}
+        </p>
+      )}
+      <dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted/60 px-3 py-2 text-sm tabular-nums [overflow-wrap:anywhere]">
+        {todaySpent !== undefined && (
+          <div>
+            <dt className="text-xs text-muted-foreground">{t('spent')}</dt>
+            <dd className="font-semibold">{money(todaySpent)}</dd>
+          </div>
+        )}
+        <div>
+          <dt className="text-xs text-muted-foreground">
+            {t(remaining !== null && remaining < 0 ? 'over' : 'remaining')}
+          </dt>
+          <dd
+            className={
+              'font-semibold ' + (remaining !== null && remaining < 0 ? 'text-destructive' : '')
+            }
+          >
+            {remaining === null ? t('noBudget') : money(Math.abs(remaining))}
+          </dd>
+        </div>
+      </dl>
+      {view.tickets.length > 0 && (
+        <details className="group rounded-lg border px-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 text-sm">
+            <Ticket aria-hidden className="h-4 w-4 shrink-0 text-primary" />
+            <span className="min-w-0 grow [overflow-wrap:anywhere]">
+              <span className="block font-medium">
+                {t('bookings')} · {view.tickets.length}
+              </span>
+              <span className="block text-xs text-muted-foreground group-open:hidden">
+                {[
+                  t('day', { day: view.tickets[0].dayNumber }),
+                  view.tickets[0].activity.time,
+                  view.tickets[0].activity.title,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>
+            <ChevronDown aria-hidden className="h-4 w-4 shrink-0 group-open:rotate-180" />
+          </summary>
+          <ul className="divide-y border-t">
+            {view.tickets.map((entry) => (
+              <li key={entry.activity.id} className="pb-2">
+                {entryLink(entry, true)}
+                {entry.activity.confirmationCode && (
+                  <p className="select-text text-sm [overflow-wrap:anywhere]">
+                    {t('code')} ·{' '}
+                    <span className="font-mono">{entry.activity.confirmationCode}</span>
+                  </p>
+                )}
+                {entry.activity.attachments.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {entry.activity.attachments.map((attachment) => (
+                      <TicketThumb key={attachment.key} tripId={trip.id} attachment={attachment} />
+                    ))}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {view.dayId && (
+        <div className="flex flex-wrap items-start justify-between gap-x-3">
+          {view.schedule.length > 0 && (
+            <details className="min-w-0 grow">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+                {t('plan')} · {view.schedule.length}
+              </summary>
+              <ul className="divide-y">
+                {view.schedule.map((entry) => (
+                  <li key={entry.activity.id}>{entryLink(entry)}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <Button variant="outline" className="min-h-11" asChild>
+            <a href={'#itinerary-day-' + view.dayNumber}>{context('viewToday')}</a>
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}

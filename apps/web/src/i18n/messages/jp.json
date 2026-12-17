@@ -1388,6 +1388,23 @@
         "postTrip": "旅行後"
       },
       "viewChecklist": "リストを見る",
+      "todayMode": {
+        "heading": "今日の旅行 · {day} 日目",
+        "next": "次の予定",
+        "active": "進行中",
+        "untimed": "時間未定",
+        "done": "今日の予定は終了しました",
+        "empty": "今日の予定はありません",
+        "spent": "今日の全員の支出",
+        "remaining": "自分の残り予算",
+        "over": "自分の予算超過額",
+        "noBudget": "未設定",
+        "plan": "今日の旅程",
+        "continuing": "{day} 日目から継続",
+        "bookings": "これから使うチケット・予約",
+        "day": "{day} 日目",
+        "code": "予約番号"
+      },
       "noActivityToday": "今日の予定はありません",
       "todayActivitiesDone": "今日の予定は終了しました",
       "quickExpense": "支出を記録",

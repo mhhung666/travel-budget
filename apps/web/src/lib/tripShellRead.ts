@@ -150,6 +150,7 @@ export async function readTripShell(
     expense_count: totals.expenseCount,
     // 保留到分，與結算、統計、預算同精度（整數取整會讓同一筆錢在各頁差一元）。
     today_spent: roundMoney(totals.todaySpent),
+    today_date: today.toISOString().slice(0, 10),
     total_spent: roundMoney(totals.totalSpent),
     budget: mapBudget(self?.budget ?? null),
     legacy_budget: viewerId ? mapBudget(trip.legacyBudget ?? null) : null,

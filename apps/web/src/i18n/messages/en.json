@@ -1388,6 +1388,23 @@
         "postTrip": "After the trip"
       },
       "viewChecklist": "Open checklist",
+      "todayMode": {
+        "heading": "Today · Day {day}",
+        "next": "Up next",
+        "active": "In progress",
+        "untimed": "Time not set",
+        "done": "Done for today",
+        "empty": "Nothing planned for today",
+        "spent": "Group spend today",
+        "remaining": "My remaining budget",
+        "over": "Over my budget",
+        "noBudget": "Not set",
+        "plan": "Today’s itinerary",
+        "continuing": "From day {day}",
+        "bookings": "Upcoming tickets and bookings",
+        "day": "Day {day}",
+        "code": "Booking reference"
+      },
       "noActivityToday": "No activity planned for today",
       "todayActivitiesDone": "Today's plans are done",
       "quickExpense": "Log an expense",

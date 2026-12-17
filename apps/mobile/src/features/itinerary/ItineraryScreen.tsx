@@ -1,3 +1,4 @@
+import { localDate } from '@/i18n/format';
 import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
 import { formatIcuMessage } from '@/i18n/icu';
 import { useRef, useState } from 'react';
@@ -30,7 +31,7 @@ import { activityIcon, activityTiming, activityType, dayLabel, locationName } fr
 export function ItineraryScreen({ tripId, activityId }: { tripId: string; activityId?: string }) {
   const { manager, user, status } = useAuth();
   const { catalog } = useDraftCatalog();
-  const query = useItinerary(tripId, !!activityId);
+  const query = useItinerary(tripId, { refreshOnMount: !!activityId });
   const t = useMessages();
   const online = useOnline();
   const scope = user ? { environment: manager.api.environment, accountId: user.id } : null;
@@ -83,7 +84,11 @@ function ItineraryReader({
     selectedId === null && activityId
       ? days.find((d) => d.activities.some((a) => a.id === activityId))
       : undefined;
-  const day = target ?? days.find((d) => d.id === selectedId) ?? days[0];
+  const today =
+    !trip.isError && trip.data?.phase === 'ongoing'
+      ? days.find((d) => d.date === localDate())
+      : undefined;
+  const day = target ?? days.find((d) => d.id === selectedId) ?? today ?? days[0];
   const list = useRef<FlatList<ItineraryActivity>>(null);
   const positioned = useRef<string | null>(null);
   const targetIndex = target?.activities.findIndex((a) => a.id === activityId) ?? -1;

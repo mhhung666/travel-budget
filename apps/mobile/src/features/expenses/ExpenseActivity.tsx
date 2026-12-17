@@ -28,7 +28,7 @@ export function ExpenseActivity({
   disabled,
   visit,
 }: Props) {
-  const query = useItinerary(tripId, !!visit || !!onSelect);
+  const query = useItinerary(tripId, { refreshOnMount: !!visit || !!onSelect });
   const online = useOnline();
   const locale = useAppLocale();
   const t = useMessages();

@@ -36,7 +36,7 @@ import { exportItinerary, type ExportFormat } from '@/lib/exporters';
 import { activityAnchorId, projectItineraryContinuations } from '@/lib/itineraryContinuations';
 import { toDateOnly, tripDateList } from '@/lib/itineraryDayTarget';
 import { intlLocale } from '@/lib/relativeTime';
-import { getTripPhase, ongoingDayNumber } from '@/lib/tripStatus';
+import { getTripPhase, ongoingDayNumber, localDateKey } from '@/lib/tripStatus';
 import type {
   CreateFlightRecordInput,
   CreateStayRecordInput,
@@ -69,8 +69,28 @@ export function useItineraryPageController() {
   const continuations = useMemo(() => projectItineraryContinuations(days), [days]);
   const tripQuery = useTrip(tripId);
   const { data: trip } = tripQuery;
-  const { data: shell } = useTripShell(tripId);
-  const phase = trip ? getTripPhase(trip.start_date, trip.end_date).phase : null;
+  const { data: shell, refetch: refreshShell } = useTripShell(tripId);
+  const [now, setNow] = useState(() => new Date());
+  const today = localDateKey(now);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      clearTimeout(timer);
+      const current = new Date();
+      setNow(current);
+      timer = setTimeout(tick, 60000 - (current.getTime() % 60000));
+    };
+    timer = setTimeout(tick, 60000 - (Date.now() % 60000));
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+  useEffect(() => {
+    if (shell?.role && shell.today_date !== today) void refreshShell?.();
+  }, [shell?.role, shell?.today_date, refreshShell, today]);
+  const phase = trip ? getTripPhase(trip.start_date, trip.end_date, now).phase : null;
   // Secondary overview data is phase-specific and does not block itinerary content.
   const checklistQuery = useChecklists(tripId, phase === 'preTrip');
   const { data: checklists } = checklistQuery;
@@ -208,7 +228,7 @@ export function useItineraryPageController() {
     ...(links?.flight_activity_ids ?? []),
     ...(links?.stay_activity_ids ?? []),
   ]);
-  const activeDayNumber = trip ? ongoingDayNumber(trip.start_date, trip.end_date) : null;
+  const activeDayNumber = trip ? ongoingDayNumber(trip.start_date, trip.end_date, now) : null;
   const datesByDayId = useMemo(
     () => new Map(days.map((day) => [day.id, dayDateFromTrip(trip?.start_date, day.day_number)])),
     [days, trip?.start_date]
@@ -478,6 +498,8 @@ export function useItineraryPageController() {
     continuations,
     trip,
     shell,
+    now,
+    today,
     phase,
     checklists,
     settlement,

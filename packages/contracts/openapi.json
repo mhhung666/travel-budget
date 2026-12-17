@@ -15848,6 +15848,10 @@
                       },
                       "confirmationCode": {
                         "type": "string"
+                      },
+                      "hasTicket": {
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [
@@ -16121,6 +16125,10 @@
                       },
                       "confirmationCode": {
                         "type": "string"
+                      },
+                      "hasTicket": {
+                        "type": "boolean",
+                        "const": true
                       },
                       "revision": {
                         "type": "integer",

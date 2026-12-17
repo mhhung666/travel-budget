@@ -1,3 +1,5 @@
+import { TripToday } from './TripToday';
+import { useItinerary } from '@/features/itinerary/queries';
 import { baseCurrency } from '@/api/ledger';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
@@ -35,11 +37,20 @@ export function TripScreen({ id }: { id: string }) {
   const { manager, user } = useAuth();
   const { catalog } = useDraftCatalog();
   const scope = user ? { environment: manager.api.environment, accountId: user.id } : null;
-  const denied = isAccessDenied(query.error) || !scope || !catalog.isVisible(scope, id);
+  const ongoing = trip?.phase === 'ongoing';
+  const itinerary = useItinerary(id, { enabled: ongoing && !isAccessDenied(query.error) });
+  const denied =
+    isAccessDenied(query.error) ||
+    (ongoing && isAccessDenied(itinerary.error)) ||
+    !scope ||
+    !catalog.isVisible(scope, id);
   return (
     <Page>
       {!online && <Notice tone="warning">{t.offline}</Notice>}
       {query.isPending && online && <ActivityIndicator accessibilityLabel={t.loading} />}
+      {ongoing && isAccessDenied(itinerary.error) && !query.isError && (
+        <Notice tone="danger">{t.notFound}</Notice>
+      )}
       {query.isError && (
         <>
           <Notice tone={trip && !denied ? 'warning' : 'danger'}>
@@ -48,7 +59,10 @@ export function TripScreen({ id }: { id: string }) {
           <Action
             label={t.retry}
             disabled={!online || query.isFetching}
-            onPress={() => void query.refetch()}
+            onPress={() => {
+              void query.refetch();
+              if (ongoing) void itinerary.refresh();
+            }}
           />
         </>
       )}
@@ -59,6 +73,24 @@ export function TripScreen({ id }: { id: string }) {
             <Badge label={trip.archived ? t.archived : t[trip.phase]} />
           </View>
           <TripFinancialSummary trip={trip} />
+          {ongoing &&
+            (itinerary.isError ? (
+              <>
+                <Notice tone="warning">{errorMessage(itinerary.error, t)}</Notice>
+                <Action
+                  variant="secondary"
+                  label={t.retry}
+                  disabled={!online || itinerary.isFetching}
+                  onPress={() => void itinerary.refresh()}
+                />
+              </>
+            ) : itinerary.data ? (
+              <TripToday trip={trip} itinerary={itinerary.data} />
+            ) : online ? (
+              <ActivityIndicator accessibilityLabel={t.loading} />
+            ) : (
+              <Copy>{t.staleData}</Copy>
+            ))}
           <Action
             testID="trip-add-expense"
             label={t.addExpense}
@@ -91,11 +123,13 @@ export function TripScreen({ id }: { id: string }) {
           </Section>
           <Section title={t.tripDetails}>
             <Card>
-              <DetailRow
-                testID="trip-group-spent"
-                label={t.todayGroupSpent}
-                value={money(trip.todayGroupSpent)}
-              />
+              {(!ongoing || !itinerary.data || itinerary.isError) && (
+                <DetailRow
+                  testID="trip-group-spent"
+                  label={t.todayGroupSpent}
+                  value={money(trip.todayGroupSpent)}
+                />
+              )}
               <DetailRow
                 label={t.startDate}
                 value={trip.startDate ? date(trip.startDate) : t.notSet}

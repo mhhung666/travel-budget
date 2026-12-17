@@ -104,7 +104,10 @@ describe('itinerary first screen', () => {
       <TripContextOverview {...overviewProps} trip={trip} days={[day(1), day(2, [activity()])]} />
     );
 
-    expect(screen.getByText('ongoingDay · nextActivity · todaySpent')).not.toBeNull();
+    expect(screen.getByText('heading')).toBeInTheDocument();
+    expect(screen.getByText('next')).toBeInTheDocument();
+    expect(screen.getByText('spent')).toBeInTheDocument();
+    expect(screen.getByText('noBudget')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'viewToday' }).getAttribute('href')).toBe(
       '#itinerary-day-2'
     );
@@ -123,7 +126,8 @@ describe('itinerary first screen', () => {
         />
       );
 
-      expect(screen.getByText('ongoingDay · todayActivitiesDone · todaySpent')).not.toBeNull();
+      expect(screen.getByText('done')).toBeInTheDocument();
+      expect(screen.queryByText('next')).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -348,4 +352,55 @@ it('CD3 preserves actual activity counts and focuses the original row from a con
   expect(document.activeElement).toBe(original);
   expect(original.className).toContain('focus:ring-2');
   expect(scroll).toHaveBeenCalledOnce();
+});
+
+it('offers today activity shortcuts, a personal overrun and upcoming member bookings only', async () => {
+  const onAddExpense = vi.fn();
+  const props = {
+    ...overviewProps,
+    trip: { ...baseTrip, start_date: '2028-02-28', end_date: '2028-03-01' },
+    now: new Date(2028, 1, 29, 9, 30),
+    budgetTotal: 50,
+    mySpent: 50.01,
+    todaySpent: 110,
+    onAddExpense,
+    days: [
+      day(1, [
+        activity({
+          id: 'flight',
+          title: 'Flight',
+          time: '22:00',
+          end_day_offset: 1,
+          end_time: '10:30',
+          confirmation_code: 'A1',
+        }),
+      ]),
+      day(2, [activity({ id: 'meal', time: '11:00', title: 'Lunch' })]),
+      day(3, [
+        activity({ id: 'concert', time: '20:00', title: 'Concert', confirmation_code: 'B2' }),
+      ]),
+    ],
+  };
+  const { rerender } = render(<TripContextOverview {...props} />);
+  expect(screen.getByText('over')).toBeInTheDocument();
+  expect(screen.getByText(/0\.01/)).toBeInTheDocument();
+  expect(screen.getByText('A1')).toBeInTheDocument();
+  expect(screen.getByText('B2')).toBeInTheDocument();
+  expect(screen.getAllByText('Lunch')[0].closest('a')).toHaveAttribute(
+    'href',
+    '#itinerary-activity-day-2-meal'
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'quickExpense' }));
+  expect(onAddExpense).toHaveBeenCalledOnce();
+  rerender(<TripContextOverview {...props} isMember={false} />);
+  expect(screen.queryByTestId('trip-today')).toBeNull();
+  expect(screen.queryByText('B2')).toBeNull();
+  expect(screen.queryByText('over')).toBeNull();
+});
+it('shows empty day status and expense entry even without a corresponding day card', () => {
+  const trip = { ...baseTrip, start_date: '2028-02-28', end_date: '2028-03-01' };
+  render(<TripContextOverview {...overviewProps} trip={trip} now={new Date(2028, 1, 29)} />);
+  expect(screen.getByText('empty')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'viewToday' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'quickExpense' })).toBeEnabled();
 });

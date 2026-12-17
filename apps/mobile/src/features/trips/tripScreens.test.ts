@@ -1,3 +1,5 @@
+import { TripTodayCard } from './TripToday';
+import { todayMessages } from '@/i18n/todayMessages';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { messages } from '@/i18n/messages';
@@ -33,6 +35,7 @@ const h = vi.hoisted(() => ({
   archiveSelection: { owner: 'https://test/api/v1:account:1', value: 'unarchived' },
   selected: null as { trip: Trip; owner: string } | null,
   online: true,
+  itineraryError: null as null | string,
   user: { id: 'account' } as { id: string } | null,
   deniedIds: [] as string[],
   push: vi.fn(),
@@ -193,6 +196,9 @@ vi.mock('@/features/auth/errorMessage', () => ({
   errorMessage: () => 'Failure',
 }));
 vi.mock('@/providers/useOnline', () => ({ useOnline: () => h.online }));
+vi.mock('@/features/itinerary/queries', () => ({
+  useItinerary: () => ({ data: undefined, error: h.itineraryError, isError: !!h.itineraryError }),
+}));
 vi.mock('./queries', () => ({
   useTripList: () => ({ ...h.list, refresh: h.list.refetch }),
   useTrip: () => h.trip,
@@ -253,6 +259,7 @@ const trip: Trip = {
 };
 beforeEach(() => {
   h.params = {};
+  h.itineraryError = null;
   vi.clearAllMocks();
   Object.assign(h, {
     locale: 'en',
@@ -808,4 +815,79 @@ it.each(['ios', 'android', 'web'])('loading announces once per list on %s', (pla
   expect(
     nodes(loading).filter((node) => node.props.accessibilityLiveRegion === 'polite')
   ).toHaveLength(1);
+});
+
+it.each(['zh', 'zh-CN', 'en', 'jp'] as const)(
+  'shows upcoming tickets, personal budget and correct activity target in %s',
+  (locale) => {
+    h.locale = locale;
+    const labels = todayMessages[locale];
+    const today = { ...h.trip.data!, budgetTotal: 43.25, todayGroupSpent: 100 };
+    const activity = {
+      id: 'ticket',
+      title: 'Old Town',
+      type: 'sightseeing' as const,
+      time: '09:30',
+      endTime: null,
+      location: null,
+      locationName: '',
+      note: '',
+      confirmationCode: 'T-124',
+      hasTicket: true as const,
+    };
+    const itinerary = {
+      tripId: trip.id,
+      startDate: trip.startDate,
+      endDate: trip.endDate,
+      days: [
+        {
+          id: 'day',
+          dayNumber: 2,
+          title: 'Friday',
+          location: null,
+          content: '',
+          date: '2026-10-09',
+          outsideTripRange: false,
+          activities: [activity],
+        },
+      ],
+    };
+    const now = new Date(2026, 9, 9, 9, 0);
+    const card = TripTodayCard({ trip: today, itinerary, now });
+    expect(find(card, 'testID', 'today-remaining').props).toMatchObject({
+      label: labels.over,
+      value: money(0.05, locale),
+    });
+    expect(find(card, 'testID', 'trip-group-spent').props.value).toBe(money(100, locale));
+    expect(find(card, 'value', 'T-124')).toBeDefined();
+    expect(content(card)).toContain(labels.webOnly);
+    press(find(card, 'testID', 'today-next'));
+    expect(h.push).toHaveBeenCalledWith({
+      pathname: '/trips/[id]/itinerary',
+      params: { id: trip.id, activityId: 'ticket' },
+    });
+    expect(
+      content(TripTodayCard({ trip: today, itinerary, now: new Date(2026, 9, 9, 14, 0) }))
+    ).toContain(labels.done);
+    const empty = TripTodayCard({
+      trip: { ...today, budgetTotal: null },
+      itinerary: { ...itinerary, days: [] },
+      now,
+    });
+    expect(content(empty)).toContain(labels.empty);
+    expect(find(empty, 'testID', 'today-remaining').props.value).toBe(labels.noBudget);
+    expect(
+      TripTodayCard({ trip: today, itinerary: { ...itinerary, tripId: 'other' }, now })
+    ).toBeNull();
+  }
+);
+it('hides the whole overview if the member itinerary reports lost access', () => {
+  h.itineraryError = 'denied';
+  const view = TripScreen({ id: trip.id });
+  expect(
+    nodes(view).some(
+      (n) => n.type === TripFinancialSummary || n.props.testID === 'trip-add-expense'
+    )
+  ).toBe(false);
+  expect(content(view)).not.toContain(trip.name);
 });

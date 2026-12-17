@@ -132,7 +132,10 @@ function ItineraryPageContent() {
           <TripContextOverview
             trip={trip}
             days={days}
-            todaySpent={shell?.today_spent ?? 0}
+            todaySpent={shell?.today_date === c.today ? shell?.today_spent : undefined}
+            now={c.now}
+            mySpent={shell?.total_spent}
+            budgetTotal={shell?.budget?.total}
             checklists={checklists}
             settlement={settlement}
             isMember={isMember}
