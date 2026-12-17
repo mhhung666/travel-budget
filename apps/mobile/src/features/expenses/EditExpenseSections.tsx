@@ -24,6 +24,9 @@ import type { EditExpenseController } from './useEditExpenseController';
 
 export function renderEditCompletedSection(c: EditExpenseController) {
   const { t, f, remove, completed, refreshFailed, busy, online } = c;
+  const changes = completed?.changes?.changes;
+  const savedLink =
+    changes && 'itinerary_activity' in changes ? changes.itinerary_activity : undefined;
   return (
     <>
       <Notice tone={refreshFailed ? 'warning' : 'success'} announce="polite">
@@ -40,6 +43,9 @@ export function renderEditCompletedSection(c: EditExpenseController) {
             label={t.date}
             value={f.date(completed.changes?.changes.date ?? completed.context.expense.date)}
           />
+          {savedLink !== undefined && (
+            <ExpenseActivity tripId={c.tripId} activityId={savedLink?.activityId} />
+          )}
           <DetailRow
             label={t.amountTwd}
             value={f.money(completed.preview?.amount ?? completed.context.expense.amount)}
@@ -113,15 +119,14 @@ export function renderLatestConflictCard(c: EditExpenseController) {
 export function renderEditFormSections(c: EditExpenseController) {
   const { t, p, busy, error, mode, context, fields, amountAccessoryId } = c;
   if (!context || !fields) return null;
+  const basicHint = context.capabilities.activityLink
+    ? t.basicExpenseActivityHint
+    : t.basicExpenseHint;
   return (
     <>
       <ExpenseFormSection title={t.expenseEditScope} testID="expense-maintain-scope">
         <Notice>
-          {mode === 'basic'
-            ? t.basicExpenseHint
-            : mode === 'split'
-              ? t.newSplitHint
-              : t.equalExpenseHint}
+          {mode === 'basic' ? basicHint : mode === 'split' ? t.newSplitHint : t.equalExpenseHint}
         </Notice>
         <Chip
           testID="expense-maintain-basic"

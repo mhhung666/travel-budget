@@ -1020,3 +1020,52 @@ it('selects a duplicate activity by ID, offers removal and confirms an explicit 
   expect(h.confirm).toHaveBeenCalledTimes(1);
   expect(h.confirm.mock.calls[0][1].body.changes).toEqual({ itinerary_activity: replacement });
 });
+
+it.each(['zh', 'zh-CN', 'en', 'jp'] as AppLocale[])(
+  'describes activity editing only on a capable backend in %s',
+  async (locale) => {
+    h.locale = locale;
+    const t = messages[locale];
+    await loadForm();
+    expect(nodes(render()).some((n) => n.props.children === t.basicExpenseHint)).toBe(true);
+    expect(nodes(render()).some((n) => 'onSelect' in n.props)).toBe(false);
+    h.request.mockResolvedValue({
+      ...original,
+      ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+      capabilities: { ...original.capabilities, activityLink: true },
+    });
+    h.focus();
+    await flush();
+    expect(t.basicExpenseActivityHint).toBeTruthy();
+    expect(nodes(render()).some((n) => n.props.children === t.basicExpenseActivityHint)).toBe(true);
+    expect(nodes(render()).some((n) => 'onSelect' in n.props)).toBe(true);
+  }
+);
+
+it.each([null, { dayId: tripId, activityId: '5'.repeat(24) }])(
+  'shows the committed activity change on the saved expense (%j)',
+  async (link) => {
+    h.request.mockResolvedValue({
+      ...original,
+      ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+      expense: { ...original.expense, activityId: '4'.repeat(24) },
+      capabilities: { ...original.capabilities, activityLink: true },
+    });
+    await loadForm();
+    const selector = nodes(render()).find((n) => 'onSelect' in n.props)!;
+    (selector.props as { onSelect: (value: typeof link) => void }).onSelect(link);
+    find('reviewExpenseChangesAction').onPress();
+    await flush();
+    h.confirm.mockResolvedValue({
+      kind: 'completed',
+      result: { status: 'committed' },
+      refreshed: true,
+    });
+    find('confirmExpenseEdit').onPress();
+    await flush();
+    const saved = nodes(findId('expense-maintain-saved').children);
+    const result = saved.find((n) => 'activityId' in n.props);
+    expect(result?.props).toMatchObject({ tripId, activityId: link?.activityId });
+    expect(result?.props).not.toHaveProperty('onSelect');
+  }
+);

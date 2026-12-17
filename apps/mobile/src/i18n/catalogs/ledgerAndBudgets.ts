@@ -126,8 +126,9 @@ const zh = {
     '原幣與匯率沿用此筆支出，不套用新旅程設定。切換幣別保留輸入數字，新幣別可預填旅程匯率；請核對並重新預覽。',
   equalExpenseHint: '重新預覽原幣金額、匯率與 TWD 均分；確認後才更新帳務，附件及其他資料保留。',
   equalExpense: '重新均分',
-  basicExpenseHint: '預設只修改說明、分類與日期；原金額、付款人、分攤、附件及其他資料均保留。',
-  expenseWebOnly: '此筆帳務只能修改基本資料；金額或分攤請到 Web 處理。',
+  basicExpenseHint: '可修改說明、分類和日期。金額、付款人、分攤和附件會保留。',
+  basicExpenseActivityHint: '可修改說明、分類、日期和關聯活動。金額、付款人、分攤和附件會保留。',
+  expenseWebOnly: '如需更改這筆支出的金額或分攤，請到網頁版操作。',
   expenseChanged: '支出或成員已變動。輸入保留，請核對最新內容並重新確認。',
   latestExpense: '最新內容',
   currentExpense: '原分攤',
@@ -272,8 +273,9 @@ export const ledgerAndBudgetsMessages = {
       '原币与汇率沿用此笔支出，不套用新旅程设置。切换币别保留输入数字，新币别可预填旅程汇率；请核对并重新预览。',
     equalExpenseHint: '重新预览原币金额、汇率与 TWD 均分；确认后才更新账务，附件及其他资料保留。',
     equalExpense: '重新均分',
-    basicExpenseHint: '默认只修改说明、分类与日期；原金额、付款人、分摊、附件及其他资料均保留。',
-    expenseWebOnly: '此笔账务只能修改基本资料；金额或分摊请到 Web 处理。',
+    basicExpenseHint: '可修改说明、分类和日期。金额、付款人、分摊和附件会保留。',
+    basicExpenseActivityHint: '可修改说明、分类、日期和关联活动。金额、付款人、分摊和附件会保留。',
+    expenseWebOnly: '如需更改这笔支出的金额或分摊，请到网页版操作。',
     expenseChanged: '支出或成员已变动。输入保留，请核对最新内容并重新确认。',
     latestExpense: '最新内容',
     currentExpense: '原分摊',
@@ -436,9 +438,10 @@ export const ledgerAndBudgetsMessages = {
       'Preview the original amount, exchange rate and TWD equal shares again. Only confirmation updates the expense; attachments and other data are preserved.',
     equalExpense: 'Split equally again',
     basicExpenseHint:
-      'Only description, category and date change by default. Amount, payer, shares, attachments and other data are preserved.',
-    expenseWebOnly:
-      'Only basic details can be edited here. Use the website to change the amount or shares.',
+      'Edit the description, category or date. The amount, payer, shares and attachments stay the same.',
+    basicExpenseActivityHint:
+      'Edit the description, category, date or linked activity. The amount, payer, shares and attachments stay the same.',
+    expenseWebOnly: 'Use the website to change the amount or shares for this expense.',
     expenseChanged:
       'The expense or members changed. Your input is kept; review the latest details and confirm again.',
     latestExpense: 'Latest details',
@@ -597,9 +600,10 @@ export const ledgerAndBudgetsMessages = {
     equalExpenseHint:
       '元の金額・レート・TWD の均等分担を再プレビューします。確認後に更新し、添付とその他の情報は保持します。',
     equalExpense: '再度均等分担',
-    basicExpenseHint:
-      '通常は内容・分類・日付のみ変更します。金額・支払者・分担・添付・その他の情報は保持します。',
-    expenseWebOnly: 'この支出は基本情報のみ編集できます。金額や分担は Web で変更してください。',
+    basicExpenseHint: '内容・分類・日付を変更できます。金額・支払者・分担・添付は変わりません。',
+    basicExpenseActivityHint:
+      '内容・分類・日付・関連するアクティビティを変更できます。金額・支払者・分担・添付は変わりません。',
+    expenseWebOnly: 'この支出の金額や分担は Web 版で変更してください。',
     expenseChanged:
       '支出またはメンバーが変更されました。入力は保持されます。最新内容を確認し、再度確認してください。',
     latestExpense: '最新内容',
