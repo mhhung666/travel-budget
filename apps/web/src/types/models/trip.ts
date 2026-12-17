@@ -77,7 +77,7 @@ export interface TripShell {
   /** Whole-trip spend dated today, used by the itinerary landing summary. */
   today_spent: number;
   today_date?: string;
-  /** Current member's share across all expenses, in the TWD base currency. */
+  /** Current member's share across all expenses, in the trip ledger currency. */
   total_spent: number;
   budget: Budget | null;
   legacy_budget: Budget | null;

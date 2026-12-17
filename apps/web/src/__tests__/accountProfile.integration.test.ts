@@ -7,6 +7,7 @@ import { accountProfileSchema, userSchema, accountProfileInput } from '@travel-b
 import { User } from '@/models';
 import { updateProfile, getCurrentUser, saveCurrencyPreference } from '@/actions/auth.actions';
 import { GET as readUnit, PATCH as saveUnit } from '@/app/api/v2/me/currency-preference/route';
+import { GET as personalBudget } from '@/app/api/v2/trips/[id]/personal-budget/route';
 import { GET as spending } from '@/app/api/v2/me/spending/route';
 import { GET as spendingPage } from '@/app/api/v2/me/spending/expenses/route';
 import { spendingSummarySchema, spendingPageSchema } from '@travel-budget/contracts';
@@ -124,24 +125,39 @@ describe.skipIf(!uri || !allowed)('M1 self profile on an owned database', () => 
       ],
       tags: ['omit'],
     };
-    await db
-      .collection('expenses')
-      .insertMany([
-        ...Array.from({ length: 21 }, () => ({ ...row })),
-        { ...row, category: 'shopping', date: new Date('2024-02-03') },
-        { ...row, date: new Date('2023-02-28') },
-        { ...row, date: new Date('2023-03-01') },
-        { ...row, trip: hidden, description: 'Not shared' },
-        {
-          ...row,
-          _id: foreignExpense,
-          description: 'Peer only',
-          splits: [{ user: peer, shareAmount: 10 }],
-        },
-      ]);
+    await db.collection('expenses').insertMany([
+      ...Array.from({ length: 21 }, () => ({ ...row })),
+      { ...row, category: 'shopping', date: new Date('2024-02-03') },
+      { ...row, date: new Date('2023-02-28') },
+      { ...row, date: new Date('2023-03-01') },
+      { ...row, trip: hidden, description: 'Not shared' },
+      {
+        ...row,
+        _id: foreignExpense,
+        description: 'Peer only',
+        splits: [{ user: peer, shareAmount: 10 }],
+      },
+    ]);
     const url = 'https://example.invalid/api/v2/me/spending';
     const headers = request().headers;
     const range = 'startDate=2024-02-01&endDate=2024-02-29&offsetMinutes=480';
+    const budget = async (id = trip, query = 'offsetMinutes=480') =>
+      personalBudget(
+        new Request('https://example.invalid/api/v2/trips/' + id + '/personal-budget?' + query, {
+          headers,
+        }),
+        { params: Promise.resolve({ id: id.toString() }) }
+      );
+    expect((await budget(hidden)).status).toBe(404);
+    expect((await budget(trip, 'actor=other')).status).toBe(400);
+    expect((await budget(trip, 'offsetMinutes=0&offsetMinutes=240')).status).toBe(400);
+    expect((await (await budget()).json()).data).toMatchObject({
+      tripId: trip.toString(),
+      ledger: { baseCurrency: 'TWD' },
+      total: null,
+      spent: 72,
+      display: null,
+    });
     const summary = async (query: string) => spending(new Request(url + '?' + query, { headers }));
     const page = async (query: string) =>
       spendingPage(new Request(url + '/expenses?' + query, { headers }));

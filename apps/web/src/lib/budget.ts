@@ -5,11 +5,9 @@ import { CATEGORY_CODES } from '@/constants/categories';
 /**
  * 計算「我的預算 vs 我的分攤花費」進度。
  *
- * 進度刻意不存於 DB：旅程詳情頁本就載入了 budget（隨 trip）與全部 expenses，
- * 於前端即時計算可省去一次後端往返。
+ * 進度不另存。讀取預算時依同一份旅行快照的設定與分攤計算。
  *
- * 金額一律以基準幣（TWD）計：expense.amount 已是換算後的 TWD，budget 亦以 TWD 設定，
- * 故可直接相加比對。回傳金額保留到分（見 lib/money.ts），與結算、統計同精度。
+ * 金額一律以該趟旅行的帳本幣別計算。回傳金額保留到分（見 lib/money.ts），與結算、統計同精度。
  *
  * @param budget  旅程預算設定；null 代表未設定
  * @param expenses 旅程全部支出（需含 category 與 splits）

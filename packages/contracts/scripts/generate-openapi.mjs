@@ -26,6 +26,7 @@ import {
   tripShareEstimatesSchema,
   spendingQuery,
   spendingPageQuery,
+  personalBudgetSchema,
   spendingSummarySchema,
   spendingPageSchema,
   notificationPreferencesSchema,
@@ -154,6 +155,7 @@ const schemas = Object.fromEntries(
     AccountProfile: accountProfileSchema,
     AccountProfileInput: accountProfileInput,
     CurrencyPreference: currencyPreferenceSchema,
+    PersonalBudget: personalBudgetSchema,
     SpendingSummary: spendingSummarySchema,
     SpendingPage: spendingPageSchema,
     TripEstimateIds: tripEstimateIds,
@@ -671,6 +673,23 @@ const templates = {
           in: 'query',
           schema: schemas.V2ExpenseSearchInput.properties[name],
         })),
+      ],
+    },
+  },
+  '/trips/{id}/personal-budget': {
+    get: {
+      ...ledgerOperation('personalBudget', 'PersonalBudget', undefined, {
+        description:
+          'Private budget and personal shares, including today in device local time. Optional estimates use expense dates for spending and a recent common quote for the allowance and balance. Never use estimates for settlement.',
+      }),
+      parameters: [
+        tripIdParam,
+        {
+          name: 'offsetMinutes',
+          in: 'query',
+          schema: ref('UtcOffsetMinutes'),
+          description: 'Device minutes east of UTC. Defaults to UTC.',
+        },
       ],
     },
   },

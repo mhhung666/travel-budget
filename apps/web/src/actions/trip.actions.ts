@@ -1,5 +1,7 @@
 'use server';
 
+import { idSchema, utcOffsetMinutes, type PersonalBudget } from '@travel-budget/contracts';
+import { readPersonalBudget } from '@/lib/personalBudget';
 import { ledgerActionFailure } from '@/lib/ledger';
 
 import { readTripShell, type LeanTripShell } from '@/lib/tripShellRead';
@@ -75,6 +77,23 @@ export const getLedgerTrip = withAuth(async (session, id: string): Promise<Actio
   }
 });
 
+export const getLedgerPersonalBudget = withAuth(
+  async (session, tripId: string, offsetMinutes: number): Promise<ActionResult<PersonalBudget>> => {
+    const id = idSchema.parse(tripId);
+    const offset = utcOffsetMinutes.parse(offsetMinutes);
+    await dbConnect();
+    try {
+      return {
+        success: true,
+        data: await readPersonalBudget(mongoose.connection.db!, session.userId, id, offset),
+      };
+    } catch (error) {
+      if (error instanceof TripWriteError)
+        return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
+      throw error;
+    }
+  }
+);
 export const getLedgerTripShell = withAuth(
   async (session, id: string, viewerDate?: string): Promise<ActionResult<TripShell>> => {
     try {

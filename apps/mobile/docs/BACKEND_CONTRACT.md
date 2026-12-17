@@ -257,6 +257,8 @@ expense-options／payment-context members 新增可選 isVirtual；結算 balanc
 
 ## G4a 個人預算
 
+[個人預算與進度](../../../docs/design/README.md#個人預算與進度)搭配 [personal-budget](../../web/docs/MOBILE_API.md#g4a-個人預算) 的唯讀估算。支出、總預算或帳本單位不一致時仍以原畫面的數字為準。
+
 - `GET /api/v2/trips/:id/budget` 回傳 `ledger`、`tripId`、本人預算 HMAC `revision`、`budget`（null 或 total／categories）與全量 `progress`。progress 包含 total、totalSpent、remaining、hasBudget 與分類 budget／spent／remaining；remaining 為負表示超支，沒有該項預算則 null。只讀登入者預算，不接受使用者 ID 參數、不輸出其他成員或 legacy budget。
 - `POST` 同一路徑接受嚴格的 `BudgetInput`：`client_request_id`、`expected_revision`、`base_currency`、`total`（null 或非負金額）、完整 `categories` 陣列。分類限七種、不得重複；每欄最多兩位小數及 1,000,000,000，零代表移除。總額與分類獨立，可只設分類或分類合計高於總額；不是部分更新。
 - 寫入共用 Web `writeWebSettings(..., 'budget', ...)`／`normalizeBudget`，一般成員可改本人設定。revision 只綁本人原預算及單位；同人並行變更保存 `409 RESOURCE_CHANGED` 終局，UUID 不同 body 回 `409 IDEMPOTENCY_CONFLICT`。成功為 `{tripId, updated: true, ledger}`，不攜帶私人金額。

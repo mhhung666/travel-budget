@@ -121,6 +121,8 @@ v2 preview 已透過 `computeLedgerSplits` 共用 Web 的均分／固定原幣�
 
 ## G4a 個人預算
 
+`GET /api/v2/trips/{id}/personal-budget` 僅接受一次可選的 `offsetMinutes`（−720 到 840）。驗證成員後在一致快照取得本人總預算、本人今日及累計分攤與行程日期，離開交易才讀取匯率。回傳 `personalBudgetSchema`，兩端依[共用規格](../../../docs/design/README.md#個人預算與進度)計算提醒和推估。這些欄位不進入公開資料或寫入契約。
+
 `GET/POST /api/v2/trips/:id/budget` 提供本人總／分類預算及全量分攤進度，使用 Web 共用計算、正規化與交易，普通成員可設定本人預算。`budget.set` 原 UUID 結果由既有 mutation-requests 查詢，不輸出私人金額。輸入、版本衝突、零／清空與隱私邊界集中於 [Mobile G4a 契約](../../mobile/docs/BACKEND_CONTRACT.md#g4a-個人預算)；隔離交易與 HTTP 驗證納入 `test:mobile-api`，裝置待驗另列。
 
 ## G4b 搜尋與分析

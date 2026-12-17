@@ -23,7 +23,7 @@ export function personalShare(expense: ShareExpense, userId: string): LedgerShar
   return {
     date: expense.date.toISOString().slice(0, 10),
     currency: baseCurrency(expense),
-    shareAmount: shares[expense.splits.findIndex((s) => s.user.toString() === userId)] ?? 0,
+    shareAmount: shares[expense.splits.findIndex((s) => s.user?.toString() === userId)] ?? 0,
   };
 }
 

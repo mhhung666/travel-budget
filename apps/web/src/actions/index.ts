@@ -24,6 +24,7 @@ export { getLedgerTripLanding as getTripLanding } from './tripLanding.actions';
 export {
   getLedgerTrips as getTrips,
   getLedgerTrip as getTrip,
+  getLedgerPersonalBudget as getPersonalBudget,
   getLedgerTripShell as getTripShell,
   createLedgerTrip,
   joinLedgerTrip,

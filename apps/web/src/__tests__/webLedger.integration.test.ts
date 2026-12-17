@@ -6,6 +6,7 @@ import {
   createLedgerTrip,
   getLedgerTrip as getTrip,
   getLedgerTripShell as getTripShell,
+  getLedgerPersonalBudget as personalBudget,
 } from '@/actions/trip.actions';
 import {
   getLedgerExpenses as getExpenses,
@@ -599,6 +600,87 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
     });
     expect(await getYearInReview(2026.5, 'JPY')).toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(await getYearInReview(2026, 'BAD!')).toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('prices historical personal spending separately from the recent quote on the signed ledger balance', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    await db.collection('trips').updateOne(
+      { _id: trip },
+      {
+        $set: {
+          'members.0.budget': { total: 9, baseCurrency: 'USD' },
+          'members.1.budget': { total: 9999, baseCurrency: 'USD' },
+          startDate: new Date(usdRate.date),
+          endDate: new Date(today),
+        },
+      }
+    );
+    await db.collection('expenses').insertMany([
+      {
+        trip,
+        baseCurrency: 'USD',
+        amount: 4,
+        date: new Date(today),
+        category: 'food',
+        splits: [
+          { user: actor, shareAmount: 2 },
+          { user: peer, shareAmount: 2 },
+        ],
+      },
+      {
+        trip,
+        baseCurrency: 'USD',
+        amount: 20,
+        date: new Date(today),
+        category: 'food',
+        splits: [{ user: peer, shareAmount: 20 }],
+      },
+    ]);
+    const fetcher = vi.fn(async () =>
+      Response.json([usdRate, { ...usdRate, date: today, rate: 1 / 34 }])
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const response = await personalBudget(trip.toString(), 0);
+    expect(response).toMatchObject({
+      success: true,
+      data: {
+        day: today,
+        total: 9,
+        spent: 10,
+        todaySpent: 2,
+        startDate: usdRate.date,
+        endDate: today,
+        display: {
+          currency: 'TWD',
+          spent: 8 * 32 + 2 * 34,
+          reference: { date: today, total: 9 * 34, remaining: -34 },
+        },
+      },
+    });
+    expect(JSON.stringify(response)).not.toContain('9999');
+    expect(await personalBudget(trip.toString(), 900)).toMatchObject({ code: 'VALIDATION_ERROR' });
+    h.session.mockResolvedValueOnce({ userId: new mongo.ObjectId().toString() });
+    expect(await personalBudget(trip.toString(), 0)).toMatchObject({ code: 'NOT_FOUND' });
+    expect(await personalBudget(legacyTrip.toString(), 0)).toMatchObject({
+      success: true,
+      data: { display: null, spent: 100, total: null },
+    });
+  });
+  it('retains ledger amounts when historical and reference rates are unavailable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 429 }))
+    );
+    await db
+      .collection('trips')
+      .updateOne(
+        { _id: trip },
+        { $set: { 'members.0.budget': { total: 60, baseCurrency: 'USD' } } }
+      );
+    expect(await personalBudget(trip.toString(), 0)).toMatchObject({
+      success: true,
+      data: { total: 60, spent: 8, display: { currency: 'TWD', spent: null, reference: null } },
+    });
   });
 
   it('converts normalized personal shares once, retaining the payment currency, source shares and exact ledger views', async () => {

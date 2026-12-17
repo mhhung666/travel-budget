@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import { budgetV2Input } from '@travel-budget/contracts';
+import { readPersonalBudget } from '@/lib/personalBudget';
+import { parseOffsetParameter, budgetV2Input } from '@travel-budget/contracts';
 import { readBudget } from '@/lib/budgetRead';
 import { writeWebSettings } from '@/lib/webSettingsWrite';
 import { TripWriteError } from '@/lib/tripWriteTransaction';
@@ -18,6 +19,18 @@ export async function mobileBudget(actorId: string, id: string) {
   const tripId = await requireTripMember(actorId, id, { validateChildren: false });
   try {
     return await readBudget(mongoose.connection.db!, actorId, tripId);
+  } catch (error) {
+    throw mapError(error);
+  }
+}
+export async function mobilePersonalBudget(request: Request, actorId: string, id: string) {
+  const tripId = await requireTripMember(actorId, id, { validateChildren: false });
+  const params = new URL(request.url).searchParams;
+  const offset = parseOffsetParameter(params.get('offsetMinutes'));
+  if (offset === undefined || params.size > 1 || (params.size && !params.has('offsetMinutes')))
+    throw new ApiError(400, 'VALIDATION_ERROR');
+  try {
+    return await readPersonalBudget(mongoose.connection.db!, actorId, tripId, offset);
   } catch (error) {
     throw mapError(error);
   }
