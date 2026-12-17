@@ -428,7 +428,7 @@ EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:PORT \
   pnpm --filter travel-budget-mobile exec expo start --android --localhost --port 8082
 ```
 
-驗收 Metro 使用 `EXPO_NO_DOTENV=1`，避免載入其他環境的公開設定；啟動 App 前核對實際 bundle 的 API／網站 origin 與 fixture 相符。同時執行不同環境時使用獨立 source 與 Metro cache。
+驗收使用 `EXPO_NO_DOTENV=1`，Metro 會同時排除開發套件內的 `.env*` 模組，避免已存網址覆寫命令列。切換環境須重啟 Metro，啟動 App 前核對實際 bundle 的 API／網站 origin 與 fixture 相符。不同環境同時執行時使用獨立 source 與 Metro cache。一般開發不帶此旗標，照常讀取環境檔。
 
 iOS 指令固定 IPv4 優先，避免 Metro 只監聽 `::1`、Expo Go 卻連到 `127.0.0.1` 的不一致。Expo CLI 會安裝相容的 Expo Go；此階段不需要正式 App ID、簽章或 EAS project。development build 與正式套件驗收仍是後續工作。
 

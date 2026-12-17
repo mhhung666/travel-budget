@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 2026-12-17 Mobile 隔離測試環境
+
+- [本機驗收](../apps/mobile/docs/LOCAL_ACCEPTANCE.md#保留環境供裝置操作)使用 `EXPO_NO_DOTENV=1` 時，Metro 也會排除本機環境檔，避免測試 API 被已存網址覆蓋。
+
 ### 2026-12-17 Web 與 Mobile 今日旅行模式
 
 - [今日旅行](design/README.md#今日旅行模式)整合當日行程、下一個活動、全團花費、本人預算餘額與記帳入口，依當地日期更新。
