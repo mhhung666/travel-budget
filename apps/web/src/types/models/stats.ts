@@ -1,4 +1,4 @@
-import type { Ledger } from '@travel-budget/contracts';
+import type { Ledger, SpendingComparison } from '@travel-budget/contracts';
 
 export interface PersonalReport {
   displayCurrency: string;
@@ -110,6 +110,16 @@ export interface StatsData {
   totalExpenses: number;
   tripCount: number;
   averagePerTrip: number | null;
+  averagePerDay?: number | null;
+  spendingDays?: number | null;
+  comparison?: SpendingComparison | null;
+  itemStats?: {
+    itemId: string;
+    category: string;
+    description: string;
+    total: number;
+    count: number;
+  }[];
   startDate: string | null;
   endDate: string | null;
   timeline: StatsTimelineData;
@@ -120,6 +130,7 @@ export interface StatsData {
 export type StatsExpenseSort = 'dateDesc' | 'dateAsc' | 'amountDesc' | 'amountAsc';
 
 export interface StatsExpenseFilters {
+  itemId?: string;
   tripId?: string;
   category?: string;
   tag?: string;

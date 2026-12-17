@@ -137,6 +137,7 @@ export async function readStatsPage(
         options.endDate,
         tripId,
         expenseId,
+        filters.itemId,
         category,
         tag,
         periodStart,
@@ -167,6 +168,30 @@ export async function readStatsPage(
       ...(start ? { $gte: new Date(`${start}T00:00:00.000Z`) } : {}),
       ...(end ? { $lte: new Date(`${end}T23:59:59.999Z`) } : {}),
     };
+  if (filters.itemId) {
+    // Resolve the anchor against this member and the original report range only. A period
+    // or trip filter may narrow the group even when the anchor itself is on a different day.
+    const anchor = await Expense.findOne({
+      _id: filters.itemId,
+      trip: { $in: trips.map((t) => t._id) },
+      'splits.user': userId,
+      ...(options.startDate || options.endDate
+        ? {
+            date: {
+              ...(options.startDate ? { $gte: new Date(options.startDate) } : {}),
+              ...(options.endDate ? { $lte: new Date(options.endDate + 'T23:59:59.999Z') } : {}),
+            },
+          }
+        : {}),
+    })
+      .select('category description')
+      .lean<{ category?: string; description?: string }>();
+    if (!anchor?.description || (category && category !== (anchor.category || 'other')))
+      return empty;
+    match.description = anchor.description;
+    match.category =
+      (anchor.category || 'other') === 'other' ? { $in: ['other', null, ''] } : anchor.category;
+  }
   const amountSort = sort === 'amountAsc' || sort === 'amountDesc';
   const convertedSort =
     amountSort && displayCurrency && selected.some((t) => baseCurrency(t) !== displayCurrency);

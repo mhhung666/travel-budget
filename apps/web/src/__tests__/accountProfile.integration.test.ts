@@ -7,6 +7,9 @@ import { accountProfileSchema, userSchema, accountProfileInput } from '@travel-b
 import { User } from '@/models';
 import { updateProfile, getCurrentUser, saveCurrencyPreference } from '@/actions/auth.actions';
 import { GET as readUnit, PATCH as saveUnit } from '@/app/api/v2/me/currency-preference/route';
+import { GET as spending } from '@/app/api/v2/me/spending/route';
+import { GET as spendingPage } from '@/app/api/v2/me/spending/expenses/route';
+import { spendingSummarySchema, spendingPageSchema } from '@travel-budget/contracts';
 import { GET as estimates } from '@/app/api/v2/me/trip-share-estimates/route';
 import { readAccountDetails, updateAccountProfile } from '@/lib/accountProfile';
 import { loginMobile, refreshMobile } from '@/lib/mobile/session';
@@ -95,6 +98,113 @@ describe.skipIf(!uri || !allowed)('M1 self profile on an owned database', () => 
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('vary')).toBe('Authorization');
     expect(await response.json()).toEqual({ data: { displayCurrency: 'JPY', items: [] } });
+  });
+  it('returns only the bearer’s shares, compares matching dates and rechecks membership for every personal page', async () => {
+    const db = mongoose.connection.db!;
+    const id = () => new mongoose.Types.ObjectId();
+    const user = new mongoose.Types.ObjectId(h.actor);
+    const peer = id(),
+      trip = id(),
+      hidden = id(),
+      foreignExpense = id();
+    await db.collection('trips').insertMany([
+      { _id: trip, name: 'Visible', members: [{ user }, { user: peer }] },
+      { _id: hidden, name: 'Not shared', members: [{ user: peer }] },
+    ]);
+    const row = {
+      trip,
+      date: new Date('2024-02-02'),
+      payer: peer,
+      amount: 10,
+      description: 'Coffee',
+      category: 'food',
+      splits: [
+        { user, shareAmount: 3 },
+        { user: peer, shareAmount: 7 },
+      ],
+      tags: ['omit'],
+    };
+    await db
+      .collection('expenses')
+      .insertMany([
+        ...Array.from({ length: 21 }, () => ({ ...row })),
+        { ...row, category: 'shopping', date: new Date('2024-02-03') },
+        { ...row, date: new Date('2023-02-28') },
+        { ...row, date: new Date('2023-03-01') },
+        { ...row, trip: hidden, description: 'Not shared' },
+        {
+          ...row,
+          _id: foreignExpense,
+          description: 'Peer only',
+          splits: [{ user: peer, shareAmount: 10 }],
+        },
+      ]);
+    const url = 'https://example.invalid/api/v2/me/spending';
+    const headers = request().headers;
+    const range = 'startDate=2024-02-01&endDate=2024-02-29&offsetMinutes=480';
+    const summary = async (query: string) => spending(new Request(url + '?' + query, { headers }));
+    const page = async (query: string) =>
+      spendingPage(new Request(url + '/expenses?' + query, { headers }));
+    for (const route of [spending, spendingPage])
+      expect((await route(new Request(url))).status).toBe(401);
+    for (const bad of [
+      'actor=other',
+      'interval=year',
+      'offsetMinutes=999',
+      range + '&startDate=2024-02-01',
+      'startDate=2024-01-01',
+      'startDate=2024-03-01&endDate=2024-01-01',
+      'displayCurrency=JPY',
+    ])
+      expect((await summary(bad)).status).toBe(400);
+    const response = await summary(range);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('vary')).toBe('Authorization');
+    const data = spendingSummarySchema.parse((await response.json()).data);
+    expect(data).toMatchObject({
+      displayCurrency: 'TWD',
+      status: 'complete',
+      totalExpenses: 22,
+      totalAmount: 66,
+      averagePerDay: 33,
+      spendingDays: 2,
+      tripCount: 1,
+      averagePerTrip: 66,
+      comparison: { startDate: '2023-02-01', endDate: '2023-02-28', totalAmount: 3 },
+      items: [
+        { description: 'Coffee', category: 'food', total: 63, count: 21 },
+        { description: 'Coffee', category: 'shopping', total: 3, count: 1 },
+      ],
+    });
+    const params = range + '&displayCurrency=TWD&ratesAsOf=' + data.ratesAsOf;
+    const filtered = params + '&itemId=' + data.items[0].itemId;
+    const first = spendingPageSchema.parse((await (await page(filtered)).json()).data);
+    expect(first.items).toHaveLength(20);
+    expect(first.items[0]).toMatchObject({
+      amount: 3,
+      displayAmount: 3,
+      category: 'food',
+      ledger: { baseCurrency: 'TWD' },
+    });
+    expect(JSON.stringify([data, first])).not.toMatch(/omit|Peer only|Not shared|splits|payer/);
+    expect((await (await page(params + '&itemId=' + foreignExpense)).json()).data.items).toEqual(
+      []
+    );
+    const continuation = '&cursor=' + encodeURIComponent(first.nextCursor!);
+    expect((await (await page(filtered + continuation)).json()).data.items).toHaveLength(1);
+    expect((await page(params + continuation)).status).toBe(400);
+    expect((await page(filtered + '&offsetMinutes=60')).status).toBe(400);
+    expect((await page(filtered + '&periodStart=2024-02-30')).status).toBe(400);
+    expect((await page(filtered.replace('TWD', 'USD'))).status).toBe(409);
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { members: [{ user: peer }] } });
+    expect((await page(filtered + continuation)).status).toBe(400);
+    expect((await (await page(filtered)).json()).data.items).toEqual([]);
+    expect((await (await summary(range)).json()).data).toMatchObject({
+      tripCount: 0,
+      totalExpenses: 0,
+      totalAmount: 0,
+      comparison: null,
+    });
   });
   it('shares Web validation and service, changes only the name, refreshes new identity and leaves auth DTO unchanged', async () => {
     const before = await User.findById(h.actor).lean();

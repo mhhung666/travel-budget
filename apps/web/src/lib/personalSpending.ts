@@ -60,9 +60,11 @@ export function convertShare(share: LedgerShare, rates: ReportRates): ShareConve
 export async function projectShares(
   shares: LedgerShare[],
   displayCurrency: string,
-  offsetMinutes = 0
+  offsetMinutes = 0,
+  loadedRates?: ReportRates
 ) {
-  const rates = await readShareRates(shares, displayCurrency, undefined, offsetMinutes);
+  const rates =
+    loadedRates ?? (await readShareRates(shares, displayCurrency, undefined, offsetMinutes));
   const byCurrency = new Map<string, PersonalReport['byCurrency'][number]>();
   let includedCount = 0;
   let estimated = false;

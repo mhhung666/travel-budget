@@ -8,6 +8,35 @@ import * as contracts from '../src/index.ts';
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '../src');
 
 describe('@travel-budget/contracts platform independence and public surface', () => {
+  it('bounds personal report windows, offsets and estimates, without shifting ledger dates', () => {
+    const time = Date.parse('2026-12-31T16:30:00Z');
+    assert.equal(contracts.localReportDay(time, 480), '2027-01-01');
+    assert.equal(contracts.localReportDay(time, -720), '2026-12-31');
+    assert.equal(contracts.parseOffsetParameter('480'), 480);
+    assert.equal(contracts.parseOffsetParameter('-730'), undefined);
+    assert.deepEqual(contracts.spendingPreset('year', '2024-02-29'), {
+      startDate: '2024-01-01',
+      endDate: '2024-02-29',
+    });
+    assert.deepEqual(contracts.previousYearRange('2024-02-29', '2024-03-01', '2024-03-01'), {
+      startDate: '2023-02-28',
+      endDate: '2023-03-01',
+    });
+    assert.equal(contracts.previousYearRange('2024-02-01', '2025-02-01', '2025-02-01'), null);
+    assert.equal(contracts.previousYearRange('2024-02-01', '2024-02-29', '2024-02-28'), null);
+    assert.equal(
+      contracts.spendingQuery.safeParse({ startDate: '2024-02-30', endDate: '2024-03-01' }).success,
+      false
+    );
+    assert.equal(
+      contracts.spendingPageQuery.safeParse({
+        displayCurrency: 'TWD',
+        ratesAsOf: 1,
+        actor: 'other',
+      }).success,
+      false
+    );
+  });
   it('bounds card estimate batches and rejects unrelated amounts or fractional cents', () => {
     const tripId = 'a'.repeat(24);
     const item = {

@@ -24,6 +24,10 @@ import {
   tripEstimateIds,
   utcOffsetMinutes,
   tripShareEstimatesSchema,
+  spendingQuery,
+  spendingPageQuery,
+  spendingSummarySchema,
+  spendingPageSchema,
   notificationPreferencesSchema,
   notificationPreferencesInput,
   inboxCommandInput,
@@ -150,6 +154,8 @@ const schemas = Object.fromEntries(
     AccountProfile: accountProfileSchema,
     AccountProfileInput: accountProfileInput,
     CurrencyPreference: currencyPreferenceSchema,
+    SpendingSummary: spendingSummarySchema,
+    SpendingPage: spendingPageSchema,
     TripEstimateIds: tripEstimateIds,
     UtcOffsetMinutes: utcOffsetMinutes,
     TripShareEstimates: tripShareEstimatesSchema,
@@ -238,6 +244,15 @@ const dateParam = {
 const objectId = { type: 'string', pattern: '^[a-fA-F0-9]{24}$' };
 const tripIdParam = { name: 'id', in: 'path', required: true, schema: objectId };
 // Shared operation templates; only their v2 forms below are published (v1 retired in B5d-2).
+function spendingParams(schema) {
+  const input = z.toJSONSchema(schema, { io: 'input' });
+  return Object.entries(input.properties).map(([name, value]) => ({
+    name,
+    in: 'query',
+    required: input.required?.includes(name) ?? false,
+    schema: value,
+  }));
+}
 const templates = {
   '/auth/register': {
     post: {
@@ -367,6 +382,25 @@ const templates = {
         'Save a supported display currency for this account only. Does not convert or change existing ledgers, settlements or expense input defaults.',
       authenticated: true,
     }),
+  },
+  '/me/spending': {
+    get: {
+      ...ledgerOperation('memberSpending', 'SpendingSummary', undefined, {
+        description:
+          'Personal shares in the signed-in account display currency. Pass both calendar dates or neither. Optional offsetMinutes is minutes east of UTC. Returns up to 20 trips, 20 items and the last 366 periods.',
+      }),
+      parameters: spendingParams(spendingQuery),
+    },
+  },
+  '/me/spending/expenses': {
+    get: {
+      ...ledgerOperation('memberSpendingPage', 'SpendingPage', undefined, {
+        description:
+          '20 personal shares per page, newest first. Repeat the report dates, currency, offset and rate cutoff. Supply itemId to group an authorized expense by category and exact description.',
+        errors: { 409: 'PREFERENCE_CHANGED. Reload the summary.' },
+      }),
+      parameters: spendingParams(spendingPageQuery),
+    },
   },
   '/me/trip-share-estimates': {
     get: {

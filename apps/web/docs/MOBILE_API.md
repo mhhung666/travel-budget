@@ -143,6 +143,12 @@ U3c-2 修正 MongoDB 8／driver 7.2 的 transaction CSOT／getMore 相容性：�
 
 登入／refresh／`GET /me` 的原 user schema 保持不變，不加入私人 Email 或 ledger；一般成員／公開 DTO 不變。新增端點須先部署相容後端，再發布使用它的 App，沒有 v1／舊回應退路。名稱屬線上設定，沒有帳務 receipt／outbox；丟回應由使用者先讀目前資料再決定，讀到目前名稱不等於證明某次請求終局。
 
+## 個人統計
+
+`GET /api/v2/me/spending` 與 [Web 個人報表](../src/lib/personalReport.ts) 共用本人分攤與報價。接受成對的 `startDate`、`endDate`（省略查全部），可帶 `interval` 和 `offsetMinutes`。從登入者讀取顯示幣別，依[共同規格](../../../docs/design/BASE_CURRENCY_CREATION.md#個人顯示幣別)計算日均和去年同期。回傳分類、至多 20 趟旅行、20 項消費及最近 366 個期間，總額涵蓋完整範圍。缺價只可顯示已換算的小計與筆數。
+
+`GET /api/v2/me/spending/expenses` 帶相同日期與偏移，以及摘要的 `ratesAsOf`、`displayCurrency`。可用 `category`、`tripId`、`itemId` 或成對的 `periodStart`、`periodEnd` 縮小範圍。每頁 20 筆，`nextCursor` 供下頁的 `cursor`。變更幣別回 409 `PREFERENCE_CHANGED`，需重新讀摘要。兩支皆驗證 bearer 與目前成員權限，禁止快取。
+
 ## 個人顯示幣別
 
 本人 bearer `GET/PATCH /api/v2/me/currency-preference` 使用獨立的 `{ preferredCurrency }` 契約，回應 no-store 並依 Authorization 區分。舊帳號缺值時讀為 TWD。PATCH 僅接受後端支援的幣別代碼，拒絕其他欄位，僅更新本人偏好。舊版登入、個人資料、成員和公開 DTO 保持原樣。儲存結果未知時先重新讀取，無帳務收據或離線補送。

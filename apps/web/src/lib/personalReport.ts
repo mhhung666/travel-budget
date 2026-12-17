@@ -7,7 +7,8 @@ import { roundMoney, moneyTotal } from './money';
 import { dbConnect } from './mongodb';
 import { generateStatsInsights, STATS_INSIGHT_RULE_VERSION } from './statsInsights';
 import { aggregateTimeline, resolveTimelineInterval } from './histogram';
-import { personalShare, projectShares } from './personalSpending';
+import { localReportDay, previousYearRange } from '@travel-budget/contracts';
+import { personalShare, projectShares, readShareRates } from './personalSpending';
 import { readStatsPage } from './readStatsPage';
 import type { personalStatsSchema, personalStatsPageSchema } from './validation';
 type GetStatsOptions = z.infer<typeof personalStatsSchema>;
@@ -31,6 +32,8 @@ type StatsAggregate = {
   totalAmount: number;
   totalExpenses: number;
   tripCount: number;
+  spendingDays: number;
+  items: NonNullable<StatsData['itemStats']>;
   details: ExpenseDetail[];
   earliest?: string;
   latest?: string;
@@ -71,6 +74,8 @@ function aggregatePersonalStats(
 ): StatsAggregate {
   const byTrip = new Map(trips.map((trip) => [trip._id.toString(), trip]));
   type Bucket = { total: number; count: number };
+  const itemMap = new Map<string, NonNullable<StatsData['itemStats']>[number]>();
+  const days = new Set<string>();
   const categoryMap = new Map<string, Bucket>();
   const tripMap = new Map<string, PersonalTripStat>();
   const tagMap = new Map<string, Bucket>();
@@ -105,6 +110,22 @@ function aggregatePersonalStats(
       tags: expense.tags ?? [],
     };
     details.push(detail);
+    // Use a representative authorized expense ID for drill-downs. Never put personal text in a URL.
+    if (detail.description) {
+      const key = category + '\0' + detail.description;
+      const item = itemMap.get(key) ?? {
+        itemId: detail.id,
+        category,
+        description: detail.description,
+        total: 0,
+        count: 0,
+      };
+      if (detail.id < item.itemId) item.itemId = detail.id;
+      if (share !== null) item.total = moneyTotal([item.total, share]);
+      item.count++;
+      itemMap.set(key, item);
+    }
+    if (share !== null && share > 0) days.add(date);
     accumulate(categoryMap, category, share);
     for (const tag of expense.tags ?? []) accumulate(tagMap, tag, share);
     const bucket: PersonalTripStat = tripMap.get(tripId) ?? {
@@ -134,6 +155,8 @@ function aggregatePersonalStats(
     totalAmount: moneyTotal(categoryStats.map((c) => c.total)),
     totalExpenses: expenses.length,
     tripCount: tripStats.length,
+    spendingDays: days.size,
+    items: [...itemMap.values()],
     details,
     earliest,
     latest,
@@ -155,27 +178,54 @@ export async function readPersonalReport(
   const { ledger, currencies, selectedTrips } = await personalScope(userId, options);
   const tripIds = selectedTrips.map((t) => t._id);
 
-  // 查詢區間（分類統計依支出 date）
+  // Expense dates remain calendar days, including when the user is traveling.
   const rangeStart = startDate ? new Date(`${startDate}T00:00:00.000Z`) : null;
   const rangeEnd = endDate ? new Date(`${endDate}T23:59:59.999Z`) : null;
 
-  // 2. Get expenses where the user is in the splits（含內嵌 splits）
+  const membership = { trip: { $in: tripIds }, 'splits.user': userId };
   const dateFilter: Record<string, Date> = {};
   if (rangeStart) dateFilter.$gte = rangeStart;
   if (rangeEnd) dateFilter.$lte = rangeEnd;
 
   const expenses = await Expense.find({
-    trip: { $in: tripIds },
-    'splits.user': userId,
+    ...membership,
     ...(rangeStart || rangeEnd ? { date: dateFilter } : {}),
   })
     .select('amount category date description splits trip tags baseCurrency')
     .lean<LeanStatExpense[]>();
 
+  const period = expenses.length
+    ? previousYearRange(startDate, endDate, localReportDay(Date.now(), options.offsetMinutes))
+    : null;
+  const previous = period
+    ? await Expense.find({
+        ...membership,
+        date: {
+          $gte: new Date(period.startDate),
+          $lte: new Date(period.endDate + 'T23:59:59.999Z'),
+        },
+      })
+        .select('amount date splits baseCurrency')
+        .lean<Parameters<typeof personalShare>[0][]>()
+    : [];
   const shares = expenses.map((e) => personalShare(e, userId));
-  const projection = displayCurrency
-    ? await projectShares(shares, displayCurrency, options.offsetMinutes)
+  const priorShares = previous.map((e) => personalShare(e, userId));
+  // Share a single cut-off and bounded rate fetch across both periods.
+  const rates = displayCurrency
+    ? await readShareRates(
+        [...shares, ...priorShares],
+        displayCurrency,
+        undefined,
+        options.offsetMinutes
+      )
     : undefined;
+  const projection = displayCurrency
+    ? await projectShares(shares, displayCurrency, options.offsetMinutes, rates)
+    : undefined;
+  const prior =
+    displayCurrency && priorShares.length
+      ? await projectShares(priorShares, displayCurrency, options.offsetMinutes, rates)
+      : undefined;
   const report = projection?.report;
   const complete = !report || report.status === 'complete';
   const current = aggregatePersonalStats(
@@ -183,11 +233,30 @@ export async function readPersonalReport(
     projection?.amounts ?? shares.map((row) => row.shareAmount),
     selectedTrips
   );
+  const priorTotal =
+    complete && priorShares.length && (!prior || prior.report.status === 'complete')
+      ? moneyTotal(prior?.amounts.map((a) => a ?? 0) ?? priorShares.map((row) => row.shareAmount))
+      : null;
+  const comparison =
+    period && priorTotal !== null && priorTotal > 0
+      ? { ...period, totalAmount: priorTotal, estimated: prior?.report.estimated ?? false }
+      : null;
+  const itemStats = current.items
+    .sort(
+      (a, b) =>
+        (complete ? b.total - a.total : 0) || b.count - a.count || a.itemId.localeCompare(b.itemId)
+    )
+    .slice(0, 20);
   const insights = complete ? generateStatsInsights({ tripStats: current.tripStats }) : [];
   const effectiveStart = startDate || current.earliest || '';
   const effectiveEnd = endDate || current.latest || '';
+  const item = timelineFilters.itemId
+    ? current.details.find((row) => row.id === timelineFilters.itemId)
+    : undefined;
   const timelineExpenses = current.details.filter(
     (detail) =>
+      (!timelineFilters.itemId ||
+        (item && detail.category === item.category && detail.description === item.description)) &&
       (!timelineFilters.tripId || detail.tripId === timelineFilters.tripId) &&
       (!timelineFilters.category || detail.category === timelineFilters.category) &&
       (!timelineFilters.tag || detail.tags?.includes(timelineFilters.tag)) &&
@@ -223,6 +292,13 @@ export async function readPersonalReport(
     totalAmount: report?.status === 'unavailable' ? null : current.totalAmount,
     totalExpenses: current.totalExpenses,
     tripCount: current.tripCount,
+    spendingDays: complete ? current.spendingDays : null,
+    averagePerDay:
+      complete && current.spendingDays
+        ? roundMoney(current.totalAmount / current.spendingDays)
+        : null,
+    comparison,
+    itemStats,
     averagePerTrip: !complete
       ? null
       : current.tripCount

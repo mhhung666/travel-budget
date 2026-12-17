@@ -7,6 +7,7 @@ import { isCalendarDate, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itineraryDayTarg
 import { z } from 'zod';
 import {
   utcOffsetMinutes,
+  idSchema as contractId,
   paymentFieldsSchema,
   tripFieldsSchema,
   registerInput,
@@ -326,6 +327,7 @@ const statsRange = {
 };
 const statsFilters = z
   .object({
+    itemId: contractId.optional(),
     tripId: z.string().optional(),
     expenseId: z.string().optional(),
     category: z.string().optional(),
