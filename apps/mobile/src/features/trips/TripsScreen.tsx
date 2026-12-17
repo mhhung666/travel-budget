@@ -28,6 +28,7 @@ import { PersonalArchive } from './PersonalArchive';
 import { LocalWorkLink } from './LocalWorkLink';
 import { useOnline } from '@/providers/useOnline';
 import { useTripList } from './queries';
+import { useTripShareEstimates } from './useTripShareEstimates';
 import { groupHeading, visibleTripRows, usableTripCounts } from './tripListRows';
 
 export function TripsScreen() {
@@ -71,6 +72,7 @@ export function TripsScreen() {
       ? []
       : visibleTripRows(items, (id) => catalog.isVisible(scope, id));
   const hidden = !!scope && catalog.hasDenied(scope);
+  const estimates = useTripShareEstimates(trips, query.dataUpdatedAt);
   const counts = usableTripCounts(
     query.data?.pages[0]?.metadata,
     !!scope && !hidden && !query.isError && !query.isFetching
@@ -333,6 +335,7 @@ export function TripsScreen() {
               )}
               <TripCard
                 trip={item}
+                estimate={estimates.get(item.id)}
                 actions
                 onMore={() => {
                   setResultOwner('');

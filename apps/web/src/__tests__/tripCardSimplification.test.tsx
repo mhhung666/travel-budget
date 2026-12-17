@@ -30,6 +30,18 @@ const trip: TripWithMembers = {
   my_balance: 0,
   ledger: { baseCurrency: 'TWD', moneyScale: 2 },
 };
+it('adds an estimate exclusively to my share and keeps the settlement amount in the ledger', () => {
+  render(
+    <TripCard
+      trip={{ ...trip, my_spent: 100, my_balance: -48 }}
+      estimate={{ amount: 3.13, currency: 'USD' }}
+      onCopyCode={vi.fn()}
+    />
+  );
+  expect(screen.getByText('≈ 3.13 USD')).toBeVisible();
+  expect(screen.getByText('48 TWD')).toBeVisible();
+  expect(screen.getByRole('link', { name: /100 TWD ≈ 3.13 USD, card.pay: 48 TWD/ })).toBeVisible();
+});
 it('zero balance omits a second number and list budget without changing primary navigation', () => {
   render(<TripCard trip={trip} onCopyCode={vi.fn()} onQuickExpense={vi.fn()} />);
   expect(screen.getAllByText(/TWD/)).toHaveLength(1);

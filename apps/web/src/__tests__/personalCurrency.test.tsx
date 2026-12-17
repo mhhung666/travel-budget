@@ -6,6 +6,8 @@ import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceR
 import StatsPage from '@/app/(app)/stats/page';
 import WrappedView from '@/components/wrapped/WrappedView';
 import { tripKeys } from '@/hooks/queries/keys';
+import { useTripShareEstimates } from '@/hooks/queries/useTripShareEstimates';
+import type { TripWithMembers } from '@/types';
 
 const h = vi.hoisted(() => ({
   save: vi.fn(),
@@ -13,6 +15,7 @@ const h = vi.hoisted(() => ({
   stats: vi.fn(),
   page: vi.fn(),
   annual: vi.fn(),
+  estimates: vi.fn(),
 }));
 vi.mock('@/components/wrapped/WrappedShareDialog', () => ({ default: () => null }));
 vi.mock('@/i18n/navigation', () => ({ Link: 'a' }));
@@ -23,6 +26,7 @@ vi.mock('@/actions', () => ({
   }),
   getCurrentUser: h.user,
   getYearInReview: h.annual,
+  getTripShareEstimates: h.estimates,
   saveCurrencyPreference: h.save,
   getStats: h.stats,
   getStatsExpensePage: h.page,
@@ -127,6 +131,39 @@ it('keeps bookmarked ledger filters separate from account reporting and passes t
   );
   expect(window.location.search).not.toContain('currency');
   expect(h.save).not.toHaveBeenCalled();
+});
+
+it('batches foreign cards, excluding old estimates with a different total or unit', async () => {
+  const requests = Array.from({ length: 51 }, (_, i) => ({
+    id: String(i),
+    my_spent: 100,
+    ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+  })) as TripWithMembers[];
+  requests.push({
+    id: 'same',
+    my_spent: 8,
+    ledger: { baseCurrency: 'USD', moneyScale: 2 },
+  } as TripWithMembers);
+  h.estimates.mockImplementation(async (ids: string[]) => ({
+    success: true,
+    data: {
+      displayCurrency: 'USD',
+      items: ids.map((tripId) => ({
+        tripId,
+        ledger: { baseCurrency: tripId === '1' ? 'EUR' : 'TWD', moneyScale: 2 },
+        mySpent: tripId === '2' ? 99 : 100,
+        displayAmount: 3.13,
+      })),
+    },
+  }));
+  function Cards() {
+    const estimates = useTripShareEstimates(requests, 1);
+    return <p>{estimates.size} estimates</p>;
+  }
+  view(<Cards />);
+  await screen.findByText('49 estimates');
+  expect(h.estimates).toHaveBeenCalledTimes(2);
+  expect(h.estimates.mock.calls.map(([ids]) => ids.length)).toEqual([50, 1]);
 });
 
 it('loads all trips by default without running a provisional TWD request', async () => {

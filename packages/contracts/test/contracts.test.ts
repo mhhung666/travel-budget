@@ -8,6 +8,22 @@ import * as contracts from '../src/index.ts';
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '../src');
 
 describe('@travel-budget/contracts platform independence and public surface', () => {
+  it('bounds card estimate batches and rejects unrelated amounts or fractional cents', () => {
+    const tripId = 'a'.repeat(24);
+    const item = {
+      tripId,
+      ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+      mySpent: 100,
+      displayAmount: 3.13,
+    };
+    const response = (row: unknown) =>
+      contracts.tripShareEstimatesSchema.safeParse({ displayCurrency: 'USD', items: [row] });
+    assert.equal(response(item).success, true);
+    assert.equal(response({ ...item, myBalance: 10 }).success, false);
+    assert.equal(response({ ...item, displayAmount: 3.125 }).success, false);
+    assert.equal(contracts.tripEstimateIds.safeParse([]).success, false);
+    assert.equal(contracts.tripEstimateIds.safeParse(Array(51).fill(tripId)).success, false);
+  });
   it('isolates account display currency from the existing strict profile', () => {
     const value = { preferredCurrency: 'JPY' };
     assert.deepEqual(contracts.currencyPreferenceSchema.parse(value), value);

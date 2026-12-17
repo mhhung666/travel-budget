@@ -21,6 +21,8 @@ import {
   accountProfileSchema,
   accountProfileInput,
   currencyPreferenceSchema,
+  tripEstimateIds,
+  tripShareEstimatesSchema,
   notificationPreferencesSchema,
   notificationPreferencesInput,
   inboxCommandInput,
@@ -147,6 +149,8 @@ const schemas = Object.fromEntries(
     AccountProfile: accountProfileSchema,
     AccountProfileInput: accountProfileInput,
     CurrencyPreference: currencyPreferenceSchema,
+    TripEstimateIds: tripEstimateIds,
+    TripShareEstimates: tripShareEstimatesSchema,
     NotificationPreferences: notificationPreferencesSchema,
     NotificationPreferencesInput: notificationPreferencesInput,
     Inbox: inboxSchema,
@@ -361,6 +365,24 @@ const templates = {
         'Save a supported display currency for this account only. Does not convert or change existing ledgers, settlements or expense input defaults.',
       authenticated: true,
     }),
+  },
+  '/me/trip-share-estimates': {
+    get: {
+      ...ledgerOperation('tripShareEstimates', 'TripShareEstimates', undefined, {
+        description:
+          'Complete estimates of the signed-in member’s own shares, using the account display currency. Omit inaccessible, same-currency and incomplete trips. Never use these amounts to settle.',
+      }),
+      parameters: [
+        {
+          name: 'tripId',
+          in: 'query',
+          required: true,
+          style: 'form',
+          explode: true,
+          schema: ref('TripEstimateIds'),
+        },
+      ],
+    },
   },
   '/me/notification-preferences': {
     get: operation('notificationPreferences', 'NotificationPreferences', undefined, {

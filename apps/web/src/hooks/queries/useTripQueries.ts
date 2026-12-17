@@ -43,9 +43,14 @@ import { unwrapActionResult } from '@/lib/actionQuery';
  */
 
 /** Current logged-in user, or null when not authenticated (only successful auth-null means unauthenticated). */
-export function useCurrentUser(enabled = true) {
+export function useCurrentUser(enabled = true, { refreshPreference = false } = {}) {
   return useQuery({
     queryKey: tripKeys.currentUser,
+    // A display preference may have just been updated in the native app.
+    ...(refreshPreference && {
+      refetchOnWindowFocus: 'always' as const,
+      refetchOnMount: 'always' as const,
+    }),
     queryFn: async (): Promise<AuthUserWithCreatedAt | null> => {
       const res = await getCurrentUser();
       return unwrapActionResult(res);

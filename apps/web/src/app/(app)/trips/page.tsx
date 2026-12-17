@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { useTrips, useTripArchiveMutations, tripKeys } from '@/hooks/queries';
+import { useTripShareEstimates } from '@/hooks/queries/useTripShareEstimates';
 import {
   CreateTripDialog,
   JoinTripDialog,
@@ -76,6 +77,10 @@ export default function TripsPage() {
   const denied =
     tripsQuery.error instanceof ActionQueryError &&
     ['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(tripsQuery.error.code ?? '');
+  const estimates = useTripShareEstimates(
+    denied ? [] : tab === 'archived' ? archivedTrips : activeTrips,
+    tripsQuery.dataUpdatedAt
+  );
   const selectedTrip =
     denied || !archiveTarget
       ? undefined
@@ -199,6 +204,7 @@ export default function TripsPage() {
       ) : archivedTrips.length === 0 && tab !== 'archived' ? (
         // 沒有任何封存時維持單一列表，不顯示分頁籤
         <TripList
+          estimates={estimates}
           trips={activeTrips}
           onCopyCode={copyHashCode}
           onToggleArchive={requestArchive}
@@ -247,6 +253,7 @@ export default function TripsPage() {
               </div>
             ) : (
               <TripList
+                estimates={estimates}
                 trips={activeTrips}
                 onCopyCode={copyHashCode}
                 onToggleArchive={requestArchive}
@@ -261,6 +268,7 @@ export default function TripsPage() {
               <p className="py-12 text-center text-muted-foreground">{t('noArchivedTrips')}</p>
             )}
             <TripList
+              estimates={estimates}
               trips={archivedTrips}
               onCopyCode={copyHashCode}
               onToggleArchive={requestArchive}

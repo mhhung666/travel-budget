@@ -100,8 +100,8 @@ export function CurrencyPreferenceRow() {
               <span className="mt-1 block text-xs text-muted-foreground">{t('settingHint')}</span>
             </span>
             <span className="max-w-[42%] break-words text-right font-medium">
-              {current}
-              {label !== current && (
+              {user ? current : '…'}
+              {user && label !== current && (
                 <span className="block text-xs text-muted-foreground">{label}</span>
               )}
             </span>

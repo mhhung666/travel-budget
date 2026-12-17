@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TripWithMembers } from '@/types';
 import { tripKeys } from '@/hooks/queries/keys';
+vi.mock('@/hooks/queries/useTripShareEstimates', () => ({
+  useTripShareEstimates: () => new Map(),
+}));
 import TripsPage from '@/app/(app)/trips/page';
 import { ActionQueryError } from '@/lib/actionQuery';
 

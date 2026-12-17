@@ -23,7 +23,7 @@ function defaultRange() {
 
 // 登入守衛與 user 注入由 (app)/layout.tsx 的 App Shell 處理。
 export default function StatsPage() {
-  const userQuery = useCurrentUser();
+  const userQuery = useCurrentUser(true, { refreshPreference: true });
   // An explicit legacy URL is a ledger filter, not a saved display preference.
   const [baseCurrency, setBaseCurrency] = useState<string>();
   const displayCurrency = baseCurrency ? undefined : userQuery.data?.preferred_currency;

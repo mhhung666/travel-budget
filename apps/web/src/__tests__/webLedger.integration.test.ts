@@ -17,6 +17,7 @@ import { getLedgerMutation, writeWebTripSettings, writeWebPayment } from '@/acti
 import { getLedgerSettlement as getSettlement } from '@/actions/settlement.actions';
 import {
   getLedgerStats as getStats,
+  getLedgerTripShareEstimates as tripEstimates,
   getLedgerStatsExpensePage as getStatsExpensePage,
 } from '@/actions/stats.actions';
 import { getLedgerYearInReview as getYearInReview } from '@/actions/wrapped.actions';
@@ -437,6 +438,46 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
   });
   const usdRate = { base: 'TWD', quote: 'USD', rate: 1 / 32, date: '2026-10-08' };
   afterEach(() => vi.unstubAllGlobals());
+
+  it('batches own card estimates, rechecks membership and omits a trip with any missing rate', async () => {
+    const fetcher = vi.fn(async () => Response.json([usdRate]));
+    vi.stubGlobal('fetch', fetcher);
+    const keys = [trip.toString(), legacyTrip.toString(), new mongo.ObjectId().toString()];
+    const row = {
+      tripId: trip.toString(),
+      ledger: { baseCurrency: 'USD', moneyScale: 2 },
+      mySpent: 8,
+      displayAmount: 256,
+    };
+    expect(await tripEstimates(keys)).toEqual({
+      success: true,
+      data: { displayCurrency: 'TWD', items: [row] },
+    });
+    expect(await tripEstimates(Array(51).fill(keys[0]))).toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const otherDay = new Date('2026-10-22');
+    await db.collection('expenses').insertOne({
+      trip,
+      baseCurrency: 'USD',
+      amount: 12,
+      splits: [{ user: actor, shareAmount: 12 }],
+      date: otherDay,
+      payer: peer,
+      category: 'food',
+      createdAt: otherDay,
+    });
+    expect(await tripEstimates(keys)).toMatchObject({ data: { items: [] } });
+    h.session.mockResolvedValue({ userId: ids[1] });
+    expect(await tripEstimates(keys)).toMatchObject({
+      data: { items: [{ ...row, mySpent: 12.1, displayAmount: 387.2 }] },
+    });
+    await db
+      .collection<{ _id: mongo.ObjectId; members: { user: mongo.ObjectId }[] }>('trips')
+      .updateOne({ _id: trip }, { $pull: { members: { user: peer } } });
+    expect(await tripEstimates(keys)).toMatchObject({ data: { items: [] } });
+  });
 
   it('reuses rounded personal shares in annual reviews by expense year and keeps public output geographic', async () => {
     const fetcher = vi.fn(async () => Response.json([usdRate]));

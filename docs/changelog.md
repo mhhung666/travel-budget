@@ -8,6 +8,7 @@
 
 - Web 與 Mobile「我的」共用顯示幣別設定。後端新增共用歷史匯率，保留舊帳本與分攤。部署前需執行 Web `migrate:up` 建立報價索引。
 - Web [個人統計與年度回顧](design/BASE_CURRENCY_CREATION.md#個人顯示幣別)依顯示幣別合計跨旅行分攤，保留原帳本明細並標示待換算金額。
+- Web 與 Mobile [旅行卡片](design/MY_TRIPS.md#本人分攤估算)補上個人分攤估算，待收付沿用帳本幣別。
 
 ### 2026-12-17 開發規則整併
 

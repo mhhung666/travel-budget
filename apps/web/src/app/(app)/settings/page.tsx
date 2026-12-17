@@ -45,7 +45,7 @@ export default function SettingsPage() {
   const tCommon = useTranslations('common');
   const logout = useLogoutFlow(tCommon('pendingOfflineLogout'));
 
-  const userQuery = useCurrentUser();
+  const userQuery = useCurrentUser(true, { refreshPreference: true });
   const { data: user, isLoading } = userQuery;
 
   const handleLogout = async () => {

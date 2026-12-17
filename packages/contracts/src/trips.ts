@@ -25,6 +25,32 @@ export const tripSchema = z.object({
 });
 export type MobileTrip = z.infer<typeof tripSchema>;
 
+// Optional supplementary figures have an independent response. Old trip lists remain valid.
+export const TRIP_ESTIMATE_BATCH_SIZE = 50;
+export const tripEstimateIds = z.array(idSchema).min(1).max(TRIP_ESTIMATE_BATCH_SIZE);
+const shareTotal = z
+  .number()
+  .nonnegative()
+  .refine((n) => Math.round(n * 100) / 100 === n);
+export const tripShareEstimatesSchema = z
+  .object({
+    displayCurrency: currencyCodeSchema,
+    items: z
+      .array(
+        z
+          .object({
+            tripId: idSchema,
+            ...ledgerFields,
+            mySpent: shareTotal,
+            displayAmount: shareTotal,
+          })
+          .strict()
+      )
+      .max(TRIP_ESTIMATE_BATCH_SIZE),
+  })
+  .strict();
+export type TripShareEstimates = z.infer<typeof tripShareEstimatesSchema>;
+
 export const landingSchema = tripSchema.extend({
   role: z.enum(['admin', 'member']),
   expenseCount: z.number().int().nonnegative(),

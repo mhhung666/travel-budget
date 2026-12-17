@@ -2369,7 +2369,7 @@
   },
   "reportCurrency": {
     "title": "显示币种",
-    "settingHint": "用于个人统计与年度回顾，旅行结算金额不变。",
+    "settingHint": "用于我的旅行、个人统计与年度回顾，旅行结算金额不变。",
     "offline": "联网后才能修改显示币种。",
     "uncertain": "尚未确认保存结果，请重新读取设置。",
     "loadFailed": "无法读取币种列表。",

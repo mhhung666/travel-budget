@@ -13,6 +13,8 @@ import type { z } from 'zod';
 import { roundMoney, moneyTotal } from '@/lib/money';
 import { personalShare, projectShares } from '@/lib/personalSpending';
 import { readStatsPage } from '@/lib/readStatsPage';
+import { readTripShareEstimates } from '@/lib/tripShareEstimates';
+import { tripEstimateIds, type TripShareEstimates } from '@travel-budget/contracts';
 import { personalStatsSchema, personalStatsPageSchema } from '@/lib/validation';
 import { dbConnect } from '@/lib/mongodb';
 import { Trip, Expense, ItineraryDay } from '@/models';
@@ -40,6 +42,12 @@ import {
 } from '@/lib/dto';
 
 type GetStatsOptions = z.infer<typeof personalStatsSchema>;
+export const getLedgerTripShareEstimates = withAuth(
+  async (session, tripIds: string[]): Promise<ActionResult<TripShareEstimates>> => ({
+    success: true,
+    data: await readTripShareEstimates(session.userId, tripEstimateIds.parse(tripIds)),
+  })
+);
 export type GetStatsExpensePageOptions = z.infer<typeof personalStatsPageSchema>;
 
 type LeanStatExpense = {

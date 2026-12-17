@@ -31,7 +31,8 @@ export const currencyMessages: Record<
   zh: {
     display: {
       title: '顯示幣別',
-      scope: '選擇後會自動儲存到帳號，用於網頁版個人統計與年度回顧。旅行帳本與結算金額不變。',
+      scope:
+        '選擇後會自動儲存到帳號，用於旅行卡片及網頁版的個人統計與年度回顧。旅行帳本與結算金額不變。',
       saved: '已更新顯示幣別。',
       saving: '正在儲存顯示幣別…',
       offline: '連線後才能讀取或修改顯示幣別。',
@@ -72,7 +73,8 @@ export const currencyMessages: Record<
   'zh-CN': {
     display: {
       title: '显示币种',
-      scope: '选择后会自动保存到账户，用于网页版个人统计与年度回顾。旅行账本与结算金额不变。',
+      scope:
+        '选择后会自动保存到账户，用于旅行卡片及网页版的个人统计与年度回顾。旅行账本与结算金额不变。',
       saved: '已更新显示币种。',
       saving: '正在保存显示币种…',
       offline: '联网后才能读取或修改显示币种。',
@@ -114,7 +116,7 @@ export const currencyMessages: Record<
     display: {
       title: 'Display currency',
       scope:
-        'Your choice is saved automatically for personal statistics and year in review on the web. Trip ledgers and settlements stay unchanged.',
+        'Your choice is saved automatically for trip cards and for personal statistics and year in review on the web. Trip ledgers and settlements stay unchanged.',
       saved: 'Display currency updated.',
       saving: 'Saving display currency…',
       offline: 'Connect to load or change your display currency.',
@@ -157,7 +159,7 @@ export const currencyMessages: Record<
     display: {
       title: '表示通貨',
       scope:
-        '選択するとアカウントに自動保存され、ウェブ版の個人統計と年間の振り返りに反映されます。旅行の帳簿と精算額は変わりません。',
+        '選択するとアカウントに自動保存され、旅行一覧とウェブ版の個人統計・年間の振り返りに反映されます。旅行の帳簿と精算額は変わりません。',
       saved: '表示通貨を変更しました。',
       saving: '表示通貨を保存しています…',
       offline: '表示通貨の読み込みと変更には接続が必要です。',

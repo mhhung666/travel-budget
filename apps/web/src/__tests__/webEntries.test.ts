@@ -92,6 +92,7 @@ describe('retired Server Action identities', () => {
     'getSettlement',
     'getStats',
     'getStatsExpensePage',
+    'getTripShareEstimates',
     'getTripStats',
     'getYearInReview',
     'createTrip',

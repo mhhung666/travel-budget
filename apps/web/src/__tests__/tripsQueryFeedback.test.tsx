@@ -5,6 +5,9 @@ import type { TripWithMembers } from '@/types';
 
 const mocks = vi.hoisted(() => ({ getTrips: vi.fn(), push: vi.fn() }));
 vi.mock('@/actions', () => ({ getTrips: mocks.getTrips }));
+vi.mock('@/hooks/queries/useTripShareEstimates', () => ({
+  useTripShareEstimates: () => new Map(),
+}));
 vi.mock('@/actions/tripLanding.actions', () => ({ getTripLanding: vi.fn() }));
 vi.mock('@/components/providers/QueryProvider', () => ({ useAuthenticatedSession: () => true }));
 vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));

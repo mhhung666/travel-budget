@@ -2117,6 +2117,129 @@
         }
       }
     },
+    "/v2/me/trip-share-estimates": {
+      "get": {
+        "operationId": "tripShareEstimatesV2",
+        "description": "Complete estimates of the signed-in member’s own shares, using the account display currency. Omit inaccessible, same-currency and incomplete trips. Never use these amounts to settle.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TripShareEstimates"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error code; 429 includes Retry-After seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error code; 429 includes Retry-After seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error code; 429 includes Retry-After seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error code; 429 includes Retry-After seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Error code; 429 includes Retry-After seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error code; 429 includes Retry-After seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error code; 429 includes Retry-After seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "LEDGER_DATA_INVALID or MONEY_TOTAL_OUT_OF_RANGE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "$ref": "#/components/schemas/TripEstimateIds"
+            }
+          }
+        ]
+      }
+    },
     "/v2/me/notification-preferences": {
       "get": {
         "operationId": "notificationPreferencesV2",
@@ -15695,6 +15818,75 @@
         },
         "required": [
           "preferredCurrency"
+        ],
+        "additionalProperties": false
+      },
+      "TripEstimateIds": {
+        "minItems": 1,
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[a-f\\d]{24}$"
+        }
+      },
+      "TripShareEstimates": {
+        "type": "object",
+        "properties": {
+          "displayCurrency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "items": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tripId": {
+                  "type": "string",
+                  "pattern": "^[a-f\\d]{24}$"
+                },
+                "ledger": {
+                  "type": "object",
+                  "properties": {
+                    "baseCurrency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "moneyScale": {
+                      "type": "number",
+                      "const": 2
+                    }
+                  },
+                  "required": [
+                    "baseCurrency",
+                    "moneyScale"
+                  ],
+                  "additionalProperties": false
+                },
+                "mySpent": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "displayAmount": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "tripId",
+                "ledger",
+                "mySpent",
+                "displayAmount"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "displayCurrency",
+          "items"
         ],
         "additionalProperties": false
       },

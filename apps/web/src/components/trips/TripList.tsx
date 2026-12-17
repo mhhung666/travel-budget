@@ -8,6 +8,7 @@ import { rankTripList } from '@/lib/tripListOrder';
 import TripCard from './TripCard';
 
 interface TripListProps {
+  estimates?: ReadonlyMap<string, { currency: string; amount: number }>;
   trips: TripWithMembers[];
   onCopyCode: (code: string) => void;
   onToggleArchive?: (trip: TripWithMembers) => void;
@@ -16,6 +17,7 @@ interface TripListProps {
 }
 
 export default function TripList({
+  estimates,
   trips,
   onCopyCode,
   onToggleArchive,
@@ -78,6 +80,7 @@ export default function TripList({
               <TripCard
                 key={trip.id}
                 trip={trip}
+                estimate={estimates?.get(trip.id)}
                 onCopyCode={onCopyCode}
                 onToggleArchive={onToggleArchive}
                 onQuickExpense={onQuickExpense}

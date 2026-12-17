@@ -124,6 +124,7 @@ export {
 export {
   getLedgerStats as getStats,
   getLedgerStatsExpensePage as getStatsExpensePage,
+  getLedgerTripShareEstimates as getTripShareEstimates,
   getLedgerTripStats as getTripStats,
 } from './stats.actions';
 export type { GetStatsExpensePageOptions } from './stats.actions';

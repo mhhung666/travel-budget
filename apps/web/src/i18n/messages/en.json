@@ -2376,7 +2376,7 @@
   },
   "reportCurrency": {
     "title": "Display currency",
-    "settingHint": "For personal statistics and year in review. Trip settlements stay unchanged.",
+    "settingHint": "For My Trips, personal statistics and year in review. Trip settlements stay unchanged.",
     "offline": "Connect to change your display currency.",
     "uncertain": "Save status unknown. Reload your setting before making more changes.",
     "loadFailed": "Unable to load currencies.",

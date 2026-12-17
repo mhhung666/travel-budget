@@ -7,6 +7,7 @@ import { accountProfileSchema, userSchema, accountProfileInput } from '@travel-b
 import { User } from '@/models';
 import { updateProfile, getCurrentUser, saveCurrencyPreference } from '@/actions/auth.actions';
 import { GET as readUnit, PATCH as saveUnit } from '@/app/api/v2/me/currency-preference/route';
+import { GET as estimates } from '@/app/api/v2/me/trip-share-estimates/route';
 import { readAccountDetails, updateAccountProfile } from '@/lib/accountProfile';
 import { loginMobile, refreshMobile } from '@/lib/mobile/session';
 import { GET, PATCH } from '@/app/api/v2/me/profile/route';
@@ -71,6 +72,25 @@ describe.skipIf(!uri || !allowed)('M1 self profile on an owned database', () => 
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+  it('requires a bearer session and a bounded trip list for private card estimates', async () => {
+    const url = 'https://example.invalid/api/v2/me/trip-share-estimates';
+    const query = '?tripId=' + 'a'.repeat(24);
+    const headers = request().headers;
+    expect((await estimates(new Request(url + query))).status).toBe(401);
+    for (const invalid of [
+      '',
+      '?tripId=bad',
+      query + '&actor=another',
+      query + '&displayCurrency=USD',
+    ]) {
+      expect((await estimates(new Request(url + invalid, { headers }))).status).toBe(400);
+    }
+    await saveCurrencyPreference({ preferredCurrency: 'JPY' });
+    const response = await estimates(new Request(url + query, { headers }));
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('vary')).toBe('Authorization');
+    expect(await response.json()).toEqual({ data: { displayCurrency: 'JPY', items: [] } });
+  });
   it('shares Web validation and service, changes only the name, refreshes new identity and leaves auth DTO unchanged', async () => {
     const before = await User.findById(h.actor).lean();
     expect((await updateProfile({ display_name: '  Web Alice  ' })).success).toBe(true);

@@ -47,7 +47,7 @@ export default function WrappedView() {
   const locale = useLocale();
   const { toast } = useToast();
 
-  const userQuery = useCurrentUser();
+  const userQuery = useCurrentUser(true, { refreshPreference: true });
   const { data: user } = userQuery;
   const [year, setYear] = useState<number | null>(null);
   const reviewQuery = useYearInReview(

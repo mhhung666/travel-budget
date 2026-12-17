@@ -17,10 +17,12 @@ import { cardDates, cardMoney, cardNumber, cardPhase } from './tripCardFormat';
 
 export function TripCard({
   trip,
+  estimate,
   onMore,
   actions = false,
 }: {
   trip: Trip;
+  estimate?: { amount: number; currency: string };
   onMore?: () => void;
   actions?: boolean;
 }) {
@@ -32,6 +34,10 @@ export function TripCard({
   const t = useMessages(baseCurrency(trip));
   const { locale } = useDisplayFormat(baseCurrency(trip));
   const money = (value: number) => cardMoney(value, baseCurrency(trip), locale);
+  const equivalent =
+    estimate && estimate.currency !== baseCurrency(trip)
+      ? '≈ ' + cardMoney(estimate.amount, estimate.currency, locale)
+      : '';
   const state = cardPhase(trip, t);
   const balance = trip.myBalance === 0 ? t.balanced : trip.myBalance > 0 ? t.receivable : t.payable;
   return (
@@ -46,7 +52,7 @@ export function TripCard({
       <Pressable
         testID={`trip-${trip.id}`}
         accessibilityRole="button"
-        accessibilityLabel={`${trip.name}, ${state}, ${cardDates(trip, t, locale)}, ${trip.destination ? `${trip.destination}, ` : ''}${t.memberCount}: ${trip.memberCount}, ${t.mySpent}: ${money(trip.mySpent)}, ${balance}${trip.myBalance === 0 ? '' : `: ${money(Math.abs(trip.myBalance))}`}, ${t.openTrip}`}
+        accessibilityLabel={`${trip.name}, ${state}, ${cardDates(trip, t, locale)}, ${trip.destination ? `${trip.destination}, ` : ''}${t.memberCount}: ${trip.memberCount}, ${t.mySpent}: ${money(trip.mySpent)}${equivalent ? ' ' + equivalent : ''}, ${balance}${trip.myBalance === 0 ? '' : `: ${money(Math.abs(trip.myBalance))}`}, ${t.openTrip}`}
         onFocus={() => setMainFocused(true)}
         onBlur={() => {
           setMainFocused(false);
@@ -100,6 +106,7 @@ export function TripCard({
           <TripCardSummary
             digits={Math.max(
               cardNumber(trip.mySpent, locale).length,
+              equivalent.length * 0.65,
               cardNumber(trip.myBalance, locale).length * 0.8
             )}
             left={
@@ -113,6 +120,13 @@ export function TripCard({
                 >
                   {money(trip.mySpent)}
                 </Text>
+                {!!equivalent && (
+                  <Text
+                    style={[typography.label, { color: p.muted, fontVariant: ['tabular-nums'] }]}
+                  >
+                    {equivalent}
+                  </Text>
+                )}
               </>
             }
             right={

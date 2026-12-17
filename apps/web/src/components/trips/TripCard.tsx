@@ -29,6 +29,7 @@ import { cardDates, cardNumber } from './tripCardFormat';
 
 export interface TripCardProps {
   trip: TripWithMembers;
+  estimate?: { currency: string; amount: number };
   onCopyCode: (code: string) => void;
   onToggleArchive?: (trip: TripWithMembers) => void;
   onQuickExpense?: (trip: TripWithMembers) => void;
@@ -37,6 +38,7 @@ export interface TripCardProps {
 
 export default function TripCard({
   trip,
+  estimate,
   onCopyCode,
   onToggleArchive,
   onQuickExpense,
@@ -50,6 +52,10 @@ export default function TripCard({
   const settlement = phase === 'past' && Math.abs(trip.my_balance) >= 0.01;
   const currency = trip.ledger?.baseCurrency ?? 'TWD';
   const money = (amount: number) => `${cardNumber(amount, locale)} ${currency}`;
+  const equivalent =
+    estimate && estimate.currency !== currency
+      ? `≈ ${cardNumber(estimate.amount, locale)} ${estimate.currency}`
+      : '';
   const status = isArchived
     ? `${t('tabArchived')}${phase === 'past' ? '' : ` · ${t(`card.phase.${phase}`)}`}`
     : t(`card.phase.${phase}`);
@@ -94,7 +100,7 @@ export default function TripCard({
         onPointerLeave={() => setMainPressed(false)}
         onBlur={() => setMainPressed(false)}
         onContextMenu={() => setMainPressed(false)}
-        aria-label={`${trip.name}, ${status}, ${dates}, ${destination ? `${destination} · ` : ''}${trip.member_count} ${t('members')}, ${t('card.myShare')}: ${money(trip.my_spent)}, ${balance}, ${t('card.openTrip')}`}
+        aria-label={`${trip.name}, ${status}, ${dates}, ${destination ? `${destination} · ` : ''}${trip.member_count} ${t('members')}, ${t('card.myShare')}: ${money(trip.my_spent)}${equivalent ? ' ' + equivalent : ''}, ${balance}, ${t('card.openTrip')}`}
         className="trip-card-main absolute inset-0 z-0 rounded-[14px] focus-visible:outline-none"
       />
       <TripCardLayout
@@ -121,6 +127,7 @@ export default function TripCard({
           <TripCardSummary
             characters={Math.max(
               cardNumber(trip.my_spent, locale).length,
+              equivalent.length * 0.65,
               cardNumber(trip.my_balance, locale).length * 0.8
             )}
             left={
@@ -128,6 +135,11 @@ export default function TripCard({
                 <dt className="text-sm text-muted-foreground">{t('card.myShare')}</dt>
                 <dd className="break-words font-semibold text-foreground">
                   {money(trip.my_spent)}
+                  {equivalent && (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {equivalent}
+                    </span>
+                  )}
                 </dd>
               </>
             }

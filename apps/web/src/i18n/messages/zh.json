@@ -2369,7 +2369,7 @@
   },
   "reportCurrency": {
     "title": "顯示幣別",
-    "settingHint": "用於個人統計與年度回顧，旅行結算金額不變。",
+    "settingHint": "用於我的旅行、個人統計與年度回顧，旅行結算金額不變。",
     "offline": "連線後才能修改顯示幣別。",
     "uncertain": "尚未確認儲存結果，請重新讀取設定。",
     "loadFailed": "無法讀取幣別清單。",

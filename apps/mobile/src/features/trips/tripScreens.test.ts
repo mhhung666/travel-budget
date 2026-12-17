@@ -19,6 +19,7 @@ import {
 import { TripFinancialSummary, tripDates } from './TripSummary';
 import { LocalWorkLink } from './LocalWorkLink';
 import { EntryGroup } from '@/components/EntryGroup';
+vi.mock('./useTripShareEstimates', () => ({ useTripShareEstimates: () => new Map() }));
 
 const h = vi.hoisted(() => ({
   params: {} as { archive?: string },
@@ -257,6 +258,14 @@ const trip: Trip = {
   mySpent: 43.3,
   myBalance: -0.01,
 };
+it('announces a supplemental personal estimate alongside the original ledger without converting debt', () => {
+  const tree = TripCard({ trip, estimate: { amount: 1.35, currency: 'USD' } });
+  const label = find(tree, 'testID', `trip-${trip.id}`).props.accessibilityLabel;
+  expect(label).toContain('43.3 TWD ≈ 1.35 USD');
+  expect(label).toContain('0.01 TWD');
+  const same = TripCard({ trip, estimate: { amount: 43.3, currency: 'TWD' } });
+  expect(find(same, 'testID', `trip-${trip.id}`).props.accessibilityLabel).not.toContain('≈');
+});
 beforeEach(() => {
   h.params = {};
   h.itineraryError = null;
