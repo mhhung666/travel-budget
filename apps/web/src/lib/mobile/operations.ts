@@ -7,7 +7,7 @@ import {
 import { mobileItinerary } from './itinerary';
 import { mobileReceipts, mobileReceiptWrite } from './receipts';
 import { mobileExpenseSearch } from './expenseSearch';
-import { mobileBudget, mobileSetBudget } from './budget';
+import { mobileBudget, mobilePersonalBudget, mobileSetBudget } from './budget';
 import { after } from 'next/server';
 import { mobileMaintainExpense, mobileEditContext } from './expenseMaintenance';
 import { mobileExpenseOptions, mobileExpensePreview } from './expenseOptions';
@@ -64,6 +64,7 @@ const operations = {
     mobileExpenseSearch(userId, p.id, new URL(request.url))
   ),
   'budget.context': op<'id'>((_, userId, p) => mobileBudget(userId, p.id)),
+  'budget.personal': op<'id'>((request, userId, p) => mobilePersonalBudget(request, userId, p.id)),
   'budget.set': op<'id'>((request, userId, p) => mobileSetBudget(request, userId, p.id)),
   // Trips and members
   'trip.list': op((request, userId) => mobileTrips(userId, new URL(request.url))),
