@@ -3,6 +3,7 @@ import { baseCurrency } from '@/api/ledger';
 import { MemberRosterNotice } from '@/features/expenses/MemberRosterNotice';
 import { useMemo } from 'react';
 import { useTripMembers } from './useTripMembers';
+import { goBack } from '@/components/navigation';
 import { PageHeader } from '@/components/screen';
 import { TripContext } from '@/features/navigation/TripContext';
 import { ActivityIndicator } from 'react-native';
@@ -23,7 +24,15 @@ import {
   type ReadMember,
 } from './rows';
 
-export function ExpenseDetailScreen({ tripId, expenseId }: { tripId: string; expenseId: string }) {
+export function ExpenseDetailScreen({
+  tripId,
+  expenseId,
+  fromStats = false,
+}: {
+  tripId: string;
+  expenseId: string;
+  fromStats?: boolean;
+}) {
   const { user, manager } = useAuth();
   const { catalog } = useDraftCatalog();
   const scope = user ? { environment: manager.api.environment, accountId: user.id } : null;
@@ -50,9 +59,11 @@ export function ExpenseDetailScreen({ tripId, expenseId }: { tripId: string; exp
     <Page>
       <PageHeader
         backTestID="expense-back"
-        backLabel={t.backToExpenses}
+        backLabel={fromStats ? t.backShort : t.backToExpenses}
         onBack={() =>
-          router.dismissTo({ pathname: '/trips/[id]/expenses', params: { id: tripId } })
+          fromStats
+            ? goBack('/stats')
+            : router.dismissTo({ pathname: '/trips/[id]/expenses', params: { id: tripId } })
         }
       />
       <TripContext tripId={tripId} />

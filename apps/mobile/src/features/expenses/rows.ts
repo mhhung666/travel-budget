@@ -1,7 +1,7 @@
 import { baseCurrency } from '@/api/ledger';
 import type { Expense, ExpenseDetail, ExpenseOptions } from '@/api/contracts';
-export { categoryGlyph as categoryIcon } from '@travel-budget/icons';
 import type { Messages } from '@/i18n/messages';
+export { categoryGlyph as categoryIcon } from '@travel-budget/icons';
 
 const categoryKeys = {
   accommodation: 'categoryAccommodation',

@@ -15,6 +15,7 @@ export default function AppLayout() {
         <Stack.Screen name="email" />
         <Stack.Screen name="inbox" />
         <Stack.Screen name="notifications" />
+        <Stack.Screen name="stats" />
         <Stack.Screen name="display-currency" />
         <Stack.Screen name="friends" />
       </Stack.Protected>
