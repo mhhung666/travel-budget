@@ -560,6 +560,20 @@ try {
     'Next.js did not start',
     120_000
   );
+  // Inspect Vitest's counts. Human-readable output changes with colour, reporters and new cases.
+  async function verifyDatabaseCases(suite, minimum, prefix = 'MONGODB_MEMBER_TEST') {
+    const file = `src/__tests__/${suite}.integration.test.ts`;
+    const { stdout } = await exec('pnpm', ['exec', 'vitest', 'run', file, '--reporter=json'], {
+      env: { ...process.env, [prefix + '_URI']: uri, [prefix + '_ALLOW_WRITES']: '1' },
+      maxBuffer: 1024 * 1024,
+    });
+    const result = JSON.parse(stdout);
+    assert.equal(result.testResults.length, 1, `${file}: unexpected suite selection`);
+    assert(result.testResults[0].name.endsWith(file), `${file}: wrong file`);
+    assert(result.numTotalTests >= minimum, `${file}: expected at least ${minimum} cases`);
+    assert.equal(result.numPassedTests, result.numTotalTests, `${file}: failed or skipped cases`);
+  }
+
   async function request(path, { token, body, status = 200, headers = {}, schema, method } = {}) {
     const response = await fetch(`${origin}/api/v2${path}`, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
@@ -700,6 +714,48 @@ try {
     { items: [], nextPage: null, metadata: { archive: 'all', sort: 'legacy', date: new Date().toISOString().slice(0,10), counts: { unarchived: 0, archived: 0 }, quickAdd: { candidateCount: 0, ongoingCount: 0, directTripId: null } } }
   );
   pass('different account views and empty trips');
+
+  // Identical trip, different personal shares and budgets. Only TWD fixtures, no live prices.
+  const offset = -now.getTimezoneOffset();
+  const reportPath = `/me/spending?startDate=${date}&endDate=${date}&offsetMinutes=${offset}`;
+  const privateBudget = `/trips/${shared._id}/personal-budget?offsetMinutes=${offset}`;
+  await request(reportPath, { status: 401 });
+  await request(privateBudget, { status: 401 });
+  await request(privateBudget, { token: empty.accessToken, status: 404 });
+  await request(reportPath + '&actor=other', { token: first.accessToken, status: 400 });
+  for (const [session, expected] of [[first, landing], [other, otherLanding]]) {
+    const token = session.accessToken;
+    const { data: report } = await request(reportPath, {
+      token,
+      schema: contracts.spendingSummarySchema,
+    });
+    assert.equal(report.displayCurrency, 'TWD');
+    assert.equal(report.totalAmount, expected.mySpent);
+    assert.equal(report.averagePerDay, expected.mySpent);
+    assert.equal(report.totalExpenses, 1);
+    assert.equal(report.items[0].description, 'TEST split with cents');
+    const detailPath = `/me/spending/expenses?startDate=${date}&endDate=${date}&offsetMinutes=${offset}` +
+      `&displayCurrency=TWD&ratesAsOf=${report.ratesAsOf}&itemId=${report.items[0].itemId}`;
+    const { data: detail } = await request(detailPath, {
+      token,
+      schema: contracts.spendingPageSchema,
+    });
+    assert.equal(detail.items.length, 1);
+    assert.equal(detail.items[0].amount, expected.mySpent);
+    assert.equal(detail.items[0].tripId, String(shared._id));
+    assert.equal(detail.nextCursor, null);
+    const { data: budget } = await request(privateBudget, {
+      token,
+      schema: contracts.personalBudgetSchema,
+    });
+    assert.equal(budget.total, expected.budgetTotal);
+    assert.equal(budget.spent, expected.mySpent);
+    assert.equal(budget.todaySpent, budget.day === date ? expected.mySpent : 0);
+    assert.equal(budget.display, null);
+    assert.equal(contracts.budgetPace(budget).remaining, expected.budgetTotal - expected.mySpent);
+    assert(!/"(?:splits|payer|members)":/.test(JSON.stringify([report, detail, budget])));
+  }
+  pass('P8–P10 HTTP: private shares, item drill-down, budget and cent allocation for two members');
   // --- Read-only expenses and settlement (delivery A) ---
   const owner = await login('mobile-ledger');
   const raw = (value) => JSON.stringify(value);
@@ -3578,15 +3634,7 @@ try {
     body: {},
     schema: contracts.emailChangeCancelledSchema,
   });
-  const emailCases = await exec(
-    'pnpm',
-    ['exec', 'vitest', 'run', 'src/__tests__/accountEmail.integration.test.ts'],
-    {
-      env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' },
-      maxBuffer: 1024 * 1024,
-    }
-  );
-  assert(emailCases.stdout.includes('11 passed'), 'Email DB cases did not run');
+  await verifyDatabaseCases('accountEmail', 11);
   pass(
     'M3b HTTP/isolated DB: explicit delivery refusal, atomic confirmation, one concurrent email owner, actor quotas, delayed delivery/cancel races and lost acknowledgement profile read; real delivery remains unverified'
   );
@@ -3751,98 +3799,40 @@ try {
     schema: contracts.friendMutationSchema,
   });
   assert.equal(await db.collection('friendships').countDocuments({ pairKey: friendPair }), 0);
-  const friendCases = await exec(
-    'pnpm',
-    ['exec', 'vitest', 'run', 'src/__tests__/friends.integration.test.ts'],
-    {
-      env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' },
-      maxBuffer: 1024 * 1024,
-    }
-  );
-  assert(friendCases.stdout.includes('6 passed'), 'Friend relationship DB cases did not run');
+  await verifyDatabaseCases('friends', 6);
   pass(
     'M4b HTTP/isolated DB: shared Web/native relationships, unique pairs, opposite/duplicate invitation races, processed/wrong-role rejection, public identity and no trip authorization'
   );
-  const passwordCases = await exec('pnpm', ['exec', 'vitest', 'run', 'src/__tests__/accountPassword.integration.test.ts'], {
-    env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' }, maxBuffer: 1024 * 1024,
-  });
-  assert(passwordCases.stdout.includes('6 passed'), 'Password DB cases did not run');
+  await verifyDatabaseCases('accountPassword', 6);
   pass('M3a isolated DB: shared Web/native quota, concurrent compare-and-swap, every session revoked, legacy cookies and reset compatibility');
-  const profileCases = await exec('pnpm', ['exec', 'vitest', 'run', 'src/__tests__/accountProfile.integration.test.ts'], {
-    env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' }, maxBuffer: 1024 * 1024,
-  });
-  assert(profileCases.stdout.includes('5 passed'), 'Profile/notification DB cases did not run');
+  await verifyDatabaseCases('accountProfile', 9);
   pass('M1/M4a isolated DB: shared Web/mobile self profile and partial notification preferences, private projection, actor isolation and credential preservation');
-  const avatarCases = await exec('pnpm', ['exec', 'vitest', 'run', 'src/__tests__/avatarWrite.integration.test.ts'], {
-    env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' }, maxBuffer: 1024 * 1024,
-  });
-  assert(avatarCases.stdout.includes('7 passed'), 'Avatar DB cases did not run');
+  await verifyDatabaseCases('avatarWrite', 7);
   pass('M2 isolated DB: atomic avatar/receipt, replay, shared Web fence, HEAD validation, account isolation and durable cleanup; storage mocked');
-  const receiptWrites = await exec('pnpm', ['exec', 'vitest', 'run', 'src/__tests__/receiptWrite.integration.test.ts'], {
-    env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' }, maxBuffer: 1024 * 1024,
-  });
-  assert(receiptWrites.stdout.includes('8 passed'), 'Receipt write cases did not run');
+  await verifyDatabaseCases('receiptWrite', 8);
   pass('G6b isolated DB: reference/receipt atomicity, replay, cap, reauthorization, expiry and cleanup; storage mocked');
-  const receiptReads = await exec(
-    'pnpm',
-    ['exec', 'vitest', 'run', 'src/__tests__/receiptRead.integration.test.ts'],
-    {
-      env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' },
-      maxBuffer: 1024 * 1024,
-    }
-  );
-  assert(receiptReads.stdout.includes('7 passed'), 'Receipt read cases did not run');
+  await verifyDatabaseCases('receiptRead', 7);
   pass(
     'G6a isolated DB: attachment scope, metadata, storage failures and reauthorization after signing; R2 mocked'
   );
-  const searchTransactions = await exec(
-    'pnpm',
-    ['exec', 'vitest', 'run', 'src/__tests__/expenseSearch.integration.test.ts'],
-    {
-      env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' },
-      maxBuffer: 1024 * 1024,
-    }
-  );
-  assert(searchTransactions.stdout.includes('8 passed'), 'Search snapshot cases did not run');
+  await verifyDatabaseCases('expenseSearch', 8);
   pass(
     'G4b isolated DB: full-trip TWD/USD/JPY parity, private projection, tied pagination, revocation and corrupted-ledger rejection'
   );
-  const budgetTransactions = await exec(
-    'pnpm',
-    ['exec', 'vitest', 'run', 'src/__tests__/budgetRead.integration.test.ts'],
-    {
-      env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' },
-      maxBuffer: 1024 * 1024,
-    }
-  );
-  assert(budgetTransactions.stdout.includes('7 passed'), 'Budget transaction cases did not run');
+  await verifyDatabaseCases('budgetRead', 7);
   pass(
     'G4a private budgets: all-row Web parity, currencies, concurrent UUID, revision, revocation and rollback'
   );
   // E1: real HTTP, replica-set transactions and database counts, no production service.
-  const eTransactions = await exec(
-    'pnpm',
-    ['exec', 'vitest', 'run', 'src/__tests__/tripEntry.integration.test.ts'],
-    {
-      env: { ...process.env, MONGODB_E1_TEST_URI: uri, MONGODB_E1_TEST_ALLOW_WRITES: '1' },
-      maxBuffer: 1024 * 1024,
-    }
-  );
-  assert(eTransactions.stdout.includes('5 passed'), 'E1 transaction cases did not run');
+  await verifyDatabaseCases('tripEntry', 5, 'MONGODB_E1_TEST');
   pass('E1 real transaction rollback, competing terminal results and post-commit effect failures');
   const eCreator = await login('mobile-empty');
   const eJoiner = await login('mobile-b');
   await verifyItineraryBatchDelete({ db, request, owner: eCreator, member: eJoiner });
   await verifyItineraryCrossDay({ db, request, owner: eCreator, member: eJoiner });
-  const crossDayTransactions = await exec('pnpm', ['exec', 'vitest', 'run', 'src/__tests__/itineraryWrite.integration.test.ts'], {
-    env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' }, maxBuffer: 1024 * 1024,
-  });
-  assert(crossDayTransactions.stdout.includes('passed'), 'CD0 itinerary transaction cases did not run');
+  await verifyDatabaseCases('itineraryWrite', 1);
   pass('CD0 isolated native/Web single and whole-day preservation, concurrent date edits, UUID and legacy receipts');
-  const batchTransactions = await exec('pnpm', ['exec', 'vitest', 'run', 'src/__tests__/itineraryBatchDelete.integration.test.ts'], {
-    env: { ...process.env, MONGODB_MEMBER_TEST_URI: uri, MONGODB_MEMBER_TEST_ALLOW_WRITES: '1' }, maxBuffer: 1024 * 1024,
-  });
-  assert(batchTransactions.stdout.includes('passed'), 'BD1 transaction cases did not run');
+  await verifyDatabaseCases('itineraryBatchDelete', 1);
   pass('BD1 isolated atomic batch/conflict, namespace, rollback, shared-ticket and permission cases');
   const eCreate = {
     base_currency: 'TWD',

@@ -151,6 +151,8 @@ U3c-2 修正 MongoDB 8／driver 7.2 的 transaction CSOT／getMore 相容性：�
 
 `GET /api/v2/me/spending/expenses` 帶相同日期與偏移，以及摘要的 `ratesAsOf`、`displayCurrency`。可用 `category`、`tripId`、`itemId` 或成對的 `periodStart`、`periodEnd` 縮小範圍。每頁 20 筆，`nextCursor` 供下頁的 `cursor`。變更幣別回 409 `PREFERENCE_CHANGED`，讀取中失去旅行存取權回 409 `RESOURCE_CHANGED`。兩者都要丟棄舊結果，重新讀摘要。兩支皆驗證 bearer 與目前成員權限，禁止快取。
 
+以 `pnpm --filter @travel-budget/web test:mobile-api` 在隔離資料庫比對兩位成員的旅行摘要、項目明細及本人預算。腳本檢查各組 Vitest 結果，任一略過、失敗或未達原有案例數都會中止。
+
 ## 個人顯示幣別
 
 本人 bearer `GET/PATCH /api/v2/me/currency-preference` 使用獨立的 `{ preferredCurrency }` 契約，回應 no-store 並依 Authorization 區分。舊帳號缺值時讀為 TWD。PATCH 僅接受後端支援的幣別代碼，拒絕其他欄位，僅更新本人偏好。舊版登入、個人資料、成員和公開 DTO 保持原樣。儲存結果未知時先重新讀取，無帳務收據或離線補送。
