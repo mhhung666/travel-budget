@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { TripSpaceProvider, type AddExpensePrefill } from './TripSpaceContext';
+import { usePersonalBudget } from './usePersonalBudget';
 
 /**
  * 行程空間殼（trips/[id]/layout.tsx 掛載，換分頁不重繪）：
@@ -82,6 +83,11 @@ export function TripSpaceShell({
     handleSetBudget,
   } = useTripSpace(tripId);
   const isMember = mounted && hasMembership;
+  const personal = usePersonalBudget(
+    isMember && !shellQuery.isError ? trip : undefined,
+    shellQuery.dataUpdatedAt
+  );
+  const estimate = personal?.display;
 
   // 隨手記／相簿為成員限定（無公開分享路由），分享連結訪客不顯示這兩項。
   // subs＝該主分頁的子分頁列；主分頁自己也列在 subs 第一項（第一顆子分頁＝主分頁落點）。
@@ -223,7 +229,7 @@ export function TripSpaceShell({
 
   return (
     <TripLedgerProvider value={trip?.ledger?.baseCurrency ?? null}>
-      <TripSpaceProvider value={contextValue}>
+      <TripSpaceProvider value={contextValue} personal={personal}>
         <div ref={rootRef} className="trip-space flex min-h-full flex-col">
           {/* 空間頁首 + 分頁列 + 摘要條：sticky（行動端置頂；桌機貼在 AppShell 頂列下方） */}
           <div
@@ -376,11 +382,22 @@ export function TripSpaceShell({
                     <span className="font-semibold tabular-nums text-foreground">
                       {formatCurrency(totalSpent, trip?.ledger?.baseCurrency ?? 'TWD', locale)}
                     </span>
+                    {estimate?.spent != null && (
+                      <span
+                        className="ml-2 inline-block text-xs tabular-nums"
+                        title={tBudget('paceHistorical')}
+                      >
+                        <span className="sr-only">{tBudget('paceHistorical')} </span>≈{' '}
+                        {formatCurrency(estimate.spent, estimate.currency, locale)}
+                      </span>
+                    )}
                   </span>
                   {total !== null ? (
-                    <span
+                    <button
+                      type="button"
+                      onClick={() => budgetDialog.openDialog()}
                       className={cn(
-                        'min-w-0 text-xs tabular-nums',
+                        'min-h-11 min-w-0 text-left text-xs tabular-nums hover:underline',
                         overBudget ? 'font-medium text-destructive-text' : 'text-muted-foreground'
                       )}
                     >
@@ -389,7 +406,7 @@ export function TripSpaceShell({
                       {overBudget
                         ? `${tBudget('overBudget')} ${formatCurrency(totalSpent - total, trip?.ledger?.baseCurrency ?? 'TWD', locale)}`
                         : `${tBudget('remaining')} ${formatCurrency(total - totalSpent, trip?.ledger?.baseCurrency ?? 'TWD', locale)}`}
-                    </span>
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -401,7 +418,7 @@ export function TripSpaceShell({
                     </button>
                   )}
                 </div>
-                {total !== null && (
+                {total !== null && total > 0 && (
                   <div
                     role="progressbar"
                     aria-label={tBudget('title')}

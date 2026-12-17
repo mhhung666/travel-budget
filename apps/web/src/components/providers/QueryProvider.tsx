@@ -65,6 +65,7 @@ function shouldPersistQuery(query: { queryKey: readonly unknown[]; state: { stat
     'confirmedWebWrites',
     'notifications',
     'mapPhotos',
+    'personal-budget',
   ]);
   const isPhotoQuery = rootKey === 'trip' && query.queryKey[2] === 'photos';
   return !excludedRoots.has(String(rootKey)) && !isPhotoQuery && query.state.status === 'success';

@@ -1,6 +1,10 @@
 'use client';
 
 import { createContext, useContext } from 'react';
+import type { PersonalBudget } from '@travel-budget/contracts';
+
+const PersonalBudgetContext = createContext<PersonalBudget | null>(null);
+export const useBudgetSnapshot = () => useContext(PersonalBudgetContext);
 
 /** 開新增支出時可帶入的預填欄位（購物清單或行程活動）。 */
 export interface AddExpensePrefill {
@@ -22,7 +26,21 @@ export interface TripSpaceActions {
 
 const TripSpaceContext = createContext<TripSpaceActions | null>(null);
 
-export const TripSpaceProvider = TripSpaceContext.Provider;
+export function TripSpaceProvider({
+  value,
+  personal = null,
+  children,
+}: {
+  value: TripSpaceActions;
+  personal?: PersonalBudget | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <TripSpaceContext.Provider value={value}>
+      <PersonalBudgetContext.Provider value={personal}>{children}</PersonalBudgetContext.Provider>
+    </TripSpaceContext.Provider>
+  );
+}
 
 export function useTripSpaceActions(): TripSpaceActions {
   const ctx = useContext(TripSpaceContext);

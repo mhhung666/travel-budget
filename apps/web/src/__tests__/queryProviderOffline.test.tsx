@@ -92,6 +92,25 @@ afterEach(() => {
 });
 
 describe('QueryProvider offline startup', () => {
+  it('does not persist account-specific budget estimates with the cached trip shell', async () => {
+    const mounted = renderHook(useProbe, { wrapper });
+    try {
+      await waitFor(() => expect(mounted.result.current.restoring).toBe(false));
+      const { client } = mounted.result.current;
+      client.setQueryData(['personal-budget', 'user', 'USD', 'trip'], { todaySpent: 91.23 });
+      client.setQueryData(shellKey, { id: 'trip' });
+      await waitFor(
+        () =>
+          expect(persisted()?.queries.map((q: { queryKey: unknown[] }) => q.queryKey)).toEqual([
+            shellKey,
+          ]),
+        { timeout: 3000 }
+      );
+      expect(storage.get(persistKey)).not.toContain('91.23');
+    } finally {
+      mounted.unmount();
+    }
+  });
   it('keeps the offline itinerary but revalidates a fresh disk snapshot on reload', async () => {
     const snapshot = new QueryClient();
     const key = tripKeys.itinerary('trip');

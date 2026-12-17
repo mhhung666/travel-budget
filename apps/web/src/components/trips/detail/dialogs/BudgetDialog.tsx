@@ -1,13 +1,14 @@
 'use client';
 import { ledgerErrorMessage } from '@/lib/ledgerErrorMessage';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
+import { SavedBudgetPace } from '@/components/trips/space/BudgetPacePanel';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { ChevronDown, Loader2, LockKeyhole, RotateCcw, Wallet } from 'lucide-react';
+import { ChevronDown, Loader2, LockKeyhole, RotateCcw } from 'lucide-react';
 import type { Budget } from '@/types';
 import type { SetBudgetInput } from '@/lib/validation';
-import { CategoryIcon } from '@/components/TravelIcon';
+import { CategoryIcon, TravelIcon } from '@/components/TravelIcon';
 import { CATEGORIES } from '@/constants/categories';
 import { formatCurrency } from '@/constants/currencies';
 import { cn } from '@/lib/utils';
@@ -61,6 +62,11 @@ export default function BudgetDialog({
   const [categoryAmounts, setCategoryAmounts] = useState<Record<string, string>>({});
   const [categoriesOpen, setCategoriesOpen] = useState(false);
 
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const failureRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) failureRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
   const wasOpen = useRef(false);
   const capturedRevision = useRef(revision);
   useEffect(() => {
@@ -133,27 +139,32 @@ export default function BudgetDialog({
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && !isSaving && onClose()}>
-      <DialogContent className="flex max-h-[min(90vh,760px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[540px]">
-        <DialogHeader className="border-b bg-muted/30 px-5 py-5 pr-14 text-left sm:px-6">
-          <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Wallet className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <DialogTitle>{t('dialog.title')}</DialogTitle>
-              <DialogDescription>{t('dialog.description')}</DialogDescription>
-            </div>
-          </div>
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <LockKeyhole className="h-3.5 w-3.5" aria-hidden />
+      <DialogContent
+        className="block max-h-[min(94dvh,760px)] overflow-y-auto overscroll-contain p-0 [overflow-wrap:anywhere] sm:max-w-[540px]"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          titleRef.current?.focus({ preventScroll: true });
+        }}
+      >
+        <DialogHeader className="gap-1 border-b bg-muted/30 px-[min(1.25rem,4vw)] py-4 text-left">
+          <DialogTitle
+            ref={titleRef}
+            tabIndex={-1}
+            className="text-balance pr-12 leading-snug outline-none"
+          >
+            {t('dialog.title')}
+          </DialogTitle>
+          <DialogDescription>{t('dialog.description')}</DialogDescription>
+          <div className="flex items-center gap-1.5 text-xs text-[var(--ticket)]">
+            <LockKeyhole className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span>{t('dialog.private')}</span>
           </div>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 px-[min(1.25rem,4vw)] py-4">
             {error && (
-              <Alert variant="destructive">
+              <Alert ref={failureRef} variant="destructive">
                 <AlertTitle>{tCommon('errorTitle')}</AlertTitle>
                 <AlertDescription>{ledgerErrorMessage(error, tLedger)}</AlertDescription>
               </Alert>
@@ -173,24 +184,18 @@ export default function BudgetDialog({
               </Alert>
             )}
 
-            <section className="rounded-2xl border bg-card p-4 shadow-sm">
-              <div className="mb-3 flex items-center justify-between gap-3">
+            {budget?.total != null && <SavedBudgetPace />}
+            <section className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="budget-total" className="text-sm font-semibold">
                   {t('dialog.totalLabel')}
                 </Label>
-                <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-                  {baseCurrency}
-                </span>
+                <span className="text-sm font-medium text-muted-foreground">{baseCurrency}</span>
               </div>
-              <div className="relative">
-                <span
-                  className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-base font-medium text-muted-foreground"
-                  aria-hidden
-                >
-                  {baseCurrency}
-                </span>
+              <div>
                 <Input
                   id="budget-total"
+                  aria-description={baseCurrency}
                   type="number"
                   min="0"
                   inputMode="decimal"
@@ -198,7 +203,7 @@ export default function BudgetDialog({
                   value={total}
                   onChange={(e) => setTotal(e.target.value)}
                   placeholder={t('dialog.totalPlaceholder')}
-                  className="h-14 rounded-xl pl-14 text-2xl font-semibold tabular-nums"
+                  className="h-14 min-w-0 rounded-xl text-xl font-semibold tabular-nums"
                 />
               </div>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
@@ -214,21 +219,19 @@ export default function BudgetDialog({
               <CollapsibleTrigger asChild>
                 <button
                   type="button"
-                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="flex min-h-16 w-full items-center gap-2 px-[min(1rem,3vw)] py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-lg">
-                    🧩
-                  </div>
+                  <TravelIcon name="stats" size={24} className="text-[var(--ticket)]" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold">{t('dialog.categoriesTitle')}</span>
                       {activeCategoryCount > 0 && (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-[var(--ticket)]">
                           {t('dialog.configured', { count: activeCategoryCount })}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       {activeCategoryCount > 0
                         ? t('dialog.allocated', {
                             amount: formatCurrency(allocatedAmount, baseCurrency, locale),
@@ -249,12 +252,12 @@ export default function BudgetDialog({
               <CollapsibleContent className="border-t">
                 {(totalAmount !== null || allocatedAmount > 0) && (
                   <div className="border-b bg-muted/20 px-4 py-3">
-                    <div className="mb-2 flex items-center justify-between gap-3 text-xs">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="text-muted-foreground">{t('dialog.allocatedLabel')}</span>
                       <span
                         className={cn(
                           'font-medium tabular-nums',
-                          overAllocated && 'text-destructive'
+                          overAllocated && 'text-destructive-text'
                         )}
                       >
                         {formatCurrency(allocatedAmount, baseCurrency, locale)}
@@ -276,7 +279,7 @@ export default function BudgetDialog({
                         <p
                           className={cn(
                             'mt-1.5 text-xs',
-                            overAllocated ? 'text-destructive' : 'text-muted-foreground'
+                            overAllocated ? 'text-destructive-text' : 'text-muted-foreground'
                           )}
                         >
                           {overAllocated
@@ -300,31 +303,23 @@ export default function BudgetDialog({
                   </div>
                 )}
 
-                <div className="space-y-2 p-3">
+                <div className="divide-y px-[min(1rem,3vw)]">
                   {CATEGORIES.map((category) => (
                     <div
                       key={category.code}
-                      className="flex min-h-12 items-center gap-3 rounded-xl px-2 py-1.5 transition-colors focus-within:bg-muted/50"
+                      className="flex min-h-12 flex-wrap items-center gap-2 py-2"
                     >
-                      <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-base"
-                        aria-hidden
-                      >
-                        <CategoryIcon code={category.code} />
-                      </span>
                       <Label
                         htmlFor={`budget-category-${category.code}`}
-                        className="min-w-0 flex-1 truncate text-sm font-medium"
+                        className="flex min-w-0 flex-[1_1_7rem] items-center gap-2 text-sm font-medium"
                       >
+                        <CategoryIcon
+                          code={category.code}
+                          className="shrink-0 text-[var(--ticket)]"
+                        />
                         {tCategory(category.code)}
                       </Label>
-                      <div className="relative w-32 shrink-0">
-                        <span
-                          className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-muted-foreground"
-                          aria-hidden
-                        >
-                          {baseCurrency}
-                        </span>
+                      <div className="min-w-0 flex-[1_1_10rem]">
                         <Input
                           id={`budget-category-${category.code}`}
                           type="number"
@@ -339,7 +334,8 @@ export default function BudgetDialog({
                             }))
                           }
                           placeholder="—"
-                          className="h-10 rounded-lg pl-10 text-right tabular-nums"
+                          aria-description={baseCurrency}
+                          className="min-w-0 rounded-lg text-right tabular-nums"
                         />
                       </div>
                     </div>
@@ -348,7 +344,7 @@ export default function BudgetDialog({
               </CollapsibleContent>
             </Collapsible>
 
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
                 {t('dialog.hint')}
               </p>
@@ -358,7 +354,7 @@ export default function BudgetDialog({
                   variant="ghost"
                   size="sm"
                   onClick={clearBudget}
-                  className="h-8 shrink-0 px-2 text-xs text-muted-foreground hover:text-destructive"
+                  className="h-auto min-h-11 max-w-full whitespace-normal px-2 text-xs text-muted-foreground hover:text-destructive-text"
                 >
                   <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                   {t('dialog.clear')}
@@ -367,17 +363,21 @@ export default function BudgetDialog({
             </div>
           </div>
 
-          <DialogFooter className="grid grid-cols-2 gap-2 border-t bg-background px-4 py-4 sm:flex sm:px-6">
+          <DialogFooter className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2 border-t bg-background px-[min(1.25rem,4vw)] py-3 sm:space-x-0 [@media(min-height:680px)]:sticky [@media(min-height:680px)]:bottom-0">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
               disabled={isSaving}
-              className="h-11"
+              className="h-auto min-h-11 min-w-0 whitespace-normal"
             >
               {tCommon('cancel')}
             </Button>
-            <Button type="submit" disabled={isSaving} className="h-11">
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="h-auto min-h-11 min-w-0 whitespace-normal"
+            >
               {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('dialog.save')}
             </Button>

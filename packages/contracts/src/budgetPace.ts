@@ -46,6 +46,30 @@ export const personalBudgetSchema = z
   );
 export type PersonalBudget = z.infer<typeof personalBudgetSchema>;
 
+/** Extra private figures may finish loading after the ledger, day or budget has changed. */
+export function matchesPersonalBudget(
+  row: PersonalBudget | undefined,
+  current: Pick<PersonalBudget, 'tripId' | 'day' | 'spent' | 'total'> &
+    Partial<Pick<PersonalBudget, 'startDate' | 'endDate'>> & {
+      currency: string;
+      preferredCurrency?: string;
+    }
+): row is PersonalBudget {
+  return (
+    !!row &&
+    row.tripId === current.tripId &&
+    row.ledger.baseCurrency === current.currency &&
+    row.day === current.day &&
+    row.total === current.total &&
+    row.spent === current.spent &&
+    (current.startDate === undefined || row.startDate === current.startDate) &&
+    (current.endDate === undefined || row.endDate === current.endDate) &&
+    (!row.display ||
+      !current.preferredCurrency ||
+      row.display.currency === current.preferredCurrency)
+  );
+}
+
 type PaceInput = Pick<PersonalBudget, 'total' | 'spent' | 'startDate' | 'endDate' | 'day'>;
 export type BudgetStatus = 'unset' | 'ok' | 'near' | 'used' | 'over';
 export const BUDGET_WARNING_PERCENT = 80;
@@ -97,3 +121,8 @@ export function budgetPace({ total, spent, startDate, endDate, day }: PaceInput)
   return { ...summary, calendar: { active, duration, elapsed, daysLeft, perDay, forecast } };
 }
 export type BudgetPace = ReturnType<typeof budgetPace>;
+
+/** Avoid rounding 79.99% up to the warning threshold or 99.99% to a depleted balance. */
+export function usedBudgetPercent(ratio: number) {
+  return Math.floor(ratio * 100 + Number.EPSILON * 100);
+}

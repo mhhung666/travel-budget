@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { budgetPace, personalBudgetSchema } from '../src/index.ts';
+import {
+  budgetPace,
+  personalBudgetSchema,
+  matchesPersonalBudget,
+  usedBudgetPercent,
+} from '../src/index.ts';
 const base = {
   startDate: '2024-02-28',
   endDate: '2024-03-01',
@@ -64,6 +69,12 @@ describe('personal budget pacing', () => {
       0.02
     );
   });
+  it('keeps the displayed percentage consistent at and just below a warning', () => {
+    assert.deepEqual(
+      [0, 0.29, 0.79999, 0.8, 0.99999, 1, 1.2].map(usedBudgetPercent),
+      [0, 29, 79, 80, 99, 100, 120]
+    );
+  });
   it('never shows another unit as exact or a reference from a future date', () => {
     const value = {
       ...base,
@@ -76,7 +87,21 @@ describe('personal budget pacing', () => {
       spent: 0.76,
       reference: { date: '2024-02-27', total: 3.12, remaining: 2.5 },
     };
-    assert.equal(personalBudgetSchema.safeParse({ ...value, display }).success, true);
+    const row = personalBudgetSchema.parse({ ...value, display });
+    const current = { ...base, tripId: value.tripId, currency: 'TWD', preferredCurrency: 'USD' };
+    assert.equal(matchesPersonalBudget(row, current), true);
+    for (const patch of [
+      { day: '2024-02-29' },
+      { total: null },
+      { spent: 21 },
+      { currency: 'JPY' },
+      { preferredCurrency: 'HKD' },
+      { tripId: 'b'.repeat(24) },
+      { startDate: null },
+      { endDate: '2024-03-03' },
+    ])
+      assert.equal(matchesPersonalBudget(row, { ...current, ...patch }), false);
+    assert.equal(matchesPersonalBudget(undefined, current), false);
     for (const changed of [
       { ...display, currency: 'TWD' },
       { ...display, spent: 0.666 },
