@@ -201,7 +201,7 @@ vi.mock('@/features/itinerary/queries', () => ({
 }));
 vi.mock('./queries', () => ({
   useTripList: () => ({ ...h.list, refresh: h.list.refetch }),
-  useTrip: () => h.trip,
+  useTripOverview: () => ({ query: h.trip, now: new Date(2026, 9, 9, 9, 0) }),
 }));
 vi.mock('./PersonalArchive', () => ({ PersonalArchive: 'PersonalArchive' }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));

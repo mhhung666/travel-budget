@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { AppState, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import {
   remainingTripBudget,
@@ -20,26 +19,6 @@ import { spacing } from '@/theme/tokens';
 interface Props {
   trip: Trip & { todayGroupSpent: number; budgetTotal: number | null };
   itinerary: Itinerary;
-}
-
-export function TripToday(props: Props) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const update = () => {
-      clearTimeout(timer);
-      const date = new Date();
-      setNow(date);
-      timer = setTimeout(update, 60000 - (date.getTime() % 60000));
-    };
-    timer = setTimeout(update, 60000 - (Date.now() % 60000));
-    const subscription = AppState.addEventListener('change', update);
-    return () => {
-      clearTimeout(timer);
-      subscription.remove();
-    };
-  }, []);
-  return <TripTodayCard {...props} now={now} />;
 }
 
 export function TripTodayCard({ trip, itinerary, now }: Props & { now: Date }) {

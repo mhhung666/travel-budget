@@ -1,4 +1,4 @@
-import { TripToday } from './TripToday';
+import { TripTodayCard } from './TripToday';
 import { useItinerary } from '@/features/itinerary/queries';
 import { baseCurrency } from '@/api/ledger';
 import { useState } from 'react';
@@ -21,14 +21,14 @@ import { errorMessage, isAccessDenied } from '@/features/auth/errorMessage';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
 import { useMessages } from '@/i18n/useMessages';
 import { useOnline } from '@/providers/useOnline';
-import { useTrip } from './queries';
+import { useTripOverview } from './queries';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useDraftCatalog } from '@/features/localDrafts/provider';
 import { sizing, spacing, typography } from '@/theme/tokens';
 import { TripFinancialSummary } from './TripSummary';
 
 export function TripScreen({ id }: { id: string }) {
-  const query = useTrip(id);
+  const { now, query } = useTripOverview(id);
   const trip = query.data;
   const t = useMessages(baseCurrency(trip));
   const { money, date } = useDisplayFormat(baseCurrency(trip));
@@ -85,7 +85,7 @@ export function TripScreen({ id }: { id: string }) {
                 />
               </>
             ) : itinerary.data ? (
-              <TripToday trip={trip} itinerary={itinerary.data} />
+              <TripTodayCard trip={trip} itinerary={itinerary.data} now={now} />
             ) : online ? (
               <ActivityIndicator accessibilityLabel={t.loading} />
             ) : (

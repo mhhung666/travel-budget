@@ -22,19 +22,28 @@ import { resetTripPages } from './tripListCache';
 import { keepAccessDenial } from '@/features/auth/accessGuard';
 import { localDate } from '@/i18n/format';
 
-function useToday() {
-  const [date, setDate] = useState(localDate);
+// Align the next read with a local minute boundary even if this screen was
+// opened just before midnight. Date-only consumers keep the same value all day.
+function useLocalClock<T>(read: (now: Date) => T) {
+  const [value, setValue] = useState(() => read(new Date()));
   useEffect(() => {
-    const update = () => setDate(localDate());
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      setValue(read(now));
+      timer = setTimeout(update, 60_000 - (now.getTime() % 60_000));
+    };
     const subscription = AppState.addEventListener('change', update);
-    const timer = setInterval(update, 60_000);
+    update();
     return () => {
       subscription.remove();
-      clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, []);
-  return date;
+  }, [read]);
+  return value;
 }
+
 type TripListMode = Pick<TripListQuery, 'archive' | 'sort'>;
 type ListRequester = Pick<SessionManager, 'requestAs'> & {
   api: Pick<SessionManager['api'], 'environment'>;
@@ -90,7 +99,7 @@ export const tripListQuery = (
 export function useTripList(mode: TripListMode, enabled = true, preferredTripId?: string | null) {
   const { manager, user } = useAuth();
   const client = useQueryClient();
-  const options = tripListQuery(manager, user?.id, useToday(), mode, preferredTripId);
+  const options = tripListQuery(manager, user?.id, useLocalClock(localDate), mode, preferredTripId);
   const query = useInfiniteQuery({
     ...options,
     enabled: options.enabled && enabled,
@@ -138,8 +147,20 @@ export const tripQuery = (
         })
       ),
   });
-export function useTrip(id: string) {
+function useTripAtDate(id: string, date: string) {
   const { manager, user } = useAuth();
-  const date = useToday();
   return useQuery(tripQuery(manager, user?.id, id, date));
+}
+
+export function useTrip(id: string) {
+  return useTripAtDate(id, useLocalClock(localDate));
+}
+
+const currentTime = (now: Date) => now;
+
+export function useTripOverview(id: string) {
+  // Use one snapshot for the itinerary and the server's payment date.
+  const now = useLocalClock(currentTime);
+  const query = useTripAtDate(id, localDate(now));
+  return { now, query };
 }
