@@ -38,10 +38,10 @@ export default function SettlementBalances({
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="px-[min(1.5rem,5vw)] [overflow-wrap:anywhere]">
         <CardTitle>{t('perPerson')}</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-[min(1.5rem,5vw)] [overflow-wrap:anywhere]">
         {/* 每人一列、分隔線隔開：不再卡片包卡片，讓金額成為視線焦點 */}
         <ul className="divide-y">
           {ordered.map((balance) => {
@@ -49,7 +49,7 @@ export default function SettlementBalances({
               balance.balance > 0
                 ? 'text-success'
                 : balance.balance < 0
-                  ? 'text-destructive'
+                  ? 'text-destructive-text'
                   : 'text-muted-foreground';
             const StatusIcon =
               balance.balance > 0
@@ -62,7 +62,7 @@ export default function SettlementBalances({
             return (
               <li
                 key={balance.userId}
-                className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                className="flex flex-wrap items-center justify-between gap-3 py-3 [overflow-wrap:anywhere] first:pt-0 last:pb-0"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar className="h-9 w-9 shrink-0 bg-primary">
@@ -75,8 +75,8 @@ export default function SettlementBalances({
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate font-semibold">{balance.username}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="min-w-0 font-semibold">{balance.username}</span>
                       {balance.userId === currentUserId && (
                         <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-medium">
                           {t('you')}
@@ -91,7 +91,7 @@ export default function SettlementBalances({
                     )}
                   </div>
                 </div>
-                <div className={cn('shrink-0 text-right', tone)}>
+                <div className={cn('min-w-0 text-right', tone)}>
                   {hasActivity && (
                     <p className="text-lg font-bold tabular-nums">
                       {balance.balance >= 0 ? '+' : ''}

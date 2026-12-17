@@ -46,7 +46,7 @@ export default function ItineraryDayNav({
     let frame = 0;
     const update = () => {
       frame = 0;
-      const navBottom = navRef.current?.getBoundingClientRect().bottom ?? 0;
+      const navBottom = Math.max(0, navRef.current?.getBoundingClientRect().bottom ?? 0);
       let current = days[0]?.day_number ?? null;
       for (const day of days) {
         const el = document.getElementById(itineraryDayAnchorId(day.day_number));
@@ -93,8 +93,8 @@ export default function ItineraryDayNav({
     if (!el || !nav) return;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // 以日期列黏住時的下緣為準（sticky top + 自身高度），卡片標題不會被蓋住。
-    const stickyTop = parseFloat(getComputedStyle(nav).top) || 0;
-    const offset = stickyTop + nav.offsetHeight + 12;
+    const { position, top } = getComputedStyle(nav);
+    const offset = position === 'sticky' ? (parseFloat(top) || 0) + nav.offsetHeight + 12 : 12;
     window.scrollTo({
       top: el.getBoundingClientRect().top + window.scrollY - offset,
       behavior: reduceMotion ? 'auto' : 'smooth',
@@ -106,7 +106,7 @@ export default function ItineraryDayNav({
     <nav
       ref={navRef}
       aria-label={t('dayNav')}
-      className="sticky top-[var(--trip-space-header-height,0px)] z-30 -mx-4 mb-4 flex gap-2 overflow-x-auto border-b bg-background/95 px-4 py-2 backdrop-blur [scrollbar-width:none] supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:px-6 md:top-[calc(4rem+var(--trip-space-header-height,0px))] [&::-webkit-scrollbar]:hidden"
+      className="itinerary-day-nav sticky top-[var(--trip-space-header-height,0px)] z-30 -mx-4 mb-4 flex gap-2 overflow-x-auto border-b bg-background px-4 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-6 md:top-[calc(4rem+var(--trip-space-header-height,0px))] [&::-webkit-scrollbar]:hidden"
     >
       {days.map((day) => {
         const active = day.day_number === activeDay;
@@ -120,7 +120,7 @@ export default function ItineraryDayNav({
             aria-current={active ? 'location' : undefined}
             onClick={() => jumpTo(day.day_number)}
             className={cn(
-              'flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium tabular-nums transition-colors',
+              'flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium tabular-nums transition-colors',
               active
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -132,9 +132,7 @@ export default function ItineraryDayNav({
               <span className="text-xs">{t('today')}</span>
             ) : (
               date && (
-                <span className="text-xs opacity-75">
-                  {shortDate.format(new Date(`${date}T00:00:00Z`))}
-                </span>
+                <span className="text-xs">{shortDate.format(new Date(`${date}T00:00:00Z`))}</span>
               )
             )}
           </button>

@@ -20,24 +20,30 @@ export function CategoryPicker({ value, onChange }: CategoryPickerProps) {
       <Label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {tExpense('form.category')}
       </Label>
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(4rem,20%)),1fr))] gap-2">
         {CATEGORIES.map((cat) => {
           const isSelected = value === cat.code;
           return (
             <button
               type="button"
+              aria-pressed={isSelected}
               key={cat.code}
               onClick={() => onChange(cat.code)}
               className={cn(
                 'flex min-h-11 cursor-pointer flex-col items-center justify-center rounded-lg border p-2 transition-all',
                 isSelected
-                  ? 'border-primary bg-primary/10 text-primary'
+                  ? 'border-primary bg-primary/10 text-foreground'
                   : 'border-transparent bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
               )}
             >
-              <span className="mb-1 text-2xl">{cat.icon}</span>
+              <span aria-hidden className="mb-1 text-2xl">
+                {cat.icon}
+              </span>
               <span
-                className={cn('w-full truncate text-center text-xs', isSelected && 'font-semibold')}
+                className={cn(
+                  'w-full text-center text-xs [overflow-wrap:anywhere]',
+                  isSelected && 'font-semibold'
+                )}
               >
                 {t(cat.nameKey)}
               </span>

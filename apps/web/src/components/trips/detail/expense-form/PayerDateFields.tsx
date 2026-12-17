@@ -34,11 +34,14 @@ export function PayerDateFields({
   const tExpense = useTranslations('expense');
 
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
       <div className="min-w-0 space-y-1">
         <Label className="text-xs text-muted-foreground">{tExpense('form.payer')}</Label>
         <Select value={payerId.toString()} onValueChange={onPayerChange}>
-          <SelectTrigger aria-label={tExpense('form.payer')}>
+          <SelectTrigger
+            className="h-auto whitespace-normal [&>span]:line-clamp-none [&>span]:break-words"
+            aria-label={tExpense('form.payer')}
+          >
             <SelectValue placeholder={tExpense('form.payerPlaceholder')} />
           </SelectTrigger>
           <SelectContent>

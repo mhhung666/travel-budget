@@ -208,7 +208,7 @@ export default function ItineraryDayCard({
         <ActivityContinuations hints={continuations} />
         <div className="mt-4 flex flex-col border-t pt-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h4 className="flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground">
+            <h4 className="flex min-h-11 flex-wrap items-center gap-2 text-sm font-medium text-muted-foreground [overflow-wrap:anywhere]">
               {tAct('heading')}
               <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">
                 {activities.length}
@@ -310,7 +310,7 @@ export default function ItineraryDayCard({
                 tabIndex={-1}
                 role="group"
                 aria-label={`${timing.summary} · ${activity.title}`}
-                className={`outline-none focus:ring-2 focus:ring-primary scroll-mt-[calc(var(--trip-space-header-height,0px)+5rem)] md:scroll-mt-[calc(var(--trip-space-header-height,0px)+9rem)] grid items-start gap-x-2 gap-y-1 border-b border-border/50 py-3 last:border-b-0 sm:gap-x-3 ${hasClock ? 'grid-cols-[max-content_minmax(0,1fr)_auto] sm:grid-cols-[max-content_1.75rem_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[1.75rem_minmax(0,1fr)_auto]'}`}
+                className={`itinerary-activity outline-none focus:ring-2 focus:ring-primary scroll-mt-[calc(var(--trip-space-header-height,0px)+5rem)] md:scroll-mt-[calc(var(--trip-space-header-height,0px)+9rem)] grid items-start gap-x-2 gap-y-1 border-b border-border/50 py-3 last:border-b-0 sm:gap-x-3 ${hasClock ? 'grid-cols-[max-content_minmax(0,1fr)_auto] sm:grid-cols-[max-content_1.75rem_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[1.75rem_minmax(0,1fr)_auto]'}`}
               >
                 {hasClock && (
                   <div
@@ -321,16 +321,14 @@ export default function ItineraryDayCard({
                       <span className="whitespace-nowrap">{timing.compactStart}</span>
                     )}
                     {timing.compactEnd && (
-                      <span className="whitespace-nowrap text-muted-foreground/70">
-                        {timing.compactEnd}
-                      </span>
+                      <span className="whitespace-nowrap">{timing.compactEnd}</span>
                     )}
                   </div>
                 )}
                 <span className="mt-0.5 hidden h-7 w-7 sm:flex shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
                   <Icon className="h-3.5 w-3.5" />
                 </span>
-                <div className="min-w-0 [overflow-wrap:anywhere]">
+                <div className="itinerary-activity-info min-w-0 [overflow-wrap:anywhere]">
                   <span className="font-medium text-foreground">
                     <Icon
                       className="mr-1 inline-block h-4 w-4 align-text-bottom text-muted-foreground sm:hidden"
@@ -366,7 +364,7 @@ export default function ItineraryDayCard({
                     </p>
                   )}
                   {activity.confirmation_code && (
-                    <span className="mt-1 inline-flex max-w-full items-start gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                    <span className="mt-1 inline-flex max-w-full items-start gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">
                       <Ticket className="h-3 w-3 shrink-0" />
                       <span className="min-w-0 font-mono [overflow-wrap:anywhere]">
                         {activity.confirmation_code}
@@ -387,7 +385,7 @@ export default function ItineraryDayCard({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="min-h-11 px-1 text-primary"
+                        className="h-auto min-h-11 max-w-full whitespace-normal px-1 text-primary"
                         aria-label={tAct('recordFor', { title: activity.title })}
                         onClick={() =>
                           onRecord(
@@ -439,7 +437,7 @@ export default function ItineraryDayCard({
                   )}
                 </div>
                 <div
-                  className={`row-start-1 flex flex-col items-center gap-1 ${hasClock ? 'col-start-3 sm:col-start-4' : 'col-start-2 sm:col-start-3'}`}
+                  className={`itinerary-activity-actions row-start-1 flex flex-col items-center gap-1 ${hasClock ? 'col-start-3 sm:col-start-4' : 'col-start-2 sm:col-start-3'}`}
                 >
                   {importedActivityIds.has(activity.id) && (
                     <span

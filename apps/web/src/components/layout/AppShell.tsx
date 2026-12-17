@@ -131,11 +131,16 @@ export function AppShell({
     <div className="flex min-h-screen flex-col bg-background">
       <header
         className={cn(
-          'sticky top-0 z-50 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-background/60',
+          'app-header sticky top-0 z-50 border-b bg-background pt-[env(safe-area-inset-top)]',
           inTripSpace && 'hidden md:block'
         )}
       >
-        <div className="container mx-auto flex h-14 items-center justify-between gap-2 px-4 md:h-16">
+        <div
+          className={cn(
+            'container mx-auto flex min-h-14 items-center justify-between gap-2 px-[min(1rem,4vw)] md:h-16',
+            user && 'md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]'
+          )}
+        >
           {/* 左側：桌機 logo / 行動端目前位置標題 */}
           <Link href="/trips" className="flex min-w-0 items-center gap-2">
             <Image
@@ -143,20 +148,17 @@ export function AppShell({
               alt=""
               width={32}
               height={32}
-              className="h-8 w-8 shrink-0 object-contain"
+              className="app-logo h-8 w-8 shrink-0 object-contain"
               priority
             />
-            <span className="truncate text-lg font-semibold text-foreground md:text-xl">
+            <span className="app-brand min-w-0 text-lg font-semibold text-foreground [overflow-wrap:anywhere] md:text-xl">
               <span className="md:hidden">{mobileTitle}</span>
               <span className="hidden md:inline">{t('home')}</span>
             </span>
           </Link>
 
           {/* 中間：主導覽（桌機）。訪客（未登入）不顯示——連結皆指向需登入頁。 */}
-          <nav
-            aria-label={t('home')}
-            className={cn('absolute left-1/2 hidden -translate-x-1/2 gap-1', user && 'md:flex')}
-          >
+          <nav aria-label={t('home')} className={cn('hidden gap-1', user && 'md:flex')}>
             {primaryNavLinks.map((link) => (
               <Button
                 key={link.href}
@@ -177,7 +179,7 @@ export function AppShell({
           </nav>
 
           {/* 右側：鈴鐺（手機/桌機共用）+ 使用者選單（桌機）。訪客改顯示登入按鈕。 */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center justify-self-end gap-2">
             {!user ? (
               <Button asChild size="sm">
                 <Link href="/login">{t('login')}</Link>
@@ -193,12 +195,17 @@ export function AppShell({
                   className="hidden gap-2 md:flex"
                 >
                   <ReceiptText className="h-4 w-4" aria-hidden />
-                  <span className="hidden xl:inline">{t('quickAdd')}</span>
+                  <span className="header-quick-label hidden xl:inline">{t('quickAdd')}</span>
                 </Button>
                 <NotificationBell />
 
                 <div className="hidden items-center gap-2 md:flex">
-                  <span className="mr-1 text-sm text-muted-foreground">{displayName}</span>
+                  <span
+                    className="header-name mr-1 max-w-32 truncate text-sm text-muted-foreground"
+                    title={displayName}
+                  >
+                    {displayName}
+                  </span>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button

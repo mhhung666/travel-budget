@@ -76,6 +76,19 @@ it('shows payer, date and split summary without opening more settings', async ()
   expect(screen.getByText('form.tags')).toBeInTheDocument();
 });
 
+it('identifies the selected category without relying on the icon or color', async () => {
+  const user = userEvent.setup();
+  renderForm();
+  const food = screen.getByRole('button', { name: 'category.food' });
+  const tickets = screen.getByRole('button', { name: 'category.tickets' });
+  await user.click(food);
+  expect(food).toHaveAttribute('aria-pressed', 'true');
+  expect(tickets).toHaveAttribute('aria-pressed', 'false');
+  await user.click(tickets);
+  expect(food).toHaveAttribute('aria-pressed', 'false');
+  expect(tickets).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('offers trip switching only when the caller provides it', async () => {
   const user = userEvent.setup();
   const onSwitchTrip = vi.fn();

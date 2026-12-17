@@ -51,7 +51,7 @@ export function SplitSection({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           {tExpense('form.splitWith')}
         </Label>
@@ -71,13 +71,13 @@ export function SplitSection({
         type="single"
         value={splitMode}
         onValueChange={onModeChange}
-        className="grid grid-cols-4 gap-1"
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(4rem,20%)),1fr))] gap-1"
       >
         {(['equal', 'amount', 'percent', 'shares'] as SplitMode[]).map((m) => (
           <ToggleGroupItem
             key={m}
             value={m}
-            className="min-h-11 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+            className="h-auto min-h-11 whitespace-normal text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
           >
             {tExpense(`split.${m}`)}
           </ToggleGroupItem>
@@ -99,19 +99,19 @@ export function SplitSection({
             <div
               key={member.id}
               className={cn(
-                'flex min-h-11 items-center justify-between rounded-lg border p-2 transition-all',
+                'flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg border p-2 transition-all',
                 state.selected
                   ? 'border-primary/20 bg-primary/5'
-                  : 'border-border bg-transparent opacity-60'
+                  : 'border-border bg-transparent text-muted-foreground'
               )}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Checkbox
                   checked={state.selected}
                   onCheckedChange={() => onToggle(member.id)}
                   id={`split-${member.id}`}
                   // 未選時用淡色邊框，別留 primary(綠)邊——深色主題下綠邊會被誤讀成「已選」
-                  className="data-[state=unchecked]:border-muted-foreground/40"
+                  className="data-[state=unchecked]:border-muted-foreground"
                 />
                 <Label htmlFor={`split-${member.id}`} className="cursor-pointer font-medium">
                   {member.display_name}
@@ -119,13 +119,13 @@ export function SplitSection({
               </div>
 
               {state.selected ? (
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   {/* converted ledger share */}
-                  <span className="text-xs tabular-nums text-muted-foreground">
+                  <span className="text-xs tabular-nums text-foreground">
                     {formatCurrency(twdShare, baseCurrency, locale)}
                   </span>
                   {splitMode !== 'equal' && (
-                    <div className="flex items-center gap-1">
+                    <div className="flex max-w-full flex-wrap items-center gap-1">
                       <Input
                         aria-label={`${member.display_name} · ${unit}`}
                         inputMode="decimal"
@@ -136,9 +136,9 @@ export function SplitSection({
                         min="0"
                         // 預設 step=1 會讓瀏覽器擋下 12.50 這類小數金額，表單無法送出。
                         step="any"
-                        className="h-11 w-20 bg-background pr-1 text-right shadow-sm focus-visible:ring-1"
+                        className="h-11 w-20 max-w-full bg-background pr-1 text-right shadow-sm focus-visible:ring-1"
                       />
-                      <span className="w-8 text-xs text-muted-foreground">{unit}</span>
+                      <span className="w-8 text-xs text-foreground">{unit}</span>
                     </div>
                   )}
                 </div>

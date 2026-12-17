@@ -128,17 +128,20 @@ export function TripSpaceShell({
     pathname.startsWith(ROUTES.TRIP_SETTINGS(tripId));
   const backTarget = onMorePage ? ROUTES.TRIP_DETAIL(tripId) : ROUTES.TRIPS;
   const [isCompact, setIsCompact] = useState(false);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const compactAt = useRef(64);
   const isFinancialContext =
     pathname.startsWith(ROUTES.TRIP_EXPENSES(tripId)) ||
     pathname.startsWith(ROUTES.TRIP_SETTLEMENT(tripId)) ||
     pathname.startsWith(ROUTES.TRIP_STATS(tripId));
 
   useEffect(() => {
-    // 進入／退出用不同門檻（遲滯）：切換 compact 會改變頁首高度（標題列 8px，非財務頁再收起摘要條），
-    // 頁面很短時 scrollY 會被瀏覽器夾回來；單一門檻會在兩種狀態間反覆切換造成抖動。
-    // 兩門檻間距須大於最大高度差。
-    const updateCompactMode = () =>
-      setIsCompact((prev) => (prev ? window.scrollY > 8 : window.scrollY > 64));
+    // 進出門檻差需大於收合高度，避免短頁在捲動位置被夾回來時反覆切換。
+    const updateCompactMode = () => {
+      const y = window.scrollY;
+      const threshold = compactAt.current;
+      setIsCompact((prev) => y > (prev ? 8 : threshold));
+    };
     updateCompactMode();
     window.addEventListener('scroll', updateCompactMode, { passive: true });
     return () => window.removeEventListener('scroll', updateCompactMode);
@@ -152,16 +155,51 @@ export function TripSpaceShell({
     const root = rootRef.current;
     const header = stickyHeaderRef.current;
     if (!root || !header || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      root.style.setProperty('--trip-space-header-height', `${header.offsetHeight}px`);
-    });
+    const measure = () => {
+      const unit = parseFloat(getComputedStyle(root).fontSize);
+      // At large font sizes the three sticky bars could cover most of the screen.
+      root.toggleAttribute(
+        'data-short-viewport',
+        window.innerHeight < 32 * unit || header.offsetHeight > window.innerHeight / 2
+      );
+      const summaryHeight = summaryRef.current?.offsetHeight;
+      if (summaryHeight) compactAt.current = Math.max(64, summaryHeight + unit + 8);
+      const height = getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
+      root.style.setProperty('--trip-space-header-height', `${height}px`);
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(header);
-    return () => observer.disconnect();
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, []);
 
   const openAddExpense = addExpenseDialog.openDialog;
+  // The form and its metadata placeholder are separate, lazily mounted dialogs.
+  // Keep one return target across both so Esc can return to the activity button.
+  const expenseTrigger = useRef<HTMLElement | null>(null);
+  const closeAddExpense = () => {
+    addExpenseDialog.closeDialog();
+    const trigger = expenseTrigger.current;
+    expenseTrigger.current = null;
+    if (!trigger) return;
+    requestAnimationFrame(() => {
+      if (trigger.isConnected && document.activeElement === document.body) {
+        trigger.focus({ preventScroll: true });
+      }
+    });
+  };
   const contextValue = useMemo(
-    () => ({ openAddExpense: (prefill?: AddExpensePrefill) => openAddExpense(prefill) }),
+    () => ({
+      openAddExpense: (prefill?: AddExpensePrefill) => {
+        const focused = document.activeElement;
+        expenseTrigger.current =
+          focused instanceof HTMLElement && rootRef.current?.contains(focused) ? focused : null;
+        openAddExpense(prefill);
+      },
+    }),
     [openAddExpense]
   );
 
@@ -186,18 +224,18 @@ export function TripSpaceShell({
   return (
     <TripLedgerProvider value={trip?.ledger?.baseCurrency ?? null}>
       <TripSpaceProvider value={contextValue}>
-        <div ref={rootRef} className="flex min-h-full flex-col">
+        <div ref={rootRef} className="trip-space flex min-h-full flex-col">
           {/* 空間頁首 + 分頁列 + 摘要條：sticky（行動端置頂；桌機貼在 AppShell 頂列下方） */}
           <div
             ref={stickyHeaderRef}
-            className="sticky top-0 z-40 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-background/80 md:top-16"
+            className="trip-space-header sticky top-0 z-40 border-b bg-background pt-[env(safe-area-inset-top)] md:top-16"
           >
             <div className="container mx-auto max-w-6xl px-2 sm:px-4">
               {/* 頁首列 */}
               <div
                 className={cn(
-                  'flex items-center gap-1 transition-[height] duration-200',
-                  isCompact ? 'h-10' : 'h-12'
+                  'trip-space-title flex items-center gap-1',
+                  isCompact ? 'min-h-11' : 'min-h-12'
                 )}
               >
                 <Button
@@ -213,7 +251,7 @@ export function TripSpaceShell({
                 </Button>
 
                 {mounted && trip ? (
-                  <h1 className="min-w-0 flex-1 truncate text-base font-semibold">
+                  <h1 className="min-w-0 flex-1 text-base font-semibold [overflow-wrap:anywhere]">
                     {trip.name}{' '}
                     <span className="text-xs font-normal text-muted-foreground">
                       {trip.ledger?.baseCurrency}
@@ -325,14 +363,15 @@ export function TripSpaceShell({
             {/* 個人資訊不出現在公開分享：只有正式成員看到自己的分攤支出與預算。 */}
             {isMember && (
               <div
+                ref={summaryRef}
                 className={cn(
-                  'border-t bg-muted/40',
+                  'trip-summary border-t bg-muted/40',
                   isCompact && !isFinancialContext && 'hidden md:block'
                 )}
               >
-                <div className="container mx-auto flex h-9 max-w-6xl items-center justify-between gap-3 px-4 text-sm">
+                <div className="container mx-auto flex min-h-9 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 text-sm [overflow-wrap:anywhere]">
                   {/* 口徑：每筆支出分攤給本人的金額，不含代墊他人的部分（見結算頁）。 */}
-                  <span className="shrink-0 text-muted-foreground" title={tBudget('shareHint')}>
+                  <span className="min-w-0 text-muted-foreground" title={tBudget('shareHint')}>
                     {tBudget('totalSpent')}{' '}
                     <span className="font-semibold tabular-nums text-foreground">
                       {formatCurrency(totalSpent, trip?.ledger?.baseCurrency ?? 'TWD', locale)}
@@ -341,8 +380,8 @@ export function TripSpaceShell({
                   {total !== null ? (
                     <span
                       className={cn(
-                        'truncate text-xs tabular-nums',
-                        overBudget ? 'font-medium text-destructive' : 'text-muted-foreground'
+                        'min-w-0 text-xs tabular-nums',
+                        overBudget ? 'font-medium text-destructive-text' : 'text-muted-foreground'
                       )}
                     >
                       {tBudget('myTotal')}{' '}
@@ -408,7 +447,7 @@ export function TripSpaceShell({
                 mode="add"
                 tripId={tripId}
                 open={formReady}
-                onClose={addExpenseDialog.closeDialog}
+                onClose={closeAddExpense}
                 onSubmit={handleAddExpense}
                 members={members}
                 currentUser={currentUser}
@@ -419,9 +458,7 @@ export function TripSpaceShell({
                 currencySettings={trip?.currency_settings ?? null}
                 tripName={trip?.name}
               />
-              {!formReady && (
-                <QueryReadDialog query={formQuery} onClose={addExpenseDialog.closeDialog} />
-              )}
+              {!formReady && <QueryReadDialog query={formQuery} onClose={closeAddExpense} />}
             </>
           )}
 

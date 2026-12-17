@@ -32,9 +32,9 @@ export default function SettlementSummary({
 
   if (!myBalance) {
     return (
-      <Card className="mb-6 bg-brand-gradient border-none shadow-lg">
-        <CardContent className="pt-6 text-white text-center sm:text-left">
-          <h3 className="text-lg font-semibold opacity-90 mb-1">{t('totalExpenses')}</h3>
+      <Card className="mb-6 bg-brand-gradient border-none shadow-lg [overflow-wrap:anywhere]">
+        <CardContent className="px-[min(1.5rem,5vw)] pt-6 text-white text-center sm:text-left">
+          <h3 className="text-lg font-semibold mb-1">{t('totalExpenses')}</h3>
           <p className="text-4xl font-bold tracking-tight tabular-nums">{money(totalExpenses)}</p>
         </CardContent>
       </Card>
@@ -59,19 +59,19 @@ export default function SettlementSummary({
   const headline = noExpenses ? null : settled ? '🎉' : money(Math.abs(myBalance.balance));
 
   return (
-    <Card className="mb-6 bg-brand-gradient border-none shadow-lg">
-      <CardContent className="flex flex-col gap-4 pt-6 text-white sm:flex-row sm:items-end sm:justify-between">
+    <Card className="mb-6 bg-brand-gradient border-none shadow-lg [overflow-wrap:anywhere]">
+      <CardContent className="flex flex-col flex-wrap gap-4 px-[min(1.5rem,5vw)] pt-6 text-white sm:flex-row sm:items-end sm:justify-between">
         <div className="text-center sm:text-left">
-          <h3 className="mb-1 text-lg font-semibold opacity-90">{statusLabel}</h3>
+          <h3 className="mb-1 text-lg font-semibold">{statusLabel}</h3>
           {headline && <p className="text-4xl font-bold tracking-tight tabular-nums">{headline}</p>}
-          <p className="mt-2 text-sm opacity-80 tabular-nums">
+          <p className="mt-2 text-sm tabular-nums">
             {noExpenses
               ? t('noExpensesSummaryHint')
               : `${t('myPaid')} ${money(myBalance.totalPaid)} · ${t('myShare')} ${money(myBalance.totalOwed)}`}
           </p>
         </div>
         <div className="text-center sm:text-right">
-          <p className="text-sm opacity-80">{t('totalExpenses')}</p>
+          <p className="text-sm">{t('totalExpenses')}</p>
           <p className="text-xl font-semibold tabular-nums">{money(totalExpenses)}</p>
         </div>
       </CardContent>

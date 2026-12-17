@@ -81,7 +81,7 @@ export function renderEditCompletedSection(c: EditExpenseController) {
       {refreshFailed && (
         <Action label={t.refresh} busy={busy} disabled={!online} onPress={c.refreshAfterSave} />
       )}
-      <Action label={remove ? t.backToExpenses : t.back} onPress={c.back} />
+      <Action label={remove ? t.backToExpenses : t.backToExpense} onPress={c.back} />
     </>
   );
 }

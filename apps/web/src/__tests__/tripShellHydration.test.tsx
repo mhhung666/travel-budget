@@ -1,12 +1,32 @@
-import { act, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { TripSpaceShell } from '@/components/trips/space/TripSpaceShell';
+import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
+import { useDialog } from '@/hooks/useDialog';
 import { useTripSpace } from '@/hooks/useTripSpace';
 
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
 vi.mock('@/hooks/useTripSpace', () => ({ useTripSpace: vi.fn() }));
+vi.mock('@/components/trips/DeferredDialogs', async () => {
+  const { ResponsiveFormSheet } = await import('@/components/common/ResponsiveFormSheet');
+  return {
+    ExpenseFormSheet: ({ open, onClose }: { open: boolean; onClose: () => void }) => (
+      <ResponsiveFormSheet
+        open={open}
+        onOpenChange={(visible) => !visible && onClose()}
+        title="Add expense"
+        description="Record a payment"
+      >
+        <input aria-label="Amount" />
+      </ResponsiveFormSheet>
+    ),
+    BudgetDialog: () => null,
+  };
+});
 vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => null }));
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
@@ -69,6 +89,115 @@ it.each([false, true])(
       await act(async () => root?.unmount());
       queryClient.clear();
       container.remove();
+    }
+  }
+);
+
+function ActivityTrigger() {
+  const { openAddExpense } = useTripSpaceActions();
+  return <button onClick={() => openAddExpense({ description: 'Tokyo' })}>Record Tokyo</button>;
+}
+
+function renderMemberShell(formReady: boolean) {
+  const queryClient = new QueryClient();
+  vi.mocked(useTripSpace).mockImplementation(function useTripFixture() {
+    return {
+      trip: { name: 'Trip' },
+      isMember: true,
+      formQuery: { data: undefined, isFetching: true, refetch: vi.fn() },
+      formReady,
+      shellQuery: { data: {}, isFetching: false, refetch: vi.fn() },
+      budgetProgress: { total: null, totalSpent: 0 },
+      addExpenseDialog: useDialog(),
+      budgetDialog: useDialog(),
+    } as unknown as ReturnType<typeof useTripSpace>;
+  });
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <TripSpaceShell tripId="t1">
+        <ActivityTrigger />
+      </TripSpaceShell>
+    </QueryClientProvider>
+  );
+
+  return { view, queryClient };
+}
+
+it.each([36, 110])(
+  'waits for enough room to collapse a %spx trip summary without oscillating',
+  (height) => {
+    let measure = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          measure = callback;
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    const { view, queryClient } = renderMemberShell(true);
+    try {
+      const root = view.container.querySelector<HTMLElement>('.trip-space')!;
+      const summary = root.querySelector<HTMLElement>('.trip-summary')!;
+      root.style.fontSize = '16px';
+      Object.defineProperty(summary, 'offsetHeight', { value: height });
+      measure();
+      const scroll = (y: number) => {
+        vi.stubGlobal('scrollY', y);
+        fireEvent.scroll(window);
+      };
+      const before = height === 36 ? 64 : 134;
+      scroll(before);
+      expect(summary).not.toHaveClass('hidden');
+      scroll(before + 1);
+      expect(summary).toHaveClass('hidden');
+      scroll(9);
+      expect(summary).toHaveClass('hidden');
+      scroll(8);
+      expect(summary).not.toHaveClass('hidden');
+      vi.stubGlobal('innerHeight', 440);
+      fireEvent.resize(window);
+      expect(root).toHaveAttribute('data-short-viewport');
+      vi.stubGlobal('innerHeight', 750);
+      fireEvent.resize(window);
+      expect(root).not.toHaveAttribute('data-short-viewport');
+      const header = root.querySelector<HTMLElement>('.trip-space-header')!;
+      // A long trip title can wrap to several lines even on a tall device.
+      Object.defineProperty(header, 'offsetHeight', { value: 380, configurable: true });
+      measure();
+      expect(root).toHaveAttribute('data-short-viewport');
+      Object.defineProperty(header, 'offsetHeight', { value: 160 });
+      measure();
+      expect(root).not.toHaveAttribute('data-short-viewport');
+    } finally {
+      view.unmount();
+      queryClient.clear();
+      vi.unstubAllGlobals();
+    }
+  }
+);
+
+it.each([false, true])(
+  'returns focus to the activity after Escape (form ready=%s)',
+  async (formReady) => {
+    const user = userEvent.setup();
+    const { view, queryClient } = renderMemberShell(formReady);
+    try {
+      const trigger = screen.getByRole('button', { name: 'Record Tokyo' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      expect(
+        await screen.findByRole('dialog', { name: formReady ? 'Add expense' : 'loading' })
+      ).toBeVisible();
+      expect(trigger).not.toHaveFocus();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    } finally {
+      view.unmount();
+      queryClient.clear();
     }
   }
 );

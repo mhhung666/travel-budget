@@ -103,10 +103,17 @@ export function ExpenseDraftRecovery() {
     <>
       <div
         role="status"
-        className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2 text-sm"
+        className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm [overflow-wrap:anywhere]"
       >
-        <span>{t('draftsMessage', { count: failed.length })}</span>
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+        <span className="min-w-0 flex-[1_1_14rem]">
+          {t('draftsMessage', { count: failed.length })}
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-auto min-h-11 max-w-full whitespace-normal"
+          onClick={() => setOpen(true)}
+        >
           {t('reviewDrafts')}
         </Button>
       </div>
@@ -119,7 +126,7 @@ export function ExpenseDraftRecovery() {
             return (
               <li
                 key={entry.vars.input.client_request_id}
-                className="space-y-2 rounded-lg border p-3"
+                className="space-y-2 rounded-lg border p-3 [overflow-wrap:anywhere]"
               >
                 <p className="font-medium">
                   {entry.vars.input.description} · {entry.vars.input.currency}{' '}
@@ -128,7 +135,7 @@ export function ExpenseDraftRecovery() {
                 <p className="text-sm text-muted-foreground">
                   {legacy ? t('legacyDraft') : (entry.error ?? t('pending'))}
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:max-w-full [&>button]:whitespace-normal">
                   {entry.status === 'failed' && (
                     <Button onClick={() => setEditing(entry)}>{t('editDraft')}</Button>
                   )}

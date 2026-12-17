@@ -79,9 +79,9 @@ export default function SettlementPlan({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
-        <div className="flex flex-col">
-          <CardTitle className="text-lg font-semibold flex items-center gap-2">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 px-[min(1.5rem,5vw)] pb-4 [overflow-wrap:anywhere]">
+        <div className="min-w-0">
+          <CardTitle className="flex min-w-0 flex-wrap items-center gap-2 text-lg font-semibold">
             {t('plan')}
             {transactions.length > 0 && (
               <span className="text-sm font-normal text-muted-foreground">
@@ -90,12 +90,12 @@ export default function SettlementPlan({
             )}
           </CardTitle>
         </div>
-        <div className="w-[120px]">
+        <div className="w-[7.5rem] max-w-full">
           <Label htmlFor={currencyId} className="sr-only">
             {t('currency')}
           </Label>
           <Select value={selectedCurrency} onValueChange={() => {}} disabled>
-            <SelectTrigger id={currencyId} aria-label={t('currency')} className="h-8">
+            <SelectTrigger id={currencyId} aria-label={t('currency')} className="h-auto">
               <SelectValue placeholder={t('currency')} />
             </SelectTrigger>
             <SelectContent>
@@ -108,7 +108,7 @@ export default function SettlementPlan({
           </Select>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-[min(1.5rem,5vw)] [overflow-wrap:anywhere]">
         {transactions.length === 0 ? (
           !hasExpenses && !hasPayments ? (
             <EmptyState
@@ -144,16 +144,19 @@ export default function SettlementPlan({
           <div className="space-y-4">
             <div className="flex flex-col gap-3">
               {transactions.map((transaction, index) => (
-                <div key={index} className="rounded-xl border border-warning/30 bg-warning/5 p-4">
+                <div
+                  key={index}
+                  className="rounded-xl border border-warning/30 bg-warning/5 p-[min(1rem,4vw)] [overflow-wrap:anywhere]"
+                >
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-4 w-full">
                     {/* Payer */}
-                    <div className="flex items-center gap-3 w-full sm:w-auto justify-center sm:justify-start">
+                    <div className="flex min-w-0 flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-start">
                       <Avatar className="h-10 w-10 border-2 border-destructive/30 bg-destructive/10">
                         <AvatarImage
                           src={avatarUrlById?.[transaction.fromId ?? ''] ?? ''}
                           alt={transaction.from}
                         />
-                        <AvatarFallback className="text-destructive font-bold bg-transparent">
+                        <AvatarFallback className="text-destructive-text font-bold bg-transparent">
                           {transaction.from.charAt(0).toUpperCase()}
                         </AvatarFallback>
                       </Avatar>
@@ -171,8 +174,8 @@ export default function SettlementPlan({
                     </div>
 
                     {/* Amount & Arrow */}
-                    <div className="text-center my-2 sm:my-0 flex-1">
-                      <p className="text-lg font-bold tabular-nums text-warning">
+                    <div className="text-center my-2 sm:my-0 flex-1 min-w-0 max-w-full">
+                      <p className="text-lg font-bold tabular-nums text-foreground">
                         {formatAmount(transaction.amount)}
                       </p>
                       {selectedCurrency !== baseCurrency && (
@@ -187,7 +190,7 @@ export default function SettlementPlan({
                     </div>
 
                     {/* Payee */}
-                    <div className="flex items-center gap-3 w-full sm:w-auto justify-center sm:justify-end">
+                    <div className="flex min-w-0 flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-end">
                       <div className="text-right">
                         <p className="text-xs text-muted-foreground">{t('payee')}</p>
                         <p className="font-semibold text-foreground">
@@ -230,7 +233,7 @@ export default function SettlementPlan({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="gap-1.5 border-success/40 text-success hover:bg-success/10 hover:text-success"
+                            className="h-auto max-w-full gap-1.5 whitespace-normal border-success/40 text-success hover:bg-success/10 hover:text-success"
                             onClick={() => onMarkPaid(transaction)}
                           >
                             <Check className="h-4 w-4" />
@@ -242,7 +245,7 @@ export default function SettlementPlan({
                             size="sm"
                             variant="outline"
                             disabled={reminding}
-                            className="gap-1.5 border-warning/40 text-warning hover:bg-warning/10 hover:text-warning"
+                            className="h-auto max-w-full gap-1.5 whitespace-normal border-warning/40 text-warning hover:bg-warning/10 hover:text-warning"
                             onClick={() => onRemind!(transaction)}
                           >
                             {reminding ? (
@@ -260,10 +263,13 @@ export default function SettlementPlan({
               ))}
             </div>
 
-            <Alert variant="info" className="mt-4">
+            <Alert
+              variant="info"
+              className="mt-4 px-2 [overflow-wrap:anywhere] [&>svg]:left-2 [&>svg~*]:pl-5"
+            >
               <Lightbulb className="h-4 w-4" />
-              <AlertTitle className="ml-2">{t('tip')}</AlertTitle>
-              <AlertDescription className="ml-2 mt-1 opacity-90">
+              <AlertTitle>{t('tip')}</AlertTitle>
+              <AlertDescription className="mt-1 text-foreground">
                 {t('tipContent')}
               </AlertDescription>
             </Alert>

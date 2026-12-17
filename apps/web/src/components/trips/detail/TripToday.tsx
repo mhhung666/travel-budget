@@ -78,7 +78,7 @@ export function TripToday({
     return (
       <a
         href={'#' + anchor}
-        className="inline-flex min-h-11 min-w-0 items-center gap-2 text-left text-sm hover:underline [overflow-wrap:anywhere]"
+        className="inline-flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 text-left text-sm hover:underline [overflow-wrap:anywhere]"
         onClick={(event) => {
           const row = document.getElementById(anchor);
           if (!row || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -96,7 +96,11 @@ export function TripToday({
     <section aria-label={heading} className="mt-2 space-y-2 border-t pt-3" data-testid="trip-today">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">{heading}</h2>
-        <Button size="sm" className="min-h-11" onClick={onAddExpense}>
+        <Button
+          size="sm"
+          className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+          onClick={onAddExpense}
+        >
           <ReceiptText aria-hidden className="h-4 w-4" />
           {context('quickExpense')}
         </Button>
@@ -119,7 +123,7 @@ export function TripToday({
           {t(view.schedule.length ? 'done' : 'empty')}
         </p>
       )}
-      <dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted/60 px-3 py-2 text-sm tabular-nums [overflow-wrap:anywhere]">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-3 rounded-lg bg-muted/60 px-3 py-2 text-sm tabular-nums [overflow-wrap:anywhere]">
         {todaySpent !== undefined && (
           <div>
             <dt className="text-xs text-muted-foreground">{t('spent')}</dt>
@@ -132,7 +136,8 @@ export function TripToday({
           </dt>
           <dd
             className={
-              'font-semibold ' + (remaining !== null && remaining < 0 ? 'text-destructive' : '')
+              'font-semibold ' +
+              (remaining !== null && remaining < 0 ? 'text-destructive-text' : '')
             }
           >
             {remaining === null ? t('noBudget') : money(Math.abs(remaining))}
@@ -185,7 +190,7 @@ export function TripToday({
         <div className="flex flex-wrap items-start justify-between gap-x-3">
           {view.schedule.length > 0 && (
             <details className="min-w-0 grow">
-              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium [overflow-wrap:anywhere]">
                 {t('plan')} · {view.schedule.length}
               </summary>
               <ul className="divide-y">
@@ -195,7 +200,11 @@ export function TripToday({
               </ul>
             </details>
           )}
-          <Button variant="outline" className="min-h-11" asChild>
+          <Button
+            variant="outline"
+            className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+            asChild
+          >
             <a href={'#itinerary-day-' + view.dayNumber}>{context('viewToday')}</a>
           </Button>
         </div>

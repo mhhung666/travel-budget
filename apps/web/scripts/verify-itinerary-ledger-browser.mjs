@@ -1,0 +1,211 @@
+/** Production PWA keyboard and layout checks for the same trip as the native flow. */
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import axe from 'axe-core';
+import { Types } from 'mongoose';
+import { seedItineraryLedger } from './itinerary-ledger-fixture.mjs';
+
+export async function verifyItineraryLedgerBrowser({
+  db,
+  page,
+  origin,
+  userId,
+  eventually,
+  pass,
+  matrix,
+}) {
+  // Anchor each fresh context at local noon on day two. Keep Date.now() moving
+  // so throttled writes to IndexedDB still flush while the flow is running.
+  const { date, now } = await page.evaluate(() => {
+    const at = new Date();
+    return { date: new Intl.DateTimeFormat('sv-SE').format(at), now: at.setHours(12, 0, 0, 0) };
+  });
+  const companion = new Types.ObjectId();
+  await db.collection('users').insertOne({
+    _id: companion,
+    username: 'itinerary-companion',
+    email: `itinerary-${companion}@example.invalid`,
+    displayName: '阿明',
+  });
+  const fixture = await seedItineraryLedger(db, userId, companion, date);
+  const run = async (tab, locale, theme, width, height, size) => {
+    const messages = JSON.parse(
+      await readFile(new URL(`../src/i18n/messages/${locale}.json`, import.meta.url), 'utf8')
+    );
+    await tab.clock.install({ time: now });
+    await tab.setViewportSize({ width, height });
+    await tab.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    await tab.goto(`${origin}/trips`);
+    await tab.evaluate(
+      (scale) => document.documentElement.style.setProperty('font-size', scale + '%'),
+      size
+    );
+    const check = async (stage) => {
+      await tab.evaluate(() => document.fonts.ready);
+      const root = tab.locator('html');
+      assert.equal(await root.getAttribute('lang'), { zh: 'zh-Hant', jp: 'ja' }[locale] ?? locale);
+      assert.equal(await root.evaluate((el) => el.classList.contains('dark')), theme === 'dark');
+      assert(
+        await root.evaluate((el) => el.scrollWidth <= window.innerWidth),
+        `${stage} overflows`
+      );
+      if (!matrix) return;
+      if (!(await tab.evaluate(() => !!window.axe)))
+        await tab.addScriptTag({ content: axe.source });
+      const violations = await tab.evaluate(async (form) => {
+        const scope = form ? document.querySelector('[role="dialog"]') : document;
+        const { violations } = await window.axe.run(scope, {
+          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+        });
+        return violations.map(({ id, nodes }) => [
+          id,
+          nodes.map((n) => [n.target, n.failureSummary]),
+        ]);
+      }, stage === 'form');
+      assert.deepEqual(violations, [], `${stage} accessibility: ${JSON.stringify(violations)}`);
+    };
+    await walkTrip(tab, fixture, messages, eventually, check);
+  };
+
+  // Use clean browser storage for every case. Drafts and cached trip data from
+  // one locale or viewport should not change the next case's starting state.
+  const browser = page.context().browser();
+  const session = (await page.context().cookies(origin)).find(
+    (cookie) => cookie.name === 'session'
+  );
+  assert(session);
+  async function runIsolated(locale, theme, width, height, size) {
+    const context = await browser.newContext();
+    const errors = [];
+    try {
+      await context.addCookies([session, { name: 'NEXT_LOCALE', value: locale, url: origin }]);
+      await context.route('**/*', (route) =>
+        route
+          .request()
+          .url()
+          .startsWith(origin + '/')
+          ? route.continue()
+          : route.abort()
+      );
+      const tab = await context.newPage();
+      tab.on('pageerror', (e) => errors.push(e.message));
+      await run(tab, locale, theme, width, height, size);
+      assert.deepEqual(errors, []);
+    } catch (error) {
+      throw new Error(`${locale} ${theme} ${width}px ${size}%: ${error.message}`, {
+        cause: error,
+      });
+    } finally {
+      await context.close();
+    }
+  }
+
+  await runIsolated('en', 'light', 320, 568, 200);
+  pass('P5 keyboard navigation, 200% text, split amounts, focus and settlement on one trip');
+  if (!matrix) return;
+
+  for (const locale of ['zh', 'zh-CN', 'en', 'jp']) {
+    for (const theme of ['light', 'dark']) {
+      for (const [width, height] of [
+        [320, 736],
+        [390, 844],
+        [768, 920],
+        [1280, 920],
+      ]) {
+        for (const size of [100, 200]) {
+          await runIsolated(locale, theme, width, height, size);
+        }
+      }
+      pass(`P5 ${locale} ${theme} keyboard, responsive layout and axe (4 widths × 2 sizes)`);
+    }
+  }
+}
+
+async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventually, check) {
+  const trip = page.locator(`a.trip-card-main[href="/trips/${hashCode}"]`);
+  await trip.waitFor();
+  await check('trips');
+  assert(
+    await page
+      .locator('.trip-card button, .trip-card a')
+      .evaluateAll((actions) => actions.every((el) => el.scrollWidth <= el.clientWidth + 1)),
+    'A trip card action overflows at this text size'
+  );
+  await trip.press('Enter');
+  const today = page.getByTestId('trip-today');
+  await today.getByText(/954/).first().waitFor();
+  assert.match(await today.innerText(), /142/);
+  assert.doesNotMatch(await today.innerText(), /TK999/);
+  await check('today');
+  const booking = today.locator('summary').first();
+  await booking.press('Enter');
+  await today.getByText('TK999').waitFor();
+  await booking.press('Enter');
+  const target = `itinerary-activity-${dayId}-${activityId}`;
+  await today.locator(`a[href="#${target}"]`).first().press('Enter');
+  await page.waitForFunction((id) => document.activeElement?.id === id, target);
+  const row = page.locator(`#${target}`);
+  assert.match(await row.locator('summary').first().innerText(), /42[\s\S]*21/);
+  await check('activity');
+  const record = row.getByRole('button', { name: /東京晴空塔/ });
+  await record.press('Enter');
+  const amount = page.locator('#expense-amount');
+  await amount.waitFor();
+  assert.equal(await page.locator('#expense-description').inputValue(), '東京晴空塔');
+  await amount.scrollIntoViewIfNeeded();
+  assert(
+    await amount.evaluate(
+      (el) => el.getBoundingClientRect().height <= el.closest('form').parentElement.clientHeight
+    )
+  );
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByRole('button', { name: new RegExp(messages.expense.form.splitWith, 'i') })
+    .press('Enter');
+  await dialog
+    .getByRole('radio', { name: messages.expense.split.amount, exact: true })
+    .press('Space');
+  const split = dialog.getByRole('spinbutton').first();
+  await split.waitFor();
+  assert(
+    await split.evaluate((el) => {
+      const form = el.closest('form');
+      const unit = el.nextElementSibling.getBoundingClientRect();
+      const bounds = form.getBoundingClientRect();
+      return (
+        form.scrollWidth <= form.clientWidth &&
+        unit.left >= bounds.left - 1 &&
+        unit.right <= bounds.right + 1
+      );
+    }),
+    'Split amount or currency is outside the form'
+  );
+  await check('form');
+  const submit = page.locator('button[form="expense-form"]:not([value="another"])');
+  await submit.scrollIntoViewIfNeeded();
+  assert(
+    await submit.evaluate((el) => {
+      const button = el.getBoundingClientRect();
+      const sheet = el.closest('[role="dialog"]').getBoundingClientRect();
+      return button.top >= sheet.top - 1 && button.bottom <= sheet.bottom + 1;
+    })
+  );
+  await page.keyboard.press('Escape');
+  await eventually(
+    () => record.evaluate((el) => el === document.activeElement),
+    'Lost focus after Escape'
+  );
+  await page.locator('a[href$="/settlement"]:visible').first().press('Enter');
+  await page.waitForURL('**/settlement');
+  await page.getByText(/142/).first().waitFor();
+  await page
+    .locator('main')
+    .getByText(/NT\$4\b/)
+    .first()
+    .waitFor();
+  await check('settlement');
+  await page.goBack();
+  await today.waitFor();
+  await page.goBack();
+  await trip.waitFor();
+}

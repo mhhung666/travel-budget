@@ -41,9 +41,8 @@ export interface ResponsiveFormSheetProps {
 
 /**
  * 表單容器的響應式雙形態（UI/UX 重設計 5.3）：
- * - 桌機（md+）：置中 Dialog，內容區可捲動、footer 常駐。
- * - 行動端：全螢幕 Sheet 由下滑入 —— 鍵盤彈出時 100dvh 隨可視區收縮，
- *   sticky footer 的送出鍵不會被鍵盤蓋掉（置中 Dialog 的老問題）。
+ * - 桌機（md+）為置中 Dialog，行動端為全螢幕 Sheet。
+ * - 內容區獨立捲動。大字級或鍵盤使可視區太短時，整張表單也可捲到送出鍵。
  */
 export function ResponsiveFormSheet({
   open,
@@ -71,7 +70,13 @@ export function ResponsiveFormSheet({
         hidden={showingSubview}
         inert={showingSubview || undefined}
         aria-hidden={showingSubview || undefined}
-        className={cn('min-h-0 flex-1 overflow-y-auto py-4', isDesktop ? 'px-6' : 'px-4')}
+        className={cn(
+          'relative flex-1 overflow-y-auto py-4',
+          // Leave room for a focused input when large text wraps both action rows.
+          // On a short viewport the whole sheet can scroll to reveal the footer.
+          footer ? 'min-h-[min(7rem,50dvh)]' : 'min-h-0',
+          isDesktop ? 'px-6' : 'px-4'
+        )}
         onScroll={(event) => {
           if (!showingSubview) scrollTop.current = event.currentTarget.scrollTop;
         }}
@@ -93,7 +98,7 @@ export function ResponsiveFormSheet({
           onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
-            'flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-[600px]',
+            'flex max-h-[90dvh] flex-col gap-0 overflow-y-auto p-0 sm:max-w-[600px]',
             showingSubview && '[&>button]:hidden',
             desktopClassName
           )}
@@ -120,7 +125,7 @@ export function ResponsiveFormSheet({
         onCloseAutoFocus={onCloseAutoFocus}
         side="bottom"
         className={cn(
-          'flex h-[100dvh] flex-col gap-0 rounded-none border-t-0 p-0',
+          'flex h-[100dvh] flex-col gap-0 overflow-y-auto rounded-none border-t-0 p-0 [overflow-wrap:anywhere] [&>button]:min-h-[44px] [&>button]:min-w-[44px]',
           showingSubview && '[&>button]:hidden'
         )}
       >
@@ -128,7 +133,7 @@ export function ResponsiveFormSheet({
           className={
             showingSubview
               ? 'sr-only'
-              : 'border-b px-4 pr-14 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-left'
+              : 'border-b pl-4 pr-[min(3.5rem,80px)] pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-left'
           }
         >
           <SheetTitle>{subview?.title ?? title}</SheetTitle>

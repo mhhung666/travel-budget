@@ -561,7 +561,7 @@ export function PaymentScreen({
                   />
                   <Action
                     secondary
-                    label={t.back}
+                    label={t.backShort}
                     disabled={busy}
                     onPress={() => setPrepared(null)}
                   />

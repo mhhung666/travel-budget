@@ -28,6 +28,7 @@
     --accent-foreground: 240 5.9% 10%;
     --accent-warm: 16 85% 55%;
     --destructive: 0 84.2% 60.2%;
+    --destructive-text: 4 72% 42%;
     --destructive-foreground: 0 0% 98%;
     --success: 152 60% 30%;
     --success-foreground: 0 0% 100%;
@@ -67,6 +68,7 @@
     --accent-foreground: 0 0% 98%;
     --accent-warm: 16 90% 62%;
     --destructive: 0 62.8% 30.6%;
+    --destructive-text: 0 88% 76%;
     --destructive-foreground: 0 0% 98%;
     --success: 150 50% 52%;
     --success-foreground: 152 85% 8%;
@@ -98,6 +100,123 @@
 }
 
 @layer components {
+  .app-header {
+    container: app-header / inline-size;
+  }
+
+  /* Keep navigation labels visible before spending space on icons or a name. */
+  @container app-header (max-width: 57rem) {
+    .app-header .header-name,
+    .app-header .header-quick-label,
+    .app-header nav a svg {
+      display: none;
+    }
+
+    .app-header nav a {
+      padding-inline: 8px;
+    }
+
+    .app-header button {
+      min-height: 48px;
+      min-width: 48px;
+      padding-inline: 4px;
+    }
+  }
+
+  @container app-header (max-width: 34rem) {
+    @media (min-width: 768px) {
+      .app-header .app-brand {
+        @apply sr-only;
+      }
+    }
+  }
+
+  @container app-header (max-width: 17rem) {
+    .app-header .app-logo {
+      display: none;
+    }
+  }
+
+  .app-tabs {
+    container: app-tabs / inline-size;
+  }
+
+  /* Reserve enough space for the longer quick-entry label at large text sizes. */
+  @container app-tabs (max-width: 24rem) {
+    .app-tabs > .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) min(31%, 5rem) repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .trip-space {
+    container: trip / inline-size;
+  }
+
+  .trip-space[data-short-viewport] .trip-space-header {
+    position: static;
+  }
+
+  .trip-space[data-short-viewport] .trip-summary {
+    display: block;
+  }
+
+  /* A narrow reading area at larger text sizes needs the full viewport for
+     the active row. Let the navigation scroll with the document. */
+  @container trip (max-width: 19rem) {
+    .trip-space .trip-space-header,
+    .trip-space .itinerary-day-nav {
+      position: static;
+    }
+
+    .trip-space .trip-summary {
+      display: block;
+    }
+
+    .trip-space .trip-space-title {
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+
+    .trip-space-title > h1 {
+      flex-basis: 100%;
+      order: 1;
+    }
+
+    .trip-space-title button {
+      width: 48px;
+      height: 48px;
+      min-width: 48px;
+      min-height: 48px;
+    }
+
+    .trip-space .trip-space-header nav a {
+      min-height: 44px;
+      height: auto;
+      padding-block: 4px;
+    }
+
+    .trip-space .itinerary-activity {
+      grid-template-columns: minmax(0, 1fr) auto;
+      scroll-margin-top: 1rem;
+    }
+
+    .itinerary-activity [data-activity-clock] {
+      align-items: flex-start;
+    }
+
+    .itinerary-activity [data-activity-clock] span {
+      white-space: normal;
+    }
+
+    .itinerary-activity .itinerary-activity-actions {
+      grid-column: 2;
+    }
+
+    .itinerary-activity > .itinerary-activity-info {
+      grid-column: 1 / -1;
+    }
+  }
+
   /* 主區觸發整卡回饋；更多與快捷保留自己的焦點和點擊範圍。 */
   .trip-card-summary[data-stacked='false'] > :last-child {
     padding-left: 12px;

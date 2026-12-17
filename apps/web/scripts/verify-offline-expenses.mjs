@@ -11,6 +11,7 @@ import { chromium } from 'playwright';
 import mongoose from 'mongoose';
 import { SignJWT } from 'jose';
 import { verifyWebLedgerBrowser } from './verify-web-ledger-browser.mjs';
+import { verifyItineraryLedgerBrowser } from './verify-itinerary-ledger-browser.mjs';
 import { up as migrateRequests } from '../migrations/20260912160000-expense-create-requests.js';
 
 const exec = promisify(execFile);
@@ -311,7 +312,7 @@ try {
     await page.getByRole('textbox', { name: 'Amount', exact: true }).fill(String(amount));
   }
   async function submit() {
-    await page.locator('button[form="expense-form"]').click();
+    await page.locator('button[form="expense-form"]:not([value="another"])').click();
     await page.locator('#expense-description').waitFor({ state: 'hidden' });
   }
   await page.goto(expensesUrl);
@@ -338,6 +339,17 @@ try {
     );
   }, 'Form prerequisites were not cached');
   await fill('offline-reload', 13);
+  const formDocument = await page.evaluate(() => performance.timeOrigin);
+  await setConnectivityOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await setConnectivityOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
+  await page.waitForLoadState('networkidle');
+  assert.equal(await page.evaluate(() => performance.timeOrigin), formDocument);
+  assert.equal(await page.locator('#expense-description').inputValue(), 'offline-reload');
+  assert.equal(await page.locator('#expense-amount').inputValue(), '13');
+  assert.equal(await count('offline-reload'), 0);
+  pass('P5 reconnect keeps an unsent expense open without posting it');
   await setConnectivityOffline(true);
   await submit();
   assert.equal((await entries()).filter((entry) => entry.status === 'pending').length, 1);
@@ -481,7 +493,7 @@ try {
       return put.call(this, value, key);
     };
   });
-  await page.locator('button[form="expense-form"]').click();
+  await page.locator('button[form="expense-form"]:not([value="another"])').click();
   await page.getByText('Synthetic storage full', { exact: true }).waitFor();
   assert.equal(await page.locator('#expense-description').inputValue(), 'storage-failure');
   assert.equal(await count('storage-failure'), 0);
@@ -507,8 +519,8 @@ try {
   await fill('tab-two', 37);
   await setConnectivityOffline(true);
   await Promise.all([
-    firstPage.locator('button[form="expense-form"]').click(),
-    secondPage.locator('button[form="expense-form"]').click(),
+    firstPage.locator('button[form="expense-form"]:not([value="another"])').click(),
+    secondPage.locator('button[form="expense-form"]:not([value="another"])').click(),
   ]);
   await Promise.all([
     firstPage.locator('#expense-description').waitFor({ state: 'hidden' }),
@@ -813,6 +825,15 @@ try {
   );
 
   await verifyWebLedgerBrowser({ db, page, origin, userId, idbRead, eventually, pass });
+  await verifyItineraryLedgerBrowser({
+    db,
+    page,
+    origin,
+    userId,
+    eventually,
+    pass,
+    matrix: process.argv.includes('--trip-matrix'),
+  });
   assert.equal(pageErrors.length, 0, `Browser errors: ${pageErrors.join('; ')}`);
 
   await writeFile(

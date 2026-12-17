@@ -36,7 +36,7 @@ export function AmountField({
   const t = useTranslations('expense.form');
   const options = currencyOptions ?? CURRENCY_OPTIONS.map((c) => c.code);
   return (
-    <div className="flex items-center gap-2 rounded-xl border bg-muted/50 px-4 py-2">
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/50 px-[min(1rem,4vw)] py-2">
       <Label htmlFor="expense-amount" className="sr-only">
         {t('amount')}
       </Label>
@@ -53,13 +53,13 @@ export function AmountField({
         type="text"
         inputMode="decimal"
         autoComplete="off"
-        className="h-16 border-none bg-transparent px-0 text-4xl md:text-4xl font-bold tabular-nums shadow-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        className="h-16 min-w-0 flex-[1_1_7rem] border-none bg-transparent px-0 text-4xl md:text-4xl font-bold tabular-nums shadow-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         autoFocus
       />
       <Select value={currency} onValueChange={onCurrencyChange}>
         <SelectTrigger
           aria-label={t('currency')}
-          className="h-11 w-[100px] border-none bg-transparent text-lg font-medium"
+          className="ml-auto h-auto w-auto max-w-full shrink-0 gap-1 border-none bg-transparent px-2 text-lg font-medium"
         >
           <SelectValue placeholder={t('currency')} />
         </SelectTrigger>

@@ -50,12 +50,14 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // UI 語系由 NEXT_LOCALE cookie 決定（見 i18n/config.ts），網址不再帶語言前綴。
   const locale = await getLocale();
+  // Keep the product locale key for next-intl and expose a BCP 47 language to readers.
+  const language = locale === 'jp' ? 'ja' : locale === 'zh' ? 'zh-Hant' : locale;
   const messages = await getMessages();
   const session = await getSession();
   const cacheScope = session ? `user:${session.userId}` : 'guest';
 
   return (
-    <html lang={locale} className={inter.variable} suppressHydrationWarning>
+    <html lang={language} className={inter.variable} suppressHydrationWarning>
       <body className="font-sans antialiased">
         <NextIntlClientProvider messages={messages}>
           <QueryProvider key={cacheScope} cacheScope={cacheScope} authenticated={session != null}>

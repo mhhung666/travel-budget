@@ -53,9 +53,9 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
   return (
     <nav
       aria-label={t('bottomNav')}
-      className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-background/80 md:hidden"
+      className="app-tabs fixed inset-x-0 bottom-0 z-50 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <div className="grid h-16 grid-cols-5">
+      <div className="grid h-16 grid-cols-5 text-center text-[0.6875rem] leading-[1.1] [overflow-wrap:anywhere]">
         {tabs.slice(0, 2).map((tab) => {
           const active = isActive(tab.match);
           return (
@@ -65,12 +65,12 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
               onClick={() => trackNavigation(tab.target, 'mobile_tab')}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium leading-none transition-colors',
+                'flex min-w-0 flex-col items-center justify-center gap-1 font-medium transition-colors',
                 active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
               )}
             >
               <tab.icon className="h-5 w-5 shrink-0" aria-hidden />
-              <span className="whitespace-nowrap">{tab.label}</span>
+              <span className="max-w-full text-balance">{tab.label}</span>
             </Link>
           );
         })}
@@ -80,12 +80,12 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
             trackNavigation('quick_add', 'mobile_tab');
             onQuickAdd();
           }}
-          className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold leading-none text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          <span className="-mt-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md">
+          <span className="-mt-3 flex h-[min(2.5rem,16vw)] w-[min(2.5rem,16vw)] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md">
             <ReceiptText className="h-5 w-5" aria-hidden />
           </span>
-          <span className="whitespace-nowrap">{t('quickAdd')}</span>
+          <span className="max-w-full text-balance">{t('quickAdd')}</span>
         </button>
         {tabs.slice(2).map((tab) => {
           const active = isActive(tab.match);
@@ -96,12 +96,12 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
               onClick={() => trackNavigation(tab.target, 'mobile_tab')}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium leading-none transition-colors',
+                'flex min-w-0 flex-col items-center justify-center gap-1 font-medium transition-colors',
                 active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
               )}
             >
               <tab.icon className="h-5 w-5 shrink-0" aria-hidden />
-              <span className="whitespace-nowrap">{tab.label}</span>
+              <span className="max-w-full text-balance">{tab.label}</span>
             </Link>
           );
         })}

@@ -1,6 +1,7 @@
 'use client';
 import { TripLedgerProvider } from '@/components/trips/space/LedgerCurrency';
 import { RecordPaymentDialog } from '@/components/trips/DeferredDialogs';
+import { combineReadStates } from '@/lib/queryReadState';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
 import { useMemo, useState } from 'react';
@@ -14,14 +15,7 @@ import {
   type PaymentMemberOption,
 } from '@/components/settlement';
 import { ExportMenu } from '@/components/export';
-import {
-  useCurrentUser,
-  useMembers,
-  useSettlement,
-  useTrip,
-  useTripMembership,
-  usePaymentMutations,
-} from '@/hooks/queries';
+import { useSettlement, useTrip, useTripMembership, usePaymentMutations } from '@/hooks/queries';
 import { useDialog } from '@/hooks/useDialog';
 import { useToast } from '@/hooks/use-toast';
 import { ConfirmDialog } from '@/components/common';
@@ -40,7 +34,6 @@ export default function SettlementPage() {
   const tCommon = useTranslations('common');
   const { toast } = useToast();
 
-  const { data: currentUser } = useCurrentUser();
   const tripQuery = useTrip(tripId);
   const { data: trip } = tripQuery;
   const settlementQuery = useSettlement(tripId);
@@ -49,9 +42,11 @@ export default function SettlementPage() {
     isLoading: loading,
   } = settlementQuery;
   const membership = useTripMembership(tripId);
-  const { isMember } = membership;
+  const { isMember, currentUser, members } = membership;
+  // One interrupted page load can fail all three reads. One retry must also
+  // restore membership before enabling settlement actions.
+  const reads = combineReadStates([tripQuery, settlementQuery, membership.query]);
   const paymentMutations = usePaymentMutations(tripId);
-  const { data: members = [] } = useMembers(tripId);
   const { openAddExpense } = useTripSpaceActions();
 
   const recordDialog = useDialog<{
@@ -195,14 +190,12 @@ export default function SettlementPage() {
     return <SettlementSkeleton />;
   }
 
-  if (settlementQuery.data === undefined) return <QueryStatus query={settlementQuery} />;
+  if (settlementQuery.data === undefined) return <QueryStatus query={reads} />;
 
   return (
     <TripLedgerProvider value={settlementQuery.data.ledger?.baseCurrency ?? null}>
       <div className="container mx-auto max-w-6xl py-4 px-4 sm:px-6">
-        <QueryStatus query={tripQuery} />
-        <QueryStatus query={settlementQuery} />
-        <QueryStatus query={membership.query} />
+        <QueryStatus query={reads} />
         {/* 頁首由行程空間殼提供，此列只放匯出 */}
         <div className="mb-4 flex items-center justify-end">
           <ExportMenu

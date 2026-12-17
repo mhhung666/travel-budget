@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { ExpenseActivity } from './ExpenseActivity';
 import { ApiError } from '@/api/client';
 import { messages, type AppLocale } from '@/i18n/messages';
@@ -1067,5 +1068,10 @@ it.each([null, { dayId: tripId, activityId: '5'.repeat(24) }])(
     const result = saved.find((n) => 'activityId' in n.props);
     expect(result?.props).toMatchObject({ tripId, activityId: link?.activityId });
     expect(result?.props).not.toHaveProperty('onSelect');
+    find('backToExpense').onPress();
+    expect(router.dismissTo).toHaveBeenLastCalledWith({
+      pathname: '/trips/[id]/expenses/[expenseId]',
+      params: { id: tripId, expenseId },
+    });
   }
 );

@@ -29,6 +29,8 @@ CI 保留共用契約測試（`packages/contracts/test/*.test.ts`）、Web 的�
 
 本機與 CI 使用同一個 `pnpm --filter @travel-budget/web test:member-db` 入口；先將 `MONGODB_MEMBER_TEST_URI` 指向可丟棄的 replica set，並設定 `MONGODB_MEMBER_TEST_ALLOW_WRITES=1`。使用這組環境變數的新測試請加入 [測試清單](../apps/web/vitest.member-db.config.ts)。相簿與金額彙總測試有各自的資料庫設定。
 
+[跨平台驗收](../apps/mobile/docs/LOCAL_ACCEPTANCE.md#p5-跨平台流程)共用隔離旅行。Web 從根目錄執行 `pnpm --filter @travel-budget/web test:offline-browser --trip-matrix`，需要 Docker 與 Google Chrome。腳本會建置 PWA 並啟動獨立本機服務。省略 `--trip-matrix` 可只跑離線案例和一組窄版鍵盤流程。
+
 App 和後端獨立發布，既有已安裝 App 不會跟 repository 更新同步。原生契約為 `/api/v2`（`/api/v1` 已於 B5d-2 退役），契約更動保持 v2 向下相容；先部署相容後端，再發布需要該能力的 App。Native bundle 匯出不能取代 iOS／Android 模擬器與真機驗收。
 
 ## 版本與部署

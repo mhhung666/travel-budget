@@ -126,9 +126,12 @@ export default function TripContextOverview({
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
-      <section aria-label={tTrip('info')} className="mb-3 rounded-xl border bg-card px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+      <section
+        aria-label={tTrip('info')}
+        className="mb-3 rounded-xl border bg-card px-[min(1rem,4vw)] py-3 [overflow-wrap:anywhere]"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 grow basis-32 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <TripDestination destination={trip.destination_location} truncate />
             {hasDates && (
               <span className="flex items-center gap-1.5 tabular-nums">
@@ -139,7 +142,7 @@ export default function TripContextOverview({
               </span>
             )}
           </div>
-          <div className="-my-1 -mr-2 flex shrink-0 items-center">
+          <div className="-my-1 ml-auto flex flex-wrap items-center sm:-mr-2">
             {isAdmin && (
               <Button
                 size="icon"

@@ -313,8 +313,7 @@ it('revocation cancellation writes nothing; changed raw identity is reviewed aga
   await open();
   action('confirmPayment').onPress();
   await flush();
-  const cancel = nodes(render()).findLast((n) => n.props.label === 'back' && n.props.onPress);
-  cancel!.props.onPress!();
+  action('backShort').onPress();
   expect(h.confirm).not.toHaveBeenCalled();
   const latest = {
     ...old,
@@ -419,7 +418,9 @@ it('review contains distinct same-name parties, amount, trimmed note and visible
   expect(nodes(render()).some((n) => n.props.children === 'paymentDeviation')).toBe(true);
   expect(action('recordPayment').variant).toBe('primary');
   expect(h.confirm).not.toHaveBeenCalled();
-  action('back').onPress();
+  action('backShort').onPress();
+  expect(input('amountTwd').value).toBe('60.01');
+  expect(h.confirm).not.toHaveBeenCalled();
   input('amountTwd', '10');
   expect(nodes(render()).some((n) => n.props.testID === 'payment-submit')).toBe(false);
 });

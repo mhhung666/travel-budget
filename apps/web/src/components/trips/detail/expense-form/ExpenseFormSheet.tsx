@@ -384,7 +384,7 @@ export default function ExpenseFormSheet({
             tripName ? (
               <span className="flex min-w-0 flex-col">
                 <span>{formTitle}</span>
-                <span className="truncate text-sm font-normal text-muted-foreground">
+                <span className="text-sm font-normal text-muted-foreground [overflow-wrap:anywhere]">
                   {tExpense('form.recordingTo', { trip: tripName })}
                 </span>
               </span>
@@ -394,7 +394,7 @@ export default function ExpenseFormSheet({
           }
           description={tExpense('form.formDescription')}
           footer={
-            <div className="flex w-full items-center justify-end gap-2">
+            <div className="flex w-full flex-wrap items-stretch justify-end gap-2 [overflow-wrap:anywhere] md:items-center">
               <Button
                 type="button"
                 variant="outline"
@@ -408,7 +408,7 @@ export default function ExpenseFormSheet({
                 type="submit"
                 form={FORM_ID}
                 disabled={submitDisabled}
-                className="h-auto min-h-12 whitespace-normal max-md:flex-1 max-md:px-2 max-md:text-base"
+                className="h-auto min-h-12 min-w-0 whitespace-normal max-md:min-h-[48px] max-md:flex-[1_1_8rem] max-md:px-2 max-md:py-2 max-md:text-base"
               >
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {submitLabel}
@@ -419,7 +419,7 @@ export default function ExpenseFormSheet({
                   form={FORM_ID}
                   value="another"
                   variant="outline"
-                  className="-order-1 h-auto min-h-12 whitespace-normal max-md:flex-1 max-md:px-2"
+                  className="-order-1 h-auto min-h-12 min-w-0 whitespace-normal max-md:min-h-[48px] max-md:flex-[1_1_8rem] max-md:px-2 max-md:py-2"
                   disabled={submitDisabled}
                 >
                   {tExpense('form.quick.saveAnother')}
@@ -433,10 +433,10 @@ export default function ExpenseFormSheet({
             inert={submitting}
             id={FORM_ID}
             onSubmit={handleSubmit}
-            className="space-y-3"
+            className="space-y-3 [overflow-wrap:anywhere]"
           >
             {queued && (
-              <p role="status" className="truncate text-sm font-medium text-primary">
+              <p role="status" className="text-sm font-medium text-primary">
                 {tOffline('queuedTitle')} · {queued}
               </p>
             )}
@@ -512,7 +512,7 @@ export default function ExpenseFormSheet({
                 <Button
                   type="button"
                   variant="ghost"
-                  className="min-h-11 text-primary"
+                  className="h-auto min-h-11 max-w-full whitespace-normal text-foreground"
                   onClick={() => detachActivity(!sourceDay)}
                 >
                   {tActivity('detach')}
@@ -590,7 +590,7 @@ export default function ExpenseFormSheet({
                 className={
                   hasValidExchangeRate
                     ? '-mt-2 px-1 text-xs text-muted-foreground'
-                    : '-mt-2 px-1 text-xs font-medium text-destructive'
+                    : '-mt-2 px-1 text-xs font-medium text-destructive-text'
                 }
               >
                 {conversionSummary}
@@ -656,7 +656,7 @@ export default function ExpenseFormSheet({
               <Button
                 type="button"
                 variant="ghost"
-                className="h-auto min-h-11 w-full justify-between rounded-lg border px-3 py-2 text-left font-normal hover:bg-muted/60"
+                className="h-auto min-h-11 w-full justify-between whitespace-normal [overflow-wrap:anywhere] rounded-lg border px-3 py-2 text-left font-normal hover:bg-muted/60"
                 onClick={() => setShowSplit(!showSplit)}
                 aria-expanded={showSplit}
               >
@@ -664,7 +664,7 @@ export default function ExpenseFormSheet({
                   <span className="text-xs text-muted-foreground">
                     {tExpense('form.splitWith')}
                   </span>
-                  <span className="truncate font-medium">{splitSummary}</span>
+                  <span className="font-medium">{splitSummary}</span>
                 </span>
                 {showSplit ? (
                   <ChevronUp className="h-4 w-4" />
@@ -697,7 +697,7 @@ export default function ExpenseFormSheet({
             <Button
               type="button"
               variant="ghost"
-              className="h-auto min-h-11 w-full justify-between rounded-lg border bg-muted/30 px-3 py-2 text-left font-normal text-muted-foreground hover:bg-muted/60"
+              className="h-auto min-h-11 w-full justify-between whitespace-normal [overflow-wrap:anywhere] rounded-lg border bg-muted/30 px-3 py-2 text-left font-normal text-muted-foreground hover:bg-muted/60"
               onClick={() => setShowAdvanced(!advancedOpen)}
               aria-expanded={advancedOpen}
               disabled={rateMissing}

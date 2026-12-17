@@ -4,6 +4,7 @@ import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 import { useLocale, useTranslations } from 'next-intl';
 import { ArrowRight, Plus, Trash2, ReceiptText } from 'lucide-react';
 import type { PaymentRecord } from '@/types';
+import { intlLocale } from '@/lib/relativeTime';
 import { formatCurrency } from '@/constants/currencies';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -32,12 +33,12 @@ export default function PaymentHistory({
   const baseCurrency = useLedgerCurrency();
   const t = useTranslations('settlement');
   const locale = useLocale();
-  const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
+  const dateFmt = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium' });
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
-        <CardTitle className="text-lg font-semibold flex items-center gap-2">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 px-[min(1.5rem,5vw)] pb-4 [overflow-wrap:anywhere]">
+        <CardTitle className="flex min-w-0 flex-wrap items-center gap-2 text-lg font-semibold">
           <ReceiptText className="h-5 w-5 text-muted-foreground" />
           {t('paymentHistory')}
           {payments.length > 0 && (
@@ -48,7 +49,7 @@ export default function PaymentHistory({
           <Button
             size="sm"
             variant={hasExpenses ? 'outline' : 'ghost'}
-            className={hasExpenses ? 'gap-1' : 'gap-1 text-muted-foreground'}
+            className={`h-auto max-w-full gap-1 whitespace-normal ${hasExpenses ? '' : 'text-muted-foreground'}`}
             onClick={onRecord}
           >
             <Plus className="h-4 w-4" />
@@ -56,7 +57,7 @@ export default function PaymentHistory({
           </Button>
         )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-[min(1.5rem,5vw)] [overflow-wrap:anywhere]">
         {payments.length === 0 ? (
           <p className="text-center text-sm text-muted-foreground py-6">
             {t(hasExpenses || !canManage ? 'paymentHistoryEmpty' : 'paymentHistoryNoExpenses')}
@@ -66,20 +67,20 @@ export default function PaymentHistory({
             {payments.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5 [overflow-wrap:anywhere]"
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-sm font-medium">
-                    <span className="truncate">{p.fromName}</span>
+                  <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                    <span className="min-w-0">{p.fromName}</span>
                     <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{p.toName}</span>
+                    <span className="min-w-0">{p.toName}</span>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {dateFmt.format(new Date(p.createdAt))}
                     {p.note ? ` · ${p.note}` : ''}
                   </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="font-semibold tabular-nums text-success">
                     {formatCurrency(p.amount, baseCurrency)}
                   </span>
@@ -87,7 +88,7 @@ export default function PaymentHistory({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
+                      className="min-h-11 min-w-11 text-destructive-text hover:text-destructive-text hover:bg-destructive/10"
                       onClick={() => onDelete(p.id)}
                       aria-label={t('deletePayment')}
                     >

@@ -2,7 +2,7 @@
 
 從 [Web 與 Mobile 產品設計規格](design/README.md) 查一項功能在兩端怎麼用、哪些規則共用、差異在哪裡。要安裝或啟動專案，從 [根 README](../README.md) 開始。
 
-查看 [Web 與 Mobile 開發路線](../apps/mobile/docs/ROADMAP.md#建議開發順序)，可掌握建議優先順序、目前進度與驗收重點。
+查看 [Web 與 Mobile 開發路線](../apps/mobile/docs/ROADMAP.md#產品改善)，可掌握產品改善進度與後續驗收重點。
 
 ## 按工作找文件
 

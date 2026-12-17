@@ -153,11 +153,11 @@ export default function TripsPage() {
   return (
     <div className="container mx-auto max-w-6xl px-4 py-6">
       {feedback}
-      <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-2 gap-y-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_auto]">
         <h1
           ref={heading}
           tabIndex={-1}
-          className="text-2xl font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-w-0 text-2xl font-bold [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {t('title')}
         </h1>
@@ -167,7 +167,7 @@ export default function TripsPage() {
               onClick={() => setShowCreateModal(true)}
               disabled={!online}
               variant="outline"
-              className="min-h-12 whitespace-normal gap-2"
+              className="h-auto min-h-12 max-w-full gap-2 whitespace-normal [overflow-wrap:anywhere]"
             >
               <Plus size={16} />
               {t('createTrip')}
@@ -175,13 +175,13 @@ export default function TripsPage() {
           </div>
         )}
         {trips.length > 0 && (
-          <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 md:col-span-1 md:col-start-2 md:row-start-1">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 md:col-start-2 md:row-start-1 md:w-auto">
             <span className="text-sm text-muted-foreground md:hidden">{t('joinHint')}</span>
             <Button
               onClick={() => setShowJoinModal(true)}
               disabled={!online}
               variant="ghost"
-              className="min-h-12 whitespace-normal gap-2 text-primary"
+              className="h-auto min-h-12 max-w-full gap-2 whitespace-normal [overflow-wrap:anywhere] text-primary"
             >
               <UserPlus size={16} />
               {t('joinTrip')}

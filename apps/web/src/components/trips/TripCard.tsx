@@ -200,7 +200,7 @@ export default function TripCard({
             settlement ? (
               <Button
                 variant="outline"
-                className="min-h-12 h-auto max-w-full rounded-xl whitespace-normal text-primary"
+                className="min-h-12 h-auto max-w-full gap-[min(0.5rem,2vw)] rounded-xl whitespace-normal px-[min(1rem,3vw)] text-primary [overflow-wrap:anywhere]"
                 asChild
               >
                 <Link href={ROUTES.TRIP_SETTLEMENT(trip.hash_code)}>
@@ -211,7 +211,7 @@ export default function TripCard({
             ) : (
               <Button
                 variant="outline"
-                className="min-h-12 h-auto max-w-full rounded-xl whitespace-normal text-primary"
+                className="min-h-12 h-auto max-w-full gap-[min(0.5rem,2vw)] rounded-xl whitespace-normal px-[min(1rem,3vw)] text-primary [overflow-wrap:anywhere]"
                 onClick={() => onQuickExpense?.(trip)}
               >
                 <ReceiptText className="h-4 w-4" />

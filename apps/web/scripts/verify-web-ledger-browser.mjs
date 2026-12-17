@@ -138,7 +138,7 @@ export async function verifyWebLedgerBrowser({
       await route.abort('failed');
     } else await route.continue();
   });
-  await page.locator('button[form="expense-form"]').click();
+  await page.locator('button[form="expense-form"]:not([value="another"])').click();
   await eventually(
     async () =>
       dropped &&
@@ -195,7 +195,7 @@ export async function verifyWebLedgerBrowser({
         true
       );
     }
-    await page.locator('button[form="expense-form"]').click();
+    await page.locator('button[form="expense-form"]:not([value="another"])').click();
     await page.locator('#expense-description').waitFor({ state: 'hidden' });
     const filter = { trip: usdTrip, description };
     await eventually(

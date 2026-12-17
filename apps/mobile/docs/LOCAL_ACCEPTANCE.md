@@ -2,7 +2,7 @@
 
 此流程啟動 `apps/web` 的實際 HTTP routes 與獨立 MongoDB，提供可丟棄的測試帳號。自動檢查不依賴正式資料或遠端服務，也不取代原生 SecureStore、操作介面與真機驗收。
 
-更新於 2026-12-17。此文件保留可重跑操作與尚未驗收案例；工程／歷史裝置結果集中至 [封存摘要](archive/README.md) 與 [證據](archive/ACCEPTANCE.md)。iPhone／iPad 優先、Android 後續裝置工作延後；舊 TWD／U 例子以現行基準幣別／名冊／T3b 規則為準。
+更新於 2026-12-17。此文件保留可重跑操作與尚未驗收案例；工程／歷史裝置結果集中至 [封存摘要](archive/README.md) 與 [證據](archive/ACCEPTANCE.md)。iPhone／iPad 優先，Android 真機驗收延後；舊 TWD／U 例子以現行基準幣別／名冊／T3b 規則為準。
 
 | 範圍              | 狀態                                                                                                      |
 | ----------------- | --------------------------------------------------------------------------------------------------------- |
@@ -16,7 +16,7 @@
 
 ## P5 跨平台流程
 
-用一般成員「小米」找出東京自由行，從今日概覽開啟東京晴空塔，檢查訂位、活動分攤、記帳預填及返回焦點，再到結算核對餘額。共用[操作規格](../../../docs/design/README.md#介面與互動)與[測試資料](../../web/scripts/itinerary-ledger-fixture.mjs)。
+以一般成員身分找出東京自由行，從今日概覽開啟東京晴空塔，檢查訂位、活動分攤、記帳預填及返回焦點，再到結算核對餘額。共用[操作規格](../../../docs/design/README.md#介面與互動)與[測試資料](../../web/scripts/itinerary-ledger-fixture.mjs)。
 
 - 今天全團付款 NT$142。旅伴付的 NT$100 分配到三天，本人分攤 NT$25。本人為活動付四筆共 NT$42，兩人均攤。第二天合計 NT$75.33，活動本人分攤 NT$21，整趟本人分攤 NT$46，剩餘預算 NT$954，待付 NT$4。
 - `pnpm --filter @travel-budget/web test:mobile-api` 會核對實際 HTTP 回應。要操作畫面，改用[保留環境](#保留環境供裝置操作)，裝置日期須與測試旅行第二天相同。先確認 Metro 實際使用隔離 API，再以 `mobile-itinerary` 登入並留在「我的旅行」頁頂。
@@ -30,7 +30,13 @@ export MAESTRO_REMAINING=954 MAESTRO_PAYABLE=4 MAESTRO_TOTAL=142
 maestro --device "$DEVICE" test --debug-output "$(mktemp -d)" apps/mobile/maestro/flows/itinerary-ledger.yaml
 ```
 
-本機 iPhone 模擬器與 Android 模擬器已驗四語、深淺色、預設與大字級，核對截圖、可及名稱、返回與數字鍵盤。另用同一隔離旅行分別從三端實際新增支出，核對每筆只入帳一次。iOS 模擬結算 503、Android 中斷本機 API 連線，恢復後可重試。尚未驗真機、iPad、VoiceOver／TalkBack 實際朗讀與一般使用者操作時間。
+在根目錄執行 `pnpm --filter @travel-budget/web test:offline-browser`，核對 PWA 重新連線保留輸入，以及 320 × 568、200% 文字時的活動聚焦、分帳、Esc 和返回。加上 `--trip-matrix` 會在 Chrome 檢查 64 組畫面（四語、深淺色、320／390／768／1280px、100%／200% 字級），在旅行列表、今日、活動、記帳和結算執行 axe。
+
+本機以 Chrome 跑完上述案例，另以 Playwright WebKit、Firefox 各核對 64 組畫面的鍵盤操作、版面溢出和自動無障礙掃描。另驗結算讀取失敗後一次重試恢復成員操作。Safari 真機仍待驗。
+
+iPhone 與 Android 模擬器已驗四語、深淺色、預設與大字級。iPad 模擬器另驗繁中深色最大字級及英語淺色預設字級。Web、iPhone 與 Android 分別在同一趟隔離旅行實際新增支出，每筆只入帳一次。另驗 App 更換或解除活動後，Web 可讀回關聯，跨日分配與非均分金額維持原值。iOS 模擬結算 503、Android 中斷本機 API 連線，恢復後可重試。
+
+iPhone、iPad 的英語畫面通過 Xcode 對旅行列表、今日、行程、記帳的對比、點擊區、文字裁切、可及名稱與控制項類型檢查。Android 模擬器開啟 TalkBack 後，以鍵盤開啟下一個活動、續填草稿、返回，確認焦點回到活動標題。真機、VoiceOver／TalkBack 實際朗讀與一般使用者操作時間仍待驗。
 
 ## 跨日活動驗收
 
@@ -448,7 +454,7 @@ EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:PORT \
   pnpm --filter travel-budget-mobile exec expo start --android --localhost --port 8082
 ```
 
-驗收使用 `EXPO_NO_DOTENV=1`，Metro 會同時排除開發套件內的 `.env*` 模組，避免已存網址覆寫命令列。切換環境須重啟 Metro，啟動 App 前核對實際 bundle 的 API／網站 origin 與 fixture 相符。不同環境同時執行時使用獨立 source 與 Metro cache。一般開發不帶此旗標，照常讀取環境檔。
+驗收使用 `EXPO_NO_DOTENV=1`，Metro 會同時排除開發套件內的 `.env*` 模組，避免已存網址覆寫命令列。切換環境須重啟 Metro。若用 `CI=1` 啟動，修改程式後也須重啟。啟動 App 前核對實際 bundle 的 API／網站 origin 與 fixture 相符。不同環境同時執行時使用獨立 source 與 Metro cache。一般開發不帶此旗標，照常讀取環境檔。
 
 iOS 指令固定 IPv4 優先，避免 Metro 只監聽 `::1`、Expo Go 卻連到 `127.0.0.1` 的不一致。Expo CLI 會安裝相容的 Expo Go；此階段不需要正式 App ID、簽章或 EAS project。development build 與正式套件驗收仍是後續工作。
 

@@ -32,11 +32,9 @@ describe('Phase 3 information architecture contracts', () => {
     expect(source).not.toMatch(/track\([^)]*(tripId|hashCode|amount|description|userId)/);
   });
 
-  it('compacts the trip shell and avoids duplicate subtab names', () => {
+  it('avoids duplicate subtab names', () => {
     const source = readSource('components', 'trips', 'space', 'TripSpaceShell.tsx');
 
-    expect(source).toContain('isCompact');
-    expect(source).toContain('window.scrollY > 64');
     expect(source).toContain("tTrip('tabs.dailyItinerary')");
     expect(source).toContain("tTrip('tabs.expenseList')");
     expect(source).toContain("tTrip('tabs.spendingAnalysis')");
