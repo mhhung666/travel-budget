@@ -1,6 +1,7 @@
 import mongoose, { Types } from 'mongoose';
 import type { TripShareEstimates } from '@travel-budget/contracts';
-import { Trip, Expense } from '@/models';
+import { Trip } from '@/models';
+import { personalExpenseRows } from './personalExpenseRead';
 import { dbConnect } from './mongodb';
 import { readCurrencyPreference } from './accountProfile';
 import { baseCurrency, ledgerOf, validateLedgerChildrenBatch } from './ledger';
@@ -30,12 +31,11 @@ export async function readTripShareEstimates(
   if (!foreign.length) return response;
   await validateLedgerChildrenBatch(mongoose.connection.db!, foreign);
 
-  const expenses = await Expense.find({
-    trip: { $in: foreign.map((row) => row._id) },
-    'splits.user': actor,
-  })
-    .select('trip amount date baseCurrency splits')
-    .lean<ExpenseRow[]>();
+  const expenses = await personalExpenseRows<ExpenseRow>(
+    actor,
+    foreign.map((row) => row._id),
+    { trip: 1, amount: 1, date: 1, baseCurrency: 1, splits: 1 }
+  );
   const shares = expenses.map((expense) => ({
     ...personalShare(expense, actor),
     tripId: expense.trip.toString(),

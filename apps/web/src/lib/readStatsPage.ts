@@ -13,7 +13,12 @@ import {
   encodeStatsExpenseCursor,
   type StatsExpenseCursor,
 } from './statsExpenseCursor';
-import { buildStatsExpensePagePipeline, personalSplitStages } from './statsExpenseQuery';
+import {
+  buildStatsExpensePagePipeline,
+  personalSplitStages,
+  splitMemberFilter,
+} from './statsExpenseQuery';
+import { personalExpenseRows } from './personalExpenseRead';
 
 const PAGE_SIZE = 20;
 type Trip = { _id: Types.ObjectId; name: string; baseCurrency?: string };
@@ -155,7 +160,7 @@ export async function readStatsPage(
   const userId = new Types.ObjectId(actor);
   const match: Record<string, unknown> = {
     trip: { $in: selected.map((t) => t._id) },
-    'splits.user': userId,
+    'splits.user': splitMemberFilter(userId),
   };
   if (expenseId) match._id = new Types.ObjectId(expenseId);
   if (category) match.category = category;
@@ -171,21 +176,22 @@ export async function readStatsPage(
   if (filters.itemId) {
     // Resolve the anchor against this member and the original report range only. A period
     // or trip filter may narrow the group even when the anchor itself is on a different day.
-    const anchor = await Expense.findOne({
-      _id: filters.itemId,
-      trip: { $in: trips.map((t) => t._id) },
-      'splits.user': userId,
-      ...(options.startDate || options.endDate
-        ? {
-            date: {
-              ...(options.startDate ? { $gte: new Date(options.startDate) } : {}),
-              ...(options.endDate ? { $lte: new Date(options.endDate + 'T23:59:59.999Z') } : {}),
-            },
-          }
-        : {}),
-    })
-      .select('category description')
-      .lean<{ category?: string; description?: string }>();
+    const [anchor] = await personalExpenseRows<{ category?: string; description?: string }>(
+      actor,
+      trips.map((t) => t._id),
+      { category: 1, description: 1 },
+      {
+        expenseId: filters.itemId,
+        ...(options.startDate || options.endDate
+          ? {
+              date: {
+                ...(options.startDate ? { $gte: new Date(options.startDate) } : {}),
+                ...(options.endDate ? { $lte: new Date(options.endDate + 'T23:59:59.999Z') } : {}),
+              },
+            }
+          : {}),
+      }
+    );
     if (!anchor?.description || (category && category !== (anchor.category || 'other')))
       return empty;
     match.description = anchor.description;

@@ -1,6 +1,7 @@
 import mongoose, { Types } from 'mongoose';
 import type { z } from 'zod';
-import { Trip, Expense } from '@/models';
+import { Trip } from '@/models';
+import { personalExpenseRows } from './personalExpenseRead';
 import type { StatsData, PersonalTripStat, ExpenseDetail } from '@/types';
 import { baseCurrency, validateLedgerChildrenBatch } from './ledger';
 import { roundMoney, moneyTotal } from './money';
@@ -182,31 +183,41 @@ export async function readPersonalReport(
   const rangeStart = startDate ? new Date(`${startDate}T00:00:00.000Z`) : null;
   const rangeEnd = endDate ? new Date(`${endDate}T23:59:59.999Z`) : null;
 
-  const membership = { trip: { $in: tripIds }, 'splits.user': userId };
   const dateFilter: Record<string, Date> = {};
   if (rangeStart) dateFilter.$gte = rangeStart;
   if (rangeEnd) dateFilter.$lte = rangeEnd;
 
-  const expenses = await Expense.find({
-    ...membership,
-    ...(rangeStart || rangeEnd ? { date: dateFilter } : {}),
-  })
-    .select('amount category date description splits trip tags baseCurrency')
-    .lean<LeanStatExpense[]>();
+  const expenses = await personalExpenseRows<LeanStatExpense>(
+    userId,
+    tripIds,
+    {
+      amount: 1,
+      category: 1,
+      date: 1,
+      description: 1,
+      splits: 1,
+      trip: 1,
+      tags: 1,
+      baseCurrency: 1,
+    },
+    rangeStart || rangeEnd ? { date: dateFilter } : {}
+  );
 
   const period = expenses.length
     ? previousYearRange(startDate, endDate, localReportDay(Date.now(), options.offsetMinutes))
     : null;
   const previous = period
-    ? await Expense.find({
-        ...membership,
-        date: {
-          $gte: new Date(period.startDate),
-          $lte: new Date(period.endDate + 'T23:59:59.999Z'),
-        },
-      })
-        .select('amount date splits baseCurrency')
-        .lean<Parameters<typeof personalShare>[0][]>()
+    ? await personalExpenseRows<Parameters<typeof personalShare>[0]>(
+        userId,
+        tripIds,
+        { amount: 1, date: 1, splits: 1, baseCurrency: 1 },
+        {
+          date: {
+            $gte: new Date(period.startDate),
+            $lte: new Date(period.endDate + 'T23:59:59.999Z'),
+          },
+        }
+      )
     : [];
   const shares = expenses.map((e) => personalShare(e, userId));
   const priorShares = previous.map((e) => personalShare(e, userId));

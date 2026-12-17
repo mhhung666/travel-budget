@@ -11,11 +11,16 @@ interface BuildStatsExpensePagePipelineOptions {
   pageSize: number;
 }
 
+export function splitMemberFilter(id: string | Types.ObjectId) {
+  const objectId = typeof id === 'string' ? new Types.ObjectId(id) : id;
+  return { $in: [objectId, objectId.toHexString()] };
+}
+
 export function personalSplitStages(userId: Types.ObjectId): PipelineStage[] {
   return [
     { $set: { splits: normalizedSplitsExpr() } },
     { $unwind: '$splits' },
-    { $match: { 'splits.user': userId } },
+    { $match: { 'splits.user': splitMemberFilter(userId) } },
   ];
 }
 

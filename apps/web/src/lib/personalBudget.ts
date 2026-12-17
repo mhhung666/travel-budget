@@ -9,6 +9,7 @@ import { currentLedger, LedgerError } from './ledger';
 import { moneyTotal } from './money';
 import { personalShare, readShareRates, projectShares, type LedgerShare } from './personalSpending';
 import { readCurrencyPreference } from './accountProfile';
+import { splitMemberFilter } from './statsExpenseQuery';
 import { TripWriteError, withTripReadInDatabase } from './tripWriteTransaction';
 
 type ShareRow = Parameters<typeof personalShare>[0];
@@ -65,19 +66,17 @@ export async function readPersonalBudget(
     tripId,
     actor,
     async (_session, options) => {
-      const parent = await db
-        .collection('trips')
-        .findOne(access, {
-          ...options(),
-          projection: { startDate: 1, endDate: 1, 'members.$': 1 },
-        });
+      const parent = await db.collection('trips').findOne(access, {
+        ...options(),
+        projection: { startDate: 1, endDate: 1, 'members.$': 1 },
+      });
       if (!parent) throw new TripWriteError('FORBIDDEN');
       const total: number | null = parent.members[0].budget?.total ?? null;
       const ledger = currentLedger();
       const rows = db
         .collection<ShareRow & { trip: mongo.ObjectId }>('expenses')
         .find(
-          { trip, 'splits.user': user },
+          { trip, 'splits.user': splitMemberFilter(user) },
           { ...options(), projection: { amount: 1, baseCurrency: 1, date: 1, splits: 1 } }
         );
       const shares: LedgerShare[] = [];

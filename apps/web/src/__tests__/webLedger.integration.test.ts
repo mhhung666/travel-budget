@@ -666,6 +666,46 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
       data: { display: null, spent: 100, total: null },
     });
   });
+  it('matches imported string IDs without mixing members across budget, estimate, report and item pages', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json([usdRate]))
+    );
+    await db.collection('expenses').updateOne(
+      { _id: expense },
+      {
+        $set: { 'splits.0.user': actor.toString(), 'splits.1.user': peer.toString() },
+      }
+    );
+    expect(await getTripShell(trip.toString())).toMatchObject({ data: { total_spent: 8 } });
+    expect(await personalBudget(trip.toString(), 0)).toMatchObject({
+      data: { spent: 8, display: { spent: 256 } },
+    });
+    const stats = await getStats({ displayCurrency: 'TWD' });
+    if (!stats.success) throw new Error(stats.error);
+    expect(stats.data).toMatchObject({ totalAmount: 356, totalExpenses: 2 });
+    const query = {
+      displayCurrency: 'TWD',
+      ratesAsOf: stats.data.report!.ratesAsOf,
+      filters: { itemId: expense.toString() },
+    };
+    for (const sort of ['dateAsc', 'amountDesc'] as const)
+      expect(await getStatsExpensePage({ ...query, sort })).toMatchObject({
+        data: {
+          items: [{ id: expense.toString(), amount: 8, conversion: { displayAmount: 256 } }],
+        },
+      });
+    expect(await getYearInReview(2026, 'TWD')).toMatchObject({
+      data: { review: { totalSpend: 356 } },
+    });
+    expect(await tripEstimates([trip.toString()])).toMatchObject({
+      data: { items: [{ mySpent: 8, displayAmount: 256 }] },
+    });
+    h.session.mockResolvedValue({ userId: third.toString() });
+    expect(await getStatsExpensePage(query)).toMatchObject({ data: { items: [] } });
+    expect(await personalBudget(trip.toString(), 0)).toMatchObject({ data: { spent: 0 } });
+  });
+
   it('retains ledger amounts when historical and reference rates are unavailable', async () => {
     vi.stubGlobal(
       'fetch',

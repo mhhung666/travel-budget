@@ -8,7 +8,8 @@ import mongoose, { Types } from 'mongoose';
 import { baseCurrency, ledgerActionFailure, validateLedgerChildrenBatch } from '@/lib/ledger';
 import { utcOffsetMinutes, type Ledger } from '@travel-budget/contracts';
 import { dbConnect } from '@/lib/mongodb';
-import { Trip, Expense, ItineraryDay, FlightRecord, StayRecord } from '@/models';
+import { Trip, ItineraryDay, FlightRecord, StayRecord } from '@/models';
+import { personalExpenseRows } from '@/lib/personalExpenseRead';
 import { withLedgerAuth as withAuth } from './withAuth';
 import type { ActionResult } from './types';
 import type { YearInReviewData, Location, PersonalReport } from '@/types';
@@ -101,9 +102,13 @@ export const getLedgerYearInReview = withAuth(
       type LeanStayRec = { brand?: string | null; checkIn: Date };
       const [expenses, days, flightRecs, stayRecs] = await Promise.all([
         hasTrips
-          ? Expense.find({ trip: { $in: tripIds }, 'splits.user': session.userId })
-              .select('amount date category splits baseCurrency')
-              .lean<LeanExpense[]>()
+          ? personalExpenseRows<LeanExpense>(session.userId, tripIds, {
+              amount: 1,
+              date: 1,
+              category: 1,
+              splits: 1,
+              baseCurrency: 1,
+            })
           : Promise.resolve<LeanExpense[]>([]),
         hasTrips
           ? ItineraryDay.find({ trip: { $in: tripIds } })
