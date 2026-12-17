@@ -20,6 +20,7 @@ import {
   getLedgerStatsExpensePage as getStatsExpensePage,
 } from '@/actions/stats.actions';
 import { getLedgerYearInReview as getYearInReview } from '@/actions/wrapped.actions';
+import { GET as publicReview } from '@/app/api/public/wrapped/[code]/[year]/route';
 import { GET as publicTrip } from '@/app/api/public/v2/trips/[id]/route';
 import { GET as publicShell } from '@/app/api/public/v2/trips/[id]/shell/route';
 import { GET as publicSettlement } from '@/app/api/public/v2/trips/[id]/settlement/route';
@@ -436,6 +437,90 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
   });
   const usdRate = { base: 'TWD', quote: 'USD', rate: 1 / 32, date: '2026-10-08' };
   afterEach(() => vi.unstubAllGlobals());
+
+  it('reuses rounded personal shares in annual reviews by expense year and keeps public output geographic', async () => {
+    const fetcher = vi.fn(async () => Response.json([usdRate]));
+    vi.stubGlobal('fetch', fetcher);
+    await db.collection('trips').updateOne(
+      { _id: trip },
+      {
+        $set: { startDate: new Date('2025-12-25'), endDate: new Date('2025-12-31') },
+      }
+    );
+    await db.collection('users').updateOne(
+      { _id: actor },
+      {
+        $set: { mapShareCode: 'review88', preferredCurrency: 'USD' },
+      }
+    );
+    expect(await getYearInReview(2025, 'USD')).toMatchObject({
+      success: true,
+      data: { review: { tripCount: 1, expenseCount: 0, totalSpend: 0 } },
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+    const response = await publicReview(new Request('https://example.test/'), {
+      params: Promise.resolve({ code: 'review88', year: '2025' }),
+    });
+    expect(await response.json()).toEqual({
+      year: 2025,
+      tripCount: 1,
+      countryCount: 0,
+      cityCount: 0,
+      availableYears: [2025],
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+    const result = await getYearInReview(null, 'TWD');
+    if (!result.success) throw new Error(result.error);
+    expect(result.data).toMatchObject({
+      availableYears: [2026, 2025],
+      report: { status: 'complete', estimated: true, displayCurrency: 'TWD' },
+      review: {
+        year: 2026,
+        totalSpend: 356,
+        expenseCount: 2,
+        busiestMonth: 9,
+        topCategory: { category: 'food', total: 356 },
+      },
+    });
+    expect(result.data.review.monthlySpend[9]).toBe(356);
+    expect(result.data.monetaryGroups).toBeUndefined();
+    const usd = await getYearInReview(2026, 'USD');
+    if (!usd.success) throw new Error(usd.error);
+    expect(usd.data.review.totalSpend).toBe(11.13);
+    expect(await getStats({ displayCurrency: 'USD' })).toMatchObject({
+      data: { totalAmount: usd.data.review.totalSpend },
+    });
+    h.session.mockResolvedValue({ userId: ids[1] });
+    expect(await getYearInReview(2026, 'USD')).toMatchObject({
+      data: { review: { totalSpend: 12.1, expenseCount: 1 } },
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits annual rankings when an exchange rate is missing and validates the requested year and unit', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json([]))
+    );
+    expect(await getYearInReview(2026, 'TWD')).toMatchObject({
+      success: true,
+      data: {
+        review: {
+          expenseCount: 2,
+          totalSpend: 100,
+          topCategory: null,
+          categoryBreakdown: [],
+          busiestMonth: null,
+        },
+        report: { status: 'partial', includedCount: 1, totalCount: 2 },
+      },
+    });
+    expect(await getYearInReview(2026, 'JPY')).toMatchObject({
+      data: { report: { status: 'unavailable', totalCount: 2 } },
+    });
+    expect(await getYearInReview(2026.5, 'JPY')).toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(await getYearInReview(2026, 'BAD!')).toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
 
   it('converts normalized personal shares once, retaining the payment currency, source shares and exact ledger views', async () => {
     const fetcher = vi.fn(async () => Response.json([usdRate]));

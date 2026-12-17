@@ -135,7 +135,7 @@ export interface StatsExpensePage {
 
 /**
  * 單一成員在某趟旅程的花費（群組統計用）。
- * `paid` = 以付款人身分付出的總額；`share` = 被分攤到的總額。皆為基準幣 TWD。
+ * `paid` = 以付款人身分付出的總額；`share` = 被分攤到的總額。皆採旅行帳本幣別。
  */
 export interface MemberSpend {
   userId: string;
@@ -155,7 +155,7 @@ export interface DailySpend {
   dayNumber: number | null;
   /** 行程日標題；未關聯桶為空字串。 */
   title: string;
-  /** 此行程日的支出總額（基準幣 TWD，整筆）。 */
+  /** 此行程日的支出總額（旅行帳本幣別，整筆）。 */
   total: number;
   /** 此行程日的支出筆數。 */
   count: number;
@@ -184,7 +184,7 @@ export interface TripStatsData {
   dailySpend: DailySpend[];
 }
 
-/** 年度回顧的單一分類花費（個人分攤，基準幣 TWD）。 */
+/** 年度回顧的單一分類花費（個人分攤，整份回顧同一幣別）。 */
 export interface YearInReviewCategory {
   category: string;
   total: number;
@@ -206,7 +206,7 @@ export interface YearInReviewData {
   distanceKm: number;
   longestTripDays: number;
   companionCount: number;
-  // 花費（個人分攤，基準幣 TWD）
+  // 花費（個人分攤，報價不齊時 totalSpend 為已計入小計）
   totalSpend: number;
   expenseCount: number;
   topCategory: YearInReviewCategory | null;

@@ -1,5 +1,6 @@
 'use client';
 import { formatCurrency } from '@/constants/currencies';
+import { ReportCurrency } from '@/components/stats/ReportCurrency';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
 import { useRef, useState } from 'react';
@@ -49,19 +50,22 @@ export default function WrappedView() {
   const userQuery = useCurrentUser();
   const { data: user } = userQuery;
   const [year, setYear] = useState<number | null>(null);
-  const reviewQuery = useYearInReview(year, Boolean(user));
+  const reviewQuery = useYearInReview(
+    year,
+    Boolean(user?.preferred_currency),
+    user?.preferred_currency
+  );
   const { data, isLoading } = reviewQuery;
 
   const cardRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
 
-  const tLedger = useTranslations('ledger');
-  const [currency, setCurrency] = useState('TWD');
-  const group =
-    data?.monetaryGroups?.find((g) => g.ledger.baseCurrency === currency) ??
-    data?.monetaryGroups?.[0];
-  const review = group?.review ?? data?.review;
-  const formatMoney = (n: number) => formatCurrency(n, group?.ledger.baseCurrency ?? 'TWD', locale);
+  const tReport = useTranslations('reportCurrency');
+  const review = data?.review;
+  const report = data?.report;
+  const complete = report?.status === 'complete';
+  const formatMoney = (n: number) =>
+    (report?.estimated ? '≈ ' : '') + formatCurrency(n, report?.displayCurrency ?? 'TWD', locale);
   const availableYears = data?.availableYears ?? [];
   const activeYear = review?.year ?? year ?? null;
 
@@ -130,17 +134,26 @@ export default function WrappedView() {
 
   return (
     <main className="container mx-auto max-w-2xl px-4 py-6 pb-12">
-      {data?.monetaryGroups && (
-        <select
-          aria-label={tLedger('baseCurrency')}
-          value={group?.ledger.baseCurrency ?? 'TWD'}
-          onChange={(e) => setCurrency(e.target.value)}
-        >
-          {data.monetaryGroups.map((g) => (
-            <option key={g.ledger.baseCurrency}>{g.ledger.baseCurrency}</option>
-          ))}
-        </select>
-      )}
+      <div className="mb-4">
+        <ReportCurrency
+          report={report}
+          loading={reviewQuery.isFetching}
+          onRetry={() => void reviewQuery.refetch()}
+        />
+        {report && !complete && review && (
+          <div className="mt-2 flex flex-wrap justify-between gap-2 text-sm tabular-nums">
+            <span>
+              {tReport('subtotal')} ·{' '}
+              {report.status === 'unavailable'
+                ? tReport('waiting')
+                : formatMoney(review.totalSpend)}
+            </span>
+            <span>
+              {tReport('included')} · {report.includedCount} / {report.totalCount}
+            </span>
+          </div>
+        )}
+      </div>
       <QueryStatus query={reviewQuery} />
       {/* 年份切換 */}
       <div className="mb-5 flex flex-wrap items-center gap-1.5">
@@ -162,7 +175,8 @@ export default function WrappedView() {
           <WrappedCard
             ref={cardRef}
             review={review}
-            includeMoney
+            includeMoney={complete}
+            currency={report?.displayCurrency}
             ownerName={user?.display_name || user?.username}
             formatMoney={formatMoney}
           />
@@ -181,7 +195,7 @@ export default function WrappedView() {
           </div>
 
           {/* 每月花費（有花費才顯示） */}
-          {review.totalSpend > 0 && (
+          {complete && review.totalSpend > 0 && (
             <MonthlyBars
               monthly={review.monthlySpend}
               busiest={review.busiestMonth}

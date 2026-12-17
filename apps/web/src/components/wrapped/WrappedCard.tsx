@@ -21,6 +21,7 @@ export interface WrappedCardProps {
   review: YearInReviewData;
   /** 是否呈現金額（登入檢視/本人下載＝true；公開分享＝false，去識別化契約）。 */
   includeMoney: boolean;
+  currency?: string;
   /** 公開分享不揭露私人 FlightRecord，因此不顯示飛行里程。 */
   includeDistance?: boolean;
   /** 顯示在頁尾的擁有者名稱（可選）。 */
@@ -58,7 +59,7 @@ function StatTile({
  * 只用文字 + lucide 向量圖示。`includeMoney=false` 時隱藏所有金額（公開分享去識別化）。
  */
 export const WrappedCard = forwardRef<HTMLDivElement, WrappedCardProps>(function WrappedCard(
-  { review, includeMoney, includeDistance = true, ownerName, formatMoney },
+  { review, includeMoney, currency, includeDistance = true, ownerName, formatMoney },
   ref
 ) {
   const t = useTranslations('wrapped');
@@ -108,9 +109,10 @@ export const WrappedCard = forwardRef<HTMLDivElement, WrappedCardProps>(function
           <div className="flex items-center gap-2 text-xs font-medium text-white/70">
             <Wallet className="h-4 w-4" />
             {t('stat.spend')}
+            {currency && <span>· {currency}</span>}
           </div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-            <span className="text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+            <span className="min-w-0 break-words text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
               {money(review.totalSpend)}
             </span>
             <span className="text-xs font-medium text-white/70">

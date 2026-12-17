@@ -4,15 +4,25 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
 import StatsPage from '@/app/(app)/stats/page';
+import WrappedView from '@/components/wrapped/WrappedView';
 import { tripKeys } from '@/hooks/queries/keys';
 
-const h = vi.hoisted(() => ({ save: vi.fn(), user: vi.fn(), stats: vi.fn(), page: vi.fn() }));
+const h = vi.hoisted(() => ({
+  save: vi.fn(),
+  user: vi.fn(),
+  stats: vi.fn(),
+  page: vi.fn(),
+  annual: vi.fn(),
+}));
+vi.mock('@/components/wrapped/WrappedShareDialog', () => ({ default: () => null }));
+vi.mock('@/i18n/navigation', () => ({ Link: 'a' }));
 vi.mock('@/actions', () => ({
   getLedgerCapabilities: async () => ({
     success: true,
     data: { supportedBaseCurrencies: ['TWD', 'USD', 'JPY'] },
   }),
   getCurrentUser: h.user,
+  getYearInReview: h.annual,
   saveCurrencyPreference: h.save,
   getStats: h.stats,
   getStatsExpensePage: h.page,
@@ -22,6 +32,7 @@ vi.mock('@/hooks/queries', async () => ({
   ...(await import('@/hooks/queries/keys')),
   ...(await import('@/hooks/queries/useTripQueries')),
   ...(await import('@/hooks/queries/useStats')),
+  ...(await import('@/hooks/queries/useYearInReview')),
   ...(await import('@/hooks/queries/useStatsExpensePages')),
 }));
 vi.mock('@/components/stats', () => ({
@@ -126,4 +137,39 @@ it('loads all trips by default without running a provisional TWD request', async
     expect.objectContaining({ displayCurrency: 'USD', baseCurrency: undefined })
   );
   expect(window.location.search).not.toContain('currency');
+});
+
+it('shows money in a private annual card only for a complete year in the active currency', async () => {
+  const user = userEvent.setup();
+  h.annual.mockImplementation(async (year) => ({
+    success: true,
+    data: {
+      availableYears: [2026, 2025],
+      review: {
+        year: year ?? 2026,
+        distanceKm: 0,
+        totalSpend: year ? 0 : 356,
+        expenseCount: 1,
+        busiestMonth: 0,
+        monthlySpend: Array(12).fill(0),
+      },
+      report: {
+        status: year ? 'unavailable' : 'complete',
+        estimated: !year,
+        displayCurrency: 'USD',
+        totalCount: 1,
+        includedCount: year ? 0 : 1,
+        byCurrency: [],
+      },
+    },
+  }));
+  view(<WrappedView />);
+  expect(await screen.findByText(/≈ .*356/)).toBeInTheDocument();
+  expect(h.annual).toHaveBeenCalledExactlyOnceWith(null, 'USD');
+  expect(screen.getByText('monthlyTitle')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '2025' }));
+  expect(await screen.findByText(/waiting/)).toBeInTheDocument();
+  expect(screen.queryByText('stat.spend')).toBeNull();
+  expect(screen.queryByText('monthlyTitle')).toBeNull();
+  expect(screen.queryByText(/356/)).toBeNull();
 });

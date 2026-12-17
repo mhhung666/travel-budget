@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { getYearInReview, type YearInReviewResult } from '@/actions';
 
 /**
@@ -10,17 +10,18 @@ import { getYearInReview, type YearInReviewResult } from '@/actions';
  * `year` 為 null 時請求「最近一個有資料的年份」（由 action 決定）；回傳含 availableYears
  * 供前端年份切換。在使用者確定前傳 `enabled: false`，避免登入前必定 UNAUTHORIZED 的請求。
  */
-export function useYearInReview(year: number | null, enabled = true) {
+export function useYearInReview(year: number | null, enabled = true, displayCurrency?: string) {
   return useQuery({
-    queryKey: ['yearInReview', year ?? 'latest'],
+    queryKey: ['yearInReview', displayCurrency ?? null, year ?? 'latest'],
     queryFn: async (): Promise<YearInReviewResult> => {
-      const res = await getYearInReview(year);
+      const res = await getYearInReview(year, displayCurrency);
       if (!res.success) throw new Error(res.error);
       return res.data;
     },
     enabled,
     staleTime: 60_000,
     // 切換年份時保留上一年的資料，避免年份列被整頁 spinner 取代。
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === (displayCurrency ?? null) ? previous : undefined,
   });
 }

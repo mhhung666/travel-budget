@@ -1,15 +1,17 @@
 'use server';
 
-import { ledgerActionFailure } from '@/lib/ledger';
+import { z } from 'zod';
+import { currencyCodeSchema } from '@/lib/validation';
+import { personalShare, projectShares } from '@/lib/personalSpending';
 
 import mongoose, { Types } from 'mongoose';
-import { baseCurrency, validateLedgerChildrenBatch } from '@/lib/ledger';
+import { baseCurrency, ledgerActionFailure, validateLedgerChildrenBatch } from '@/lib/ledger';
 import type { Ledger } from '@travel-budget/contracts';
 import { dbConnect } from '@/lib/mongodb';
 import { Trip, Expense, ItineraryDay, FlightRecord, StayRecord } from '@/models';
 import { withLedgerAuth as withAuth } from './withAuth';
 import type { ActionResult } from './types';
-import type { YearInReviewData, Location } from '@/types';
+import type { YearInReviewData, Location, PersonalReport } from '@/types';
 import {
   computeYearInReview,
   availableReviewYears,
@@ -27,6 +29,7 @@ export interface YearInReviewResult {
   review: YearInReviewData;
   /** 有資料可回顧的年份（新到舊）；空＝此使用者尚無旅行/支出。 */
   availableYears: number[];
+  report?: PersonalReport;
   monetaryGroups?: { ledger: Ledger; review: YearInReviewData }[];
 }
 
@@ -43,6 +46,7 @@ type LeanTrip = {
   members: LeanMember[];
 };
 type LeanExpense = {
+  amount: number;
   baseCurrency?: string;
   date: Date;
   category: string | null;
@@ -66,7 +70,13 @@ const toPoint = (loc: Location | null | undefined) =>
  * 金額（總花費/分類）只在此登入 action 回傳；公開分享走另一支去識別化路由。
  */
 export const getLedgerYearInReview = withAuth(
-  async (session, year?: number | null): Promise<ActionResult<YearInReviewResult>> => {
+  async (
+    session,
+    year?: number | null,
+    displayCurrency?: string
+  ): Promise<ActionResult<YearInReviewResult>> => {
+    z.number().int().min(1).max(9999).nullish().parse(year);
+    currencyCodeSchema.optional().parse(displayCurrency);
     try {
       await dbConnect();
 
@@ -90,7 +100,7 @@ export const getLedgerYearInReview = withAuth(
       const [expenses, days, flightRecs, stayRecs] = await Promise.all([
         hasTrips
           ? Expense.find({ trip: { $in: tripIds }, 'splits.user': session.userId })
-              .select('date category splits baseCurrency')
+              .select('amount date category splits baseCurrency')
               .lean<LeanExpense[]>()
           : Promise.resolve<LeanExpense[]>([]),
         hasTrips
@@ -124,10 +134,9 @@ export const getLedgerYearInReview = withAuth(
           .map((m) => m.user!._id.toString()),
       }));
 
-      const reviewExpenses: YearInReviewExpense[] = expenses.map((e) => ({
-        date: toYmd(e.date) ?? '',
-        category: e.category ?? null,
-        shareAmount: e.splits.find((s) => s.user.toString() === session.userId)?.shareAmount ?? 0,
+      const reviewExpenses = expenses.map((expense) => ({
+        ...personalShare(expense, session.userId),
+        category: expense.category ?? null,
       }));
 
       const reviewPlaces: YearInReviewPlace[] = [];
@@ -153,34 +162,48 @@ export const getLedgerYearInReview = withAuth(
         ...reviewStays.map((s) => s.checkIn),
       ]);
       const targetYear = year ?? availableYears[0] ?? new Date().getFullYear();
-      const review = computeYearInReview(
-        {
-          trips: reviewTrips,
-          itinerary: reviewPlaces,
-          expenses: reviewExpenses.filter((_, i) => baseCurrency(expenses[i]) === 'TWD'),
-          flights: reviewFlights,
-          stays: reviewStays,
-          selfUserId: session.userId,
-        },
-        targetYear
+      const yearExpenses = reviewExpenses.filter(
+        (row) => row.date.slice(0, 4) === String(targetYear)
       );
+      const compute = (rows: YearInReviewExpense[]) =>
+        computeYearInReview(
+          {
+            trips: reviewTrips,
+            itinerary: reviewPlaces,
+            expenses: rows,
+            flights: reviewFlights,
+            stays: reviewStays,
+            selfUserId: session.userId,
+          },
+          targetYear
+        );
 
-      const monetaryGroups = Array.from(new Set(['TWD', ...trips.map((t) => baseCurrency(t))]))
+      if (displayCurrency) {
+        const { amounts, report } = await projectShares(yearExpenses, displayCurrency);
+        const review = compute(
+          yearExpenses.flatMap((expense, i) => {
+            const shareAmount = amounts[i];
+            return shareAmount === null ? [] : [{ ...expense, shareAmount }];
+          })
+        );
+        if (report.status !== 'complete') {
+          // An incomplete year has an included subtotal, but no reliable ranking.
+          review.expenseCount = report.totalCount;
+          review.topCategory = null;
+          review.categoryBreakdown = [];
+          review.busiestMonth = null;
+        }
+        return { success: true, data: { review, report, availableYears } };
+      }
+
+      // Keep the exact per-ledger response for clients that do not request a display unit.
+      const monetaryGroups = Array.from(new Set(['TWD', ...trips.map(baseCurrency)]))
         .sort()
         .map((currency) => ({
           ledger: { baseCurrency: currency, moneyScale: 2 as const },
-          review: computeYearInReview(
-            {
-              trips: reviewTrips,
-              itinerary: reviewPlaces,
-              expenses: reviewExpenses.filter((_, i) => baseCurrency(expenses[i]) === currency),
-              flights: reviewFlights,
-              stays: reviewStays,
-              selfUserId: session.userId,
-            },
-            targetYear
-          ),
+          review: compute(yearExpenses.filter((row) => row.currency === currency)),
         }));
+      const review = monetaryGroups.find((g) => g.ledger.baseCurrency === 'TWD')!.review;
       return { success: true, data: { review, availableYears, monetaryGroups } };
     } catch (error) {
       const failure = ledgerActionFailure(error);

@@ -37,7 +37,7 @@ export interface YearInReviewPlace extends YearInReviewPoint {
   tripId: string;
 }
 
-/** 個人分攤的單筆支出（金額為基準幣 TWD 的個人份額）。 */
+/** 個人分攤的單筆支出（同一份回顧中的所有金額須採相同幣別）。 */
 export interface YearInReviewExpense {
   /** YYYY-MM-DD。 */
   date: string;
