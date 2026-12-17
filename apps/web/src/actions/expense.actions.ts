@@ -28,7 +28,7 @@ import { toExpenseDto, type ExpenseDtoInput } from '@/lib/dto';
 import { isReceiptKeyForTrip } from '@/lib/uploads';
 import { presignGet } from '@/lib/storage';
 
-type LeanExpense = ExpenseDtoInput & { date: Date };
+type LeanExpense = ExpenseDtoInput & { date: Date; itineraryActivity?: { toString(): string } };
 
 /**
  * Get all expenses for a trip
@@ -57,6 +57,7 @@ export const getLedgerExpenses = withAuth(
       ]);
       const data = expenses.map((e) => ({
         ...toExpenseDto(e, tripId),
+        ...(e.itineraryActivity ? { activity_id: e.itineraryActivity.toString() } : {}),
         revision: revisions.get(e._id.toString())!,
       }));
       return { success: true, data };
@@ -76,7 +77,7 @@ export const getActivityExpenses = withAuth(
   ): Promise<ActionResult<Awaited<ReturnType<typeof readActivityExpenses>>>> => {
     const member = await getTripMembership(session.userId, tripIdOrCode);
     if (!member) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
-    return { success: true, data: await readActivityExpenses(member.tripId) };
+    return { success: true, data: await readActivityExpenses(member.tripId, session.userId) };
   }
 );
 

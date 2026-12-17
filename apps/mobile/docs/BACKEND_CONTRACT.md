@@ -8,7 +8,9 @@ App 只呼叫同一 repository 後端的 `/api/v2`；端點與欄位以 [共用 
 
 `GET /api/v2/trips/{id}/itinerary` 為 bearer 成員限定讀取，輸出使用共用 `itinerarySchema`；未知／非法 ObjectId、非成員及已撤權皆為 404，不接受分享碼或 fallback 公開資料。回應 no-store、Vary Authorization，不含 Email、票券附件 key／URL、相片或協作者身分。
 
-有活動時另回 `activityExpenses`，內含帳本單位與各活動的支出合計、支出 ID、日期、說明、基準金額。缺此欄位的舊後端隱藏活動記帳入口。[確認支出](../../web/docs/MOBILE_API.md#app-行程閱讀)時才送出 `itinerary_activity`，不改分帳預覽。
+有行程日時另回 `activityExpenses`，含帳本單位、各日合計 `days`、活動全團總額與本人分攤 `myShare`、支出 ID、日期、說明、基準金額。舊後端未回傳的摘要或入口不顯示。[確認支出](../../web/docs/MOBILE_API.md#app-行程閱讀)時才送出 `itinerary_activity`，不改分帳預覽。
+
+支出明細與編輯內容以 `activityId` 找到當下活動。只有編輯回應提供 `capabilities.activityLink` 才可調整。保留原關聯時省略欄位，新選擇記住當時所在日，變更要重新確認。
 
 基本欄位為 `{ tripId, startDate, endDate, days }`；日包含 `id, dayNumber, date, outsideTripRange, title, content, location, activities`。date 從開始日期加 dayNumber−1 以 UTC 日曆運算，開始日未知為 null；跳日不補、舊資料超出範圍仍保留。活動包含 `id, title, type, time, endTime, location, locationName, note, confirmationCode`；開始時間升序、無時間最後、相同時間穩定排序（含舊 transport 類型）。位置沿用 Web 名稱／在地化名稱／地址／經緯度形狀；不簽票券 URL。
 

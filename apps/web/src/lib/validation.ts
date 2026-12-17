@@ -136,6 +136,7 @@ export const createExpenseSchema = z.object({
 });
 
 export const updateExpenseSchema = z.object({
+  itinerary_activity: activityLinkSchema.nullable().optional(),
   client_request_id: z.string().uuid().optional(),
   expected_revision: z
     .string()

@@ -20,7 +20,13 @@ import {
 } from '@/lib/expenseDraftStorage';
 import { getPinnedRate, getTripDefaultCurrency } from '@/lib/tripCurrency';
 import { toDateInputValue, toLocalDateInputValue } from '@/lib/dateInput';
-import type { Expense, ExpenseAttachment, Member, TripCurrencySettings } from '@/types';
+import type {
+  Expense,
+  ExpenseAttachment,
+  ItineraryDay,
+  Member,
+  TripCurrencySettings,
+} from '@/types';
 
 export interface ExpenseFormData {
   preserve_money?: boolean;
@@ -38,7 +44,7 @@ export interface ExpenseFormData {
   attachments: ExpenseAttachment[];
   /** 關聯的行程日 id（可複選）；不關聯時為空陣列。 */
   itinerary_day_ids: string[];
-  itinerary_activity?: ActivityLink;
+  itinerary_activity?: ActivityLink | null;
   /** 自訂標籤（可複選，自由文字）；無標籤時為空陣列。 */
   tags: string[];
 }
@@ -55,6 +61,7 @@ interface UseExpenseFormArgs {
   currentUser: { id: string } | null;
   expense?: Expense | null;
   /** 新增模式的預填描述（如清單購物項品名）；編輯模式忽略。 */
+  itineraryDays?: ItineraryDay[];
   recoveryActivity?: ActivityLink;
   initialActivity?: ActivityExpenseDefaults;
   initialDescription?: string;
@@ -104,6 +111,7 @@ export function useExpenseForm({
   members,
   currentUser,
   expense,
+  itineraryDays,
   recoveryActivity,
   initialActivity,
   initialDescription,
@@ -269,7 +277,12 @@ export function useExpenseForm({
         });
         setSplitState(initialSplits);
         setAttachments(expense.attachments ?? []);
-        setActivityLink(recoveryActivity);
+        // Load by stable ID, never by title, expense date or accounting day.
+        const activityId = mode === 'edit' ? expense.activity_id : undefined;
+        const day =
+          activityId && itineraryDays?.find((d) => d.activities.some((a) => a.id === activityId));
+        const originalLink = day && activityId ? { dayId: day.id, activityId } : recoveryActivity;
+        setActivityLink(originalLink);
         setItineraryDayIds(expense.itinerary_day_ids ?? []);
         setTags(expense.tags ?? []);
         // 既有支出：非均分才展開分帳；有填過更多設定的內容才展開，避免編輯時表單又拉長。
@@ -293,7 +306,7 @@ export function useExpenseForm({
           },
           splitMode: inferredMode,
           splitState: initialSplits,
-          activityLink: recoveryActivity,
+          activityLink: originalLink,
           itineraryDayIds: expense.itinerary_day_ids ?? [],
           tags: expense.tags ?? [],
           attachments: expense.attachments ?? [],
@@ -339,7 +352,7 @@ export function useExpenseForm({
         }
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- currencySettings 只影響開啟當下的預設值，開著時變動不重置表單
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 旅程設定與活動只影響開啟當下的預設值，重新整理不重置正在編輯的內容
   }, [
     open,
     mode,
@@ -509,7 +522,13 @@ export function useExpenseForm({
       expected_revision: expense?.revision,
       splits: finalSplits,
       attachments,
-      ...(activityLink ? { itinerary_activity: activityLink } : {}),
+      ...(mode === 'edit'
+        ? activityLink?.activityId !== baseline?.activityLink?.activityId
+          ? { itinerary_activity: activityLink ?? null }
+          : {}
+        : activityLink
+          ? { itinerary_activity: activityLink }
+          : {}),
       itinerary_day_ids: itineraryDayIds,
       tags,
     };
@@ -583,6 +602,7 @@ export function useExpenseForm({
     setAttachments,
     itineraryDayIds,
     activityLink,
+    setActivityLink,
     detachActivity: (removeDay: boolean) => {
       if (removeDay) setItineraryDayIds((ids) => ids.filter((id) => id !== activityLink?.dayId));
       setActivityLink(undefined);

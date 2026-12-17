@@ -10,11 +10,13 @@ import {
 } from '@/api/contracts';
 import { parseAmount, parseRate } from './input';
 import type { EntryRequest } from './entry';
-import { expensePreviewV2Schema } from '@travel-budget/contracts';
+import { expensePreviewV2Schema, type ActivityLink } from '@travel-budget/contracts';
 import type { ExpenseDraft } from '@/storage/expenseDrafts';
 import { splitInputOf, type SplitMode } from './splitInput';
 export type EditMode = 'basic' | 'equal' | 'split';
 export interface EditFields {
+  // Undefined preserves the original, null removes it. Never derive accounting days here.
+  activityLink?: ActivityLink | null;
   splitMode?: SplitMode;
   splitValues?: ExpenseDraft['splitValues'];
   description: string;
@@ -59,6 +61,11 @@ export function rebaseEditFields(
 ): EditFields {
   const baseline = editFields(previous);
   const next = editFields(latest);
+  if (
+    fields.activityLink !== undefined &&
+    fields.activityLink?.activityId !== latest.expense.activityId
+  )
+    next.activityLink = fields.activityLink;
   if (descriptionChanged(baseline.description, fields.description))
     next.description = fields.description;
   if (fields.category !== baseline.category) next.category = fields.category;
@@ -96,6 +103,13 @@ export function editChanges(
   preview?: MobileExpensePreview
 ): Omit<ExpenseUpdateInput, 'client_request_id' | 'expected_revision'> | null {
   const changes: Record<string, unknown> = {};
+  if (
+    fields.activityLink !== undefined &&
+    fields.activityLink?.activityId !== context.expense.activityId
+  ) {
+    if (!context.ledger || !context.capabilities.activityLink) throw new Error('INVALID_EDIT');
+    changes.itinerary_activity = fields.activityLink;
+  }
   if (descriptionChanged(context.expense.description, fields.description))
     changes.description = fields.description.trim();
   if (fields.category !== context.category) changes.category = fields.category;

@@ -10704,6 +10704,31 @@
                     "type": "string",
                     "format": "date",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "itinerary_activity": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "dayId": {
+                            "type": "string",
+                            "pattern": "^[a-f\\d]{24}$"
+                          },
+                          "activityId": {
+                            "type": "string",
+                            "pattern": "^[a-f\\d]{24}$"
+                          }
+                        },
+                        "required": [
+                          "dayId",
+                          "activityId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -10766,6 +10791,31 @@
                     "type": "string",
                     "format": "date",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "itinerary_activity": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "dayId": {
+                            "type": "string",
+                            "pattern": "^[a-f\\d]{24}$"
+                          },
+                          "activityId": {
+                            "type": "string",
+                            "pattern": "^[a-f\\d]{24}$"
+                          }
+                        },
+                        "required": [
+                          "dayId",
+                          "activityId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "original_amount": {
                     "type": "number",
@@ -10871,6 +10921,31 @@
                     "type": "string",
                     "format": "date",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "itinerary_activity": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "dayId": {
+                            "type": "string",
+                            "pattern": "^[a-f\\d]{24}$"
+                          },
+                          "activityId": {
+                            "type": "string",
+                            "pattern": "^[a-f\\d]{24}$"
+                          }
+                        },
+                        "required": [
+                          "dayId",
+                          "activityId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "original_amount": {
                     "type": "number",
@@ -11761,6 +11836,10 @@
           "currency": {
             "type": "string"
           },
+          "activityId": {
+            "type": "string",
+            "pattern": "^[a-f\\d]{24}$"
+          },
           "exchangeRate": {
             "type": "number"
           },
@@ -12326,6 +12405,10 @@
               "currency": {
                 "type": "string"
               },
+              "activityId": {
+                "type": "string",
+                "pattern": "^[a-f\\d]{24}$"
+              },
               "exchangeRate": {
                 "type": "number"
               },
@@ -12594,6 +12677,10 @@
                     "type": "null"
                   }
                 ]
+              },
+              "activityLink": {
+                "type": "boolean",
+                "const": true
               },
               "splitModes": {
                 "type": "array",
@@ -13684,6 +13771,10 @@
                   },
                   "currency": {
                     "type": "string"
+                  },
+                  "activityId": {
+                    "type": "string",
+                    "pattern": "^[a-f\\d]{24}$"
                   },
                   "exchangeRate": {
                     "type": "number"
@@ -15441,6 +15532,27 @@
                 ],
                 "additionalProperties": false
               },
+              "days": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dayId": {
+                      "type": "string",
+                      "pattern": "^[a-f\\d]{24}$"
+                    },
+                    "total": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "dayId",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "groups": {
                 "type": "array",
                 "items": {
@@ -15449,6 +15561,10 @@
                     "activityId": {
                       "type": "string",
                       "pattern": "^[a-f\\d]{24}$"
+                    },
+                    "myShare": {
+                      "type": "number",
+                      "minimum": 0
                     },
                     "total": {
                       "type": "number",

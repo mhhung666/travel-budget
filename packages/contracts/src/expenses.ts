@@ -34,7 +34,7 @@ export const expenseCategories = [
 export const expenseCategorySchema = z.enum(expenseCategories);
 // Member ids are null only when a stored reference no longer resolves to a user.
 const memberIdSchema = idSchema.nullable();
-// Attachments, tags and itinerary links are intentionally absent from mobile expense DTOs.
+// Lists omit private attachments, tags and itinerary links. Only details expose an activity ID.
 export const expenseSchema = z.object({
   id: idSchema,
   date: dateSchema,
@@ -48,6 +48,7 @@ export const expenseSchema = z.object({
   currency: z.string(),
 });
 export const expenseDetailSchema = expenseSchema.extend({
+  activityId: idSchema.optional(),
   exchangeRate: z.number(),
   splits: z.array(
     z.object({
@@ -395,8 +396,15 @@ export const expenseCreateV2Input = z
   .strict()
   .refine(validBaseRate, 'Base currency uses rate 1 and the ledger amount limit')
   .refine(validSplitValues, 'Provide one value per split; all-zero allocations are invalid');
+// Omitted keeps the link. Explicit null clears it without changing any accounting day.
+const v2ExpenseChanges = basicExpenseChanges.extend({
+  itinerary_activity: activityLinkSchema.nullable().optional(),
+});
 export const expenseUpdateV2Input = z.discriminatedUnion('mode', [
-  expenseUpdateInput.options[0].safeExtend(ledgerInputFields),
+  expenseUpdateInput.options[0].safeExtend({
+    ...ledgerInputFields,
+    changes: v2ExpenseChanges.refine((v) => Object.keys(v).length > 0, 'No changes'),
+  }),
   z
     .object({
       ...mutationIdentity,
@@ -404,7 +412,7 @@ export const expenseUpdateV2Input = z.discriminatedUnion('mode', [
       mode: z.literal('equal'),
       changes: z
         .object({
-          ...basicExpenseChanges.shape,
+          ...v2ExpenseChanges.shape,
           original_amount: originalExpenseAmount,
           currency: currencyCodeSchema,
           exchange_rate: expenseRate,
@@ -425,7 +433,7 @@ export const expenseUpdateV2Input = z.discriminatedUnion('mode', [
       mode: z.literal('split'),
       changes: z
         .object({
-          ...basicExpenseChanges.shape,
+          ...v2ExpenseChanges.shape,
           original_amount: originalExpenseAmount,
           currency: currencyCodeSchema,
           exchange_rate: expenseRate,
@@ -590,6 +598,7 @@ export const expenseEditContextV2Schema = expenseEditContextSchema.safeExtend({
   expense: expenseDetailV2Schema,
   options: expenseOptionsV2Schema,
   capabilities: expenseEditContextSchema.shape.capabilities.extend({
+    activityLink: z.literal(true).optional(),
     splitModes: z.array(expenseSplitModeSchema).optional(),
   }),
 });

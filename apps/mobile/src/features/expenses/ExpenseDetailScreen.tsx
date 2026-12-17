@@ -1,3 +1,4 @@
+import { ExpenseActivity } from './ExpenseActivity';
 import { baseCurrency } from '@/api/ledger';
 import { MemberRosterNotice } from '@/features/expenses/MemberRosterNotice';
 import { useMemo } from 'react';
@@ -106,6 +107,9 @@ export function ExpenseDetailScreen({ tripId, expenseId }: { tripId: string; exp
               </>
             )}
           </Card>
+          {expense.activityId && (
+            <ExpenseActivity tripId={tripId} activityId={expense.activityId} visit />
+          )}
           <Section title={t.splitDetails}>
             {expense.splits.length === 0 ? (
               <Copy>{t.noSplits}</Copy>

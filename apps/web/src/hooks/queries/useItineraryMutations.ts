@@ -70,6 +70,10 @@ export function useItineraryMutations(tripId: string) {
   const queryClient = useQueryClient();
   const invalidateItinerary = () =>
     queryClient.invalidateQueries({ queryKey: tripKeys.itinerary(tripId) });
+  const invalidateLinks = () => {
+    void queryClient.invalidateQueries({ queryKey: tripKeys.expenses(tripId) });
+    void queryClient.invalidateQueries({ queryKey: tripKeys.activityExpenses(tripId) });
+  };
   const invalidatePhotos = () =>
     queryClient.invalidateQueries({ queryKey: tripKeys.photos(tripId) });
 
@@ -123,6 +127,7 @@ export function useItineraryMutations(tripId: string) {
     onError: reportUpdateError,
     onSuccess: (_day, { data }) => {
       invalidateItinerary();
+      if (data.activities !== undefined) invalidateLinks();
       // 行程日地點變動會同步借用此地點的相片座標。
       if (data.location !== undefined) invalidatePhotos();
     },
@@ -134,8 +139,9 @@ export function useItineraryMutations(tripId: string) {
         unwrap(mutateItineraryActivity(tripId, dayId, data))
       ),
     onError: reportUpdateError,
-    onSuccess: () => {
+    onSuccess: (_result, { data }) => {
       void invalidateItinerary();
+      if (data.operation === 'delete') invalidateLinks();
     },
   });
 
@@ -147,7 +153,7 @@ export function useItineraryMutations(tripId: string) {
     onSuccess: () => {
       invalidateItinerary();
       invalidatePhotos();
-      void queryClient.invalidateQueries({ queryKey: tripKeys.expenses(tripId) });
+      invalidateLinks();
       void queryClient.invalidateQueries({ queryKey: tripKeys.stats(tripId) });
     },
   });

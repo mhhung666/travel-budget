@@ -3,12 +3,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import mongoose, { mongo } from 'mongoose';
 import { MAX_EXPENSE_AMOUNT, type MobileExpenseDetail } from '@travel-budget/contracts';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mobileEditContext, mobileMaintainExpense } from '@/lib/mobile/expenseMaintenance';
 import { mobileItinerary } from '@/lib/mobile/itinerary';
 import { mutateItineraryActivityForActor } from '@/lib/itineraryMaintenance';
 import { withLedgerV2 } from '@/lib/ledger';
 import { Expense, Trip } from '@/models';
 import {
   getActivityExpenses,
+  updateLedgerExpense,
   createLedgerExpense,
   deleteLedgerExpense,
   getLedgerExpenses as getExpenses,
@@ -215,6 +217,157 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
   });
   afterEach(() => vi.restoreAllMocks());
 
+  async function activityFixture() {
+    const days = [1, 2, 3].map((dayNumber) => ({
+      _id: oid(),
+      trip: new mongo.ObjectId(tripId),
+      dayNumber,
+      title: 'Day',
+      content: '',
+      revision: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      activities: [{ _id: oid(), title: 'Dinner', type: 'food', revision: 0 }],
+    }));
+    await db().collection('itinerarydays').insertMany(days);
+    const links = days.map((d) => ({ dayId: hex(d._id), activityId: hex(d.activities[0]._id) }));
+    const web = await webV2(body({ itinerary_day_ids: links.map((l) => l.dayId) }));
+    if (!web.success) throw new Error('failed to create fixture');
+    const id = web.data.id;
+    const raw = () =>
+      db()
+        .collection('expenses')
+        .findOne({ _id: new mongo.ObjectId(id) });
+    const native = () => withLedgerV2(() => mobileEditContext(hex(bob), tripId, id));
+    const patch = (payload: unknown) =>
+      withLedgerV2(() =>
+        mobileMaintainExpense(jsonRequest(payload), hex(bob), tripId, id, 'expense.update')
+      );
+    const listed = async () => {
+      const result = await getExpenses(tripId);
+      if (!result.success) throw new Error('missing list');
+      return result.data.find((row) => row.id === id)!;
+    };
+    const webPatch = (revision: string, link: (typeof links)[number] | null) =>
+      updateLedgerExpense(tripId, id, {
+        base_currency: 'TWD',
+        client_request_id: randomUUID(),
+        expected_revision: revision,
+        itinerary_activity: link,
+      });
+    return { links, days, id, raw, listed, native, patch, webPatch };
+  }
+
+  it('round trips member links by ID, with independent accounting days and payer-independent shares', async () => {
+    const { links, days, id, raw, listed, native, patch, webPatch } = await activityFixture();
+    const before = await raw();
+    const initial = await native();
+    expect(initial.capabilities.activityLink).toBe(true);
+    expect(initial.expense.activityId).toBeUndefined();
+    const input = {
+      client_request_id: randomUUID(),
+      expected_revision: initial.revision,
+      mode: 'basic',
+      changes: { itinerary_activity: links[0] },
+    };
+    const oldWeb = await listed();
+    const [first, replay] = await Promise.all([patch(input), patch(input)]);
+    expect(first).toEqual(replay);
+    await expect(
+      patch({ ...input, changes: { itinerary_activity: links[1] } })
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect((await listed()).activity_id).toEqual(links[0].activityId);
+    expect(await webPatch(oldWeb.revision!, links[1])).toMatchObject({
+      success: false,
+      code: 'RESOURCE_CHANGED',
+    });
+    const stale = await native();
+    expect(await webPatch((await listed()).revision!, links[1])).toMatchObject({ success: true });
+    await expect(
+      patch({ ...input, client_request_id: randomUUID(), expected_revision: stale.revision })
+    ).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
+    expect((await mobileExpense(hex(bob), tripId, id)).activityId).toBe(links[1].activityId);
+    await create(body({ payer_id: hex(bob), itinerary_activity: links[1] }));
+    await create(body()); // no association by title or by date
+    const read = () => withLedgerV2(() => mobileItinerary(hex(bob), tripId));
+    const costs = (await read()).activityExpenses!;
+    expect(costs.groups).toMatchObject([
+      { activityId: links[1].activityId, total: 200, myShare: 66.66 },
+    ]);
+    expect(costs.days).toHaveLength(3);
+    expect(links.map((l) => costs.days!.find((d) => d.dayId === l.dayId)?.total)).toEqual([
+      33.34, 133.33, 33.33,
+    ]);
+    // A move keeps the stable activity ID, without reassigning any of the expense days.
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: days[1]._id }, { $set: { activities: [] } });
+    await db()
+      .collection('itinerarydays')
+      .updateOne(
+        { _id: days[2]._id },
+        { $set: { activities: [...days[2].activities, ...days[1].activities] } }
+      );
+    expect((await read()).days[2].activities.map((a) => a.id)).toContain(
+      (await native()).expense.activityId
+    );
+    expect((await read()).activityExpenses).toEqual(costs);
+    await patch({
+      ...input,
+      client_request_id: randomUUID(),
+      expected_revision: (await native()).revision,
+      changes: { itinerary_activity: null },
+    });
+    expect((await listed()).activity_id).toBeUndefined();
+    expect((await native()).expense.activityId).toBeUndefined();
+    expect(await raw()).toEqual(before);
+    expect(await patch(input)).toEqual(first);
+    expect((await native()).expense.activityId).toBeUndefined();
+  });
+
+  it('rejects a foreign, deleted or moved target and fences simultaneous writers and revoked replays', async () => {
+    const { links, days, raw, listed, native, patch, webPatch } = await activityFixture();
+    const before = await raw();
+    const state = await native();
+    const web = await listed();
+    const input = (link: (typeof links)[number]) => ({
+      client_request_id: randomUUID(),
+      expected_revision: state.revision,
+      mode: 'basic',
+      changes: { itinerary_activity: link },
+    });
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: days[2]._id }, { $set: { trip: oid() } });
+    for (const link of [
+      links[2],
+      { ...links[0], activityId: hex(oid()) },
+      { ...links[1], dayId: links[0].dayId },
+    ]) {
+      await expect(patch(input(link))).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
+      expect(await webPatch(web.revision!, link)).toMatchObject({
+        success: false,
+        code: 'RESOURCE_CHANGED',
+      });
+    }
+    expect(await raw()).toEqual(before);
+    const retries = [input(links[0]), input(links[1])];
+    const results = await Promise.allSettled(retries.map(patch));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+      reason: { code: 'RESOURCE_CHANGED' },
+    });
+    await db()
+      .collection('trips')
+      .updateOne(
+        { _id: new mongo.ObjectId(tripId) },
+        { $set: { members: [{ user: amy, role: 'admin' }] } }
+      );
+    for (const request of retries)
+      await expect(patch(request)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(native()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('shares activity expenses across member clients and detaches deleted activities without touching money or receipts', async () => {
     const dayId = hex(oid()),
       activityId = hex(oid());
@@ -255,6 +408,13 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
       amount: 100,
       date: payload.date,
     });
+    expect(costs.groups[0].myShare).toBe(66.66);
+    expect(costs.days).toEqual([{ dayId, total: 200 }]);
+    expect(await getActivityExpenses(tripId)).toMatchObject({
+      success: true,
+      data: { groups: [{ myShare: 66.68 }] },
+    });
+    mocks.session.mockResolvedValue({ userId: hex(bob) });
     expect(await getActivityExpenses(tripId)).toEqual({ success: true, data: costs });
     mocks.session.mockResolvedValue({ userId: hex(dan) });
     expect(await getActivityExpenses(tripId)).toMatchObject({ success: false, code: 'NOT_FOUND' });

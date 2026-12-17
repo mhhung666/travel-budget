@@ -1,3 +1,4 @@
+import { ExpenseActivity } from './ExpenseActivity';
 import { ApiError } from '@/api/client';
 import { messages, type AppLocale } from '@/i18n/messages';
 import { EditExpenseScreen } from './EditExpenseScreen';
@@ -115,6 +116,18 @@ vi.mock('@/i18n/useMessages', () => ({
   useAppLocale: () => h.locale ?? 'en',
 }));
 vi.mock('@/providers/useOnline', () => ({ useOnline: () => true }));
+vi.mock('@/features/itinerary/queries', () => ({
+  useItinerary: () => ({
+    data: {
+      days: [1, 2].map((dayNumber) => ({
+        id: String(dayNumber).repeat(24),
+        dayNumber,
+        title: 'Day',
+        activities: [{ id: String(dayNumber + 3).repeat(24), title: 'Lunch' }],
+      })),
+    },
+  }),
+}));
 vi.mock('./entryQueries', () => ({ refreshTripData: vi.fn() }));
 vi.mock('@/storage/pendingExpenseDatabase', () => ({
   openMutationStore: async () => ({
@@ -973,4 +986,37 @@ it('recalculation review keeps old removed-member shares and new shares in separ
   expect(h.confirm).not.toHaveBeenCalled();
   findId('expense-maintain-amount').onChangeText!('200');
   expect(nodes(render()).some((n) => n.props.testID === 'expense-maintain-confirm')).toBe(false);
+});
+
+it('selects a duplicate activity by ID, offers removal and confirms an explicit link only once', async () => {
+  const activityId = '4'.repeat(24),
+    replacement = { dayId: tripId, activityId: '5'.repeat(24) };
+  const onSelect = vi.fn();
+  const choices = nodes(ExpenseActivity({ tripId, activityId, onSelect }));
+  const duplicates = choices.filter((n) => n.props.label === 'Lunch');
+  expect(duplicates.map((n) => n.props.selected)).toEqual([true, false]);
+  duplicates[1].props.onPress!();
+  expect(onSelect).toHaveBeenCalledWith(replacement);
+  choices.find((n) => n.props.label === 'No linked activity')!.props.onPress!();
+  expect(onSelect).toHaveBeenCalledWith(null);
+  h.request.mockResolvedValue({
+    ...original,
+    ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+    expense: { ...original.expense, activityId },
+    capabilities: { ...original.capabilities, activityLink: true },
+  });
+  render();
+  h.focus();
+  await flush();
+  const selector = nodes(render()).find((n) => 'onSelect' in n.props);
+  expect(selector).toBeDefined();
+  (selector!.props as { onSelect: (link: typeof replacement) => void }).onSelect(replacement);
+  find('reviewExpenseChangesAction').onPress();
+  await flush();
+  expect(h.confirm).not.toHaveBeenCalled();
+  h.confirm.mockResolvedValue({ kind: 'not-sent' });
+  find('confirmExpenseEdit').onPress();
+  await flush();
+  expect(h.confirm).toHaveBeenCalledTimes(1);
+  expect(h.confirm.mock.calls[0][1].body.changes).toEqual({ itinerary_activity: replacement });
 });

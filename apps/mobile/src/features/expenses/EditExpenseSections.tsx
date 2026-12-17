@@ -1,3 +1,4 @@
+import { ExpenseActivity } from './ExpenseActivity';
 import { Keyboard, Platform, View } from 'react-native';
 import { baseCurrency } from '@/api/ledger';
 import { iosKeyboardAccessory } from '@/components/keyboardAccessory';
@@ -93,6 +94,9 @@ export function renderLatestConflictCard(c: EditExpenseController) {
         value={f.originalAmount(latest.expense.originalAmount, latest.expense.currency)}
       />
       <DetailRow label={t.exchangeRate} value={String(latest.expense.exchangeRate)} />
+      {latest.capabilities.activityLink && (
+        <ExpenseActivity tripId={c.tripId} activityId={latest.expense.activityId} />
+      )}
       {latest.expense.splits.map((s, i) => (
         <DetailRow
           key={i}
@@ -257,6 +261,15 @@ export function renderEditFormSections(c: EditExpenseController) {
           returnKeyType="done"
           onSubmitEditing={Keyboard.dismiss}
         />
+        {context.capabilities.activityLink && (
+          <ExpenseActivity
+            tripId={c.tripId}
+            activityId={context.expense.activityId}
+            selection={fields.activityLink}
+            disabled={busy}
+            onSelect={(activityLink) => c.change({ activityLink })}
+          />
+        )}
       </ExpenseFormSection>
       {mode !== 'basic' && (
         <ExpenseFormSection title={t.expensePaymentSplit} testID="expense-maintain-payment">
@@ -372,6 +385,13 @@ export function renderEditPreparedCard(c: EditExpenseController) {
           <DetailRow label={t.expenseDescription} value={fields.description} />
           <DetailRow label={t.date} value={f.date(fields.date)} />
           <DetailRow label={t.category} value={c.categoryName(fields.category)} />
+          {fields.activityLink !== undefined && (
+            <ExpenseActivity
+              tripId={c.tripId}
+              activityId={context.expense.activityId}
+              selection={fields.activityLink}
+            />
+          )}
           {mode === 'basic' && (
             <>
               <DetailRow label={t.amountTwd} value={f.money(context.expense.amount)} />

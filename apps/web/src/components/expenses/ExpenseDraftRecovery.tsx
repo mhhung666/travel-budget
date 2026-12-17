@@ -77,6 +77,7 @@ function EditDraft({ entry, onClose }: { entry: ExpenseOutboxEntry; onClose: () 
           replacesRequestId: entry.vars.input.client_request_id,
           input: {
             ...data,
+            itinerary_activity: data.itinerary_activity ?? undefined,
             base_currency: entry.vars.input.base_currency ?? 'TWD',
             original_amount: Number(data.original_amount),
             exchange_rate: Number(data.exchange_rate),

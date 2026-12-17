@@ -1,3 +1,4 @@
+import { activityBelongsToDay } from './activityExpenses';
 import { z } from 'zod';
 import { confirmedExpenseShares } from './expenseSplitConfirmation';
 import { getEnv } from '@/lib/env';
@@ -73,6 +74,7 @@ interface RawExpense extends mongo.Document {
   splits?: { user: mongo.ObjectId; shareAmount: number }[];
   attachments?: { key: string }[];
   itineraryDays?: mongo.ObjectId[];
+  itineraryActivity?: mongo.ObjectId;
 }
 interface Parent extends mongo.Document {
   baseCurrency?: string;
@@ -118,6 +120,7 @@ const businessFields = [
   'tags',
   'itineraryDays',
 ] as const;
+const revisionProjection = [...businessFields, 'itineraryActivity'].join(' ');
 export function expenseRevision(
   secret: string,
   tripId: string,
@@ -133,7 +136,11 @@ export function expenseRevision(
           contractVersion: 2,
           tripId,
           expenseId: expense._id,
-          fields: Object.fromEntries(businessFields.map((k) => [k, expense[k]])),
+          // Keep existing revisions valid for rows without links.
+          fields: {
+            ...Object.fromEntries(businessFields.map((k) => [k, expense[k]])),
+            ...(expense.itineraryActivity ? { itineraryActivity: expense.itineraryActivity } : {}),
+          },
           members,
         })
       )
@@ -170,6 +177,7 @@ async function contextInSnapshot(
   secret: string
 ): Promise<
   | (ExpenseEditContext & {
+      activityId?: string;
       itineraryDayIds: string[];
       completeSplit: boolean;
       capabilities: { splitModes: z.infer<typeof expenseSplitModeSchema>[] };
@@ -321,6 +329,7 @@ async function contextInSnapshot(
   });
   return {
     ...context,
+    activityId: raw.itineraryActivity?.toString(),
     itineraryDayIds: [...new Set((raw.itineraryDays ?? []).map((d) => d.toString()))],
     // Do not treat display defaults for missing historical currency fields as stored values.
     completeSplit: validStructure && validMembers,
@@ -360,11 +369,16 @@ export function readExpenseEditContext(
     const context = await contextInSnapshot(db, session, tripId, expenseId, secret);
     if (!context) throw new TripEntryError('NOT_FOUND');
     const {
+      activityId,
       completeSplit: _completeSplit,
       itineraryDayIds: _itineraryDayIds,
       ...publicContext
     } = context;
-    return publicContext;
+    return {
+      ...publicContext,
+      expense: { ...publicContext.expense, ...(activityId ? { activityId } : {}) },
+      capabilities: { ...publicContext.capabilities, activityLink: true as const },
+    };
   });
 }
 function mobileExpenseChanges(
@@ -527,6 +541,11 @@ export async function maintainExpense(
               );
               if (matchedDays !== nextItineraryDayIds.length) return reject('VALIDATION_ERROR');
             }
+            const link = basicEmpty
+              ? undefined
+              : (input as ExpenseUpdateV2Input).changes.itinerary_activity;
+            if (link && !(await activityBelongsToDay(db, tripId, link, session)))
+              return reject('RESOURCE_CHANGED');
             let set: Record<string, unknown> | null;
             if (basicEmpty) {
               set = {};
@@ -540,6 +559,7 @@ export async function maintainExpense(
               if (!set) return reject('VALIDATION_ERROR');
               description = update.changes.description ?? description;
             }
+            if (link) set.itineraryActivity = new mongo.ObjectId(link.activityId);
             if (nextItineraryDayIds !== undefined) {
               set.itineraryDays = nextItineraryDayIds.map((id) => new mongo.ObjectId(id));
             }
@@ -547,7 +567,7 @@ export async function maintainExpense(
               .collection('expenses')
               .updateOne(
                 { _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) },
-                { $set: set },
+                { $set: set, ...(link === null ? { $unset: { itineraryActivity: '' } } : {}) },
                 { session }
               );
           } else {
@@ -935,6 +955,7 @@ export const updateExpenseForActor = async (
       splits,
       attachments,
       itinerary_day_ids,
+      itinerary_activity,
       tags,
     } = validation.data;
 
@@ -987,7 +1008,7 @@ export const updateExpenseForActor = async (
         // 讀取目前值（同時作為 existence check）
         const current = await Expense.findOne({ _id: expenseId, trip: tripId })
           .session(transactionSession)
-          .select(businessFields.join(' '))
+          .select(revisionProjection)
           .lean<{
             originalAmount: number;
             exchangeRate: number;
@@ -1014,7 +1035,14 @@ export const updateExpenseForActor = async (
         if (
           !current ||
           unit !== currentLedger().baseCurrency ||
-          body.expected_revision !== revision
+          body.expected_revision !== revision ||
+          (itinerary_activity &&
+            !(await activityBelongsToDay(
+              mongoose.connection.db!,
+              tripId,
+              itinerary_activity,
+              transactionSession
+            )))
         ) {
           return {
             keys: [],
@@ -1071,6 +1099,7 @@ export const updateExpenseForActor = async (
         }
 
         const set: Record<string, unknown> = {};
+        if (itinerary_activity) set.itineraryActivity = itinerary_activity.activityId;
         if (description !== undefined) set.description = description.trim();
         if (original_amount !== undefined) set.originalAmount = original_amount;
         if (currency !== undefined) set.currency = currency;
@@ -1144,7 +1173,10 @@ export const updateExpenseForActor = async (
           );
         await Expense.updateOne(
           { _id: expenseId, trip: tripId },
-          { $set: set },
+          {
+            $set: set,
+            ...(itinerary_activity === null ? { $unset: { itineraryActivity: '' } } : {}),
+          },
           { session: transactionSession }
         );
 
@@ -1161,7 +1193,7 @@ export const updateExpenseForActor = async (
               tripId,
               (await Expense.findOne({ _id: expenseId, trip: tripId })
                 .session(transactionSession)
-                .select(businessFields.join(' '))
+                .select(revisionProjection)
                 .lean())!,
               parent!.members
             ),
@@ -1229,7 +1261,7 @@ export const deleteExpenseForActor = async (
       return withExpenseReceipt(db, transactionSession, request, async () => {
         const doc = await Expense.findOne({ _id: expenseId, trip: tripId })
           .session(transactionSession)
-          .select(businessFields.join(' '))
+          .select(revisionProjection)
           .lean<{ attachments?: { key: string }[]; description?: string }>();
 
         const parent = await Trip.findById(tripId)

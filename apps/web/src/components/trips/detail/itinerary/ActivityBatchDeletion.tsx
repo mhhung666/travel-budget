@@ -366,6 +366,8 @@ export function ActivityBatchDeletionProvider({
             changedIds: [],
           });
           void client.invalidateQueries({ queryKey: tripKeys.itinerary(tripId) });
+          void client.invalidateQueries({ queryKey: tripKeys.expenses(tripId) });
+          void client.invalidateQueries({ queryKey: tripKeys.activityExpenses(tripId) });
           return;
         }
         if (['FORBIDDEN', 'UNAUTHORIZED'].includes(result.code ?? '')) {

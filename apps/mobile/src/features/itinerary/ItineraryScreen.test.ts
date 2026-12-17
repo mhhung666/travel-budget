@@ -337,9 +337,12 @@ it('links member activities to expense entry and details using IDs alone, hiding
   const expense = { id: id(6), date: '2028-02-29', description: 'Rail', amount: 12.34 };
   h.query.data!.activityExpenses = {
     ledger: { baseCurrency: 'JPY', moneyScale: 2 },
-    groups: [{ activityId: activity.id, total: 12.34, items: [expense] }],
+    days: [{ dayId: id(1), total: 6.17 }],
+    groups: [{ activityId: activity.id, total: 12.34, myShare: 3.5, items: [expense] }],
   };
   const tree = row();
+  expect(find(tree, 'children', 'My share JPY3.5')).toBeDefined();
+  expect(find(screen(), 'children', 'Day total JPY6.17')).toBeDefined();
   find(tree, 'testID', `activity-record-${activity.id}`).props.onPress();
   expect(router.push).toHaveBeenCalledWith({
     pathname: '/trips/[id]/expenses/new',
@@ -353,4 +356,18 @@ it('links member activities to expense entry and details using IDs alone, hiding
     pathname: '/trips/[id]/expenses/[expenseId]',
     params: { id: tripId, expenseId: id(6) },
   });
+});
+
+it('follows the stable activity across days, allows selecting another day and hides a deleted target', () => {
+  const days = h.query.data!.days;
+  days[1].activities = days[0].activities;
+  days[0].activities = [];
+  const linked = () => expand(ItineraryScreen({ tripId, activityId: activity.id }));
+  expect(find(linked(), 'selectedId', id(2))).toBeDefined();
+  h.selected = id(1);
+  expect(find(linked(), 'selectedId', id(1))).toBeDefined();
+  h.selected = null;
+  days[1].activities = [];
+  expect(find(linked(), 'testID', 'itinerary-list').props.data).toEqual([]);
+  expect(find(linked(), 'tone', 'warning')).toBeDefined();
 });

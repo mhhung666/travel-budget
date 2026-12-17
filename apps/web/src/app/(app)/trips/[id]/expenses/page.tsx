@@ -3,6 +3,7 @@ import { ClientQueryBoundary } from '@/components/common/ClientQueryBoundary';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { QueryReadDialog } from '@/components/common/QueryReadDialog';
 
+import { useIsRestoring } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useRouter } from '@/i18n/navigation';
@@ -41,6 +42,8 @@ function ExpensePageContent() {
   const tCommon = useTranslations('common');
 
   const { openAddExpense } = useTripSpaceActions();
+  const restoring = useIsRestoring();
+  const requestedExpenseId = searchParams.get('expense');
 
   const {
     trip,
@@ -64,18 +67,22 @@ function ExpensePageContent() {
     handleEditExpense,
     handleDeleteExpense,
     confirmDeleteExpense,
-  } = useTripDetailPage(tripId);
+  } = useTripDetailPage(tripId, !!requestedExpenseId);
   const openedExpenseId = useRef<string | null>(null);
-  const requestedExpenseId = searchParams.get('expense');
+  // Restored IndexedDB data may predate a just-confirmed change. Never freeze that
+  // revision in a deep-linked editor before both member reads finish.
+  const readyForShortcut =
+    !restoring && formReady && !query.isFetching && !query.isError && !formQuery.isFetching;
 
   useEffect(() => {
+    if (!readyForShortcut) return;
     if (!requestedExpenseId || openedExpenseId.current === requestedExpenseId) return;
     const expense = expenses.find((item) => item.id === requestedExpenseId);
     if (expense) {
       openedExpenseId.current = requestedExpenseId;
       editExpenseDialog.openDialog(expense);
     }
-  }, [editExpenseDialog, expenses, requestedExpenseId]);
+  }, [editExpenseDialog, expenses, requestedExpenseId, readyForShortcut]);
 
   if (loading) {
     return <TripDetailSkeleton />;
@@ -125,6 +132,7 @@ function ExpensePageContent() {
         open={editExpenseDialog.open && formReady}
         onClose={editExpenseDialog.closeDialog}
         onSubmit={handleEditExpense}
+        onViewActivity={(id) => router.push(`/trips/${tripId}?activity=${id}`)}
         expense={editExpenseDialog.data}
         members={members}
         currentUser={currentUser}

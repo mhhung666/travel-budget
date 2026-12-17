@@ -42,11 +42,15 @@ export function itineraryQuery(
       }),
   });
 }
-export function useItinerary(tripId: string) {
+export function useItinerary(tripId: string, refreshOnMount = false) {
   const { manager, user, status } = useAuth();
   const { catalog } = useDraftCatalog();
   const options = itineraryQuery(manager, user?.id, tripId, catalog);
-  const query = useQuery({ ...options, enabled: status === 'signedIn' && options.enabled });
+  const query = useQuery({
+    ...options,
+    refetchOnMount: refreshOnMount ? 'always' : true,
+    enabled: status === 'signedIn' && options.enabled,
+  });
   return {
     ...query,
     refresh: () => (status === 'signedIn' && options.enabled ? query.refetch() : undefined),

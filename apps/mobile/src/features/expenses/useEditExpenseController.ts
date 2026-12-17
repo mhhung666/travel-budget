@@ -148,6 +148,7 @@ export function useEditExpenseController({
           if (changes.description !== undefined) initial.description = changes.description;
           if (changes.category !== undefined) initial.category = changes.category;
           if (changes.date !== undefined) initial.date = changes.date;
+          if ('itinerary_activity' in changes) initial.activityLink = changes.itinerary_activity;
           if (
             (previous.payload.body.mode === 'equal' && canRecalculate(read)) ||
             previous.payload.body.mode === 'split'

@@ -98,5 +98,8 @@ export function useExpenses(tripId: string, enabled = true) {
 }
 export function useExpense(tripId: string, expenseId: string) {
   const { manager, user } = useAuth();
-  return useQuery(expenseQuery(manager, user?.id, tripId, expenseId));
+  return useQuery({
+    ...expenseQuery(manager, user?.id, tripId, expenseId),
+    refetchOnMount: 'always',
+  });
 }

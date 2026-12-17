@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getActivityExpenses } from '@/actions';
 import { unwrapActionResult } from '@/lib/actionQuery';
 import { tripKeys } from '@/hooks/queries/keys';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { itineraryDayAnchorId } from '@/components/trips/detail/itinerary';
 import type { LocationOption } from '@/components/location/LocationAutocomplete';
@@ -63,7 +63,8 @@ export function useItineraryPageController() {
 
   const { toast } = useToast();
 
-  const itineraryQuery = useItinerary(tripId);
+  const requestedActivity = useSearchParams().get('activity');
+  const itineraryQuery = useItinerary(tripId, true, !!requestedActivity);
   const { data: days = [], isLoading: loading } = itineraryQuery;
   const continuations = useMemo(() => projectItineraryContinuations(days), [days]);
   const tripQuery = useTrip(tripId);
@@ -83,12 +84,49 @@ export function useItineraryPageController() {
   const activityExpenseQuery = useQuery({
     queryKey: tripKeys.activityExpenses(tripId),
     queryFn: async () => unwrapActionResult(await getActivityExpenses(tripId)),
-    enabled: isMember && days.some((day) => day.activities.length > 0),
+    enabled: isMember && days.length > 0,
   });
   const expenseGroups = useMemo(
     () => new Map(activityExpenseQuery.data?.groups.map((group) => [group.activityId, group])),
     [activityExpenseQuery.data]
   );
+  const dayTotals = useMemo(() => {
+    const costs = activityExpenseQuery.data;
+    if (!isMember || activityExpenseQuery.isError || !costs?.days) return undefined;
+    return new Map(costs.days.map((d) => [d.dayId, d.total]));
+  }, [isMember, activityExpenseQuery.data, activityExpenseQuery.isError]);
+  const focusedActivity = useRef<string | null>(null);
+  useEffect(() => {
+    if (!requestedActivity) {
+      focusedActivity.current = null;
+      return;
+    }
+    if (!isMember || itineraryQuery.isFetching || itineraryQuery.isError || !itineraryQuery.data)
+      return;
+    const day = days.find((d) => d.activities.some((a) => a.id === requestedActivity));
+    const key = day ? activityAnchorId(day.id, requestedActivity) : requestedActivity;
+    if (focusedActivity.current === key) return;
+    const frame = requestAnimationFrame(() => {
+      const target = day && document.getElementById(key);
+      if (target) {
+        target.scrollIntoView({ block: 'center' });
+        target.focus({ preventScroll: true });
+      } else if (!day) {
+        toast({ title: tAct('missing') });
+      } else return;
+      focusedActivity.current = key;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [
+    requestedActivity,
+    isMember,
+    days,
+    itineraryQuery.data,
+    itineraryQuery.isFetching,
+    itineraryQuery.isError,
+    tAct,
+    toast,
+  ]);
   const photosQuery = usePhotos(tripId, isMember);
   const { data: photos = [] } = photosQuery;
   const { create, update, remove, mutateActivity } = useItineraryMutations(tripId);
@@ -446,6 +484,7 @@ export function useItineraryPageController() {
     isAdmin,
     isMember,
     activityExpenseQuery,
+    dayTotals,
     expenseGroups,
     openAddExpense,
     editTripDialog,

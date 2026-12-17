@@ -204,7 +204,8 @@ describe('itinerary day card actions', () => {
       date: '2028-02-29',
       onRecord,
       expenseCurrency: 'USD',
-      expenseGroups: new Map([['act-1', { activityId: 'act-1', total: 20, items }]]),
+      dayTotal: 10,
+      expenseGroups: new Map([['act-1', { activityId: 'act-1', total: 20, myShare: 4, items }]]),
     });
     fireEvent.click(screen.getByRole('button', { name: /recordFor/ }));
     expect(onRecord).toHaveBeenCalledWith({
@@ -213,6 +214,8 @@ describe('itinerary day card actions', () => {
       category: 'food',
       date: '2028-02-29',
     });
+    expect(screen.getByText(/myShare/)).toBeInTheDocument();
+    expect(screen.getByText(/dayTotal/)).toBeInTheDocument();
     fireEvent.click(screen.getByText(/spending/));
     for (const item of items)
       expect(screen.getByText(item.description).closest('a')).toHaveAttribute(

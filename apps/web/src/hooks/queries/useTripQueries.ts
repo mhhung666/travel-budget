@@ -128,7 +128,7 @@ export function useMembers(tripId: string, enabled = true) {
   });
 }
 
-export function useExpenses(tripId: string, enabled = true) {
+export function useExpenses(tripId: string, enabled = true, refreshOnMount = false) {
   const authenticated = useAuthenticatedSession();
   const query = useQuery({
     queryKey: tripKeys.expenses(tripId),
@@ -140,6 +140,7 @@ export function useExpenses(tripId: string, enabled = true) {
         [],
         authenticated
       ),
+    refetchOnMount: refreshOnMount ? 'always' : true,
     enabled: !!tripId && enabled,
   });
   const pending = useMutationState({
@@ -244,7 +245,7 @@ export function useTripStats(tripId: string) {
   });
 }
 
-export function useItinerary(tripId: string, enabled = true) {
+export function useItinerary(tripId: string, enabled = true, refreshOnMount = false) {
   const landing = useLandingRead(tripId);
   const authenticated = useAuthenticatedSession();
   return useQuery({
@@ -259,6 +260,7 @@ export function useItinerary(tripId: string, enabled = true) {
           authenticated
         )
       ),
+    refetchOnMount: refreshOnMount ? 'always' : true,
     enabled: !!tripId && enabled,
   });
 }

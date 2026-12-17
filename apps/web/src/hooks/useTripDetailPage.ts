@@ -27,7 +27,7 @@ const EMPTY_ITINERARY: ItineraryDay[] = [];
  * trip-space shell (useTripSpace) so they are reachable from every tab; the
  * trip-info card and its edit dialog live on the itinerary tab (useEditTrip).
  */
-export function useTripDetailPage(tripId: string) {
+export function useTripDetailPage(tripId: string, fromActivity = false) {
   const online = useOnlineStatus();
   const tExpense = useTranslations('expense');
   const tError = useTranslations('error');
@@ -39,10 +39,10 @@ export function useTripDetailPage(tripId: string) {
   // --- Data ---
   const tripQuery = useTrip(tripId);
   const { data: trip, isLoading: tripLoading, isError } = tripQuery;
-  const expensesQuery = useExpenses(tripId);
+  const expensesQuery = useExpenses(tripId, true, fromActivity);
   const { data: expenses = [] } = expensesQuery;
   // 行程日供支出表單「關聯行程日」下拉與支出卡的 Day 標籤使用（React Query 快取，與行程頁共用）。
-  const itineraryQuery = useItinerary(tripId);
+  const itineraryQuery = useItinerary(tripId, true, fromActivity);
   const { data: itineraryDays = EMPTY_ITINERARY } = itineraryQuery;
   const membership = useTripMembership(tripId);
   const { currentUser, members, isMember, isAdmin } = membership;
@@ -105,12 +105,25 @@ export function useTripDetailPage(tripId: string) {
               exchange_rate: Number(data.exchange_rate),
               splits: data.splits,
             }),
-        description: data.description.trim(),
-        category: data.category,
-        date: data.date,
-        attachments: data.attachments,
-        itinerary_day_ids: data.itinerary_day_ids,
-        tags: data.tags,
+        // A link-only edit must not resubmit historical dates, splits or attachment keys.
+        ...(data.itinerary_activity !== undefined
+          ? { itinerary_activity: data.itinerary_activity }
+          : {}),
+        ...(data.description !== editingExpense.description
+          ? { description: data.description.trim() }
+          : {}),
+        ...(data.category !== editingExpense.category ? { category: data.category } : {}),
+        ...(data.date !== editingExpense.date ? { date: data.date } : {}),
+        ...(JSON.stringify(data.attachments) !== JSON.stringify(editingExpense.attachments ?? [])
+          ? { attachments: data.attachments }
+          : {}),
+        ...(JSON.stringify(data.itinerary_day_ids) !==
+        JSON.stringify(editingExpense.itinerary_day_ids ?? [])
+          ? { itinerary_day_ids: data.itinerary_day_ids }
+          : {}),
+        ...(JSON.stringify(data.tags) !== JSON.stringify(editingExpense.tags ?? [])
+          ? { tags: data.tags }
+          : {}),
       },
     });
 

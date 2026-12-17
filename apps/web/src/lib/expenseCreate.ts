@@ -1,3 +1,4 @@
+import { activityBelongsToDay } from './activityExpenses';
 import { confirmedExpenseShares } from './expenseSplitConfirmation';
 import { isSupportedCurrency } from '@/constants/currencies';
 import {
@@ -287,11 +288,12 @@ export async function createExpenseForActor(
           // Recheck the exact source day after receipt lookup under the same trip fence.
           if (
             itinerary_activity &&
-            !(await ItineraryDay.exists({
-              trip: tripId,
-              _id: itinerary_activity.dayId,
-              'activities._id': itinerary_activity.activityId,
-            }).session(transactionSession))
+            !(await activityBelongsToDay(
+              mongoose.connection.db!,
+              tripId,
+              itinerary_activity,
+              transactionSession
+            ))
           )
             throw new TripWriteError('VALIDATION_ERROR');
           // 關聯行程日（可複選，若有）須全部屬本 trip

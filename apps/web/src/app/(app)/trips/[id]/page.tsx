@@ -61,6 +61,7 @@ function ItineraryPageContent() {
     isAdmin,
     isMember,
     activityExpenseQuery,
+    dayTotals,
     expenseGroups,
     openAddExpense,
     editTripDialog,
@@ -227,6 +228,7 @@ function ItineraryPageContent() {
                       expenseGroups={
                         isMember && !activityExpenseQuery.isError ? expenseGroups : undefined
                       }
+                      dayTotal={dayTotals ? (dayTotals.get(day.id) ?? 0) : undefined}
                       expenseCurrency={activityExpenseQuery.data?.ledger.baseCurrency}
                       continuations={continuations.get(day.id)}
                       date={date}

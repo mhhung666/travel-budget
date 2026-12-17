@@ -24,6 +24,7 @@ function setup() {
     tripKeys.itinerary('trip'),
     tripKeys.photos('trip'),
     tripKeys.expenses('trip'),
+    tripKeys.activityExpenses('trip'),
     tripKeys.stats('trip'),
   ];
   keys.forEach((key) => client.setQueryData(key, []));
@@ -59,6 +60,7 @@ it('invalidates cached expense relations and statistics after deleting a day', a
     tripKeys.itinerary('trip'),
     tripKeys.photos('trip'),
     tripKeys.expenses('trip'),
+    tripKeys.activityExpenses('trip'),
     tripKeys.stats('trip'),
   ]) {
     expect(client.getQueryState(key)?.isInvalidated).toBe(true);

@@ -14,10 +14,11 @@ import {
 } from './contract';
 
 const PAGE_SIZE = 20;
-// Explicit projection: attachments, tags, itinerary links and outbox state never leave the database.
+// Explicit projection: attachments, tags, accounting days and outbox state never leave the database.
 const FIELDS =
   'payer amount originalAmount currency exchangeRate description category date createdAt splits';
 type LeanExpense = Omit<ExpenseDtoInput, 'payer' | 'splits'> & {
+  itineraryActivity?: Types.ObjectId;
   date: Date;
   createdAt: Date;
   payer: (NonNullable<ExpenseDtoInput['payer']> & { isVirtual?: boolean }) | null;
@@ -92,6 +93,7 @@ export function toMobileExpenseDetail(expense: ExpenseDto): MobileExpenseDetail 
 /** Read metadata is kept separate from historical creation receipts and Web/public DTOs. */
 function readIdentity(expense: LeanExpense, tripId: string) {
   const dto = toMobileExpenseDetail(toExpenseDto(expense, tripId, { attachments: false }));
+  if (expense.itineraryActivity) dto.activityId = expense.itineraryActivity.toString();
   if (typeof expense.payer?.isVirtual === 'boolean') dto.payerIsVirtual = expense.payer.isVirtual;
   const flags = new Map(
     (expense.splits ?? []).map((s) => [s.user?._id.toString(), s.user?.isVirtual])
@@ -129,7 +131,7 @@ export async function mobileExpense(userId: string, id: string, expenseId: strin
   if (!idSchema.safeParse(expenseId).success) throw new ApiError(404, 'NOT_FOUND');
   // The trip filter rejects expenses that belong to another trip.
   const expense = await Expense.findOne({ _id: expenseId, trip: tripId })
-    .select(FIELDS)
+    .select(FIELDS + ' itineraryActivity')
     .populate('payer', 'displayName isVirtual')
     .populate('splits.user', 'displayName isVirtual')
     .lean<LeanExpense | null>();

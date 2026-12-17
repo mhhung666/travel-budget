@@ -51,6 +51,7 @@ interface ItineraryDayCardProps {
   onRecord?: (defaults: ActivityExpenseDefaults) => void;
   expenseGroups?: ReadonlyMap<string, ActivityExpenseGroup>;
   expenseCurrency?: string;
+  dayTotal?: number;
   day: ItineraryDay;
   continuations?: readonly ItineraryContinuation[];
   /** 由旅程開始日與 day number 推算，不另外存入行程日。 */
@@ -86,6 +87,7 @@ export default function ItineraryDayCard({
   onRecord,
   expenseGroups,
   expenseCurrency,
+  dayTotal,
   continuations = [],
   date,
   outsideTripRange,
@@ -135,6 +137,11 @@ export default function ItineraryDayCard({
                 outsideTripRange={outsideTripRange}
                 className="mt-1.5"
               />
+              {dayTotal !== undefined && expenseCurrency && onRecord && (
+                <p className="mt-1.5 text-sm font-medium tabular-nums [overflow-wrap:anywhere]">
+                  {tAct('dayTotal', { amount: formatCurrency(dayTotal, expenseCurrency, locale) })}
+                </p>
+              )}
               {day.location && (
                 <span className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
                   <MapPin className="h-3 w-3 shrink-0" />
@@ -398,6 +405,13 @@ export default function ItineraryDayCard({
                               count: expenses.items.length,
                               amount: formatCurrency(expenses.total, expenseCurrency, locale),
                             })}
+                            {expenses.myShare !== undefined && (
+                              <span className="block text-xs text-muted-foreground">
+                                {tAct('myShare', {
+                                  amount: formatCurrency(expenses.myShare, expenseCurrency, locale),
+                                })}
+                              </span>
+                            )}
                           </summary>
                           <ul className="divide-y rounded-lg bg-muted/50 px-3">
                             {expenses.items.map((item) => (

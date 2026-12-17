@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
  */
 
 const state = vi.hoisted(() => ({
+  search: '',
   isMember: true,
   role: 'admin' as string | null,
   days: [] as import('@/types').ItineraryDay[],
@@ -16,7 +17,10 @@ const state = vi.hoisted(() => ({
   mutateActivity: vi.fn(),
 }));
 
-vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'trip' }) }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ id: 'trip' }),
+  useSearchParams: () => new URLSearchParams(state.search),
+}));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/hooks/useEditTrip', () => ({
   useEditTrip: () => ({
@@ -131,6 +135,7 @@ const cases = [
 ] as const;
 
 beforeEach(() => {
+  state.search = '';
   state.isMember = true;
   state.role = 'admin';
   state.days = [];
@@ -378,6 +383,29 @@ it('focuses a newly created day after a delayed itinerary refresh', async () => 
     rerender(page());
     await waitFor(() => expect(document.getElementById('itinerary-day-3')).toHaveFocus());
     expect(scrollIntoView).toHaveBeenCalledOnce();
+  } finally {
+    Element.prototype.scrollIntoView = previous;
+  }
+});
+
+it('resolves an expense shortcut on the current day by activity ID, and never focuses a member link for a visitor', async () => {
+  state.search = 'activity=meal';
+  setupActivityDays();
+  state.role = null;
+  const previous = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = vi.fn();
+  try {
+    const view = renderPage(ItineraryPage);
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    state.role = 'member';
+    view.refresh();
+    await waitFor(() =>
+      expect(document.getElementById('itinerary-activity-day-2-meal')).toHaveFocus()
+    );
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
   } finally {
     Element.prototype.scrollIntoView = previous;
   }

@@ -49,6 +49,7 @@ interface ExpenseFormSheetProps {
   tripName?: string;
   /** 提供時在表單頂端顯示「切換旅行」（全域快速記帳有多趟可選時）。 */
   onSwitchTrip?: () => void;
+  onViewActivity?: (activityId: string) => void;
 }
 
 const FORM_ID = 'expense-form';
@@ -98,6 +99,7 @@ export default function ExpenseFormSheet({
   currencySettings = null,
   tripName,
   onSwitchTrip,
+  onViewActivity,
 }: ExpenseFormSheetProps) {
   const contextBase = useLedgerCurrency();
   const baseCurrency = providedBase ?? contextBase;
@@ -153,6 +155,7 @@ export default function ExpenseFormSheet({
     setAttachments,
     itineraryDayIds,
     activityLink,
+    setActivityLink,
     detachActivity,
     tags,
     setTags,
@@ -192,6 +195,7 @@ export default function ExpenseFormSheet({
     members,
     currentUser,
     expense,
+    itineraryDays,
     recoveryActivity,
     initialActivity,
     initialDescription,
@@ -240,7 +244,13 @@ export default function ExpenseFormSheet({
   };
 
   const tActivity = useTranslations('itinerary.activities');
-  const sourceDay = activityLink && itineraryDays.find((day) => day.id === activityLink.dayId);
+  const sourceDay =
+    activityLink &&
+    itineraryDays.find((day) =>
+      mode === 'edit' && expense?.activity_id === activityLink.activityId
+        ? day.activities.some((a) => a.id === activityLink.activityId)
+        : day.id === activityLink.dayId
+    );
   const source = sourceDay?.activities.find((activity) => activity.id === activityLink?.activityId);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -443,7 +453,58 @@ export default function ExpenseFormSheet({
                 {tLedger('legacyDraft')}
               </p>
             )}
-            {activityLink && (
+            {mode === 'edit' &&
+              (activityLink || itineraryDays.some((day) => day.activities.length)) && (
+                <div className="space-y-1 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2">
+                    <Label htmlFor="expense-activity">{tActivity('linkLabel')}</Label>
+                    {source && onViewActivity && source.id === expense?.activity_id && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        className="min-h-11 px-0"
+                        onClick={() => leaveForm(() => onViewActivity(source.id))}
+                      >
+                        {tActivity('viewActivity')}
+                      </Button>
+                    )}
+                  </div>
+                  <select
+                    id="expense-activity"
+                    className="min-h-11 w-full min-w-0 truncate rounded-md border bg-background px-2 text-base"
+                    value={activityLink?.activityId ?? ''}
+                    aria-describedby="expense-activity-hint"
+                    onChange={(e) => {
+                      const activityId = e.target.value;
+                      const day = itineraryDays.find((d) =>
+                        d.activities.some((a) => a.id === activityId)
+                      );
+                      setActivityLink(day ? { dayId: day.id, activityId } : undefined);
+                    }}
+                  >
+                    <option value="">{tActivity('noActivity')}</option>
+                    {activityLink && !source && (
+                      <option disabled value={activityLink.activityId}>
+                        {tActivity('linkUnavailable')}
+                      </option>
+                    )}
+                    {itineraryDays.map((day) =>
+                      day.activities.map((activity) => (
+                        <option key={activity.id} value={activity.id}>
+                          {tActivity('activityOption', {
+                            day: day.day_number,
+                            title: [activity.time, activity.title].filter(Boolean).join(' '),
+                          })}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                  <p id="expense-activity-hint" className="text-xs text-muted-foreground">
+                    {activityLink && !source ? tActivity('linkUnavailable') : tActivity('linkHint')}
+                  </p>
+                </div>
+              )}
+            {mode !== 'edit' && activityLink && (
               <div className="flex flex-wrap items-center justify-between gap-x-2 rounded-lg bg-muted px-3 text-sm">
                 <span role="status" className="min-w-0 py-2 [overflow-wrap:anywhere]">
                   {source ? tActivity('linked', { title: source.title }) : tActivity('missing')}

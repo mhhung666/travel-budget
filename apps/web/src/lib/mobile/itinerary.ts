@@ -19,7 +19,7 @@ export async function mobileItinerary(actorId: string, tripId: string) {
   if (!member) throw new ApiError(404, 'NOT_FOUND');
   const days = await readItinerary(member.membership.tripId, true);
   const result = projectMobileItinerary(member.membership.tripId, member.trip, days);
-  if (days.some((day) => day.activities.length))
-    result.activityExpenses = await readActivityExpenses(member.membership.tripId);
+  if (days.length)
+    result.activityExpenses = await readActivityExpenses(member.membership.tripId, actorId);
   return result;
 }

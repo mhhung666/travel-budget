@@ -507,3 +507,57 @@ it('keeps the entry if queueing fails, and never carries activity context into a
     attachments: [],
   });
 });
+
+it('finds the original by ID across days and keeps accounting fields when choosing or unlinking a duplicate title', async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn(),
+    onViewActivity = vi.fn();
+  const expense = {
+    ...buildOptimisticExpense(
+      {
+        base_currency: 'TWD',
+        payer_id: 'me',
+        original_amount: 100,
+        currency: 'TWD',
+        exchange_rate: 1,
+        description: 'Dinner',
+        category: 'food',
+        date: '2026-10-21',
+        splits: [
+          { user_id: 'me', share_amount: 80 },
+          { user_id: 'ben', share_amount: 20 },
+        ],
+        itinerary_day_ids: ['a'.repeat(24)],
+      },
+      { tripId: 'trip', id: 'expense', members, createdAt: '2026-10-21' }
+    ),
+    activity_id: 'd'.repeat(24),
+  };
+  const itineraryDays = ['a', 'c'].map((key, i) => ({
+    id: key.repeat(24),
+    day_number: i + 1,
+    title: 'Day',
+    activities: [{ id: (i ? 'd' : 'b').repeat(24), title: 'Dinner' }],
+  })) as import('@/types').ItineraryDay[];
+  renderForm({ mode: 'edit', expense, onSubmit, itineraryDays, onViewActivity });
+  const select = screen.getByLabelText('linkLabel');
+  expect(select).toHaveValue(expense.activity_id);
+  await user.click(screen.getByRole('button', { name: 'viewActivity' }));
+  expect(onViewActivity).toHaveBeenCalledWith(expense.activity_id);
+  await user.selectOptions(select, 'b'.repeat(24));
+  expect(screen.queryByRole('button', { name: 'viewActivity' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'save' }));
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({
+    preserve_money: true,
+    date: '2026-10-21',
+    itinerary_day_ids: ['a'.repeat(24)],
+    itinerary_activity: { dayId: 'a'.repeat(24), activityId: 'b'.repeat(24) },
+  });
+  await user.selectOptions(select, '');
+  await user.click(screen.getByRole('button', { name: 'save' }));
+  expect(onSubmit.mock.calls[1][0]).toMatchObject({
+    preserve_money: true,
+    itinerary_activity: null,
+    itinerary_day_ids: ['a'.repeat(24)],
+  });
+});

@@ -10,6 +10,16 @@ import type {
   TripDayCountSource,
 } from '@/types';
 
+// Keep the stored day order for ties. 100 across three days is 33.34, 33.33, 33.33.
+export function expenseDayShares(amount: number, days?: string[] | null) {
+  const ids = days?.length ? days : [null];
+  const shares = allocateMoney(
+    roundMoney(amount),
+    ids.map(() => 1)
+  );
+  return ids.map((dayId, i) => ({ dayId, share: shares[i] }));
+}
+
 export interface TripStatsMember {
   userId: string;
   name: string;
@@ -121,20 +131,13 @@ export function computeTripStats(
 
     // 關聯多個行程日時把金額平均分攤到每一天（跨夜飯店分散到各晚）；未關聯歸入 null 桶。
     // count 對每個關聯日各 +1（這筆支出確實「涉及」那天），故跨日支出會在多天各列一筆。
-    const dayKeys = e.itineraryDayIds && e.itineraryDayIds.length > 0 ? e.itineraryDayIds : [null];
-    // 以最大餘數法拆給每一天：100 元分三天是 33.34/33.33/33.33，加總仍是 100，
-    // 各自取整會變成 99（每日花費永遠少於旅行總額）。
-    const perDay = allocateMoney(
-      amount,
-      dayKeys.map(() => 1)
-    );
-    dayKeys.forEach((dayKey, i) => {
+    for (const { dayId: dayKey, share } of expenseDayShares(amount, e.itineraryDayIds)) {
       const dayAgg = spendByDay.get(dayKey) || { total: 0, count: 0 };
       spendByDay.set(dayKey, {
-        total: moneyTotal([dayAgg.total, perDay[i]]),
+        total: moneyTotal([dayAgg.total, share]),
         count: dayAgg.count + 1,
       });
-    });
+    }
 
     if (e.date) {
       if (minDate === null || e.date < minDate) minDate = e.date;

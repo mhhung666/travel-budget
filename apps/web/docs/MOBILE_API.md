@@ -6,9 +6,11 @@
 
 ## App 行程閱讀
 
-新增成員限定 `GET /api/v2/trips/{id}/itinerary`，共用 `itinerarySchema`、`itineraryRead`、`itineraryActivities` 與日曆日期換算；`mobileOperation('trip.itinerary')` 先驗 bearer，再以 ObjectId 查成員及旅行日期。回應 no-store／Vary Authorization，有活動時附帶成員限定的 `activityExpenses`（含 ledger）；非成員與未知旅行同為 404，不 fallback 公開分享。輸出白名單包含每日與活動說明、位置、備註和成員可讀的訂位碼，不含票券附件 key／URL、相片或協作者資料。欄位與排序集中見 [App 契約](../../mobile/docs/BACKEND_CONTRACT.md#app-行程閱讀)。無寫入、schema migration 或新外部服務。
+新增成員限定 `GET /api/v2/trips/{id}/itinerary`，共用 `itinerarySchema`、`itineraryRead`、`itineraryActivities` 與日曆日期換算；`mobileOperation('trip.itinerary')` 先驗 bearer，再以 ObjectId 查成員及旅行日期。回應 no-store／Vary Authorization，有行程日時附帶成員限定的 `activityExpenses`（含 ledger）；非成員與未知旅行同為 404，不 fallback 公開分享。輸出白名單包含每日與活動說明、位置、備註和成員可讀的訂位碼，不含票券附件 key／URL、相片或協作者資料。欄位與排序集中見 [App 契約](../../mobile/docs/BACKEND_CONTRACT.md#app-行程閱讀)。無寫入、schema migration 或新外部服務。
 
 [從活動記帳](../../../docs/design/README.md#從活動記帳)沿用 v2 支出新增端點。可選 `itinerary_activity: { dayId, activityId }` 納入請求指紋，缺欄位時維持原契約。先查原操作收據，再於新增交易內核對成員、旅行、行程日與活動。來源失效時回 `VALIDATION_ERROR`，不自動改成無關聯支出。
+
+支出 PATCH 的 `changes.itinerary_activity` 可指定同一旅行的活動或以 `null` 解除。省略不變，帳務日獨立。支出 revision 涵蓋關聯，新增關聯或換活動時若來源已移動、消失或跨旅行，交易拒絕並回 `RESOURCE_CHANGED`。只在編輯回應提供 `capabilities.activityLink`。
 
 ## B1 基準幣別契約
 

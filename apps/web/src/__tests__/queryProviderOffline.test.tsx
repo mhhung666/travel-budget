@@ -97,6 +97,9 @@ describe('QueryProvider offline startup', () => {
     const key = tripKeys.itinerary('trip');
     const beforeDelete = [{ id: 'day', activities: [{ id: 'removed' }] }];
     snapshot.setQueryData(key, beforeDelete);
+    const linked = [{ id: 'expense', activity_id: 'removed' }];
+    snapshot.setQueryData(tripKeys.expenses('trip'), linked);
+    snapshot.setQueryData(tripKeys.activityExpenses('trip'), { groups: [] });
     snapshot.setQueryData(shellKey, { id: 'trip' });
     storage.set(
       persistKey,
@@ -112,6 +115,13 @@ describe('QueryProvider offline startup', () => {
       data: beforeDelete,
       isInvalidated: true,
     });
+    expect(queries?.find((q) => q.queryKey[2] === 'expenses')?.state).toMatchObject({
+      data: linked,
+      isInvalidated: true,
+    });
+    expect(queries?.find((q) => q.queryKey[2] === 'activityExpenses')?.state.isInvalidated).toBe(
+      true
+    );
     expect(queries?.find((q) => q.queryKey[2] === 'shell')?.state.isInvalidated).toBe(false);
     snapshot.clear();
   });

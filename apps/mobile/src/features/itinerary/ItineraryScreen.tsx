@@ -27,10 +27,10 @@ import { DayActions } from './DayActions';
 import { useItinerary } from './queries';
 import { activityIcon, activityTiming, activityType, dayLabel, locationName } from './presentation';
 
-export function ItineraryScreen({ tripId }: { tripId: string }) {
+export function ItineraryScreen({ tripId, activityId }: { tripId: string; activityId?: string }) {
   const { manager, user, status } = useAuth();
   const { catalog } = useDraftCatalog();
-  const query = useItinerary(tripId);
+  const query = useItinerary(tripId, !!activityId);
   const t = useMessages();
   const online = useOnline();
   const scope = user ? { environment: manager.api.environment, accountId: user.id } : null;
@@ -49,6 +49,7 @@ export function ItineraryScreen({ tripId }: { tripId: string }) {
     <ItineraryReader
       key={`${manager.api.environment}:${user?.id}:${manager.getSignInVersion()}:${tripId}`}
       tripId={tripId}
+      activityId={activityId}
       query={query}
       online={online}
     />
@@ -59,7 +60,9 @@ function ItineraryReader({
   query,
   online,
   tripId,
+  activityId,
 }: {
+  activityId?: string;
   query: ReturnType<typeof useItinerary>;
   online: boolean;
   tripId: string;
@@ -76,16 +79,30 @@ function ItineraryReader({
   const groups = new Map(costs?.groups.map((group) => [group.activityId, group]));
   const costCopy = activityExpenseMessages[locale];
   const days = query.data?.days ?? [];
-  const index = Math.max(
-    0,
-    days.findIndex((day) => day.id === selectedId)
-  );
-  const day = days[index];
+  const target =
+    selectedId === null && activityId
+      ? days.find((d) => d.activities.some((a) => a.id === activityId))
+      : undefined;
+  const day = target ?? days.find((d) => d.id === selectedId) ?? days[0];
+  const list = useRef<FlatList<ItineraryActivity>>(null);
+  const positioned = useRef<string | null>(null);
+  const targetIndex = target?.activities.findIndex((a) => a.id === activityId) ?? -1;
+  const daily = costs?.days?.find((d) => d.dayId === day?.id);
   return (
     <ScreenFrame style={{ backgroundColor: p.background }}>
       <FlatList
         key={day?.id ?? 'empty'}
         testID="itinerary-list"
+        ref={list}
+        onContentSizeChange={() => {
+          if (!target || targetIndex < 0 || positioned.current === target.id) return;
+          positioned.current = target.id;
+          list.current?.scrollToIndex({ index: targetIndex, viewPosition: 0.3, animated: false });
+        }}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+          positioned.current = null;
+        }}
         data={day?.activities ?? []}
         keyExtractor={(activity) => activity.id}
         contentContainerStyle={{
@@ -119,6 +136,11 @@ function ItineraryReader({
             {query.data && days.length === 0 && <Copy>{t.itineraryEmpty}</Copy>}
             {day && (
               <>
+                {activityId &&
+                  selectedId === null &&
+                  !target &&
+                  !query.isFetching &&
+                  !query.isError && <Notice tone="warning">{costCopy.linkUnavailable}</Notice>}
                 {!query.data?.startDate && <Copy>{t.itineraryNoDates}</Copy>}
                 <DaySelector days={days} selectedId={day.id} select={setSelectedId} />
                 <View
@@ -148,6 +170,13 @@ function ItineraryReader({
                         {day.date ? ` · ${f.date(day.date)}` : ''}
                       </Copy>
                       <Title>{day.title}</Title>
+                      {costs?.days && !query.isError && (
+                        <Copy>
+                          {formatIcuMessage(locale, costCopy.dayTotal, {
+                            amount: f.currency(daily?.total ?? 0, costs.ledger.baseCurrency),
+                          })}
+                        </Copy>
+                      )}
                     </View>
                     <DayActions tripId={tripId} dayId={day.id} canEdit={canEdit} mode="settings" />
                   </View>
@@ -220,6 +249,7 @@ function ItineraryReader({
           return (
             <ActivityCard
               activity={item}
+              highlighted={!!target && item.id === activityId}
               expenses={
                 day && costs && !query.isError ? (
                   <View
@@ -268,6 +298,13 @@ function ItineraryReader({
                             />
                           ))}
                         </Disclosure>
+                        {group.myShare !== undefined && (
+                          <Copy>
+                            {formatIcuMessage(locale, costCopy.myShare, {
+                              amount: f.currency(group.myShare, costs.ledger.baseCurrency),
+                            })}
+                          </Copy>
+                        )}
                       </View>
                     )}
                   </View>
@@ -323,12 +360,14 @@ function ItineraryReader({
 }
 export function ActivityCard({
   activity,
+  highlighted,
   actions,
   expenses,
   day = { dayNumber: 1, date: null },
   trip,
 }: {
   activity: ItineraryActivity;
+  highlighted?: boolean;
   actions?: React.ReactNode;
   expenses?: React.ReactNode;
   day?: { dayNumber: number; date: string | null };
@@ -346,6 +385,7 @@ export function ActivityCard({
       style={{
         padding: spacing.compact,
         backgroundColor: p.surface,
+        ...(highlighted ? { borderLeftColor: p.primary, borderLeftWidth: 4 } : {}),
         borderWidth: sizing.border,
         borderTopWidth: 0,
         borderColor: p.border,

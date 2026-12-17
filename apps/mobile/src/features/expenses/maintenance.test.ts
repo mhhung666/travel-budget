@@ -631,3 +631,33 @@ it.each([
     });
   }
 );
+
+it('changes only an activity link, preserves explicit removal through a rebase and requires capability', () => {
+  const v2 = {
+    ...context,
+    ledger: { baseCurrency: 'TWD', moneyScale: 2 as const },
+    capabilities: { ...context.capabilities, activityLink: true as const },
+  };
+  const link = { dayId: third, activityId: actor };
+  const fields = { ...editFields(v2), activityLink: link };
+  expect(() => editChanges(context, fields, 'basic')).toThrow();
+  expect(editChanges(v2, fields, 'basic')).toEqual({
+    mode: 'basic',
+    base_currency: 'TWD',
+    changes: { itinerary_activity: link },
+  });
+  const linked = { ...v2, expense: { ...context.expense, activityId: actor } };
+  expect(editChanges(linked, fields, 'basic')).toBeNull();
+  const unlink = rebaseEditFields(
+    linked,
+    { ...fields, activityLink: null },
+    { ...linked, expense: { ...linked.expense, date: '2026-11-03' } }
+  );
+  expect(unlink.date).toEqual('2026-11-03');
+  expect(editChanges(linked, { ...unlink, date: linked.expense.date }, 'basic')?.changes).toEqual({
+    itinerary_activity: null,
+  });
+  expect(
+    rebaseEditFields(linked, { ...fields, activityLink: null }, v2).activityLink
+  ).toBeUndefined();
+});

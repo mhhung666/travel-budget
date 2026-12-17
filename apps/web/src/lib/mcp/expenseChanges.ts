@@ -19,7 +19,12 @@ export const expenseDeleteProposal = z.strictObject({
 export const expenseReceiptsProposal = expenseDeleteProposal.extend({
   uploadIds: uploadIdListSchema,
 });
-const basic = expenseUpdateV2Input.options[0].shape.changes;
+// The member editor's activity link is outside the assistant tool contract.
+const basic = z.strictObject(expenseUpdateV2Input.options[0].shape.changes.shape).pick({
+  description: true,
+  category: true,
+  date: true,
+});
 const basicFields = z.strictObject(basic.shape);
 const basicEmptyUpdate = z.strictObject({
   client_request_id: z.string().uuid(),

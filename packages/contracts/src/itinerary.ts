@@ -93,9 +93,11 @@ export const itineraryDaySchema = z.object({
 // Only the member reader includes these. The edit context and public itinerary stay separate.
 export const activityExpensesSchema = z.object({
   ledger: ledgerSchema,
+  days: z.array(z.object({ dayId: idSchema, total: z.number().nonnegative() })).optional(),
   groups: z.array(
     z.object({
       activityId: idSchema,
+      myShare: z.number().nonnegative().optional(),
       total: z.number().nonnegative(),
       items: z.array(
         z.object({
