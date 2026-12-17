@@ -1,9 +1,10 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { QueryStatus } from '@/components/common/QueryStatus';
+import { StatsDashboardSkeleton } from '@/components/skeletons';
 import { useEffect, useState } from 'react';
 import { StatsDashboard, type StatsDashboardViewState } from '@/components/stats';
-import { useStats, useStatsExpensePages } from '@/hooks/queries';
+import { useCurrentUser, useStats, useStatsExpensePages } from '@/hooks/queries';
 import type { StatsExpenseSort } from '@/types';
 import { toLocalDateInputValue } from '@/lib/dateInput';
 import {
@@ -22,8 +23,11 @@ function defaultRange() {
 
 // 登入守衛與 user 注入由 (app)/layout.tsx 的 App Shell 處理。
 export default function StatsPage() {
-  const tLedger = useTranslations('ledger');
-  const [baseCurrency, setBaseCurrency] = useState('TWD');
+  const userQuery = useCurrentUser();
+  // An explicit legacy URL is a ledger filter, not a saved display preference.
+  const [baseCurrency, setBaseCurrency] = useState<string>();
+  const displayCurrency = baseCurrency ? undefined : userQuery.data?.preferred_currency;
+
   const [filters, setFilters] = useState(defaultRange);
   const [viewState, setViewState] = useState<StatsDashboardViewState>(DEFAULT_STATS_VIEW_STATE);
   const [expenseSort, setExpenseSort] = useState<StatsExpenseSort>('dateDesc');
@@ -56,7 +60,7 @@ export default function StatsPage() {
   useEffect(() => {
     if (!hydrated) return;
     const params = new URLSearchParams();
-    params.set('currency', baseCurrency);
+    if (baseCurrency) params.set('currency', baseCurrency);
     if (!startDate && !endDate) {
       params.set('preset', 'all');
     } else {
@@ -71,12 +75,14 @@ export default function StatsPage() {
   const {
     data: stats = null,
     isFetching: loading,
+    isPaused,
     isError,
     error: statsError,
     refetch,
   } = useStats(
     {
       baseCurrency,
+      displayCurrency,
       startDate,
       endDate,
       timelineInterval: viewState.interval,
@@ -87,7 +93,7 @@ export default function StatsPage() {
         expenseId: viewState.detailFilters.expenseId,
       },
     },
-    true
+    hydrated && Boolean(userQuery.data && (baseCurrency || displayCurrency))
   );
 
   const error = isError
@@ -95,12 +101,19 @@ export default function StatsPage() {
       ? statsError.message
       : String(statsError)
     : '';
+  const partial = stats?.report && stats.report.status !== 'complete';
+  const activeSort =
+    partial && (expenseSort === 'amountAsc' || expenseSort === 'amountDesc')
+      ? 'dateDesc'
+      : expenseSort;
   const expensePages = useStatsExpensePages(
     {
       baseCurrency,
+      displayCurrency,
+      ratesAsOf: stats?.report?.ratesAsOf,
       startDate,
       endDate,
-      sort: expenseSort,
+      sort: activeSort,
       filters: viewState.detailFilters,
     },
     Boolean(stats?.totalExpenses)
@@ -112,48 +125,47 @@ export default function StatsPage() {
     setEndDate(`${year}-12-31`);
   };
 
+  if (!hydrated) return <StatsDashboardSkeleton />;
+  if (!userQuery.data) return <QueryStatus query={userQuery} />;
   return (
-    <>
-      <label className="mx-auto block max-w-7xl px-4 pt-4">
-        {tLedger('baseCurrency')}{' '}
-        <select value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)}>
-          {(stats?.currencies ?? ['TWD']).map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-      </label>
-      <StatsDashboard
-        stats={stats}
-        loading={loading}
-        error={error}
-        onRetry={() => {
-          void refetch();
-        }}
-        startDate={startDate}
-        endDate={endDate}
-        onStartDateChange={setStartDate}
-        onEndDateChange={setEndDate}
-        onYearSelect={handleYearSelect}
-        onClearDates={() => {
-          setStartDate('');
-          setEndDate('');
-        }}
-        viewState={viewState}
-        onViewStateChange={setViewState}
-        expenseDetails={expenseDetails}
-        expenseSort={expenseSort}
-        onExpenseSortChange={setExpenseSort}
-        expenseDetailsLoading={expensePages.isPending}
-        expenseDetailsFetchingNextPage={expensePages.isFetchingNextPage}
-        expenseDetailsHasNextPage={expensePages.hasNextPage}
-        expenseDetailsError={expensePages.isError}
-        onLoadMoreExpenseDetails={() => {
-          void expensePages.fetchNextPage();
-        }}
-        onRetryExpenseDetails={() => {
-          void expensePages.refetch();
-        }}
-      />
-    </>
+    <StatsDashboard
+      stats={stats}
+      baseCurrency={baseCurrency}
+      onLedgerChange={(value) => {
+        setBaseCurrency(value);
+        setViewState((state) => ({ ...state, detailFilters: {} }));
+      }}
+      loading={loading}
+      paused={isPaused}
+      error={error}
+      onRetry={() => {
+        void refetch();
+      }}
+      startDate={startDate}
+      endDate={endDate}
+      onStartDateChange={setStartDate}
+      onEndDateChange={setEndDate}
+      onYearSelect={handleYearSelect}
+      onClearDates={() => {
+        setStartDate('');
+        setEndDate('');
+      }}
+      viewState={viewState}
+      onViewStateChange={setViewState}
+      expenseDetails={expenseDetails}
+      expenseSort={activeSort}
+      onExpenseSortChange={setExpenseSort}
+      expenseDetailsLoading={expensePages.isLoading}
+      expenseDetailsPaused={expensePages.isPaused}
+      expenseDetailsFetchingNextPage={expensePages.isFetchingNextPage}
+      expenseDetailsHasNextPage={expensePages.hasNextPage}
+      expenseDetailsError={expensePages.isError}
+      onLoadMoreExpenseDetails={() => {
+        void expensePages.fetchNextPage();
+      }}
+      onRetryExpenseDetails={() => {
+        void expensePages.refetch();
+      }}
+    />
   );
 }

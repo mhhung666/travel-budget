@@ -6,6 +6,8 @@ import type { StatsExpenseFilters, StatsExpensePage, StatsExpenseSort } from '@/
 
 interface StatsExpensePageFilters {
   baseCurrency?: string;
+  displayCurrency?: string;
+  ratesAsOf?: number;
   startDate?: string;
   endDate?: string;
   filters?: StatsExpenseFilters;
@@ -19,8 +21,10 @@ export function useStatsExpensePages(options: StatsExpensePageFilters, enabled =
   return useInfiniteQuery({
     queryKey: [
       'stats',
-      options.baseCurrency ?? 'TWD',
+      options.displayCurrency ?? null,
+      options.baseCurrency ?? null,
       'expense-pages',
+      options.ratesAsOf ?? null,
       startDate ?? null,
       endDate ?? null,
       sort,
@@ -35,6 +39,8 @@ export function useStatsExpensePages(options: StatsExpensePageFilters, enabled =
     queryFn: async ({ pageParam }): Promise<StatsExpensePage> => {
       const result = await getStatsExpensePage({
         baseCurrency: options.baseCurrency,
+        displayCurrency: options.displayCurrency,
+        ratesAsOf: options.ratesAsOf,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         sort,

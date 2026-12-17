@@ -1,0 +1,76 @@
+import { baseCurrency } from '@/lib/ledger';
+import { moneyTotal, normalizeShares } from '@/lib/money';
+import { readReportRates, type RateNeed, type ReportRates } from '@/lib/reportingRates';
+import type { PersonalReport, ShareConversion } from '@/types';
+
+export interface LedgerShare extends RateNeed {
+  shareAmount: number;
+}
+
+type ShareExpense = {
+  amount: number;
+  date: Date;
+  baseCurrency?: string;
+  splits: { user: { toString(): string }; shareAmount: number }[];
+};
+
+/** Split normalization must happen in the ledger, before any display conversion. */
+export function personalShare(expense: ShareExpense, userId: string): LedgerShare {
+  const shares = normalizeShares(
+    expense.amount,
+    expense.splits.map((s) => s.shareAmount)
+  );
+  return {
+    date: expense.date.toISOString().slice(0, 10),
+    currency: baseCurrency(expense),
+    shareAmount: shares[expense.splits.findIndex((s) => s.user.toString() === userId)] ?? 0,
+  };
+}
+
+export function convertShare(share: LedgerShare, rates: ReportRates): ShareConversion {
+  const quote = rates.quote(share);
+  if (!quote) return { displayAmount: null, rate: null, quoteDate: null };
+  // Check the unrounded product before roundMoney can collapse a non-finite value to zero.
+  return { ...quote, displayAmount: moneyTotal([share.shareAmount * quote.rate]) };
+}
+
+/** The report, annual review and every breakdown sum the same per-expense rounded values. */
+export async function projectShares(shares: LedgerShare[], displayCurrency: string) {
+  const rates = await readReportRates(shares, displayCurrency);
+  const byCurrency = new Map<string, PersonalReport['byCurrency'][number]>();
+  let includedCount = 0;
+  let estimated = false;
+  const amounts = shares.map((share) => {
+    const { currency, shareAmount } = share;
+    const bucket = byCurrency.get(currency) ?? {
+      currency,
+      amount: 0,
+      count: 0,
+      pendingAmount: 0,
+      pendingCount: 0,
+    };
+    bucket.amount = moneyTotal([bucket.amount, shareAmount]);
+    bucket.count++;
+    const { displayAmount } = convertShare(share, rates);
+    if (displayAmount === null) {
+      bucket.pendingAmount = moneyTotal([bucket.pendingAmount, shareAmount]);
+      bucket.pendingCount++;
+    } else {
+      includedCount++;
+      if (currency !== displayCurrency) estimated = true;
+    }
+    byCurrency.set(currency, bucket);
+    return displayAmount;
+  });
+  const report: PersonalReport = {
+    displayCurrency,
+    ratesAsOf: rates.asOf,
+    estimated,
+    includedCount,
+    totalCount: shares.length,
+    status:
+      includedCount === shares.length ? 'complete' : includedCount ? 'partial' : 'unavailable',
+    byCurrency: [...byCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
+  };
+  return { amounts, report };
+}

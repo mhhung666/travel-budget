@@ -1,6 +1,31 @@
 import type { Ledger } from '@travel-budget/contracts';
+
+export interface PersonalReport {
+  displayCurrency: string;
+  ratesAsOf: number;
+  status: 'complete' | 'partial' | 'unavailable';
+  includedCount: number;
+  totalCount: number;
+  estimated: boolean;
+  byCurrency: {
+    currency: string;
+    amount: number;
+    count: number;
+    pendingAmount: number;
+    pendingCount: number;
+  }[];
+}
+
+export interface ShareConversion {
+  displayAmount: number | null;
+  quoteDate: string | null;
+  rate: number | null;
+}
+
 export interface ExpenseDetail {
   ledger?: Ledger;
+  /** Only on personal pages. amount remains the share in the actual ledger. */
+  conversion?: ShareConversion;
   id: string;
   date: string;
   description: string;
@@ -75,13 +100,14 @@ export interface StatsInsight {
 export interface StatsData {
   currencies?: string[];
   ledger?: Ledger;
+  report?: PersonalReport;
   categoryStats: Omit<CategoryStat, 'details'>[];
   tripStats: Omit<PersonalTripStat, 'details'>[];
   tagStats: Omit<TagStat, 'details'>[];
-  totalAmount: number;
+  totalAmount: number | null;
   totalExpenses: number;
   tripCount: number;
-  averagePerTrip: number;
+  averagePerTrip: number | null;
   startDate: string | null;
   endDate: string | null;
   timeline: StatsTimelineData;
@@ -102,6 +128,7 @@ export interface StatsExpenseFilters {
 
 export interface StatsExpensePage {
   ledger?: Ledger;
+  displayCurrency?: string;
   items: ExpenseDetail[];
   nextCursor: string | null;
 }

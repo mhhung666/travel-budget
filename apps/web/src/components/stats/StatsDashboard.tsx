@@ -18,10 +18,12 @@ import { useLocale, useTranslations } from 'next-intl';
 import { formatCurrency as formatMoney } from '@/constants/currencies';
 import DateRangeFilter from './DateRangeFilter';
 import ExpenseHistogram from './ExpenseHistogram';
+import { ReportCurrency, ReportExpenseAmount } from './ReportCurrency';
 import RuleBasedInsights from './RuleBasedInsights';
 import type { ExpenseDetail, StatsData, StatsExpenseSort } from '@/types';
 import { StatsDashboardSkeleton } from '@/components/skeletons';
 import { EmptyState, ErrorState } from '@/components/common';
+import { QueryFeedback } from '@/components/common/QueryFeedback';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -55,8 +57,11 @@ type InsightItem = {
 };
 
 interface StatsDashboardProps {
+  baseCurrency?: string;
+  onLedgerChange?: (currency?: string) => void;
   stats: StatsData | null;
   loading: boolean;
+  paused?: boolean;
   error: string;
   onRetry: () => void;
   startDate: string;
@@ -71,6 +76,7 @@ interface StatsDashboardProps {
   expenseSort?: StatsExpenseSort;
   onExpenseSortChange?: (sort: StatsExpenseSort) => void;
   expenseDetailsLoading?: boolean;
+  expenseDetailsPaused?: boolean;
   expenseDetailsFetchingNextPage?: boolean;
   expenseDetailsHasNextPage?: boolean;
   expenseDetailsError?: boolean;
@@ -109,8 +115,11 @@ function dimensionItems(
 }
 
 export default function StatsDashboard({
+  baseCurrency,
+  onLedgerChange,
   stats,
   loading,
+  paused = false,
   error,
   onRetry,
   startDate,
@@ -125,6 +134,7 @@ export default function StatsDashboard({
   expenseSort = 'dateDesc',
   onExpenseSortChange = () => undefined,
   expenseDetailsLoading = false,
+  expenseDetailsPaused = false,
   expenseDetailsFetchingNextPage = false,
   expenseDetailsHasNextPage = false,
   expenseDetailsError = false,
@@ -132,13 +142,16 @@ export default function StatsDashboard({
   onRetryExpenseDetails = () => undefined,
 }: StatsDashboardProps) {
   const t = useTranslations('stats');
+  const tReport = useTranslations('reportCurrency');
   const tCategory = useTranslations('category');
   const locale = useLocale();
   const numberLocale =
     locale === 'zh' ? 'zh-TW' : locale === 'jp' ? 'ja-JP' : locale === 'zh-CN' ? 'zh-CN' : 'en-US';
-  // 與預算列、結算頁共用同一個金額格式（NT$1,972），避免同一筆錢有三種寫法。
+  const report = stats?.report;
+  const partial = !!report && report.status !== 'complete';
+  const currency = report?.displayCurrency ?? stats?.ledger?.baseCurrency ?? 'TWD';
   const formatCurrency = (amount: number) =>
-    formatMoney(amount, stats?.ledger?.baseCurrency ?? 'TWD', locale);
+    (report?.estimated ? '≈ ' : '') + formatMoney(amount, currency, locale);
   const formatDate = (date: string) =>
     new Intl.DateTimeFormat(numberLocale, {
       month: 'short',
@@ -161,7 +174,8 @@ export default function StatsDashboard({
     onViewStateChange({ ...viewState, ...patch });
   const updateDetailFilters = (patch: Partial<StatsDetailFilters>) =>
     updateViewState({ detailFilters: { ...detailFilters, ...patch } });
-  const [sort, setSort] = useState<Sort>('amount');
+  const [requestedSort, setSort] = useState<Sort>('amount');
+  const sort = partial && requestedSort === 'amount' ? 'count' : requestedSort;
   const selectedAdvancedInsight = useRef<StatsInsight['type'] | null>(null);
 
   const items = useMemo(() => {
@@ -210,15 +224,18 @@ export default function StatsDashboard({
   const hasExpenses = (stats?.totalExpenses ?? 0) > 0;
   const cards = [
     {
-      label: t('totalSpent'),
+      label: partial ? tReport('subtotal') : report ? tReport('myShare') : t('totalSpent'),
       isAmount: true,
-      value: formatCurrency(stats?.totalAmount ?? 0),
+      value:
+        stats?.totalAmount === null ? tReport('waiting') : formatCurrency(stats?.totalAmount ?? 0),
       icon: CircleDollarSign,
     },
     {
-      label: t('averagePerTrip'),
+      label: partial ? tReport('included') : t('averagePerTrip'),
       isAmount: true,
-      value: formatCurrency(stats?.averagePerTrip ?? 0),
+      value: partial
+        ? `${report.includedCount} / ${report.totalCount}`
+        : formatCurrency(stats?.averagePerTrip ?? 0),
       icon: Calculator,
     },
     {
@@ -315,21 +332,40 @@ export default function StatsDashboard({
   const pageHeader = (
     <div className="mb-6 flex flex-col gap-1">
       <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
-      <p className="text-sm text-muted-foreground">{t('dashboardSubtitle')}</p>
+      <p className="text-sm text-muted-foreground">
+        {report ? tReport('scope') : t('dashboardSubtitle')}
+      </p>
+      <ReportCurrency
+        report={report}
+        baseCurrency={baseCurrency}
+        loading={loading}
+        onRetry={onRetry}
+        onLedgerChange={onLedgerChange}
+      />
     </div>
   );
 
-  if (error && !stats) {
+  if ((error || paused) && !stats) {
     return (
       <main className="container mx-auto max-w-7xl px-4 py-6 pb-12">
         {pageHeader}
         <div className="mb-6">{dateFilter}</div>
-        <ErrorState
-          title={t('loadErrorTitle')}
-          message={t('loadErrorDescription')}
-          onRetry={onRetry}
-          retryText={t('retry')}
-        />
+        {paused ? (
+          <QueryFeedback
+            hasData={false}
+            isError={false}
+            isFetching={false}
+            isPaused
+            onRetry={onRetry}
+          />
+        ) : (
+          <ErrorState
+            title={t('loadErrorTitle')}
+            message={t('loadErrorDescription')}
+            onRetry={onRetry}
+            retryText={t('retry')}
+          />
+        )}
       </main>
     );
   }
@@ -425,65 +461,69 @@ export default function StatsDashboard({
             })}
           </section>
 
-          <section className="mb-6" aria-labelledby="stats-insights-heading">
-            <div className="mb-3">
-              <h2 id="stats-insights-heading" className="font-semibold">
-                {t('travelInsights')}
-              </h2>
-              <p className="text-sm text-muted-foreground">{t('insightHint')}</p>
-            </div>
-            <div className="grid gap-3 md:grid-cols-3">
-              {insights.map((insight) => {
-                const Icon = insight.icon;
-                const selected = dimensionValue === insight.item.id;
-                return (
-                  <button
-                    key={insight.key}
-                    type="button"
-                    aria-pressed={selected}
-                    aria-label={t('filterInsight', {
-                      insight: insight.label,
-                      name: insight.item.name,
-                    })}
-                    onClick={() => selectInsight(insight)}
-                    className="min-w-0 text-left"
-                  >
-                    <Card
-                      className={cn(
-                        'h-full border-muted transition hover:border-primary hover:bg-primary/[0.03]',
-                        selected && 'border-primary bg-primary/5'
-                      )}
+          {!partial && (
+            <section className="mb-6" aria-labelledby="stats-insights-heading">
+              <div className="mb-3">
+                <h2 id="stats-insights-heading" className="font-semibold">
+                  {t('travelInsights')}
+                </h2>
+                <p className="text-sm text-muted-foreground">{t('insightHint')}</p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-3">
+                {insights.map((insight) => {
+                  const Icon = insight.icon;
+                  const selected = dimensionValue === insight.item.id;
+                  return (
+                    <button
+                      key={insight.key}
+                      type="button"
+                      aria-pressed={selected}
+                      aria-label={t('filterInsight', {
+                        insight: insight.label,
+                        name: insight.item.name,
+                      })}
+                      onClick={() => selectInsight(insight)}
+                      className="min-w-0 text-left"
                     >
-                      <CardContent className="p-4">
-                        <div className="mb-3 flex items-center justify-between gap-3">
-                          <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Icon size={17} className="text-primary" aria-hidden />
-                            {insight.label}
-                          </span>
-                          <ArrowRight size={17} className="text-primary" aria-hidden />
-                        </div>
-                        <p className="truncate font-semibold">{insight.item.name}</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {formatCurrency(insight.item.total)} ·{' '}
-                          {t('expenseCount', { count: insight.item.count })}
-                        </p>
-                      </CardContent>
-                    </Card>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                      <Card
+                        className={cn(
+                          'h-full border-muted transition hover:border-primary hover:bg-primary/[0.03]',
+                          selected && 'border-primary bg-primary/5'
+                        )}
+                      >
+                        <CardContent className="p-4">
+                          <div className="mb-3 flex items-center justify-between gap-3">
+                            <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                              <Icon size={17} className="text-primary" aria-hidden />
+                              {insight.label}
+                            </span>
+                            <ArrowRight size={17} className="text-primary" aria-hidden />
+                          </div>
+                          <p className="truncate font-semibold">{insight.item.name}</p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {formatCurrency(insight.item.total)} ·{' '}
+                            {t('expenseCount', { count: insight.item.count })}
+                          </p>
+                        </CardContent>
+                      </Card>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-          <RuleBasedInsights
-            stats={stats!}
-            t={t}
-            categoryName={(key) => tCategory(key)}
-            formatCurrency={formatCurrency}
-            formatDate={formatDate}
-            activeFilters={detailFilters}
-            onSelect={selectAdvancedInsight}
-          />
+          {!partial && (
+            <RuleBasedInsights
+              stats={stats!}
+              t={t}
+              categoryName={(key) => tCategory(key)}
+              formatCurrency={formatCurrency}
+              formatDate={formatDate}
+              activeFilters={detailFilters}
+              onSelect={selectAdvancedInsight}
+            />
+          )}
 
           <section className="mb-6">
             <ExpenseHistogram
@@ -493,7 +533,8 @@ export default function StatsDashboard({
               formatCurrency={formatCurrency}
               t={t}
               locale={numberLocale}
-              metric={metric}
+              metric={partial ? 'count' : metric}
+              countOnly={partial}
               onMetricChange={(value) => updateViewState({ metric: value })}
               interval={interval}
               onIntervalChange={(value) => updateViewState({ interval: value })}
@@ -545,7 +586,7 @@ export default function StatsDashboard({
                     onChange={(event) => setSort(event.target.value as Sort)}
                     className="min-h-11 rounded-md border bg-background px-3 text-sm"
                   >
-                    <option value="amount">{t('sortAmount')}</option>
+                    {!partial && <option value="amount">{t('sortAmount')}</option>}
                     <option value="count">{t('sortCount')}</option>
                     <option value="name">{t('sortName')}</option>
                   </select>
@@ -640,21 +681,27 @@ export default function StatsDashboard({
                             <div className="min-w-0">
                               <p className="break-words font-medium">{item.name}</p>
                               <p className="text-xs text-muted-foreground">
-                                {t('dimensionMeta', { count: item.count, percentage })}
+                                {partial
+                                  ? t('expenseCount', { count: item.count })
+                                  : t('dimensionMeta', { count: item.count, percentage })}
                               </p>
                             </div>
-                            <span className="shrink-0 font-semibold">
-                              {formatCurrency(item.total)}
-                            </span>
+                            {!partial && (
+                              <span className="min-w-0 break-words text-right font-semibold">
+                                {formatCurrency(item.total)}
+                              </span>
+                            )}
                           </div>
-                          <div className="h-2 overflow-hidden rounded-full bg-muted">
-                            <div
-                              className="h-full rounded-full bg-primary"
-                              style={{
-                                width: `${Math.max(2, (item.total / Math.max(items[0]?.total ?? 1, 1)) * 100)}%`,
-                              }}
-                            />
-                          </div>
+                          {!partial && (
+                            <div className="h-2 overflow-hidden rounded-full bg-muted">
+                              <div
+                                className="h-full rounded-full bg-primary"
+                                style={{
+                                  width: `${Math.max(2, (item.total / Math.max(items[0]?.total ?? 1, 1)) * 100)}%`,
+                                }}
+                              />
+                            </div>
+                          )}
                         </button>
                         {item.href && (
                           <Link
@@ -692,8 +739,8 @@ export default function StatsDashboard({
                     >
                       <option value="dateDesc">{t('expenseSortNewest')}</option>
                       <option value="dateAsc">{t('expenseSortOldest')}</option>
-                      <option value="amountDesc">{t('expenseSortHighest')}</option>
-                      <option value="amountAsc">{t('expenseSortLowest')}</option>
+                      {!partial && <option value="amountDesc">{t('expenseSortHighest')}</option>}
+                      {!partial && <option value="amountAsc">{t('expenseSortLowest')}</option>}
                     </select>
                   </div>
                 </div>
@@ -706,9 +753,9 @@ export default function StatsDashboard({
                           : ROUTES.TRIPS
                       }
                       key={detail.id}
-                      className="flex min-h-16 items-center justify-between gap-3 py-3"
+                      className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-3"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1 basis-32">
                         <p className="truncate text-sm font-medium">
                           {detail.description || t('noDescription')}
                         </p>
@@ -717,9 +764,7 @@ export default function StatsDashboard({
                           {detail.category ? ` · ${tCategory(detail.category)}` : ''}
                         </p>
                       </div>
-                      <span className="shrink-0 text-sm font-semibold">
-                        {formatCurrency(detail.amount)}
-                      </span>
+                      <ReportExpenseAmount detail={detail} currency={currency} />
                     </Link>
                   ))}
                   {expenseDetailsLoading && !expenseDetails.length && (
@@ -740,23 +785,35 @@ export default function StatsDashboard({
                       </Button>
                     </div>
                   )}
-                  {!expenseDetails.length && !expenseDetailsLoading && !expenseDetailsError && (
-                    <div className="py-10 text-center">
-                      <p className="mb-3 text-sm text-muted-foreground">
-                        {t('noFilteredExpenses')}
-                      </p>
-                      <Button variant="outline" onClick={clearDetailFilters}>
-                        {t('clearFilters')}
-                      </Button>
-                    </div>
+                  {expenseDetailsPaused && (
+                    <QueryFeedback
+                      hasData={!!expenseDetails.length}
+                      isError={false}
+                      isFetching={false}
+                      isPaused
+                      onRetry={onRetryExpenseDetails}
+                    />
                   )}
+                  {!expenseDetails.length &&
+                    !expenseDetailsLoading &&
+                    !expenseDetailsError &&
+                    !expenseDetailsPaused && (
+                      <div className="py-10 text-center">
+                        <p className="mb-3 text-sm text-muted-foreground">
+                          {t('noFilteredExpenses')}
+                        </p>
+                        <Button variant="outline" onClick={clearDetailFilters}>
+                          {t('clearFilters')}
+                        </Button>
+                      </div>
+                    )}
                 </div>
                 {expenseDetails.length > 0 && expenseDetailsHasNextPage && (
                   <div className="mt-4 flex justify-center">
                     <Button
                       variant="outline"
                       onClick={onLoadMoreExpenseDetails}
-                      disabled={expenseDetailsFetchingNextPage}
+                      disabled={expenseDetailsFetchingNextPage || expenseDetailsPaused}
                     >
                       {expenseDetailsFetchingNextPage && (
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

@@ -1,11 +1,12 @@
 'use client';
 
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { getStats } from '@/actions';
 import type { StatsData, TimeInterval } from '@/types';
 
 interface StatsFilters {
   baseCurrency?: string;
+  displayCurrency?: string;
   startDate?: string;
   endDate?: string;
   timelineInterval?: TimeInterval;
@@ -31,7 +32,8 @@ export function useStats(filters: StatsFilters, enabled = true) {
   return useQuery({
     queryKey: [
       'stats',
-      filters.baseCurrency ?? 'TWD',
+      filters.displayCurrency ?? null,
+      filters.baseCurrency ?? null,
       startDate ?? null,
       endDate ?? null,
       'timeline',
@@ -44,6 +46,7 @@ export function useStats(filters: StatsFilters, enabled = true) {
     queryFn: async (): Promise<StatsData> => {
       const result = await getStats({
         baseCurrency: filters.baseCurrency,
+        displayCurrency: filters.displayCurrency,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         timelineInterval,
@@ -52,9 +55,13 @@ export function useStats(filters: StatsFilters, enabled = true) {
       if (!result.success) throw new Error(result.error);
       return result.data;
     },
+    // Never show old figures for another unit or another date range.
     placeholderData: (previous, query) =>
-      query?.queryKey[1] === (filters.baseCurrency ?? 'TWD')
-        ? keepPreviousData(previous)
+      query?.queryKey[1] === (filters.displayCurrency ?? null) &&
+      query.queryKey[2] === (filters.baseCurrency ?? null) &&
+      query.queryKey[3] === (startDate ?? null) &&
+      query.queryKey[4] === (endDate ?? null)
+        ? previous
         : undefined,
     enabled,
   });

@@ -2,6 +2,7 @@ import type { StatsExpenseSort } from '@/types';
 
 export interface StatsExpenseCursor {
   baseCurrency?: string;
+  scope?: string;
   sort: StatsExpenseSort;
   value: string | number;
   id: string;
@@ -14,7 +15,8 @@ export function encodeStatsExpenseCursor(cursor: StatsExpenseCursor): string {
 export function decodeStatsExpenseCursor(
   encoded: string,
   expectedSort: StatsExpenseSort,
-  baseCurrency?: string
+  baseCurrency?: string,
+  scope?: string
 ): StatsExpenseCursor | null {
   try {
     if (encoded.length > 512) return null;
@@ -25,6 +27,7 @@ export function decodeStatsExpenseCursor(
     if (
       cursor.sort !== expectedSort ||
       cursor.baseCurrency !== baseCurrency ||
+      cursor.scope !== scope ||
       (typeof cursor.value !== 'string' && typeof cursor.value !== 'number') ||
       typeof cursor.id !== 'string' ||
       !/^[a-f\d]{24}$/i.test(cursor.id)

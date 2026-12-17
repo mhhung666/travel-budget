@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from 'node:crypto';
 import mongoose, { mongo } from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createLedgerTrip,
   getLedgerTrip as getTrip,
@@ -434,6 +434,202 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
       data: { status: 'committed', operation: 'expense.delete' },
     });
   });
+  const usdRate = { base: 'TWD', quote: 'USD', rate: 1 / 32, date: '2026-10-08' };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('converts normalized personal shares once, retaining the payment currency, source shares and exact ledger views', async () => {
+    const fetcher = vi.fn(async () => Response.json([usdRate]));
+    vi.stubGlobal('fetch', fetcher);
+    const before = await db.collection('expenses').find().toArray();
+    const result = await getStats({ displayCurrency: 'TWD' });
+    if (!result.success) throw new Error(result.error);
+    expect(result.data).toMatchObject({
+      totalAmount: 356,
+      totalExpenses: 2,
+      averagePerTrip: 178,
+      tripCount: 2,
+      categoryStats: [{ category: 'food', total: 356, count: 2 }],
+      tagStats: [{ tag: 'keep', total: 256 }],
+      timeline: { totalAmount: 356, totalCount: 2 },
+      report: {
+        status: 'complete',
+        estimated: true,
+        displayCurrency: 'TWD',
+        includedCount: 2,
+        byCurrency: [
+          { currency: 'TWD', amount: 100 },
+          { currency: 'USD', amount: 8 },
+        ],
+      },
+    });
+    expect(result.data.ledger).toBeUndefined();
+    const query = { displayCurrency: 'TWD', ratesAsOf: result.data.report!.ratesAsOf };
+    const page = await getStatsExpensePage({ ...query, sort: 'amountDesc' });
+    expect(page).toMatchObject({
+      success: true,
+      data: {
+        items: [
+          {
+            description: 'USD dinner',
+            amount: 8,
+            ledger: { baseCurrency: 'USD' },
+            conversion: { displayAmount: 256, quoteDate: usdRate.date, rate: 32 },
+          },
+          {
+            amount: 100,
+            ledger: { baseCurrency: 'TWD' },
+            conversion: { displayAmount: 100, quoteDate: null, rate: 1 },
+          },
+        ],
+      },
+    });
+    expect(await getStatsExpensePage({ ...query, filters: { tag: 'keep' } })).toMatchObject({
+      success: true,
+      data: { items: [{ amount: 8, conversion: { displayAmount: 256 } }] },
+    });
+    expect(await getStats({ displayCurrency: 'USD' })).toMatchObject({
+      success: true,
+      data: { totalAmount: 11.13 },
+    });
+    expect(await getStats({ displayCurrency: 'TWD', baseCurrency: 'USD' })).toMatchObject({
+      success: false,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(await getStats({ displayCurrency: 'XYZ' })).toMatchObject({
+      success: false,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(await db.collection('expenses').find().toArray()).toEqual(before);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows partial or unavailable reports without discarding unmatched shares or inventing totals', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json([]))
+    );
+    const result = await getStats({ displayCurrency: 'TWD' });
+    if (!result.success) throw new Error(result.error);
+    expect(result.data).toMatchObject({
+      totalAmount: 100,
+      averagePerTrip: null,
+      totalExpenses: 2,
+      insights: [],
+      report: {
+        estimated: false,
+        status: 'partial',
+        includedCount: 1,
+        totalCount: 2,
+        byCurrency: [
+          { currency: 'TWD', pendingCount: 0 },
+          { currency: 'USD', pendingCount: 1, pendingAmount: 8 },
+        ],
+      },
+    });
+    const query = {
+      displayCurrency: 'TWD',
+      ratesAsOf: result.data.report!.ratesAsOf,
+      filters: { tripId: trip.toString() },
+    };
+    expect(await getStatsExpensePage(query)).toMatchObject({
+      success: true,
+      data: {
+        items: [
+          {
+            amount: 8,
+            ledger: { baseCurrency: 'USD' },
+            conversion: { displayAmount: null, rate: null, quoteDate: null },
+          },
+        ],
+      },
+    });
+    expect(await getStatsExpensePage({ ...query, sort: 'amountDesc' })).toMatchObject({
+      success: false,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(await getStats({ displayCurrency: 'JPY' })).toMatchObject({
+      success: true,
+      data: {
+        totalAmount: null,
+        totalExpenses: 2,
+        report: { status: 'unavailable', includedCount: 0 },
+      },
+    });
+    const membership = db.collection<{ members: { user: mongo.ObjectId }[] }>('trips');
+    await membership.updateOne({ _id: legacyTrip }, { $pull: { members: { user: actor } } });
+    expect(await getStats({ displayCurrency: 'TWD' })).toMatchObject({
+      success: true,
+      data: { totalAmount: null, tripCount: 1, totalExpenses: 1 },
+    });
+    await membership.updateOne({ _id: trip }, { $pull: { members: { user: actor } } });
+    expect(await getStatsExpensePage(query)).toMatchObject({ success: true, data: { items: [] } });
+    expect(await getStats({ displayCurrency: 'TWD' })).toMatchObject({
+      success: true,
+      data: { totalAmount: 0, totalExpenses: 0 },
+    });
+  });
+
+  it('sorts the whole mixed result before paging and binds continuation to the same account, filters, currency and quote cutoff', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json([usdRate]))
+    );
+    await db.collection('expenses').insertMany(
+      Array.from({ length: 43 }, (_, i) => {
+        const foreign = i % 2 === 0;
+        const amount = foreign ? 1 : 32;
+        return {
+          trip: foreign ? trip : legacyTrip,
+          baseCurrency: foreign ? 'USD' : 'TWD',
+          payer: peer,
+          splits: [{ user: actor, shareAmount: amount }],
+          amount,
+          category: 'food',
+          description: 'Test ' + i,
+          date: new Date(usdRate.date),
+        };
+      })
+    );
+    const result = await getStats({ displayCurrency: 'TWD' });
+    if (!result.success) throw new Error(result.error);
+    const query = { displayCurrency: 'TWD', ratesAsOf: result.data.report!.ratesAsOf };
+    for (const sort of ['amountDesc', 'amountAsc', 'dateDesc', 'dateAsc'] as const) {
+      const ids: string[] = [];
+      const amounts: number[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await getStatsExpensePage({ ...query, sort, cursor });
+        if (!page.success) throw new Error(page.error);
+        const { items, nextCursor } = page.data;
+        expect(items.length).toBe(ids.length === 40 ? 5 : 20);
+        ids.push(...items.map((item) => item.id));
+        amounts.push(...items.map((item) => item.conversion!.displayAmount!));
+        cursor = nextCursor ?? undefined;
+        if (ids.length === 20) {
+          for (const changed of [
+            { displayCurrency: 'JPY' },
+            { ratesAsOf: 1 },
+            { filters: { category: 'food' } },
+          ]) {
+            expect(await getStatsExpensePage({ ...query, sort, cursor, ...changed })).toMatchObject(
+              { success: false, code: 'VALIDATION_ERROR' }
+            );
+          }
+          h.session.mockResolvedValueOnce({ userId: peer.toString() });
+          expect(await getStatsExpensePage({ ...query, sort, cursor })).toMatchObject({
+            success: false,
+            code: 'VALIDATION_ERROR',
+          });
+        }
+      } while (cursor);
+      expect(new Set(ids).size).toBe(45);
+      const descending = [256, 100, ...new Array(43).fill(32)];
+      if (sort === 'amountDesc') expect(amounts).toEqual(descending);
+      if (sort === 'amountAsc') expect(amounts).toEqual(descending.reverse());
+      expect(amounts.reduce((sum, n) => sum + n, 0)).toBe(result.data.totalAmount);
+    }
+  });
+
   it('filters personal stats, amount sorting and year summaries by ledger without mixed totals', async () => {
     const usd = await getStats({ baseCurrency: 'USD' }),
       twd = await getStats({ baseCurrency: 'TWD' });

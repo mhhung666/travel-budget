@@ -1,6 +1,7 @@
 'use client';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { AccountSettingsSkeleton } from '@/components/skeletons';
+import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
 
 import {
   BarChart3,
@@ -113,6 +114,8 @@ export default function SettingsPage() {
       {/* 設定選單 */}
       <Card>
         <CardContent className="p-2">
+          <CurrencyPreferenceRow key={user?.id} />
+          <Separator />
           {items.map((item, i) => (
             <div key={item.href}>
               {i > 0 && <Separator />}

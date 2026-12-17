@@ -11,6 +11,14 @@ interface BuildStatsExpensePagePipelineOptions {
   pageSize: number;
 }
 
+export function personalSplitStages(userId: Types.ObjectId): PipelineStage[] {
+  return [
+    { $set: { splits: normalizedSplitsExpr() } },
+    { $unwind: '$splits' },
+    { $match: { 'splits.user': userId } },
+  ];
+}
+
 /**
  * Build the index-sensitive portion of the expense detail query.
  *
@@ -53,18 +61,11 @@ export function buildStatsExpensePagePipeline({
       { $match: cursorMatch ? { $and: [match, cursorMatch] } : match },
       { $sort: { date: direction, _id: direction } },
       { $limit: pageSize + 1 },
-      { $set: { splits: normalizedSplitsExpr() } },
-      { $unwind: '$splits' },
-      { $match: { 'splits.user': userId } },
+      ...personalSplitStages(userId),
     ];
   }
 
-  const pipeline: PipelineStage[] = [
-    { $match: match },
-    { $set: { splits: normalizedSplitsExpr() } },
-    { $unwind: '$splits' },
-    { $match: { 'splits.user': userId } },
-  ];
+  const pipeline: PipelineStage[] = [{ $match: match }, ...personalSplitStages(userId)];
   if (cursorMatch) pipeline.push({ $match: cursorMatch });
   pipeline.push(
     { $sort: { 'splits.shareAmount': direction, _id: direction } },

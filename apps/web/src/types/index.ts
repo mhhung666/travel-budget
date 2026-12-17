@@ -41,6 +41,8 @@ export type {
   ExpenseDetail,
   CategoryStat,
   TagStat,
+  PersonalReport,
+  ShareConversion,
   StatsData,
   StatsInsight,
   StatsInsightType,

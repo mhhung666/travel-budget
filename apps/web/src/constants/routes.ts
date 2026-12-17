@@ -33,6 +33,7 @@ export const ROUTES = {
   TRIP_ACTIVITY: (id: string | number) => `/trips/${id}/activity`,
   TRIP_SETTINGS: (id: string | number) => `/trips/${id}/settings`,
   SETTINGS: '/settings',
+  SETTINGS_CURRENCY: '/settings#display-currency',
   // 「我的」子頁（settings 由單頁拆成列表選單＋子頁，UI/UX 重設計 5.5）
   ITINERARY_DRAFT: (id: string) => '/settings/assistants/itinerary/' + id,
   TRIP_DRAFT: (id: string) => '/settings/assistants/trips/' + id,

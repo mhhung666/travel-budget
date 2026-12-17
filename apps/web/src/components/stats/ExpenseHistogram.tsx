@@ -34,6 +34,7 @@ interface ExpenseHistogramProps {
   t: (key: string, values?: Record<string, string | number>) => string;
   locale: string;
   metric?: Metric;
+  countOnly?: boolean;
   onMetricChange?: (metric: Metric) => void;
   interval?: TimeInterval;
   onIntervalChange?: (interval: TimeInterval) => void;
@@ -62,6 +63,7 @@ export default function ExpenseHistogram({
   t,
   locale,
   metric = 'amount',
+  countOnly = false,
   onMetricChange = () => undefined,
   interval: requestedInterval,
   onIntervalChange,
@@ -123,22 +125,24 @@ export default function ExpenseHistogram({
           </div>
         </div>
         <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
-          <div className="grid grid-cols-2 rounded-lg bg-muted p-1" aria-label={t('metric')}>
-            {(['amount', 'count'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={metric === value}
-                onClick={() => onMetricChange(value)}
-                className={cn(
-                  'min-h-11 rounded-md px-2 text-sm sm:px-3',
-                  metric === value && 'bg-background font-medium shadow-sm'
-                )}
-              >
-                {t(value === 'amount' ? 'amountMetric' : 'countMetric')}
-              </button>
-            ))}
-          </div>
+          {!countOnly && (
+            <div className="grid grid-cols-2 rounded-lg bg-muted p-1" aria-label={t('metric')}>
+              {(['amount', 'count'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={metric === value}
+                  onClick={() => onMetricChange(value)}
+                  className={cn(
+                    'min-h-11 rounded-md px-2 text-sm sm:px-3',
+                    metric === value && 'bg-background font-medium shadow-sm'
+                  )}
+                >
+                  {t(value === 'amount' ? 'amountMetric' : 'countMetric')}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-3 rounded-lg bg-muted p-1" aria-label={t('interval')}>
             {(['day', 'week', 'month'] as const).map((value) => (
               <button

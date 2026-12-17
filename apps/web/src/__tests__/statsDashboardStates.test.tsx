@@ -124,6 +124,102 @@ function renderDashboard(overrides: Partial<React.ComponentProps<typeof StatsDas
 }
 
 describe('personal statistics recovery states', () => {
+  it('keeps date controls when an uncached report is paused without claiming there are no expenses', () => {
+    renderDashboard({ stats: null, paused: true });
+    expect(screen.getByText('queryPaused')).toBeInTheDocument();
+    expect(screen.queryByText('emptyPeriodTitle')).not.toBeInTheDocument();
+    expect(screen.getByTestId('date-filter')).toBeInTheDocument();
+  });
+
+  it('never presents uncached details as an empty result while offline', () => {
+    renderDashboard({ stats: populatedStats, expenseDetails: [], expenseDetailsPaused: true });
+    expect(screen.getByText('queryPaused')).toBeInTheDocument();
+    expect(screen.queryByText('noFilteredExpenses')).not.toBeInTheDocument();
+  });
+
+  it('keeps exact ledger shares accessible when no quote exists and disables monetary comparisons', async () => {
+    const user = userEvent.setup();
+    const onLedgerChange = vi.fn();
+    const { props } = renderDashboard({
+      onLedgerChange,
+      stats: {
+        ...populatedStats,
+        totalAmount: null,
+        averagePerTrip: null,
+        report: {
+          displayCurrency: 'USD',
+          ratesAsOf: 1234,
+          status: 'unavailable',
+          estimated: false,
+          includedCount: 0,
+          totalCount: 1,
+          byCurrency: [
+            { currency: 'JPY', amount: 500, count: 1, pendingAmount: 500, pendingCount: 1 },
+          ],
+        },
+      },
+      expenseDetails: [
+        {
+          id: 'e',
+          date: '2026-07-12',
+          description: 'Dinner',
+          tripName: 'Tokyo',
+          amount: 500,
+          ledger: { baseCurrency: 'JPY', moneyScale: 2 },
+          conversion: { displayAmount: null, rate: null, quoteDate: null },
+        },
+      ],
+    });
+    expect(screen.getAllByText('waiting')).toHaveLength(2);
+    expect(screen.getByText('Dinner')).toBeInTheDocument();
+    expect(screen.queryByText('travelInsights')).not.toBeInTheDocument();
+    expect(screen.queryByText('expenseSortHighest')).not.toBeInTheDocument();
+    expect(screen.queryByText('averagePerTrip')).not.toBeInTheDocument();
+    expect(screen.queryByText('$0')).not.toBeInTheDocument();
+    await user.click(screen.getByText('byLedger'));
+    await user.click(screen.getByRole('button', { name: 'onlyLedger' }));
+    expect(onLedgerChange).toHaveBeenCalledWith('JPY');
+    await user.click(screen.getByRole('button', { name: 'refresh' }));
+    expect(props.onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('distinguishes converted amounts from each ledger share and displays actual quote dates', () => {
+    renderDashboard({
+      stats: {
+        ...populatedStats,
+        report: {
+          displayCurrency: 'TWD',
+          ratesAsOf: 1234,
+          status: 'complete',
+          estimated: true,
+          includedCount: 1,
+          totalCount: 1,
+          byCurrency: [
+            { currency: 'JPY', amount: 2500, count: 1, pendingAmount: 0, pendingCount: 0 },
+          ],
+        },
+      },
+      expenseDetails: [
+        {
+          id: 'e',
+          date: '2026-07-12',
+          description: 'Dinner',
+          tripName: 'Tokyo',
+          amount: 2500,
+          ledger: { baseCurrency: 'JPY', moneyScale: 2 },
+          conversion: { displayAmount: 500, rate: 0.2, quoteDate: '2026-07-10' },
+        },
+      ],
+    });
+    expect(screen.getByText('estimated')).toBeInTheDocument();
+    expect(screen.getAllByText('≈ NT$500').length).toBeGreaterThan(1);
+    expect(screen.getByText('quote')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'inCurrency' })).toHaveAttribute(
+      'href',
+      '/settings#display-currency'
+    );
+  });
+
   it('safely renders statistics restored from the pre-insights cache schema', () => {
     const legacyStats = {
       ...populatedStats,

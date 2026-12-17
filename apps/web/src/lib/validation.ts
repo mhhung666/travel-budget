@@ -316,6 +316,49 @@ export const activitySchema = z.object({
 // 嚴格日曆日：擋掉 2026-02-30 這類格式正確但不存在的日期。
 const calendarDateSchema = z.string().refine(isCalendarDate, '日期格式錯誤');
 
+const statsRange = {
+  baseCurrency: currencyCodeSchema.optional(),
+  displayCurrency: currencyCodeSchema.optional(),
+  startDate: calendarDateSchema.optional(),
+  endDate: calendarDateSchema.optional(),
+};
+const statsFilters = z
+  .object({
+    tripId: z.string().optional(),
+    expenseId: z.string().optional(),
+    category: z.string().optional(),
+    tag: z.string().optional(),
+  })
+  .strict();
+export const personalStatsSchema = z
+  .object({
+    ...statsRange,
+    timelineInterval: z.enum(['day', 'week', 'month']).optional(),
+    timelineFilters: statsFilters.optional(),
+  })
+  .strict()
+  .refine((o) => !o.baseCurrency || !o.displayCurrency);
+export const personalStatsPageSchema = z
+  .object({
+    ...statsRange,
+    sort: z.enum(['dateDesc', 'dateAsc', 'amountAsc', 'amountDesc']).optional(),
+    cursor: z.string().max(512).optional(),
+    filters: statsFilters
+      .extend({
+        periodStart: calendarDateSchema.optional(),
+        periodEnd: calendarDateSchema.optional(),
+      })
+      .optional(),
+    ratesAsOf: z
+      .number()
+      .int()
+      .positive()
+      .refine((v) => v <= Date.now())
+      .optional(),
+  })
+  .strict()
+  .refine((o) => (o.displayCurrency ? !o.baseCurrency && !!o.ratesAsOf : !o.ratesAsOf));
+
 /**
  * 新增行程日的目標，日期與天數互斥（`strict` 讓同時傳兩者直接失敗，不會被當成舊輸入吞掉）。
  * `expected_*` 是表單開啟時看到的旅程起訖；交易內比對不符即回 TRIP_DATES_CHANGED，

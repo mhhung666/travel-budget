@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
+import StatsPage from '@/app/(app)/stats/page';
+import { tripKeys } from '@/hooks/queries/keys';
+
+const h = vi.hoisted(() => ({ save: vi.fn(), user: vi.fn(), stats: vi.fn(), page: vi.fn() }));
+vi.mock('@/actions', () => ({
+  getLedgerCapabilities: async () => ({
+    success: true,
+    data: { supportedBaseCurrencies: ['TWD', 'USD', 'JPY'] },
+  }),
+  getCurrentUser: h.user,
+  saveCurrencyPreference: h.save,
+  getStats: h.stats,
+  getStatsExpensePage: h.page,
+}));
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => true }));
+vi.mock('@/hooks/queries', async () => ({
+  ...(await import('@/hooks/queries/keys')),
+  ...(await import('@/hooks/queries/useTripQueries')),
+  ...(await import('@/hooks/queries/useStats')),
+  ...(await import('@/hooks/queries/useStatsExpensePages')),
+}));
+vi.mock('@/components/stats', () => ({
+  StatsDashboard: ({
+    baseCurrency,
+    onLedgerChange,
+  }: {
+    baseCurrency?: string;
+    onLedgerChange: (code?: string) => void;
+  }) => <button onClick={() => onLedgerChange()}>{baseCurrency ?? 'all'}</button>,
+}));
+let client: QueryClient;
+const actor = { id: 'alice', preferred_currency: 'USD' };
+function view(element: React.ReactNode) {
+  return render(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
+}
+beforeEach(() => {
+  vi.resetAllMocks();
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  h.user.mockResolvedValue({ success: true, data: actor });
+  h.save.mockResolvedValue({ success: true, data: { preferredCurrency: 'JPY' } });
+  h.stats.mockImplementation(async ({ displayCurrency }) => ({
+    success: true,
+    data: {
+      totalExpenses: 1,
+      report: displayCurrency
+        ? { displayCurrency, ratesAsOf: 1234, status: 'complete' }
+        : undefined,
+    },
+  }));
+  h.page.mockResolvedValue({ success: true, data: { items: [], nextCursor: null } });
+});
+afterEach(() => {
+  cleanup();
+  client.clear();
+  window.history.replaceState(null, '', '/');
+});
+
+async function selectYen() {
+  const user = userEvent.setup();
+  view(<CurrencyPreferenceRow />);
+  const trigger = await screen.findByRole('button', { name: /USD/ });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  await user.type(await screen.findByRole('combobox'), 'JPY');
+  await user.click(await screen.findByRole('option', { name: /JPY/ }));
+  return user;
+}
+
+it('saves a searchable selection once and updates the signed-in Web account cache', async () => {
+  await selectYen();
+  await screen.findByText('saved');
+  expect(h.save).toHaveBeenCalledExactlyOnceWith({ preferredCurrency: 'JPY' });
+  expect(client.getQueryData(tripKeys.currentUser)).toEqual({
+    ...actor,
+    preferred_currency: 'JPY',
+  });
+});
+
+it('reads the account after an unknown result and never resubmits the write', async () => {
+  h.save.mockRejectedValueOnce(new Error('network'));
+  const user = await selectYen();
+  await screen.findByText('uncertain');
+  expect(screen.getByRole('button', { name: /USD/ })).toBeDisabled();
+  h.user.mockResolvedValueOnce({ success: true, data: { ...actor, preferred_currency: 'JPY' } });
+  await user.click(screen.getByRole('button', { name: 'refresh' }));
+  expect(await screen.findByRole('button', { name: /JPY/ })).toBeEnabled();
+  expect(h.save).toHaveBeenCalledOnce();
+});
+
+it('keeps bookmarked ledger filters separate from account reporting and passes the overview cutoff to pages', async () => {
+  window.history.replaceState(null, '', '/stats?currency=JPY&preset=all&category=food');
+  const user = userEvent.setup();
+  view(<StatsPage />);
+  await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+  expect(h.stats).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ baseCurrency: 'JPY', displayCurrency: undefined })
+  );
+  expect(h.page).toHaveBeenCalledWith(
+    expect.objectContaining({
+      baseCurrency: 'JPY',
+      filters: expect.objectContaining({ category: 'food' }),
+    })
+  );
+  await user.click(await screen.findByRole('button', { name: 'JPY' }));
+  await waitFor(() => expect(h.page).toHaveBeenCalledTimes(2));
+  expect(h.stats).toHaveBeenLastCalledWith(
+    expect.objectContaining({ displayCurrency: 'USD', baseCurrency: undefined })
+  );
+  expect(h.page).toHaveBeenLastCalledWith(
+    expect.objectContaining({ displayCurrency: 'USD', ratesAsOf: 1234 })
+  );
+  expect(window.location.search).not.toContain('currency');
+  expect(h.save).not.toHaveBeenCalled();
+});
+
+it('loads all trips by default without running a provisional TWD request', async () => {
+  window.history.replaceState(null, '', '/stats');
+  view(<StatsPage />);
+  await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+  expect(h.stats).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ displayCurrency: 'USD', baseCurrency: undefined })
+  );
+  expect(window.location.search).not.toContain('currency');
+});
