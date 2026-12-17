@@ -4,14 +4,19 @@ Repository-wide instructions for coding agents.
 
 ## Workspace and boundaries
 
-- This is the only active Travel Budget repository. Web/backend is `apps/web`, iOS/Android is
-  `apps/mobile`, and pure HTTP API schemas/OpenAPI are `packages/contracts`.
-- The sibling `travel-budget-mobile` is retired. Do not implement, install, or commit there.
-- Read `docs/README.md` and `docs/DEVELOPMENT.md`, then the relevant application's `AGENTS.md`
-  and documentation before implementation. Application-specific rules supplement these rules.
-- Install with pnpm at the repository root. Commit only the root `pnpm-lock.yaml` and
-  `pnpm-workspace.yaml`; use `workspace:*` for local package dependencies.
-- Keep app-local scripts running in their app directory; invoke from root using pnpm filters.
+- This is the only active Travel Budget repository. The sibling `travel-budget-mobile` is retired.
+  Do not implement, install, or commit there.
+- Read the [documentation index](docs/README.md) and [workspace guide](docs/DEVELOPMENT.md)
+  before implementation, then follow the relevant application's additional rules.
+  - `apps/web` owns the Next.js Web app and single backend. Read the [Web rules](apps/web/AGENTS.md)
+    and [Web docs](apps/web/docs/README.md) for Web, service, model, or migration changes.
+  - `apps/mobile` is the Expo iOS/Android client. Read the [Mobile rules](apps/mobile/AGENTS.md)
+    and [Mobile docs](apps/mobile/docs/README.md) for native changes.
+  - `packages/contracts` contains pure Zod/TypeScript HTTP schemas and one generated OpenAPI artifact.
+- Run `pnpm install` at the repository root. Commit only the root `pnpm-lock.yaml` and
+  `pnpm-workspace.yaml`. Use `workspace:*` for local package dependencies.
+- From the root, run `pnpm dev` for Web or `pnpm dev:mobile` for Expo. Use pnpm filters
+  to run app-local scripts in their own directories.
 - Mobile consumes versioned HTTP APIs and `@travel-budget/contracts`. Never import Web source,
   Next.js Server Actions, Mongoose, or server SDKs into Mobile or contracts.
 - Contracts must remain platform-independent, with no React, database, secrets, or server effects.
@@ -31,7 +36,6 @@ Repository-wide instructions for coding agents.
 - Use the [cross-platform design guide](docs/design/README.md) for shared Web/Mobile behavior
   and platform differences. Update the feature specification there when a shared workflow
   changes, and link to it from the affected app documentation.
-
 - Every development task must update the project changelog at `docs/changelog.md` before completion, including fixes,
   features, tests/tooling, and documentation changes. Group related work into one dated entry;
   use 1–3 short bullets describing the outcome and affected app, plus material limitations if any.

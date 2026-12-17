@@ -6,7 +6,7 @@
  * 使用者在地圖上看到的就是那張圖，不是網域或流量的問題。
  *
  * 改用同樣免金鑰、色調同樣淡的 Esri Gray Canvas。它把底圖和地名標註拆成兩層，
- * 兩層都疊上去才有地名。前端不放任何金鑰（CLAUDE.md：唯一的 NEXT_PUBLIC_ 是 VAPID 公鑰），
+ * 兩層都疊上去才有地名。前端不放任何金鑰（apps/web/AGENTS.md：唯一的 NEXT_PUBLIC_ 是 VAPID 公鑰），
  * 所以不選 MapTiler／Stadia 這類要金鑰或要註冊網域的服務。
  */
 

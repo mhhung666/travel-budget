@@ -1,6 +1,6 @@
 # AI Agent 工作流程
 
-> 適用於在此 repo 進行非平凡任務的 coding agent。硬規則仍以根目錄 [AGENTS.md](../../../AGENTS.md) 與 [CLAUDE.md](../../../CLAUDE.md) 為準。
+> 適用於在此 repo 進行非平凡任務的 coding agent。硬規則仍以[根目錄規則](../../../../../AGENTS.md) 與 [Web 規則](../../../AGENTS.md) 為準。
 
 ## 1. 開始前
 
@@ -14,7 +14,7 @@
 - 回答/審查：只做讀取、診斷與有證據的結論，不自行改程式。
 - 實作：完成要求內的程式、測試、i18n 與必要文件，不做無關的順手重構。
 - Schema 變更：先寫可重現且可逆的 migration，再改讀寫端。
-- 既有程式看似有 bug：先查 `CLAUDE.md`、`ARCH-NOTES.md` 與 Git 歷史，避免改掉刻意設計。
+- 既有程式看似有 bug：先查 `AGENTS.md`、`ARCH-NOTES.md` 與 Git 歷史，避免改掉刻意設計。
 - 是否能委派或並行工作由目前執行環境與上層指令決定；本 repo 不強制使用特定 agent 或模型。
 
 ## 3. 常見同步契約
@@ -27,7 +27,7 @@
 | 通知導向                  | 站內通知、Web Push、Email 三處語意一致                                   |
 | persisted query shape/key | bump `PERSIST_BUSTER`                                                    |
 | schema/index/backfill     | migrate-mongo `up`/`down`、冪等、部署前提醒 `pnpm migrate:up`            |
-| shipped behavior + commit | 依 [AGENTS.md](../../../AGENTS.md) 判斷 Semantic Versioning bump         |
+| shipped behavior + commit | 依 [AGENTS.md](../../../../../AGENTS.md) 判斷 Semantic Versioning bump   |
 
 ## 4. 驗證
 

@@ -21,6 +21,6 @@ Meta Muse 的[連接教學](../apps/web/docs/plans/EXTERNAL_AI.md#功能權限�
 ## 文件分工與歸檔
 
 - **現行規格**集中在上述位置。功能專規記錄共同行為與平台差異，平台文件補充各自實作。HTTP 欄位與允許值以共用 schema 為準，產物由它生成。歷史階段代號如 BD2、CD4 供對照既有證據與變更紀錄。
-- **開發規則**從 [根 AGENTS](../AGENTS.md) 進入，再讀 [Web](../apps/web/AGENTS.md) 或 [Mobile](../apps/mobile/AGENTS.md) 補充規則；工具專用入口見 [根 CLAUDE](../CLAUDE.md)、[Web CLAUDE](../apps/web/CLAUDE.md) 與 [Web 本機畫面驗證操作](../.claude/skills/verify/SKILL.md)。涉及交易的操作需要 replica set，設定見開發規範。
+- **開發規則**從 [根 AGENTS](../AGENTS.md) 進入，再讀 [Web](../apps/web/AGENTS.md) 或 [Mobile](../apps/mobile/AGENTS.md) 補充規則。本機畫面驗證見 [Web 操作指南](../.claude/skills/verify/SKILL.md)。涉及交易的操作需要 replica set，設定見開發規範。
 - **變更與歷史**在[全專案變更摘要](changelog.md) 記每次交付的 1–3 個要點。已完成計畫、舊原型、舊決策及量測依範圍歸入 [跨端](archive/README.md)、[Web](../apps/web/docs/archive/README.md)、[Mobile](../apps/mobile/docs/archive/README.md)。封存的「手機版」UI 評估若屬 Web，指手機瀏覽器。
 - **驗收與素材**從對應功能專規或操作文件連到 [共用案例](design/fixtures/)、[跨端證據](design/evidence/) 與 [歷史裝置證據](../apps/mobile/docs/archive/ACCEPTANCE.md)。證據保留當時的平台與日期。字型與素材的來源、授權保留在資源旁，見 [Web 字型](../apps/web/public/fonts/README.md)、[歷史圖示](../apps/web/public/archive/icons-2026-07-27/README.md) 及 [Mobile 模板授權](../apps/mobile/LICENSE)。

@@ -29,7 +29,7 @@ type Options = {
  * Collapses the boilerplate every public route otherwise repeats:
  *  - `await params` and pull out the trip hash_code param,
  *  - resolve it via `getTripIdByHashCode` (hash_code only — ObjectId is rejected
- *    by design; see the `tripIdOrCode` convention in CLAUDE.md),
+ *    by design; see the `tripIdOrCode` convention in apps/web/AGENTS.md),
  *  - return a structured `NOT_FOUND` 404 when it does not resolve,
  *  - convert any thrown error into a structured `INTERNAL_ERROR` 500 (logged).
  *

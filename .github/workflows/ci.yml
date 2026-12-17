@@ -130,7 +130,7 @@ jobs:
         run: pnpm typecheck
 
       - name: Check workspace formatting
-        run: pnpm exec prettier --check package.json pnpm-workspace.yaml .github docs README.md AGENTS.md CLAUDE.md packages
+        run: pnpm exec prettier --check package.json pnpm-workspace.yaml .github docs README.md AGENTS.md packages
 
       - name: Lint
         run: pnpm --filter @travel-budget/web lint
