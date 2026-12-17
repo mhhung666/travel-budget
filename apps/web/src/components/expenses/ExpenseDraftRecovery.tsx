@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { useExpenseOutbox } from '@/hooks/useExpenseOutbox';
 import { useExpenseMutations } from '@/hooks/queries/useExpenseMutations';
-import { useMembers, useCurrentUser } from '@/hooks/queries/useTripQueries';
+import { useMembers, useCurrentUser, useItinerary } from '@/hooks/queries/useTripQueries';
 import {
   isLegacyExpenseRequest,
   saveExpenseOutbox,
@@ -30,6 +30,8 @@ function download(entry: ExpenseOutboxEntry) {
 function EditDraft({ entry, onClose }: { entry: ExpenseOutboxEntry; onClose: () => void }) {
   const members = useMembers(entry.vars.tripId);
   const user = useCurrentUser();
+  const activityLink = entry.vars.input.itinerary_activity;
+  const itinerary = useItinerary(entry.vars.tripId, !!activityLink);
   const { create } = useExpenseMutations(entry.vars.tripId);
   const t = useTranslations('offline');
   const expense = useMemo(
@@ -42,7 +44,7 @@ function EditDraft({ entry, onClose }: { entry: ExpenseOutboxEntry; onClose: () 
       }),
     [entry]
   );
-  if (!members.data?.length || !user.data)
+  if (!members.data?.length || !user.data || (activityLink && !itinerary.data))
     return (
       <ResponsiveFormSheet
         open
@@ -52,6 +54,7 @@ function EditDraft({ entry, onClose }: { entry: ExpenseOutboxEntry; onClose: () 
         <p>{t('draftAccessMessage')}</p>
         <QueryStatus query={members} />
         <QueryStatus query={user} />
+        {activityLink && <QueryStatus query={itinerary} />}
         <Button onClick={() => download(entry)}>{t('exportDraft')}</Button>
       </ResponsiveFormSheet>
     );
@@ -65,6 +68,8 @@ function EditDraft({ entry, onClose }: { entry: ExpenseOutboxEntry; onClose: () 
       members={members.data}
       currentUser={user.data}
       expense={expense}
+      recoveryActivity={activityLink}
+      itineraryDays={itinerary.data}
       onSubmit={async (data) => {
         await create.enqueue({
           tripId: entry.vars.tripId,

@@ -84,6 +84,7 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
         date: data.date,
         splits: data.splits,
         attachments: data.attachments,
+        ...(data.itinerary_activity ? { itinerary_activity: data.itinerary_activity } : {}),
         itinerary_day_ids: data.itinerary_day_ids,
         tags: data.tags,
       },

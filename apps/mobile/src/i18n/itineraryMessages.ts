@@ -22,7 +22,7 @@ const en = {
   expenses: 'Expense links removed',
   photos: 'Photo links removed',
   deleteHint:
-    'This day and its activities will be deleted. Expenses and photos remain, with their day links removed. Other days keep their numbers.',
+    'This day and its activities will be deleted. Expenses and photos remain, with links to the deleted day and activities removed. Other days keep their numbers.',
   conflict:
     'The day, trip dates, or linked items have changed. Review the latest information before confirming again.',
   rebase: 'Keep my input and review with the latest version',
@@ -66,7 +66,7 @@ export const itineraryMessages: Record<'zh' | 'zh-CN' | 'en' | 'jp', Copy> = {
     tickets: '將移除的票券附件',
     expenses: '將解除的支出關聯',
     photos: '將解除的照片關聯',
-    deleteHint: '將刪除此日與活動，保留支出和照片並解除行程日關聯；其他行程日不重新編號。',
+    deleteHint: '將刪除此日與活動，保留支出和照片並解除與該日及活動的關聯；其他行程日不重新編號。',
     conflict: '行程日、旅行日期或關聯資料已變更，請核對最新資訊後再次確認。',
     rebase: '保留輸入，使用最新版本重新檢視',
     reload: '讀取最新資訊',
@@ -105,7 +105,7 @@ export const itineraryMessages: Record<'zh' | 'zh-CN' | 'en' | 'jp', Copy> = {
     tickets: '将移除的票券附件',
     expenses: '将解除的支出关联',
     photos: '将解除的照片关联',
-    deleteHint: '将删除此日与活动，保留支出和照片并解除行程日关联；其他行程日不重新编号。',
+    deleteHint: '将删除此日与活动，保留支出和照片并解除与该日及活动的关联；其他行程日不重新编号。',
     conflict: '行程日、旅行日期或关联数据已变更，请核对最新信息后再次确认。',
     rebase: '保留输入，使用最新版本重新查看',
     reload: '读取最新信息',
@@ -145,7 +145,7 @@ export const itineraryMessages: Record<'zh' | 'zh-CN' | 'en' | 'jp', Copy> = {
     expenses: '解除する支出の関連',
     photos: '解除する写真の関連',
     deleteHint:
-      'この日とアクティビティを削除します。支出と写真は残り、日の関連だけ解除します。他の日の番号は変わりません。',
+      'この日とアクティビティを削除します。支出と写真は残り、この日とその予定との関連付けを解除します。他の日の番号は変わりません。',
     conflict:
       '日程、旅行日付、または関連情報が変更されました。最新情報を確認してから再確定してください。',
     rebase: '入力を保ち最新バージョンで再確認',

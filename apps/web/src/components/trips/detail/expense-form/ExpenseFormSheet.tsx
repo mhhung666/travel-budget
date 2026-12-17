@@ -40,6 +40,8 @@ interface ExpenseFormSheetProps {
   /** 本 trip 內其他支出已用過的標籤（供標籤輸入的自動完成建議）。 */
   existingTags?: string[];
   /** 新增模式的預填描述（如清單購物項的品名）；編輯模式忽略。 */
+  recoveryActivity?: import('@travel-budget/contracts').ActivityLink;
+  initialActivity?: import('@travel-budget/contracts').ActivityExpenseDefaults;
   initialDescription?: string;
   /** 旅程幣別設定（預設幣別／常用排序／自訂匯率）；null/未傳 = 未設定。 */
   currencySettings?: TripCurrencySettings | null;
@@ -82,6 +84,8 @@ export default function ExpenseFormSheet({
   expense,
   itineraryDays = [],
   existingTags = [],
+  recoveryActivity,
+  initialActivity,
   initialDescription,
   currencySettings = null,
   tripName,
@@ -123,6 +127,8 @@ export default function ExpenseFormSheet({
     attachments,
     setAttachments,
     itineraryDayIds,
+    activityLink,
+    detachActivity,
     tags,
     setTags,
     exchangeRates,
@@ -159,6 +165,8 @@ export default function ExpenseFormSheet({
     members,
     currentUser,
     expense,
+    recoveryActivity,
+    initialActivity,
     initialDescription,
     currencySettings,
   });
@@ -202,10 +210,14 @@ export default function ExpenseFormSheet({
     toast({ title: tExpense('form.draft.discarded') });
   };
 
+  const tActivity = useTranslations('itinerary.activities');
+  const sourceDay = activityLink && itineraryDays.find((day) => day.id === activityLink.dayId);
+  const source = sourceDay?.activities.find((activity) => activity.id === activityLink?.activityId);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
+    if (activityLink && !source) return;
     const data = buildSubmitData();
     if (!data) return;
     if (!data.preserve_money && !isValidSplit) {
@@ -324,6 +336,7 @@ export default function ExpenseFormSheet({
                 type="submit"
                 form={FORM_ID}
                 disabled={
+                  (activityLink && !source) ||
                   submitting ||
                   (!preserveMoney &&
                     (!isValidSplit ||
@@ -352,6 +365,21 @@ export default function ExpenseFormSheet({
               <p role="status" className="text-sm text-muted-foreground">
                 {tLedger('legacyDraft')}
               </p>
+            )}
+            {activityLink && (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 rounded-lg bg-muted px-3 text-sm">
+                <span role="status" className="min-w-0 py-2 [overflow-wrap:anywhere]">
+                  {source ? tActivity('linked', { title: source.title }) : tActivity('missing')}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="min-h-11 text-primary"
+                  onClick={() => detachActivity(!sourceDay)}
+                >
+                  {tActivity('detach')}
+                </Button>
+              </div>
             )}
             {draftRestored && (
               <Alert>

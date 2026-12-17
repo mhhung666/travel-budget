@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { activityExpenseDefaults } from '@travel-budget/contracts';
+import { useItinerary } from '@/features/itinerary/queries';
+import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState } from 'react-native';
 import { router } from 'expo-router';
 import { onlineManager } from '@tanstack/react-query';
@@ -10,7 +13,7 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { errorMessage, isAccessDenied } from '@/features/auth/errorMessage';
 import { useDraftCatalog } from '@/features/localDrafts/provider';
 import { TripContext } from '@/features/navigation/TripContext';
-import { useMessages } from '@/i18n/useMessages';
+import { useAppLocale, useMessages } from '@/i18n/useMessages';
 import { useOnline } from '@/providers/useOnline';
 import type { PendingScope } from '@/storage/pendingExpenses';
 import { DraftForm } from './DraftForm';
@@ -22,12 +25,48 @@ import { createMemberLabelIndex, expenseMembers } from './rows';
 import { SavedExpense } from './SavedExpense';
 import type { NewExpenseBanner, NewExpenseSaved } from './useNewExpenseEntryController';
 
+type Source = { dayId?: string; activityId?: string };
+type NewExpenseProps = { tripId: string; selection?: string; source?: Source };
+
+// Only resolve the route while starting an entry. A failed refresh after confirmation must
+// never replace the saved result or prevent recovery of an outstanding request.
+function ActivityDraft({
+  source,
+  ...props
+}: ComponentProps<typeof DraftForm> & { source: Source }) {
+  const query = useItinerary(props.tripId);
+  const locale = useAppLocale();
+  const t = useMessages();
+  const day = query.data?.days.find((d) => d.id === source.dayId);
+  const activity = day?.activities.find((a) => a.id === source.activityId);
+  if (query.isPending) return <ActivityIndicator accessibilityLabel={t.loading} />;
+  if (query.isError || !day || !activity || !query.data?.activityExpenses)
+    return (
+      <>
+        <Notice tone="danger">
+          {query.isError ? errorMessage(query.error, t) : activityExpenseMessages[locale].missing}
+        </Notice>
+        <Action label={t.retry} busy={query.isFetching} onPress={() => void query.refresh()} />
+        {!query.isError && (
+          <Action
+            variant="secondary"
+            label={t.addExpense}
+            onPress={() =>
+              router.replace({ pathname: '/trips/[id]/expenses/new', params: { id: props.tripId } })
+            }
+          />
+        )}
+      </>
+    );
+  return <DraftForm {...props} activity={activityExpenseDefaults(day, activity)} />;
+}
+
 /**
  * Add a currency expense with a confirmed split between chosen members: fill in, preview the backend's split,
  * confirm. Confirming freezes the request on the device before anything is sent; the entry engine
  * owns it from there, so closing this screen never loses or cancels it.
  */
-export function NewExpenseScreen({ tripId, selection }: { tripId: string; selection?: string }) {
+export function NewExpenseScreen({ tripId, selection, source }: NewExpenseProps) {
   const { manager } = useAuth();
   const { scope } = useExpenseEntry();
   return (
@@ -40,6 +79,7 @@ export function NewExpenseScreen({ tripId, selection }: { tripId: string; select
       ])}
       tripId={tripId}
       selection={selection}
+      source={source}
     />
   );
 }
@@ -71,7 +111,7 @@ export function LocalDraftForm({
   );
 }
 
-function ScopedNewExpenseScreen({ tripId, selection }: { tripId: string; selection?: string }) {
+function ScopedNewExpenseScreen({ tripId, selection, source }: NewExpenseProps) {
   const { manager } = useAuth();
   const version = manager.getSignInVersion();
   const fallbackStarted = useRef(false);
@@ -204,30 +244,27 @@ function ScopedNewExpenseScreen({ tripId, selection }: { tripId: string; selecti
         </>
       );
     }
-    return (
-      <DraftForm
-        key={`${scope?.environment}/${scope?.accountId}/${tripId}`}
-        scope={scope!}
-        rememberTrip={selection !== 'automatic'}
-        tripId={tripId}
-        options={options.data}
-        refreshOptions={async () => {
-          const result = await options.refetch({ throwOnError: true });
-          if (!result.data) throw new Error('OPTIONS_UNAVAILABLE');
-          return result.data;
-        }}
-        onSubmitting={setBusy}
-        onSaved={setSaved}
-        onBanner={setBanner}
-        onUnconfirmed={(id, reason) => setReasons((all) => ({ ...all, [id]: reason }))}
-        onDenied={(error) => {
-          // The preview learned first. Recording it as the options' error hides the form now and
-          // keeps it hidden through later failures; rereading them confirms it with the server.
-          denyOptions(error);
-          void options.refetch();
-        }}
-      />
-    );
+    const formProps: ComponentProps<typeof DraftForm> = {
+      scope: scope!,
+      rememberTrip: selection !== 'automatic',
+      tripId,
+      options: options.data,
+      refreshOptions: async () => {
+        const result = await options.refetch({ throwOnError: true });
+        if (!result.data) throw new Error('OPTIONS_UNAVAILABLE');
+        return result.data;
+      },
+      onSubmitting: setBusy,
+      onSaved: setSaved,
+      onBanner: setBanner,
+      onUnconfirmed: (id, reason) => setReasons((all) => ({ ...all, [id]: reason })),
+      onDenied: (error) => {
+        // Hide the form immediately if preview discovers revoked access first.
+        denyOptions(error);
+        void options.refetch();
+      },
+    };
+    return source ? <ActivityDraft {...formProps} source={source} /> : <DraftForm {...formProps} />;
   })();
 
   return (

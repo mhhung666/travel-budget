@@ -1,3 +1,4 @@
+import { activityLinkSchema, type ActivityLink } from '@travel-budget/contracts';
 import type { SplitMode } from '@/lib/expenseSplit';
 import type { ExpenseAttachment } from '@/types';
 
@@ -34,6 +35,7 @@ export interface ExpenseDraftSnapshot {
   splitMode: SplitMode;
   splitState: Record<string, { selected: boolean; value: string }>;
   itineraryDayIds: string[];
+  activityLink?: ActivityLink;
   tags: string[];
   attachments: ExpenseAttachment[];
 }
@@ -81,6 +83,8 @@ function isSnapshot(value: unknown): value is ExpenseDraftSnapshot {
     typeof snapshot.splitMode === 'string' &&
     !!snapshot.splitState &&
     typeof snapshot.splitState === 'object' &&
+    (snapshot.activityLink === undefined ||
+      activityLinkSchema.safeParse(snapshot.activityLink).success) &&
     Array.isArray(snapshot.itineraryDayIds) &&
     Array.isArray(snapshot.tags) &&
     Array.isArray(snapshot.attachments)
@@ -172,6 +176,7 @@ export function serializeExpenseDraft(snapshot: ExpenseDraftSnapshot): string {
         snapshot.splitState[id]?.selected ?? false,
         snapshot.splitState[id]?.value ?? '',
       ]),
+    activityLink: snapshot.activityLink,
     itineraryDayIds: [...snapshot.itineraryDayIds].sort(),
     tags: [...snapshot.tags].sort(),
     attachments: snapshot.attachments.map((attachment) => attachment.key),

@@ -1,3 +1,4 @@
+import type { ActivityExpenseDefaults } from '@travel-budget/contracts';
 import { expensePreviewV2Schema } from '@travel-budget/contracts';
 import { splitInputOf, splitModeOf, supportsSplitCreate } from './splitInput';
 import { baseCurrency, ledgerOf } from '@/api/ledger';
@@ -33,15 +34,17 @@ export type DraftIssue =
 export function newDraft(
   options: ExpenseOptions,
   userId: string | undefined,
-  today: string
+  today: string,
+  activity?: ActivityExpenseDefaults
 ): ExpenseDraft {
   const ids = options.members.map((member) => member.id);
   return {
-    description: '',
+    ...(activity ? { activity: { link: activity.link, title: activity.description } } : {}),
+    description: activity?.description ?? '',
     amountText: '',
     ...currencyDefaults(options),
-    category: 'food',
-    date: today,
+    category: activity?.category ?? 'food',
+    date: activity?.date ?? today,
     payerId: userId && ids.includes(userId) ? userId : (ids[0] ?? null),
     memberIds: ids,
   };
@@ -167,6 +170,7 @@ export function confirmedFields(
           )!,
         }
       : {}),
+    ...(draft.activity ? { itinerary_activity: draft.activity.link } : {}),
     payer_id: draft.payerId,
     original_amount: request.amount,
     currency: draft.currency ?? 'TWD',

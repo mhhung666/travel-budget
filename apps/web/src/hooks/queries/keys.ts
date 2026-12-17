@@ -18,6 +18,7 @@ export const tripKeys = {
   detail: (tripId: string) => ['trip', tripId, 'detail'] as const,
   members: (tripId: string) => ['trip', tripId, 'members'] as const,
   expenses: (tripId: string) => ['trip', tripId, 'expenses'] as const,
+  activityExpenses: (tripId: string) => ['trip', tripId, 'activityExpenses'] as const,
   expenseTags: (tripId: string) => ['trip', tripId, 'expenseTags'] as const,
   settlement: (tripId: string) => ['trip', tripId, 'settlement'] as const,
   itinerary: (tripId: string) => ['trip', tripId, 'itinerary'] as const,

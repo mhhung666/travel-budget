@@ -1,3 +1,5 @@
+import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
+import { formatIcuMessage } from '@/i18n/icu';
 import { useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { batchDeletionMessages } from '@/i18n/batchDeletionMessages';
@@ -70,6 +72,9 @@ function ItineraryReader({
   const p = usePalette();
   const trip = useTrip(tripId);
   const canEdit = !trip.isError && trip.data?.role === 'admin';
+  const costs = query.data?.activityExpenses;
+  const groups = new Map(costs?.groups.map((group) => [group.activityId, group]));
+  const costCopy = activityExpenseMessages[locale];
   const days = query.data?.days ?? [];
   const index = Math.max(
     0,
@@ -210,25 +215,81 @@ function ItineraryReader({
             )}
           </View>
         }
-        renderItem={({ item }) => (
-          <ActivityCard
-            activity={item}
-            day={day}
-            trip={query.data}
-            actions={
-              day ? (
-                <ActivityActions
-                  tripId={tripId}
-                  dayId={day.id}
-                  activityId={item.id}
-                  label={`${activityTiming(item, day, t, itineraryPresentationMessages[locale], query.data).summary} · ${item.title}`}
-                  canEdit={canEdit}
-                  online={online}
-                />
-              ) : undefined
-            }
-          />
-        )}
+        renderItem={({ item }) => {
+          const group = groups.get(item.id);
+          return (
+            <ActivityCard
+              activity={item}
+              expenses={
+                day && costs && !query.isError ? (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                      alignItems: 'flex-start',
+                      gap: spacing.small,
+                    }}
+                  >
+                    <Action
+                      variant="ghost"
+                      testID={`activity-record-${item.id}`}
+                      label={costCopy.record}
+                      accessibilityLabel={formatIcuMessage(locale, costCopy.recordFor, {
+                        title: item.title,
+                      })}
+                      disabled={!online}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/trips/[id]/expenses/new',
+                          params: { id: tripId, dayId: day.id, activityId: item.id },
+                        })
+                      }
+                    />
+                    {group && (
+                      <View style={{ flexGrow: 1, flexBasis: 160, flexShrink: 1 }}>
+                        <Disclosure
+                          testID={`activity-expenses-${item.id}`}
+                          title={formatIcuMessage(locale, costCopy.spending, {
+                            count: group.items.length,
+                            amount: f.currency(group.total, costs.ledger.baseCurrency),
+                          })}
+                        >
+                          {group.items.map((row) => (
+                            <Action
+                              variant="secondary"
+                              key={row.id}
+                              label={`${f.date(row.date)} · ${row.description} · ${f.currency(row.amount, costs.ledger.baseCurrency)}`}
+                              onPress={() =>
+                                router.push({
+                                  pathname: '/trips/[id]/expenses/[expenseId]',
+                                  params: { id: tripId, expenseId: row.id },
+                                })
+                              }
+                            />
+                          ))}
+                        </Disclosure>
+                      </View>
+                    )}
+                  </View>
+                ) : undefined
+              }
+              day={day}
+              trip={query.data}
+              actions={
+                day ? (
+                  <ActivityActions
+                    tripId={tripId}
+                    dayId={day.id}
+                    activityId={item.id}
+                    label={`${activityTiming(item, day, t, itineraryPresentationMessages[locale], query.data).summary} · ${item.title}`}
+                    canEdit={canEdit}
+                    online={online}
+                  />
+                ) : undefined
+              }
+            />
+          );
+        }}
         ListFooterComponent={
           query.data ? (
             <View style={{ gap: spacing.medium }}>
@@ -263,11 +324,13 @@ function ItineraryReader({
 export function ActivityCard({
   activity,
   actions,
+  expenses,
   day = { dayNumber: 1, date: null },
   trip,
 }: {
   activity: ItineraryActivity;
   actions?: React.ReactNode;
+  expenses?: React.ReactNode;
   day?: { dayNumber: number; date: string | null };
   trip?: { startDate: string | null; endDate: string | null };
 }) {
@@ -320,6 +383,7 @@ export function ActivityCard({
         </View>
         {actions}
       </View>
+      {expenses}
       {timing.warning && <Copy>{copy.unconfirmed}</Copy>}
       {timing.outsideRange && <Notice tone="warning">{copy.outsideRange}</Notice>}
       <Disclosure

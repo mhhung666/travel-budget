@@ -2,9 +2,10 @@
 
 import { createContext, useContext } from 'react';
 
-/** 開新增支出時可帶入的預填欄位（目前僅描述，供清單「勾完購物→記一筆」帶品名）。 */
+/** 開新增支出時可帶入的預填欄位（購物清單或行程活動）。 */
 export interface AddExpensePrefill {
   description?: string;
+  activity?: import('@travel-budget/contracts').ActivityExpenseDefaults;
 }
 
 /**

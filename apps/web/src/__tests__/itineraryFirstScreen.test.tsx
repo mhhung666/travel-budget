@@ -166,7 +166,8 @@ describe('itinerary day card actions', () => {
   const renderCard = (
     isAdmin: boolean,
     importedActivityIds = new Set<string>(),
-    cardDay = day(1, [activity({ type: 'flight', title: 'BR 198' })])
+    cardDay = day(1, [activity({ type: 'flight', title: 'BR 198' })]),
+    extra: Partial<Parameters<typeof ItineraryDayCard>[0]> = {}
   ) => {
     const handlers = {
       onEdit: vi.fn(),
@@ -185,10 +186,40 @@ describe('itinerary day card actions', () => {
         photos={[]}
         onSelectPhoto={vi.fn()}
         {...handlers}
+        {...extra}
       />
     );
     return handlers;
   };
+
+  it('opens a member expense from its source day and exposes both expense links', () => {
+    const onRecord = vi.fn();
+    const items = ['first', 'second'].map((id) => ({
+      id,
+      date: '2028-02-29',
+      amount: 10,
+      description: id,
+    }));
+    renderCard(false, new Set(), day(3, [activity({ end_day_offset: 1 })]), {
+      date: '2028-02-29',
+      onRecord,
+      expenseCurrency: 'USD',
+      expenseGroups: new Map([['act-1', { activityId: 'act-1', total: 20, items }]]),
+    });
+    fireEvent.click(screen.getByRole('button', { name: /recordFor/ }));
+    expect(onRecord).toHaveBeenCalledWith({
+      link: { dayId: 'day-3', activityId: 'act-1' },
+      description: 'Dinner',
+      category: 'food',
+      date: '2028-02-29',
+    });
+    fireEvent.click(screen.getByText(/spending/));
+    for (const item of items)
+      expect(screen.getByText(item.description).closest('a')).toHaveAttribute(
+        'href',
+        '/trips/trip-1/expenses?expense=' + item.id
+      );
+  });
 
   it.each([
     { time: '22:25', end_time: '00:20', end_day_offset: 1, shown: ['22:25', '00:20 +1'] },

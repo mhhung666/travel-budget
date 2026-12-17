@@ -2,6 +2,12 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { itinerarySchema } from '@travel-budget/contracts';
 const h = vi.hoisted(() => ({ member: vi.fn(), read: vi.fn() }));
+vi.mock('@/lib/activityExpenses', () => ({
+  readActivityExpenses: async () => ({
+    ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+    groups: [],
+  }),
+}));
 vi.mock('@/lib/permissions', () => ({ getMemberTrip: h.member }));
 vi.mock('@/lib/itineraryRead', () => ({ readItinerary: h.read }));
 import { mobileItinerary } from '@/lib/mobile/itinerary';

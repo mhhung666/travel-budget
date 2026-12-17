@@ -197,7 +197,8 @@ export async function createExpenseForActor(
     date,
     splits,
     attachments,
-    itinerary_day_ids,
+    itinerary_activity,
+    itinerary_day_ids = itinerary_activity ? [itinerary_activity.dayId] : [],
     tags,
   } = input;
 
@@ -283,6 +284,16 @@ export async function createExpenseForActor(
             shareAmounts = allocateShares(splits, amount);
           }
 
+          // Recheck the exact source day after receipt lookup under the same trip fence.
+          if (
+            itinerary_activity &&
+            !(await ItineraryDay.exists({
+              trip: tripId,
+              _id: itinerary_activity.dayId,
+              'activities._id': itinerary_activity.activityId,
+            }).session(transactionSession))
+          )
+            throw new TripWriteError('VALIDATION_ERROR');
           // 關聯行程日（可複選，若有）須全部屬本 trip
           if (!(await itineraryDaysBelongToTrip(tripId, itinerary_day_ids, transactionSession))) {
             throw new TripWriteError('VALIDATION_ERROR');
@@ -356,7 +367,8 @@ export async function createExpenseForActor(
                 shareAmount: shareAmounts[i],
               })),
               attachments: attachmentDocs,
-              itineraryDays: [...new Set(itinerary_day_ids ?? [])],
+              itineraryDays: [...new Set(itinerary_day_ids.map((id) => id.toLowerCase()))],
+              ...(itinerary_activity ? { itineraryActivity: itinerary_activity.activityId } : {}),
               createdBy: actorId,
               tags: [...new Set(tags ?? [])],
             },

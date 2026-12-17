@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import type { Itinerary } from '@travel-budget/contracts';
@@ -64,7 +65,10 @@ vi.mock('@/i18n/useMessages', () => ({
   useAppLocale: () => h.locale,
 }));
 vi.mock('@/i18n/useDisplayFormat', () => ({
-  useDisplayFormat: () => ({ date: (value: string) => value }),
+  useDisplayFormat: () => ({
+    currency: (value: number, code: string) => code + value,
+    date: (value: string) => value,
+  }),
 }));
 vi.mock('@/features/auth/AuthProvider', () => ({
   useAuth: () => ({
@@ -321,3 +325,32 @@ it.each(['en', 'zh', 'zh-CN', 'jp'] as const)(
     expect(find(additional, 'value', 'Meeting point')).toBeDefined();
   }
 );
+
+it('links member activities to expense entry and details using IDs alone, hiding entry against older servers', () => {
+  const row = () => {
+    const list = find(screen(), 'testID', 'itinerary-list');
+    return expand(
+      (list.props.renderItem as (props: { item: typeof activity }) => ReactNode)({ item: activity })
+    );
+  };
+  expect(find(row(), 'testID', `activity-record-${activity.id}`)).toBeUndefined();
+  const expense = { id: id(6), date: '2028-02-29', description: 'Rail', amount: 12.34 };
+  h.query.data!.activityExpenses = {
+    ledger: { baseCurrency: 'JPY', moneyScale: 2 },
+    groups: [{ activityId: activity.id, total: 12.34, items: [expense] }],
+  };
+  const tree = row();
+  find(tree, 'testID', `activity-record-${activity.id}`).props.onPress();
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: '/trips/[id]/expenses/new',
+    params: { id: tripId, dayId: id(1), activityId: activity.id },
+  });
+  expect(find(tree, 'testID', `activity-expenses-${activity.id}`).props.title).toContain(
+    'JPY12.34'
+  );
+  find(tree, 'label', '2028-02-29 · Rail · JPY12.34').props.onPress();
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: '/trips/[id]/expenses/[expenseId]',
+    params: { id: tripId, expenseId: id(6) },
+  });
+});

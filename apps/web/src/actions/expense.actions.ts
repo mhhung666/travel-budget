@@ -5,6 +5,7 @@ import { after } from 'next/server';
 import { createExpenseForActor } from '@/lib/expenseCreate';
 import { TripWriteError } from '@/lib/tripWriteTransaction';
 import { RetiredBlobError } from '@/lib/blobReferences';
+import { readActivityExpenses } from '@/lib/activityExpenses';
 import { Expense } from '@/models';
 import {
   updateExpenseForActor,
@@ -65,6 +66,17 @@ export const getLedgerExpenses = withAuth(
       logger.error('Get expenses error', error);
       return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
     }
+  }
+);
+
+export const getActivityExpenses = withAuth(
+  async (
+    session,
+    tripIdOrCode: string
+  ): Promise<ActionResult<Awaited<ReturnType<typeof readActivityExpenses>>>> => {
+    const member = await getTripMembership(session.userId, tripIdOrCode);
+    if (!member) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
+    return { success: true, data: await readActivityExpenses(member.tripId) };
   }
 );
 

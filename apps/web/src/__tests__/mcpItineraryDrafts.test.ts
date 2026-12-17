@@ -256,7 +256,7 @@ function fixture() {
       updateOne: () => ({ matchedCount: 1 }),
     },
     mcpoauthlimits: { findOneAndUpdate: () => ({ count: 1 }) },
-    expenses: { findOne: () => null },
+    expenses: { findOne: () => null, updateMany: vi.fn() },
     payments: { findOne: () => null },
     blobcleanupjobs: { findOne: () => null },
     itinerarydays: {
@@ -472,6 +472,11 @@ it('requires edit and delete scopes on the same trip and rechecks deletion at re
   access.trips[0].scopes.push('itinerary:delete');
   expect(await decideItinerary(db, identity, data)).toBe('applied');
   expect(update.mock.calls[0][1].$set.activities).toEqual([]);
+  expect(db.collection('expenses').updateMany).toHaveBeenCalledWith(
+    { trip: new mongo.ObjectId(tripId), itineraryActivity: { $in: [activityId] } },
+    { $unset: { itineraryActivity: '' } },
+    expect.anything()
+  );
 });
 it('cancels the entire reviewed batch if the destination version changed', async () => {
   const { run, update, days, db, oauth } = editing();

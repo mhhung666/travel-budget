@@ -1,3 +1,4 @@
+import { unlinkActivityExpenses } from '@/lib/activityExpenses';
 import { createHash } from 'node:crypto';
 import { mongo } from 'mongoose';
 import {
@@ -214,6 +215,7 @@ export async function deleteActivities(
             },
             options()
           );
+        await unlinkActivityExpenses(db, tripId, ids, options());
         cleanupKeys = await retireUnreferencedBlobs(db, session, tripId, keys, options);
         terminal = {
           ...base,

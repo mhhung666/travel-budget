@@ -1,3 +1,5 @@
+import { activityExpenseDefaults } from '@travel-budget/contracts';
+import { expenseDraftSchema } from '@/storage/expenseDrafts';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_EXPENSE_DESCRIPTION,
@@ -40,6 +42,48 @@ const preview = (amount: number, shares: [string, number][]): ExpensePreview => 
 });
 
 describe('newDraft', () => {
+  it('preserves the activity through SQLite and confirmation without adding fields to the split preview', () => {
+    const source = activityExpenseDefaults(
+      { id: id(11), date: '2028-02-29' },
+      { id: id(12), title: 'Flight', type: 'flight' }
+    );
+    const ledger = { baseCurrency: 'TWD', moneyScale: 2 } as const;
+    const setup: ExpenseOptions = { ...options, categories: ['transportation'], ledger };
+    const draft = expenseDraftSchema.parse(
+      JSON.parse(
+        JSON.stringify({ ...newDraft(setup, ME, '2028-03-01', source), amountText: '100' })
+      )
+    );
+    expect(draft).toMatchObject({
+      description: 'Flight',
+      date: '2028-02-29',
+      category: 'transportation',
+      activity: { link: source.link },
+    });
+    expect(previewInputOf(draft, setup)).not.toHaveProperty('itinerary_activity');
+    const fields = confirmedFields(draft, setup, {
+      ...preview(
+        100,
+        options.members.map((m) => [m.id, 25])
+      ),
+      ledger,
+      originalAmount: 100,
+      currency: 'TWD',
+      exchangeRate: 1,
+    });
+    const frozen = expenseCreateInput.parse({
+      ...fields,
+      client_request_id: 'b47ac10b-58cc-4372-a567-0e02b2c3d479',
+    });
+    expect(frozen).toMatchObject({ itinerary_activity: source.link });
+    expect(
+      expenseCreateInput.safeParse({
+        ...frozen,
+        itinerary_activity: { ...source.link, title: 'secret' },
+      }).success
+    ).toBe(false);
+    expect(newDraft(setup, ME, '2028-03-01', { ...source, date: null }).date).toBe('2028-03-01');
+  });
   it('starts with the viewer paying and everyone sharing', () => {
     expect(newDraft(options, ANN, '2026-10-04')).toEqual({
       description: '',

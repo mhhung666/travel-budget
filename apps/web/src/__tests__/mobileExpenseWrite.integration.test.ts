@@ -3,9 +3,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import mongoose, { mongo } from 'mongoose';
 import { MAX_EXPENSE_AMOUNT, type MobileExpenseDetail } from '@travel-budget/contracts';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mobileItinerary } from '@/lib/mobile/itinerary';
+import { mutateItineraryActivityForActor } from '@/lib/itineraryMaintenance';
 import { withLedgerV2 } from '@/lib/ledger';
 import { Expense, Trip } from '@/models';
 import {
+  getActivityExpenses,
   createLedgerExpense,
   deleteLedgerExpense,
   getLedgerExpenses as getExpenses,
@@ -211,6 +214,88 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
     ).id;
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it('shares activity expenses across member clients and detaches deleted activities without touching money or receipts', async () => {
+    const dayId = hex(oid()),
+      activityId = hex(oid());
+    const link = { dayId, activityId };
+    await db()
+      .collection('itinerarydays')
+      .insertOne({
+        _id: new mongo.ObjectId(dayId),
+        trip: new mongo.ObjectId(tripId),
+        revision: 0,
+        dayNumber: 1,
+        title: 'Tokyo',
+        content: '',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        activities: [
+          { _id: new mongo.ObjectId(activityId), title: 'Dinner', type: 'food', revision: 0 },
+        ],
+      });
+    const payload = body({ itinerary_activity: link });
+    const [first, retry] = await Promise.all([create(payload, bob), create(payload, bob)]);
+    expect(first.id).toBe(retry.id);
+    await expect(
+      create({ ...payload, itinerary_activity: { dayId, activityId: hex(oid()) } }, bob)
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    const second = await webV2(
+      body({ itinerary_activity: link, itinerary_day_ids: [dayId], description: 'Dessert' })
+    );
+    expect(second.success).toBe(true);
+    await create(body());
+    const read = () => withLedgerV2(() => mobileItinerary(hex(bob), tripId));
+    const costs = (await read()).activityExpenses!;
+    expect(costs.groups).toMatchObject([{ activityId, total: 200 }]);
+    expect(costs.groups[0].items).toHaveLength(2);
+    expect(costs.groups[0].items.find((item) => item.id === first.id)).toEqual({
+      id: first.id,
+      description: 'Dinner',
+      amount: 100,
+      date: payload.date,
+    });
+    expect(await getActivityExpenses(tripId)).toEqual({ success: true, data: costs });
+    mocks.session.mockResolvedValue({ userId: hex(dan) });
+    expect(await getActivityExpenses(tripId)).toMatchObject({ success: false, code: 'NOT_FOUND' });
+    mocks.session.mockResolvedValue({ userId: hex(amy) });
+    const deleted = await withLedgerV2(() =>
+      mutateItineraryActivityForActor(hex(amy), tripId, dayId, {
+        operation: 'delete',
+        activity_id: activityId,
+        expected_activity_revision: 0,
+      })
+    );
+    expect(deleted.success).toBe(true);
+    expect((await create(payload, bob)).id).toBe(first.id);
+    expect(await count('expenses')).toBe(3);
+    expect(await getActivityExpenses(tripId)).toMatchObject({
+      success: true,
+      data: { groups: [] },
+    });
+    const row = await Expense.findById(first.id).lean();
+    expect(row?.itineraryDays.map(String)).toEqual([dayId]);
+    expect(row?.amount).toBe(100);
+    expect(row?.splits.map((s) => s.shareAmount)).toEqual([33.34, 33.33, 33.33]);
+    await expect(create(body({ itinerary_activity: link }))).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+  });
+
+  it('rejects foreign days and activities even for matching titles, with a terminal receipt', async () => {
+    const day = oid(),
+      activity = oid();
+    await db()
+      .collection('itinerarydays')
+      .insertOne({ _id: day, trip: oid(), activities: [{ _id: activity, title: 'Dinner' }] });
+    const payload = body({ itinerary_activity: { dayId: hex(day), activityId: hex(activity) } });
+    await expect(create(payload)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(await lookup(payload.client_request_id)).toMatchObject({
+      status: 'rejected',
+      code: 'VALIDATION_ERROR',
+    });
+    expect(await count('expenses')).toBe(0);
+  });
 
   it('commits reviewed MCP splits and payments only once and refuses stale or revoked confirmations', async () => {
     const actorId = hex(amy),

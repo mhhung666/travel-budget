@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateSchema, idSchema } from './primitives.ts';
+import { dateSchema, idSchema, ledgerSchema, MAX_EXPENSE_DESCRIPTION } from './primitives.ts';
 
 // Member-only itinerary reader. No attachment keys/URLs or public-share fallback.
 export const itineraryLocationSchema = z.object({
@@ -90,7 +90,58 @@ export const itineraryDaySchema = z.object({
   location: itineraryLocationSchema.nullable(),
   activities: z.array(itineraryActivitySchema),
 });
+// Only the member reader includes these. The edit context and public itinerary stay separate.
+export const activityExpensesSchema = z.object({
+  ledger: ledgerSchema,
+  groups: z.array(
+    z.object({
+      activityId: idSchema,
+      total: z.number().nonnegative(),
+      items: z.array(
+        z.object({
+          id: idSchema,
+          date: dateSchema,
+          description: z.string(),
+          amount: z.number().nonnegative(),
+        })
+      ),
+    })
+  ),
+});
+export type ActivityExpenses = z.infer<typeof activityExpensesSchema>;
+export type ActivityExpenseGroup = ActivityExpenses['groups'][number];
+
+export function activityExpenseDefaults(
+  day: { id: string; date: string | null },
+  activity: Pick<ItineraryActivity, 'id' | 'title' | 'type'>
+) {
+  const category = (
+    {
+      food: 'food',
+      shopping: 'shopping',
+      accommodation: 'accommodation',
+      flight: 'transportation',
+      transport: 'transportation',
+      ground_transport: 'transportation',
+      sightseeing: 'tickets',
+      activity: 'entertainment',
+      other: 'other',
+    } as const
+  )[activity.type];
+  return {
+    link: { dayId: day.id, activityId: activity.id },
+    date: day.date,
+    description: activity.title
+      .trim()
+      .slice(0, MAX_EXPENSE_DESCRIPTION)
+      .replace(/[\uD800-\uDBFF]$/, ''),
+    category,
+  };
+}
+export type ActivityExpenseDefaults = ReturnType<typeof activityExpenseDefaults>;
+
 export const itinerarySchema = z.object({
+  activityExpenses: activityExpensesSchema.optional(),
   tripId: idSchema,
   startDate: dateSchema.nullable(),
   endDate: dateSchema.nullable(),
@@ -313,7 +364,7 @@ export const itineraryDeleteImpactSchema = z.object({
   photoCount: z.number().int().nonnegative(),
   revision: z.string().regex(/^[a-f0-9]{64}$/),
 });
-export const itineraryEditContextSchema = itinerarySchema.extend({
+export const itineraryEditContextSchema = itinerarySchema.omit({ activityExpenses: true }).extend({
   capabilities: z.object({ activityEndDayOffset: z.literal(true) }).optional(),
   days: z.array(
     itineraryDaySchema.extend({

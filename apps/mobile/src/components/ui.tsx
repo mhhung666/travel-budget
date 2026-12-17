@@ -75,6 +75,7 @@ export function Copy({ children }: PropsWithChildren) {
   return <Text style={[styles.copy, { color: p.muted }]}>{children}</Text>;
 }
 export function Action({
+  accessibilityLabel,
   label,
   onPress,
   disabled = false,
@@ -87,6 +88,7 @@ export function Action({
   selected,
 }: {
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
@@ -114,7 +116,7 @@ export function Action({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{
         disabled: blocked,
         busy,

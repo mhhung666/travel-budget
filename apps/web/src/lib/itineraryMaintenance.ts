@@ -1,3 +1,4 @@
+import { unlinkActivityExpenses } from '@/lib/activityExpenses';
 import {
   assertBlobsAvailable,
   retireUnreferencedBlobs,
@@ -253,6 +254,7 @@ export async function updateItineraryDayForActor(
     // 票券附件以 key 為穩定身分跨整天 diff：新 key 走 headObject 驗證、舊 key 沿用、
     // 被移除的 key 在更新成功後 best-effort 刪 R2（同 updateExpense 的收據清理）。
     let removedKeys: string[] = [];
+    let removedActivityIds: string[] = [];
     if (validated.activities !== undefined) {
       const existingIds = new Set((currentDay.activities ?? []).map((a) => a._id.toString()));
       const suppliedIds = validated.activities.flatMap((a) => (a.id === null ? [] : [a.id]));
@@ -262,6 +264,7 @@ export async function updateItineraryDayForActor(
       ) {
         return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
       }
+      removedActivityIds = [...existingIds].filter((id) => !suppliedIds.includes(id));
       const existingByKey = attachmentsByKey(currentDay.activities);
       const built = await buildActivitiesStorage(
         membership.tripId,
@@ -331,6 +334,12 @@ export async function updateItineraryDayForActor(
           });
 
         if (!day) throw new ItineraryDayUpdateError('CONFLICT');
+        await unlinkActivityExpenses(
+          mongoose.connection.db!,
+          membership.tripId,
+          removedActivityIds,
+          context?.options() ?? { session: transactionSession }
+        );
         await assertBlobsAvailable(
           mongoose.connection.db!,
           transactionSession,
@@ -498,6 +507,12 @@ export async function mutateItineraryActivityForActor(
           }
         ).lean<LeanDay | null>();
         if (!day) throw new ItineraryDayUpdateError('CONFLICT');
+        await unlinkActivityExpenses(
+          mongoose.connection.db!,
+          membership.tripId,
+          data.operation === 'delete' ? [data.activity_id] : [],
+          context?.options() ?? { session: transactionSession }
+        );
         await assertBlobsAvailable(
           mongoose.connection.db!,
           transactionSession,

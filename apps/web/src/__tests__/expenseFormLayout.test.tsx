@@ -354,3 +354,69 @@ it('shows restored receipts and submits them even after collapsing more settings
     })
   );
 });
+
+it('prefills an activity and restores the original activity and amount even when opened from another day', async () => {
+  const user = userEvent.setup();
+  const link = { dayId: 'a'.repeat(24), activityId: 'b'.repeat(24) };
+  const initialActivity = {
+    link,
+    description: 'Night train',
+    category: 'transportation' as const,
+    date: '2028-02-29',
+  };
+  const itineraryDays = [
+    {
+      id: link.dayId,
+      day_number: 1,
+      title: 'Day',
+      activities: [{ id: link.activityId, title: initialActivity.description }],
+    },
+  ] as import('@/types').ItineraryDay[];
+  const first = renderForm({ initialActivity, itineraryDays });
+  expect(screen.getByLabelText('form.date')).toHaveValue('2028-02-29');
+  expect(screen.getByLabelText('form.description')).toHaveValue('Night train');
+  await user.type(screen.getByLabelText('amount'), '230');
+  await user.click(screen.getByRole('button', { name: 'cancel' }));
+  first.unmount();
+  const onSubmit = vi.fn();
+  renderForm({
+    initialActivity: {
+      ...initialActivity,
+      link: { dayId: 'c'.repeat(24), activityId: 'd'.repeat(24) },
+      description: 'Other',
+    },
+    itineraryDays,
+    onSubmit,
+  });
+  expect(screen.getByText('form.draft.restored')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      itinerary_activity: link,
+      itinerary_day_ids: [link.dayId],
+      original_amount: '230',
+      description: 'Night train',
+      category: 'transportation',
+    })
+  );
+});
+
+it('requires explicit unlinking when a source disappeared and removes its missing day', async () => {
+  const user = userEvent.setup(),
+    onSubmit = vi.fn();
+  renderForm({
+    onSubmit,
+    initialActivity: {
+      link: { dayId: 'a'.repeat(24), activityId: 'b'.repeat(24) },
+      date: null,
+      description: 'Coffee',
+      category: 'food',
+    },
+  });
+  await user.type(screen.getByLabelText('amount'), '50');
+  expect(screen.getByRole('button', { name: 'add' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'detach' }));
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('itinerary_activity');
+  expect(onSubmit.mock.calls[0][0].itinerary_day_ids).toEqual([]);
+});

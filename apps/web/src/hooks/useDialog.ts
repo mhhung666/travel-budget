@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 
 export interface UseDialogReturn<T = unknown> {
   open: boolean;
@@ -34,17 +34,20 @@ export function useDialog<T = unknown>(initialOpen = false): UseDialogReturn<T> 
   const [open, setOpen] = useState(initialOpen);
   const [data, setData] = useState<T | null>(null);
 
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(resetTimer.current), []);
   const openDialog = useCallback((dialogData?: T) => {
-    if (dialogData !== undefined) {
-      setData(dialogData);
-    }
+    // A quick reopen must not inherit a prior target or lose its own prefill to the exit timer.
+    clearTimeout(resetTimer.current);
+    setData(dialogData ?? null);
     setOpen(true);
   }, []);
 
   const closeDialog = useCallback(() => {
     setOpen(false);
     // Delay clearing data to allow for exit animations
-    setTimeout(() => setData(null), 200);
+    clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => setData(null), 200);
   }, []);
 
   return {

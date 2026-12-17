@@ -764,6 +764,40 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
     });
     expect((await context()).days[0].activities).toHaveLength(15);
   });
+  it('counts a linked expense once per affected day and removes activity-only links on day deletion', async () => {
+    const day = await addDay(),
+      activity = await addActivity(day.dayId);
+    const expenses = mongoose.connection.db!.collection('expenses');
+    const common = {
+      trip,
+      baseCurrency: 'USD',
+      itineraryActivity: new mongo.ObjectId(activity.activityId!),
+      amount: 100,
+    };
+    await expenses.insertMany([
+      { ...common, itineraryDays: [new mongo.ObjectId(day.dayId)] },
+      { ...common, itineraryDays: [] },
+    ]);
+    const current = (await context()).days[0];
+    expect(current.deleteImpact.expenseCount).toBe(2);
+    expect(
+      await write({
+        operation: 'day.delete',
+        client_request_id: randomUUID(),
+        dayId: day.dayId,
+        expected_revision: current.revision,
+        expected_impact_revision: current.deleteImpact.revision,
+      })
+    ).toMatchObject({ status: 'committed' });
+    expect(
+      await expenses.countDocuments({
+        trip,
+        amount: 100,
+        itineraryActivity: { $exists: false },
+        itineraryDays: [],
+      })
+    ).toBe(2);
+  });
   it('delete impact changes require renewed confirmation; committed deletion clears relations atomically without renumbering', async () => {
     const day = await addDay();
     const db = mongoose.connection.db!,

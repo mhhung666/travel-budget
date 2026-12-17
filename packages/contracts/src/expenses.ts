@@ -382,9 +382,13 @@ const validSplitValues = (v: {
   v.split.mode === 'equal' ||
   (v.split.values.length === v.splits.length &&
     v.split.values.some((value) => value === null || value > 0));
+export const activityLinkSchema = z.object({ dayId: idSchema, activityId: idSchema }).strict();
+export type ActivityLink = z.infer<typeof activityLinkSchema>;
+
 export const expenseCreateV2Input = z
   .object({
     ...expenseCreateInput.shape,
+    itinerary_activity: activityLinkSchema.optional(),
     ...ledgerInputFields,
     split: expenseSplitInput.optional(),
   })

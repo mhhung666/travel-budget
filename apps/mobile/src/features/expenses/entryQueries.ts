@@ -114,6 +114,7 @@ export async function refreshTripData(
     client.invalidateQueries({ queryKey: [environment, userId, ...key] }, { throwOnError: true });
   await Promise.all([
     tripCancellation,
+    refetch('itinerary', tripId),
     refetch('expenses', tripId),
     client.invalidateQueries(
       {

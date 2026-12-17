@@ -60,6 +60,8 @@ function ItineraryPageContent() {
     settlement,
     isAdmin,
     isMember,
+    activityExpenseQuery,
+    expenseGroups,
     openAddExpense,
     editTripDialog,
     buildExport,
@@ -114,6 +116,15 @@ function ItineraryPageContent() {
             isFetching={photosQuery.isFetching}
             isPaused={photosQuery.isPaused}
             onRetry={() => void photosQuery.refetch()}
+          />
+        )}
+        {isMember && (activityExpenseQuery.isError || activityExpenseQuery.isPaused) && (
+          <QueryFeedback
+            hasData={false}
+            isError={activityExpenseQuery.isError}
+            isFetching={activityExpenseQuery.isFetching}
+            isPaused={activityExpenseQuery.isPaused}
+            onRetry={() => void activityExpenseQuery.refetch()}
           />
         )}
         {trip && (
@@ -212,6 +223,11 @@ function ItineraryPageContent() {
                   >
                     <ItineraryDayCard
                       day={day}
+                      onRecord={isMember ? (activity) => openAddExpense({ activity }) : undefined}
+                      expenseGroups={
+                        isMember && !activityExpenseQuery.isError ? expenseGroups : undefined
+                      }
+                      expenseCurrency={activityExpenseQuery.data?.ledger.baseCurrency}
                       continuations={continuations.get(day.id)}
                       date={date}
                       tripStartDate={toDateOnly(trip?.start_date)}

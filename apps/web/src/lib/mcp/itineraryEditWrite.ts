@@ -1,3 +1,4 @@
+import { unlinkActivityExpenses } from '@/lib/activityExpenses';
 import { mongo } from 'mongoose';
 import { assertBlobsAvailable, retireUnreferencedBlobs } from '@/lib/blobReferences';
 import { TripWriteError, type TripTransactionOptions } from '@/lib/tripWriteTransaction';
@@ -62,6 +63,12 @@ export async function writeEdits(
     );
     if (!updated.matchedCount) throw new TripWriteError('CONFLICT');
   }
+  await unlinkActivityExpenses(
+    db,
+    input.tripId,
+    plan.removed.map((a) => a._id.toString()),
+    options()
+  );
   // Cron cleans only blobs that have no remaining references after every move.
   await retireUnreferencedBlobs(db, session, input.tripId, keys(plan.removed), options);
 }

@@ -10,6 +10,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * 相片自己的 GPS（`'exif'`）與手動釘（`'manual'`）比整天共用的城市座標精確，任何情況都不可被覆蓋。
  */
 const deleteDayAtomic = vi.fn();
+const unlinkExpenses = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/activityExpenses', () => ({ unlinkActivityExpenses: unlinkExpenses }));
 vi.mock('@/lib/blobReferences', async (original) => ({
   ...(await original<typeof import('@/lib/blobReferences')>()),
   assertBlobsAvailable: vi.fn(),
@@ -468,6 +470,7 @@ describe('updateItineraryDay activity identity', () => {
     expect(dayFindOneAndUpdate.mock.calls[0][1].$set.activities).toEqual([
       expect.objectContaining({ _id: secondId, revision: 8 }),
     ]);
+    expect(unlinkExpenses.mock.calls[0].slice(1, 3)).toEqual([TRIP_ID, [firstId]]);
   });
 });
 

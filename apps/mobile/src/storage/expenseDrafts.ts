@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { expenseSplitModeSchema } from '@travel-budget/contracts';
+import { expenseSplitModeSchema, activityLinkSchema } from '@travel-budget/contracts';
 import { expenseCategories, ledgerSchema } from '@/api/contracts';
 import type { PendingScope } from './pendingExpenses';
 
@@ -8,6 +8,7 @@ export const expenseDraftSchema = z
   .object({
     ledger: ledgerSchema.optional(),
     apiVersion: z.union([z.literal(1), z.literal(2)]).optional(),
+    activity: z.object({ link: activityLinkSchema, title: z.string() }).strict().optional(),
     description: z.string(),
     amountText: z.string(),
     // Optional fields preserve legacy raw JSON without rewriting old generations or frozen bodies.

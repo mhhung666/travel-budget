@@ -71,8 +71,11 @@ async function readDaysAndImpact(
   const expenses = await db
     .collection('expenses')
     .find(
-      { trip, 'itineraryDays.0': { $exists: true } },
-      { ...options(), projection: { _id: 1, itineraryDays: 1 } }
+      {
+        trip,
+        $or: [{ 'itineraryDays.0': { $exists: true } }, { itineraryActivity: { $exists: true } }],
+      },
+      { ...options(), projection: { _id: 1, itineraryDays: 1, itineraryActivity: 1 } }
     )
     .toArray();
   const photos = await db
@@ -84,13 +87,22 @@ async function readDaysAndImpact(
     .toArray();
   const expenseIds = new Map<string, string[]>(),
     photoIds = new Map<string, string[]>();
-  for (const expense of expenses)
-    for (const day of expense.itineraryDays ?? []) {
-      const id = day.toString();
+  // An activity can move without changing the independently chosen expense days.
+  const dayByActivity = new Map<string, string>();
+  for (const day of days)
+    for (const activity of day.activities ?? [])
+      dayByActivity.set(activity._id.toString(), day._id.toString());
+  for (const expense of expenses) {
+    const affected = new Set<string>((expense.itineraryDays ?? []).map(String));
+    const source =
+      expense.itineraryActivity && dayByActivity.get(expense.itineraryActivity.toString());
+    if (source) affected.add(source);
+    for (const id of affected) {
       const ids = expenseIds.get(id) ?? [];
       ids.push(expense._id.toString());
       expenseIds.set(id, ids);
     }
+  }
   for (const photo of photos)
     if (photo.itineraryDay) {
       const id = photo.itineraryDay.toString();

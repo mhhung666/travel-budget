@@ -1,3 +1,4 @@
+import { unlinkActivityExpenses } from '@/lib/activityExpenses';
 import type { ItineraryWriteContext } from './itineraryDayUpdate';
 import { retireUnreferencedBlobs } from './blobReferences';
 import { mongo } from 'mongoose';
@@ -37,6 +38,12 @@ export async function deleteItineraryDayAtomically(
       .collection('itinerarydays')
       .findOneAndDelete({ _id: day, trip }, context?.options() ?? { session });
     if (!removed) throw new ItineraryDayDeletionError('NOT_FOUND');
+    await unlinkActivityExpenses(
+      db,
+      tripId,
+      (removed.activities ?? []).map((a: { _id: mongo.ObjectId }) => a._id.toString()),
+      context?.options() ?? { session }
+    );
     await db
       .collection<{
         trip: mongo.ObjectId;

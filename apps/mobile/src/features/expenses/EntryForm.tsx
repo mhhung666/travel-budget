@@ -1,3 +1,5 @@
+import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
+import { formatIcuMessage } from '@/i18n/icu';
 import { Keyboard, Text, View } from 'react-native';
 import { ApiError } from '@/api/client';
 import { baseCurrency } from '@/api/ledger';
@@ -31,6 +33,7 @@ import {
 
 export function EntryForm(props: EntryFormProps) {
   const c = useNewExpenseEntryController(props);
+  const messages = activityExpenseMessages[c.f.locale];
   return (
     <>
       <Action
@@ -42,6 +45,19 @@ export function EntryForm(props: EntryFormProps) {
       />
       {c.switchFailed && <Notice tone="danger">{c.t.draftSaveFailed}</Notice>}
       {c.readStorageFailed && <Notice tone="danger">{c.t.storageError}</Notice>}
+      {c.draft.activity && (
+        <Card>
+          <Copy>
+            {formatIcuMessage(c.f.locale, messages.linked, { title: c.draft.activity.title })}
+          </Copy>
+          <Action
+            variant="ghost"
+            label={messages.detach}
+            disabled={c.locked}
+            onPress={() => c.edit({ activity: undefined })}
+          />
+        </Card>
+      )}
       {renderMoneySection(c)}
       {iosKeyboardAccessory({
         nativeID: c.amountAccessoryId,

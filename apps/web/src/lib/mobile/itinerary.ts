@@ -1,3 +1,4 @@
+import { readActivityExpenses } from '@/lib/activityExpenses';
 import { idSchema } from '@travel-budget/contracts';
 import { getMemberTrip } from '@/lib/permissions';
 import { readItinerary } from '@/lib/itineraryRead';
@@ -17,5 +18,8 @@ export async function mobileItinerary(actorId: string, tripId: string) {
   const member = await getMemberTrip<TripDates>(actorId, tripId, '_id startDate endDate');
   if (!member) throw new ApiError(404, 'NOT_FOUND');
   const days = await readItinerary(member.membership.tripId, true);
-  return projectMobileItinerary(member.membership.tripId, member.trip, days);
+  const result = projectMobileItinerary(member.membership.tripId, member.trip, days);
+  if (days.some((day) => day.activities.length))
+    result.activityExpenses = await readActivityExpenses(member.membership.tripId);
+  return result;
 }

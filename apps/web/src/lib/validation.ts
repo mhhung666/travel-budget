@@ -1,4 +1,4 @@
-import { itineraryEndDayOffsetSchema } from '@travel-budget/contracts';
+import { activityLinkSchema, itineraryEndDayOffsetSchema } from '@travel-budget/contracts';
 import { newPasswordSchema } from '@travel-budget/contracts';
 import { displayNameInputSchema } from '@travel-budget/contracts';
 import { expenseSplitInput, virtualMemberNameSchema } from '@travel-budget/contracts';
@@ -109,6 +109,7 @@ export const attachmentInputSchema = z.object({
 
 // Expense schemas
 export const createExpenseSchema = z.object({
+  itinerary_activity: activityLinkSchema.optional(),
   base_currency: currencyCodeSchema.optional(),
   client_request_id: z.string().uuid().optional(),
   payer_id: objectIdSchema,

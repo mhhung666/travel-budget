@@ -1,6 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { getActivityExpenses } from '@/actions';
+import { unwrapActionResult } from '@/lib/actionQuery';
+import { tripKeys } from '@/hooks/queries/keys';
 import { useParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { itineraryDayAnchorId } from '@/components/trips/detail/itinerary';
@@ -76,6 +80,15 @@ export function useItineraryPageController() {
   const { openAddExpense } = useTripSpaceActions();
   // 當天相片：與相簿頁共用同一份 query 快取（一趟旅程只查一次），在這裡依行程日分組。
   // 成員限定——usePhotos 無公開 fallback；非成員（含分享頁訪客）連問都不必問，故用 isMember 擋掉。
+  const activityExpenseQuery = useQuery({
+    queryKey: tripKeys.activityExpenses(tripId),
+    queryFn: async () => unwrapActionResult(await getActivityExpenses(tripId)),
+    enabled: isMember && days.some((day) => day.activities.length > 0),
+  });
+  const expenseGroups = useMemo(
+    () => new Map(activityExpenseQuery.data?.groups.map((group) => [group.activityId, group])),
+    [activityExpenseQuery.data]
+  );
   const photosQuery = usePhotos(tripId, isMember);
   const { data: photos = [] } = photosQuery;
   const { create, update, remove, mutateActivity } = useItineraryMutations(tripId);
@@ -432,6 +445,8 @@ export function useItineraryPageController() {
     settlement,
     isAdmin,
     isMember,
+    activityExpenseQuery,
+    expenseGroups,
     openAddExpense,
     editTripDialog,
     handleEditTrip,

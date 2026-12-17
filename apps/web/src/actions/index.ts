@@ -38,6 +38,7 @@ export {
 export {
   getLedgerExpenses as getExpenses,
   getExpenseTags,
+  getActivityExpenses,
   createLedgerExpense,
   deleteLedgerExpense,
   updateLedgerExpense,

@@ -14,7 +14,7 @@ const en = {
   locationName: 'Place description',
   confirmationCode: 'Booking / confirmation code',
   deleteHint:
-    'This activity and its ticket attachments will be removed. The day, other activities, expenses and photos remain.',
+    'This activity and its ticket attachments will be removed. Expenses are unlinked, but kept along with the day, other activities and photos.',
   conflict:
     'This activity or its day has changed. Review the latest information before confirming again.',
   missing: 'This day or activity no longer exists. Your unsubmitted input remains below.',
@@ -38,7 +38,7 @@ export const activityMessages: Record<'zh' | 'zh-CN' | 'en' | 'jp', Copy> = {
     timeHint: '時間可留空，使用當地 24 小時制。跨夜活動的結束時間可以早於開始時間。',
     locationName: '地點說明',
     confirmationCode: '訂位／確認碼',
-    deleteHint: '將刪除此活動與其票券附件；行程日、其他活動、支出及照片仍保留。',
+    deleteHint: '將刪除此活動與其票券附件；支出解除活動關聯。行程日、其他活動、支出及照片仍保留。',
     conflict: '此活動或所屬行程日已變更，請核對最新資訊後再次確認。',
     missing: '此行程日或活動已不存在，尚未提交的輸入仍保留在下方。',
     invalid: '請檢查標題、活動類型、24 小時制時間及地點經緯度。',
@@ -57,7 +57,7 @@ export const activityMessages: Record<'zh' | 'zh-CN' | 'en' | 'jp', Copy> = {
     timeHint: '时间可留空，使用当地 24 小时制。跨夜活动的结束时间可以早于开始时间。',
     locationName: '地点说明',
     confirmationCode: '订位／确认码',
-    deleteHint: '将删除此活动与其票券附件；行程日、其他活动、支出及照片仍保留。',
+    deleteHint: '将删除此活动与其票券附件；支出解除活动关联。行程日、其他活动、支出及照片仍保留。',
     conflict: '此活动或所属行程日已变更，请核对最新信息后再次确认。',
     missing: '此行程日或活动已不存在，尚未提交的输入仍保留在下方。',
     invalid: '请检查标题、活动类型、24 小时制时间及地点经纬度。',
@@ -78,7 +78,7 @@ export const activityMessages: Record<'zh' | 'zh-CN' | 'en' | 'jp', Copy> = {
     locationName: '場所の説明',
     confirmationCode: '予約／確認番号',
     deleteHint:
-      'このアクティビティとチケット添付を削除します。日程、他のアクティビティ、支出、写真は残ります。',
+      'このアクティビティとチケット添付を削除します。支出との関連付けを解除します。日程、他のアクティビティ、支出、写真は残ります。',
     conflict:
       'アクティビティまたは日程が変更されました。最新情報を確認してから再確定してください。',
     missing: 'この日程またはアクティビティは存在しません。未送信の入力は以下に残っています。',

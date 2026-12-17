@@ -177,6 +177,7 @@ export const expenseCreateRetryOptions = {
 /** Invalidate every trip query derived from expenses (balances + stats + feed + trips-list summary). */
 export function invalidateExpenseDerived(queryClient: QueryClient, tripId: string): void {
   queryClient.invalidateQueries({ queryKey: tripKeys.expenses(tripId) });
+  queryClient.invalidateQueries({ queryKey: tripKeys.activityExpenses(tripId) });
   queryClient.invalidateQueries({ queryKey: tripKeys.expenseTags(tripId) });
   queryClient.invalidateQueries({ queryKey: tripKeys.shell(tripId) });
   queryClient.invalidateQueries({ queryKey: tripKeys.settlement(tripId) });

@@ -1,5 +1,7 @@
 'use client';
 
+import type { ActivityExpenseDefaults, ActivityLink } from '@travel-budget/contracts';
+
 import { referenceRatesSchema } from '@travel-budget/contracts';
 import { rebaseReferenceRates } from '@/lib/referenceRateMath';
 import { getAllCurrencyCodes } from '@/constants/currencies';
@@ -36,6 +38,7 @@ export interface ExpenseFormData {
   attachments: ExpenseAttachment[];
   /** 關聯的行程日 id（可複選）；不關聯時為空陣列。 */
   itinerary_day_ids: string[];
+  itinerary_activity?: ActivityLink;
   /** 自訂標籤（可複選，自由文字）；無標籤時為空陣列。 */
   tags: string[];
 }
@@ -52,6 +55,8 @@ interface UseExpenseFormArgs {
   currentUser: { id: string } | null;
   expense?: Expense | null;
   /** 新增模式的預填描述（如清單購物項品名）；編輯模式忽略。 */
+  recoveryActivity?: ActivityLink;
+  initialActivity?: ActivityExpenseDefaults;
   initialDescription?: string;
   /** 旅程幣別設定（預設幣別／自訂匯率）；null/未傳 = 未設定（預設基準幣、參考匯率）。 */
   currencySettings?: TripCurrencySettings | null;
@@ -99,6 +104,8 @@ export function useExpenseForm({
   members,
   currentUser,
   expense,
+  recoveryActivity,
+  initialActivity,
   initialDescription,
   currencySettings,
 }: UseExpenseFormArgs) {
@@ -123,6 +130,7 @@ export function useExpenseForm({
   const [showSplit, setShowSplit] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [attachments, setAttachments] = useState<ExpenseAttachment[]>([]);
+  const [activityLink, setActivityLink] = useState<ActivityLink>();
   const [itineraryDayIds, setItineraryDayIds] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
 
@@ -179,17 +187,18 @@ export function useExpenseForm({
         currency: defaultCurrency,
         exchange_rate:
           defaultCurrency === baseCurrency ? '1.0' : pinnedRate != null ? String(pinnedRate) : '',
-        description: initialDescription ?? '',
-        category: DEFAULT_CATEGORY,
-        date: toLocalDateInputValue(),
+        description: initialActivity?.description ?? initialDescription ?? '',
+        category: initialActivity?.category ?? DEFAULT_CATEGORY,
+        date: initialActivity?.date ?? toLocalDateInputValue(),
       },
       splitMode: 'equal',
       splitState,
-      itineraryDayIds: [],
+      activityLink: initialActivity?.link,
+      itineraryDayIds: initialActivity ? [initialActivity.link.dayId] : [],
       tags: [],
       attachments: [],
     };
-  }, [members, currentUser, initialDescription, currencySettings, baseCurrency]);
+  }, [members, currentUser, initialActivity, initialDescription, currencySettings, baseCurrency]);
 
   /**
    * 套用一份內容到表單。`expandFilled` 用於帶回草稿：使用者填過的分帳／標籤／行程日
@@ -200,6 +209,7 @@ export function useExpenseForm({
     setSplitMode(snapshot.splitMode);
     setSplitState(snapshot.splitState);
     setAttachments(snapshot.attachments);
+    setActivityLink(snapshot.activityLink);
     setItineraryDayIds(snapshot.itineraryDayIds);
     setTags(snapshot.tags);
     setShowSplit(expandFilled && snapshot.splitMode !== 'equal');
@@ -252,6 +262,7 @@ export function useExpenseForm({
         });
         setSplitState(initialSplits);
         setAttachments(expense.attachments ?? []);
+        setActivityLink(recoveryActivity);
         setItineraryDayIds(expense.itinerary_day_ids ?? []);
         setTags(expense.tags ?? []);
         // 既有支出：非均分才展開分帳；有填過更多設定的內容才展開，避免編輯時表單又拉長。
@@ -275,6 +286,7 @@ export function useExpenseForm({
           },
           splitMode: inferredMode,
           splitState: initialSplits,
+          activityLink: recoveryActivity,
           itineraryDayIds: expense.itinerary_day_ids ?? [],
           tags: expense.tags ?? [],
           attachments: expense.attachments ?? [],
@@ -321,7 +333,16 @@ export function useExpenseForm({
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- currencySettings 只影響開啟當下的預設值，開著時變動不重置表單
-  }, [open, mode, expense, members, currentUser, initialDescription]);
+  }, [
+    open,
+    mode,
+    expense,
+    members,
+    currentUser,
+    recoveryActivity,
+    initialActivity,
+    initialDescription,
+  ]);
 
   const snapshot: ExpenseDraftSnapshot = {
     ledger: { baseCurrency, moneyScale: 2 },
@@ -330,6 +351,7 @@ export function useExpenseForm({
     splitMode,
     splitState,
     itineraryDayIds,
+    activityLink,
     tags,
     attachments,
   };
@@ -477,6 +499,7 @@ export function useExpenseForm({
       expected_revision: expense?.revision,
       splits: finalSplits,
       attachments,
+      ...(activityLink ? { itinerary_activity: activityLink } : {}),
       itinerary_day_ids: itineraryDayIds,
       tags,
     };
@@ -549,6 +572,11 @@ export function useExpenseForm({
     attachments,
     setAttachments,
     itineraryDayIds,
+    activityLink,
+    detachActivity: (removeDay: boolean) => {
+      if (removeDay) setItineraryDayIds((ids) => ids.filter((id) => id !== activityLink?.dayId));
+      setActivityLink(undefined);
+    },
     tags,
     setTags,
     exchangeRates,

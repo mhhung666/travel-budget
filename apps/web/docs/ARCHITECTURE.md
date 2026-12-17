@@ -36,6 +36,7 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 
 - JWT 搭配 httpOnly cookie 驗證身分；`proxy.ts` 僅對需認證導向的路由查驗 session，`getSession` 以 cookie 為鍵透過 `React.cache` 去重同次請求的資料庫讀取，Mongoose 連線池限制 `maxPoolSize: 10`／`maxIdleTimeMS: 60_000`。每個旅程操作自行檢查成員與角色（非帳務操作與緊接進入快照交易的寫入可略過重複的子集合帳本掃描）；Server Actions 回傳 `ActionResult<T>`，輸入由 Zod 驗證。
 - 公開分享採獨立資料邊界：不輸出私人預算、收據或成員限定筆記；公開相簿不輸出位置、EXIF 或內部 key。
+- [活動記帳](../../../docs/design/README.md#從活動記帳)使用 `expenseCreate` 原交易，核對來源日及活動後保存 `Expense.itineraryActivity`。成員專用的 `getActivityExpenses` 與手機行程共用 `lib/activityExpenses.ts`。單筆、整日覆寫、多選、刪日與 MCP 刪除都在交易中解除活動關聯。
 - 行程與跨資料集合的寫入使用交易及衝突檢查，需要支援交易的 MongoDB replica set 或 sharded cluster。刪除相關資料須明確處理，外部檔案清理由持久化工作補送。
 - [外部 MCP 助理](plans/EXTERNAL_AI.md#p10-行程批次編輯與刪除)可經 Web 分項授權直接寫入，行程批次交易會重驗管理員身分、版本及刪除權限。[支出修改、分帳調整與刪除](plans/EXTERNAL_AI.md#p11-支出修改分帳調整與刪除)沿用 `maintainExpense`，變更、授權重驗、草稿狀態與操作收據在同一交易提交。
 - Web 內建 AI 匯入（行程匯入、文字記帳、收據掃描）已於 [P23](plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫) 移除；[行程按日追加服務](../src/lib/itineraryAppend.ts)與[容量／長度上限](../src/lib/itineraryLimits.ts)保留供 MCP 使用。資料庫保留 `ActivityLog.itinerary_imported` 歷史事件、`ItineraryDay.appliedImportKeys` 與 `tripDeletion.ts` 的遺留 `aiimportusages` 清理，確保既有紀錄正常顯示與刪除；退場說明見 [AI 退場與轉換指南](AI.md)。

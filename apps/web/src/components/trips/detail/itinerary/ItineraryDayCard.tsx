@@ -1,5 +1,12 @@
 'use client';
 
+import { Link } from '@/i18n/navigation';
+import { formatCurrency } from '@/constants/currencies';
+import {
+  activityExpenseDefaults,
+  type ActivityExpenseDefaults,
+  type ActivityExpenseGroup,
+} from '@travel-budget/contracts';
 import type { ItineraryContinuation } from '@travel-budget/contracts';
 import { activityAnchorId } from '@/lib/itineraryContinuations';
 import { ActivityContinuations } from './ActivityContinuations';
@@ -41,6 +48,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 interface ItineraryDayCardProps {
+  onRecord?: (defaults: ActivityExpenseDefaults) => void;
+  expenseGroups?: ReadonlyMap<string, ActivityExpenseGroup>;
+  expenseCurrency?: string;
   day: ItineraryDay;
   continuations?: readonly ItineraryContinuation[];
   /** 由旅程開始日與 day number 推算，不另外存入行程日。 */
@@ -73,6 +83,9 @@ interface ItineraryDayCardProps {
 
 export default function ItineraryDayCard({
   day,
+  onRecord,
+  expenseGroups,
+  expenseCurrency,
   continuations = [],
   date,
   outsideTripRange,
@@ -278,6 +291,7 @@ export default function ItineraryDayCard({
                 </label>
               );
             const hasClock = !!(timing.compactStart || timing.compactEnd);
+            const expenses = expenseGroups?.get(activity.id);
             const Icon = ACTIVITY_TYPE_ICON[activity.type] ?? MapPin;
             // 帶入旅行成就是個人紀錄，任何成員都能用；已帶入的只顯示獎章。
             const canImport =
@@ -358,6 +372,55 @@ export default function ItineraryDayCard({
                       {activity.attachments.map((att) => (
                         <TicketThumb key={att.key} tripId={tripId} attachment={att} />
                       ))}
+                    </div>
+                  )}
+                  {onRecord && (
+                    <div className="flex flex-wrap items-start gap-x-3 text-sm">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-11 px-1 text-primary"
+                        aria-label={tAct('recordFor', { title: activity.title })}
+                        onClick={() =>
+                          onRecord(
+                            activityExpenseDefaults({ id: day.id, date: date ?? null }, activity)
+                          )
+                        }
+                      >
+                        <Plus className="h-4 w-4" aria-hidden />
+                        {tAct('record')}
+                      </Button>
+                      {expenses && expenseCurrency && (
+                        <details className="min-w-0 grow basis-32">
+                          <summary className="min-h-11 cursor-pointer py-3 font-medium tabular-nums text-primary">
+                            {tAct('spending', {
+                              count: expenses.items.length,
+                              amount: formatCurrency(expenses.total, expenseCurrency, locale),
+                            })}
+                          </summary>
+                          <ul className="divide-y rounded-lg bg-muted/50 px-3">
+                            {expenses.items.map((item) => (
+                              <li key={item.id}>
+                                <Link
+                                  href={`/trips/${tripId}/expenses?expense=${item.id}`}
+                                  className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 py-2 hover:underline"
+                                >
+                                  <span>
+                                    <span className="block text-xs text-muted-foreground">
+                                      {item.date}
+                                    </span>
+                                    {item.description}
+                                  </span>
+                                  <span className="font-medium tabular-nums">
+                                    {formatCurrency(item.amount, expenseCurrency, locale)}
+                                  </span>
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
                     </div>
                   )}
                 </div>

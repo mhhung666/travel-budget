@@ -414,6 +414,7 @@ export function TripSpaceShell({
                 currentUser={currentUser}
                 itineraryDays={itineraryDays}
                 existingTags={existingTags}
+                initialActivity={addExpenseDialog.data?.activity}
                 initialDescription={addExpenseDialog.data?.description}
                 currencySettings={trip?.currency_settings ?? null}
                 tripName={trip?.name}

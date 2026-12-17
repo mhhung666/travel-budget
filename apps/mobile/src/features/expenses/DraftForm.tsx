@@ -12,14 +12,24 @@ import { EntryForm } from './EntryForm';
 import { useExpenseDraft } from './useExpenseDraft';
 import type { NewExpenseFormProps } from './useNewExpenseEntryController';
 
-export function DraftForm(props: NewExpenseFormProps & { scope: PendingScope }) {
+export function DraftForm(
+  props: NewExpenseFormProps & {
+    scope: PendingScope;
+    activity?: import('@travel-budget/contracts').ActivityExpenseDefaults;
+  }
+) {
   const { manager } = useAuth();
   const { catalog } = useDraftCatalog();
   const version = manager.getSignInVersion();
   const remembered = useRef(false);
   const t = useMessages();
   const p = usePalette();
-  const { editor, state } = useExpenseDraft(props.scope, props.tripId, props.options);
+  const { editor, state } = useExpenseDraft(
+    props.scope,
+    props.tripId,
+    props.options,
+    props.activity
+  );
   useEffect(() => {
     if (!props.rememberTrip || remembered.current || state.phase !== 'editing') return;
     remembered.current = true;

@@ -31,6 +31,7 @@ const invalidated = (cache: QueryClient, key: QueryKey) =>
 
 describe('refreshTripData', () => {
   const keys = {
+    itinerary: [BASE, USER, 'itinerary', TRIP, 'v2'],
     list: [BASE, USER, 'expenses', TRIP, 'v2'],
     detail: [BASE, USER, 'expense', TRIP, 'e1', 'v2'],
     settlement: [BASE, USER, 'settlement', TRIP],

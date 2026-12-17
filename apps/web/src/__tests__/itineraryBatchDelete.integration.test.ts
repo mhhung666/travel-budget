@@ -185,7 +185,13 @@ describe.skipIf(!uri || !allowed)('BD1 isolated batch deletion transactions', ()
   it('commits one batch, preserves the day, siblings, expenses, photos and personal records', async () => {
     await db()
       .collection('expenses')
-      .insertOne({ trip, baseCurrency: 'USD', itineraryDays: [dayId] });
+      .insertOne({
+        trip,
+        baseCurrency: 'USD',
+        itineraryDays: [dayId],
+        itineraryActivity: ids[0],
+        amount: 12.34,
+      });
     await db().collection('photos').insertOne({ trip, itineraryDay: dayId });
     await db().collection('flightrecords').insertOne({ trip, sourceActivity: ids[0], user: admin });
     const input = await command();
@@ -195,6 +201,9 @@ describe.skipIf(!uri || !allowed)('BD1 isolated batch deletion transactions', ()
     expect(day!.activities.map((a: { _id: mongo.ObjectId }) => a._id)).toEqual([ids[3]]);
     expect(day!.revision).toBe(2);
     expect(day!.content).toBe('Keep this');
+    const expense = await db().collection('expenses').findOne({ trip });
+    expect(expense).not.toHaveProperty('itineraryActivity');
+    expect(expense).toMatchObject({ itineraryDays: [dayId], amount: 12.34 });
     for (const name of ['expenses', 'photos', 'flightrecords'])
       expect(await db().collection(name).countDocuments()).toBe(1);
     expect(await db().collection('itinerarydays').countDocuments()).toBe(2);
@@ -310,6 +319,9 @@ describe.skipIf(!uri || !allowed)('BD1 isolated batch deletion transactions', ()
     ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
   });
   it('rolls back deletion, revision, cleanup and fence if receipt persistence fails', async () => {
+    await db()
+      .collection('expenses')
+      .insertOne({ trip, baseCurrency: 'USD', itineraryActivity: ids[0] });
     const input = await command(),
       receipts = db().collection(ITINERARY_RECEIPTS);
     const instance = db();
@@ -318,6 +330,9 @@ describe.skipIf(!uri || !allowed)('BD1 isolated batch deletion transactions', ()
       name === ITINERARY_RECEIPTS ? receipts : collection(name)) as typeof instance.collection);
     vi.spyOn(receipts, 'insertOne').mockRejectedValueOnce(new Error('storage down'));
     await expect(write(input)).rejects.toThrow('storage down');
+    expect(
+      await db().collection('expenses').countDocuments({ trip, itineraryActivity: ids[0] })
+    ).toBe(1);
     expect(
       (await db().collection('itinerarydays').findOne({ _id: dayId }))!.activities
     ).toHaveLength(4);
