@@ -2236,6 +2236,14 @@
             "schema": {
               "$ref": "#/components/schemas/TripEstimateIds"
             }
+          },
+          {
+            "name": "offsetMinutes",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/UtcOffsetMinutes"
+            },
+            "description": "Device minutes east of UTC. Defaults to UTC."
           }
         ]
       }
@@ -15829,6 +15837,11 @@
           "type": "string",
           "pattern": "^[a-f\\d]{24}$"
         }
+      },
+      "UtcOffsetMinutes": {
+        "type": "integer",
+        "minimum": -720,
+        "maximum": 840
       },
       "TripShareEstimates": {
         "type": "object",

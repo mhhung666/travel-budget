@@ -105,6 +105,51 @@ describe.skipIf(!uri || !optIn)('daily report rates on a dedicated database', ()
     expect((await readReportRates([next], 'TWD')).quote(next)).toBeNull();
   });
 
+  it('uses the device day at a fixed instant in both directions and never refetches a detail cutoff', async () => {
+    const need = { currency: 'EUR', date: '2024-05-01' };
+    const cutoff = Date.parse('2024-04-30T16:00:00Z');
+    await db()
+      .collection('fxDailyRates')
+      .insertOne({
+        source: 'frankfurter-v2-blend',
+        currency: 'EUR',
+        quoteDate: '2024-04-30',
+        twdPerUnit: 34,
+        storedAt: new Date(cutoff - 1000),
+      });
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    expect((await readReportRates([need], 'TWD', cutoff - 1, 480)).quote(need)).toBeNull();
+    expect((await readReportRates([need], 'TWD', cutoff, 480)).quote(need)).toEqual({
+      rate: 34,
+      quoteDate: '2024-04-30',
+    });
+    expect(
+      (await readReportRates([need], 'TWD', Date.parse('2024-05-01T04:00:00Z'), -420)).quote(need)
+    ).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('retries a temporary failure just once within the request budget, never a 429', async () => {
+    const need = { currency: 'CAD', date: '2024-07-01' };
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(
+        Response.json([{ base: 'TWD', quote: 'CAD', rate: 0.04, date: need.date }])
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 429 }));
+    vi.stubGlobal('fetch', fetcher);
+    expect((await readReportRates([need], 'TWD')).quote(need)).toEqual({
+      rate: 25,
+      quoteDate: need.date,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const noQuote = { ...need, currency: 'AUD' };
+    expect((await readReportRates([noQuote], 'TWD')).quote(noQuote)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
   it('concurrent requests share one stored quote and rollback leaves historical values intact', async () => {
     const need = { ...expense, date: '2024-10-07' };
     let value = 3;

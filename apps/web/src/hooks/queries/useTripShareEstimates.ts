@@ -22,11 +22,12 @@ export function useTripShareEstimates(trips: TripWithMembers[], listVersion: num
     for (let i = 0; i < ids.length; i += TRIP_ESTIMATE_BATCH_SIZE)
       batches.push(ids.slice(i, i + TRIP_ESTIMATE_BATCH_SIZE));
   }
+  const offsetMinutes = -new Date().getTimezoneOffset();
   const results = useQueries({
     queries: batches.map((batch) => ({
-      queryKey: ['trip-share-estimates', user?.id, currency, listVersion, batch],
+      queryKey: ['trip-share-estimates', user?.id, currency, listVersion, batch, offsetMinutes],
       queryFn: async () => {
-        const result = await getTripShareEstimates(batch);
+        const result = await getTripShareEstimates(batch, offsetMinutes);
         if (!result.success) throw new Error(result.error);
         return result.data;
       },

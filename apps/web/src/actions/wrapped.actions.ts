@@ -6,7 +6,7 @@ import { personalShare, projectShares } from '@/lib/personalSpending';
 
 import mongoose, { Types } from 'mongoose';
 import { baseCurrency, ledgerActionFailure, validateLedgerChildrenBatch } from '@/lib/ledger';
-import type { Ledger } from '@travel-budget/contracts';
+import { utcOffsetMinutes, type Ledger } from '@travel-budget/contracts';
 import { dbConnect } from '@/lib/mongodb';
 import { Trip, Expense, ItineraryDay, FlightRecord, StayRecord } from '@/models';
 import { withLedgerAuth as withAuth } from './withAuth';
@@ -73,10 +73,12 @@ export const getLedgerYearInReview = withAuth(
   async (
     session,
     year?: number | null,
-    displayCurrency?: string
+    displayCurrency?: string,
+    offsetMinutes: number = 0
   ): Promise<ActionResult<YearInReviewResult>> => {
     z.number().int().min(1).max(9999).nullish().parse(year);
     currencyCodeSchema.optional().parse(displayCurrency);
+    utcOffsetMinutes.parse(offsetMinutes);
     try {
       await dbConnect();
 
@@ -179,7 +181,11 @@ export const getLedgerYearInReview = withAuth(
         );
 
       if (displayCurrency) {
-        const { amounts, report } = await projectShares(yearExpenses, displayCurrency);
+        const { amounts, report } = await projectShares(
+          yearExpenses,
+          displayCurrency,
+          offsetMinutes
+        );
         const review = compute(
           yearExpenses.flatMap((expense, i) => {
             const shareAmount = amounts[i];

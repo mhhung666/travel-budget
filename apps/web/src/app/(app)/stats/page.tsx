@@ -121,6 +121,7 @@ export default function StatsPage() {
       baseCurrency,
       displayCurrency,
       ratesAsOf: stats?.report?.ratesAsOf,
+      offsetMinutes: stats?.report?.offsetMinutes,
       startDate,
       endDate,
       sort: activeSort,

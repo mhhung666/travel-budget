@@ -81,12 +81,17 @@ describe.skipIf(!uri || !allowed)('M1 self profile on an owned database', () => 
       '',
       '?tripId=bad',
       query + '&actor=another',
+      query + '&offsetMinutes=-721',
+      query + '&offsetMinutes=841',
+      query + '&offsetMinutes=1.5',
+      query + '&offsetMinutes=',
+      query + '&offsetMinutes=480&offsetMinutes=60',
       query + '&displayCurrency=USD',
     ]) {
       expect((await estimates(new Request(url + invalid, { headers }))).status).toBe(400);
     }
     await saveCurrencyPreference({ preferredCurrency: 'JPY' });
-    const response = await estimates(new Request(url + query, { headers }));
+    const response = await estimates(new Request(url + query + '&offsetMinutes=480', { headers }));
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('vary')).toBe('Authorization');
     expect(await response.json()).toEqual({ data: { displayCurrency: 'JPY', items: [] } });

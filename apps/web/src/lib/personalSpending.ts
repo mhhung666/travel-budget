@@ -27,11 +27,17 @@ export function personalShare(expense: ShareExpense, userId: string): LedgerShar
   };
 }
 
-export function readShareRates(shares: LedgerShare[], target: string, cutoff?: number) {
+export function readShareRates(
+  shares: LedgerShare[],
+  target: string,
+  cutoff?: number,
+  offsetMinutes = 0
+) {
   return readReportRates(
     shares.filter((share) => share.shareAmount !== 0),
     target,
-    cutoff
+    cutoff,
+    offsetMinutes
   );
 }
 
@@ -44,16 +50,19 @@ export function convertShare(share: LedgerShare, rates: ReportRates): ShareConve
       displayAmount: null,
       rate: null,
       quoteDate: null,
-      unavailableReason:
-        share.date > new Date(rates.asOf).toISOString().slice(0, 10) ? 'future' : 'missing',
+      unavailableReason: share.date > rates.today ? 'future' : 'missing',
     };
   // Check the unrounded product before roundMoney can collapse a non-finite value to zero.
   return { ...quote, displayAmount: moneyTotal([share.shareAmount * quote.rate]) };
 }
 
 /** The report, annual review and every breakdown sum the same per-expense rounded values. */
-export async function projectShares(shares: LedgerShare[], displayCurrency: string) {
-  const rates = await readShareRates(shares, displayCurrency);
+export async function projectShares(
+  shares: LedgerShare[],
+  displayCurrency: string,
+  offsetMinutes = 0
+) {
+  const rates = await readShareRates(shares, displayCurrency, undefined, offsetMinutes);
   const byCurrency = new Map<string, PersonalReport['byCurrency'][number]>();
   let includedCount = 0;
   let estimated = false;
@@ -82,6 +91,7 @@ export async function projectShares(shares: LedgerShare[], displayCurrency: stri
   const report: PersonalReport = {
     displayCurrency,
     ratesAsOf: rates.asOf,
+    offsetMinutes,
     estimated,
     includedCount,
     totalCount: shares.length,

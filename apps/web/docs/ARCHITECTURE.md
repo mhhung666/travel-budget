@@ -108,7 +108,7 @@ Web 與 Mobile 的支出修改／刪除經 [expenseMaintenance.ts](../src/lib/ex
 
 本人 `User.preferredCurrency` 缺值採 TWD，由 [帳號服務](../src/lib/accountProfile.ts) 處理。無須回填舊帳，也不會影響入帳匯率或結算。後端的 [歷史匯率](../src/lib/reportingRates.ts) 只以日期與幣別向 [Frankfurter v2](https://frankfurter.dev/) 分段取價，按每單位外幣值多少 TWD 存入共用 `fxDailyRates`。部署前以 `pnpm --filter @travel-budget/web migrate:up` 建立來源、幣別及實際報價日的唯一索引。既有報價不覆寫，回復索引也保留歷史值。
 
-同幣直接採用帳本分攤。跨幣只用支出日或往前最多七日的同日報價，未來的支出與缺價以待換算處理。單次查詢限制期間數、併發與等待時間，優先補齊缺價，再為已有較早報價的支出查當日報價。分頁沿用摘要的報價截止時間，既有表單的最新參考匯率路徑不變。
+同幣直接採用帳本分攤。跨幣只用支出日或往前最多七日的同日報價，未來的支出與缺價以待換算處理。每次最多十二次請求、同時三路、共八秒。連線失敗或供應方 5xx 時有剩餘額度就重試一次，限流、空資料與明細查詢不重試。優先補缺價，再查假日替代價是否可更新。[個人報表服務](../src/lib/personalReport.ts) 只讀本人分攤，同日同幣共用換算結果，分頁沿用摘要的報價截止時間和裝置時區偏移，既有表單的最新參考匯率路徑不變。
 
 用 `pnpm --filter @travel-budget/web test:offline-browser` 在獨立資料庫驗證顯示幣別切換、離線重載與舊連結。這個測試使用固定報價。
 

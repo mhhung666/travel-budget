@@ -28,6 +28,7 @@ interface StatsFilters {
  */
 export function useStats(filters: StatsFilters, enabled = true) {
   const { startDate, endDate, timelineInterval = 'day', timelineFilters = {} } = filters;
+  const offsetMinutes = -new Date().getTimezoneOffset();
   const { tripId, category, tag, expenseId } = timelineFilters;
   return useQuery({
     queryKey: [
@@ -42,9 +43,11 @@ export function useStats(filters: StatsFilters, enabled = true) {
       category ?? null,
       tag ?? null,
       expenseId ?? null,
+      offsetMinutes,
     ],
     queryFn: async (): Promise<StatsData> => {
       const result = await getStats({
+        offsetMinutes,
         baseCurrency: filters.baseCurrency,
         displayCurrency: filters.displayCurrency,
         startDate: startDate || undefined,
@@ -60,7 +63,8 @@ export function useStats(filters: StatsFilters, enabled = true) {
       query?.queryKey[1] === (filters.displayCurrency ?? null) &&
       query.queryKey[2] === (filters.baseCurrency ?? null) &&
       query.queryKey[3] === (startDate ?? null) &&
-      query.queryKey[4] === (endDate ?? null)
+      query.queryKey[4] === (endDate ?? null) &&
+      query.queryKey.at(-1) === offsetMinutes
         ? previous
         : undefined,
     enabled,

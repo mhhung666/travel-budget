@@ -19,6 +19,7 @@ export function useTripShareEstimates(trips: Trip[], listVersion: number) {
     for (let i = 0; i < ids.length; i += TRIP_ESTIMATE_BATCH_SIZE)
       batches.push(ids.slice(i, i + TRIP_ESTIMATE_BATCH_SIZE));
   }
+  const offsetMinutes = -new Date().getTimezoneOffset();
   const results = useQueries({
     queries: batches.map((batch) => ({
       queryKey: [
@@ -28,12 +29,15 @@ export function useTripShareEstimates(trips: Trip[], listVersion: number) {
         version,
         listVersion,
         batch,
+        offsetMinutes,
       ],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         manager.requestAs(
           user!.id,
           '/me/trip-share-estimates?' +
-            batch.map((id) => 'tripId=' + encodeURIComponent(id)).join('&'),
+            batch.map((id) => 'tripId=' + encodeURIComponent(id)).join('&') +
+            '&offsetMinutes=' +
+            offsetMinutes,
           tripShareEstimatesSchema,
           { signal }
         ),

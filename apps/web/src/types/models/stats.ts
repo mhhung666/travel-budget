@@ -3,6 +3,7 @@ import type { Ledger } from '@travel-budget/contracts';
 export interface PersonalReport {
   displayCurrency: string;
   ratesAsOf: number;
+  offsetMinutes?: number;
   status: 'complete' | 'partial' | 'unavailable';
   includedCount: number;
   totalCount: number;

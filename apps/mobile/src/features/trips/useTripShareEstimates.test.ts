@@ -40,12 +40,23 @@ beforeEach(() => {
 it('only queries visible, nonzero shares in the current account and sign-in', async () => {
   useTripShareEstimates([trip, { ...trip, id: 'ignored', mySpent: 0 }], 14);
   const [query] = h.queries.mock.calls[0][0].queries;
-  expect(query.queryKey).toEqual(['isolated', h.actor, 'trip-share-estimates', 7, 14, [trip.id]]);
+  expect(query.queryKey).toEqual([
+    'isolated',
+    h.actor,
+    'trip-share-estimates',
+    7,
+    14,
+    [trip.id],
+    -new Date().getTimezoneOffset(),
+  ]);
   const { signal } = new AbortController();
   await query.queryFn({ signal });
   expect(h.requestAs).toHaveBeenCalledWith(
     h.actor,
-    '/me/trip-share-estimates?tripId=' + trip.id,
+    '/me/trip-share-estimates?tripId=' +
+      trip.id +
+      '&offsetMinutes=' +
+      -new Date().getTimezoneOffset(),
     expect.anything(),
     { signal }
   );

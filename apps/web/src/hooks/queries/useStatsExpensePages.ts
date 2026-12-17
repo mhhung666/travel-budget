@@ -8,6 +8,7 @@ interface StatsExpensePageFilters {
   baseCurrency?: string;
   displayCurrency?: string;
   ratesAsOf?: number;
+  offsetMinutes?: number;
   startDate?: string;
   endDate?: string;
   filters?: StatsExpenseFilters;
@@ -25,6 +26,7 @@ export function useStatsExpensePages(options: StatsExpensePageFilters, enabled =
       options.baseCurrency ?? null,
       'expense-pages',
       options.ratesAsOf ?? null,
+      options.offsetMinutes ?? 0,
       startDate ?? null,
       endDate ?? null,
       sort,
@@ -41,6 +43,7 @@ export function useStatsExpensePages(options: StatsExpensePageFilters, enabled =
         baseCurrency: options.baseCurrency,
         displayCurrency: options.displayCurrency,
         ratesAsOf: options.ratesAsOf,
+        offsetMinutes: options.offsetMinutes,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         sort,

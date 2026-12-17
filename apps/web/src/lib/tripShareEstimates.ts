@@ -17,7 +17,8 @@ type ExpenseRow = Parameters<typeof personalShare>[0] & { trip: Types.ObjectId }
 /** Optional, independently loaded estimates for member cards. Never convert balances or paid amounts. */
 export async function readTripShareEstimates(
   actor: string,
-  ids: string[]
+  ids: string[],
+  offsetMinutes = 0
 ): Promise<TripShareEstimates> {
   await dbConnect();
   const { preferredCurrency: displayCurrency } = await readCurrencyPreference(actor);
@@ -39,7 +40,7 @@ export async function readTripShareEstimates(
     ...personalShare(expense, actor),
     tripId: expense.trip.toString(),
   }));
-  const rates = await readShareRates(shares, displayCurrency);
+  const rates = await readShareRates(shares, displayCurrency, undefined, offsetMinutes);
   const totals = new Map<string, { mySpent: number; displayAmount: number | null }>();
   for (const share of shares) {
     const sum = totals.get(share.tripId) ?? { mySpent: 0, displayAmount: 0 };

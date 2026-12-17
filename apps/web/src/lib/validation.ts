@@ -6,6 +6,7 @@ import { MAX_ACTIVITIES_PER_DAY } from '@/lib/itineraryLimits';
 import { isCalendarDate, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itineraryDayTarget';
 import { z } from 'zod';
 import {
+  utcOffsetMinutes,
   paymentFieldsSchema,
   tripFieldsSchema,
   registerInput,
@@ -317,6 +318,7 @@ export const activitySchema = z.object({
 const calendarDateSchema = z.string().refine(isCalendarDate, '日期格式錯誤');
 
 const statsRange = {
+  offsetMinutes: utcOffsetMinutes.optional(),
   baseCurrency: currencyCodeSchema.optional(),
   displayCurrency: currencyCodeSchema.optional(),
   startDate: calendarDateSchema.optional(),

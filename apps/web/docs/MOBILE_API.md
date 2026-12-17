@@ -147,7 +147,7 @@ U3c-2 修正 MongoDB 8／driver 7.2 的 transaction CSOT／getMore 相容性：�
 
 本人 bearer `GET/PATCH /api/v2/me/currency-preference` 使用獨立的 `{ preferredCurrency }` 契約，回應 no-store 並依 Authorization 區分。舊帳號缺值時讀為 TWD。PATCH 僅接受後端支援的幣別代碼，拒絕其他欄位，僅更新本人偏好。舊版登入、個人資料、成員和公開 DTO 保持原樣。儲存結果未知時先重新讀取，無帳務收據或離線補送。
 
-`GET /api/v2/me/trip-share-estimates?tripId=…&tripId=…` 依本人偏好讀取[旅行卡片估算](../../../docs/design/MY_TRIPS.md#本人分攤估算)。每次 1 到 50 筆 ID，只接受 `tripId` 參數，逐批重新驗證成員。僅回傳完整的跨幣項目，每項附原帳本單位與本人小計以比對清單。無權限或缺價的旅行不列出。回傳資料不含待收付、支出或其他人的偏好。
+`GET /api/v2/me/trip-share-estimates?tripId=…&tripId=…` 依本人偏好讀取[旅行卡片估算](../../../docs/design/MY_TRIPS.md#本人分攤估算)。每次 1 到 50 筆 ID，另可帶一次 `offsetMinutes`（裝置時間減 UTC 的分鐘數，−720 到 840，省略採 UTC），逐批重新驗證成員。僅回傳完整的跨幣項目，每項附原帳本單位與本人小計以比對清單。無權限或缺價的旅行不列出。回傳資料不含待收付、支出或其他人的偏好。
 
 ## M2 本人頭像
 

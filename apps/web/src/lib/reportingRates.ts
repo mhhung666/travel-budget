@@ -1,3 +1,4 @@
+import { localReportDay } from '@travel-budget/contracts';
 import mongoose from 'mongoose';
 import { dbConnect } from './mongodb';
 import { dateForDayNumber, dayDiff, isCalendarDate } from './itineraryDayTarget';
@@ -24,6 +25,7 @@ export type RateNeed = { date: string; currency: string };
 export type ReportQuote = { rate: number; quoteDate: string | null };
 export type ReportRates = {
   asOf: number;
+  today: string;
   quote: (need: RateNeed) => ReportQuote | null;
 };
 
@@ -55,20 +57,24 @@ function rateWindows(missing: RateNeed[], target: string) {
   return windows.slice(0, MAX_WINDOWS);
 }
 
-async function fetchWindow({ from, to, codes }: Window, signal: AbortSignal) {
+async function fetchWindow(
+  { from, to, codes }: Window,
+  signal: AbortSignal
+): Promise<StoredRate[] | null> {
   const params = new URLSearchParams({ base: 'TWD', from, to, quotes: codes.join(',') });
   const rows: StoredRate[] = [];
   let data: unknown;
   try {
     const response = await fetch(`https://api.frankfurter.dev/v2/rates?${params}`, {
       next: { revalidate: 900 },
-      signal,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
     });
-    if (!response.ok) return rows;
+    // Only transient failures may spend a spare request. Never retry rate limits or invalid input.
+    if (!response.ok) return response.status >= 500 ? null : rows;
     data = await response.json();
   } catch {
     // A reporting outage must leave the original, authorized ledger shares available.
-    return rows;
+    return null;
   }
   if (!Array.isArray(data)) return rows;
   const storedAt = new Date();
@@ -127,11 +133,12 @@ function findQuote(
 export async function readReportRates(
   needs: RateNeed[],
   target: string,
-  cutoff?: number
+  cutoff?: number,
+  offsetMinutes = 0
 ): Promise<ReportRates> {
   if (!isSupportedCurrency(target)) throw new Error('Unsupported reporting currency');
   let asOf = cutoff ?? Date.now();
-  const today = new Date(asOf).toISOString().slice(0, 10);
+  let today = localReportDay(asOf, offsetMinutes);
   const days: DailyRates = new Map();
   const required = new Map<string, RateNeed>();
   for (const need of needs) {
@@ -181,12 +188,17 @@ export async function readReportRates(
         queue.push(...rateWindows(fallback, target).slice(0, MAX_WINDOWS - queue.length));
       if (queue.length) {
         const signal = AbortSignal.timeout(8000);
+        let spare = MAX_WINDOWS - queue.length;
         async function worker() {
           while (queue.length && !signal.aborted) {
             const batch = queue.shift();
             if (!batch) return;
-            const values = await fetchWindow(batch, signal);
-            if (!values.length) continue;
+            let values = await fetchWindow(batch, signal);
+            if (values === null && spare > 0 && !signal.aborted) {
+              spare--;
+              values = await fetchWindow(batch, signal);
+            }
+            if (!values?.length) continue;
             try {
               await collection.bulkWrite(
                 values.map((row) => ({
@@ -207,9 +219,20 @@ export async function readReportRates(
         await Promise.all(Array.from({ length: CONCURRENCY }, worker));
         // Another request may have won the race. Use the persisted rate, never the response.
         asOf = Date.now();
+        today = localReportDay(asOf, offsetMinutes);
         await load();
       }
     }
   }
-  return { asOf, quote: (need) => findQuote(days, need, target, today) };
+  // Thousands of shares may use the same pair and day. Only resolve each quote once.
+  const memo = new Map<string, ReportQuote | null>();
+  return {
+    asOf,
+    today,
+    quote(need) {
+      const key = need.date + need.currency;
+      if (!memo.has(key)) memo.set(key, findQuote(days, need, target, today));
+      return memo.get(key) ?? null;
+    },
+  };
 }

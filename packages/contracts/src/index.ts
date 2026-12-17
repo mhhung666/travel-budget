@@ -79,6 +79,7 @@ export * from './notifications.ts';
 export * from './itinerary.ts';
 export * from './trips.ts';
 export * from './expenses.ts';
+export * from './reporting.ts';
 export * from './receipts.ts';
 export * from './mutations.ts';
 

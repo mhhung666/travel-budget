@@ -758,11 +758,11 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it('does not lose the highest converted share at a cross-batch boundary', async () => {
+  it('prices 10,000 mixed-ledger shares and retains the largest across 20 detail batches', async () => {
     const fetcher = vi.fn(async () => Response.json([usdRate]));
     vi.stubGlobal('fetch', fetcher);
-    const rows = Array.from({ length: 510 }, (_, i) => {
-      const amount = i === 509 ? 20 : 1;
+    const rows = Array.from({ length: 9998 }, (_, i) => {
+      const amount = i === 9997 ? 20 : 1;
       return {
         trip,
         baseCurrency: 'USD',
@@ -777,7 +777,7 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
     await db.collection('expenses').insertMany(rows);
     const summary = await getStats({ displayCurrency: 'TWD' });
     if (!summary.success) throw new Error(summary.error);
-    expect(summary.data).toMatchObject({ totalExpenses: 512, totalAmount: 356 + 529 * 32 });
+    expect(summary.data).toMatchObject({ totalExpenses: 10000, totalAmount: 356 + 10017 * 32 });
     const query = {
       displayCurrency: 'TWD',
       ratesAsOf: summary.data.report!.ratesAsOf,
@@ -789,7 +789,7 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
     expect(page.data.items.slice(0, 3).map((item) => item.conversion?.displayAmount)).toEqual([
       640, 256, 100,
     ]);
-    expect(page.data.items[0].description).toBe('Row 509');
+    expect(page.data.items[0].description).toBe('Row 9997');
     expect(fetcher).toHaveBeenCalledOnce();
   });
 
@@ -833,6 +833,7 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
           for (const changed of [
             { displayCurrency: 'JPY' },
             { ratesAsOf: 1 },
+            { offsetMinutes: 480 },
             { filters: { category: 'food' } },
           ]) {
             expect(await getStatsExpensePage({ ...query, sort, cursor, ...changed })).toMatchObject(

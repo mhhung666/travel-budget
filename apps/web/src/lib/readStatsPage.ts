@@ -52,7 +52,12 @@ async function details(
     shareAmount: roundMoney(row.shareAmount),
   }));
   const rates = options.displayCurrency
-    ? await readShareRates(shares, options.displayCurrency, options.ratesAsOf)
+    ? await readShareRates(
+        shares,
+        options.displayCurrency,
+        options.ratesAsOf,
+        options.offsetMinutes
+      )
     : null;
   return rows.map((row, i) => ({
     ledger: ledgerOf(row),
@@ -127,6 +132,7 @@ export async function readStatsPage(
         actor,
         displayCurrency,
         ratesAsOf,
+        options.offsetMinutes ?? 0,
         options.startDate,
         options.endDate,
         tripId,

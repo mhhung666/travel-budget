@@ -11,10 +11,11 @@ import { getYearInReview, type YearInReviewResult } from '@/actions';
  * 供前端年份切換。在使用者確定前傳 `enabled: false`，避免登入前必定 UNAUTHORIZED 的請求。
  */
 export function useYearInReview(year: number | null, enabled = true, displayCurrency?: string) {
+  const offsetMinutes = -new Date().getTimezoneOffset();
   return useQuery({
-    queryKey: ['yearInReview', displayCurrency ?? null, year ?? 'latest'],
+    queryKey: ['yearInReview', displayCurrency ?? null, year ?? 'latest', offsetMinutes],
     queryFn: async (): Promise<YearInReviewResult> => {
-      const res = await getYearInReview(year, displayCurrency);
+      const res = await getYearInReview(year, displayCurrency, offsetMinutes);
       if (!res.success) throw new Error(res.error);
       return res.data;
     },
@@ -22,6 +23,8 @@ export function useYearInReview(year: number | null, enabled = true, displayCurr
     staleTime: 60_000,
     // 切換年份時保留上一年的資料，避免年份列被整頁 spinner 取代。
     placeholderData: (previous, query) =>
-      query?.queryKey[1] === (displayCurrency ?? null) ? previous : undefined,
+      query?.queryKey[1] === (displayCurrency ?? null) && query.queryKey[3] === offsetMinutes
+        ? previous
+        : undefined,
   });
 }

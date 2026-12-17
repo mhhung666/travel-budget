@@ -236,7 +236,7 @@ it('shows money in a private annual card only for a complete year in the active 
   }));
   view(<WrappedView />);
   expect(await screen.findByText(/≈ .*356/)).toBeInTheDocument();
-  expect(h.annual).toHaveBeenCalledExactlyOnceWith(null, 'USD');
+  expect(h.annual).toHaveBeenCalledExactlyOnceWith(null, 'USD', -new Date().getTimezoneOffset());
   expect(screen.getByText('monthlyTitle')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '2025' }));
   expect(await screen.findByText(/waiting/)).toBeInTheDocument();
