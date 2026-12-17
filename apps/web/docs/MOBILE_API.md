@@ -149,7 +149,7 @@ U3c-2 修正 MongoDB 8／driver 7.2 的 transaction CSOT／getMore 相容性：�
 
 `GET /api/v2/me/spending` 與 [Web 個人報表](../src/lib/personalReport.ts) 共用本人分攤與報價。接受成對的 `startDate`、`endDate`（省略查全部），可帶 `interval` 和 `offsetMinutes`。從登入者讀取顯示幣別，依[共同規格](../../../docs/design/BASE_CURRENCY_CREATION.md#個人顯示幣別)計算日均和去年同期。回傳分類、至多 20 趟旅行、20 項消費及最近 366 個期間，總額涵蓋完整範圍。缺價只可顯示已換算的小計與筆數。
 
-`GET /api/v2/me/spending/expenses` 帶相同日期與偏移，以及摘要的 `ratesAsOf`、`displayCurrency`。可用 `category`、`tripId`、`itemId` 或成對的 `periodStart`、`periodEnd` 縮小範圍。每頁 20 筆，`nextCursor` 供下頁的 `cursor`。變更幣別回 409 `PREFERENCE_CHANGED`，需重新讀摘要。兩支皆驗證 bearer 與目前成員權限，禁止快取。
+`GET /api/v2/me/spending/expenses` 帶相同日期與偏移，以及摘要的 `ratesAsOf`、`displayCurrency`。可用 `category`、`tripId`、`itemId` 或成對的 `periodStart`、`periodEnd` 縮小範圍。每頁 20 筆，`nextCursor` 供下頁的 `cursor`。變更幣別回 409 `PREFERENCE_CHANGED`，讀取中失去旅行存取權回 409 `RESOURCE_CHANGED`。兩者都要丟棄舊結果，重新讀摘要。兩支皆驗證 bearer 與目前成員權限，禁止快取。
 
 ## 個人顯示幣別
 

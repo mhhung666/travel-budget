@@ -1,5 +1,7 @@
 'use client';
 
+import { unwrapActionResult } from '@/lib/actionQuery';
+
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { getStatsExpensePage } from '@/actions';
 import type { StatsExpenseFilters, StatsExpensePage, StatsExpenseSort } from '@/types';
@@ -51,8 +53,7 @@ export function useStatsExpensePages(options: StatsExpensePageFilters, enabled =
         cursor: pageParam,
         filters: { tripId, category, tag, expenseId, itemId, periodStart, periodEnd },
       });
-      if (!result.success) throw new Error(result.error);
-      return result.data;
+      return unwrapActionResult(result);
     },
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled,

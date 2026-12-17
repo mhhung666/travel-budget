@@ -1,6 +1,18 @@
 import { Types } from 'mongoose';
-import { Expense } from '@/models';
+import { Expense, Trip } from '@/models';
+import { LedgerError } from './ledger';
 import { splitMemberFilter } from './statsExpenseQuery';
+
+export function personalMembership(actor: string) {
+  return { 'members.user': actor, expenseDeliveryDeleting: { $ne: true } };
+}
+
+/** Rates may take seconds to arrive. Discard an obsolete projection before returning any rows. */
+export async function verifyPersonalMembership(actor: string, tripIds: Types.ObjectId[]) {
+  if (!tripIds.length) return;
+  const count = await Trip.countDocuments({ _id: { $in: tripIds }, ...personalMembership(actor) });
+  if (count !== tripIds.length) throw new LedgerError('RESOURCE_CHANGED');
+}
 
 /** Current membership must already have been verified for each trip.
  * An aggregation preserves the indexed string alternative for imported splits.

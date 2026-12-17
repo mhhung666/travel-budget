@@ -100,6 +100,51 @@ describe.skipIf(!uri || !allowed)('M1 self profile on an owned database', () => 
     expect(response.headers.get('vary')).toBe('Authorization');
     expect(await response.json()).toEqual({ data: { displayCurrency: 'JPY', items: [] } });
   });
+  it('withholds the entire private response if membership ends while awaiting a price', async () => {
+    const db = mongoose.connection.db!;
+    const trip = new mongoose.Types.ObjectId();
+    const user = new mongoose.Types.ObjectId(h.actor);
+    await db
+      .collection('trips')
+      .insertOne({ _id: trip, name: 'Previous trip', members: [{ user }] });
+    await db
+      .collection('expenses')
+      .insertOne({
+        trip,
+        date: new Date('2024-02-02'),
+        amount: 10,
+        description: 'Private purchase',
+        category: 'food',
+        splits: [{ user, shareAmount: 10 }],
+      });
+    await saveCurrencyPreference({ preferredCurrency: 'USD' });
+    const fetcher = vi.fn(async () => {
+      await db.collection('trips').updateOne({ _id: trip }, { $set: { members: [] } });
+      return Response.json([{ base: 'TWD', quote: 'USD', rate: 1 / 32, date: '2024-02-02' }]);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    try {
+      const read = () =>
+        spending(
+          new Request('https://example.invalid/api/v2/me/spending?offsetMinutes=480', {
+            headers: request().headers,
+          })
+        );
+      const response = await read();
+      expect(fetcher).toHaveBeenCalledOnce();
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body).toMatchObject({ error: { code: 'RESOURCE_CHANGED' } });
+      expect(body).not.toHaveProperty('data');
+      expect((await (await read()).json()).data).toMatchObject({
+        tripCount: 0,
+        totalExpenses: 0,
+        items: [],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('returns only the bearer’s shares, compares matching dates and rechecks membership for every personal page', async () => {
     const db = mongoose.connection.db!;
     const id = () => new mongoose.Types.ObjectId();

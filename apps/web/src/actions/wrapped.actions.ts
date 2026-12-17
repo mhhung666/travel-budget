@@ -9,7 +9,11 @@ import { baseCurrency, ledgerActionFailure, validateLedgerChildrenBatch } from '
 import { utcOffsetMinutes, type Ledger } from '@travel-budget/contracts';
 import { dbConnect } from '@/lib/mongodb';
 import { Trip, ItineraryDay, FlightRecord, StayRecord } from '@/models';
-import { personalExpenseRows } from '@/lib/personalExpenseRead';
+import {
+  personalExpenseRows,
+  personalMembership,
+  verifyPersonalMembership,
+} from '@/lib/personalExpenseRead';
 import { withLedgerAuth as withAuth } from './withAuth';
 import type { ActionResult } from './types';
 import type { YearInReviewData, Location, PersonalReport } from '@/types';
@@ -83,7 +87,7 @@ export const getLedgerYearInReview = withAuth(
     try {
       await dbConnect();
 
-      const trips = await Trip.find({ 'members.user': session.userId })
+      const trips = await Trip.find(personalMembership(session.userId))
         .select('startDate endDate destinationLocation members baseCurrency')
         .populate('members.user', 'isVirtual')
         .lean<LeanTrip[]>();
@@ -204,6 +208,7 @@ export const getLedgerYearInReview = withAuth(
           review.categoryBreakdown = [];
           review.busiestMonth = null;
         }
+        await verifyPersonalMembership(session.userId, tripIds);
         return { success: true, data: { review, report, availableYears } };
       }
 
@@ -215,6 +220,7 @@ export const getLedgerYearInReview = withAuth(
           review: compute(yearExpenses.filter((row) => row.currency === currency)),
         }));
       const review = monetaryGroups.find((g) => g.ledger.baseCurrency === 'TWD')!.review;
+      await verifyPersonalMembership(session.userId, tripIds);
       return { success: true, data: { review, availableYears, monetaryGroups } };
     } catch (error) {
       const failure = ledgerActionFailure(error);

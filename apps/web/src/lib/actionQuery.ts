@@ -11,6 +11,18 @@ export class ActionQueryError extends Error {
   }
 }
 
+/** Even an otherwise reusable cached report must disappear after an access conflict. */
+export function reportAccessChanged(error: unknown) {
+  return (
+    error instanceof ActionQueryError &&
+    (error.code === 'RESOURCE_CHANGED' ||
+      error.code === 'RESOURCE_GONE' ||
+      error.code === 'UNAUTHORIZED' ||
+      error.code === 'FORBIDDEN' ||
+      error.code === 'NOT_FOUND')
+  );
+}
+
 export function unwrapActionResult<T>(result: ActionResult<T>): T {
   if (!result.success) throw new ActionQueryError(result.error, result.code);
   return result.data;

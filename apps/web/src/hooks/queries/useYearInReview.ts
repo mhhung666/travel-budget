@@ -1,5 +1,7 @@
 'use client';
 
+import { reportAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
+
 import { useQuery } from '@tanstack/react-query';
 import { getYearInReview, type YearInReviewResult } from '@/actions';
 
@@ -16,14 +18,15 @@ export function useYearInReview(year: number | null, enabled = true, displayCurr
     queryKey: ['yearInReview', displayCurrency ?? null, year ?? 'latest', offsetMinutes],
     queryFn: async (): Promise<YearInReviewResult> => {
       const res = await getYearInReview(year, displayCurrency, offsetMinutes);
-      if (!res.success) throw new Error(res.error);
-      return res.data;
+      return unwrapActionResult(res);
     },
     enabled,
     staleTime: 60_000,
     // 切換年份時保留上一年的資料，避免年份列被整頁 spinner 取代。
     placeholderData: (previous, query) =>
-      query?.queryKey[1] === (displayCurrency ?? null) && query.queryKey[3] === offsetMinutes
+      !reportAccessChanged(query?.state.error) &&
+      query?.queryKey[1] === (displayCurrency ?? null) &&
+      query.queryKey[3] === offsetMinutes
         ? previous
         : undefined,
   });

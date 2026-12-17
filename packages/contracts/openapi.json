@@ -2175,6 +2175,16 @@
               }
             }
           },
+          "409": {
+            "description": "RESOURCE_CHANGED. Discard this report and reload the summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "Error code; 429 includes Retry-After seconds",
             "content": {
@@ -2332,7 +2342,7 @@
             }
           },
           "409": {
-            "description": "PREFERENCE_CHANGED. Reload the summary.",
+            "description": "PREFERENCE_CHANGED or RESOURCE_CHANGED. Discard this report and reload the summary.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2560,6 +2570,16 @@
           },
           "404": {
             "description": "Error code; 429 includes Retry-After seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RESOURCE_CHANGED. Discard the estimates and reload the trip list.",
             "content": {
               "application/json": {
                 "schema": {

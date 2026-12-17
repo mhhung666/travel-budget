@@ -1,5 +1,7 @@
 'use client';
 
+import { reportAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
+
 import { useQuery } from '@tanstack/react-query';
 import { getStats } from '@/actions';
 import type { StatsData, TimeInterval } from '@/types';
@@ -58,11 +60,11 @@ export function useStats(filters: StatsFilters, enabled = true) {
         timelineInterval,
         timelineFilters: { tripId, category, tag, expenseId, itemId },
       });
-      if (!result.success) throw new Error(result.error);
-      return result.data;
+      return unwrapActionResult(result);
     },
     // Never show old figures for another unit or another date range.
     placeholderData: (previous, query) =>
+      !reportAccessChanged(query?.state.error) &&
       query?.queryKey[1] === (filters.displayCurrency ?? null) &&
       query.queryKey[2] === (filters.baseCurrency ?? null) &&
       query.queryKey[3] === (startDate ?? null) &&

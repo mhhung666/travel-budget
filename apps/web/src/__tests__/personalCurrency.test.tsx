@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
@@ -164,6 +164,24 @@ it.each([
   }
 );
 
+it.each(['summary', 'details'])(
+  'hides cached report content when the %s is invalidated mid-read',
+  async (source) => {
+    view(<StatsPage />);
+    expect(await screen.findByRole('button', { name: 'all' })).toBeVisible();
+    await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+    (source === 'summary' ? h.stats : h.page).mockResolvedValue({
+      success: false,
+      error: 'RESOURCE_CHANGED',
+      code: 'RESOURCE_CHANGED',
+    });
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['stats'] });
+    });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'all' })).toBeNull());
+  }
+);
+
 it('keeps bookmarked ledger filters separate from account reporting and passes the overview cutoff to pages', async () => {
   window.history.replaceState(null, '', '/stats?currency=JPY&preset=all&category=food');
   const user = userEvent.setup();
@@ -262,6 +280,20 @@ it('shows money in a private annual card only for a complete year in the active 
   expect(await screen.findByText(/≈ .*356/)).toBeInTheDocument();
   expect(h.annual).toHaveBeenCalledExactlyOnceWith(null, 'USD', -new Date().getTimezoneOffset());
   expect(screen.getByText('monthlyTitle')).toBeInTheDocument();
+  h.annual.mockResolvedValueOnce({
+    success: false,
+    error: 'RESOURCE_CHANGED',
+    code: 'RESOURCE_CHANGED',
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ['yearInReview'] });
+  });
+  await waitFor(() => expect(screen.queryByText(/356/)).toBeNull());
+  expect(screen.queryByText('monthlyTitle')).toBeNull();
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ['yearInReview'] });
+  });
+  expect(await screen.findByText(/≈ .*356/)).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '2025' }));
   expect(await screen.findByText(/waiting/)).toBeInTheDocument();
   expect(screen.queryByText('stat.spend')).toBeNull();

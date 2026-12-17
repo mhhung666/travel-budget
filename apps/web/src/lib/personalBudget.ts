@@ -115,9 +115,9 @@ export async function readPersonalBudget(
       base.spent,
       offsetMinutes
     );
-    if (!(await db.collection('trips').findOne(access, { projection: { _id: 1 } })))
-      throw new TripWriteError('FORBIDDEN');
   }
+  if (!(await db.collection('trips').findOne(access, { projection: { _id: 1 } })))
+    throw new TripWriteError('FORBIDDEN');
   const result = personalBudgetSchema.safeParse({ ...base, display });
   if (!result.success) throw new LedgerError('LEDGER_DATA_INVALID');
   return result.data;

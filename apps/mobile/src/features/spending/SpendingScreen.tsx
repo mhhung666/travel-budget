@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { focusManager, useQuery } from '@tanstack/react-query';
 import { spendingPreset, spendingQuery, type SpendingQuery } from '@travel-budget/contracts';
+import { ApiError } from '@/api/client';
 import { FormPage } from '@/components/screen';
 import { Action, Card, Chip, Copy, Notice, TextField } from '@/components/ui';
 import { goBack } from '@/components/navigation';
@@ -152,10 +153,11 @@ function LiveReport({
   const [invalid, invalidate] = useState(false);
   const report = useQuery(spendingOptions(source, range));
   if (report.isFetching || report.isPending) return <Notice role="status">{common.loading}</Notice>;
-  if (invalid || report.isError || !report.data)
+  const changed = invalid || (report.error instanceof ApiError && report.error.status === 409);
+  if (changed || report.isError || !report.data)
     return (
       <>
-        <Notice tone="warning">{invalid ? t.changed : errorMessage(report.error, common)}</Notice>
+        <Notice tone="warning">{changed ? t.changed : errorMessage(report.error, common)}</Notice>
         <Action label={common.retry} testID="stats-retry" onPress={refresh} />
       </>
     );

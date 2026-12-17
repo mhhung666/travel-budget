@@ -9,6 +9,7 @@ export class LedgerError extends Error {
   constructor(
     public code:
       | 'CLIENT_UPGRADE_REQUIRED'
+      | 'RESOURCE_CHANGED'
       | 'LEDGER_CURRENCY_MISMATCH'
       | 'LEDGER_DATA_INVALID'
       | 'MONEY_TOTAL_OUT_OF_RANGE'

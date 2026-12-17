@@ -1,7 +1,11 @@
 import mongoose, { Types } from 'mongoose';
 import type { TripShareEstimates } from '@travel-budget/contracts';
 import { Trip } from '@/models';
-import { personalExpenseRows } from './personalExpenseRead';
+import {
+  personalExpenseRows,
+  personalMembership,
+  verifyPersonalMembership,
+} from './personalExpenseRead';
 import { dbConnect } from './mongodb';
 import { readCurrencyPreference } from './accountProfile';
 import { baseCurrency, ledgerOf, validateLedgerChildrenBatch } from './ledger';
@@ -23,19 +27,22 @@ export async function readTripShareEstimates(
 ): Promise<TripShareEstimates> {
   await dbConnect();
   const { preferredCurrency: displayCurrency } = await readCurrencyPreference(actor);
-  const selected = await Trip.find({ _id: { $in: ids }, 'members.user': actor })
-    .select('_id baseCurrency members')
+  const selected = await Trip.find({ _id: { $in: ids }, ...personalMembership(actor) })
+    .select('_id baseCurrency members.budget')
     .lean<TripRow[]>();
   const foreign = selected.filter((row) => baseCurrency(row) !== displayCurrency);
   const response: TripShareEstimates = { displayCurrency, items: [] };
   if (!foreign.length) return response;
   await validateLedgerChildrenBatch(mongoose.connection.db!, foreign);
 
-  const expenses = await personalExpenseRows<ExpenseRow>(
-    actor,
-    foreign.map((row) => row._id),
-    { trip: 1, amount: 1, date: 1, baseCurrency: 1, splits: 1 }
-  );
+  const tripIds = foreign.map((row) => row._id);
+  const expenses = await personalExpenseRows<ExpenseRow>(actor, tripIds, {
+    trip: 1,
+    amount: 1,
+    date: 1,
+    baseCurrency: 1,
+    splits: 1,
+  });
   const shares = expenses.map((expense) => ({
     ...personalShare(expense, actor),
     tripId: expense.trip.toString(),
@@ -63,5 +70,6 @@ export async function readTripShareEstimates(
       displayAmount: sum.displayAmount,
     });
   }
+  await verifyPersonalMembership(actor, tripIds);
   return response;
 }

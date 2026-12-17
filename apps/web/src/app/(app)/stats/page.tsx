@@ -1,5 +1,6 @@
 'use client';
 
+import { reportAccessChanged } from '@/lib/actionQuery';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { StatsDashboardSkeleton } from '@/components/skeletons';
 import { useEffect, useRef, useState } from 'react';
@@ -132,7 +133,23 @@ export default function StatsPage() {
   };
 
   if (!hydrated) return <StatsDashboardSkeleton />;
-  if (!userQuery.data) return <QueryStatus query={userQuery} />;
+  if (!userQuery.data || reportAccessChanged(userQuery.error))
+    return <QueryStatus query={userQuery} />;
+  if (reportAccessChanged(statsError) || reportAccessChanged(expensePages.error)) {
+    return (
+      <QueryStatus
+        query={{
+          data: undefined,
+          isError: true,
+          isFetching: loading || expensePages.isFetching,
+          refetch: () => {
+            void refetch();
+            if (reportAccessChanged(expensePages.error)) void expensePages.refetch();
+          },
+        }}
+      />
+    );
+  }
   return (
     <StatsDashboard
       stats={stats}

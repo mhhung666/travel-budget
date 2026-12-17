@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, Download, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
+import { reportAccessChanged } from '@/lib/actionQuery';
 import { useCurrentUser, useYearInReview } from '@/hooks/queries';
 import { logger } from '@/lib/logger';
 import { WrappedCard } from './WrappedCard';
@@ -119,7 +120,8 @@ export default function WrappedView() {
 
   if (userQuery.data === undefined) return <QueryStatus query={userQuery} />;
 
-  if (user && reviewQuery.data === undefined) return <QueryStatus query={reviewQuery} />;
+  if (user && (reviewQuery.data === undefined || reportAccessChanged(reviewQuery.error)))
+    return <QueryStatus query={{ ...reviewQuery, data: undefined }} />;
 
   // 完全沒有可回顧的年份（無任何旅行/支出）。
   if (availableYears.length === 0) {

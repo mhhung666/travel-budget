@@ -478,6 +478,51 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it.each(['summary', 'cards', 'review'])(
+    'discards a pending %s when access changes during the rate lookup',
+    async (kind) => {
+      const fetcher = vi.fn(async () => {
+        await db
+          .collection('trips')
+          .updateOne({ _id: trip }, { $set: { members: [{ user: peer, role: 'admin' }] } });
+        return Response.json([usdRate]);
+      });
+      vi.stubGlobal('fetch', fetcher);
+      const result = await (kind === 'summary'
+        ? getStats({ displayCurrency: 'TWD' })
+        : kind === 'cards'
+          ? tripEstimates([trip.toString()])
+          : getYearInReview(2026, 'TWD'));
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({ success: false, code: 'RESOURCE_CHANGED' });
+      expect(result).not.toHaveProperty('data');
+      expect(await getStats({ displayCurrency: 'TWD' })).toMatchObject({
+        success: true,
+        data: { totalAmount: 100, tripCount: 1 },
+      });
+    }
+  );
+
+  it('excludes trips being deleted from reports and original expense details', async () => {
+    await db
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { expenseDeliveryDeleting: true } });
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    expect(await getStats({ displayCurrency: 'TWD' })).toMatchObject({
+      success: true,
+      data: { totalAmount: 100, tripCount: 1 },
+    });
+    expect(
+      await getStatsExpensePage({ displayCurrency: 'TWD', ratesAsOf: Date.now() })
+    ).toMatchObject({ success: true, data: { items: [{ description: 'TWD dinner' }] } });
+    expect(await tripEstimates([trip.toString()])).toMatchObject({
+      success: true,
+      data: { items: [] },
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('batches own card estimates, rechecks membership and omits a trip with any missing rate', async () => {
     const fetcher = vi.fn(async () => Response.json([usdRate]));
     vi.stubGlobal('fetch', fetcher);

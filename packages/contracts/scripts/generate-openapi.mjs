@@ -390,6 +390,7 @@ const templates = {
       ...ledgerOperation('memberSpending', 'SpendingSummary', undefined, {
         description:
           'Personal shares in the signed-in account display currency. Pass both calendar dates or neither. Optional offsetMinutes is minutes east of UTC. Returns up to 20 trips, 20 items and the last 366 periods.',
+        errors: { 409: 'RESOURCE_CHANGED. Discard this report and reload the summary.' },
       }),
       parameters: spendingParams(spendingQuery),
     },
@@ -399,7 +400,9 @@ const templates = {
       ...ledgerOperation('memberSpendingPage', 'SpendingPage', undefined, {
         description:
           '20 personal shares per page, newest first. Repeat the report dates, currency, offset and rate cutoff. Supply itemId to group an authorized expense by category and exact description.',
-        errors: { 409: 'PREFERENCE_CHANGED. Reload the summary.' },
+        errors: {
+          409: 'PREFERENCE_CHANGED or RESOURCE_CHANGED. Discard this report and reload the summary.',
+        },
       }),
       parameters: spendingParams(spendingPageQuery),
     },
@@ -409,6 +412,7 @@ const templates = {
       ...ledgerOperation('tripShareEstimates', 'TripShareEstimates', undefined, {
         description:
           'Complete estimates of the signed-in member’s own shares, using the account display currency. Omit inaccessible, same-currency and incomplete trips. Never use these amounts to settle.',
+        errors: { 409: 'RESOURCE_CHANGED. Discard the estimates and reload the trip list.' },
       }),
       parameters: [
         {

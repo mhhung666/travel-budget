@@ -1,7 +1,11 @@
 import mongoose, { Types } from 'mongoose';
 import type { z } from 'zod';
 import { Trip } from '@/models';
-import { personalExpenseRows } from './personalExpenseRead';
+import {
+  personalExpenseRows,
+  personalMembership,
+  verifyPersonalMembership,
+} from './personalExpenseRead';
 import type { StatsData, PersonalTripStat, ExpenseDetail } from '@/types';
 import { baseCurrency, validateLedgerChildrenBatch } from './ledger';
 import { roundMoney, moneyTotal } from './money';
@@ -43,7 +47,7 @@ type StatsAggregate = {
 async function personalScope(userId: string, options: GetStatsOptions) {
   await dbConnect();
   // Always resolve current memberships again, even on continuation pages.
-  const userTrips = await Trip.find({ 'members.user': userId })
+  const userTrips = await Trip.find(personalMembership(userId))
     .select('_id name startDate baseCurrency members.budget')
     .lean<
       {
@@ -287,6 +291,7 @@ export async function readPersonalReport(
           totalAmount: 0,
           totalCount: 0,
         };
+  await verifyPersonalMembership(userId, tripIds);
   return {
     ledger,
     report,
@@ -328,5 +333,10 @@ export async function readPersonalReportPage(
   options: z.infer<typeof personalStatsPageSchema>
 ) {
   const { selectedTrips, ledger } = await personalScope(userId, options);
-  return readStatsPage(userId, selectedTrips, ledger, options);
+  const page = await readStatsPage(userId, selectedTrips, ledger, options);
+  await verifyPersonalMembership(
+    userId,
+    selectedTrips.map((trip) => trip._id)
+  );
+  return page;
 }
