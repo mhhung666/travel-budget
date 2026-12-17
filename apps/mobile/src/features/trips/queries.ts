@@ -158,9 +158,13 @@ export function useTrip(id: string) {
 
 const currentTime = (now: Date) => now;
 
+export function useTripClock() {
+  return useLocalClock(currentTime);
+}
+
 export function useTripOverview(id: string) {
   // Use one snapshot for the itinerary and the server's payment date.
-  const now = useLocalClock(currentTime);
+  const now = useTripClock();
   const query = useTripAtDate(id, localDate(now));
   return { now, query };
 }

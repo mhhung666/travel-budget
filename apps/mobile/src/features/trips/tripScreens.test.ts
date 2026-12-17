@@ -1,4 +1,6 @@
 import { TripTodayCard } from './TripToday';
+import { BudgetPacePanel } from './BudgetPacePanel';
+import { budgetPaceMessages } from '@/i18n/budgetPaceMessages';
 import { todayMessages } from '@/i18n/todayMessages';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
@@ -20,6 +22,7 @@ import { TripFinancialSummary, tripDates } from './TripSummary';
 import { LocalWorkLink } from './LocalWorkLink';
 import { EntryGroup } from '@/components/EntryGroup';
 vi.mock('./useTripShareEstimates', () => ({ useTripShareEstimates: () => new Map() }));
+vi.mock('./usePersonalBudget', () => ({ usePersonalBudget: () => null }));
 
 const h = vi.hoisted(() => ({
   params: {} as { archive?: string },
@@ -866,7 +869,46 @@ it.each(['zh', 'zh-CN', 'en', 'jp'] as const)(
       ],
     };
     const now = new Date(2026, 9, 9, 9, 0);
-    const card = TripTodayCard({ trip: today, itinerary, now });
+    const personal = {
+      day: '2026-10-09',
+      tripId: today.id,
+      ledger: { baseCurrency: 'TWD', moneyScale: 2 as const },
+      startDate: today.startDate,
+      endDate: today.endDate,
+      total: today.budgetTotal,
+      spent: today.mySpent,
+      todaySpent: 11.51,
+      display: {
+        currency: 'USD',
+        spent: 1.35,
+        reference: { date: '2026-10-08', total: 1.38, remaining: -0.01 },
+      },
+    };
+    const card = TripTodayCard({ trip: today, itinerary, now, personal });
+    expect(find(card, 'testID', 'today-personal-spent').props.value).toBe(money(11.51, locale));
+    expect(find(card, 'testID', 'today-available').props.value).toBe(money(0, locale));
+    const pace = BudgetPacePanel({ row: personal });
+    const t = budgetPaceMessages[locale];
+    expect(content(pace)).toContain(t.paceOver);
+    expect(content(pace)).toContain('2026-10-08');
+    expect(find(pace, 'testID', 'budget-left-estimate').props).toMatchObject({
+      label: t.paceExcess,
+      value: '≈ 0.01 USD',
+    });
+    expect(find(pace, 'testID', 'budget-projection').props.value).toEqual(
+      '≈ ' + money(86.6, locale)
+    );
+    expect(find(pace, 'testID', 'budget-historical').props.value).toEqual('≈ 1.35 USD');
+    const absent = BudgetPacePanel({
+      row: { ...personal, display: { ...personal.display, spent: null, reference: null } },
+    });
+    expect(content(absent)).toContain(t.paceUnavailable);
+    expect(
+      nodes(absent).some(
+        (n) => n.props.testID === 'budget-historical' || n.props.testID === 'budget-estimate'
+      )
+    ).toBe(false);
+    expect(BudgetPacePanel({ row: { ...personal, total: null, display: null } })).toBeNull();
     expect(find(card, 'testID', 'today-remaining').props).toMatchObject({
       label: labels.over,
       value: money(0.05, locale),

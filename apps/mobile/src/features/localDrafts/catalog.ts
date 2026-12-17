@@ -191,10 +191,11 @@ export class DraftCatalog {
         // A missing individual expense is not evidence of losing trip membership.
         if (
           typeof tripId === 'string' &&
-          ['trip', 'expense-options', 'expenses', 'settlement', 'itinerary'].includes(
-            String(resource)
-          ) &&
           error instanceof ApiError &&
+          (['trip', 'expense-options', 'expenses', 'settlement', 'itinerary'].includes(
+            String(resource)
+          ) ||
+            (resource === 'personal-budget' && ['NOT_FOUND', 'FORBIDDEN'].includes(error.code))) &&
           error.source === 'request' &&
           [403, 404].includes(error.status)
         )

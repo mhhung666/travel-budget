@@ -1,4 +1,5 @@
 import { TripTodayCard } from './TripToday';
+import { usePersonalBudget } from './usePersonalBudget';
 import { useItinerary } from '@/features/itinerary/queries';
 import { baseCurrency } from '@/api/ledger';
 import { useState } from 'react';
@@ -44,6 +45,20 @@ export function TripScreen({ id }: { id: string }) {
     (ongoing && isAccessDenied(itinerary.error)) ||
     !scope ||
     !catalog.isVisible(scope, id);
+  const personal = usePersonalBudget(
+    trip && !denied && !query.isError && trip.id === id
+      ? {
+          tripId: id,
+          currency: baseCurrency(trip),
+          total: trip.budgetTotal,
+          spent: trip.mySpent,
+          version: query.dataUpdatedAt,
+          startDate: trip.startDate,
+          endDate: trip.endDate,
+        }
+      : null,
+    now
+  );
   return (
     <Page>
       {!online && <Notice tone="warning">{t.offline}</Notice>}
@@ -72,7 +87,7 @@ export function TripScreen({ id }: { id: string }) {
             <Title>{trip.name}</Title>
             <Badge label={trip.archived ? t.archived : t[trip.phase]} />
           </View>
-          <TripFinancialSummary trip={trip} />
+          <TripFinancialSummary trip={trip} display={personal?.display} />
           {ongoing &&
             (itinerary.isError ? (
               <>
@@ -85,7 +100,7 @@ export function TripScreen({ id }: { id: string }) {
                 />
               </>
             ) : itinerary.data ? (
-              <TripTodayCard trip={trip} itinerary={itinerary.data} now={now} />
+              <TripTodayCard trip={trip} itinerary={itinerary.data} now={now} personal={personal} />
             ) : online ? (
               <ActivityIndicator accessibilityLabel={t.loading} />
             ) : (

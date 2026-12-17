@@ -229,11 +229,12 @@ export function Metric({
   label,
   value,
   testID,
-}: {
+  children,
+}: PropsWithChildren<{
   label: string;
   value: string;
   testID?: string;
-}) {
+}>) {
   const p = usePalette();
   return (
     <View style={[styles.metric, { backgroundColor: p.surface, borderColor: p.border }]}>
@@ -247,6 +248,7 @@ export function Metric({
       >
         {value}
       </Text>
+      {children}
     </View>
   );
 }

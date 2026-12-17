@@ -2,12 +2,15 @@ import { baseCurrency } from '@/api/ledger';
 import { useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import type { Trip } from '@/api/contracts';
+import type { PersonalBudget } from '@travel-budget/contracts';
+import { budgetPaceMessages } from '@/i18n/budgetPaceMessages';
 import { Metric, usePalette } from '@/components/ui';
 import { formatDate } from '@/i18n/format';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
 import type { AppLocale, Messages } from '@/i18n/messages';
 import { useMessages } from '@/i18n/useMessages';
 import { spacing, typography } from '@/theme/tokens';
+import { cardMoney } from './tripCardFormat';
 
 /** Date-only values stay literal; a missing endpoint must not look like a complete range. */
 export function tripDates(
@@ -40,12 +43,15 @@ export function TripMetadata({ trip, destination = false }: { trip: Trip; destin
 export function TripFinancialSummary({
   trip,
   compact = false,
+  display,
 }: {
   trip: Pick<Trip, 'mySpent' | 'myBalance' | 'ledger'>;
   compact?: boolean;
+  display?: PersonalBudget['display'];
 }) {
   const t = useMessages(baseCurrency(trip));
-  const { money } = useDisplayFormat(baseCurrency(trip));
+  const { money, locale } = useDisplayFormat(baseCurrency(trip));
+  const p = usePalette();
   const [width, setWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
   const columns = !compact && (width - spacing.small) / fontScale >= 320;
@@ -61,7 +67,21 @@ export function TripFinancialSummary({
           testID={compact ? undefined : 'trip-my-spent'}
           label={t.mySpent}
           value={money(trip.mySpent)}
-        />
+        >
+          {!compact && display?.spent != null && (
+            <Text
+              testID="trip-my-estimate"
+              accessibilityLabel={
+                budgetPaceMessages[locale].paceHistorical +
+                ' ≈ ' +
+                cardMoney(display.spent, display.currency, locale)
+              }
+              style={[typography.label, { color: p.ticket, fontVariant: ['tabular-nums'] }]}
+            >
+              ≈ {cardMoney(display.spent, display.currency, locale)}
+            </Text>
+          )}
+        </Row>
       </View>
       <View style={columns ? { flex: 1, minWidth: 0 } : undefined}>
         <Row

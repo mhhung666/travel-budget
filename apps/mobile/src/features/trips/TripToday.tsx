@@ -1,7 +1,8 @@
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import {
-  remainingTripBudget,
+  budgetPace,
+  type PersonalBudget,
   todayItinerary,
   type Itinerary,
   type TodayEntry,
@@ -15,18 +16,30 @@ import { formatIcuMessage } from '@/i18n/icu';
 import { todayMessages } from '@/i18n/todayMessages';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
 import { spacing } from '@/theme/tokens';
+import { budgetPaceMessages } from '@/i18n/budgetPaceMessages';
+import { BudgetPacePanel } from './BudgetPacePanel';
 
 interface Props {
   trip: Trip & { todayGroupSpent: number; budgetTotal: number | null };
   itinerary: Itinerary;
+  personal?: PersonalBudget | null;
 }
 
-export function TripTodayCard({ trip, itinerary, now }: Props & { now: Date }) {
+export function TripTodayCard({ trip, itinerary, now, personal }: Props & { now: Date }) {
   const { locale, money } = useDisplayFormat(baseCurrency(trip));
+  const { fontScale } = useWindowDimensions();
+  const cell = { flexGrow: 1, flexBasis: 125 * Math.max(1, fontScale), maxWidth: '100%' as const };
+  const budget = budgetPaceMessages[locale];
   const t = todayMessages[locale];
   const view = todayItinerary(itinerary, localDate(now), now.toTimeString().slice(0, 5));
   if (!view || itinerary.tripId !== trip.id) return null;
-  const remaining = remainingTripBudget(trip.budgetTotal, trip.mySpent);
+  const { remaining, calendar } = budgetPace({
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    day: localDate(now),
+    total: trip.budgetTotal,
+    spent: trip.mySpent,
+  });
   const featured = view.next ?? view.active ?? view.untimed;
   const entryLabel = (entry: TodayEntry, showDay = false) => {
     const time = entry.continuation
@@ -62,12 +75,42 @@ export function TripTodayCard({ trip, itinerary, now }: Props & { now: Date }) {
         ) : (
           <Copy>{view.schedule.length ? t.done : t.empty}</Copy>
         )}
-        <DetailRow testID="trip-group-spent" label={t.spent} value={money(trip.todayGroupSpent)} />
-        <DetailRow
-          testID="today-remaining"
-          label={remaining !== null && remaining < 0 ? t.over : t.remaining}
-          value={remaining === null ? t.noBudget : money(Math.abs(remaining))}
-        />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small }}>
+          <View style={cell}>
+            <DetailRow
+              testID="trip-group-spent"
+              label={t.spent}
+              value={money(trip.todayGroupSpent)}
+            />
+          </View>
+          {personal && (
+            <View style={cell}>
+              <DetailRow
+                testID="today-personal-spent"
+                label={budget.paceToday}
+                value={money(personal.todaySpent)}
+              />
+            </View>
+          )}
+          <View style={cell}>
+            <DetailRow
+              testID="today-remaining"
+              label={remaining !== null && remaining < 0 ? t.over : t.remaining}
+              value={remaining === null ? t.noBudget : money(Math.abs(remaining))}
+            />
+          </View>
+          {calendar?.perDay != null && (
+            <View style={cell}>
+              <DetailRow
+                testID="today-available"
+                label={budget.paceDaily}
+                value={money(calendar.perDay)}
+              />
+              <Copy>{formatIcuMessage(locale, budget.paceDays, { count: calendar.daysLeft })}</Copy>
+            </View>
+          )}
+        </View>
+        {personal && <BudgetPacePanel row={personal} compact />}
         {view.tickets.length > 0 && (
           <Disclosure
             title={

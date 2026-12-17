@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { BudgetScreen } from './BudgetScreen';
 import { ApiError } from '@/api/client';
 import type { BudgetContext } from '@travel-budget/contracts';
+vi.mock('./BudgetPacePanel', () => ({ SavedBudgetPace: 'SavedBudgetPace' }));
 const h = vi.hoisted(() => ({
   values: [] as unknown[],
   refs: [] as { current: unknown }[],

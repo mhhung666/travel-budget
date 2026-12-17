@@ -20,6 +20,8 @@
 
 Chrome、iOS 與 Android 模擬器另驗[旅行卡片](../../../docs/design/MY_TRIPS.md#本人分攤估算)與[新旅行](../../../docs/design/BASE_CURRENCY_CREATION.md#建立與搜尋)。固定測試匯率下，本人分攤 USD 8 約為 TWD 256，待收付仍為 USD 12.10。將顯示幣別設為 USD 後開啟建立表單，預選 TWD，按捷徑切換至 USD，未送出。
 
+Chrome、iOS 和 Android 模擬器已比對[個人統計](../../../docs/design/BASE_CURRENCY_CREATION.md#個人顯示幣別)與[個人預算](../../../docs/design/README.md#個人預算與進度)。使用隔離帳號、固定報價，跨旅行分攤合計 USD 11.13。分別從項目開啟原始支出並返回。六天行程的第三天，帳本總預算 TWD 125、已花 100，每日可用 6.25，依進度推估全程 200。支出日與預算參考日匯率不同時，分開顯示花費約 USD 3.13 與餘額約 USD 0.80。
+
 ## P5 跨平台流程
 
 以一般成員身分找出東京自由行，從今日概覽開啟東京晴空塔，檢查訂位、活動分攤、記帳預填及返回焦點，再到結算核對餘額。共用[操作規格](../../../docs/design/README.md#介面與互動)與[測試資料](../../web/scripts/itinerary-ledger-fixture.mjs)。

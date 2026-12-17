@@ -66,7 +66,7 @@ it('persists names from validated trip lists without amounts, descriptions or pr
   expect(JSON.stringify(snapshot)).not.toContain('mySpent');
   expect(JSON.stringify(snapshot)).not.toContain('Private description');
 });
-it.each(['trip', 'expense-options', 'expenses', 'settlement', 'itinerary'])(
+it.each(['trip', 'expense-options', 'expenses', 'settlement', 'itinerary', 'personal-budget'])(
   'hides %s denial immediately and across a reopened catalog',
   async (resource) => {
     const h = await setup();
@@ -110,6 +110,7 @@ it('does not revoke trip access for a missing individual expense or refresh tran
   await h.catalog.rememberOptions(scope, tripId, options);
   for (const [resource, error] of [
     ['expense', new ApiError('NOT_FOUND', 404)],
+    ['personal-budget', new ApiError('HTTP_ERROR', 404)],
     ['expense-options', new ApiError('REFRESH_ERROR', 403, undefined, 'refresh')],
     ['trip', new ApiError('TIMEOUT')],
   ] as const) {

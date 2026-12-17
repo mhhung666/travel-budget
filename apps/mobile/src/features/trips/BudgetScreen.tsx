@@ -10,6 +10,7 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import { onlineManager } from '@tanstack/react-query';
 import { budgetContextV2Schema, type BudgetContext, type BudgetInput } from '@/api/contracts';
 import { Disclosure } from '@/components/Disclosure';
+import { SavedBudgetPace } from './BudgetPacePanel';
 import { spacing } from '@/theme/tokens';
 import { FormPage } from '@/components/screen';
 import { goBack } from '@/components/navigation';
@@ -268,6 +269,7 @@ export function BudgetScreen({ tripId, source }: { tripId: string; source?: stri
       )}
       <DetailRow label={t.mySpent} value={f.money(spent)} />
       <DetailRow label={t.budgetLimit} value={limit == null ? t.notSet : f.money(limit)} />
+      {!code && context && limit !== null && <SavedBudgetPace context={context} />}
     </Card>
   );
   const field = (
