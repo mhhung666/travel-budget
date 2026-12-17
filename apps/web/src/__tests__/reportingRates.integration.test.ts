@@ -1,0 +1,123 @@
+// @vitest-environment node
+import { randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { up, down } from '../../migrations/20261217152000-reporting-rates.js';
+import { readReportRates } from '@/lib/reportingRates';
+
+vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
+const uri = process.env.MONGODB_MEMBER_TEST_URI;
+const optIn = process.env.MONGODB_MEMBER_TEST_ALLOW_WRITES === '1';
+if ((uri || optIn) && !(uri && optIn))
+  throw new Error('Owned database URI and write opt-in are both required');
+
+const expense = { currency: 'JPY', date: '2024-02-29' };
+const usd = { base: 'TWD', quote: 'USD', rate: 1 / 32, date: expense.date };
+const jpy = { base: 'TWD', quote: 'JPY', rate: 5, date: expense.date };
+
+it('does not fetch for matching units or future foreign expenses', async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    const future = { currency: 'USD', date: '2999-12-31' };
+    const rates = await readReportRates([expense, future], 'JPY');
+    expect(rates.quote(expense)).toEqual({ rate: 1, quoteDate: null });
+    expect(rates.quote(future)).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+describe.skipIf(!uri || !optIn)('daily report rates on a dedicated database', () => {
+  let owned = false;
+  const db = () => mongoose.connection.db!;
+  beforeAll(async () => {
+    await mongoose.connect(uri!, {
+      dbName: `tb_rates_${randomUUID().replaceAll('-', '')}`,
+      autoIndex: false,
+      autoCreate: false,
+    });
+    expect(await db().listCollections().toArray()).toHaveLength(0);
+    owned = true;
+    await up(db());
+    await up(db());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  afterAll(async () => {
+    try {
+      if (owned) await db().dropDatabase();
+    } finally {
+      await mongoose.disconnect();
+    }
+  });
+
+  it('keeps immutable valid quotes, only crosses a common observed day and freezes each detail cutoff', async () => {
+    const initialDate = new Date('2024-02-22');
+    const rows = [
+      usd,
+      { ...jpy, date: '2024-02-28' },
+      { ...jpy, date: '2024-02-22' },
+      { ...usd, date: '2024-02-22' },
+      { ...jpy, date: '2024-02-21' },
+      { ...jpy, date: '2024-02-30' },
+      { ...jpy, date: '2024-03-01' },
+      { ...jpy, rate: 0 },
+      { ...jpy, base: 'USD' },
+      { ...jpy, quote: 'BTC' },
+      { ...jpy, rate: -1 },
+    ];
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json(rows));
+    vi.stubGlobal('fetch', fetcher);
+    const rates = await readReportRates(Array(200).fill(expense), 'USD');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const url = new URL(fetcher.mock.calls[0][0]);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      base: 'TWD',
+      from: '2024-02-22',
+      to: expense.date,
+      quotes: 'JPY,USD',
+    });
+    expect(rates.quote(expense)).toEqual({
+      rate: 0.2 / 32,
+      quoteDate: initialDate.toISOString().slice(0, 10),
+    });
+    expect(await db().collection('fxDailyRates').countDocuments()).toBe(4);
+    fetcher.mockResolvedValueOnce(Response.json([jpy, { ...usd, rate: 1 / 42 }]));
+    const refreshed = await readReportRates([expense], 'USD');
+    expect(refreshed.quote(expense)).toEqual({ rate: 0.2 / 32, quoteDate: expense.date });
+    const cached = await readReportRates([expense], 'USD');
+    expect(cached.quote(expense)).toEqual(refreshed.quote(expense));
+    const past = await readReportRates([expense], 'USD', Date.parse('2024-03-01'));
+    expect(past.quote(expense)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(await db().collection('fxDailyRates').countDocuments()).toBe(5);
+  });
+
+  it('never prices an unavailable currency as 0 or 1 and does not extend beyond seven calendar days', async () => {
+    const next = { ...expense, date: '2024-03-08' };
+    const fetcher = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    vi.stubGlobal('fetch', fetcher);
+    expect((await readReportRates([next], 'TWD')).quote(next)).toBeNull();
+    expect((await readReportRates([next], 'TWD')).quote(next)).toBeNull();
+  });
+
+  it('concurrent requests share one stored quote and rollback leaves historical values intact', async () => {
+    const need = { ...expense, date: '2024-10-07' };
+    let value = 3;
+    const fetcher = vi.fn(async () => Response.json([{ ...jpy, date: need.date, rate: value++ }]));
+    vi.stubGlobal('fetch', fetcher);
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => readReportRates([need], 'TWD'))
+    );
+    expect(results[0].quote(need)?.rate).toBeGreaterThan(0);
+    for (const table of results) expect(table.quote(need)).toEqual(results[0].quote(need));
+    await down(db());
+    await down(db());
+    expect(await db().collection('fxDailyRates').countDocuments({ quoteDate: need.date })).toBe(1);
+    await up(db());
+  });
+});

@@ -4,6 +4,7 @@ export * from './types';
 // Auth actions
 export {
   getCurrentUser,
+  saveCurrencyPreference,
   login,
   register,
   logout,

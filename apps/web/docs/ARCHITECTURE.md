@@ -104,6 +104,12 @@ Web 與 Mobile 的支出修改／刪除經 [expenseMaintenance.ts](../src/lib/ex
 
 `currencySettings.ts` 將既有 Web 正規化與父旅行交易抽為共用服務；`tripManagement.ts` 用獨立 currency HMAC 檢查版本、重新授權 admin，與 `trip.currency` receipt 原子提交，既有支出與已確認內容不回溯更新。Web cache revalidate 失敗不把已提交操作回報失敗。`referenceRates.ts` 共用既有 Frankfurter 每日代理，Web public 與 Mobile bearer adapter 維持各自 envelope／no-store 邊界，沒有新增供應商或 remote 設定。端點、缺值與恢復規則見 [G2a 契約](../../mobile/docs/BACKEND_CONTRACT.md#g2a-旅行幣別與參考匯率)。
 
+## 個人報表匯率
+
+本人 `User.preferredCurrency` 缺值採 TWD，由 [帳號服務](../src/lib/accountProfile.ts) 處理。無須回填舊帳，也不會影響入帳匯率或結算。後端的 [歷史匯率](../src/lib/reportingRates.ts) 只以日期與幣別向 Frankfurter v2 分段取價，按每單位外幣值多少 TWD 存入共用 `fxDailyRates`。部署前以 `pnpm --filter @travel-budget/web migrate:up` 建立來源、幣別及實際報價日的唯一索引。既有報價不覆寫，回復索引也保留歷史值。
+
+同幣直接採用帳本分攤。跨幣只用支出日或往前最多七日的同日報價，未來的支出與缺價以待換算處理。單次查詢限制期間數、併發與等待時間。分頁沿用摘要的報價截止時間，既有表單的最新參考匯率路徑不變。
+
 ## G4a 私人預算 API
 
 `budgetRead.ts` 在 `withTripReadInDatabase` 的授權快照讀本人設定及全旅行支出，呼叫 Web 同一個 `computeBudgetProgress`；只回本人預算、分類進度及 HMAC revision。Mobile `/api/v2/trips/:id/budget` 寫入直接呼叫既有 `writeWebSettings`／`normalizeBudget`，因此 Web 並行修改使用同一 revision、交易與 actor／UUID 指紋。原 receipt 不改寫，手機查詢 adapter 只補 resourceId；隱私、輸入及恢復契約見 [G4a](../../mobile/docs/BACKEND_CONTRACT.md#g4a-個人預算)。

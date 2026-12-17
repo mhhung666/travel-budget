@@ -3,6 +3,7 @@
 import {
   AccountProfileError,
   readAccountDetails,
+  updateCurrencyPreference,
   updateAccountProfile,
 } from '@/lib/accountProfile';
 import {
@@ -10,7 +11,7 @@ import {
   readAccountNotifications,
   updateAccountNotifications,
 } from '@/lib/accountNotifications';
-import type { NotificationPreferences } from '@travel-budget/contracts';
+import type { CurrencyPreference, NotificationPreferences } from '@travel-budget/contracts';
 import { headers } from 'next/headers';
 import {
   AccountEntryError,
@@ -56,7 +57,21 @@ export type AuthUserWithCreatedAt = AuthUser & {
   email: string;
   avatar_url: string | null;
   notify_by_email: boolean;
+  preferred_currency: string;
 };
+
+export const saveCurrencyPreference = withAuth(
+  async (session, input: CurrencyPreference): Promise<ActionResult<CurrencyPreference>> => {
+    try {
+      return { success: true, data: await updateCurrencyPreference(session.userId, input) };
+    } catch (error) {
+      if (error instanceof AccountProfileError)
+        return { success: false, error: error.code, code: error.code };
+      logger.error('Update currency preference failed', error);
+      return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
+    }
+  }
+);
 
 // 不分大小寫的精確比對（取代 Postgres ilike）
 
@@ -90,6 +105,7 @@ export async function getCurrentUser(): Promise<ActionResult<AuthUserWithCreated
         avatar_url: user.avatarUrl ?? null,
         // 缺值（舊資料）視為開啟，與 notify() 的 `!== false` 判定一致。
         notify_by_email: user.notifyByEmail !== false,
+        preferred_currency: user.preferredCurrency,
       },
     };
   } catch (error) {

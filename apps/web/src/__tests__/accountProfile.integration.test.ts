@@ -5,7 +5,8 @@ import bcrypt from 'bcryptjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accountProfileSchema, userSchema, accountProfileInput } from '@travel-budget/contracts';
 import { User } from '@/models';
-import { updateProfile, getCurrentUser } from '@/actions/auth.actions';
+import { updateProfile, getCurrentUser, saveCurrencyPreference } from '@/actions/auth.actions';
+import { GET as readUnit, PATCH as saveUnit } from '@/app/api/v2/me/currency-preference/route';
 import { readAccountDetails, updateAccountProfile } from '@/lib/accountProfile';
 import { loginMobile, refreshMobile } from '@/lib/mobile/session';
 import { GET, PATCH } from '@/app/api/v2/me/profile/route';
@@ -97,6 +98,51 @@ describe.skipIf(!uri || !allowed)('M1 self profile on an owned database', () => 
       displayName: 'Mobile Alice',
     });
     expect(Object.keys(identity).sort()).toEqual(['displayName', 'id', 'username']);
+  });
+  it('shares only the signed-in account’s display currency and preserves strict identity responses', async () => {
+    const original = await User.findById(h.actor).lean();
+    const peer = await User.create({
+      username: 'other',
+      displayName: 'Peer',
+      email: 'other@example.invalid',
+      password: 'unused',
+    });
+    const before = await readUnit(request());
+    expect(before.headers.get('cache-control')).toBe('no-store');
+    expect(before.headers.get('vary')).toBe('Authorization');
+    expect((await before.json()).data).toEqual({ preferredCurrency: 'TWD' });
+    expect((await readUnit(request(undefined, 'invalid'))).status).toBe(401);
+    for (const body of [
+      {},
+      { preferredCurrency: 'usd' },
+      { preferredCurrency: 'ZZZ' },
+      { preferredCurrency: 'USD', userId: peer.id },
+    ]) {
+      expect((await saveUnit(request(body))).status).toBe(400);
+    }
+    expect(await saveCurrencyPreference({ preferredCurrency: 'ZZZ' })).toMatchObject({
+      success: false,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(await User.findById(h.actor).lean()).toEqual(original);
+    expect(await saveCurrencyPreference({ preferredCurrency: 'JPY' })).toEqual({
+      success: true,
+      data: { preferredCurrency: 'JPY' },
+    });
+    expect((await (await readUnit(request())).json()).data).toEqual({ preferredCurrency: 'JPY' });
+    expect((await (await saveUnit(request({ preferredCurrency: 'USD' }))).json()).data).toEqual({
+      preferredCurrency: 'USD',
+    });
+    expect(await getCurrentUser()).toMatchObject({
+      success: true,
+      data: { preferred_currency: 'USD' },
+    });
+    expect((await User.findById(peer._id).lean())?.preferredCurrency).toBeUndefined();
+    expect(await User.findById(h.actor).lean()).toEqual({ ...original, preferredCurrency: 'USD' });
+    expect(accountProfileSchema.safeParse((await (await GET(request())).json()).data).success).toBe(
+      true
+    );
+    expect((await (await me(request())).json()).data).not.toHaveProperty('preferredCurrency');
   });
   it('shares notification preferences across Web and Native with partial updates and actor isolation', async () => {
     const before = await User.findById(h.actor).lean();

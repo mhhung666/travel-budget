@@ -20,6 +20,7 @@ import {
   userSchema,
   accountProfileSchema,
   accountProfileInput,
+  currencyPreferenceSchema,
   notificationPreferencesSchema,
   notificationPreferencesInput,
   inboxCommandInput,
@@ -145,6 +146,7 @@ const schemas = Object.fromEntries(
     PasswordChangeResult: passwordChangeResultSchema,
     AccountProfile: accountProfileSchema,
     AccountProfileInput: accountProfileInput,
+    CurrencyPreference: currencyPreferenceSchema,
     NotificationPreferences: notificationPreferencesSchema,
     NotificationPreferencesInput: notificationPreferencesInput,
     Inbox: inboxSchema,
@@ -346,6 +348,18 @@ const templates = {
       description:
         'Recheck access even for read items. Open returns a destination after marking one read. All marks through the newest listed item inclusive in (createdAt, id) order. Refresh on an unknown outcome.',
       errors: { 404: 'Notification or boundary missing or no longer visible.' },
+    }),
+  },
+  '/me/currency-preference': {
+    get: operation('currencyPreference', 'CurrencyPreference', undefined, {
+      description:
+        'Personal reporting currency. Defaults to TWD for accounts without a preference.',
+      authenticated: true,
+    }),
+    patch: operation('updateCurrencyPreference', 'CurrencyPreference', 'CurrencyPreference', {
+      description:
+        'Save a supported display currency for this account only. Does not convert or change existing ledgers, settlements or expense input defaults.',
+      authenticated: true,
     }),
   },
   '/me/notification-preferences': {

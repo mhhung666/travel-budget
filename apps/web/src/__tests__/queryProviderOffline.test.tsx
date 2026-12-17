@@ -206,7 +206,7 @@ describe('QueryProvider offline startup', () => {
           ? 'invalid json'
           : JSON.stringify({
               timestamp: kind === 'expired' ? 1 : Date.now(),
-              buster: kind === 'incompatible' ? 'old' : 'v15-itinerary-end-day',
+              buster: kind === 'incompatible' ? 'old' : PERSIST_BUSTER,
               clientState: { mutations: [], queries: [] },
             })
       );
@@ -391,7 +391,7 @@ describe('QueryProvider offline startup', () => {
       persistKey,
       JSON.stringify({
         timestamp: Date.now(),
-        buster: 'v15-itinerary-end-day',
+        buster: PERSIST_BUSTER,
         clientState: dehydrate(snapshot),
       })
     );
@@ -445,7 +445,7 @@ describe('QueryProvider offline startup', () => {
         persistKey,
         JSON.stringify({
           timestamp: Date.now(),
-          buster: 'v15-itinerary-end-day',
+          buster: PERSIST_BUSTER,
           clientState: dehydrate(snapshot),
         })
       );
@@ -497,7 +497,7 @@ describe('QueryProvider offline startup', () => {
       persistKey,
       JSON.stringify({
         timestamp: Date.now(),
-        buster: 'v15-itinerary-end-day',
+        buster: PERSIST_BUSTER,
         clientState: dehydrate(snapshot),
       })
     );
@@ -594,7 +594,7 @@ describe('QueryProvider offline startup', () => {
         persistKey,
         JSON.stringify({
           timestamp: now - (older ? 2000 : 0),
-          buster: 'v15-itinerary-end-day',
+          buster: PERSIST_BUSTER,
           clientState: dehydrate(snapshot),
         })
       );
@@ -633,7 +633,7 @@ describe('QueryProvider offline startup', () => {
         persistKey,
         JSON.stringify({
           timestamp: Date.now(),
-          buster: 'v15-itinerary-end-day',
+          buster: PERSIST_BUSTER,
           clientState: dehydrate(snapshot),
         })
       );

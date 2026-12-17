@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { clientRequestIdSchema, idSchema } from './primitives.ts';
+import { clientRequestIdSchema, currencyCodeSchema, idSchema } from './primitives.ts';
 
 export const loginInput = z
   .object({ username: z.string().min(1).max(200), password: z.string().min(1).max(1024) })
@@ -86,6 +86,12 @@ export const displayNameInputSchema = z.string().trim().min(1).max(100);
 export const accountProfileInput = z.object({ displayName: displayNameInputSchema }).strict();
 export const accountProfileSchema = userSchema.extend({ email: z.string() }).strict();
 export type AccountProfile = z.infer<typeof accountProfileSchema>;
+
+// Separate from identity/profile, so installed clients keep their strict response shapes.
+export const currencyPreferenceSchema = z
+  .object({ preferredCurrency: currencyCodeSchema })
+  .strict();
+export type CurrencyPreference = z.infer<typeof currencyPreferenceSchema>;
 
 export const notificationLocaleSchema = z.enum(['zh', 'zh-CN', 'en', 'jp']);
 export const notificationPreferencesSchema = z

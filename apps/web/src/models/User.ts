@@ -23,6 +23,8 @@ const UserSchema = new Schema(
     // Email 寄送時採用的語系（站內通知靠前端依檢視者語系即時渲染，但 Email 由伺服端
     // 寄出，需在此決定語系）。預設 app 預設語系；設定頁存檔時自動帶入當前 UI 語系。
     locale: { type: String, default: 'zh' },
+    // Personal reporting only. Never use this to resolve the unit of an existing ledger.
+    preferredCurrency: { type: String },
   },
   {
     timestamps: { createdAt: true, updatedAt: false },

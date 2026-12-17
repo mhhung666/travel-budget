@@ -143,6 +143,10 @@ U3c-2 修正 MongoDB 8／driver 7.2 的 transaction CSOT／getMore 相容性：�
 
 登入／refresh／`GET /me` 的原 user schema 保持不變，不加入私人 Email 或 ledger；一般成員／公開 DTO 不變。新增端點須先部署相容後端，再發布使用它的 App，沒有 v1／舊回應退路。名稱屬線上設定，沒有帳務 receipt／outbox；丟回應由使用者先讀目前資料再決定，讀到目前名稱不等於證明某次請求終局。
 
+## 個人顯示幣別
+
+本人 bearer `GET/PATCH /api/v2/me/currency-preference` 使用獨立的 `{ preferredCurrency }` 契約，回應 no-store 並依 Authorization 區分。舊帳號缺值時讀為 TWD。PATCH 僅接受後端支援的幣別代碼，拒絕其他欄位，僅更新本人偏好。舊版登入、個人資料、成員和公開 DTO 保持原樣。儲存結果未知時先重新讀取，無帳務收據或離線補送。
+
 ## M2 本人頭像
 
 新增獨立、自身 bearer 的 v2 契約（全部 no-store、Vary Authorization）：

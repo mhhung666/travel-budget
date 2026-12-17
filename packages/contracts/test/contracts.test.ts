@@ -8,6 +8,24 @@ import * as contracts from '../src/index.ts';
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '../src');
 
 describe('@travel-budget/contracts platform independence and public surface', () => {
+  it('isolates account display currency from the existing strict profile', () => {
+    const value = { preferredCurrency: 'JPY' };
+    assert.deepEqual(contracts.currencyPreferenceSchema.parse(value), value);
+    for (const bad of [{}, { ...value, id: 'someone-else' }, { preferredCurrency: 'usd' }]) {
+      assert.equal(contracts.currencyPreferenceSchema.safeParse(bad).success, false);
+    }
+    assert.equal(
+      contracts.accountProfileSchema.safeParse({
+        id: 'a'.repeat(24),
+        username: 'me',
+        displayName: 'Me',
+        email: 'me@example.invalid',
+        ...value,
+      }).success,
+      false
+    );
+  });
+
   it('keeps every src/*.ts module free of server, framework, DOM, and Node I/O dependencies', () => {
     const files = readdirSync(srcDir)
       .filter((name) => name.endsWith('.ts'))
