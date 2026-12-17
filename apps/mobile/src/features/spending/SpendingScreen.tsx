@@ -13,6 +13,7 @@ import { localDate } from '@/i18n/format';
 import { spendingMessages } from '@/i18n/spendingMessages';
 import { currencyMessages } from '@/i18n/currencyMessages';
 import { useOnline } from '@/providers/useOnline';
+import { useLocalClock } from '@/providers/useLocalClock';
 import { spacing } from '@/theme/tokens';
 import { dateInput, spendingOptions, type SpendingSource } from './queries';
 import { SpendingSummaryCard } from './SpendingSummaryCard';
@@ -39,12 +40,12 @@ function ReportScreen({ source }: { source: SpendingSource }) {
   const t = spendingMessages[locale],
     common = useMessages();
   const [choice, choose] = useState<Range>('month');
-  const [custom, setCustom] = useState(() => spendingPreset('month', localDate()));
+  const today = useLocalClock(localDate);
+  const [custom, setCustom] = useState(() => spendingPreset('month', today));
   const [range, setRange] = useState(custom);
   const [editing, edit] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [revision, setRevision] = useState(0);
-  const today = localDate();
   const { startDate, endDate } = choice === 'custom' ? range : spendingPreset(choice, today);
   const query: SpendingQuery = {
     startDate: startDate || undefined,
@@ -120,7 +121,7 @@ function ReportScreen({ source }: { source: SpendingSource }) {
             </Card>
           )}
           <LiveReport
-            key={[startDate, endDate, query.offsetMinutes, revision].join(':')}
+            key={[today, startDate, endDate, query.offsetMinutes, revision].join(':')}
             range={query}
             source={source}
             refresh={() => setRevision((value) => value + 1)}

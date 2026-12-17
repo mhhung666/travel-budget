@@ -1,44 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { matchesPersonalBudget } from '@travel-budget/contracts';
 import { getPersonalBudget } from '@/actions';
 import { useCurrentUser } from '@/hooks/queries/useTripQueries';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { localDateKey } from '@/lib/tripStatus';
+import { useLocalDay } from '@/hooks/useLocalDay';
 import type { TripShell } from '@/types';
-
-function localClock() {
-  const now = new Date();
-  return { day: localDateKey(now), offsetMinutes: -now.getTimezoneOffset() };
-}
 
 export function usePersonalBudget(trip: TripShell | undefined, version: number) {
   const online = useOnlineStatus();
   const active = !!trip?.role && !!trip.ledger && online;
   const account = useCurrentUser(active, { refreshPreference: true });
   const { id, preferred_currency: preferredCurrency } = account.data ?? {};
-  const [{ day, offsetMinutes }, setClock] = useState(localClock);
-  useEffect(() => {
-    if (!active) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const update = () => {
-      clearTimeout(timer);
-      setClock(localClock());
-      const next = new Date();
-      next.setHours(24, 0, 0, 0);
-      timer = setTimeout(update, Math.max(100, next.getTime() - Date.now() + 50));
-    };
-    update();
-    window.addEventListener('focus', update);
-    document.addEventListener('visibilitychange', update);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('focus', update);
-      document.removeEventListener('visibilitychange', update);
-    };
-  }, [active]);
+  const { day, offsetMinutes } = useLocalDay(active);
 
   const tripId = trip?.id;
   const currency = trip?.ledger?.baseCurrency;

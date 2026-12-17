@@ -5,6 +5,7 @@ import { getStats } from '@/actions';
 import type { StatsData, TimeInterval } from '@/types';
 
 interface StatsFilters {
+  offsetMinutes: number;
   baseCurrency?: string;
   displayCurrency?: string;
   startDate?: string;
@@ -29,7 +30,7 @@ interface StatsFilters {
  */
 export function useStats(filters: StatsFilters, enabled = true) {
   const { startDate, endDate, timelineInterval = 'day', timelineFilters = {} } = filters;
-  const offsetMinutes = -new Date().getTimezoneOffset();
+  const { offsetMinutes } = filters;
   const { tripId, category, tag, expenseId, itemId } = timelineFilters;
   return useQuery({
     queryKey: [

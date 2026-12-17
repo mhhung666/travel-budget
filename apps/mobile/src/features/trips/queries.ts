@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
+import { useLocalClock } from '@/providers/useLocalClock';
 import { AppState } from 'react-native';
 import {
   infiniteQueryOptions,
@@ -21,28 +22,6 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { resetTripPages } from './tripListCache';
 import { keepAccessDenial } from '@/features/auth/accessGuard';
 import { localDate } from '@/i18n/format';
-
-// Align the next read with a local minute boundary even if this screen was
-// opened just before midnight. Date-only consumers keep the same value all day.
-function useLocalClock<T>(read: (now: Date) => T) {
-  const [value, setValue] = useState(() => read(new Date()));
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const update = () => {
-      clearTimeout(timer);
-      const now = new Date();
-      setValue(read(now));
-      timer = setTimeout(update, 60_000 - (now.getTime() % 60_000));
-    };
-    const subscription = AppState.addEventListener('change', update);
-    update();
-    return () => {
-      subscription.remove();
-      clearTimeout(timer);
-    };
-  }, [read]);
-  return value;
-}
 
 type TripListMode = Pick<TripListQuery, 'archive' | 'sort'>;
 type ListRequester = Pick<SessionManager, 'requestAs'> & {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
@@ -74,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   client.clear();
+  vi.useRealTimers();
   window.history.replaceState(null, '', '/');
 });
 
@@ -136,6 +137,29 @@ it.each(['', '?preset=all', '?start=2024-02-29&end=2024-02-29'])(
     window.history.replaceState(null, '', '/stats' + search);
     view(<StatsPage />);
     await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+    expect(window.location.search).toBe(search);
+  }
+);
+
+it.each([
+  ['', '2026-02-01', '2026-02-01'],
+  ['?preset=year', '2026-01-01', '2026-02-01'],
+  ['?preset=last30', '2026-01-03', '2026-02-01'],
+  ['?start=2026-01-01&end=2026-01-31', '2026-01-01', '2026-01-31'],
+])(
+  'updates rolling periods on resume and leaves explicit January dates fixed for /stats%s',
+  async (search, startDate, endDate) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 0, 31, 23, 59, 59));
+    window.history.replaceState(null, '', '/stats' + search);
+    view(<StatsPage />);
+    await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+    expect(h.stats).toHaveBeenCalledWith(expect.objectContaining({ endDate: '2026-01-31' }));
+    vi.setSystemTime(new Date(2026, 1, 1, 0, 0, 1));
+    fireEvent(window, new Event('focus'));
+    const dates = expect.objectContaining({ startDate, endDate });
+    await waitFor(() => expect(h.page).toHaveBeenLastCalledWith(dates));
+    expect(h.stats).toHaveBeenLastCalledWith(dates);
     expect(window.location.search).toBe(search);
   }
 );

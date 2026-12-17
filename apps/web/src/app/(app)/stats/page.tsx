@@ -6,17 +6,13 @@ import { useEffect, useRef, useState } from 'react';
 import { StatsDashboard, type StatsDashboardViewState } from '@/components/stats';
 import { useCurrentUser, useStats, useStatsExpensePages } from '@/hooks/queries';
 import type { StatsExpenseSort } from '@/types';
-import { spendingPreset } from '@travel-budget/contracts';
-import { toLocalDateInputValue } from '@/lib/dateInput';
+import { useLocalDay } from '@/hooks/useLocalDay';
+import { readStatsPeriod, statsDateRange, type StatsPeriod } from '@/lib/statsPeriod';
 import {
   DEFAULT_STATS_VIEW_STATE,
   parseStatsViewState,
   writeStatsViewState,
 } from '@/lib/statsViewState';
-
-function defaultRange() {
-  return spendingPreset('month', toLocalDateInputValue(new Date()));
-}
 
 // 登入守衛與 user 注入由 (app)/layout.tsx 的 App Shell 處理。
 export default function StatsPage() {
@@ -25,22 +21,23 @@ export default function StatsPage() {
   const [baseCurrency, setBaseCurrency] = useState<string>();
   const displayCurrency = baseCurrency ? undefined : userQuery.data?.preferred_currency;
 
-  const [filters, setFilters] = useState(defaultRange);
+  const { day, offsetMinutes } = useLocalDay();
+  const [period, setPeriod] = useState<StatsPeriod>('month');
   const [viewState, setViewState] = useState<StatsDashboardViewState>(DEFAULT_STATS_VIEW_STATE);
   const [expenseSort, setExpenseSort] = useState<StatsExpenseSort>('dateDesc');
   const [hydrated, setHydrated] = useState(false);
   const initialUrl = useRef<{ query: string; search: string } | null>(null);
-  const { startDate, endDate } = filters;
+  const { startDate, endDate } = statsDateRange(period, day);
   const setStartDate = (value: string) =>
-    setFilters((current) => ({
+    setPeriod({
       startDate: value,
-      endDate: current.endDate && value > current.endDate ? value : current.endDate,
-    }));
+      endDate: endDate && value > endDate ? value : endDate,
+    });
   const setEndDate = (value: string) =>
-    setFilters((current) => ({
-      startDate: value && current.startDate > value ? value : current.startDate,
+    setPeriod({
+      startDate: value && startDate > value ? value : startDate,
       endDate: value,
-    }));
+    });
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -49,16 +46,7 @@ export default function StatsPage() {
     if (unit && /^[A-Z]{3}$/.test(unit)) setBaseCurrency(unit);
     // URL 是首次載入的外部狀態來源，hydration 完成前不回寫網址。
     setViewState(parseStatsViewState(params));
-    if (params.get('preset') === 'all') {
-      // URL 是外部狀態來源；首次 hydration 後將它還原到 dashboard state。
-      setFilters({ startDate: '', endDate: '' });
-    } else {
-      const queryStart = params.get('start');
-      const queryEnd = params.get('end');
-      if (queryStart || queryEnd) {
-        setFilters({ startDate: queryStart ?? '', endDate: queryEnd ?? '' });
-      }
-    }
+    setPeriod(readStatsPeriod(params));
     setHydrated(true);
   }, []);
 
@@ -66,7 +54,9 @@ export default function StatsPage() {
     if (!hydrated) return;
     const params = new URLSearchParams();
     if (baseCurrency) params.set('currency', baseCurrency);
-    if (!startDate && !endDate) {
+    if (typeof period === 'string') {
+      params.set('preset', period);
+    } else if (!startDate && !endDate) {
       params.set('preset', 'all');
     } else {
       params.set('start', startDate);
@@ -84,7 +74,7 @@ export default function StatsPage() {
         '',
         window.location.pathname + search + window.location.hash
       );
-  }, [startDate, endDate, viewState, hydrated, baseCurrency]);
+  }, [period, startDate, endDate, viewState, hydrated, baseCurrency]);
 
   const {
     data: stats = null,
@@ -95,6 +85,7 @@ export default function StatsPage() {
     refetch,
   } = useStats(
     {
+      offsetMinutes,
       baseCurrency,
       displayCurrency,
       startDate,
@@ -137,8 +128,7 @@ export default function StatsPage() {
   const expenseDetails = expensePages.data?.pages.flatMap((page) => page.items) ?? [];
 
   const handleYearSelect = (year: number) => {
-    setStartDate(`${year}-01-01`);
-    setEndDate(`${year}-12-31`);
+    setPeriod({ startDate: `${year}-01-01`, endDate: `${year}-12-31` });
   };
 
   if (!hydrated) return <StatsDashboardSkeleton />;
@@ -162,10 +152,8 @@ export default function StatsPage() {
       onStartDateChange={setStartDate}
       onEndDateChange={setEndDate}
       onYearSelect={handleYearSelect}
-      onClearDates={() => {
-        setStartDate('');
-        setEndDate('');
-      }}
+      preset={typeof period === 'string' ? period : !startDate && !endDate ? 'all' : null}
+      onPresetChange={setPeriod}
       viewState={viewState}
       onViewStateChange={setViewState}
       expenseDetails={expenseDetails}

@@ -1,10 +1,9 @@
 'use client';
 
 import { Calendar, ArrowRight, ChevronDown } from 'lucide-react';
-import { spendingPreset } from '@travel-budget/contracts';
+import type { StatsPreset } from '@/lib/statsPeriod';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { toLocalDateInputValue } from '@/lib/dateInput';
 
 interface DateRangeFilterProps {
   startDate: string;
@@ -12,7 +11,8 @@ interface DateRangeFilterProps {
   onStartDateChange: (value: string) => void;
   onEndDateChange: (value: string) => void;
   onYearSelect: (year: number) => void;
-  onClearDates: () => void;
+  preset: StatsPreset | null;
+  onPresetChange: (preset: StatsPreset) => void;
   t: (key: string) => string;
 }
 
@@ -31,37 +31,30 @@ export default function DateRangeFilter({
   onStartDateChange,
   onEndDateChange,
   onYearSelect,
-  onClearDates,
+  preset,
+  onPresetChange,
   t,
 }: DateRangeFilterProps) {
-  const now = new Date();
-  const today = toLocalDateInputValue(now);
-  const currentYear = now.getFullYear();
-  const earlier = new Date(currentYear, now.getMonth(), now.getDate() - 29);
+  const currentYear = new Date().getFullYear();
   const presets = [
-    { label: t('thisMonth'), ...spendingPreset('month', today) },
-    { label: t('thisYear'), ...spendingPreset('year', today) },
-    { label: t('last30Days'), startDate: toLocalDateInputValue(earlier), endDate: today },
-    { label: t('allTime'), ...spendingPreset('all', today) },
-  ];
-  const selected = presets.findIndex((p) => p.startDate === startDate && p.endDate === endDate);
+    { label: t('thisMonth'), value: 'month' },
+    { label: t('thisYear'), value: 'year' },
+    { label: t('last30Days'), value: 'last30' },
+    { label: t('allTime'), value: 'all' },
+  ] as const;
   return (
     <section
       aria-label={t('dateRange')}
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
     >
       <div className="flex flex-wrap gap-1">
-        {presets.map((p, i) => (
+        {presets.map((p) => (
           <button
             type="button"
-            key={p.label}
-            className={chipClass(selected === i)}
-            aria-pressed={selected === i}
-            onClick={() => {
-              if (!p.startDate) return onClearDates();
-              onStartDateChange(p.startDate);
-              onEndDateChange(p.endDate);
-            }}
+            key={p.value}
+            className={chipClass(preset === p.value)}
+            aria-pressed={preset === p.value}
+            onClick={() => onPresetChange(p.value)}
           >
             {p.label}
           </button>
@@ -70,7 +63,7 @@ export default function DateRangeFilter({
       <details className="group min-w-0 flex-auto basis-48 open:basis-full">
         <summary
           className={cn(
-            chipClass(selected === -1),
+            chipClass(preset === null),
             'flex w-fit cursor-pointer list-none flex-wrap gap-2 sm:ml-auto [&::-webkit-details-marker]:hidden'
           )}
         >
@@ -86,7 +79,8 @@ export default function DateRangeFilter({
         <div className="mt-2 flex flex-wrap items-end justify-between gap-3 rounded-xl border bg-card p-3">
           <div className="flex flex-wrap gap-1">
             {[currentYear - 2, currentYear - 1, currentYear, currentYear + 1].map((year) => {
-              const active = startDate === year + '-01-01' && endDate === year + '-12-31';
+              const active =
+                preset === null && startDate === year + '-01-01' && endDate === year + '-12-31';
               return (
                 <button
                   key={year}

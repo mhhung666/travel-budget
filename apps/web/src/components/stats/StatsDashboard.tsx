@@ -17,6 +17,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { formatCurrency as formatMoney } from '@/constants/currencies';
 import DateRangeFilter from './DateRangeFilter';
+import type { StatsPreset } from '@/lib/statsPeriod';
 import ExpenseHistogram from './ExpenseHistogram';
 import { ReportCurrency, ReportExpenseAmount } from './ReportCurrency';
 import RuleBasedInsights from './RuleBasedInsights';
@@ -70,7 +71,8 @@ interface StatsDashboardProps {
   onStartDateChange: (date: string) => void;
   onEndDateChange: (date: string) => void;
   onYearSelect: (year: number) => void;
-  onClearDates: () => void;
+  preset: StatsPreset | null;
+  onPresetChange: (preset: StatsPreset) => void;
   viewState: StatsDashboardViewState;
   onViewStateChange: (state: StatsDashboardViewState) => void;
   expenseDetails?: ExpenseDetail[];
@@ -136,7 +138,8 @@ export default function StatsDashboard({
   onStartDateChange,
   onEndDateChange,
   onYearSelect,
-  onClearDates,
+  preset,
+  onPresetChange,
   viewState,
   onViewStateChange,
   expenseDetails = [],
@@ -308,9 +311,10 @@ export default function StatsDashboard({
         updateDetailFilters({ periodStart: undefined, periodEnd: undefined, itemId: undefined });
         onYearSelect(year);
       }}
-      onClearDates={() => {
+      preset={preset}
+      onPresetChange={(value) => {
         updateDetailFilters({ periodStart: undefined, periodEnd: undefined, itemId: undefined });
-        onClearDates();
+        onPresetChange(value);
       }}
       t={t}
     />
@@ -413,7 +417,7 @@ export default function StatsDashboard({
                   variant="outline"
                   onClick={() => {
                     updateViewState({ detailFilters: {} });
-                    onClearDates();
+                    onPresetChange('all');
                   }}
                 >
                   {t('viewAllTime')}

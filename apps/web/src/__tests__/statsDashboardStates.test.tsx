@@ -110,7 +110,8 @@ function renderDashboard(overrides: Partial<React.ComponentProps<typeof StatsDas
     onStartDateChange: vi.fn(),
     onEndDateChange: vi.fn(),
     onYearSelect: vi.fn(),
-    onClearDates: vi.fn(),
+    preset: null,
+    onPresetChange: vi.fn(),
     viewState,
     onViewStateChange: vi.fn(),
     expenseDetails: [
@@ -312,17 +313,17 @@ describe('personal statistics recovery states', () => {
 
   it('offers quick add and all-time actions when a period has no expenses', async () => {
     const user = userEvent.setup();
-    const onClearDates = vi.fn();
+    const onPresetChange = vi.fn();
     const onViewStateChange = vi.fn();
 
-    renderDashboard({ onClearDates, onViewStateChange });
+    renderDashboard({ onPresetChange, onViewStateChange });
 
     expect(screen.queryByText('emptyPeriodTitle')).not.toBeNull();
     expect(screen.getByRole('link', { name: 'logExpense' }).getAttribute('href')).toBe(
       '/quick-add'
     );
     await user.click(screen.getByRole('button', { name: 'viewAllTime' }));
-    expect(onClearDates).toHaveBeenCalledOnce();
+    expect(onPresetChange).toHaveBeenCalledWith('all');
     expect(onViewStateChange).toHaveBeenCalledWith({
       ...viewState,
       detailFilters: {},

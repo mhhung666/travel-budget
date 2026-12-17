@@ -28,7 +28,7 @@ describe('personal statistics mobile date controls', () => {
     const user = userEvent.setup();
     const onStartDateChange = vi.fn();
     const onEndDateChange = vi.fn();
-    const onClearDates = vi.fn();
+    const onPresetChange = vi.fn();
 
     render(
       <DateRangeFilter
@@ -37,7 +37,8 @@ describe('personal statistics mobile date controls', () => {
         onStartDateChange={onStartDateChange}
         onEndDateChange={onEndDateChange}
         onYearSelect={vi.fn()}
-        onClearDates={onClearDates}
+        preset={null}
+        onPresetChange={onPresetChange}
         t={t}
       />
     );
@@ -46,11 +47,35 @@ describe('personal statistics mobile date controls', () => {
     expect(preset.className).toContain('min-h-11');
     preset.focus();
     await user.keyboard('{Enter}');
-    expect(onStartDateChange).toHaveBeenCalledOnce();
-    expect(onEndDateChange).toHaveBeenCalledOnce();
+    expect(onPresetChange).toHaveBeenCalledWith('last30');
+    expect(onStartDateChange).not.toHaveBeenCalled();
+    expect(onEndDateChange).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'allTime' }));
-    expect(onClearDates).toHaveBeenCalledOnce();
+    expect(onPresetChange).toHaveBeenLastCalledWith('all');
+  });
+
+  it('keeps the chosen preset when January gives month and year the same dates', () => {
+    render(
+      <DateRangeFilter
+        startDate="2026-01-01"
+        endDate="2026-01-14"
+        preset="year"
+        onStartDateChange={vi.fn()}
+        onEndDateChange={vi.fn()}
+        onYearSelect={vi.fn()}
+        onPresetChange={vi.fn()}
+        t={t}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'thisYear' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: 'thisMonth' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
   });
 
   it('labels custom date inputs and stacks them for narrow viewports', () => {
@@ -64,7 +89,8 @@ describe('personal statistics mobile date controls', () => {
         onStartDateChange={onStartDateChange}
         onEndDateChange={onEndDateChange}
         onYearSelect={vi.fn()}
-        onClearDates={vi.fn()}
+        preset={null}
+        onPresetChange={vi.fn()}
         t={t}
       />
     );
@@ -84,7 +110,8 @@ describe('personal statistics mobile date controls', () => {
         onStartDateChange={vi.fn()}
         onEndDateChange={vi.fn()}
         onYearSelect={vi.fn()}
-        onClearDates={vi.fn()}
+        preset="all"
+        onPresetChange={vi.fn()}
         t={t}
       />
     );

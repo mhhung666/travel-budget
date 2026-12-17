@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { spendingPreset } from '@travel-budget/contracts';
+import { useLocalClock } from '@/providers/useLocalClock';
 import { localDate } from '@/i18n/format';
 import { useTrip, useTripOverview } from './queries';
 
@@ -57,6 +59,19 @@ it('changes the trip read at local midnight even if the screen opened a fraction
   vi.advanceTimersByTime(200);
   useTrip('trip');
   expect(h.key).toContain(localDate());
+});
+
+it('recalculates month and year for the spending screen with the same device clock', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 0, 31, 23, 59, 59, 800));
+  expect(useLocalClock(localDate)).toBe('2026-01-31');
+  vi.advanceTimersByTime(200);
+  const day = useLocalClock(localDate);
+  expect(spendingPreset('month', day)).toEqual({ startDate: '2026-02-01', endDate: '2026-02-01' });
+  expect(spendingPreset('year', day)).toEqual({ startDate: '2026-01-01', endDate: '2026-02-01' });
+  vi.setSystemTime(new Date(2027, 0, 1, 2));
+  h.foreground();
+  expect(useLocalClock(localDate)).toBe('2027-01-01');
 });
 
 it('uses the same local day for the schedule and the spending query at midnight and resume', () => {
