@@ -26,6 +26,7 @@ import {
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { TripSpaceProvider, type AddExpensePrefill } from './TripSpaceContext';
 import { usePersonalBudget } from './usePersonalBudget';
+import { tripEstimate } from '../tripCardFormat';
 
 /**
  * 行程空間殼（trips/[id]/layout.tsx 掛載，換分頁不重繪）：
@@ -387,8 +388,8 @@ export function TripSpaceShell({
                         className="ml-2 inline-block text-xs tabular-nums"
                         title={tBudget('paceHistorical')}
                       >
-                        <span className="sr-only">{tBudget('paceHistorical')} </span>≈{' '}
-                        {formatCurrency(estimate.spent, estimate.currency, locale)}
+                        <span className="sr-only">{tBudget('paceHistorical')} </span>
+                        {tripEstimate(estimate.spent, estimate.currency, locale)}
                       </span>
                     )}
                   </span>

@@ -4,6 +4,7 @@ import { budgetPace, usedBudgetPercent, type PersonalBudget } from '@travel-budg
 import { ChevronDown } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatCurrency } from '@/constants/currencies';
+import { tripEstimate } from '../tripCardFormat';
 import { useBudgetSnapshot } from './TripSpaceContext';
 
 function Amount({ label, value }: { label: string; value: string }) {
@@ -35,7 +36,6 @@ export function BudgetPacePanel({
   const ledger = row.ledger.baseCurrency;
   const money = (value: number) => formatCurrency(value, ledger, locale);
   const { display } = row;
-  const estimate = (amount: number) => '≈ ' + formatCurrency(amount, display!.currency, locale);
   const reference = display?.reference;
   const warning =
     status === 'near'
@@ -140,14 +140,20 @@ export function BudgetPacePanel({
             <p className="font-semibold text-[var(--ticket)]">{display.currency}</p>
             <dl className="space-y-1">
               {display.spent !== null && (
-                <Amount label={t('paceHistorical')} value={estimate(display.spent)} />
+                <Amount
+                  label={t('paceHistorical')}
+                  value={tripEstimate(display.spent, display.currency, locale)}
+                />
               )}
               {reference && (
                 <>
-                  <Amount label={t('paceTotal')} value={estimate(reference.total)} />
+                  <Amount
+                    label={t('paceTotal')}
+                    value={tripEstimate(reference.total, display.currency, locale)}
+                  />
                   <Amount
                     label={t(remaining != null && remaining < 0 ? 'paceExcess' : 'paceRemaining')}
-                    value={estimate(Math.abs(reference.remaining))}
+                    value={tripEstimate(Math.abs(reference.remaining), display.currency, locale)}
                   />
                 </>
               )}

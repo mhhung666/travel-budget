@@ -51,9 +51,9 @@ it('keeps spending, daily allowance, projections and differently dated conversio
     'NT$125',
     'NT$25',
     '≈ NT$250',
-    '≈ $3.13',
-    '≈ $4',
-    '≈ $0.8',
+    '≈ 3.13 USD',
+    '≈ 4 USD',
+    '≈ 0.8 USD',
     'paceNote',
     'paceRate',
   ])

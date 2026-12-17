@@ -25,7 +25,7 @@ import {
 import { dateFromLocalDateKey, getTripListPhase } from '@/lib/tripStatus';
 import { pickLocalizedName } from '@/lib/utils';
 import { TripCardFrame, TripCardLayout, TripCardSummary } from './TripCardLayout';
-import { cardDates, cardNumber } from './tripCardFormat';
+import { cardDates, cardNumber, tripEstimate } from './tripCardFormat';
 
 export interface TripCardProps {
   trip: TripWithMembers;
@@ -54,7 +54,7 @@ export default function TripCard({
   const money = (amount: number) => `${cardNumber(amount, locale)} ${currency}`;
   const equivalent =
     estimate && estimate.currency !== currency
-      ? `≈ ${cardNumber(estimate.amount, locale)} ${estimate.currency}`
+      ? tripEstimate(estimate.amount, estimate.currency, locale)
       : '';
   const status = isArchived
     ? `${t('tabArchived')}${phase === 'past' ? '' : ` · ${t(`card.phase.${phase}`)}`}`

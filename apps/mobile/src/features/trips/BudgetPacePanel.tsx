@@ -46,7 +46,7 @@ export function BudgetPacePanel({
   const { display } = row;
   const reference = display?.reference;
   const forecast = calendar?.forecast;
-  const estimate = (value: number) => '≈ ' + cardMoney(value, display!.currency, f.locale);
+  const estimate = (value: number, currency: string) => '≈ ' + cardMoney(value, currency, f.locale);
   const warning =
     status === 'near'
       ? t.paceNear
@@ -172,7 +172,7 @@ export function BudgetPacePanel({
                 <DetailRow
                   testID="budget-historical"
                   label={t.paceHistorical}
-                  value={estimate(display.spent)}
+                  value={estimate(display.spent, display.currency)}
                 />
               )}
               {reference && (
@@ -180,12 +180,12 @@ export function BudgetPacePanel({
                   <DetailRow
                     testID="budget-estimate"
                     label={t.paceTotal}
-                    value={estimate(reference.total)}
+                    value={estimate(reference.total, display.currency)}
                   />
                   <DetailRow
                     testID="budget-left-estimate"
                     label={remaining != null && remaining < 0 ? t.paceExcess : t.paceRemaining}
-                    value={estimate(Math.abs(reference.remaining))}
+                    value={estimate(Math.abs(reference.remaining), display.currency)}
                   />
                   <Copy>
                     {formatIcuMessage(f.locale, t.paceRate, {

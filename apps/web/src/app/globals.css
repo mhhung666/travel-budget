@@ -151,6 +151,45 @@
     }
   }
 
+  /* Fit all six shortcuts to the sheet, including at large text sizes. */
+  .expense-quick {
+    container: quick-items / inline-size;
+  }
+
+  .expense-shortcuts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @container quick-items (min-width: 21.5rem) {
+    .expense-shortcuts:lang(zh) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+
+  @container quick-items (min-width: 27rem) {
+    .expense-shortcuts:lang(ja) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+
+  @container quick-items (min-width: 32rem) {
+    .expense-shortcuts:lang(en) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+
+  @container quick-items (max-width: 16.5rem) {
+    .expense-shortcuts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container quick-items (max-width: 10.5rem) {
+    .expense-shortcuts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   .expense-categories {
     container: expense-picker / inline-size;
     width: 100%;

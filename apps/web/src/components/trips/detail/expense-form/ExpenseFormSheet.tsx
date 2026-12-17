@@ -624,26 +624,24 @@ export default function ExpenseFormSheet({
               <div
                 role="group"
                 aria-label={tExpense('form.quick.quickItems')}
-                className={
-                  locale === 'en'
-                    ? 'grid grid-cols-3 gap-1.5 sm:grid-cols-6'
-                    : 'grid grid-cols-3 gap-1.5 min-[375px]:grid-cols-6'
-                }
+                className="expense-quick"
               >
-                {quickItems.map(({ key, description, category }) => (
-                  <Button
-                    key={key}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    aria-pressed={form.description === description && form.category === category}
-                    className="h-auto whitespace-normal rounded-full px-1 text-sm [overflow-wrap:anywhere] aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
-                    onClick={() => pickItem(description, category)}
-                  >
-                    {description}
-                  </Button>
-                ))}
-                <details className="col-span-full">
+                <div className="expense-shortcuts grid gap-1.5">
+                  {quickItems.map(({ key, description, category }) => (
+                    <Button
+                      key={key}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      aria-pressed={form.description === description && form.category === category}
+                      className="h-auto min-h-11 min-w-0 whitespace-normal rounded-full px-1 text-sm [overflow-wrap:anywhere] aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                      onClick={() => pickItem(description, category)}
+                    >
+                      {description}
+                    </Button>
+                  ))}
+                </div>
+                <details className="mt-1.5">
                   <summary className="min-h-11 cursor-pointer py-3 text-center text-sm font-medium text-primary">
                     {tExpense('form.quick.more')}
                   </summary>
