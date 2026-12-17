@@ -2,6 +2,8 @@
 
 從 [Web 與 Mobile 產品設計規格](design/README.md) 查一項功能在兩端怎麼用、哪些規則共用、差異在哪裡。要安裝或啟動專案，從 [根 README](../README.md) 開始。
 
+查看 [Web 與 Mobile 開發路線](../apps/mobile/docs/ROADMAP.md#建議開發順序)，可掌握建議優先順序、目前進度與驗收重點。
+
 ## 按工作找文件
 
 Meta Muse 的[連接教學](../apps/web/docs/plans/EXTERNAL_AI.md#功能權限快速設定)、[工具契約](../apps/web/docs/plans/EXTERNAL_AI.md#工具契約)與[待驗清單](../apps/web/docs/plans/EXTERNAL_AI.md#目前待辦清單)集中在外部 AI 助理文件。
@@ -14,7 +16,7 @@ Meta Muse 的[連接教學](../apps/web/docs/plans/EXTERNAL_AI.md#功能權限�
 | App 可以送哪些請求、收到哪些欄位？ | [contracts 說明](../packages/contracts/README.md)、[schema 入口與領域模組](../packages/contracts/src/index.ts)、[產生的 OpenAPI](../packages/contracts/openapi.json)。[後端實作](../apps/web/docs/MOBILE_API.md) 說明授權與交易；[App 串接](../apps/mobile/docs/BACKEND_CONTRACT.md) 說明失敗處理與恢復 |
 | 如何開發、測試或建置？             | [Workspace 開發規範](DEVELOPMENT.md) · [Web 環境與指令](../apps/web/README.md) · [原生環境與建置](../apps/mobile/docs/DEVELOPMENT.md)                                                                                                                                                                   |
 | 如何操作個別子系統？               | [Web 文件索引](../apps/web/docs/README.md) 含 AI 與相簿維運；[Mobile 文件索引](../apps/mobile/docs/README.md) 含 HTTP 與裝置儲存                                                                                                                                                                        |
-| 哪些已驗、哪些還要做？             | [路線與優先順序](../apps/mobile/docs/ROADMAP.md) · [跨端專規驗收入口](design/README.md#功能專規與驗收) · [本機驗收與重跑步驟](../apps/mobile/docs/LOCAL_ACCEPTANCE.md) · [Web 專項待驗](../apps/web/docs/README.md#待驗與未排程事項)                                                                    |
+| 哪些已驗、哪些還要做？             | [既有項目待驗清單](../apps/mobile/docs/ROADMAP.md#接續) · [跨端專規驗收入口](design/README.md#功能專規與驗收) · [本機驗收與重跑步驟](../apps/mobile/docs/LOCAL_ACCEPTANCE.md) · [Web 專項待驗](../apps/web/docs/README.md#待驗與未排程事項)                                                             |
 
 ## 文件分工與歸檔
 
