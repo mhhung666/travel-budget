@@ -10,7 +10,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import LocationAutocomplete, { LocationOption } from '@/components/location/LocationAutocomplete';
 import { addFriendsToTrip, getLedgerCapabilities } from '@/actions';
-import { useFriends } from '@/hooks/queries';
+import { useCurrentUser, useFriends } from '@/hooks/queries';
 import type { Trip } from '@/types';
 
 import { ResponsiveFormSheet } from '@/components/common';
@@ -78,6 +78,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
   const locale = useLocale();
   const tCurrency = useTranslations('currencyPicker');
   const tCreation = useTranslations('currencyPicker.creation');
+  const tReport = useTranslations('reportCurrency');
   const inFlight = useRef(false);
   const currencyField = useRef<HTMLElement | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -111,6 +112,8 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     !pickerOpen && codes.length === 1 && codes[0] === 'TWD' && baseCurrency === 'TWD';
   const canChoose = !!capabilities.data && codes.length > 0;
   const capabilityReady = online && capabilities.isSuccess && capabilities.fetchStatus === 'idle';
+  const account = useCurrentUser(open && online && !confirmation.frozen);
+  const suggested = account.data?.preferred_currency;
   const canSubmit =
     open &&
     online &&
@@ -534,6 +537,33 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                 <p id="trip-base-help" className="text-sm text-foreground">
                   {tCreation('description')}
                 </p>
+                {suggested &&
+                  suggested !== 'TWD' &&
+                  suggested !== baseCurrency &&
+                  !account.isError &&
+                  capabilityReady &&
+                  codes.includes(suggested) &&
+                  confirmation.ready &&
+                  !locked && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11 h-auto max-w-full whitespace-normal"
+                      onClick={() => {
+                        if (
+                          !capabilityCanCreate(
+                            client.getQueryState<Capabilities>(CAPABILITIES_KEY),
+                            suggested
+                          )
+                        )
+                          return;
+                        changeCurrency(suggested);
+                        currencyField.current?.focus({ preventScroll: true });
+                      }}
+                    >
+                      {tReport('useForTrip', { currency: suggested })}
+                    </Button>
+                  )}
                 <div
                   id="trip-base-status"
                   role="status"

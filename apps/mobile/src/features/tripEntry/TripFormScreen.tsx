@@ -5,6 +5,7 @@ import { Alert, Keyboard, TextInput } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useQuery } from '@tanstack/react-query';
+import { currencyPreferenceSchema } from '@travel-budget/contracts';
 import { ledgerCapabilitiesSchema, tripFieldsSchema } from '@/api/contracts';
 import { Action, Copy, DetailRow, Notice, TextField } from '@/components/ui';
 import { useAppLocale, useMessages } from '@/i18n/useMessages';
@@ -67,6 +68,9 @@ function TripForm({ mode }: { mode: 'create' | 'join' }) {
     manager.getSnapshot().status === 'signedIn' &&
     manager.getSnapshot().user?.id === owner.accountId &&
     manager.api.environment === owner.environment;
+  const requireCurrentOwner = () => {
+    if (!current()) throw new ApiError('CANCELLED');
+  };
   const capabilities = useQuery({
     queryKey: [
       manager.api.environment,
@@ -77,17 +81,14 @@ function TripForm({ mode }: { mode: 'create' | 'join' }) {
     ],
     enabled: mode === 'create' && sameOwner && online,
     queryFn: async ({ signal }) => {
-      const check = () => {
-        if (!current()) throw new ApiError('CANCELLED');
-      };
-      check();
+      requireCurrentOwner();
       const result = await manager.requestAs(
         scope!.accountId,
         '/capabilities',
         ledgerCapabilitiesSchema,
-        { signal, beforeSend: check }
+        { signal, beforeSend: requireCurrentOwner }
       );
-      check();
+      requireCurrentOwner();
       return result;
     },
   });
@@ -132,6 +133,31 @@ function TripForm({ mode }: { mode: 'create' | 'join' }) {
   const start = useRef<TextInput>(null);
   const end = useRef<TextInput>(null);
   const frozen = busy || confirmed || pending;
+  // A suggestion must not change an existing selection or participate in the creation gate.
+  const preference = useQuery({
+    queryKey: [owner.environment, owner.accountId, 'create-currency-suggestion', owner.version],
+    enabled:
+      mode === 'create' &&
+      sameOwner &&
+      online &&
+      !frozen &&
+      recordsReady &&
+      !!capabilities.data?.nonTwdCreationEnabled,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      requireCurrentOwner();
+      const result = await manager.requestAs(
+        owner.accountId!,
+        '/me/currency-preference',
+        currencyPreferenceSchema,
+        { signal, beforeSend: requireCurrentOwner }
+      );
+      requireCurrentOwner();
+      return result;
+    },
+  });
+  const suggested = preference.data?.preferredCurrency;
   const canSubmit =
     sameOwner &&
     online &&
@@ -280,6 +306,27 @@ function TripForm({ mode }: { mode: 'create' | 'join' }) {
           />
           {!pending && !confirmed && (
             <>
+              {suggested &&
+                suggested !== 'TWD' &&
+                suggested !== base &&
+                !preference.isError &&
+                canSubmit &&
+                baseCodes.includes(suggested) && (
+                  <Action
+                    testID="trip-use-display-currency"
+                    variant="secondary"
+                    label={copy.display.useForTrip + ' · ' + suggested}
+                    onPress={() => {
+                      if (
+                        current() &&
+                        latest.current.canSubmit &&
+                        !inFlight.current &&
+                        latest.current.baseCodes.includes(suggested)
+                      )
+                        setBase(suggested);
+                    }}
+                  />
+                )}
               {online && capabilities.isPending && !capabilities.data && (
                 <Copy>{copy.loading}</Copy>
               )}

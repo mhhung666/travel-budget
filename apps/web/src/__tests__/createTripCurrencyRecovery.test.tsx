@@ -58,6 +58,7 @@ vi.mock('@/lib/productEvents', () => ({ trackProductEvent: vi.fn() }));
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => h.desktop }));
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => h.online }));
 vi.mock('@/hooks/queries', () => ({
+  useCurrentUser: () => ({ data: { preferred_currency: 'JPY' } }),
   useFriends: () => ({
     data: { friends: h.friends },
     isPending: false,
@@ -219,6 +220,7 @@ it.each(['TWD', 'USD', 'JPY'])(
   'lost %s response freezes the original body and queries the same UUID despite withdrawn capabilities',
   async (currency) => {
     const entry = await loseResponse(currency);
+    expect(screen.queryByRole('button', { name: /Use my display currency/i })).toBeNull();
     const original = structuredClone(entry.request);
     act(() => {
       client.setQueryData(key, capabilities(false));

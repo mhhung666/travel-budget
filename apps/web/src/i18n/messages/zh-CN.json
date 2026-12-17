@@ -2368,6 +2368,7 @@
     "retryOriginalAction": "重试原删除请求"
   },
   "reportCurrency": {
+    "useForTrip": "使用我的显示币种 · {currency}",
     "title": "显示币种",
     "settingHint": "用于我的旅行、个人统计与年度回顾，旅行结算金额不变。",
     "offline": "联网后才能修改显示币种。",

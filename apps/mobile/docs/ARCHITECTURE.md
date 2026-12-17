@@ -319,6 +319,8 @@ receiptFiles 用 Expo picker／manipulator／filesystem：圖片最長邊 2400�
 
 「我的」只在登入後提供 [顯示幣別](../../../docs/design/BASE_CURRENCY_CREATION.md#個人顯示幣別)。表單依環境、帳號與登入世代重建。CurrencyPreferenceEditor 透過 SessionManager.requestAs 讀寫[本人偏好](BACKEND_CONTRACT.md#本人顯示幣別)，每次送出前檢查連線與 App 前景狀態。選擇後立即儲存，期間避免重複送出。結果不明先重讀，切換帳號後忽略舊回應。只留表單記憶體，不存入裝置偏好、SQLite 或離線佇列。
 
+建立旅行的[顯示幣別捷徑](../../../docs/design/BASE_CURRENCY_CREATION.md#建立與搜尋)以獨立查詢讀取，限本次登入與表單生命週期，不阻擋手選或建立。只有按下捷徑才會改動帳本幣別欄位。
+
 ## M4a 通知偏好
 
 `NotificationEditor` 用 SessionManager.requestAs、登入世代與發送前 online／AppState guard 讀寫本人 v2 偏好；NotificationsScreen 依環境／帳號／登入世代重建表單。設定只留記憶體，不使用裝置 PreferencesStore、私人 Query cache、憑證或支出 outbox。控制器序列化讀寫及雙擊，部分更新只送改動欄位；未知結果禁止再送，成功重讀接受目前設定且不等同原操作 receipt。取消／登出不刪其他已確認工作。兩端 writer 及舊資料預設見 [M4a 契約](BACKEND_CONTRACT.md#m4a-本人通知偏好)。

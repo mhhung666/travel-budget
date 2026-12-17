@@ -66,7 +66,7 @@
 
 `/api/public/*` 包含免登入的公開分享路由；旅行資料的公開閱讀使用獨立白名單。隱私與 DTO 契約見 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
-建立旅行時可搜尋後端支援的帳本基準幣別，建立後固定。[兩端建立流程](../../../docs/design/BASE_CURRENCY_CREATION.md)
+建立旅行時可搜尋後端支援的帳本基準幣別，或一鍵選用自己的顯示幣別。帳本預選 TWD，建立後固定。[兩端建立流程](../../../docs/design/BASE_CURRENCY_CREATION.md#建立與搜尋)
 
 ## 使用限制
 

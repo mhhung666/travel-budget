@@ -2368,6 +2368,7 @@
     "retryOriginalAction": "元の削除リクエストを再試行"
   },
   "reportCurrency": {
+    "useForTrip": "自分の表示通貨を使う · {currency}",
     "title": "表示通貨",
     "settingHint": "旅行一覧、個人統計、年間の振り返りに使います。旅行の精算額は変わりません。",
     "offline": "表示通貨の変更には接続が必要です。",

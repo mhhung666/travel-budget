@@ -5,6 +5,7 @@ export const currencyMessages: Record<
   AppLocale,
   {
     display: {
+      useForTrip: string;
       title: string;
       scope: string;
       saved: string;
@@ -30,6 +31,7 @@ export const currencyMessages: Record<
 > = {
   zh: {
     display: {
+      useForTrip: '使用我的顯示幣別',
       title: '顯示幣別',
       scope:
         '選擇後會自動儲存到帳號，用於旅行卡片及網頁版的個人統計與年度回顧。旅行帳本與結算金額不變。',
@@ -72,6 +74,7 @@ export const currencyMessages: Record<
   },
   'zh-CN': {
     display: {
+      useForTrip: '使用我的显示币种',
       title: '显示币种',
       scope:
         '选择后会自动保存到账户，用于旅行卡片及网页版的个人统计与年度回顾。旅行账本与结算金额不变。',
@@ -114,6 +117,7 @@ export const currencyMessages: Record<
   },
   en: {
     display: {
+      useForTrip: 'Use my display currency',
       title: 'Display currency',
       scope:
         'Your choice is saved automatically for trip cards and for personal statistics and year in review on the web. Trip ledgers and settlements stay unchanged.',
@@ -157,6 +161,7 @@ export const currencyMessages: Record<
   },
   jp: {
     display: {
+      useForTrip: '自分の表示通貨を使う',
       title: '表示通貨',
       scope:
         '選択するとアカウントに自動保存され、旅行一覧とウェブ版の個人統計・年間の振り返りに反映されます。旅行の帳簿と精算額は変わりません。',

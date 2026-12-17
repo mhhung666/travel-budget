@@ -2375,6 +2375,7 @@
     "retryOriginalAction": "Retry original deletion"
   },
   "reportCurrency": {
+    "useForTrip": "Use my display currency · {currency}",
     "title": "Display currency",
     "settingHint": "For My Trips, personal statistics and year in review. Trip settlements stay unchanged.",
     "offline": "Connect to change your display currency.",

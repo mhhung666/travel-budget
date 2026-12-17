@@ -5,8 +5,14 @@ import { ApiError } from '@/api/client';
 import { messages } from '@/i18n/messages';
 import { TripFormScreen } from './TripFormScreen';
 import { InvitationScreen } from './InvitationScreen';
+type ReadOptions = {
+  queryKey: unknown[];
+  enabled: boolean;
+  queryFn: (args: { signal?: AbortSignal }) => Promise<unknown>;
+};
 const h = vi.hoisted(() => ({
   environment: 'https://test/api/v1',
+  preferred: 'TWD',
   status: 'signedIn',
   caps: {
     data: { nonTwdCreationEnabled: false, supportedBaseCurrencies: ['TWD'] } as
@@ -31,13 +37,9 @@ const h = vi.hoisted(() => ({
     isFetching: false,
     refetch: vi.fn(),
   },
-  query: undefined as
-    | undefined
-    | {
-        queryKey: unknown[];
-        enabled: boolean;
-        queryFn: (args: { signal?: AbortSignal }) => Promise<unknown>;
-      },
+  query: undefined as ReadOptions | undefined,
+  suggestion: undefined as ReadOptions | undefined,
+  preferenceError: false,
   prevent: false,
   leave: undefined as undefined | ((args: { data: { action: unknown } }) => void),
   dispatch: vi.fn(),
@@ -66,6 +68,10 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (options: typeof h.query) => {
+    if (options?.queryKey[2] === 'create-currency-suggestion') {
+      h.suggestion = options;
+      return { data: { preferredCurrency: h.preferred }, isError: h.preferenceError };
+    }
     h.query = options;
     return h.caps;
   },
@@ -200,6 +206,9 @@ async function openInvitation() {
   return dispose;
 }
 beforeEach(() => {
+  h.preferred = 'TWD';
+  h.preferenceError = false;
+  h.suggestion = undefined;
   vi.clearAllMocks();
   h.values = [];
   h.refs = [];
@@ -435,6 +444,52 @@ function selectBase(code: string) {
 function enabledCurrencies() {
   h.caps.data = { nonTwdCreationEnabled: true, supportedBaseCurrencies: ['TWD', 'USD', 'JPY'] };
 }
+it('offers only an explicit, supported account suggestion without overwriting an edited or pending base', () => {
+  h.preferred = 'USD';
+  expect(nodes(render()).some((n) => n.props.testID === 'trip-use-display-currency')).toBe(false);
+  expect(h.suggestion?.enabled).toBe(false);
+  enabledCurrencies();
+  edit('trip-name', 'Trip');
+  expect(currencyField().props.value).toBe('TWD');
+  press('trip-use-display-currency');
+  expect(currencyField().props.value).toBe('USD');
+  expect(h.confirm).not.toHaveBeenCalled();
+  h.preferred = 'JPY';
+  expect(currencyField().props.value).toBe('USD');
+  press('trip-confirm');
+  expect(h.confirm.mock.calls[0][1].body.base_currency).toBe('USD');
+  expect(nodes(render()).some((n) => n.props.testID === 'trip-use-display-currency')).toBe(false);
+  expect(h.suggestion?.enabled).toBe(false);
+});
+it('keeps manual selection and confirmation available when the preference is unavailable', () => {
+  enabledCurrencies();
+  h.preferred = 'USD';
+  h.online = false;
+  expect(nodes(render()).some((n) => n.props.testID === 'trip-use-display-currency')).toBe(false);
+  expect(h.suggestion?.enabled).toBe(false);
+  h.online = true;
+  h.preferenceError = true;
+  edit('trip-name', 'Manual');
+  expect(nodes(render()).some((n) => n.props.testID === 'trip-use-display-currency')).toBe(false);
+  selectBase('JPY');
+  press('trip-confirm');
+  expect(h.confirm.mock.calls[0][1].body.base_currency).toBe('JPY');
+});
+it('rejects an account suggestion from a replaced session without changing the form', async () => {
+  enabledCurrencies();
+  render();
+  const query = h.suggestion!;
+  expect(query.enabled).toBe(true);
+  expect(query.queryKey).toEqual([h.environment, h.account, 'create-currency-suggestion', 1]);
+  h.request.mockImplementationOnce(async (_id, path, _schema, options) => {
+    expect(path).toBe('/me/currency-preference');
+    options.beforeSend();
+    h.version++;
+    return { preferredCurrency: 'USD' };
+  });
+  await expect(query.queryFn({})).rejects.toMatchObject({ code: 'CANCELLED' });
+  expect(h.confirm).not.toHaveBeenCalled();
+});
 it('currency-only changes prompt on leaving; same value and search-panel navigation do not make the form dirty', () => {
   enabledCurrencies();
   render();

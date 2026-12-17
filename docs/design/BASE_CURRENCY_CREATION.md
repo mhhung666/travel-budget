@@ -13,7 +13,8 @@ Web 與 App「我的 → 顯示幣別」線上儲存同一帳號偏好，未設�
 
 ## 建立與搜尋
 
-- 「帳本基準幣別」放在名稱下方，預選 TWD，顯示代碼、本地化名稱與建立後無法更改的說明。候選來自後端 `supportedBaseCurrencies`。現行後端固定回傳 `nonTwdCreationEnabled: true`；舊後端或快取回傳 false 時，客戶端只允許清單中的 TWD。[後端能力](../../apps/web/src/lib/ledger.ts)
+- 帳本預設仍為 TWD。若顯示幣別為其他支援的幣別，Web 與 App 可按「使用我的顯示幣別」填入本次表單，確認建立才生效。偏好讀取失敗時仍可手選，晚到的結果也不會覆蓋已選值或待確認的操作。
+- 「帳本基準幣別」放在名稱下方，顯示代碼、本地化名稱與建立後無法更改的說明。候選來自後端 `supportedBaseCurrencies`。現行後端固定回傳 `nonTwdCreationEnabled: true`。舊後端或快取回傳 false 時，客戶端只允許清單中的 TWD。[後端能力](../../apps/web/src/lib/ledger.ts)
 - Web 與 App 都可用代碼、四語名稱或英文名稱搜尋。空搜尋先列常用幣別，其餘依代碼排序；搜尋時依完整代碼、代碼前綴、其他命中排序。只有明確選取才更新，取消、清除、輸入法確認均保留原值。四語名稱無法取得時顯示代碼。[共用搜尋案例](../../test-fixtures/currency-selection.json)
 - Web 桌面提供鍵盤單選，窄版在原表單內搜尋；App 使用可捲動的搜尋視窗。選項同時顯示代碼與名稱，支援已選狀態朗讀，關閉後回到原欄位。[Web 選擇器](../../apps/web/src/components/trips/CurrencyPicker.tsx) · [App 選擇器](../../apps/mobile/src/features/tripEntry/BaseCurrencyField.tsx)
 

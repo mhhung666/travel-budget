@@ -18,6 +18,8 @@
 
 使用同一個隔離帳號。Android 模擬器從「我的 → 顯示幣別」搜尋 USD，iPhone 模擬器讀回後改成 JPY，再回 Android 重新整理。開啟 Web 個人統計，切回 TWD，檢查年度回顧及原始分攤。已在兩平台 Expo Go 和 Chrome 驗證。斷線時結果不明需先重讀，恢復連線不重送。旅行結算、公開分享與原幣不變。換算案例及公開欄位另見 [Web 整合測試](../../web/src/__tests__/webLedger.integration.test.ts)。
 
+Chrome、iOS 與 Android 模擬器另驗[旅行卡片](../../../docs/design/MY_TRIPS.md#本人分攤估算)與[新旅行](../../../docs/design/BASE_CURRENCY_CREATION.md#建立與搜尋)。固定測試匯率下，本人分攤 USD 8 約為 TWD 256，待收付仍為 USD 12.10。將顯示幣別設為 USD 後開啟建立表單，預選 TWD，按捷徑切換至 USD，未送出。
+
 ## P5 跨平台流程
 
 以一般成員身分找出東京自由行，從今日概覽開啟東京晴空塔，檢查訂位、活動分攤、記帳預填及返回焦點，再到結算核對餘額。共用[操作規格](../../../docs/design/README.md#介面與互動)與[測試資料](../../web/scripts/itinerary-ledger-fixture.mjs)。

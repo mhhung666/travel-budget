@@ -13,6 +13,7 @@ import jp from '@/i18n/messages/jp.json';
 
 vi.unmock('next-intl');
 const h = vi.hoisted(() => ({
+  preferred: 'TWD',
   desktop: true,
   online: true,
   read: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock('@/lib/productEvents', () => ({ trackProductEvent: vi.fn() }));
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => h.desktop }));
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => h.online }));
 vi.mock('@/hooks/queries', () => ({
+  useCurrentUser: () => ({ data: { preferred_currency: h.preferred } }),
   useFriends: () => ({
     data: { friends: h.friends },
     isPending: false,
@@ -67,6 +69,7 @@ beforeEach(() => {
   );
   vi.clearAllMocks();
   h.desktop = true;
+  h.preferred = 'TWD';
   h.online = true;
   h.friends = [];
   h.read.mockResolvedValue(success());
@@ -130,6 +133,26 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+it('only uses the preferred currency when explicitly requested, without creating or changing the account', async () => {
+  h.preferred = 'USD';
+  h.read.mockResolvedValue(success(true, ['USD', 'TWD', 'JPY']));
+  const user = userEvent.setup();
+  const { update } = mount();
+  await ready();
+  expect(field()).toHaveTextContent('TWD');
+  await user.click(screen.getByRole('button', { name: /Use my display currency.*USD/i }));
+  expect(field()).toHaveTextContent('USD');
+  expect(field()).toHaveFocus();
+  expect(h.confirm).not.toHaveBeenCalled();
+  h.preferred = 'JPY';
+  update();
+  expect(field()).toHaveTextContent('USD');
+  await user.type(name(), 'Trip');
+  await user.click(create());
+  await waitFor(() => expect(h.confirm).toHaveBeenCalledOnce());
+  expect(h.confirm.mock.calls[0][1].body).toMatchObject({ name: 'Trip', base_currency: 'USD' });
+});
+
 it('keeps TWD and editable name while loading, and guards both button and form submission', async () => {
   const pending = deferred<ReturnType<typeof success>>();
   h.read.mockReturnValue(pending.promise);
@@ -148,10 +171,12 @@ it('keeps TWD and editable name while loading, and guards both button and form s
 });
 
 it('a closed gate shows a readonly TWD value, an immutable rule and no useless picker', async () => {
+  h.preferred = 'USD';
   h.read.mockResolvedValue(success(false));
   mount();
   await ready();
   expect(field()).toHaveAttribute('role', 'group');
+  expect(screen.queryByRole('button', { name: /Use my display currency/i })).toBeNull();
   expect(field()).not.toHaveAttribute('aria-haspopup');
   expect(field()).toHaveTextContent('TWD · New Taiwan Dollar');
   expect(screen.getByText('Currently only TWD · New Taiwan Dollar is available')).toBeVisible();
