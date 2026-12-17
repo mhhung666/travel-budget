@@ -8,7 +8,7 @@ import { colors } from '@/theme/tokens';
 import { ItineraryScreen, ActivityCard } from './ItineraryScreen';
 import { locationName } from './presentation';
 import { ActivityDetails, LocationDetails } from './ActivityDetails';
-vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
+vi.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: vi.fn() } }));
 const h = vi.hoisted(() => ({
   selected: null as string | null,
   fontScale: 1,
@@ -35,6 +35,7 @@ vi.mock('@/features/trips/queries', () => ({
 vi.mock('./DayActions', () => ({ DayActions: 'DayActions' }));
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
+  useLayoutEffect: vi.fn(),
   useRef: () => ({ current: null }),
   useState: () => [
     h.selected,
@@ -342,6 +343,12 @@ it('links member activities to expense entry and details using IDs alone, hiding
   };
   const tree = row();
   expect(find(tree, 'children', 'My share JPY3.5')).toBeDefined();
+  const ledger = `activity-ledger-${activity.id}`;
+  expect(find(tree, 'testID', ledger).props.style).toHaveProperty('flexDirection', 'row');
+  h.fontScale = 3.1;
+  const large = row();
+  expect(find(large, 'testID', ledger).props.style).toHaveProperty('flexDirection', 'column');
+  expect(find(large, 'children', 'My share JPY3.5')).toBeDefined();
   expect(find(screen(), 'children', 'Day total JPY6.17')).toBeDefined();
   find(tree, 'testID', `activity-record-${activity.id}`).props.onPress();
   expect(router.push).toHaveBeenCalledWith({

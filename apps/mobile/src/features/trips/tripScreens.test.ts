@@ -711,6 +711,10 @@ it('UX-T compact finances always stack despite iPad width, and the card has no n
   const main = find(tree, 'testID', `trip-${trip.id}`);
   expect(nodes(main).filter((n) => n.props.onPress)).toHaveLength(1);
   expect(main.props.accessibilityLabel).toContain(trip.destination);
+  const withoutDestination = TripCard({ trip: { ...trip, destination: null } });
+  const label = find(withoutDestination, 'testID', `trip-${trip.id}`).props.accessibilityLabel;
+  expect(label).not.toMatch(/,\s*,/);
+  expect(label).toContain(messages.en.memberCount);
   expect(main.props.accessibilityLabel).toContain(messages.en.openTrip);
   const more = find(tree, 'testID', `trip-more-${trip.id}`);
   expect(more.props.accessibilityLabel).toContain(trip.name);

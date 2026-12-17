@@ -2,16 +2,35 @@
 
 此流程啟動 `apps/web` 的實際 HTTP routes 與獨立 MongoDB，提供可丟棄的測試帳號。自動檢查不依賴正式資料或遠端服務，也不取代原生 SecureStore、操作介面與真機驗收。
 
-更新：2026-11-19。此文件保留可重跑操作與尚未驗收案例；工程／歷史裝置結果集中至 [封存摘要](archive/README.md) 與 [證據](archive/ACCEPTANCE.md)。iPhone／iPad 優先、Android 後續裝置工作延後；舊 TWD／U 例子以現行基準幣別／名冊／T3b 規則為準。
+更新於 2026-12-17。此文件保留可重跑操作與尚未驗收案例；工程／歷史裝置結果集中至 [封存摘要](archive/README.md) 與 [證據](archive/ACCEPTANCE.md)。iPhone／iPad 優先、Android 後續裝置工作延後；舊 TWD／U 例子以現行基準幣別／名冊／T3b 規則為準。
 
 | 範圍              | 狀態                                                                                                      |
 | ----------------- | --------------------------------------------------------------------------------------------------------- |
+| P5                | [跨平台流程](#p5-跨平台流程)使用同一趟三天旅行核對行程、記帳與結算。                                      |
 | T、UX-T3          | T1–T3b、UX-T1／UX-T2 與卡片簡化已實作；卡片工程／Web 元件驗收見共同設計，原生與完整流程／使用者驗證待驗。 |
 | M、G、U           | 已交付功能的獨立審查、iOS／閱讀器、真 R2 與郵件仍按各節核對。                                             |
 | B4                | 跨端精確帳務與舊資料恢復未結案；非 TWD 新建固定開放、未部署。                                             |
 | A／C／D 舊缺口、F | 保留原暫緩與未驗狀態，見 [剩餘驗收](#尚未完成的驗收)；不將歷史通過外推為目前全功能通過。                  |
 
 重跑時先選目的：準備隔離後端看 [先決條件](#先決條件) 與 [保留環境供裝置操作](#保留環境供裝置操作)；操作原生流程看 [每平台操作表](#每平台操作表)；核對兩端金額看 [B4 固定帳務案例](#b4-固定帳務案例)。各階段的交接記錄保留當時的工具、資料與限制，跨日活動較新的實測集中在下節。
+
+## P5 跨平台流程
+
+用一般成員「小米」找出東京自由行，從今日概覽開啟東京晴空塔，檢查訂位、活動分攤、記帳預填及返回焦點，再到結算核對餘額。共用[操作規格](../../../docs/design/README.md#介面與互動)與[測試資料](../../web/scripts/itinerary-ledger-fixture.mjs)。
+
+- 今天全團付款 NT$142。旅伴付的 NT$100 分配到三天，本人分攤 NT$25。本人為活動付四筆共 NT$42，兩人均攤。第二天合計 NT$75.33，活動本人分攤 NT$21，整趟本人分攤 NT$46，剩餘預算 NT$954，待付 NT$4。
+- `pnpm --filter @travel-budget/web test:mobile-api` 會核對實際 HTTP 回應。要操作畫面，改用[保留環境](#保留環境供裝置操作)，裝置日期須與測試旅行第二天相同。先確認 Metro 實際使用隔離 API，再以 `mobile-itinerary` 登入並留在「我的旅行」頁頂。
+- 在專案根目錄設定該次 `FIXTURE_PATH`（暫存的 `fixture.json`）與模擬器 `DEVICE`。Expo Go 的 `MAESTRO_APP_ID` 在 iOS 用 `host.exp.Exponent`，Android 用 `host.exp.exponent`。兩平台依序執行。流程會開啟表單、續填既有測試草稿並返回，不會送出或捨棄。截圖只存於私有暫存目錄。
+
+```bash
+export MAESTRO_APP_ID=host.exp.Exponent # Android 改用 host.exp.exponent
+export MAESTRO_TRIP_ID=$(node -p "require(process.argv[1]).itineraryLedger.tripId" "$FIXTURE_PATH")
+export MAESTRO_ACTIVITY_ID=$(node -p "require(process.argv[1]).itineraryLedger.activityId" "$FIXTURE_PATH")
+export MAESTRO_REMAINING=954 MAESTRO_PAYABLE=4 MAESTRO_TOTAL=142
+maestro --device "$DEVICE" test --debug-output "$(mktemp -d)" apps/mobile/maestro/flows/itinerary-ledger.yaml
+```
+
+本機 iPhone 模擬器與 Android 模擬器已驗四語、深淺色、預設與大字級，核對截圖、可及名稱、返回與數字鍵盤。另用同一隔離旅行分別從三端實際新增支出，核對每筆只入帳一次。iOS 模擬結算 503、Android 中斷本機 API 連線，恢復後可重試。尚未驗真機、iPad、VoiceOver／TalkBack 實際朗讀與一般使用者操作時間。
 
 ## 跨日活動驗收
 
@@ -397,6 +416,7 @@ pnpm --filter @travel-budget/web dev:mobile-api
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mobile-a`                                                                       | 22 筆：共用旅行、20 筆未來旅行、1 筆封存旅行；共用旅行本人花費 50、應收 50.01、預算 1,000                                                                                                       |
 | `mobile-b`                                                                       | 共用旅行與 B 專屬旅行；共用旅行本人花費 50.01、應付 50.01、預算 9,000                                                                                                                           |
+| `mobile-itinerary`／`mobile-itinerary-b`                                         | [P5 三天旅行](#p5-跨平台流程)，一般成員／管理員，旅行與活動 ID 見 `fixture.json` 的 `itineraryLedger`。                                                                                         |
 | `mobile-empty`                                                                   | 無旅行                                                                                                                                                                                          |
 | `mobile-ledger`／`mobile-ledger-b`                                               | 支出與結算 fixture：Ledger 旅行（48 筆）、Settled ledger（已結清）、Empty ledger（無支出）                                                                                                      |
 | `mobile-writer`／`mobile-writer-b`／`mobile-writer-removed`／`mobile-writer-out` | 線上新增 fixture：Writer 旅行（無支出；前三者與一名虛擬成員為成員，`mobile-writer` 為管理員，`mobile-writer-out` 不是成員）；手機新增畫面的原生流程以 `mobile-writer` 與 `mobile-writer-b` 操作 |

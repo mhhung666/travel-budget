@@ -1,0 +1,150 @@
+appId: ${MAESTRO_APP_ID}
+---
+# Signed-in isolated member on My Trips. Opens the linked form without submitting.
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: trip-action-${MAESTRO_TRIP_ID}
+    visibilityPercentage: 85
+    timeout: 45000
+- takeScreenshot: ledger-trips
+- tapOn:
+    id: trip-${MAESTRO_TRIP_ID}
+    point: '30%,60%'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: today-next
+    visibilityPercentage: 75
+    timeout: 45000
+- takeScreenshot: ledger-today
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: today-remaining
+    centerElement: true
+    visibilityPercentage: 100
+    timeout: 45000
+- assertVisible: '(?:.*[^0-9])?${MAESTRO_REMAINING}[^0-9]*'
+- takeScreenshot: ledger-budget
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: today-next
+    centerElement: true
+    visibilityPercentage: 100
+    timeout: 45000
+- waitForAnimationToEnd
+- tapOn:
+    id: today-next
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: activity-record-${MAESTRO_ACTIVITY_ID}
+    timeout: 16000
+- takeScreenshot: ledger-target
+- tapOn:
+    id: activity-record-${MAESTRO_ACTIVITY_ID}
+- waitForAnimationToEnd
+# A prior visit can leave a local draft for this test trip. Never discard it.
+- scrollUntilVisible:
+    element:
+      id: 'draft-restore|new-expense-amount'
+    visibilityPercentage: 70
+    timeout: 45000
+- runFlow:
+    when:
+      visible:
+        id: draft-restore
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: draft-restore
+      - waitForAnimationToEnd
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: new-expense-amount
+    visibilityPercentage: 75
+    timeout: 45000
+- takeScreenshot: ledger-entry
+- runFlow:
+    when:
+      platform: iOS
+      visible:
+        id: new-expense-keyboard-done
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: new-expense-keyboard-done
+          waitToSettleTimeoutMs: 1000
+      - waitForAnimationToEnd
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: new-expense-back
+    centerElement: true
+    visibilityPercentage: 100
+    timeout: 45000
+- waitForAnimationToEnd
+- tapOn:
+    id: new-expense-back
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: activity-record-${MAESTRO_ACTIVITY_ID}
+    timeout: 16000
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: trip-navigation-menu
+    visibilityPercentage: 75
+    timeout: 45000
+- waitForAnimationToEnd
+- tapOn:
+    id: trip-navigation-menu
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: trip-settlement
+    visibilityPercentage: 75
+    timeout: 45000
+- waitForAnimationToEnd
+- tapOn:
+    id: trip-settlement
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: settlement-my-balance
+    centerElement: true
+    visibilityPercentage: 100
+    timeout: 45000
+- assertVisible: '(?:.*[^0-9])?${MAESTRO_PAYABLE}[^0-9]*'
+- takeScreenshot: ledger-owe
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: settlement-total
+    centerElement: true
+    visibilityPercentage: 100
+    timeout: 45000
+- assertVisible: '(?:.*[^0-9])?${MAESTRO_TOTAL}[^0-9]*'
+- takeScreenshot: ledger-total
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: trip-back
+    centerElement: true
+    visibilityPercentage: 100
+    timeout: 45000
+- waitForAnimationToEnd
+- tapOn:
+    id: trip-back
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: trip-${MAESTRO_TRIP_ID}
+    visibilityPercentage: 36
+    timeout: 45000

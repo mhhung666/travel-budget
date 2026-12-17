@@ -55,7 +55,7 @@ G1c 另提供成員管理 context／角色、移除、本人退出及旅行刪�
 
 新增 `20261002100000-mobile-session-expiry.js` 為 session／登入限制紀錄建立 TTL 索引。此次實作不執行遠端 migration；正式環境沿用既有 migration 流程。即使 TTL 尚未清理，授權仍會檢查 expiresAt。
 
-從 repository 根執行 `pnpm --filter @travel-budget/web test:mobile-api` 以隔離的資料庫及實際 HTTP 驗證；`dev:mobile-api` 保留環境供裝置操作。交易測試設定見 [Workspace 驗證](../../../docs/DEVELOPMENT.md#契約與驗證)，裝置與故障重跑見 [本機驗收](../../mobile/docs/LOCAL_ACCEPTANCE.md)。
+從 repository 根執行 `pnpm --filter @travel-budget/web test:mobile-api` 以隔離的資料庫及實際 HTTP 驗證；`dev:mobile-api` 保留環境供裝置操作。交易測試設定見 [Workspace 驗證](../../../docs/DEVELOPMENT.md#契約與驗證)，裝置與故障重跑見 [本機驗收](../../mobile/docs/LOCAL_ACCEPTANCE.md)。[P5](../../mobile/docs/LOCAL_ACCEPTANCE.md#p5-跨平台流程) 可用 `mobile-itinerary` 核對本人分攤、行程日合計與結算。
 
 `dev:mobile-api` 的獨立 loopback 控制通道供 Maestro 撤銷／到期隔離帳號的 session，採每次執行的隨機憑證並隨環境關閉。它只在測試腳本內存在，不加入 Next.js routes 或共用契約，也不隨 `--lan` 對外開放。
 

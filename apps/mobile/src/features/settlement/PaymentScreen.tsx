@@ -493,7 +493,8 @@ export function PaymentScreen({
                       inputRef={amount}
                       label={t.amountTwd}
                       kind="amount"
-                      placeholder={t.amountHint}
+                      placeholder="0"
+                      accessibilityHint={t.amountHint}
                       autoCorrect={false}
                       inputAccessoryViewID={amountAccessoryId}
                       returnKeyType="done"

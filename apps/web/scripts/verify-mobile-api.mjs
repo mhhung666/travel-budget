@@ -50,6 +50,7 @@ import {
   verifyLedgerStage,
   verifyLedgerAcceptanceHttp,
 } from './ledger-acceptance.mjs';
+import { seedItineraryLedger } from './itinerary-ledger-fixture.mjs';
 import { verifyItineraryBatchDelete } from './verify-itinerary-batch-delete.mjs';
 import { verifyItineraryCrossDay } from './verify-itinerary-cross-day.mjs';
 import { createLocalMailbox } from './local-mailbox.mjs';
@@ -4216,6 +4217,35 @@ try {
     date,
   });
   pass('B4 pristine TWD/USD/JPY device fixtures and version isolation');
+  const traveler = person('mobile-itinerary', '小米');
+  const companion = person('mobile-itinerary-b', '阿明');
+  await db.collection('users').insertMany(
+    [traveler, companion].map((user) => ({ ...user, password: hash }))
+  );
+  const itineraryLedger = await seedItineraryLedger(db, traveler._id, companion._id, date);
+  const { accessToken: travelToken } = await login(traveler.username);
+  const travelPath = `/trips/${itineraryLedger.tripId}`;
+  const { data: overview } = await request(`${travelPath}/landing?date=${date}`, {
+    token: travelToken,
+    schema: landingSchema,
+  });
+  assert.equal(overview.todayGroupSpent, 142);
+  assert.equal(overview.mySpent, 46);
+  assert.equal(overview.budgetTotal - overview.mySpent, 954);
+  const { data: schedule } = await request(`${travelPath}/itinerary`, {
+    token: travelToken,
+    schema: contracts.itinerarySchema,
+  });
+  const { days, groups } = schedule.activityExpenses;
+  assert.equal(days.find((day) => day.dayId === itineraryLedger.dayId).total, 75.33);
+  const tickets = groups.find((group) => group.activityId === itineraryLedger.activityId);
+  assert.deepEqual([tickets.total, tickets.myShare, tickets.items.length], [42, 21, 4]);
+  const summary = await settlementOf(itineraryLedger.tripId, travelToken);
+  const mine = summary.balances.find((entry) => entry.userId === String(traveler._id));
+  assert.deepEqual([summary.totalExpenses, mine.totalPaid, mine.totalOwed, mine.balance], [
+    142, 42, 46, -4,
+  ]);
+  pass('P5 member itinerary, daily totals, personal budget and settlement agree over HTTP');
   // Return fresh fixtures for device testing; automated acceptance must not consume their quota.
   await db.collection('mobilesessions').deleteMany({});
   await db.collection('mobileloginattempts').deleteMany({});
@@ -4353,7 +4383,7 @@ try {
             console.log(`LAN candidate: http://${address.address}:${port}`);
       }
     console.log(
-      `Disposable accounts: mobile-a, mobile-b, mobile-empty, mobile-ledger, mobile-ledger-b, mobile-removed, mobile-writer, mobile-writer-b, mobile-writer-removed, mobile-writer-out\nPassword: ${password}`
+      `Disposable accounts: mobile-itinerary, mobile-itinerary-b, mobile-a, mobile-b, mobile-empty, mobile-ledger, mobile-ledger-b, mobile-removed, mobile-writer, mobile-writer-b, mobile-writer-removed, mobile-writer-out\nPassword: ${password}`
     );
     console.log(
       `Shared trip: ${shared._id}\nB-only trip: ${privateTrip._id}\nLedger trip (48 expenses): ${ledger._id}\nEmpty ledger: ${emptyLedger._id}\nSettled ledger: ${settledLedger._id}\nWriter trip (mobile-writer, mobile-writer-b, mobile-writer-removed): ${writerTrip._id}\nFixture date: ${date}\nStop with Ctrl+C to remove the database and server.`
@@ -4365,6 +4395,7 @@ try {
         container,
         database: dbName,
         password,
+        itineraryLedger,
         sharedTrip: String(shared._id),
         privateTrip: String(privateTrip._id),
         ledgerTrip: String(ledger._id),

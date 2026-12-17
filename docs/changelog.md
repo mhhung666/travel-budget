@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 2026-12-17 Web 與 Mobile 跨平台操作
+
+- 修正 App 英文記帳後顯示錯誤、返回活動時的定位，以及大字級下的金額換行。新增[跨平台驗收](../apps/mobile/docs/LOCAL_ACCEPTANCE.md#p5-跨平台流程)共用旅行與原生測試。
+
 ### 2026-12-17 Web 與 Mobile 通知中心
 
 - App 新增[通知中心](design/README.md#通知中心)與未讀數，可開啟單則或一次標為已讀，狀態與 Web 同步。原生推播未納入。

@@ -46,7 +46,7 @@ export function TripCard({
       <Pressable
         testID={`trip-${trip.id}`}
         accessibilityRole="button"
-        accessibilityLabel={`${trip.name}, ${state}, ${cardDates(trip, t, locale)}, ${trip.destination ?? ''}, ${t.memberCount}: ${trip.memberCount}, ${t.mySpent}: ${money(trip.mySpent)}, ${balance}${trip.myBalance === 0 ? '' : `: ${money(Math.abs(trip.myBalance))}`}, ${t.openTrip}`}
+        accessibilityLabel={`${trip.name}, ${state}, ${cardDates(trip, t, locale)}, ${trip.destination ? `${trip.destination}, ` : ''}${t.memberCount}: ${trip.memberCount}, ${t.mySpent}: ${money(trip.mySpent)}, ${balance}${trip.myBalance === 0 ? '' : `: ${money(Math.abs(trip.myBalance))}`}, ${t.openTrip}`}
         onFocus={() => setMainFocused(true)}
         onBlur={() => {
           setMainFocused(false);

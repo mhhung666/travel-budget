@@ -1,10 +1,16 @@
 import { localDate } from '@/i18n/format';
 import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
 import { formatIcuMessage } from '@/i18n/icu';
-import { useRef, useState } from 'react';
+import { useRef, useState, type Ref } from 'react';
 import { router } from 'expo-router';
 import { batchDeletionMessages } from '@/i18n/batchDeletionMessages';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { Text, type TextHandle } from '@/components/Text';
 import type { ItineraryActivity } from '@travel-budget/contracts';
 import { ScreenFrame } from '@/components/frame';
@@ -25,8 +31,15 @@ import { radius, sizing, spacing, typography } from '@/theme/tokens';
 import { useTrip } from '@/features/trips/queries';
 import { ActivityActions } from './ActivityActions';
 import { DayActions } from './DayActions';
+import { useActivityTarget } from './useActivityTarget';
 import { useItinerary } from './queries';
 import { activityIcon, activityTiming, activityType, dayLabel, locationName } from './presentation';
+
+function activityLayout(largeText: boolean): ViewStyle {
+  return largeText
+    ? { flexDirection: 'column', gap: spacing.small }
+    : { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: spacing.small };
+}
 
 export function ItineraryScreen({ tripId, activityId }: { tripId: string; activityId?: string }) {
   const { manager, user, status } = useAuth();
@@ -76,6 +89,8 @@ function ItineraryReader({
   const p = usePalette();
   const trip = useTrip(tripId);
   const canEdit = !trip.isError && trip.data?.role === 'admin';
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.5;
   const costs = query.data?.activityExpenses;
   const groups = new Map(costs?.groups.map((group) => [group.activityId, group]));
   const costCopy = activityExpenseMessages[locale];
@@ -89,9 +104,19 @@ function ItineraryReader({
       ? days.find((d) => d.date === localDate())
       : undefined;
   const day = target ?? days.find((d) => d.id === selectedId) ?? today ?? days[0];
-  const list = useRef<FlatList<ItineraryActivity>>(null);
-  const positioned = useRef<string | null>(null);
   const targetIndex = target?.activities.findIndex((a) => a.id === activityId) ?? -1;
+  const {
+    list,
+    title: targetTitle,
+    measureHeader,
+    onDrag,
+    onTitleLayout,
+    onScrollToIndexFailed,
+  } = useActivityTarget(
+    target && activityId ? target.id + activityId : undefined,
+    targetIndex,
+    query.isFetching
+  );
   const daily = costs?.days?.find((d) => d.dayId === day?.id);
   return (
     <ScreenFrame style={{ backgroundColor: p.background }}>
@@ -99,15 +124,8 @@ function ItineraryReader({
         key={day?.id ?? 'empty'}
         testID="itinerary-list"
         ref={list}
-        onContentSizeChange={() => {
-          if (!target || targetIndex < 0 || positioned.current === target.id) return;
-          positioned.current = target.id;
-          list.current?.scrollToIndex({ index: targetIndex, viewPosition: 0.3, animated: false });
-        }}
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
-          positioned.current = null;
-        }}
+        onScrollBeginDrag={onDrag}
+        onScrollToIndexFailed={onScrollToIndexFailed}
         data={day?.activities ?? []}
         keyExtractor={(activity) => activity.id}
         contentContainerStyle={{
@@ -120,7 +138,10 @@ function ItineraryReader({
         refreshing={query.isRefetching}
         onRefresh={online ? () => void query.refresh() : undefined}
         ListHeaderComponent={
-          <View style={{ gap: spacing.medium }}>
+          <View
+            style={{ gap: spacing.medium }}
+            onLayout={(e) => measureHeader(e.nativeEvent.layout.height)}
+          >
             <ScrollChrome />
             <Title>{t.itinerary}</Title>
             {query.data && <DayActions tripId={tripId} canEdit={canEdit} mode="add" />}
@@ -255,16 +276,11 @@ function ItineraryReader({
             <ActivityCard
               activity={item}
               highlighted={!!target && item.id === activityId}
+              titleRef={target && item.id === activityId ? targetTitle : undefined}
+              onTitleLayout={target && item.id === activityId ? onTitleLayout : undefined}
               expenses={
                 day && costs && !query.isError ? (
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      flexWrap: 'wrap',
-                      alignItems: 'flex-start',
-                      gap: spacing.small,
-                    }}
-                  >
+                  <View testID={`activity-ledger-${item.id}`} style={activityLayout(largeText)}>
                     <Action
                       variant="ghost"
                       testID={`activity-record-${item.id}`}
@@ -281,7 +297,11 @@ function ItineraryReader({
                       }
                     />
                     {group && (
-                      <View style={{ flexGrow: 1, flexBasis: 160, flexShrink: 1 }}>
+                      <View
+                        style={
+                          largeText ? undefined : { flexGrow: 1, minWidth: 160, flexShrink: 1 }
+                        }
+                      >
                         <Disclosure
                           testID={`activity-expenses-${item.id}`}
                           title={formatIcuMessage(locale, costCopy.spending, {
@@ -366,6 +386,8 @@ function ItineraryReader({
 export function ActivityCard({
   activity,
   highlighted,
+  titleRef,
+  onTitleLayout,
   actions,
   expenses,
   day = { dayNumber: 1, date: null },
@@ -373,6 +395,8 @@ export function ActivityCard({
 }: {
   activity: ItineraryActivity;
   highlighted?: boolean;
+  titleRef?: Ref<TextHandle>;
+  onTitleLayout?: () => void;
   actions?: React.ReactNode;
   expenses?: React.ReactNode;
   day?: { dayNumber: number; date: string | null };
@@ -383,6 +407,8 @@ export function ActivityCard({
     p = usePalette();
   const copy = itineraryPresentationMessages[locale];
   const place = locationName(activity.location, activity.locationName, locale);
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.5;
   const timing = activityTiming(activity, day, t, copy, trip);
   return (
     <View
@@ -396,16 +422,9 @@ export function ActivityCard({
         borderColor: p.border,
       }}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          alignItems: 'flex-start',
-          gap: spacing.small,
-        }}
-      >
+      <View style={activityLayout(largeText)}>
         {(timing.compactStart || timing.compactEnd) && (
-          <View testID="activity-clock" style={{ gap: spacing.tiny, flexShrink: 0 }}>
+          <View testID="activity-clock" style={{ gap: spacing.tiny, maxWidth: '100%' }}>
             {timing.compactStart && (
               <Text style={[typography.label, { color: p.muted, fontVariant: ['tabular-nums'] }]}>
                 {timing.compactStart}
@@ -416,10 +435,23 @@ export function ActivityCard({
             )}
           </View>
         )}
-        <View style={{ flex: 1, minWidth: 110, gap: spacing.tiny }}>
+        <View
+          style={largeText ? { gap: spacing.tiny } : { flex: 1, minWidth: 110, gap: spacing.tiny }}
+        >
           <View style={{ flexDirection: 'row', gap: spacing.small, alignItems: 'flex-start' }}>
             <Icon name={activityIcon(activity.type)} color={p.primary} />
-            <Text style={[typography.body, { color: p.text, fontWeight: '700', flex: 1 }]}>
+            <Text
+              ref={titleRef}
+              onLayout={onTitleLayout}
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={
+                highlighted
+                  ? [timing.summary, activity.title].filter(Boolean).join(' · ')
+                  : undefined
+              }
+              style={[typography.body, { color: p.text, fontWeight: '700', flex: 1 }]}
+            >
               {activity.title}
             </Text>
           </View>

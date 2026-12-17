@@ -333,6 +333,8 @@ it('puts amount first, preserves raw input and moves description Next to date', 
   ]);
   expect(fields[0].props).toMatchObject({
     kind: 'amount',
+    placeholder: '0',
+    accessibilityHint: messages.en.amountHint,
     keyboardType: 'decimal-pad',
     inputAccessoryViewID: 'new-expense-amount-test-keyboard',
   });

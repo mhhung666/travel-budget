@@ -159,7 +159,8 @@ function renderMoneySection(c: NewExpenseEntryController) {
             : `${t.originalAmount} (${draft.currency})`
         }
         kind="amount"
-        placeholder={t.amountHint}
+        placeholder="0"
+        accessibilityHint={t.amountHint}
         value={draft.amountText}
         onChangeText={(amountText) => {
           c.reset();

@@ -42,7 +42,8 @@ export const activityExpenseMessages = {
     dayTotal: 'Day total {amount}',
     linkUnavailable: 'This activity changed. Choose again.',
     record: 'Add expense',
-    spending: 'Group total {amount} · {count, plural, one {# expense} other {# expenses}}',
+    spending:
+      'Group total {amount} · {count, select, 1 {1 expense} other {{count, number} expenses}}',
     linked: 'Activity · {title}',
     missing: 'Activity unavailable. Refresh the itinerary or add a separate expense.',
     detach: 'Unlink activity',

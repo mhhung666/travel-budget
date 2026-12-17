@@ -161,7 +161,8 @@ export function renderEditFormSections(c: EditExpenseController) {
                   : `${t.originalAmount} (${fields.currency})`
               }
               kind="amount"
-              placeholder={t.amountHint}
+              placeholder="0"
+              accessibilityHint={t.amountHint}
               returnKeyType="done"
               onSubmitEditing={Keyboard.dismiss}
               inputAccessoryViewID={amountAccessoryId}
