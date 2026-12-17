@@ -340,6 +340,10 @@ Mobile 明確提交一次，401 也不自動 refresh／重送；可能送達後�
 - `GET /api/v2/me/notifications` 回傳 `items` 和 `unreadCount`，按建立時間、ID 由新至舊排序。僅需數字時用 `GET /api/v2/me/notifications/unread-count` 取得 `count`。
 - `PATCH /api/v2/me/notifications` 接受 `{ action: "open", id }` 或 `{ action: "all", throughId }`。前者傳回好友、支出、結算或旅行目的地，後者以已顯示清單的最新 ID 作為含首筆的上界。只改目前可見的通知。拒絕無效命令（400），不存在或不可見一律 404。結果不明時重讀，避免自動重送。
 
+## 本人顯示幣別
+
+`GET /api/v2/me/currency-preference` 讀取帳號偏好，`PATCH` 僅接受 `{ preferredCurrency: "TWD" }` 這一個欄位，均返回 `currencyPreferenceSchema`。代碼取自 `/api/v2/capabilities` 的 `supportedBaseCurrencies`，建立旅行的開關不限制顯示幣別。舊後端缺少此路由時顯示無法讀取，其他功能仍可用。見 [Web 契約](../../web/docs/MOBILE_API.md#個人顯示幣別)。
+
 ## M4a 本人通知偏好
 
 `GET /api/v2/me/notification-preferences` 回傳 `{ notifyByEmail: boolean, locale: "zh" | "zh-CN" | "en" | "jp" }`。`PATCH` 嚴格接受至少一個上述欄位，不能指定目標帳號；Web cookie 與 Native bearer 共用 `accountNotifications.ts`，排除虛擬／已刪帳號。每次原子更新只改指定欄位並回傳資料庫實值，不改姓名、Email、密碼、登入世代或帳務。本人讀寫均 no-store／Vary Authorization，身分及旅行 DTO 不增加偏好。

@@ -109,6 +109,22 @@ beforeEach(() => {
   };
 });
 it.each(['zh', 'zh-CN', 'en', 'jp'] as AppLocale[])(
+  'identifies the account preference separately from the fixed ledger in %s',
+  (locale) => {
+    h.locale = locale;
+    props.purpose = 'display';
+    const copy = currencyMessages[locale];
+    expect(find('display-currency').props.accessibilityLabel).toContain(copy.display.title);
+    expect(render().some((n) => n.props.children === copy.display.scope)).toBe(true);
+    press('display-currency');
+    expect(render().some((n) => n.props.children === copy.title)).toBe(false);
+    search('JPY');
+    press('currency-option-JPY');
+    expect(h.change).toHaveBeenCalledExactlyOnceWith('JPY');
+    expect(modal().props.visible).toBe(false);
+  }
+);
+it.each(['zh', 'zh-CN', 'en', 'jp'] as AppLocale[])(
   'searches complete names in %s without auto-focusing or changing selected currency',
   (locale) => {
     h.locale = locale;

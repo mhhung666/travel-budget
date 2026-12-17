@@ -7,13 +7,15 @@ import { LocalWorkLink } from '@/features/trips/LocalWorkLink';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { errorMessage } from '@/features/auth/errorMessage';
 import { inboxMessages } from '@/i18n/inboxMessages';
+import { currencyMessages } from '@/i18n/currencyMessages';
 import { useAppLocale, useMessages } from '@/i18n/useMessages';
 import { usePreferences } from '@/features/preferences/context';
 
 export function MyScreen() {
   const { manager, user } = useAuth();
   const t = useMessages();
-  const inbox = inboxMessages[useAppLocale()];
+  const locale = useAppLocale();
+  const inbox = inboxMessages[locale];
   const { value, loaded } = usePreferences();
   const language = {
     system: t.preferenceSystem,
@@ -91,6 +93,12 @@ export function MyScreen() {
       <Section title={t.preferences}>
         <EntryGroup
           entries={[
+            {
+              testID: 'my-display-currency',
+              label: currencyMessages[locale].display.title,
+              disabled: busy,
+              onPress: () => router.push('/display-currency'),
+            },
             {
               testID: 'my-notifications',
               label: t.notificationTitle,

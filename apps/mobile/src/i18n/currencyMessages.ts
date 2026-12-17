@@ -4,6 +4,14 @@ import type { AppLocale } from './messages';
 export const currencyMessages: Record<
   AppLocale,
   {
+    display: {
+      title: string;
+      scope: string;
+      saved: string;
+      saving: string;
+      offline: string;
+      uncertain: string;
+    };
     title: string;
     search: string;
     common: string;
@@ -21,6 +29,14 @@ export const currencyMessages: Record<
   }
 > = {
   zh: {
+    display: {
+      title: '顯示幣別',
+      scope: '選擇後會自動儲存到帳號，用於網頁版個人統計與年度回顧。旅行帳本與結算金額不變。',
+      saved: '已更新顯示幣別。',
+      saving: '正在儲存顯示幣別…',
+      offline: '連線後才能讀取或修改顯示幣別。',
+      uncertain: '尚未確認是否儲存成功，請重新讀取目前的幣別。',
+    },
     loading: '正在載入可用幣別…',
     checking: '正在重新確認可用幣別…',
     notAllowed: '所選幣別目前不可用，請重新選擇。',
@@ -54,6 +70,14 @@ export const currencyMessages: Record<
     },
   },
   'zh-CN': {
+    display: {
+      title: '显示币种',
+      scope: '选择后会自动保存到账户，用于网页版个人统计与年度回顾。旅行账本与结算金额不变。',
+      saved: '已更新显示币种。',
+      saving: '正在保存显示币种…',
+      offline: '联网后才能读取或修改显示币种。',
+      uncertain: '尚未确认是否保存成功，请重新读取当前币种。',
+    },
     loading: '正在加载可用币别…',
     checking: '正在重新确认可用币别…',
     notAllowed: '所选币别目前不可用，请重新选择。',
@@ -87,6 +111,16 @@ export const currencyMessages: Record<
     },
   },
   en: {
+    display: {
+      title: 'Display currency',
+      scope:
+        'Your choice is saved automatically for personal statistics and year in review on the web. Trip ledgers and settlements stay unchanged.',
+      saved: 'Display currency updated.',
+      saving: 'Saving display currency…',
+      offline: 'Connect to load or change your display currency.',
+      uncertain:
+        'We could not confirm the change. Reload the current currency before trying again.',
+    },
     loading: 'Loading available currencies…',
     checking: 'Rechecking available currencies…',
     notAllowed: 'The selected currency is unavailable. Please choose again.',
@@ -120,6 +154,15 @@ export const currencyMessages: Record<
     },
   },
   jp: {
+    display: {
+      title: '表示通貨',
+      scope:
+        '選択するとアカウントに自動保存され、ウェブ版の個人統計と年間の振り返りに反映されます。旅行の帳簿と精算額は変わりません。',
+      saved: '表示通貨を変更しました。',
+      saving: '表示通貨を保存しています…',
+      offline: '表示通貨の読み込みと変更には接続が必要です。',
+      uncertain: '保存結果を確認できません。現在の通貨を再読み込みしてください。',
+    },
     loading: '利用可能な通貨を読み込み中…',
     checking: '利用可能な通貨を再確認中…',
     notAllowed: '選択した通貨は利用できません。選び直してください。',

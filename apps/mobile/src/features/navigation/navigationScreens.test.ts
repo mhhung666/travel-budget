@@ -315,6 +315,7 @@ it.each(['local', 'signedIn', 'signedOut', 'loading', 'error'])(
         'email',
         'inbox',
         'notifications',
+        'display-currency',
         'friends',
       ]);
     }
@@ -417,6 +418,7 @@ it('keeps account controls available after logout fails, and prevents duplicate 
     'my-password',
     'my-friends',
     'my-inbox',
+    'my-display-currency',
     'my-preferences',
     'my-local-work',
     'my-about',
@@ -432,6 +434,8 @@ it('keeps account controls available after logout fails, and prevents duplicate 
   expect(find(element, 'children', 'failure')).toBeDefined();
   press(find(element, 'testID', 'my-preferences'));
   expect(h.push).toHaveBeenLastCalledWith('/preferences');
+  press(find(element, 'testID', 'my-display-currency'));
+  expect(h.push).toHaveBeenLastCalledWith('/display-currency');
   press(find(element, 'testID', 'my-local-work'));
   expect(h.push).toHaveBeenLastCalledWith('/work');
   press(find(element, 'testID', 'my-inbox'));
@@ -460,6 +464,7 @@ it('orders account, preferences/about and local work before logout, with existin
     'my-password',
     'my-friends',
     'my-inbox',
+    'my-display-currency',
     'my-preferences',
     'my-local-work',
     'my-about',

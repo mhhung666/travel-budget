@@ -26,6 +26,7 @@ import {
 
 /** Controlled selection only. Searching, closing and keyboard Search never confirm a value. */
 export function BaseCurrencyField({
+  purpose = 'ledger',
   value,
   codes,
   disabled,
@@ -33,6 +34,7 @@ export function BaseCurrencyField({
   onOpenChange,
   onChange,
 }: {
+  purpose?: 'ledger' | 'display';
   value: string;
   codes: readonly string[];
   disabled: boolean;
@@ -44,6 +46,8 @@ export function BaseCurrencyField({
     t = useMessages(),
     p = usePalette();
   const copy = currencyMessages[locale];
+  const display = purpose === 'display';
+  const title = display ? copy.display.title : t.ledgerName;
   const { width, fontScale } = useWindowDimensions();
   const [search, setSearch] = useState('');
   const [focused, setFocused] = useState(false);
@@ -82,13 +86,13 @@ export function BaseCurrencyField({
   };
   return (
     <View style={{ gap: spacing.small }}>
-      <Copy>{t.ledgerName}</Copy>
+      <Copy>{title}</Copy>
       <Pressable
         ref={trigger}
-        testID="trip-base-currency"
+        testID={display ? 'display-currency' : 'trip-base-currency'}
         accessible
         accessibilityRole={selectable ? 'button' : 'text'}
-        accessibilityLabel={`${t.ledgerName}: ${label}`}
+        accessibilityLabel={`${title}: ${label}`}
         accessibilityState={{ disabled: disabled || !selectable, expanded: visible }}
         disabled={disabled || !selectable}
         onFocus={() => setFocused(true)}
@@ -115,7 +119,7 @@ export function BaseCurrencyField({
         <Text style={[typography.body, { color: p.text, flex: 1 }]}>{label}</Text>
         {selectable && <Icon name="chevron-right" color={p.muted} />}
       </Pressable>
-      <Copy>{t.ledgerFixed}</Copy>
+      <Copy>{display ? copy.display.scope : t.ledgerFixed}</Copy>
       <Modal
         visible={visible}
         presentationStyle="fullScreen"
@@ -172,7 +176,7 @@ export function BaseCurrencyField({
                         { flexShrink: 1, color: p.text, fontWeight: '700' },
                       ]}
                     >
-                      {copy.title}
+                      {display ? title : copy.title}
                     </Text>
                     <Action
                       testID="currency-cancel"
