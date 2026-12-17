@@ -177,7 +177,6 @@ export function GlobalExpenseForm({
       onSubmit={async (data) => {
         await handleAddExpense(data);
         trackProductEvent('quick_add_flow', { stage: 'expense_submitted', path });
-        onClose();
       }}
       members={members}
       currentUser={currentUser}

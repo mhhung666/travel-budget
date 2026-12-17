@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
 import { formatIcuMessage } from '@/i18n/icu';
 import { Keyboard, Text, View } from 'react-native';
@@ -31,9 +32,31 @@ import {
   type NewExpenseEntryController,
 } from './useNewExpenseEntryController';
 
+const shortcuts = [
+  ['quickBreakfast', 'food'],
+  ['quickLunch', 'food'],
+  ['quickDinner', 'food'],
+  ['quickCoffee', 'food'],
+  ['quickTaxi', 'transportation'],
+  ['quickTicket', 'tickets'],
+] as const;
+
 export function EntryForm(props: EntryFormProps) {
   const c = useNewExpenseEntryController(props);
   const messages = activityExpenseMessages[c.f.locale];
+  const [expanded, setExpanded] = useState(false);
+  const [quick, setQuick] = useState(!!c.draft.activity);
+  const choices = shortcuts.filter(([, category]) => c.options.categories.includes(category));
+  const showChoices =
+    !c.draft.activity &&
+    choices.length > 0 &&
+    (!c.draft.description.trim() || choices.some(([key]) => c.draft.description === c.t[key]));
+  const compact =
+    quick &&
+    !expanded &&
+    splitModeOf(c.draft) === 'equal' &&
+    !c.issues.some((issue) => issue.field !== 'amount');
+  const payer = c.options.members.find((member) => member.id === c.draft.payerId);
   return (
     <>
       <Action
@@ -65,8 +88,57 @@ export function EntryForm(props: EntryFormProps) {
         label: c.t.done,
         palette: c.p,
       })}
-      {renderDetailsSection(c)}
-      {renderPaymentSplitSection(c)}
+      {showChoices && (
+        <View style={{ gap: spacing.small }}>
+          <Copy>{c.t.quickItems}</Copy>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small }}>
+            {choices.map(([key, category]) => (
+              <Chip
+                key={key}
+                testID={`new-expense-${key}`}
+                role="button"
+                label={c.t[key]}
+                disabled={c.locked}
+                selected={c.draft.description === c.t[key] && c.draft.category === category}
+                onPress={() => {
+                  setQuick(true);
+                  c.chooseShortcut(c.t[key], category);
+                  if (c.draft.amountText) Keyboard.dismiss();
+                  else c.amountInput.current?.focus();
+                }}
+              />
+            ))}
+          </View>
+        </View>
+      )}
+      {compact ? (
+        <Card testID="quick-expense-summary">
+          {!c.current && (
+            <>
+              <Copy>
+                {c.draft.description} · {categoryLabel(c.draft.category, c.t)} ·{' '}
+                {c.f.date(c.draft.date)}
+              </Copy>
+              <Copy>
+                {c.t.paidBy} · {c.memberLabel(c.draft.payerId, payer?.displayName ?? '')} ·{' '}
+                {c.t.splitMembers} {c.draft.memberIds.length} · {splitLabel('equal', c.t)}
+              </Copy>
+            </>
+          )}
+          <Action
+            variant="ghost"
+            testID="quick-expense-adjust"
+            label={c.t.quickAdjust}
+            disabled={c.locked}
+            onPress={() => setExpanded(true)}
+          />
+        </Card>
+      ) : (
+        <>
+          {renderDetailsSection(c)}
+          {renderPaymentSplitSection(c)}
+        </>
+      )}
       {renderPreviewAndConfirmSection(c)}
       {renderOfflineAndFooterSection(c)}
     </>
@@ -80,6 +152,7 @@ function renderMoneySection(c: NewExpenseEntryController) {
       <TextField
         testID="new-expense-amount"
         inputRef={c.amountInput}
+        autoFocus={!draft.amountText}
         label={
           (draft.currency ?? 'TWD') === baseCurrency(options)
             ? t.amountTwd
@@ -360,6 +433,8 @@ function renderPreviewAndConfirmSection(c: NewExpenseEntryController) {
     previewing,
     previewError,
   } = c;
+  const blocked =
+    localOnly || !current || !online || locked || saveStatus !== 'saved' || issues.length > 0;
   return (
     <View testID="new-expense-review" style={{ gap: spacing.compact }}>
       <Action
@@ -436,11 +511,18 @@ function renderPreviewAndConfirmSection(c: NewExpenseEntryController) {
         testID="new-expense-confirm"
         label={submitting ? t.saving : t.confirmSave}
         busy={submitting}
-        disabled={
-          localOnly || !current || !online || locked || saveStatus !== 'saved' || issues.length > 0
-        }
+        disabled={blocked}
         onPress={() => void c.confirm()}
       />
+      {current && (
+        <Action
+          testID="new-expense-confirm-another"
+          secondary
+          label={t.quickSaveAnother}
+          disabled={blocked}
+          onPress={() => void c.confirm(true)}
+        />
+      )}
     </View>
   );
 }

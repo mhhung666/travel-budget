@@ -800,6 +800,16 @@
         "converted": "{original} ≈ {converted}",
         "loadingRate": "為替レートを取得中…"
       },
+      "quick": {
+        "breakfast": "朝食",
+        "lunch": "昼食",
+        "dinner": "夕食",
+        "coffee": "コーヒー",
+        "taxi": "タクシー",
+        "ticket": "入場料",
+        "saveAnother": "保存して続ける",
+        "quickItems": "よく使う支出"
+      },
       "recordingTo": "旅行：{trip}",
       "switchTrip": "旅行を切り替え",
       "switchTripDraftHint": "下書きは「{trip}」に残ります。切り替えると別の旅行の記録フォームが開きます。",

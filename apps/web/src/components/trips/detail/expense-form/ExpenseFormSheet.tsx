@@ -4,7 +4,7 @@ import { useLedgerCurrency, TripLedgerProvider } from '@/components/trips/space/
 
 import { ArrowLeftRight, ChevronDown, ChevronUp, DollarSign, Loader2 } from 'lucide-react';
 import { expenseDraftKey } from '@/lib/expenseDraftStorage';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatCurrency } from '@/constants/currencies';
 import { getPinnedRate, getTripExpenseCurrencies } from '@/lib/tripCurrency';
@@ -52,6 +52,14 @@ interface ExpenseFormSheetProps {
 }
 
 const FORM_ID = 'expense-form';
+const shortcuts = [
+  ['breakfast', 'food'],
+  ['lunch', 'food'],
+  ['dinner', 'food'],
+  ['coffee', 'food'],
+  ['taxi', 'transportation'],
+  ['ticket', 'tickets'],
+] as const;
 function subscribeStorage(onChange: () => void) {
   window.addEventListener('storage', onChange);
   return () => window.removeEventListener('storage', onChange);
@@ -95,9 +103,21 @@ export default function ExpenseFormSheet({
   const baseCurrency = providedBase ?? contextBase;
   const tExpense = useTranslations('expense');
   const tCommon = useTranslations('common');
+  const tOffline = useTranslations('offline');
   const tLedger = useTranslations('ledger');
   const locale = useLocale();
-  const { toast } = useToast();
+  const { toast, toasts } = useToast();
+  // A previous save notice can cover the next sheet's header or submit button.
+  useEffect(() => {
+    if (!open) return;
+    for (const notice of toasts ?? []) {
+      if (
+        notice.open &&
+        (notice.title === tOffline('queuedTitle') || notice.title === tExpense('form.draft.saved'))
+      )
+        notice.onOpenChange?.(false);
+    }
+  }, [open, toasts, tOffline, tExpense]);
   const hasLegacyDraft = useSyncExternalStore(
     subscribeStorage,
     () => {
@@ -109,6 +129,11 @@ export default function ExpenseFormSheet({
     },
     () => false
   );
+  const formRef = useRef<HTMLFormElement>(null);
+  const sending = useRef(false);
+  const focusAmount = () =>
+    formRef.current?.querySelector<HTMLInputElement>('#expense-amount')?.focus();
+  const [queued, setQueued] = useState('');
   const [submitting, setSubmitting] = useState(false);
   // 內容留不住時才擋下離開：編輯既有支出（不落地草稿），或草稿寫入失敗。
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
@@ -157,6 +182,8 @@ export default function ExpenseFormSheet({
     persistDraft,
     clearDraft,
     discardDraft,
+    startAnother,
+    resumeDraft,
   } = useExpenseForm({
     baseCurrency,
     mode,
@@ -179,6 +206,7 @@ export default function ExpenseFormSheet({
    * - 草稿寫不進 localStorage（配額用盡等）：不謊報已保留，改成先問過再離開。
    */
   const leaveForm = (proceed: () => void) => {
+    if (sending.current) return;
     if (!isDirty()) {
       clearDraft();
       proceed();
@@ -203,10 +231,11 @@ export default function ExpenseFormSheet({
   // 切換旅行會立刻換掉整張表單，debounce 的自動存檔來不及跑，這裡先把草稿定下來。
   const handleSwitchTrip = onSwitchTrip ? () => leaveForm(onSwitchTrip) : undefined;
   // 只有會留草稿的新增模式才提示；編輯模式切換前會先問是否捨棄修改。
-  const showSwitchDraftHint = !!handleSwitchTrip && !!tripName && draftEnabled && isDirty();
+  const showSwitchDraftHint = !!onSwitchTrip && !!tripName && draftEnabled && isDirty();
 
   const handleDiscardDraft = () => {
     discardDraft();
+    focusAmount();
     toast({ title: tExpense('form.draft.discarded') });
   };
 
@@ -215,6 +244,9 @@ export default function ExpenseFormSheet({
   const source = sourceDay?.activities.find((activity) => activity.id === activityLink?.activityId);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sending.current) return;
+    const again =
+      draftEnabled && (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'another';
     setError('');
 
     if (activityLink && !source) return;
@@ -225,14 +257,29 @@ export default function ExpenseFormSheet({
       return;
     }
 
+    sending.current = true;
     setSubmitting(true);
     try {
       await onSubmit(data);
-      clearDraft();
-      // Parent handles close
+      if (again) {
+        setQueued(`${data.description} · ${data.currency} ${data.original_amount}`);
+        startAnother();
+        requestAnimationFrame(() => {
+          focusAmount();
+          formRef.current?.scrollIntoView?.({ block: 'start' });
+        });
+      } else {
+        clearDraft();
+        // Edit and outbox recovery own their own close semantics.
+        if (draftEnabled) {
+          onClose();
+          toast({ title: tOffline('queuedTitle'), description: tOffline('queuedMessage') });
+        }
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : tCommon('error.unknown'));
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   };
@@ -297,6 +344,20 @@ export default function ExpenseFormSheet({
           : tExpense('error.exchangeRateRequired')
       : null;
 
+  const submitDisabled =
+    (activityLink && !source) ||
+    submitting ||
+    (!preserveMoney &&
+      (!isValidSplit || !hasValidAmount || !hasValidExchangeRate || !form.original_amount));
+  const quickItems = shortcuts.map(([key, category]) => ({
+    key,
+    category,
+    description: tExpense(`form.quick.${key}`),
+  }));
+  const showQuickItems =
+    draftEnabled &&
+    !activityLink &&
+    (!form.description.trim() || quickItems.some((item) => item.description === form.description));
   const submitLabel = mode === 'add' ? tExpense('add') : tCommon('save');
   // 外幣缺匯率時強制展開「更多設定」，讓匯率欄位與錯誤訊息不被藏起來。
   const rateMissing = form.currency !== baseCurrency && !hasValidExchangeRate && !loadingRates;
@@ -323,36 +384,52 @@ export default function ExpenseFormSheet({
           }
           description={tExpense('form.formDescription')}
           footer={
-            <>
+            <div className="flex w-full items-center justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleRequestClose}
-                className="max-md:hidden"
+                disabled={submitting}
+                className="-order-2 max-md:hidden"
               >
                 {tCommon('cancel')}
               </Button>
               <Button
                 type="submit"
                 form={FORM_ID}
-                disabled={
-                  (activityLink && !source) ||
-                  submitting ||
-                  (!preserveMoney &&
-                    (!isValidSplit ||
-                      !hasValidAmount ||
-                      !hasValidExchangeRate ||
-                      !form.original_amount))
-                }
-                className="max-md:h-12 max-md:w-full max-md:text-base"
+                disabled={submitDisabled}
+                className="h-auto min-h-12 whitespace-normal max-md:flex-1 max-md:px-2 max-md:text-base"
               >
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {submitLabel}
               </Button>
-            </>
+              {draftEnabled && (
+                <Button
+                  type="submit"
+                  form={FORM_ID}
+                  value="another"
+                  variant="outline"
+                  className="-order-1 h-auto min-h-12 whitespace-normal max-md:flex-1 max-md:px-2"
+                  disabled={submitDisabled}
+                >
+                  {tExpense('form.quick.saveAnother')}
+                </Button>
+              )}
+            </div>
           }
         >
-          <form id={FORM_ID} onSubmit={handleSubmit} className="space-y-4">
+          <form
+            ref={formRef}
+            inert={submitting}
+            id={FORM_ID}
+            onSubmit={handleSubmit}
+            className="space-y-3"
+          >
+            {queued && (
+              <p role="status" className="truncate text-sm font-medium text-primary">
+                {tOffline('queuedTitle')} · {queued}
+              </p>
+            )}
             {error && (
               <Alert variant="destructive">
                 <AlertTitle>{tCommon('errorTitle')}</AlertTitle>
@@ -387,6 +464,17 @@ export default function ExpenseFormSheet({
                   <span>{tExpense('form.draft.restored')}</span>
                   <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      resumeDraft();
+                      focusAmount();
+                    }}
+                  >
+                    {tExpense('form.draft.keepEditing')}
+                  </Button>
+                  <Button
+                    type="button"
                     variant="ghost"
                     size="sm"
                     className="min-h-11"
@@ -399,7 +487,7 @@ export default function ExpenseFormSheet({
             )}
 
             {/* 旅行名稱已常駐在標題下方；這裡只補切換入口，不重複顯示名稱 */}
-            {handleSwitchTrip && (
+            {onSwitchTrip && (
               <div className="-mt-2 flex items-center justify-end gap-2">
                 {/* 填了內容才說明：草稿留在原旅行，不會跟著帶到另一趟（UX 第三輪第 3 項） */}
                 {showSwitchDraftHint && (
@@ -457,6 +545,35 @@ export default function ExpenseFormSheet({
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               required
             />
+
+            {showQuickItems && (
+              <div
+                role="group"
+                aria-label={tExpense('form.quick.quickItems')}
+                className={
+                  locale === 'en'
+                    ? 'grid grid-cols-3 gap-1.5 sm:grid-cols-6'
+                    : 'grid grid-cols-3 gap-1.5 min-[375px]:grid-cols-6'
+                }
+              >
+                {quickItems.map(({ key, description, category }) => (
+                  <Button
+                    key={key}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-pressed={form.description === description && form.category === category}
+                    className="h-auto whitespace-normal rounded-full px-1 text-sm [overflow-wrap:anywhere] aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                    onClick={() => {
+                      setForm((prev) => ({ ...prev, description, category }));
+                      if (!form.original_amount) focusAmount();
+                    }}
+                  >
+                    {description}
+                  </Button>
+                ))}
+              </div>
+            )}
 
             {/* 3. 分類（icon 網格） */}
             <CategoryPicker

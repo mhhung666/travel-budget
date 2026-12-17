@@ -28,7 +28,6 @@ import {
 export function useTripSpace(tripId: string, loadExpenseForm = false) {
   const online = useOnlineStatus();
   const tBudget = useTranslations('budget');
-  const tOffline = useTranslations('offline');
 
   const { toast } = useToast();
 
@@ -68,7 +67,7 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
     totalSpent: shell?.total_spent ?? 0,
   };
 
-  // Close only after the independent IndexedDB journal acknowledges the submission.
+  // The form decides whether to close or continue after the journal acknowledges this entry.
   const handleAddExpense = async (data: ExpenseFormData) => {
     await expenseMutations.create.enqueue({
       tripId,
@@ -89,9 +88,6 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
         tags: data.tags,
       },
     });
-
-    addExpenseDialog.closeDialog();
-    toast({ title: tOffline('queuedTitle'), description: tOffline('queuedMessage') });
   };
 
   const handleSetBudget = async (input: SetBudgetInput) => {

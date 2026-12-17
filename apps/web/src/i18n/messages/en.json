@@ -852,6 +852,16 @@
         "converted": "{original} ≈ {converted}",
         "loadingRate": "Loading exchange rate…"
       },
+      "quick": {
+        "breakfast": "Breakfast",
+        "lunch": "Lunch",
+        "dinner": "Dinner",
+        "coffee": "Coffee",
+        "taxi": "Taxi",
+        "ticket": "Admission",
+        "saveAnother": "Save & add another",
+        "quickItems": "Common expenses"
+      },
       "recordingTo": "Trip: {trip}",
       "switchTrip": "Switch trip",
       "switchTripDraftHint": "Your draft stays with {trip}. Switching opens a new form for the other trip.",

@@ -1026,3 +1026,85 @@ it('waits for fresh context authorization and catalog persistence before falling
   expect(h.replace).not.toHaveBeenCalled();
   expect(id(page, 'new-expense-switch-trip')).toBeDefined();
 });
+
+it('previews a supported shortcut with the typed amount and keeps save explicit', async () => {
+  h.draft.description = '';
+  h.draft.amountText = '';
+  const first = form().entryTree;
+  expect(id(first, 'new-expense-amount').props.autoFocus).toBe(true);
+  expect(nodes(first).some((e) => e.props.testID === 'new-expense-quickTaxi')).toBe(false);
+  press(id(first, 'new-expense-quickCoffee'));
+  expect(h.requestPreview).not.toHaveBeenCalled();
+  expect(h.draft.description).toBe(messages.en.quickCoffee);
+  change(id(form().entryTree, 'new-expense-amount'), '100.01');
+  h.options.categories.push('transportation');
+  press(id(form().entryTree, 'new-expense-quickTaxi'));
+  await flush();
+  expect(h.requestPreview).toHaveBeenCalledOnce();
+  expect(h.draft).toMatchObject({
+    description: messages.en.quickTaxi,
+    category: 'transportation',
+    amountText: '100.01',
+  });
+  expect(h.submit).not.toHaveBeenCalled();
+  const tree = form().entryTree;
+  expect(id(tree, 'new-expense-confirm-another').props.disabled).toBe(false);
+  press(id(tree, 'quick-expense-adjust'));
+  change(id(form().entryTree, 'new-expense-description'), 'Local taxi');
+  expect(id(form().entryTree, 'new-expense-confirm').props.disabled).toBe(true);
+  // Even an event from the prior render cannot confirm the edited description.
+  press(id(tree, 'new-expense-confirm-another'));
+  await flush();
+  expect(h.submit).not.toHaveBeenCalled();
+  expect(nodes(form().entryTree).some((e) => e.props.testID === 'new-expense-quickTaxi')).toBe(
+    false
+  );
+});
+it('does not request previews for local shortcuts', async () => {
+  h.draft.description = '';
+  press(id(form(true).entryTree, 'new-expense-quickLunch'));
+  await flush();
+  expect(h.draft.description).toBe(messages.en.quickLunch);
+  expect(h.requestPreview).not.toHaveBeenCalled();
+  expect(h.submit).not.toHaveBeenCalled();
+  expect(h.enqueue).not.toHaveBeenCalled();
+});
+it.each([false, true])('continues after a confirmed match only (differs=%s)', async (differs) => {
+  h.submit.mockResolvedValue({
+    kind: 'saved',
+    expense: detail,
+    differs,
+    refreshed: Promise.resolve(true),
+  });
+  press(id(form().entryTree, 'new-expense-preview'));
+  await flush();
+  const tree = form().entryTree;
+  press(id(tree, 'new-expense-confirm-another'));
+  press(id(tree, 'new-expense-confirm'));
+  await flush();
+  expect(h.submit).toHaveBeenCalledOnce();
+  expect(h.close).toHaveBeenCalledOnce();
+  start();
+  const page = call(NewExpenseScreen({ tripId: 'trip' }));
+  if (differs) expect(named(page, 'SavedExpense')).toBeDefined();
+  else {
+    expect(page.key).toBe(detail.id);
+    expect(named(page, 'DraftForm')).toBeDefined();
+    expect(nodes(page).some((e) => e.type === SavedExpense)).toBe(false);
+  }
+});
+it('keeps recovery in front of another expense when the outcome is unknown', async () => {
+  h.submit.mockResolvedValue({
+    kind: 'unconfirmed',
+    clientRequestId: 'same-id',
+    reason: 'network',
+  });
+  press(id(form().entryTree, 'new-expense-preview'));
+  await flush();
+  press(id(form().entryTree, 'new-expense-confirm-another'));
+  await flush();
+  h.pending = [{ clientRequestId: 'same-id' }];
+  start();
+  const page = call(NewExpenseScreen({ tripId: 'trip' }));
+  expect(nodes(page).some((e) => e.type === 'PendingSection')).toBe(true);
+});

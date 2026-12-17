@@ -140,6 +140,7 @@ export function useExpenseForm({
     mode === 'add' && !expense
       ? `${typeof location === 'undefined' ? 'server' : location.origin}:${currentUser?.id ?? 'anonymous'}:${tripId}:${baseCurrency}:v2`
       : null;
+  const continued = useRef(false);
   const [draftRestored, setDraftRestored] = useState(false);
   // 開啟當下的「原始內容」，用來判斷使用者有沒有改過（新增＝預設值，編輯＝該筆支出）。
   const baselineRef = useRef<ExpenseDraftSnapshot | null>(null);
@@ -173,32 +174,37 @@ export function useExpenseForm({
   };
 
   // 新增模式的預設內容（今天、旅程預設幣別、平分全員）；草稿比對與「捨棄草稿」都以它為基準。
-  const buildAddDefaults = useCallback((): ExpenseDraftSnapshot => {
-    const defaultCurrency = getTripDefaultCurrency(currencySettings, baseCurrency);
-    const pinnedRate = getPinnedRate(currencySettings, defaultCurrency, baseCurrency);
-    const splitState: SplitState = {};
-    members.forEach((m) => {
-      splitState[m.id] = { selected: true, value: '' };
-    });
-    return {
-      form: {
-        payer_id: currentUser?.id || members[0]?.id || '',
-        original_amount: '',
-        currency: defaultCurrency,
-        exchange_rate:
-          defaultCurrency === baseCurrency ? '1.0' : pinnedRate != null ? String(pinnedRate) : '',
-        description: initialActivity?.description ?? initialDescription ?? '',
-        category: initialActivity?.category ?? DEFAULT_CATEGORY,
-        date: initialActivity?.date ?? toLocalDateInputValue(),
-      },
-      splitMode: 'equal',
-      splitState,
-      activityLink: initialActivity?.link,
-      itineraryDayIds: initialActivity ? [initialActivity.link.dayId] : [],
-      tags: [],
-      attachments: [],
-    };
-  }, [members, currentUser, initialActivity, initialDescription, currencySettings, baseCurrency]);
+  const buildAddDefaults = useCallback(
+    (fresh = false): ExpenseDraftSnapshot => {
+      const activity = fresh ? undefined : initialActivity;
+      const defaultCurrency = getTripDefaultCurrency(currencySettings, baseCurrency);
+      const pinnedRate = getPinnedRate(currencySettings, defaultCurrency, baseCurrency);
+      const splitState: SplitState = {};
+      members.forEach((m) => {
+        splitState[m.id] = { selected: true, value: '' };
+      });
+      return {
+        form: {
+          payer_id:
+            members.find((member) => member.id === currentUser?.id)?.id ?? members[0]?.id ?? '',
+          original_amount: '',
+          currency: defaultCurrency,
+          exchange_rate:
+            defaultCurrency === baseCurrency ? '1.0' : pinnedRate != null ? String(pinnedRate) : '',
+          description: fresh ? '' : (activity?.description ?? initialDescription ?? ''),
+          category: activity?.category ?? DEFAULT_CATEGORY,
+          date: activity?.date ?? toLocalDateInputValue(),
+        },
+        splitMode: 'equal',
+        splitState,
+        activityLink: activity?.link,
+        itineraryDayIds: activity ? [activity.link.dayId] : [],
+        tags: [],
+        attachments: [],
+      };
+    },
+    [members, currentUser, initialActivity, initialDescription, currencySettings, baseCurrency]
+  );
 
   /**
    * 套用一份內容到表單。`expandFilled` 用於帶回草稿：使用者填過的分帳／標籤／行程日
@@ -222,6 +228,7 @@ export function useExpenseForm({
   }, []);
 
   useEffect(() => {
+    if (!open) continued.current = false;
     if (open) {
       if (expense) {
         // Edit mode: Load existing expense data
@@ -297,7 +304,7 @@ export function useExpenseForm({
         // Add mode: Initialize with defaults（今天、旅程預設幣別（未設定則基準幣）、平分全員）；
         // 描述可由呼叫端預填（如清單購物項的品名，「勾完→記一筆」）。
         // 匯率預填順序：旅程自訂匯率 → 即時匯率（fetch 回來後補）→ 1.0。
-        const defaults = buildAddDefaults();
+        const defaults = buildAddDefaults(continued.current);
         baselineRef.current = defaults;
         // 上次未完成的內容優先帶回；成員可能已異動，分帳狀態要對齊目前成員。
         const draft = draftTripId
@@ -386,14 +393,17 @@ export function useExpenseForm({
   }, [draftTripId]);
 
   /** 捨棄帶回的草稿，把表單還原成乾淨的預設值。 */
-  const discardDraft = useCallback(() => {
+  const resetDraft = (fresh: boolean) => {
     clearDraft();
-    const defaults = buildAddDefaults();
+    if (fresh) continued.current = true;
+    const defaults = buildAddDefaults(continued.current);
+    const rate = exchangeRates[defaults.form.currency];
+    if (!defaults.form.exchange_rate && rate) defaults.form.exchange_rate = String(rate);
     baselineRef.current = defaults;
     applySnapshot(defaults, false);
     setDraftRestored(false);
     setError('');
-  }, [clearDraft, buildAddDefaults, applySnapshot]);
+  };
 
   // 編輯途中也持續存檔，這樣重新整理或分頁被系統回收後草稿仍在；
   // debounce 避免每個按鍵都寫 localStorage。
@@ -604,6 +614,8 @@ export function useExpenseForm({
     draftRestored,
     persistDraft,
     clearDraft,
-    discardDraft,
+    discardDraft: () => resetDraft(false),
+    startAnother: () => resetDraft(true),
+    resumeDraft: () => setDraftRestored(false),
   };
 }

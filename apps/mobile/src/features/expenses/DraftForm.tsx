@@ -97,6 +97,18 @@ export function DraftForm(
       <>
         {switchStored}
         <Title>{t.draftFound}</Title>
+        {state.record && (
+          <Copy>
+            {[
+              state.record.input.description,
+              state.record.input.amountText &&
+                `${state.record.input.currency ?? 'TWD'} ${state.record.input.amountText}`,
+              state.record.input.date,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Copy>
+        )}
         <Copy>{t.draftResumeHint}</Copy>
         {state.discardFailed && <Notice tone="danger">{t.draftDiscardFailed}</Notice>}
         <Action label={t.draftRestore} testID="draft-restore" onPress={editor.restore} />

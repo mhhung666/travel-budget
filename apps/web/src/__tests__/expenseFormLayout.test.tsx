@@ -420,3 +420,90 @@ it('requires explicit unlinking when a source disappeared and removes its missin
   expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('itinerary_activity');
   expect(onSubmit.mock.calls[0][0].itinerary_day_ids).toEqual([]);
 });
+
+it('queues a shortcut once, waits for acknowledgement and starts a clean second expense', async () => {
+  const user = userEvent.setup();
+  const onClose = vi.fn();
+  let acknowledge!: () => void;
+  const onSubmit = vi.fn().mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        acknowledge = resolve;
+      })
+  );
+  renderForm({ onClose, onSubmit });
+  const amount = screen.getByLabelText('amount');
+  const description = screen.getByLabelText('form.description');
+  await user.type(amount, '101.01');
+  await user.click(screen.getByRole('button', { name: 'form.quick.taxi' }));
+  expect(description).toHaveValue('form.quick.taxi');
+  const again = screen.getByRole('button', { name: 'form.quick.saveAnother' });
+  await user.click(again);
+  expect(again).toBeDisabled();
+  fireEvent.submit(amount.closest('form')!);
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({
+    description: 'form.quick.taxi',
+    category: 'transportation',
+    payer_id: 'me',
+    splits: [
+      { user_id: 'me', share_amount: 50.51 },
+      { user_id: 'ben', share_amount: 50.5 },
+    ],
+  });
+  expect(amount).toHaveValue('101.01');
+  acknowledge();
+  await waitFor(() => expect(amount).toHaveFocus());
+  expect(onClose).not.toHaveBeenCalled();
+  expect(description).toHaveValue('');
+  expect(amount).toHaveValue('');
+  await user.click(screen.getByRole('button', { name: 'form.quick.coffee' }));
+  await user.type(amount, '80');
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit).toHaveBeenCalledTimes(2);
+  expect(onSubmit.mock.calls[1][0]).toMatchObject({
+    description: 'form.quick.coffee',
+    category: 'food',
+    original_amount: '80',
+  });
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('keeps the entry if queueing fails, and never carries activity context into another entry', async () => {
+  const user = userEvent.setup();
+  const link = { dayId: 'a'.repeat(24), activityId: 'b'.repeat(24) };
+  const onSubmit = vi.fn().mockRejectedValueOnce(new Error('queue failed'));
+  renderForm({
+    onSubmit,
+    initialActivity: { link, date: '2028-02-29', description: 'Dinner', category: 'food' },
+    itineraryDays: [
+      {
+        id: link.dayId,
+        title: 'Day',
+        day_number: 1,
+        activities: [{ id: link.activityId, title: 'Dinner' }],
+      },
+    ] as import('@/types').ItineraryDay[],
+  });
+  expect(screen.queryByText('form.quick.taxi')).toBeNull();
+  const amount = screen.getByLabelText('amount');
+  await user.type(amount, '60');
+  const again = screen.getByRole('button', { name: 'form.quick.saveAnother' });
+  await user.click(again);
+  expect(await screen.findByText('queue failed')).toBeVisible();
+  expect(amount).toHaveValue('60');
+  expect(screen.getByLabelText('form.description')).toHaveValue('Dinner');
+  await user.click(again);
+  await waitFor(() => expect(amount).toHaveFocus());
+  expect(screen.queryByText('detach')).toBeNull();
+  await user.type(amount, '70');
+  await user.type(screen.getByLabelText('form.description'), 'Raincoat');
+  expect(screen.queryByText('form.quick.taxi')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit.mock.calls[2][0]).not.toHaveProperty('itinerary_activity');
+  expect(onSubmit.mock.calls[2][0]).toMatchObject({
+    itinerary_day_ids: [],
+    tags: [],
+    attachments: [],
+  });
+});

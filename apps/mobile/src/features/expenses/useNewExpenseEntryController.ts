@@ -50,7 +50,7 @@ export interface NewExpenseFormProps {
   options: ExpenseOptions;
   refreshOptions: () => Promise<ExpenseOptions>;
   onSubmitting: (submitting: boolean) => void | Promise<void>;
-  onSaved: (saved: NewExpenseSaved) => void;
+  onSaved: (saved: NewExpenseSaved, another: boolean) => void;
   onBanner: (banner: NewExpenseBanner) => void;
   onUnconfirmed: (clientRequestId: string, reason: UnconfirmedReason) => void;
   onDenied: (error: unknown) => void;
@@ -188,7 +188,8 @@ export function useNewExpenseEntryController({
     }
   }
 
-  const runPreview = async () => {
+  const runPreview = async (candidate = draft) => {
+    const request = previewInputOf(candidate, options);
     setAttempted(true);
     onBanner(null);
     if (
@@ -197,24 +198,25 @@ export function useNewExpenseEntryController({
       !online ||
       !request ||
       !scope ||
-      issues.length > 0 ||
+      validateDraft(candidate, options).length > 0 ||
       submitting
     )
       return;
     inFlight.current?.abort();
     const controller = (inFlight.current = new AbortController());
     const ticket = ++tickets.current;
+    const revision = editor.getSnapshot().record?.revision;
     let requestKey = previewKey(request);
     dispatch({ type: 'start', ticket, key: requestKey });
     try {
       // Always recheck authorization, members and categories before producing a new preview.
       const beforeSend = await guard();
       beforeSend();
-      const revision = editor.getSnapshot().record?.revision;
+      if (controller.signal.aborted) return;
       const fresh = await refreshOptions();
       if (controller.signal.aborted || revision !== editor.getSnapshot().record?.revision) return;
-      const freshInput = previewInputOf(draft, fresh);
-      if (!freshInput || validateDraft(draft, fresh).length > 0) {
+      const freshInput = previewInputOf(candidate, fresh);
+      if (!freshInput || validateDraft(candidate, fresh).length > 0) {
         dispatch({ type: 'abandon', ticket });
         return;
       }
@@ -229,7 +231,7 @@ export function useNewExpenseEntryController({
         beforeSend
       );
       beforeSend();
-      confirmedFields(draft, fresh, value);
+      confirmedFields(candidate, fresh, value);
       dispatch({ type: 'resolve', ticket, key: requestKey, value });
     } catch (error) {
       if (controller.signal.aborted) {
@@ -241,6 +243,14 @@ export function useNewExpenseEntryController({
       if (isAccessDenied(error)) onDenied(error);
     }
   };
+
+  function chooseShortcut(description: string, category: ExpenseDraft['category']) {
+    if (sending.current || !options.categories.includes(category)) return;
+    edit({ description, category });
+    // The editor publishes synchronously. Preview the new selection, never the previous render.
+    const next = editor.getSnapshot().record?.input;
+    if (next && !localOnly && online && !validateDraft(next, options).length) void runPreview(next);
+  }
 
   const enqueue = async () => {
     setAttempted(true);
@@ -305,13 +315,14 @@ export function useNewExpenseEntryController({
     }
   };
 
-  const confirm = async () => {
+  const confirm = async (another = false) => {
     if (
       localOnly ||
       manager.getSnapshot().status !== 'signedIn' ||
       !online ||
       sending.current ||
       !current ||
+      editor.getSnapshot().record?.input !== draft ||
       !scope
     )
       return;
@@ -335,7 +346,7 @@ export function useNewExpenseEntryController({
       );
       if (outcome.kind === 'saved' || outcome.kind === 'unconfirmed' || outcome.kind === 'blocked')
         editor.close();
-      if (outcome.kind === 'saved') onSaved(outcome);
+      if (outcome.kind === 'saved') onSaved(outcome, another && !outcome.differs);
       else if (outcome.kind === 'unconfirmed')
         onUnconfirmed(outcome.clientRequestId, outcome.reason);
       else if (outcome.kind === 'rejected') {
@@ -348,9 +359,9 @@ export function useNewExpenseEntryController({
       onBanner('not-sent');
       dispatch({ type: 'clear', ticket: ++tickets.current });
     } finally {
+      await onSubmitting(false);
       sending.current = false;
       setSubmitting(false);
-      await onSubmitting(false);
     }
   };
 
@@ -487,6 +498,7 @@ export function useNewExpenseEntryController({
     message,
     memberLabel,
     clearLoadedRates,
+    chooseShortcut,
     runPreview,
     enqueue,
     loadRates,

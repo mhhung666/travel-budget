@@ -124,6 +124,19 @@ function ScopedNewExpenseScreen({ tripId, selection, source }: NewExpenseProps) 
   const { catalog } = useDraftCatalog();
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState<NewExpenseSaved | null>(null);
+  const nextEntry = useRef<NewExpenseSaved | null>(null);
+  const [previous, setPrevious] = useState<NewExpenseSaved | null>(null);
+  const [failedRefreshId, setFailedRefreshId] = useState<string>();
+  useEffect(() => {
+    if (!previous) return;
+    let active = true;
+    void previous.refreshed.then((ok) => {
+      if (active && !ok) setFailedRefreshId(previous.expense.id);
+    });
+    return () => {
+      active = false;
+    };
+  }, [previous]);
   const [banner, setBanner] = useState<NewExpenseBanner>(null);
   const [reasons, setReasons] = useState<Record<string, UnconfirmedReason>>({});
   const records = pending.data ?? [];
@@ -143,7 +156,13 @@ function ScopedNewExpenseScreen({ tripId, selection, source }: NewExpenseProps) 
   const showPending = !saved && !submitting && records.length > 0;
   // Rereads the device list before the form gives way, so it never flashes back as idle.
   const setBusy = async (busy: boolean) => {
-    if (!busy) await pending.refetch();
+    if (!busy) {
+      await pending.refetch();
+      if (nextEntry.current) {
+        setPrevious(nextEntry.current);
+        nextEntry.current = null;
+      }
+    }
     setSubmitting(busy);
   };
 
@@ -189,7 +208,10 @@ function ScopedNewExpenseScreen({ tripId, selection, source }: NewExpenseProps) 
           labels={savedLabels}
           saved={saved}
           tripId={tripId}
-          onAnother={() => setSaved(null)}
+          onAnother={() => {
+            setPrevious(saved);
+            setSaved(null);
+          }}
         />
       );
     }
@@ -255,7 +277,10 @@ function ScopedNewExpenseScreen({ tripId, selection, source }: NewExpenseProps) 
         return result.data;
       },
       onSubmitting: setBusy,
-      onSaved: setSaved,
+      onSaved: (result, another) => {
+        if (another) nextEntry.current = result;
+        else setSaved(result);
+      },
       onBanner: setBanner,
       onUnconfirmed: (id, reason) => setReasons((all) => ({ ...all, [id]: reason })),
       onDenied: (error) => {
@@ -264,12 +289,16 @@ function ScopedNewExpenseScreen({ tripId, selection, source }: NewExpenseProps) 
         void options.refetch();
       },
     };
-    return source ? <ActivityDraft {...formProps} source={source} /> : <DraftForm {...formProps} />;
+    return source && !previous ? (
+      <ActivityDraft {...formProps} source={source} />
+    ) : (
+      <DraftForm {...formProps} />
+    );
   })();
 
   return (
     <FormPage
-      key={saved ? 'saved' : showPending ? 'pending' : 'form'}
+      key={saved ? 'saved' : showPending ? 'pending' : (previous?.expense.id ?? 'form')}
       backLabel={t.backShort}
       backTestID="new-expense-back"
       title={!saved && !showPending ? t.addExpense : undefined}
@@ -307,6 +336,15 @@ function ScopedNewExpenseScreen({ tripId, selection, source }: NewExpenseProps) 
           label={t.localDrafts}
           onPress={() => router.replace({ pathname: '/drafts/[id]', params: { id: tripId } })}
         />
+      )}
+      {previous && !saved && !denied && !showPending && (
+        <Notice
+          tone={failedRefreshId === previous.expense.id ? 'warning' : 'success'}
+          announce="polite"
+        >
+          {previous.expense.description} ·{' '}
+          {failedRefreshId === previous.expense.id ? t.savedRefreshFailed : t.savedTitle}
+        </Notice>
       )}
       {banner === 'rejected' && !saved && <Notice tone="danger">{t.entryRejected}</Notice>}
       {banner === 'not-sent' && !saved && <Notice tone="danger">{t.entryNotSent}</Notice>}

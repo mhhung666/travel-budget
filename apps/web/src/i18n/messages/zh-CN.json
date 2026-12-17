@@ -800,6 +800,16 @@
         "converted": "{original} ≈ {converted}",
         "loadingRate": "正在获取汇率…"
       },
+      "quick": {
+        "breakfast": "早餐",
+        "lunch": "午餐",
+        "dinner": "晚餐",
+        "coffee": "咖啡",
+        "taxi": "出租车",
+        "ticket": "门票",
+        "saveAnother": "保存并再记一笔",
+        "quickItems": "常用支出"
+      },
       "recordingTo": "记到：{trip}",
       "switchTrip": "切换旅行",
       "switchTripDraftHint": "草稿会保留在「{trip}」，切换后打开另一趟旅行的记账表单。",
