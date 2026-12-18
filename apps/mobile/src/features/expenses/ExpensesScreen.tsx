@@ -293,7 +293,7 @@ export function ExpensesScreen({ tripId }: { tripId: string }) {
           busy || (!searching && query.isPending) ? (
             online ? (
               <ActivityIndicator accessibilityLabel={t.loading} color={p.primary} />
-            ) : null
+            ) : undefined
           ) : !query.isError && !error && !denied && !searching ? (
             <View style={{ gap: 16 }}>
               <Title>{t.noExpenses}</Title>
@@ -306,7 +306,7 @@ export function ExpensesScreen({ tripId }: { tripId: string }) {
                 onPress={() => void refreshAll()}
               />
             </View>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item, index }) => (
           <ExpenseListItem
@@ -329,7 +329,7 @@ export function ExpensesScreen({ tripId }: { tripId: string }) {
                 else void query.fetchNextPage();
               }}
             />
-          ) : null
+          ) : undefined
         }
       />
     </ScreenFrame>

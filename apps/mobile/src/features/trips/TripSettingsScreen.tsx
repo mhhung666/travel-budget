@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Keyboard, TextInput } from 'react-native';
+import { Alert, AppState, Keyboard, type TextInputInstance } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
@@ -63,14 +63,14 @@ export function TripSettingsScreen({ tripId, source }: { tripId: string; source?
   const flight = useRef(false);
   const generation = useRef(0);
   const refs = {
-    name: useRef<TextInput>(null),
-    description: useRef<TextInput>(null),
-    start: useRef<TextInput>(null),
-    end: useRef<TextInput>(null),
-    destination: useRef<TextInput>(null),
-    address: useRef<TextInput>(null),
-    latitude: useRef<TextInput>(null),
-    longitude: useRef<TextInput>(null),
+    name: useRef<TextInputInstance>(null),
+    description: useRef<TextInputInstance>(null),
+    start: useRef<TextInputInstance>(null),
+    end: useRef<TextInputInstance>(null),
+    destination: useRef<TextInputInstance>(null),
+    address: useRef<TextInputInstance>(null),
+    latitude: useRef<TextInputInstance>(null),
+    longitude: useRef<TextInputInstance>(null),
   };
   const version = manager.getSignInVersion();
   const current = () =>

@@ -84,7 +84,7 @@ function NavigationItem({
   );
 }
 export function GlobalTabBar(
-  props: Pick<TabBarProps, 'state' | 'navigation'> & {
+  props: TabBarProps & {
     compact?: boolean;
     fit?: NavigationFit;
     menu?: boolean;

@@ -283,7 +283,7 @@ it.each(['catalog', 'http', 'account'])(
       )
     ).toBe(false);
     expect(list().props.data).toEqual([]);
-    expect(list().props.ListFooterComponent).toBeNull();
+    expect(list().props.ListFooterComponent).toBeUndefined();
   }
 );
 it('retains pagination, refresh, pending review and the row IDs', () => {
@@ -331,9 +331,9 @@ it('distinguishes initial loading/error/empty and does not invent shares or atta
   expect((list().props.ListEmptyComponent as Element).type).toBe('ActivityIndicator');
   h.query.isPending = false;
   h.query.isError = true;
-  expect(list().props.ListEmptyComponent).toBeNull();
+  expect(list().props.ListEmptyComponent).toBeUndefined();
   h.query.isError = false;
-  expect(list().props.ListEmptyComponent).not.toBeNull();
+  expect(list().props.ListEmptyComponent).not.toBeUndefined();
   h.detail.data = { ...expense, splits: [], currency: 'TWD', payerId: null, payerName: '' };
   expect(nodes(detail()).some((e) => e.props.children === messages.en.noSplits)).toBe(true);
   expect(find(detail(), 'expense-payer').props.value).toBe(messages.en.removedMember);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, AppState, TextInput } from 'react-native';
+import { Alert, AppState, type TextInputInstance } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { onlineManager } from '@tanstack/react-query';
@@ -33,8 +33,8 @@ function PasswordForm() {
   );
   const state = useSyncExternalStore(changer.subscribe, changer.getSnapshot, changer.getSnapshot);
   const mounted = useRef(false),
-    password = useRef<TextInput>(null),
-    confirmation = useRef<TextInput>(null);
+    password = useRef<TextInputInstance>(null),
+    confirmation = useRef<TextInputInstance>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {

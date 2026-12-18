@@ -10,6 +10,9 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type TextInstance,
+  type ViewInstance,
+  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Copy, Icon, TextField } from '@/components/ui';
@@ -51,9 +54,9 @@ export function BaseCurrencyField({
   const { width, fontScale } = useWindowDimensions();
   const [search, setSearch] = useState('');
   const [focused, setFocused] = useState(false);
-  const trigger = useRef<View>(null),
-    heading = useRef<Text>(null),
-    list = useRef<ScrollView>(null);
+  const trigger = useRef<ViewInstance>(null),
+    heading = useRef<TextInstance>(null),
+    list = useRef<ScrollViewInstance>(null);
   const selectedY = useRef(0),
     wasOpen = useRef(false);
   const options = useMemo(() => currencyOptions(codes, locale), [codes, locale]);

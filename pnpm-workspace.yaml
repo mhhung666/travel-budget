@@ -40,9 +40,9 @@ minimumReleaseAgeExclude:
   - 'expo-image-picker@57.0.21'
   - 'expo-splash-screen@57.0.11'
 
-# Keep React ambient declarations consistent while app runtime versions stay independent.
+# Web uses 19.2 declarations. Expo SDK 58 requires the 19.3 line in Mobile.
 overrides:
-  '@types/react': 19.2.17
+  '@travel-budget/web>@types/react': 19.2.17
 
 # Published packages omit these runtime/type dependency edges.
 packageExtensions:

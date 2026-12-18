@@ -441,7 +441,7 @@ it('retains authorized stale cards with a retry, but does not render an empty su
   expect(list().props.data).toHaveLength(1);
   expect(content(list().props.ListHeaderComponent as ReactNode)).toContain(messages.en.staleData);
   h.list.data = undefined;
-  expect(list().props.ListEmptyComponent).toBeNull();
+  expect(list().props.ListEmptyComponent).toBeUndefined();
 });
 it('keeps an offline local entry and disables online create, join, and pagination', () => {
   h.online = false;
@@ -835,7 +835,7 @@ it('initial and next-page loading use passive card slots while background refres
   expect(empty.type).toBe(TripCardsLoading);
   expect(empty.props.archived).toBe(false);
   h.online = false;
-  expect(list().props.ListEmptyComponent).toBeNull();
+  expect(list().props.ListEmptyComponent).toBeUndefined();
   h.online = true;
   h.list.isPending = false;
   h.list.data = { pages: [{ items: [trip], metadata: listMetadata }] };

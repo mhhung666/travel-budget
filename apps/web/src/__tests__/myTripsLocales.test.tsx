@@ -1,3 +1,4 @@
+import type * as React from 'react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NextIntlClientProvider } from 'next-intl';

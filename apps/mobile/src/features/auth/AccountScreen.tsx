@@ -1,7 +1,7 @@
 import { FormPage } from '@/components/screen';
 import { goBack } from '@/components/navigation';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, Keyboard, Platform, Pressable, Text, TextInput } from 'react-native';
+import { Alert, Keyboard, Platform, Pressable, Text, type TextInputInstance } from 'react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import {
@@ -24,7 +24,7 @@ export function AccountScreen({ mode }: { mode: 'register' | 'request' }) {
   const [flow] = useState(() => new AccountFlow(manager.api, mode, locale));
   const state = useSyncExternalStore(flow.subscribe, flow.getSnapshot, flow.getSnapshot);
   const [now, setNow] = useState(() => Date.now());
-  const inputs = useRef<(TextInput | null)[]>([]);
+  const inputs = useRef<(TextInputInstance | null)[]>([]);
   useFocusEffect(
     useCallback(() => {
       flow.activate();

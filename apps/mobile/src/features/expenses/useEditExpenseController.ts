@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Keyboard, type TextInput } from 'react-native';
+import { Alert, AppState, Keyboard, type TextInputInstance } from 'react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
@@ -65,10 +65,10 @@ export function useEditExpenseController({
   const flight = useRef(false);
   const generation = useRef(0);
   const inputGeneration = useRef(0);
-  const first = useRef<TextInput>(null);
-  const date = useRef<TextInput>(null);
-  const amount = useRef<TextInput>(null);
-  const rate = useRef<TextInput>(null);
+  const first = useRef<TextInputInstance>(null);
+  const date = useRef<TextInputInstance>(null);
+  const amount = useRef<TextInputInstance>(null);
+  const rate = useRef<TextInputInstance>(null);
   const unsavedWait = useRef(0);
   const dirty =
     !!context && !!fields && JSON.stringify(fields) !== JSON.stringify(editFields(context));

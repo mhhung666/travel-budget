@@ -14,7 +14,8 @@ import { ScrollChromeProvider } from '@/components/scrollChrome';
 import { FormPage } from '@/components/screen';
 import { EntryGroup } from '@/components/EntryGroup';
 import { LocalWorkLink } from '@/features/trips/LocalWorkLink';
-import { TabRouter } from 'expo-router/build/react-navigation/routers';
+import { TabRouter } from 'expo-router/build/react-navigation/routers/index';
+import { handled, initialTabs } from '../../../test/routerState';
 
 vi.mock('@/features/expenses/PendingReceipts', () => ({ PendingReceipts: 'PendingReceipts' }));
 const h = vi.hoisted(() => ({
@@ -394,7 +395,7 @@ it('does not turn storage failure into an empty trip list or a zero queue summar
   h.online = false;
   h.local.storageFailed = true;
   const list = find(render(SelectTripScreen), 'testID', 'record-trips');
-  expect(list.props.ListEmptyComponent).toBeNull();
+  expect(list.props.ListEmptyComponent).toBeUndefined();
   expect(
     find(list.props.ListHeaderComponent as ReactNode, 'children', 'draftLoadFailed')
   ).toBeDefined();
@@ -516,26 +517,21 @@ it.each(
   h.tripId = id;
   const options = {
     routeNames: ['itinerary', 'index', 'expenses', 'settlement'],
-    routeParamList: {},
     routeGetIdList: {},
   };
   const navigator = TabRouter({ backBehavior: 'none' });
-  // URL entry populates the matched child; the tab router adds unvisited siblings without params.
-  let state = navigator.getRehydratedState(
-    { stale: true, routes: [{ name: entry, params: { id } }] },
-    options
-  );
-  const keys = state.routes.map((route) => route.key);
+  // SDK 58 mounts only the matched child. Siblings receive their first key on navigation.
+  const initial = initialTabs(options.routeNames, entry);
+  let state: typeof initial = {
+    ...initial,
+    routes: initial.routes.map((route) => ({ ...route, params: { id } })),
+  };
+  const keys = new Map([[entry, state.routes[0].key]]);
   const navigation = {
     emit: vi.fn(() => ({ defaultPrevented: false })),
     navigate: (name: string, params: object | undefined) => {
-      state = navigator.getRehydratedState(
-        navigator.getStateForAction(
-          state,
-          { type: 'NAVIGATE', payload: { name, params } },
-          options
-        )!,
-        options
+      state = handled(
+        navigator.getStateForAction(state, { type: 'NAVIGATE', payload: { name, params } }, options)
       );
     },
   };
@@ -556,7 +552,10 @@ it.each(
       expect(nodes(chrome).some((node) => node.type === 'SafeAreaView')).toBe(false);
     } else press(find(chrome, 'testID', name === 'index' ? 'trip-tab-index' : `trip-${name}`));
     expect(state.routes[state.index]).toMatchObject({ name, params: { id } });
-    expect(state.routes.map((route) => route.key)).toEqual(keys);
+    const current = state.routes[state.index];
+    if (!keys.has(name)) keys.set(name, current.key);
+    expect(current.key).toBe(keys.get(name));
+    expect(state.routes).toHaveLength(keys.size);
   }
 });
 

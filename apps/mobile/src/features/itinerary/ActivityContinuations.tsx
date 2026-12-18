@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AccessibilityInfo, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { Text, type TextHandle } from '@/components/Text';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { itineraryContinuations, type ItineraryDay } from '@travel-budget/contracts';
@@ -12,7 +20,7 @@ import {
 import { spacing, sizing, typography } from '@/theme/tokens';
 import { ActivityDetails } from './ActivityDetails';
 
-function focus(control: View | TextHandle | null) {
+function focus(control: ViewInstance | TextHandle | null) {
   if (!control) return;
   if (Platform.OS === 'web') control.focus();
   else AccessibilityInfo.sendAccessibilityEvent(control, 'focus');
@@ -41,7 +49,7 @@ export function ActivityContinuations({
   const sourceDay = days.find((day) => day.id === source?.dayId);
   const activity = sourceDay?.activities.find((item) => item.id === source?.activityId);
   const heading = useRef<TextHandle>(null);
-  const triggers = useRef(new Map<string, View>());
+  const triggers = useRef(new Map<string, ViewInstance>());
   const returnKey = useRef<string | null>(null);
   const opened = useRef(false);
   const close = () => setSource(null);

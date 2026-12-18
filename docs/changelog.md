@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 2026-12-18 Mobile 開發環境
+
+- App 升級至 Expo SDK 58 並調整分頁導覽，支援同版 Expo Go。Web 與 App 各自使用相容的 React 型別。
+
 ### 2026-12-18 Web 與 Muse 的行程及帳務
 
 - Muse 可選擇讀取每人分攤，區分行程日分配與整筆支出，記帳工具沿用 Web 的七類與 29 個捷徑。[工具契約](../apps/web/docs/plans/EXTERNAL_AI.md#工具契約)

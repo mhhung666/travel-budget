@@ -190,7 +190,7 @@ function ScopedSelectTripScreen() {
                 </>
               )}
             </View>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item, index }) => (
           <View>
@@ -216,7 +216,7 @@ function ScopedSelectTripScreen() {
               disabled={trips.isFetching}
               onPress={() => void trips.fetchNextPage()}
             />
-          ) : null
+          ) : undefined
         }
       />
     </ScreenFrame>

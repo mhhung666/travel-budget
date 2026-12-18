@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, AppState, TextInput } from 'react-native';
+import { Alert, AppState, type TextInputInstance } from 'react-native';
 import { useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { onlineManager } from '@tanstack/react-query';
@@ -32,7 +32,7 @@ function EmailForm() {
   );
   const state = useSyncExternalStore(changer.subscribe, changer.getSnapshot, changer.getSnapshot);
   const mounted = useRef(false),
-    code = useRef<TextInput>(null);
+    code = useRef<TextInputInstance>(null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);

@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getRoutes } from 'expo-router/build/getRoutes';
-import { StackActions, StackRouter, TabRouter } from 'expo-router/build/react-navigation/routers';
+import {
+  StackActions,
+  StackRouter,
+  TabRouter,
+  isActionHandled,
+} from 'expo-router/build/react-navigation/routers/index';
+import { handled, initialStack, initialTabs } from '../../test/routerState';
 import type { RouteNode } from 'expo-router/build/Route';
 import type { RequireContext } from 'expo-router/build/types';
 import { selectTab } from './tabNavigation';
@@ -67,19 +73,17 @@ it('preserves every existing public URL and keeps forms outside both sets of tab
 
 describe('stable sibling navigation with the installed native routers', () => {
   it('switches without duplicating routes or losing the trip stack, and ignores the active tab', () => {
-    const options = { routeNames: ['trips', 'me'], routeParamList: {}, routeGetIdList: {} };
+    const options = { routeNames: ['trips', 'me'], routeGetIdList: {} };
     const tabs = TabRouter({ backBehavior: 'history', initialRouteName: 'trips' });
-    let state = tabs.getInitialState(options);
+    let state = initialTabs(options.routeNames);
     const childRouter = StackRouter({ initialRouteName: 'index' });
-    const childOptions = { routeNames: ['index', '[id]'], routeParamList: {}, routeGetIdList: {} };
-    let child = childRouter.getInitialState(childOptions);
-    child = childRouter.getRehydratedState(
+    const childOptions = { routeNames: ['index', '[id]'], routeGetIdList: {} };
+    const child = handled(
       childRouter.getStateForAction(
-        child,
+        initialStack(childOptions.routeNames),
         StackActions.push('[id]', { id: 'TEST-trip' }),
         childOptions
-      )!,
-      childOptions
+      )
     );
     state = {
       ...state,
@@ -87,18 +91,24 @@ describe('stable sibling navigation with the installed native routers', () => {
         route.name === 'trips' ? { ...route, state: child } : route
       ),
     };
-    const keys = state.routes.map((route) => route.key);
+    const tripsKey = state.routes[0].key;
     const emit = vi.fn(() => ({ defaultPrevented: false }));
     const navigate = vi.fn((name: string) => {
-      state = tabs.getRehydratedState(
-        tabs.getStateForAction(state, { type: 'NAVIGATE', payload: { name } }, options)!,
-        options
+      state = handled(
+        tabs.getStateForAction(state, { type: 'NAVIGATE', payload: { name } }, options)
       );
     });
     const props = () =>
       ({ state, navigation: { emit, navigate } }) as unknown as Parameters<typeof selectTab>[0];
     selectTab(props(), 'trips');
+    selectTab(props(), 'unknown');
     expect(navigate).not.toHaveBeenCalled();
+    selectTab(props(), 'me');
+    expect(state.index).toBe(1);
+    expect(emit).not.toHaveBeenCalled();
+    const keys = state.routes.map((route) => route.key);
+    expect(keys[0]).toBe(tripsKey);
+    selectTab(props(), 'trips');
     for (let i = 0; i < 8; i++) {
       selectTab(props(), 'me');
       selectTab(props(), 'trips');
@@ -115,30 +125,45 @@ describe('stable sibling navigation with the installed native routers', () => {
     selectTab(props(), 'me');
     expect(state.index).toBe(0);
   });
+  it('switches the SDK 58 bottom bar by route key and honors a prevented tab press', () => {
+    const emit = vi.fn(() => ({ defaultPrevented: false }));
+    const navigateToTab = vi.fn();
+    const bar = {
+      state: {
+        index: 0,
+        routes: [
+          { name: 'trips', key: 't-0' },
+          { name: 'me', key: 'm-1' },
+        ],
+      },
+      emitter: { emit },
+      navigateToTab,
+    } as unknown as Parameters<typeof selectTab>[0];
+    selectTab(bar, 'trips');
+    selectTab(bar, 'unknown');
+    expect(emit).not.toHaveBeenCalled();
+    selectTab(bar, 'me');
+    expect(emit).toHaveBeenCalledWith({ type: 'tabPress', target: 'm-1', canPreventDefault: true });
+    expect(navigateToTab).toHaveBeenCalledExactlyOnceWith('m-1');
+    emit.mockReturnValue({ defaultPrevented: true });
+    selectTab(bar, 'me');
+    expect(navigateToTab).toHaveBeenCalledTimes(1);
+  });
   it.each(['trips', '(local)'])(
     'replaces the picker with %s, then cancels to the original mounted tab screen',
     (target) => {
       const stack = StackRouter({ initialRouteName: '(tabs)' });
       const options = {
         routeNames: ['(tabs)', 'trips', '(local)', 'record'],
-        routeParamList: {},
+
         routeGetIdList: {},
       };
-      let state = stack.getInitialState(options);
+      let state = initialStack(options.routeNames);
       const origin = state.routes[0].key;
-      state = stack.getRehydratedState(
-        stack.getStateForAction(state, StackActions.push('record'), options)!,
-        options
-      );
-      state = stack.getRehydratedState(
-        stack.getStateForAction(state, StackActions.replace(target), options)!,
-        options
-      );
+      state = handled(stack.getStateForAction(state, StackActions.push('record'), options));
+      state = handled(stack.getStateForAction(state, StackActions.replace(target), options));
       expect(state.routes.map((route) => route.name)).toEqual(['(tabs)', target]);
-      state = stack.getRehydratedState(
-        stack.getStateForAction(state, { type: 'GO_BACK' }, options)!,
-        options
-      );
+      state = handled(stack.getStateForAction(state, { type: 'GO_BACK' }, options));
       expect(state.routes).toHaveLength(1);
       expect(state.routes[0].key).toBe(origin);
     }
@@ -147,15 +172,19 @@ describe('stable sibling navigation with the installed native routers', () => {
     const trip = TabRouter({ backBehavior: 'none' });
     const options = {
       routeNames: ['index', 'expenses', 'settlement'],
-      routeParamList: {},
+
       routeGetIdList: {},
     };
-    let state = trip.getInitialState(options);
-    state = trip.getRehydratedState(
-      trip.getStateForAction(state, { type: 'NAVIGATE', payload: { name: 'expenses' } }, options)!,
-      options
+    const state = handled(
+      trip.getStateForAction(
+        initialTabs(options.routeNames),
+        { type: 'NAVIGATE', payload: { name: 'expenses' } },
+        options
+      )
     );
-    expect(trip.getStateForAction(state, { type: 'GO_BACK' }, options)).toBeNull();
+    expect(isActionHandled(trip.getStateForAction(state, { type: 'GO_BACK' }, options))).toBe(
+      false
+    );
   });
 });
 

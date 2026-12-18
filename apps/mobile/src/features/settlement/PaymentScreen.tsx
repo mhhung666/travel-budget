@@ -3,7 +3,7 @@ import { MemberRosterNotice } from '@/features/expenses/MemberRosterNotice';
 import { TripContext } from '@/features/navigation/TripContext';
 import { FormPage } from '@/components/screen';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Keyboard, Platform, TextInput, View } from 'react-native';
+import { Alert, AppState, Keyboard, Platform, type TextInputInstance, View } from 'react-native';
 import { iosKeyboardAccessory } from '@/components/keyboardAccessory';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
@@ -95,8 +95,8 @@ export function PaymentScreen({
   const [initial, setInitial] = useState<PaymentFields | null>(null);
   const flight = useRef(false);
   const generation = useRef(0);
-  const amount = useRef<TextInput>(null);
-  const note = useRef<TextInput>(null);
+  const amount = useRef<TextInputInstance>(null);
+  const note = useRef<TextInputInstance>(null);
   const dirty = !!fields && JSON.stringify(fields) !== JSON.stringify(initial);
   usePreventRemove(dirty && !busy && !pending && !done, ({ data }) =>
     Alert.alert(t.leaveFormTitle, t.unsavedTrip, [

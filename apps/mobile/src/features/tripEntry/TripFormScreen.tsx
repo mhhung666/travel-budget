@@ -1,7 +1,7 @@
 import { goBack } from '@/components/navigation';
 import { FormPage } from '@/components/screen';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, TextInput } from 'react-native';
+import { Alert, Keyboard, type TextInputInstance } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -128,10 +128,10 @@ function TripForm({ mode }: { mode: 'create' | 'join' }) {
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
   const [notSent, setNotSent] = useState(false);
-  const first = useRef<TextInput>(null);
-  const description = useRef<TextInput>(null);
-  const start = useRef<TextInput>(null);
-  const end = useRef<TextInput>(null);
+  const first = useRef<TextInputInstance>(null);
+  const description = useRef<TextInputInstance>(null);
+  const start = useRef<TextInputInstance>(null);
+  const end = useRef<TextInputInstance>(null);
   const frozen = busy || confirmed || pending;
   // A suggestion must not change an existing selection or participate in the creation gate.
   const preference = useQuery({

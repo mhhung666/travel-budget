@@ -7,6 +7,7 @@ import {
   TextInput,
   View,
   type Insets,
+  type TextInputInstance,
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
@@ -337,7 +338,7 @@ export function TextField({
   error?: string;
   description?: string;
   kind?: 'text' | 'amount';
-  inputRef?: Ref<TextInput>;
+  inputRef?: Ref<TextInputInstance>;
 }) {
   const p = usePalette();
   const [focused, setFocused] = useState(false);

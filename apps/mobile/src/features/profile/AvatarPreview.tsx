@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Image, Modal, Platform, Pressable, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  View,
+  type ViewInstance,
+  type ImageInstance,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Notice } from '@/components/ui';
 import { useMessages } from '@/i18n/useMessages';
@@ -13,8 +22,8 @@ export function AvatarPreview({ url }: { url: string | null }) {
     p = usePalette();
   const [open, setOpen] = useState(false),
     [failed, setFailed] = useState(false);
-  const trigger = useRef<View>(null),
-    image = useRef<Image>(null),
+  const trigger = useRef<ViewInstance>(null),
+    image = useRef<ImageInstance>(null),
     opened = useRef(false);
   const restoreFocus = () => {
     if (!trigger.current) return;

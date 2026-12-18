@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, TextInput } from 'react-native';
+import { KeyboardAvoidingView, Platform, type TextInputInstance } from 'react-native';
 import { useAuth } from './AuthProvider';
 import { errorMessage } from './errorMessage';
 import { Action, Card, Copy, Notice, Page, TextField, Title } from '@/components/ui';
@@ -16,7 +16,7 @@ export function LoginScreen() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  const passwordInput = useRef<TextInput>(null);
+  const passwordInput = useRef<TextInputInstance>(null);
   const submit = async () => {
     if (submitting.current || Platform.OS === 'web') return;
     if (!username.trim() || !password) {

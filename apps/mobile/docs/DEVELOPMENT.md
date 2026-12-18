@@ -67,7 +67,7 @@ Expo 的建議版本清單會隨同 SDK patch 更新，交付時須重新執行�
 
 ## 原生建置與發布
 
-SDK 57 的 iOS 工程透過 [expo-build-properties](https://docs.expo.dev/versions/v57.0.0/sdk/build-properties/) 啟用 `enableSceneSupport`，支援 Xcode 27 的視窗生命週期。自動連結本機 `modules/travel-companion`。PDF 以 PDFKit 或 PdfRenderer 在裝置上逐頁繪製，需重建原生包。Expo Go 不載入此模組。
+Expo Go 需與 `apps/mobile/package.json` 所用 SDK 相容。從根目錄執行 `pnpm --filter travel-budget-mobile exec expo install --check` 檢查相依套件。自建原生包自動連結本機 `modules/travel-companion`。PDF 以 PDFKit 或 PdfRenderer 在裝置上逐頁繪製，需重建原生包。Expo Go 不載入此模組。
 
 專案未綁定 EAS、正式識別碼或簽章。在本機提供 `TRAVEL_BUDGET_IOS_BUNDLE_ID` 與／或 `TRAVEL_BUDGET_ANDROID_PACKAGE`，指定獨立的測試識別碼與隔離的 API、Web 環境。從 `apps/mobile` 使用 `pnpm exec expo run:ios` 或 `pnpm exec expo run:android`。App 內的 `pnpm ios`／`android`、根目錄的 `mobile:ios`／`mobile:android` 都只啟動預覽，不會完成原生編譯。
 

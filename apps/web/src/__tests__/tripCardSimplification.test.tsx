@@ -1,3 +1,4 @@
+import type * as React from 'react';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import TripCard from '@/components/trips/TripCard';

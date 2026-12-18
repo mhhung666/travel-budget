@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/Text';
 import type { ItineraryDay } from '@travel-budget/contracts';
 import { NavigationMenu } from '@/components/NavigationMenu';
@@ -23,7 +23,7 @@ export function DaySelector({
     f = useDisplayFormat(),
     p = usePalette();
   const copy = itineraryPresentationMessages[useAppLocale()];
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
   const positions = useRef(new Map<string, number>());
   const reveal = (id: string) => {
     const x = positions.current.get(id);

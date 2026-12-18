@@ -9,6 +9,7 @@ import {
   RefreshControl,
   ScrollView,
   Text,
+  type TextInstance,
   View,
   findNodeHandle,
 } from 'react-native';
@@ -87,7 +88,7 @@ export function TripsScreen() {
     catalog.isVisible(scope, selected.trip.id)
       ? selected.trip
       : null;
-  const focusTarget = useRef<Text>(null);
+  const focusTarget = useRef<TextInstance>(null);
   const restoreFocus = () => {
     const handle = focusTarget.current && findNodeHandle(focusTarget.current);
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
@@ -266,7 +267,7 @@ export function TripsScreen() {
           query.isPending ? (
             online ? (
               <TripCardsLoading archived={archive === 'archived'} />
-            ) : null
+            ) : undefined
           ) : !query.isError ? (
             <View style={{ gap: spacing.compact }}>
               <Title>
@@ -318,7 +319,7 @@ export function TripsScreen() {
                 onPress={() => void query.refresh()}
               />
             </View>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item, index }) => {
           const group = groupHeading(trips, index);
@@ -365,7 +366,7 @@ export function TripsScreen() {
                 onPress={() => void query.fetchNextPage()}
               />
             )
-          ) : null
+          ) : undefined
         }
       />
       <Modal

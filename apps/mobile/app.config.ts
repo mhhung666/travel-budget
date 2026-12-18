@@ -53,7 +53,9 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     './modules/travel-companion/app.plugin.js',
-    ['expo-build-properties', { ios: { enableSceneSupport: true } }],
+    'expo-font',
+    'expo-sqlite',
+    'expo-status-bar',
     'expo-localization',
     'expo-splash-screen',
     'expo-secure-store',

@@ -7,6 +7,7 @@ import {
   Platform,
   ScrollView,
   Text,
+  type TextInstance,
   View,
   type GestureResponderEvent,
 } from 'react-native';
@@ -60,7 +61,7 @@ export function AvatarCropper({
   const current = useRef(position),
     saving = useRef(false),
     mounted = useRef(false),
-    heading = useRef<Text>(null),
+    heading = useRef<TextInstance>(null),
     gesture = useRef<ReturnType<typeof fingers>>(null);
   useEffect(() => {
     mounted.current = true;

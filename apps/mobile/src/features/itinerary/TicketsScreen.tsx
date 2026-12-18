@@ -77,7 +77,7 @@ function Wallet({
   const [selected, select] = useState(initial);
   useEffect(() => {
     if (!focus) return;
-    const refresh = (status: string) =>
+    const refresh = (status: typeof AppState.currentState) =>
       status === 'active' ? void session.refresh(online) : session.close();
     refresh(AppState.currentState);
     const listener = AppState.addEventListener('change', refresh);

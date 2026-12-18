@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
-import { Alert, type TextInput } from 'react-native';
+import { Alert, type TextInputInstance } from 'react-native';
 import { router } from 'expo-router';
 import { referenceRatesSchema, type ExpenseOptions, type ReferenceRates } from '@/api/contracts';
 import { ApiError } from '@/api/client';
@@ -101,8 +101,8 @@ export function useNewExpenseEntryController({
   const tickets = useRef(0);
   const inFlight = useRef<AbortController | null>(null);
   const sending = useRef(false);
-  const amountInput = useRef<TextInput>(null);
-  const dateInput = useRef<TextInput>(null);
+  const amountInput = useRef<TextInputInstance>(null);
+  const dateInput = useRef<TextInputInstance>(null);
   // Reopened forms must attach their own accessory rather than reuse a recycled native view's ID.
   const amountAccessoryId = `new-expense-amount-${useId()}`;
 

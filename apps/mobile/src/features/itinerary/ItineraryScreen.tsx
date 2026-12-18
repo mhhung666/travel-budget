@@ -415,7 +415,7 @@ function ItineraryReader({
                 onPress={() => void query.refresh()}
               />
             </View>
-          ) : null
+          ) : undefined
         }
       />
     </ScreenFrame>

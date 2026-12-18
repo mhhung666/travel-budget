@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { Text, type TextHandle } from '@/components/Text';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { usePalette } from '@/theme/usePalette';
@@ -14,7 +22,7 @@ export type NavigationChoice = {
   onPress: () => void;
   destructive?: boolean;
 };
-function focusControl(control: View | null) {
+function focusControl(control: ViewInstance | null) {
   if (!control) return;
   if (Platform.OS === 'web') control.focus();
   else AccessibilityInfo.sendAccessibilityEvent(control, 'focus');
@@ -43,7 +51,7 @@ export function NavigationMenu({
 }) {
   const p = usePalette();
   const [open, setOpen] = useState(false);
-  const trigger = useRef<View>(null);
+  const trigger = useRef<ViewInstance>(null);
   const heading = useRef<TextHandle>(null);
   const opened = useRef(false);
   const selection = useRef<(() => void) | null>(null);
