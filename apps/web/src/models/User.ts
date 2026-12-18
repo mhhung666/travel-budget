@@ -10,9 +10,17 @@ const UserSchema = new Schema(
     authVersion: { type: Number },
     emailChangeFence: { type: Number },
     isVirtual: { type: Boolean, default: false },
-    // 旅行地圖公開分享碼：opt-in，產生時才寫入。null/缺值代表未分享。
-    // 解析方式與 Trip.hashCode 相同（短 hash code），見 actions/mapShare.actions.ts。
+    // Badges and wrapped still share this code. Only pre-split links can open the legacy map.
     mapShareCode: { type: String },
+    mapShareDetached: Boolean,
+    footprintShare: new Schema(
+      {
+        code: { type: String, required: true },
+        year: { type: Number, default: null },
+        through: { type: String, required: true },
+      },
+      { _id: false }
+    ),
     // 頭像公開 URL（R2 公開 avatars bucket 的穩定網址）。null/缺值＝未設定。
     avatarUrl: { type: String },
     avatarRevision: { type: Number },
@@ -33,6 +41,7 @@ const UserSchema = new Schema(
 
 // 公開分享碼查詢；sparse 讓未分享（無此欄位）的使用者不佔唯一鍵。
 UserSchema.index({ mapShareCode: 1 }, { unique: true, sparse: true });
+UserSchema.index({ 'footprintShare.code': 1 }, { unique: true, sparse: true });
 // Keep binary indexes for rollback; CI indexes match auth.actions exact lookup semantics.
 UserSchema.index(
   { username: 1 },

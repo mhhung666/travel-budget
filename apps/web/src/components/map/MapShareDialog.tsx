@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Share2, Copy, Check, Loader2, Link2Off, RefreshCw } from 'lucide-react';
+import { Share2, Copy, Loader2, Link2Off, RefreshCw } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -13,152 +13,190 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getMapShareStatus, enableMapShare, disableMapShare } from '@/actions';
+import {
+  previewFootprints,
+  publishFootprints,
+  unpublishFootprints,
+  type FootprintLink,
+} from '@/actions';
+import type { PublicFootprints } from '@/lib/publicFootprints';
+import { localDateKey } from '@/lib/tripStatus';
 import { ROUTES } from '@/constants/routes';
 import { useToast } from '@/hooks/use-toast';
-import { logger } from '@/lib/logger';
 
-/**
- * 旅行地圖公開分享控制：產生 / 重新產生 / 撤銷連結並複製。
- * 連結指向去識別化的唯讀公開頁（/map/share/[code]）。
- */
-export default function MapShareDialog() {
+type Preview = {
+  link: FootprintLink | null;
+  preview: PublicFootprints;
+  year: number | null;
+  through: string;
+};
+
+export default function MapShareDialog({
+  year,
+  compact = false,
+}: {
+  year: number | null;
+  compact?: boolean;
+}) {
   const t = useTranslations('map.share');
-  const tCommon = useTranslations('common');
+  const common = useTranslations('common');
   const { toast } = useToast();
-
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [code, setCode] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
+  const [info, setInfo] = useState<Preview | null>(null);
+  const [failed, setFailed] = useState(false);
+  const serial = useRef(0);
+  const link = info?.link;
   const shareUrl =
-    code && typeof window !== 'undefined'
-      ? `${window.location.origin}${ROUTES.MAP_SHARE(code)}`
+    link && typeof window !== 'undefined'
+      ? window.location.origin + ROUTES.MAP_SHARE(link.code)
       : '';
-
-  const handleOpenChange = async (next: boolean) => {
-    setOpen(next);
-    if (next) {
-      setLoading(true);
-      const res = await getMapShareStatus();
-      if (res.success) setCode(res.data.code);
-      setLoading(false);
+  const period = (y: number | null) => (y === null ? t('all') : String(y));
+  const load = async () => {
+    const request = ++serial.current;
+    const through = localDateKey();
+    setFailed(false);
+    setInfo(null);
+    try {
+      const res = await previewFootprints({ year, through });
+      if (request !== serial.current) return;
+      if (res.success) setInfo({ ...res.data, year, through });
+      else setFailed(true);
+    } catch {
+      if (request === serial.current) setFailed(true);
     }
   };
-
-  const handleGenerate = async () => {
+  const save = async (action: 'publish' | 'revoke') => {
+    if (!info || busy) return;
     setBusy(true);
-    const res = await enableMapShare();
-    if (res.success) setCode(res.data.code);
-    else toast({ variant: 'destructive', description: tCommon('error.unknown') });
-    setBusy(false);
+    try {
+      const result =
+        action === 'revoke' && link
+          ? await unpublishFootprints(link.code)
+          : await publishFootprints({
+              previous: link?.code ?? null,
+              year: info.year,
+              through: info.through,
+            });
+      if (result.success) setInfo({ ...info, link: result.data });
+      else {
+        toast({ variant: 'destructive', description: common('error.unknown') });
+        await load();
+      }
+    } catch {
+      toast({ variant: 'destructive', description: common('error.unknown') });
+      await load();
+    } finally {
+      setBusy(false);
+    }
   };
-
-  const handleRevoke = async () => {
-    setBusy(true);
-    const res = await disableMapShare();
-    if (res.success) setCode(null);
-    else toast({ variant: 'destructive', description: tCommon('error.unknown') });
-    setBusy(false);
-  };
-
-  const handleCopy = async () => {
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      toast({ description: tCommon('copied') });
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      logger.error('Failed to copy map share link', err);
+      toast({ description: common('copied') });
+    } catch {
+      toast({ variant: 'destructive', description: t('copyManually') });
     }
   };
-
+  const places = info
+    ? new Set(
+        [...info.preview.destinations.map((d) => d.point), ...info.preview.totals].map(
+          (p) => p.lat + ',' + p.lon
+        )
+      ).size
+    : 0;
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        if (busy) return;
+        setOpen(value);
+        if (value) void load();
+        else {
+          serial.current++;
+          setInfo(null);
+        }
+      }}
+    >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2">
-          <Share2 className="h-4 w-4" />
-          {t('button')}
+        <Button
+          variant="outline"
+          size={compact ? 'icon' : 'sm'}
+          aria-label={t('button')}
+          className="shrink-0 gap-2"
+        >
+          <Share2 className="size-4" />
+          {!compact && t('button')}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-4 py-2">
-          {loading ? (
-            <div className="flex items-center justify-center py-6">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-            </div>
-          ) : code ? (
-            <>
-              <div className="flex items-center gap-2">
-                <Input
-                  aria-label={tCommon('shareLink')}
-                  value={shareUrl}
-                  readOnly
-                  className="flex-1 bg-muted/40"
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="h-9 w-9 shrink-0"
-                  onClick={handleCopy}
-                  aria-label={tCommon('copy')}
-                >
-                  {copied ? (
-                    <Check className="h-4 w-4 text-success" />
-                  ) : (
-                    <Copy className="h-4 w-4" />
-                  )}
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">{t('enabledHint')}</p>
-              <div className="flex items-center justify-between gap-2">
+        {failed ? (
+          <Button onClick={load}>{common('retry')}</Button>
+        ) : !info ? (
+          <Loader2 className="mx-auto size-5 animate-spin" />
+        ) : (
+          <>
+            {link && (
+              <div className="space-y-2 rounded-xl border p-3">
+                <p className="text-sm font-semibold">{t('current')}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {link.scope
+                    ? t('scope', { period: period(link.scope.year), date: link.scope.through })
+                    : t('legacy')}
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    aria-label={common('shareLink')}
+                    value={shareUrl}
+                    readOnly
+                    onFocus={(e) => e.target.select()}
+                    className="min-w-0 flex-1"
+                  />
+                  <Button variant="outline" size="icon" onClick={copy} aria-label={common('copy')}>
+                    <Copy className="size-4" />
+                  </Button>
+                </div>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="gap-2"
-                  onClick={handleGenerate}
+                  className="text-destructive"
                   disabled={busy}
+                  onClick={() => save('revoke')}
                 >
-                  {busy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4" />
-                  )}
-                  {t('regenerate')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-2 text-destructive hover:text-destructive"
-                  onClick={handleRevoke}
-                  disabled={busy}
-                >
-                  <Link2Off className="h-4 w-4" />
+                  <Link2Off className="size-4" />
                   {t('revoke')}
                 </Button>
               </div>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-muted-foreground">{t('disabledHint')}</p>
-              <Button className="w-full gap-2" onClick={handleGenerate} disabled={busy}>
-                {busy ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Share2 className="h-4 w-4" />
-                )}
-                {t('generate')}
-              </Button>
-            </>
-          )}
-        </div>
+            )}
+            <section className="space-y-2">
+              <p className="text-sm font-semibold">{t('preview', { count: places })}</p>
+              <p className="text-sm">
+                {t('scope', { period: period(info.year), date: info.through })}
+              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {!places ? t('empty') : link ? t('replaceHint') : t('disabledHint')}
+              </p>
+            </section>
+            <Button
+              className="w-full gap-2"
+              onClick={() => save('publish')}
+              disabled={busy || !places}
+            >
+              {busy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : link ? (
+                <RefreshCw className="size-4" />
+              ) : (
+                <Share2 className="size-4" />
+              )}
+              {link ? t('regenerate') : t('generate')}
+            </Button>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

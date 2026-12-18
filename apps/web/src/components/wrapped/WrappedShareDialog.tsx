@@ -18,11 +18,7 @@ import { ROUTES } from '@/constants/routes';
 import { useToast } from '@/hooks/use-toast';
 import { logger } from '@/lib/logger';
 
-/**
- * 年度回顧公開分享控制。**沿用旅行地圖的同一把 `mapShareCode`**（getMapShareStatus /
- * enableMapShare / disableMapShare），連結指向去識別化、不含金額的公開回顧頁
- * （/wrapped/share/[code]/[year]）。因為共用分享碼，文案明確標示這與地圖是同一個開關。
- */
+/** 年度回顧與徽章共用開關。新版地圖有獨立的範圍及分享碼。 */
 export default function WrappedShareDialog({ year }: { year: number }) {
   const t = useTranslations('wrapped.share');
   const tCommon = useTranslations('common');

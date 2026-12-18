@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, ArrowLeftRight, Camera, Plane, Plus, Flame, Globe2, Images } from 'lucide-react';
 import { pickLocalizedName } from '@/lib/utils';
-import { tripOverlapsRange } from '@/lib/dateRange';
+import { mapYears, mapInYear } from '@/lib/mapYears';
 import { dateFromLocalDateKey, isPlannedTrip, localDateKey } from '@/lib/tripStatus';
 import { useVisitedPlaces, useMapPhotos, useCollections, useAirports } from '@/hooks/queries';
 import { Button } from '@/components/ui/button';
@@ -84,7 +84,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   // 地圖維持精細釘點；側欄另外按地名／鄰近區域彙整，避免同一城市出現許多碎片列。
   const photoAreas = useMemo(() => groupPhotoAreas(photoPins), [photoPins]);
 
-  const heatPoints = useMemo<HeatPoint[]>(
+  const visitsPoints = useMemo<HeatPoint[]>(
     () =>
       visited.map((p) => ({
         lat: p.lat,
@@ -96,6 +96,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
       })),
     [visited, locale]
   );
+  const heatPoints = useMemo(() => visitsPoints.filter((p) => !p.planned), [visitsPoints]);
   // 熱點側欄：依造訪次數排序的地點清單。
   const rankedPlaces = useMemo(
     () => [...heatPoints].sort((a, b) => b.weight - a.weight),
@@ -151,8 +152,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   const years = useMemo<number[]>(() => {
     const set = new Set<number>();
     for (const trip of trips) {
-      if (trip.start_date) set.add(new Date(trip.start_date).getFullYear());
-      if (trip.end_date) set.add(new Date(trip.end_date).getFullYear());
+      for (const year of mapYears(trip.start_date, trip.end_date)) set.add(year);
     }
     for (const f of collections?.flights ?? []) {
       const y = Number(f.date.slice(0, 4));
@@ -162,17 +162,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   }, [trips, collections]);
 
   const filteredTrips = useMemo(() => {
-    if (selectedYear === null) return trips;
-    const lo = new Date(selectedYear, 0, 1);
-    const hi = new Date(selectedYear, 11, 31, 23, 59, 59, 999);
-    return trips.filter((trip) =>
-      tripOverlapsRange(
-        trip.start_date ? new Date(trip.start_date) : null,
-        trip.end_date ? new Date(trip.end_date) : null,
-        lo,
-        hi
-      )
-    );
+    return trips.filter((trip) => mapInYear(trip.start_date, trip.end_date, selectedYear));
   }, [trips, selectedYear]);
 
   const filteredTripIds = useMemo(
@@ -182,20 +172,6 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   const filteredDestinations = useMemo(
     () => destinations.filter((destination) => filteredTripIds.has(destination.id)),
     [destinations, filteredTripIds]
-  );
-
-  // 城市數 / 國家點亮 / 國家排行共用造訪地點集。
-  const visitsPoints = useMemo<HeatPoint[]>(
-    () =>
-      visited.map((p) => ({
-        lat: p.lat,
-        lon: p.lon,
-        weight: p.weight,
-        name: pickLocalizedName(p.names, locale, p.name),
-        countryCode: p.countryCode,
-        planned: p.planned,
-      })),
-    [visited, locale]
   );
 
   // 飛行里程只來自實際 FlightRecord 航段，不再以旅行目的地推測交通距離。
@@ -365,7 +341,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
         )}
 
         <div className="ml-auto">
-          <MapShareDialog />
+          <MapShareDialog year={selectedYear} />
         </div>
       </div>
 
@@ -384,7 +360,12 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
               </div>
               <Badge variant="outline">{selectedYear ?? t('filterAll')}</Badge>
             </div>
-            <MapStatsBar stats={stats} compact distinguishPlanned />
+            <MapStatsBar
+              stats={stats}
+              compact
+              distinguishPlanned
+              showDistance={mode === 'flights'}
+            />
           </div>
 
           <div className="border-b border-border px-4 py-3">

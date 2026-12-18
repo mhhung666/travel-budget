@@ -100,6 +100,15 @@ describe('TripMapView planned footprint and flight entry', () => {
     expect(screen.getByText('countryPlanned')).toBeInTheDocument();
   });
 
+  it('excludes future itinerary days from density and ranking', async () => {
+    const user = userEvent.setup();
+    const { default: TripMapView } = await import('@/components/map/TripMapView');
+    render(<TripMapView trips={trips} loading={false} error="" />);
+    await user.click(screen.getByRole('button', { name: 'modeHeat' }));
+    expect(screen.getByText('heatEmpty')).toBeInTheDocument();
+    expect(screen.queryByText('heatVisits')).not.toBeInTheDocument();
+  });
+
   it('opens the flight form straight from the empty flight list', async () => {
     const user = userEvent.setup();
     const { default: TripMapView } = await import('@/components/map/TripMapView');

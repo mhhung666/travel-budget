@@ -6,7 +6,7 @@ import { Trip, ItineraryDay, Photo } from '@/models';
 import { withLedgerAuth as withAuth } from './withAuth';
 import type { ActionResult } from './types';
 import type { LocalizedNames, TripPhoto } from '@/types';
-import { tripOverlapsRange } from '@/lib/dateRange';
+import { mapInYear } from '@/lib/mapYears';
 import { dateFromLocalDateKey, isPlannedTrip } from '@/lib/tripStatus';
 import { presignGetStable } from '@/lib/storage';
 import { toTripPhotoDto, type TripPhotoDtoInput } from '@/lib/dto';
@@ -68,17 +68,7 @@ export const getVisitedPlaces = withAuth(
       if (trips.length === 0) return { success: true, data: [] };
 
       // 年份篩選：只保留起訖日與該年（1/1–12/31）重疊的旅程。
-      const selected =
-        year === null
-          ? trips
-          : trips.filter((t) =>
-              tripOverlapsRange(
-                t.startDate ?? null,
-                t.endDate ?? null,
-                new Date(year, 0, 1),
-                new Date(year, 11, 31, 23, 59, 59, 999)
-              )
-            );
+      const selected = trips.filter((t) => mapInYear(t.startDate, t.endDate, year));
       if (selected.length === 0) return { success: true, data: [] };
 
       const tripIds = selected.map((t) => t._id);
@@ -185,17 +175,7 @@ export const getMapPhotos = withAuth(
         >();
       if (trips.length === 0) return { success: true, data: [] };
 
-      const selected =
-        year === null
-          ? trips
-          : trips.filter((t) =>
-              tripOverlapsRange(
-                t.startDate ?? null,
-                t.endDate ?? null,
-                new Date(year, 0, 1),
-                new Date(year, 11, 31, 23, 59, 59, 999)
-              )
-            );
+      const selected = trips.filter((t) => mapInYear(t.startDate, t.endDate, year));
       if (selected.length === 0) return { success: true, data: [] };
 
       const hashByTrip = new Map<string, string>(

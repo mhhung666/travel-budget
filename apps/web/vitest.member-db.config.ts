@@ -18,6 +18,7 @@ const suites = [
   'expenseMaintenance',
   'expenseSearch',
   'friends',
+  'footprintShare',
   'itineraryBatchDelete',
   'itineraryWrite',
   'ledger',

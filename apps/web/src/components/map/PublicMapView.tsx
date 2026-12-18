@@ -56,6 +56,8 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
   const locale = useLocale();
   const [destinations, setDestinations] = useState<PublicDestination[] | null>(null);
   const [heat, setHeat] = useState<PublicHeatPoint[]>([]);
+  const [totals, setTotals] = useState<PublicHeatPoint[]>([]);
+  const [regional, setRegional] = useState(false);
   const [years, setYears] = useState<number[]>([]);
   const [status, setStatus] = useState<'loading' | 'ok' | 'notFound' | 'error'>('loading');
   const [mode, setMode] = useState<MapMode>('countries');
@@ -79,11 +81,15 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
         const data: {
           destinations: PublicDestination[];
           heat?: PublicHeatPoint[];
+          totals: PublicHeatPoint[];
+          regional: boolean;
           years?: number[];
         } = await res.json();
         if (cancelled) return;
         setDestinations(data.destinations);
         setHeat(data.heat ?? []);
+        setTotals(data.totals);
+        setRegional(data.regional);
         setYears(data.years ?? []);
         setStatus('ok');
       } catch {
@@ -116,19 +122,10 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
     [filteredDestinations, locale]
   );
 
-  // 依年份過濾熱點，並依座標彙總（全部年份時把各年份權重相加成單點）。
-  const heatPoints = useMemo<HeatPoint[]>(() => {
-    const rows = selectedYear === null ? heat : heat.filter((h) => h.year === selectedYear);
-    const map = new Map<string, HeatPoint>();
-    for (const h of rows) {
-      const key = `${h.lat},${h.lon}`;
-      const existing = map.get(key);
-      if (existing) existing.weight += h.weight;
-      else map.set(key, { lat: h.lat, lon: h.lon, weight: h.weight });
-    }
-    return [...map.values()];
-  }, [heat, selectedYear]);
-
+  const heatPoints = useMemo<HeatPoint[]>(
+    () => (selectedYear === null ? totals : heat.filter((p) => p.year === selectedYear)),
+    [totals, heat, selectedYear]
+  );
   const stats = useMemo(
     () => computeMapStats(mapDestinations.length, mapDestinations, heatPoints),
     [mapDestinations, heatPoints]
@@ -164,6 +161,7 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
         <div className="container mx-auto flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-lg font-semibold">{t('public.title')}</h1>
+            {regional && <p className="text-xs text-muted-foreground">{t('public.regional')}</p>}
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">
                 {t('public.subtitle', {

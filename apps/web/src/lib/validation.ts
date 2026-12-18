@@ -23,6 +23,16 @@ import {
 } from '@travel-budget/contracts';
 import { SUPPORTED_CURRENCY_CODES } from '@/constants/currencies';
 
+// A map never grants access to later departures or to a different year via URL parameters.
+export const footprintScopeSchema = z.strictObject({
+  year: z.number().int().min(1).max(9999).nullable(),
+  through: z.iso.date(),
+});
+export const footprintCodeSchema = z.string().regex(/^[a-z0-9]{6,10}$/);
+export const footprintPublishSchema = footprintScopeSchema.extend({
+  previous: footprintCodeSchema.nullable(),
+});
+
 // Currency codes
 // 精選常用 6 種（保留供既有引用）；實際可接受的幣別為完整 ISO 4217 集合（見下方 schema）。
 export const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'HKD', 'THB'] as const;

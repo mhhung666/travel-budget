@@ -137,7 +137,14 @@ export {
   type YearInReviewResult,
 } from './wrapped.actions';
 
-// Map share actions
+export {
+  previewFootprints,
+  publishFootprints,
+  unpublishFootprints,
+  type FootprintLink,
+} from './footprintShare.actions';
+
+// Shared badges and annual recaps
 export {
   getMapShareStatus,
   enableMapShare,
