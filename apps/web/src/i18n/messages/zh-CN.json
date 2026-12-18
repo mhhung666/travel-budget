@@ -2125,7 +2125,22 @@
       "preview": "新链接预览 · {count} 个区域",
       "replaceHint": "更换后旧地图链接将失效。符合范围的数据会随旅行编辑更新。",
       "empty": "这个范围没有可分享的足迹。",
-      "copyManually": "请选取链接并手动复制。"
+      "copyManually": "请选取链接并手动复制。",
+      "postcard": "年度明信片",
+      "publicLink": "公开链接",
+      "privateImage": "只保留年份、趟数和大致位置。保存图片不会开启公开链接。",
+      "cardTrips": "{count} 趟旅行",
+      "cardRegions": "{count} 个区域",
+      "cardTitle": "我的旅行足迹",
+      "regionalMap": "大致位置预览",
+      "save": "保存明信片",
+      "imageError": "无法保存明信片，请重试。",
+      "play": "逐年播放",
+      "pause": "暂停",
+      "earlier": "上一年",
+      "later": "下一年",
+      "cardYear": "明信片年份",
+      "sendImage": "分享图片"
     },
     "public": {
       "title": "旅行地图",

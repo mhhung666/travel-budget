@@ -97,6 +97,7 @@ describe.skipIf(!uri || !optIn)('independent footprint links', () => {
     expect(data).toEqual(preview.data.preview);
     expect(data).toMatchObject({
       years: [2021],
+      tripCounts: { total: 1, byYear: { 2021: 1 } },
       destinations: [{ point: { lat: 35.5, lon: 139.5, countryCode: 'JP' }, years: [2021] }],
       totals: [{ weight: 1 }],
     });
@@ -153,6 +154,17 @@ describe.skipIf(!uri || !optIn)('independent footprint links', () => {
     const past = places.find((p) => !p.planned);
     expect(past?.tripIds.sort()).toEqual(tripIds.slice(0, 2).map(String).sort());
     expect(past?.weight).toBe(8);
+    expect(await previewFootprints({ ...scope, year: 2016 })).toMatchObject({
+      success: true,
+      data: {
+        preview: {
+          destinations: [],
+          tripCounts: { total: 2, byYear: { 2016: 2 } },
+          totals: [{ weight: 8 }],
+        },
+      },
+    });
+
     expect(places.find((p) => p.planned)?.tripIds).toEqual([String(tripIds[2])]);
     expect(await getVisitedPlaces({ year: 2016, today: '2026-01-01' })).toMatchObject({
       success: true,

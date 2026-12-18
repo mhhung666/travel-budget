@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./postcard": "./src/postcard.ts",
     "./land": "./src/land.ts",
     "./regions": "./src/regions.ts"
   },

@@ -8,6 +8,7 @@ import { pickLocalizedName } from '@/lib/utils';
 import { ROUTES } from '@/constants/routes';
 import { Button } from '@/components/ui/button';
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher';
+import type { PublicFootprints } from '@/lib/publicFootprints';
 import { MapYear } from './MapToolbar';
 import MapStatsBar from './MapStatsBar';
 import { computeMapStats, visitedCountrySet } from './stats';
@@ -58,6 +59,7 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
   const [destinations, setDestinations] = useState<PublicDestination[] | null>(null);
   const [heat, setHeat] = useState<PublicHeatPoint[]>([]);
   const [totals, setTotals] = useState<PublicHeatPoint[]>([]);
+  const [counts, setCounts] = useState<PublicFootprints['tripCounts']>();
   const [regional, setRegional] = useState(false);
   const [years, setYears] = useState<number[]>([]);
   const [status, setStatus] = useState<'loading' | 'ok' | 'notFound' | 'error'>('loading');
@@ -84,6 +86,7 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
           heat?: PublicHeatPoint[];
           totals: PublicHeatPoint[];
           regional: boolean;
+          tripCounts: PublicFootprints['tripCounts'];
           years?: number[];
         } = await res.json();
         if (cancelled) return;
@@ -91,6 +94,7 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
         setHeat(data.heat ?? []);
         setTotals(data.totals);
         setRegional(data.regional);
+        setCounts(data.tripCounts);
         setYears(data.years ?? []);
         setStatus('ok');
       } catch {
@@ -127,16 +131,21 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
     () => (selectedYear === null ? totals : heat.filter((p) => p.year === selectedYear)),
     [totals, heat, selectedYear]
   );
+  const tripCount = counts
+    ? selectedYear === null
+      ? counts.total
+      : (counts.byYear[selectedYear] ?? 0)
+    : mapDestinations.length;
   const stats = useMemo(
-    () => computeMapStats(mapDestinations.length, mapDestinations, heatPoints),
-    [mapDestinations, heatPoints]
+    () => computeMapStats(tripCount, mapDestinations, heatPoints),
+    [tripCount, mapDestinations, heatPoints]
   );
   const visitedCountries = useMemo(
     () => visitedCountrySet(mapDestinations, heatPoints),
     [mapDestinations, heatPoints]
   );
 
-  const hasHeat = heat.length > 0;
+  const hasHeat = heatPoints.length > 0;
 
   if (status === 'loading') {
     return (
@@ -166,7 +175,7 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">
                 {t('public.subtitle', {
-                  trips: mapDestinations.length,
+                  trips: tripCount,
                   countries: stats.countries,
                 })}
               </span>
@@ -191,7 +200,7 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
                 </Button>
               )}
               <Button
-                variant={mode === 'countries' ? 'default' : 'ghost'}
+                variant={mode === 'countries' || !hasHeat ? 'default' : 'ghost'}
                 size="sm"
                 className="h-7 px-3 text-xs"
                 onClick={() => {
@@ -218,7 +227,7 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
             <MapStatsBar stats={stats} showDistance={false} />
             <div className="min-h-0 flex-1">
               <TripMapCanvas
-                mode={mode}
+                mode={hasHeat ? mode : 'countries'}
                 destinations={mapDestinations}
                 heatPoints={heatPoints}
                 visitedCountries={visitedCountries}

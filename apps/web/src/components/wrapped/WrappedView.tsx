@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { reportAccessChanged } from '@/lib/actionQuery';
 import { useCurrentUser, useYearInReview } from '@/hooks/queries';
+import { sharePng } from '@/lib/sharePng';
 import { logger } from '@/lib/logger';
 import { WrappedCard } from './WrappedCard';
 import WrappedShareDialog from './WrappedShareDialog';
@@ -87,17 +88,7 @@ export default function WrappedView() {
         style: { margin: '0' },
       });
       const fileName = `travel-wrapped-${review.year}.png`;
-      const blob = await (await fetch(dataUrl)).blob();
-      const file = new File([blob], fileName, { type: 'image/png' });
-      // 支援檔案分享的裝置（多為手機）走原生分享面板，否則退回下載。
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: t('shareImageTitle') });
-      } else {
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        a.download = fileName;
-        a.click();
-      }
+      await sharePng(dataUrl, fileName, t('shareImageTitle'));
     } catch (err) {
       // 使用者在原生分享面板取消不算錯誤。
       if ((err as Error)?.name !== 'AbortError') {

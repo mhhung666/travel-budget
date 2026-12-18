@@ -28,6 +28,7 @@ export type PublicFootprints = {
   heat: Heat[];
   totals: Heat[];
   regional: boolean;
+  tripCounts: { total: number; byYear: Record<string, number> };
 };
 
 function valid(p: { lat: number; lon: number }) {
@@ -58,6 +59,7 @@ export function publicFootprints(
   scope: FootprintScope | null
 ): PublicFootprints {
   const visible = visibleMapTrips(trips, scope);
+  const represented = new Set<string>();
   const destinations: PublicFootprints['destinations'] = [];
   const annual = new Map<string, Heat>(),
     overall = new Map<string, Heat>(),
@@ -66,6 +68,7 @@ export function publicFootprints(
     const bucket = visible.get(String(trip._id)),
       p = trip.destinationLocation;
     if (!bucket || !p || !valid(p)) continue;
+    represented.add(String(trip._id));
     const countryCode = /^[a-z]{2}$/i.test(p.country_code ?? '')
       ? p.country_code?.toUpperCase()
       : undefined;
@@ -78,6 +81,7 @@ export function publicFootprints(
   for (const p of days) {
     const bucket = visible.get(String(p.trip));
     if (!bucket || !valid(p)) continue;
+    represented.add(String(p.trip));
     const lat = scope ? region(p.lat) : p.lat,
       lon = scope ? region(p.lon) : p.lon;
     const add = (map: Map<string, Heat>, year: number | null) => {
@@ -93,7 +97,13 @@ export function publicFootprints(
       add(annual, y);
     }
   }
+  // A trip with only itinerary days belongs in the count too. Expose totals, never its id.
+  const byYear: Record<string, number> = {};
+  for (const id of represented) {
+    for (const year of visible.get(id) ?? []) byYear[year] = (byYear[year] ?? 0) + 1;
+  }
   return {
+    tripCounts: { total: represented.size, byYear },
     destinations,
     heat: [...annual.values()],
     totals: [...overall.values()],

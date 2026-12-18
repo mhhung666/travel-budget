@@ -2125,7 +2125,22 @@
       "preview": "新しいリンクのプレビュー · {count} エリア",
       "replaceHint": "再発行すると以前の地図リンクは無効になります。対象の旅行への変更は反映されます。",
       "empty": "この期間に共有できる足跡はありません。",
-      "copyManually": "リンクを選択してコピーしてください。"
+      "copyManually": "リンクを選択してコピーしてください。",
+      "postcard": "旅の絵はがき",
+      "publicLink": "公開リンク",
+      "privateImage": "画像に含むのは年、旅行回数、おおよその地域のみです。画像を保存してもリンクは公開されません。",
+      "cardTrips": "旅行 {count} 回",
+      "cardRegions": "{count} エリア",
+      "cardTitle": "旅の足あと",
+      "regionalMap": "おおよその位置",
+      "save": "絵はがきを保存",
+      "imageError": "絵はがきを保存できませんでした。再度お試しください。",
+      "play": "年ごとに再生",
+      "pause": "一時停止",
+      "earlier": "前の年",
+      "later": "次の年",
+      "cardYear": "絵はがきの年",
+      "sendImage": "画像を共有"
     },
     "public": {
       "title": "旅行マップ",

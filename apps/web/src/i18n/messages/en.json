@@ -2132,7 +2132,22 @@
       "preview": "New link preview · {count} areas",
       "replaceHint": "The old map link will stop working. Changes to trips within this scope will be visible.",
       "empty": "No footprints to share for this period.",
-      "copyManually": "Select the link and copy it manually."
+      "copyManually": "Select the link and copy it manually.",
+      "postcard": "Postcard",
+      "publicLink": "Public link",
+      "privateImage": "Only the year, trip count and approximate areas are included. Saving an image keeps your link settings unchanged.",
+      "cardTrips": "{count, plural, one {# trip} other {# trips}}",
+      "cardRegions": "{count, plural, one {# area} other {# areas}}",
+      "cardTitle": "My travels",
+      "regionalMap": "Approximate areas",
+      "save": "Save postcard",
+      "imageError": "Could not save the postcard. Try again.",
+      "play": "Play years",
+      "pause": "Pause",
+      "earlier": "Earlier year",
+      "later": "Later year",
+      "cardYear": "Postcard year",
+      "sendImage": "Share image"
     },
     "public": {
       "title": "Travel Map",
