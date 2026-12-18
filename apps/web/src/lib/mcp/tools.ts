@@ -3,6 +3,7 @@ import { expenseBatchSchema, itineraryBatchSchema, maxBatchSize, parseBatch } fr
 import {
   dateSchema,
   idSchema,
+  itineraryActivityInput,
   expenseCategories,
   quickExpenseItems,
   travelExpenseItems,
@@ -152,8 +153,8 @@ const tools = {
   list_trips: {
     scope: null,
     description:
-      'List granted trips with current membership role, dates, ledger currency and granted scopes.',
-    schema: z.strictObject({}),
+      'List granted trips with my role, archived status, dates, ledger currency and granted scopes. Supply today (local YYYY-MM-DD) for a featured non-archived trip: ongoing, upcoming, then recently ended within 7 days.',
+    schema: z.strictObject({ today: dateSchema.optional() }),
   },
   get_trip_settings: {
     scope: 'trip-settings:read',
@@ -192,14 +193,21 @@ const tools = {
   get_itinerary: {
     scope: 'itinerary:read',
     description:
-      'Read up to 14 itinerary days ordered by activity start day. travelTime is a time allowance before a stop. departure.time is local and previousDay marks the preceding date. Cross-midnight activities are listed on their start day only. Ticket files, codes and notes are excluded. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
+      'Read up to 14 itinerary days ordered by activity start day. travelTime is a time allowance before a stop. departure.time is local and previousDay marks the preceding date. Cross-midnight activities are listed on their start day only. Ticket files, codes and notes are excluded. For a local-day summary instead of a range or cursor, pass both today (YYYY-MM-DD) and localTime (HH:mm) in the user’s time zone. today.active includes overnight stays. today.next gives the next timed stop. A negative bufferMinutes means insufficient time. Archived or out-of-trip dates return today=null. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
     schema: z
       .strictObject({
         tripId: idSchema,
         from: dateSchema.optional(),
         to: dateSchema.optional(),
         afterDay: z.number().int().min(0).max(MAX_ITINERARY_DAY_NUMBER).optional(),
+        today: dateSchema.optional(),
+        localTime: itineraryActivityInput.shape.time.unwrap().optional(),
       })
+      .refine(
+        ({ today, localTime, from, to, afterDay }) =>
+          (!today && !localTime) ||
+          (!!today && !!localTime && !from && !to && afterDay === undefined)
+      )
       .refine(
         ({ from, to }) => (!from && !to) || (!!from && !!to && from <= to && dayDiff(from, to) < 14)
       ),
@@ -207,8 +215,8 @@ const tools = {
   get_my_budget: {
     scope: 'budget:read',
     description:
-      'Read only my personal budget and share of spending in the trip ledger currency. Null means unset.',
-    schema: z.strictObject({ tripId: idSchema }),
+      'Read only my personal budget and share of spending in the trip ledger currency. Null budget means unset. Pass today (local YYYY-MM-DD) for pace.todaySpent by payment date, status (near at 80%, used or over), and calendar.perDay including today. calendar.forecast estimates final spending from all recorded shares, including advances. No currency conversion.',
+    schema: z.strictObject({ tripId: idSchema, today: dateSchema.optional() }),
   },
   propose_my_budget: {
     scope: 'budget:draft',
@@ -290,8 +298,8 @@ const tools = {
   get_settlement: {
     scope: 'settlement:read',
     description:
-      'Read shared ledger balances, suggested transfers and revision for propose_repayment. Positive balance means money to receive. A suggestion is not a completed payment.',
-    schema: z.strictObject({ tripId: idSchema }),
+      'Read shared ledger balances, suggested transfers and revision for propose_repayment. Positive balance means money to receive. A suggestion is not a completed payment. Pass today (local YYYY-MM-DD) to request recap. It is null until the trip has ended. Use recap.status (pay, receive, others, settled, empty) for the direction of the unsigned myOutstanding amount. recordedPaymentCount counts logged repayments. expenseCount requires expenses:read and remainingBudget requires budget:read.',
+    schema: z.strictObject({ tripId: idSchema, today: dateSchema.optional() }),
   },
   propose_expense: {
     scope: 'expenses:draft',
@@ -794,7 +802,8 @@ export async function callTool(
   if (!input.success) return toolError('INVALID_ARGUMENTS');
   try {
     const data = await withLedgerV2(async () => {
-      if (name === 'list_trips') return listTrips((await dbConnect()).connection.db!, grant);
+      const today = 'today' in input.data ? input.data.today : undefined;
+      if (name === 'list_trips') return listTrips((await dbConnect()).connection.db!, grant, today);
       if (!('tripId' in input.data)) return { error: 'INVALID_ARGUMENTS' };
       const tripId = input.data.tripId.toLowerCase();
       const scope = tools[name].scope;
@@ -809,24 +818,43 @@ export async function callTool(
       const db = (await dbConnect()).connection.db!;
       if (name === 'get_trip_settings')
         return (await getTripSettings(db, grant.actorId, tripId)) ?? { error: 'NOT_FOUND' };
-      if (name === 'get_expense' && 'expenseId' in input.data)
+      if (
+        name === 'get_expense' &&
+        'expenseId' in input.data &&
+        typeof input.data.expenseId === 'string'
+      )
         return (
           (await getExpense(db, grant.actorId, tripId, input.data.expenseId, includeActivity)) ?? {
             error: 'NOT_FOUND',
           }
         );
       if (name === 'list_members') return listMembers(db, grant.actorId, tripId);
-      if (name === 'get_settlement') return settlement(db, grant.actorId, tripId);
+      if (name === 'get_settlement')
+        return settlement(
+          db,
+          grant.actorId,
+          tripId,
+          today
+            ? {
+                today,
+                includeBudget: hasScope(tripAccess.scopes, 'budget:read'),
+                includeExpenseCount: hasScope(tripAccess.scopes, 'expenses:read'),
+              }
+            : undefined
+        );
       if (name === 'list_expenses')
         return listExpenses(db, grant.actorId, tripId, input.data, includeActivity);
       if (name === 'list_checklists' || name === 'list_notes') {
         const list = name === 'list_checklists' ? listChecklists : listNotes;
-        const cursor = 'cursor' in input.data ? input.data.cursor : undefined;
+        const cursor =
+          'cursor' in input.data && typeof input.data.cursor === 'string'
+            ? input.data.cursor
+            : undefined;
         return list(db, grant.actorId, tripId, cursor);
       }
       return name === 'get_itinerary'
         ? getItinerary(db, grant.actorId, { ...input.data, tripId })
-        : getMyBudget(db, grant.actorId, tripId);
+        : getMyBudget(db, grant.actorId, tripId, today);
     });
     if ('error' in data && data.error) return toolError(data.error);
     const text = JSON.stringify(data);

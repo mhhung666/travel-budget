@@ -435,6 +435,272 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     });
   });
 
+  it('picks the caller’s unarchived trip and computes only the requested local day with overnight context', async () => {
+    const list = async (grant: OAuthGrant, today: string) =>
+      (await callTool(grant, 'list_trips', { today }))!.structuredContent;
+    await db
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { 'members.1.archivedAt': new Date() } });
+    expect(await list(alice, start)).toMatchObject({
+      trips: [{ tripId, archived: false }],
+      featured: { tripId, phase: 'ongoing', dayNumber: 1, days: 2 },
+    });
+    expect(await list(alice, '2027-02-28')).toMatchObject({
+      featured: { phase: 'upcoming', dayNumber: null },
+    });
+    expect(await list(alice, '2027-03-09')).toMatchObject({ featured: { phase: 'past' } });
+    expect(await list(alice, '2027-03-10')).toMatchObject({ featured: null });
+    expect(await list(bob, start)).toMatchObject({
+      trips: [{ tripId, archived: true }],
+      featured: null,
+    });
+    const seed = itineraryBatch();
+    const days = seed.days.map((d, i) => ({
+      ...d,
+      activities: d.activities.map((a) =>
+        i ? { ...a, travelTime: { mode: 'bus', minutes: 50 } } : a
+      ),
+    }));
+    expect(await invoke(alice, 'append_itinerary_batch', { ...dates, days })).toMatchObject({
+      status: 'applied',
+    });
+    await db.collection('itinerarydays').updateMany(
+      { trip },
+      {
+        $set: {
+          content: 'private-day',
+          'activities.0.confirmationCode': 'private-code',
+          'activities.0.note': 'private-note',
+          'activities.0.attachments': [{ key: 'private-file' }],
+        },
+      }
+    );
+    const view = (grant: OAuthGrant, localTime: string, today = end) =>
+      invoke(grant, 'get_itinerary', { today, localTime });
+    const query = await view(alice, '00:30');
+    expect(query).toMatchObject({
+      days: [{ date: end, activities: [{ title: 'Train' }] }],
+      nextAfterDay: null,
+      today: {
+        date: end,
+        localTime: '00:30',
+        dayNumber: 2,
+        finished: false,
+        active: { title: 'Flight', dayNumber: 1, continuation: true },
+        next: {
+          title: 'Train',
+          continuation: false,
+          bufferMinutes: -20,
+          overlapMinutes: 0,
+          departure: { time: '00:40', previousDay: false },
+        },
+      },
+    });
+    expect(JSON.stringify(query)).not.toMatch(
+      /private|ticket|confirmationCode|attachment|note|"title":"Departure"|budget|expense/i
+    );
+    expect(await view(alice, '02:00')).toMatchObject({
+      today: { active: { title: 'Train' }, next: null },
+    });
+    expect(await view(alice, '03:00')).toMatchObject({
+      today: { active: null, next: null, finished: true },
+    });
+    expect(await view(alice, '00:30', '2027-03-03')).toMatchObject({ today: null, days: [] });
+    expect(await view(bob, '00:30')).toMatchObject({ today: null, days: [] });
+    // Explicit access to the archived itinerary remains available; the recommendation is personal.
+    expect(await invoke(bob, 'get_itinerary', { from: end, to: end })).toMatchObject({
+      days: [{ date: end }],
+    });
+    expect(await invoke(alice, 'get_itinerary', { from: end, to: end })).not.toHaveProperty(
+      'today'
+    );
+  });
+
+  it('looks beyond the normal page for a continuing activity without returning unrelated earlier stops', async () => {
+    const today = '2027-03-17';
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { endDate: new Date(today) } });
+    const earlier = Array.from({ length: 16 }, (_, i) => ({
+      trip,
+      dayNumber: i + 1,
+      title: 'Earlier day',
+      revision: 0,
+      activities: [
+        {
+          _id: oid(),
+          title: 'Earlier ' + i,
+          time: '10:00',
+          endTime: '12:00',
+          endDayOffset: 1,
+          revision: 1,
+          type: 'other',
+        },
+      ],
+    }));
+    earlier[0].activities[0].title = 'Long journey';
+    earlier[0].activities[0].endDayOffset = 16;
+    await db.collection('itinerarydays').insertMany([
+      ...earlier,
+      {
+        trip,
+        dayNumber: 17,
+        revision: 1,
+        title: 'Last',
+        activities: [{ _id: oid(), title: 'Explore', type: 'activity', revision: 1 }],
+      },
+    ]);
+    const page = await invoke(alice, 'get_itinerary');
+    expect(page).toMatchObject({ nextAfterDay: 14 });
+    const view = await invoke(alice, 'get_itinerary', { today, localTime: '08:00' });
+    expect(view).toMatchObject({
+      days: [{ dayNumber: 17 }],
+      today: {
+        active: { title: 'Long journey', dayNumber: 1 },
+        untimed: { title: 'Explore' },
+        next: null,
+      },
+    });
+    expect(JSON.stringify(view)).not.toContain('Earlier');
+  });
+
+  async function sharedPurchase(amount: number, date = start) {
+    const { revision: expectedRevision } = revision.parse(await invoke(alice, 'list_members'));
+    const input = {
+      baseCurrency: 'TWD',
+      expectedRevision,
+      requestId: randomUUID(),
+      description: 'Local train',
+      category: 'transportation',
+      date,
+      payerId: alice.actorId,
+      memberIds: [alice.actorId, bob.actorId],
+      amount,
+      currency: 'TWD',
+      exchangeRate: 1,
+      split: { mode: 'equal' },
+    };
+    expect(await invoke(alice, 'create_expense', input)).toMatchObject({ status: 'applied' });
+  }
+
+  it('uses my shares, literal payment date and ledger currency for budget pace without group access', async () => {
+    const budgetOnly: OAuthGrant = { ...alice, trips: [{ tripId, scopes: ['budget:read'] }] };
+    const view = (today: string) => invoke(budgetOnly, 'get_my_budget', { today });
+    expect(await invoke(budgetOnly, 'get_my_budget')).not.toHaveProperty('pace');
+    await sharedPurchase(1600);
+    const first = await view(start);
+    expect(first).toMatchObject({
+      ledger: { baseCurrency: 'TWD' },
+      progress: { totalSpent: 800, remaining: 200 },
+      pace: {
+        day: start,
+        todaySpent: 800,
+        status: 'near',
+        remaining: 200,
+        ratio: 0.8,
+        calendar: { daysLeft: 2, perDay: 100, forecast: 1600, elapsed: 1, active: true },
+      },
+    });
+    expect(JSON.stringify(first)).not.toMatch(
+      /Local train|Bob|suggestedTransfers|preferredCurrency|displayName|payments/
+    );
+    expect(await view(end)).toMatchObject({
+      pace: { todaySpent: 0, calendar: { daysLeft: 1, perDay: 200, forecast: null } },
+    });
+    expect(await view('2027-03-03')).toMatchObject({
+      pace: {
+        todaySpent: 0,
+        calendar: { active: false, daysLeft: 0, perDay: null, forecast: null },
+      },
+    });
+    expect(await invoke(bob, 'get_my_budget', { today: start })).toMatchObject({
+      budget: null,
+      pace: { todaySpent: 800, status: 'unset', calendar: { perDay: null, forecast: null } },
+    });
+    await sharedPurchase(400.02, end);
+    expect(await view(end)).toMatchObject({
+      progress: { totalSpent: 1000.01 },
+      pace: { todaySpent: 200.01, remaining: -0.01, status: 'over', calendar: { perDay: 0 } },
+    });
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { endDate: null } });
+    expect(await view(end)).toMatchObject({
+      pace: { todaySpent: 200.01, status: 'over', calendar: null },
+    });
+  });
+
+  it('returns a scoped closing statement from the settlement version and never leaks payment notes', async () => {
+    const later = '2027-03-03';
+    const close = (grant: OAuthGrant, today = later) => invoke(grant, 'get_settlement', { today });
+    expect(await close(alice)).toMatchObject({
+      recap: { status: 'empty', expenseCount: 0, recordedPaymentCount: 0 },
+    });
+    await sharedPurchase(1600);
+    const basic = await invoke(alice, 'get_settlement');
+    expect(basic).not.toHaveProperty('recap');
+    expect(await close(alice, end)).toMatchObject({ recap: null });
+    const before = await close(alice);
+    expect(before).toMatchObject({
+      revision: revision.parse(basic).revision,
+      status: 'outstanding',
+      recap: {
+        status: 'receive',
+        days: 2,
+        myShare: 800,
+        myPaid: 1600,
+        averageDailyShare: 400,
+        myOutstanding: 800,
+        recordedPaymentCount: 0,
+        suggestedTransferCount: 1,
+        mySuggestedTransferCount: 1,
+        expenseCount: 1,
+        remainingBudget: 200,
+      },
+    });
+    expect(await close(bob)).toMatchObject({
+      recap: { status: 'pay', myOutstanding: 800, myPaid: 0, remainingBudget: null },
+    });
+    const limited: OAuthGrant = {
+      ...alice,
+      trips: [
+        { tripId, scopes: ['members:read', 'settlement:read'] },
+        { tripId: oid().toString(), scopes: ['members:read', 'budget:read', 'expenses:read'] },
+      ],
+    };
+    const scoped = await close(limited);
+    expect(scoped).toMatchObject({
+      recap: { myShare: 800, myOutstanding: 800, recordedPaymentCount: 0 },
+    });
+    expect(scoped).not.toHaveProperty('recap.expenseCount');
+    expect(scoped).not.toHaveProperty('recap.remainingBudget');
+    expect(await invoke(alice, 'get_settlement', { today: '2027-02-29' })).toMatchObject({
+      error: 'INVALID_ARGUMENTS',
+    });
+    const payment = {
+      requestId: randomUUID(),
+      baseCurrency: 'TWD',
+      expectedRevision: revision.parse(before).revision,
+      fromId: bob.actorId,
+      toId: alice.actorId,
+      amount: 800,
+      note: 'private-transfer-note',
+    };
+    expect(await invoke(alice, 'record_repayment', payment)).toMatchObject({ status: 'applied' });
+    const after = await close(alice);
+    expect(revision.parse(after).revision).not.toBe(payment.expectedRevision);
+    expect(after).toMatchObject({
+      status: 'settled',
+      recap: {
+        status: 'settled',
+        myOutstanding: 0,
+        recordedPaymentCount: 1,
+        suggestedTransferCount: 0,
+        mySuggestedTransferCount: 0,
+        remainingBudget: 200,
+      },
+    });
+    expect(JSON.stringify(after)).not.toMatch(
+      /private-transfer-note|Local train|payments|note|preferredCurrency/
+    );
+  });
+
   it('keeps travel reserves through append, reschedule, reviewed edits, clear and undo', async () => {
     const travelTime = { mode: 'metro', minutes: 120 };
     const seed = itineraryBatch();
@@ -554,17 +820,15 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       });
     expect(await create('transport')).toMatchObject({ error: 'INVALID_ARGUMENTS' });
     expect(await create('ground_transport')).toMatchObject({ status: 'applied' });
-    await db
-      .collection('itinerarydays')
-      .updateOne(
-        { trip },
-        {
-          $set: {
-            'activities.0.type': 'transport',
-            'activities.0.confirmationCode': 'private-code',
-          },
-        }
-      );
+    await db.collection('itinerarydays').updateOne(
+      { trip },
+      {
+        $set: {
+          'activities.0.type': 'transport',
+          'activities.0.confirmationCode': 'private-code',
+        },
+      }
+    );
     const day = (await webDays())[0];
     const stop = day.activities[0];
     const patch = (fields: object) =>

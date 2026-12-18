@@ -75,3 +75,16 @@ it('advertises the same six travel modes and eight selectable types for every it
   }
   expect(find('get_itinerary').description).toContain('previousDay');
 });
+
+it('keeps each optional local-day view on its existing read tool', () => {
+  for (const name of ['list_trips', 'get_itinerary', 'get_my_budget', 'get_settlement']) {
+    const { inputSchema, description } = find(name);
+    expect(inputSchema.properties).toMatchObject({ today: { type: 'string', format: 'date' } });
+    expect(description).toContain('today');
+  }
+  expect(find('get_itinerary').inputSchema.properties).toMatchObject({
+    localTime: { type: 'string' },
+  });
+  expect(find('get_my_budget').description).toContain('pace.todaySpent');
+  expect(find('get_settlement').description).toContain('recordedPaymentCount');
+});

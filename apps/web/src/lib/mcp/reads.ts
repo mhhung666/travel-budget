@@ -1,5 +1,10 @@
 import { mongo } from 'mongoose';
-import { journeyConnections, travelTimeSchema } from '@travel-budget/contracts';
+import {
+  featuredJourney,
+  journeyConnections,
+  todayItinerary,
+  travelTimeSchema,
+} from '@travel-budget/contracts';
 import { readBudget } from '@/lib/budgetRead';
 import { sortActivities } from '@/lib/itineraryActivities';
 import { dateForDayNumber, dayNumberForDate, toDateOnly } from '@/lib/itineraryDayTarget';
@@ -8,7 +13,7 @@ import { baseCurrency, validateLedgerChildrenBatch } from '@/lib/ledger';
 import { withTripReadInDatabase } from '@/lib/tripWriteTransaction';
 import type { ReadGrant } from './access';
 
-export async function listTrips(db: mongo.Db, grant: ReadGrant) {
+export async function listTrips(db: mongo.Db, grant: ReadGrant, today?: string) {
   const access = new Map(grant.trips.map((t) => [t.tripId, t.scopes]));
   const rows = await db
     .collection('trips')
@@ -27,37 +32,56 @@ export async function listTrips(db: mongo.Db, grant: ReadGrant) {
           'members.budget.baseCurrency': 1,
           'members.user': 1,
           'members.role': 1,
+          'members.archivedAt': 1,
         },
       }
     )
-    .sort({ startDate: -1, _id: 1 })
+    .sort({ startDate: -1, createdAt: -1, _id: 1 })
     .toArray();
   await validateLedgerChildrenBatch(db, rows);
+  const trips = rows.map((row) => {
+    const tripId = row._id.toHexString();
+    const membership = row.members?.find(
+      (m: { user: mongo.ObjectId }) => m.user.toString() === grant.actorId
+    );
+    return {
+      tripId,
+      name: row.name,
+      role: membership?.role === 'admin' ? 'admin' : 'member',
+      archived: membership?.archivedAt != null,
+      startDate: toDateOnly(row.startDate),
+      endDate: toDateOnly(row.endDate),
+      baseCurrency: baseCurrency(row),
+      scopes: access.get(tripId),
+    };
+  });
+  if (!today) return { trips };
+  const journey = featuredJourney(trips, (t) => t, today);
   return {
-    trips: rows.map((row) => {
-      const tripId = row._id.toHexString();
-      return {
-        tripId,
-        name: row.name,
-        role:
-          row.members?.find((m: { user: mongo.ObjectId }) => m.user.toString() === grant.actorId)
-            ?.role === 'admin'
-            ? 'admin'
-            : 'member',
-        startDate: toDateOnly(row.startDate),
-        endDate: toDateOnly(row.endDate),
-        baseCurrency: baseCurrency(row),
-        scopes: access.get(tripId),
-      };
-    }),
+    trips,
+    featured: journey
+      ? {
+          tripId: journey.trip.tripId,
+          phase: journey.phase,
+          days: journey.days,
+          dayNumber: journey.phase === 'ongoing' ? journey.day : null,
+        }
+      : null,
   };
 }
 
-type DayRange = { tripId: string; from?: string; to?: string; afterDay?: number };
+type DayRange = {
+  tripId: string;
+  from?: string;
+  to?: string;
+  afterDay?: number;
+  today?: string;
+  localTime?: string;
+};
 const pageSize = 14;
 
 // Build from a fixed allowlist even when the database driver returns additional fields.
-function publicDay(day: LeanDay, startDate: string | null) {
+function assistantDay(day: LeanDay, startDate: string | null) {
   const activities = sortActivities(
     (day.activities ?? []).map((a) => {
       const estimate = a.travelTime && travelTimeSchema.safeParse(a.travelTime);
@@ -90,7 +114,64 @@ function publicDay(day: LeanDay, startDate: string | null) {
   };
 }
 
-// Only activity start days count. A continuation is represented by endDayOffset.
+// The shared calendar also supports ticket prompts. Supply no private fields and return only
+// today's stops, never ticket availability or a previous day's entire itinerary.
+function localSchedule(
+  days: ReturnType<typeof assistantDay>[],
+  startDate: string,
+  endDate: string,
+  date: string,
+  localTime: string
+) {
+  const view = todayItinerary(
+    {
+      startDate,
+      endDate,
+      days: days.map((d) => ({
+        id: d.id,
+        dayNumber: d.dayNumber,
+        activities: d.activities.map((a) => ({ ...a, confirmationCode: '' })),
+      })),
+    },
+    date,
+    localTime
+  );
+  if (!view) return null;
+  const stop = (entry: typeof view.next) => {
+    if (!entry) return null;
+    const { activity, dayId, dayNumber, continuation } = entry;
+    const { id, title, time, endTime, endDayOffset, travelTime } = activity;
+    const link = view.connections.get(id);
+    return {
+      dayId,
+      dayNumber,
+      activityId: id,
+      continuation,
+      title,
+      time,
+      endTime,
+      endDayOffset,
+      ...(travelTime && { travelTime }),
+      ...(link?.departure && {
+        departure: { time: link.departure, previousDay: link.previousDay },
+      }),
+      ...(link && { bufferMinutes: link.buffer, overlapMinutes: link.overlap }),
+    };
+  };
+  return {
+    date,
+    localTime,
+    dayNumber: view.dayNumber,
+    dayId: view.dayId ?? null,
+    active: stop(view.active),
+    next: stop(view.next),
+    untimed: stop(view.untimed),
+    finished: !view.active && !view.next && !view.untimed && view.schedule.length > 0,
+  };
+}
+
+// Normal pages are ordered by start day. The local-day view reads earlier continuations
+// in the same authorized snapshot, including those whose start falls outside a 14-day page.
 export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
   const { tripId } = range;
   return withTripReadInDatabase(
@@ -103,16 +184,77 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
         { _id: trip },
         {
           ...options(),
-          projection: { startDate: 1, endDate: 1 },
+          projection: {
+            startDate: 1,
+            endDate: 1,
+            ...(range.today && { 'members.user': 1, 'members.archivedAt': 1 }),
+          },
         }
       );
       const startDate = toDateOnly(parent?.startDate);
       const endDate = toDateOnly(parent?.endDate);
       if (!startDate && range.from) return { error: 'TRIP_START_DATE_REQUIRED' } as const;
-      const days = await db
-        .collection<Omit<LeanDay, '_id' | 'trip'> & { _id: mongo.ObjectId; trip: mongo.ObjectId }>(
-          'itinerarydays'
-        )
+      const collection = db.collection<
+        Omit<LeanDay, '_id' | 'trip'> & { _id: mongo.ObjectId; trip: mongo.ObjectId }
+      >('itinerarydays');
+      const projection = {
+        dayNumber: 1,
+        title: 1,
+        revision: 1,
+        'activities._id': 1,
+        'activities.title': 1,
+        'activities.revision': 1,
+        'activities.type': 1,
+        'activities.time': 1,
+        'activities.endTime': 1,
+        'activities.endDayOffset': 1,
+        'activities.locationName': 1,
+        'activities.travelTime.mode': 1,
+        'activities.travelTime.minutes': 1,
+      };
+      const { today, localTime } = range;
+      if (today && localTime) {
+        const me = parent?.members?.find(
+          (m: { user: mongo.ObjectId }) => m.user.toString() === actorId
+        );
+        const base = { tripId, startDate, endDate, nextAfterDay: null };
+        if (
+          !startDate ||
+          !endDate ||
+          today < startDate ||
+          today > endDate ||
+          me?.archivedAt != null
+        ) {
+          return { ...base, days: [], today: null };
+        }
+        const n = dayNumberForDate(startDate, today);
+        const matching = await collection
+          .find(
+            {
+              trip,
+              $or: [
+                { dayNumber: n },
+                {
+                  dayNumber: { $gte: 1, $lt: n },
+                  'activities.endDayOffset': { $gt: 0 },
+                  $expr: {
+                    $gte: [{ $max: '$activities.endDayOffset' }, { $subtract: [n, '$dayNumber'] }],
+                  },
+                },
+              ],
+            },
+            { ...options(), projection }
+          )
+          .sort({ dayNumber: 1 })
+          .toArray();
+        const days = matching.map((d) => assistantDay(d, startDate));
+        return {
+          ...base,
+          days: days.filter((d) => d.dayNumber === n),
+          today: localSchedule(days, startDate, endDate, today, localTime),
+        };
+      }
+      const days = await collection
         .find(
           {
             trip,
@@ -126,24 +268,7 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
                 : {}),
             },
           },
-          {
-            ...options(),
-            projection: {
-              dayNumber: 1,
-              title: 1,
-              revision: 1,
-              'activities._id': 1,
-              'activities.title': 1,
-              'activities.revision': 1,
-              'activities.type': 1,
-              'activities.time': 1,
-              'activities.endTime': 1,
-              'activities.endDayOffset': 1,
-              'activities.locationName': 1,
-              'activities.travelTime.mode': 1,
-              'activities.travelTime.minutes': 1,
-            },
-          }
+          { ...options(), projection }
         )
         .sort({ dayNumber: 1 })
         .limit(pageSize + 1)
@@ -153,16 +278,24 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
         startDate,
         endDate,
         nextAfterDay: days.length > pageSize ? days[pageSize - 1].dayNumber : null,
-        days: days.slice(0, pageSize).map((day) => publicDay(day, startDate)),
+        days: days.slice(0, pageSize).map((day) => assistantDay(day, startDate)),
       };
     },
     true
   );
 }
 
-export async function getMyBudget(db: mongo.Db, actorId: string, tripId: string) {
-  const { ledger, revision, budget, progress } = await readBudget(db, actorId, tripId);
+export async function getMyBudget(db: mongo.Db, actorId: string, tripId: string, today?: string) {
+  const context = await readBudget(db, actorId, tripId, today);
+  const { ledger, revision, budget, progress } = context;
   // A zero share with no personal budget can otherwise disclose a peer's spending category.
   const categories = progress.categories.filter((c) => c.budget !== null || c.spent > 0);
-  return { tripId, ledger, revision, budget, progress: { ...progress, categories } };
+  return {
+    tripId,
+    ledger,
+    revision,
+    budget,
+    progress: { ...progress, categories },
+    ...('pace' in context && { pace: context.pace }),
+  };
 }

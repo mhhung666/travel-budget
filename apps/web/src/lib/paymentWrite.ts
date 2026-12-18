@@ -25,6 +25,7 @@ import {
   type MutationRequest,
 } from '@travel-budget/contracts';
 import { calculateSettlementDetail } from './settlementRead';
+import { toDateOnly } from './itineraryDayTarget';
 import { toMobileSettlement } from './mobile/settlement';
 import { withTripWriteInDatabase, withTripReadInDatabase } from './tripWriteTransaction';
 import { MUTATION_REQUESTS, TripEntryError } from './tripEntry';
@@ -35,7 +36,9 @@ interface Parent extends mongo.Document {
   _id: mongo.ObjectId;
   name: string;
   hashCode: string;
-  members: { user: mongo.ObjectId; joinedAt?: Date }[];
+  startDate?: Date | null;
+  endDate?: Date | null;
+  members: { user: mongo.ObjectId; joinedAt?: Date; budget?: { total?: number | null } }[];
 }
 interface RawPayment extends mongo.Document {
   _id: mongo.ObjectId;
@@ -198,7 +201,7 @@ async function snapshot(
         .map((p) => ({ id: p._id, from: p.from, to: p.to, amount: p.amount, note: p.note })),
     }),
   });
-  return { context, trip, payments, settlement, byId };
+  return { context, trip, payments, settlement, byId, expenseCount: expenses.length };
 }
 export function readPaymentContext(
   db: mongo.Db,
@@ -212,6 +215,30 @@ export function readPaymentContext(
     actorId,
     async (session) => (await snapshot(db, session, tripId, secret)).context
   );
+}
+/** Read closing figures from the very same settlement as the revision. No second trip,
+ * expense, payment or personal-budget read can race a member's next write. */
+export function readTripClosingContext(
+  db: mongo.Db,
+  actorId: string,
+  tripId: string,
+  secret: string,
+  includeBudget: boolean
+) {
+  return withTripReadInDatabase(db, tripId, actorId, async (session) => {
+    const { context, trip, expenseCount } = await snapshot(db, session, tripId, secret);
+    return {
+      ...context,
+      closing: {
+        startDate: toDateOnly(trip.startDate),
+        endDate: toDateOnly(trip.endDate),
+        expenseCount,
+        personalBudget: includeBudget
+          ? (trip.members.find((m) => m.user.toString() === actorId)?.budget?.total ?? null)
+          : null,
+      },
+    };
+  });
 }
 export function readWebPaymentContext(
   db: mongo.Db,

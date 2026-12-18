@@ -4,7 +4,8 @@ import { getEnv } from '@/lib/env';
 import { currentLedger } from '@/lib/ledger';
 import { withTripReadInDatabase } from '@/lib/tripWriteTransaction';
 import { roster } from '@/lib/memberManagement';
-import { readPaymentContext } from '@/lib/paymentWrite';
+import { journeyRecap } from '@travel-budget/companion';
+import { readPaymentContext, readTripClosingContext } from '@/lib/paymentWrite';
 import {
   readExpenseSearch,
   ExpenseSearchChanged,
@@ -45,13 +46,58 @@ export function listMembers(db: mongo.Db, actorId: string, tripId: string) {
     };
   });
 }
-export async function settlement(db: mongo.Db, actorId: string, tripId: string) {
-  const { settlement, settlementRevision } = await readPaymentContext(
-    db,
-    actorId,
-    tripId,
-    getEnv().JWT_SECRET
-  );
+type ClosingRequest = { today: string; includeBudget: boolean; includeExpenseCount: boolean };
+function summarizeTrip(
+  actorId: string,
+  request: ClosingRequest,
+  context: Awaited<ReturnType<typeof readTripClosingContext>>
+) {
+  const { settlement, closing } = context;
+  const mine = settlement.balances.find((b) => b.userId === actorId);
+  if (!mine) return null;
+  const ledger = currentLedger();
+  const summary = journeyRecap({
+    ...closing,
+    userId: actorId,
+    today: request.today,
+    currency: ledger.baseCurrency,
+    mySpent: mine.totalOwed,
+    settlement: {
+      ledger,
+      totalExpenses: settlement.totalExpenses,
+      balances: settlement.balances,
+      payments: settlement.payments,
+    },
+    transfers: settlement.suggestedTransfers,
+  });
+  if (!summary) return null;
+  // Return only counts for repayments. Keep hints, recorded payments and actual transfers distinct.
+  return {
+    status: summary.status,
+    days: summary.days,
+    myShare: summary.share,
+    myPaid: summary.paid,
+    averageDailyShare: summary.average,
+    myOutstanding: summary.balance,
+    mySuggestedTransferCount: summary.mine,
+    suggestedTransferCount: summary.transfers,
+    recordedPaymentCount: summary.payments,
+    ...(request.includeExpenseCount && { expenseCount: summary.expenseCount }),
+    ...(request.includeBudget && { remainingBudget: summary.remaining }),
+  };
+}
+
+export async function settlement(
+  db: mongo.Db,
+  actorId: string,
+  tripId: string,
+  request?: ClosingRequest
+) {
+  const secret = getEnv().JWT_SECRET;
+  const closing =
+    request && (await readTripClosingContext(db, actorId, tripId, secret, request.includeBudget));
+  const { settlement, settlementRevision } =
+    closing ?? (await readPaymentContext(db, actorId, tripId, secret));
   // Settlement permission does not include payment notes or individual expense history.
   const { status, totalExpenses, balances, suggestedTransfers } = settlement;
   return {
@@ -62,6 +108,7 @@ export async function settlement(db: mongo.Db, actorId: string, tripId: string) 
     totalExpenses,
     balances,
     suggestedTransfers,
+    ...(request && closing && { recap: summarizeTrip(actorId, request, closing) }),
   };
 }
 export async function listExpenses(

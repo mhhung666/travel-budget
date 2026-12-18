@@ -132,12 +132,22 @@ describe('P1 local MCP transport', () => {
       { from: '2026-02-01' },
       { from: '2026-02-01', to: '2026-02-15' },
       { afterDay: -1 },
+      { today: '2028-02-29' },
+      { localTime: '10:00' },
+      { today: '2027-02-29', localTime: '10:00' },
+      { today: '2028-02-29', localTime: '24:00' },
+      { today: '2028-02-29', localTime: '08:30', afterDay: 1 },
+      { today: '2028-02-29', localTime: '08:30', from: '2028-02-29', to: '2028-02-29' },
     ]) {
       expect((await call('get_itinerary', { tripId, ...args })).result.content[0].text).toBe(
         'INVALID_ARGUMENTS'
       );
     }
     expect((await call('list_trips', { actorId: peer.toString() })).result.isError).toBe(true);
+    expect((await call('list_trips', { today: '2027-02-29' })).result.isError).toBe(true);
+    expect((await call('get_my_budget', { tripId, today: '2027-02-29' })).result.isError).toBe(
+      true
+    );
     expect(dbConnect).not.toHaveBeenCalled();
   });
 });
@@ -225,6 +235,7 @@ describe('P1 MCP private reads', () => {
         tripId,
         name: 'Test trip',
         role: 'member',
+        archived: false,
         baseCurrency: 'JPY',
         startDate: '2027-01-09',
         endDate: null,
