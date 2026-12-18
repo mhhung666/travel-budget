@@ -628,6 +628,28 @@
     "searchFailed": "搜索暂时无法使用，请重试。",
     "retry": "重试"
   },
+  "journey": {
+    "day": "旅行中 · 第 {day} 天，共 {days} 天",
+    "upcoming": "准备出发",
+    "countdown": "还有 {days} 天",
+    "past": "旅程回顾",
+    "next": "下一站",
+    "soon": "{minutes} 分钟后",
+    "now": "现在",
+    "first": "出发日行程",
+    "open": "查看行程",
+    "record": "记这站",
+    "ticket": "看票券",
+    "budget": "每日可用",
+    "spent": "今天我分摊",
+    "left": "含今天还有 {days} 天",
+    "checklist": "出发清单",
+    "review": "查看回顾",
+    "today": "今日行程",
+    "heading": "旅程焦点",
+    "plan": "安排行程",
+    "unknown": "查看最新行程"
+  },
   "trips": {
     "title": "我的旅行",
     "list": "我的旅行",

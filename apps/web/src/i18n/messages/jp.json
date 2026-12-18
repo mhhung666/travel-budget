@@ -628,6 +628,28 @@
     "searchFailed": "検索できませんでした。再試行してください。",
     "retry": "再試行"
   },
+  "journey": {
+    "day": "旅行中 · {days} 日間の {day} 日目",
+    "upcoming": "出発前",
+    "countdown": "あと {days} 日",
+    "past": "旅の振り返り",
+    "next": "次の予定",
+    "soon": "{minutes} 分後",
+    "now": "今",
+    "first": "初日の予定",
+    "open": "旅程を見る",
+    "record": "この予定に記帳",
+    "ticket": "チケットを表示",
+    "budget": "1 日あたりの残額",
+    "spent": "今日の自分の負担",
+    "left": "今日を含めて残り {days} 日",
+    "checklist": "持ち物リスト",
+    "review": "振り返る",
+    "today": "今日の旅程",
+    "heading": "旅のハイライト",
+    "plan": "予定を立てる",
+    "unknown": "最新の旅程を確認"
+  },
   "trips": {
     "title": "自分の旅行",
     "list": "自分の旅行",

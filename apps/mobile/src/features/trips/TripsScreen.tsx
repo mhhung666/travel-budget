@@ -22,6 +22,7 @@ import { radius, sizing, spacing, typography } from '@/theme/tokens';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useDraftCatalog } from '@/features/localDrafts/provider';
 import type { Trip } from '@/api/contracts';
+import { JourneySpotlight } from './JourneySpotlight';
 import { TripCard } from './TripCard';
 import { TripCardsLoading } from './TripCardLayout';
 import { PersonalArchive } from './PersonalArchive';
@@ -148,31 +149,24 @@ export function TripsScreen() {
                 <InboxBell />
               </View>
               {!noTrips && (
-                <View style={{ maxWidth: '100%' }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    gap: spacing.small,
+                    maxWidth: '100%',
+                  }}
+                >
                   <Action
+                    compact
                     testID="create-trip"
                     variant="secondary"
-                    icon="plus"
                     label={t.createTrip}
                     disabled={!online}
                     onPress={() => router.push('/trips/create')}
                   />
-                </View>
-              )}
-            </View>
-            {!noTrips && (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.small,
-                }}
-              >
-                <Copy>{t.joinTripHint}</Copy>
-                <View style={{ maxWidth: '100%' }}>
                   <Action
+                    compact
                     testID="join-trip"
                     variant="ghost"
                     label={t.joinTrip}
@@ -180,7 +174,14 @@ export function TripsScreen() {
                     onPress={() => router.push('/trips/join')}
                   />
                 </View>
-              </View>
+              )}
+            </View>
+            {archive === 'unarchived' && !!trips.length && (
+              <JourneySpotlight
+                trips={trips}
+                online={online && !query.isError}
+                version={query.dataUpdatedAt}
+              />
             )}
             {(archive === 'archived' ||
               (query.data?.pages[0]?.metadata?.counts.archived ?? 0) > 0 ||

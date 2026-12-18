@@ -8,6 +8,7 @@ import { useBudgetSnapshot } from '../space/TripSpaceContext';
 import { BudgetPacePanel } from '../space/BudgetPacePanel';
 import { formatCurrency } from '@/constants/currencies';
 import { activityAnchorId } from '@/lib/itineraryContinuations';
+import { journeyDays } from '@/lib/journeyDays';
 import { localDateKey } from '@/lib/tripStatus';
 import type { ItineraryDay, Trip } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -48,20 +49,7 @@ export function TripToday({
         {
           startDate: trip.start_date?.slice(0, 10) ?? null,
           endDate: trip.end_date?.slice(0, 10) ?? null,
-          days: days.map((d) => ({
-            id: d.id,
-            dayNumber: d.day_number,
-            activities: d.activities.map((a) => ({
-              id: a.id,
-              title: a.title,
-              time: a.time,
-              endTime: a.end_time,
-              endDayOffset: a.end_day_offset,
-              hasTicket: a.attachments.length ? (true as const) : undefined,
-              confirmationCode: a.confirmation_code,
-              attachments: a.attachments,
-            })),
-          })),
+          days: journeyDays(days),
         },
         date,
         time

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, UserPlus } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
@@ -13,6 +13,8 @@ import {
   JoinTripDialog,
   TripExpenseQuickAdd,
 } from '@/components/trips/DeferredDialogs';
+import type { ActivityExpenseDefaults } from '@travel-budget/contracts';
+import { JourneySpotlight } from '@/components/trips/JourneySpotlight';
 import TripList from '@/components/trips/TripList';
 import EmptyTripsState from '@/components/trips/EmptyTripsState';
 import { TripsPageSkeleton } from '@/components/skeletons';
@@ -23,6 +25,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import type { TripWithMembers } from '@/types';
 import { ActionQueryError } from '@/lib/actionQuery';
+import { useLocalMinute } from '@/hooks/useLocalMinute';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import {
   AlertDialog,
@@ -32,6 +35,24 @@ import {
   AlertDialogFooter,
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
+
+function TripListClock() {
+  const now = useLocalMinute();
+  const locale = useLocale();
+  return (
+    <time
+      className="min-w-0 grow whitespace-normal text-sm font-medium tabular-nums text-muted-foreground md:hidden"
+      dateTime={now.toISOString()}
+    >
+      {now.toLocaleDateString(locale === 'jp' ? 'ja' : locale, {
+        month: 'numeric',
+        day: 'numeric',
+        weekday: 'short',
+      })}{' '}
+      <span className="inline-block text-foreground">{now.toTimeString().slice(0, 5)}</span>
+    </time>
+  );
+}
 
 export default function TripsPage() {
   const router = useRouter();
@@ -60,9 +81,12 @@ export default function TripsPage() {
   const { archive, unarchive } = useTripArchiveMutations();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
-  // 卡片「記一筆」選定的旅行（hash_code）；null＝表單關閉。
-  const [quickExpenseTrip, setQuickExpenseTrip] = useState<string | null>(null);
-  const openQuickExpense = (trip: TripWithMembers) => setQuickExpenseTrip(trip.hash_code);
+  const [quickExpenseTrip, setQuickExpenseTrip] = useState<{
+    code: string;
+    activity?: ActivityExpenseDefaults;
+  } | null>(null);
+  const openQuickExpense = (trip: TripWithMembers, activity?: ActivityExpenseDefaults) =>
+    setQuickExpenseTrip({ code: trip.hash_code, activity });
 
   const { activeTrips, archivedTrips } = useMemo(
     () => ({
@@ -156,23 +180,24 @@ export default function TripsPage() {
   if (tripsQuery.data === undefined || denied) return feedback;
 
   return (
-    <div className="container mx-auto max-w-6xl px-4 py-6">
+    <div className="container mx-auto max-w-6xl px-4 pb-6 pt-3 md:pt-5">
       {feedback}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-2 gap-y-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_auto]">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <h1
           ref={heading}
           tabIndex={-1}
-          className="min-w-0 text-2xl font-bold [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="sr-only focus:not-sr-only md:not-sr-only md:min-w-0 md:grow md:text-2xl md:font-bold [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {t('title')}
         </h1>
+        {trips.length > 0 && <TripListClock />}
         {trips.length > 0 && (
-          <div className="col-start-2 row-start-1 min-w-0 md:col-start-3">
+          <div className="min-w-0">
             <Button
               onClick={() => setShowCreateModal(true)}
               disabled={!online}
               variant="outline"
-              className="h-auto min-h-12 max-w-full gap-2 whitespace-normal [overflow-wrap:anywhere]"
+              className="h-auto min-h-12 max-w-full gap-1 px-2 sm:px-4 whitespace-normal [overflow-wrap:anywhere]"
             >
               <Plus size={16} />
               {t('createTrip')}
@@ -180,13 +205,12 @@ export default function TripsPage() {
           </div>
         )}
         {trips.length > 0 && (
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 md:col-start-2 md:row-start-1 md:w-auto">
-            <span className="text-sm text-muted-foreground md:hidden">{t('joinHint')}</span>
+          <div className="min-w-0">
             <Button
               onClick={() => setShowJoinModal(true)}
               disabled={!online}
               variant="ghost"
-              className="h-auto min-h-12 max-w-full gap-2 whitespace-normal [overflow-wrap:anywhere] text-primary"
+              className="h-auto min-h-12 max-w-full gap-1 px-2 sm:px-4 whitespace-normal [overflow-wrap:anywhere] text-primary"
             >
               <UserPlus size={16} />
               {t('joinTrip')}
@@ -195,6 +219,14 @@ export default function TripsPage() {
         )}
       </div>
 
+      {tab === 'active' && activeTrips.length > 0 && (
+        <JourneySpotlight
+          trips={activeTrips}
+          version={tripsQuery.dataUpdatedAt}
+          online={online && !tripsQuery.isError}
+          onRecord={openQuickExpense}
+        />
+      )}
       {trips.length === 0 && tab !== 'archived' ? (
         <EmptyTripsState
           onCreate={() => setShowCreateModal(true)}
@@ -327,7 +359,8 @@ export default function TripsPage() {
 
       {quickExpenseTrip && (
         <TripExpenseQuickAdd
-          tripId={quickExpenseTrip}
+          tripId={quickExpenseTrip.code}
+          initialActivity={quickExpenseTrip.activity}
           open
           path="picker"
           onClose={() => setQuickExpenseTrip(null)}

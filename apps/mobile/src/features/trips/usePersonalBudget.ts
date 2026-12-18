@@ -14,7 +14,8 @@ interface Source {
   tripId: string;
   currency: string;
   spent: number;
-  total: number | null;
+  // List rows have the member’s share but no budget. The private read supplies it.
+  total?: number | null;
   startDate?: string | null;
   endDate?: string | null;
   version: number | string;
@@ -83,5 +84,11 @@ export function usePersonalBudget(source: Source | null, now: Date) {
     },
   });
   if (!enabled || !source || isFetching || isError) return null;
-  return matchesPersonalBudget(data, { ...source, day }) ? data : null;
+  return matchesPersonalBudget(data, {
+    ...source,
+    day,
+    total: source.total === undefined ? (data?.total ?? null) : source.total,
+  })
+    ? data
+    : null;
 }

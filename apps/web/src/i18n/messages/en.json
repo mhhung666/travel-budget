@@ -628,6 +628,28 @@
     "searchFailed": "Search is unavailable. Please try again.",
     "retry": "Retry"
   },
+  "journey": {
+    "day": "Day {day} of {days}",
+    "upcoming": "Coming up",
+    "countdown": "{days, plural, one {# day to go} other {# days to go}}",
+    "past": "Trip recap",
+    "next": "Next stop",
+    "soon": "In {minutes, plural, one {# min} other {# min}}",
+    "now": "Now",
+    "first": "First day",
+    "open": "Itinerary",
+    "record": "Log expense here",
+    "ticket": "Show ticket",
+    "budget": "Available per day",
+    "spent": "My share today",
+    "left": "{days, plural, one {# day left} other {# days left}}, including today",
+    "checklist": "Checklists",
+    "review": "View recap",
+    "today": "Today’s plan",
+    "heading": "Trip highlights",
+    "plan": "Plan your trip",
+    "unknown": "Check your itinerary"
+  },
   "trips": {
     "title": "My trips",
     "list": "My trips",

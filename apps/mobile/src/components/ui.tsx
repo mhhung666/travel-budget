@@ -82,6 +82,7 @@ export function Action({
   secondary = false,
   busy = false,
   variant,
+  compact = false,
   icon,
   testID,
   expanded,
@@ -94,6 +95,7 @@ export function Action({
   secondary?: boolean;
   busy?: boolean;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  compact?: boolean;
   icon?: IconName;
   testID?: string;
   expanded?: boolean;
@@ -159,7 +161,8 @@ export function Action({
                       : p.controlBorder,
           borderWidth: focused && !blocked ? 2 : sizing.border,
           paddingVertical: spacing.compact - (focused && !blocked ? 1 : 0),
-          paddingHorizontal: spacing.medium - (focused && !blocked ? 1 : 0),
+          paddingHorizontal:
+            (compact ? spacing.small : spacing.medium) - (focused && !blocked ? 1 : 0),
         },
       ]}
     >

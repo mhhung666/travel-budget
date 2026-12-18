@@ -47,3 +47,5 @@ export const categoryGlyph = (code: string): CategoryGlyph =>
   code !== 'trips' && code !== 'map' && code !== 'stats' && Object.hasOwn(glyphs, code)
     ? (code as CategoryGlyph)
     : 'other';
+
+export { skyline } from './skyline.ts';

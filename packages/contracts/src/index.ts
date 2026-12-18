@@ -81,6 +81,7 @@ export * from './trips.ts';
 export * from './expenses.ts';
 export * from './reporting.ts';
 export * from './budgetPace.ts';
+export * from './journey.ts';
 export * from './receipts.ts';
 export * from './mutations.ts';
 

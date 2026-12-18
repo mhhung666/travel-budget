@@ -1,0 +1,72 @@
+'use client';
+
+import type { ReactNode } from 'react';
+import { skyline } from '@travel-budget/icons';
+
+function Skyline() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 184 172"
+      className="absolute bottom-0 right-0 w-[46%] max-w-[208px] max-h-full text-[#ace5cb]"
+      stroke="currentColor"
+      fill="none"
+      strokeLinecap="round"
+    >
+      <path d={skyline.arcs} strokeDasharray="2 4" opacity=".33" />
+      <path d={skyline.hills} fill="currentColor" stroke="none" opacity=".12" />
+      <circle cx="132" cy="59" r="32" fill="#ffcf85" stroke="none" />
+      <path d={skyline.clouds} opacity=".78" />
+      <path d={skyline.tower} strokeWidth="1.25" strokeLinejoin="round" />
+      <path d={skyline.buildings} fill="currentColor" stroke="none" opacity=".56" />
+      <path d={skyline.foreground} fill="currentColor" stroke="none" opacity=".28" />
+      <path d={skyline.bridge} strokeWidth="1.35" opacity=".8" />
+      <path d={skyline.birds} strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+type Props = {
+  label: string;
+  value?: string | null;
+  title: string;
+  children: ReactNode;
+  leg?: ReactNode;
+};
+
+export function TravelPass({ label, value, title, children, leg }: Props) {
+  return (
+    <div className="min-w-0 overflow-hidden rounded-[20px] border bg-card shadow-sm [overflow-wrap:anywhere]">
+      <div className="relative isolate flex min-h-40 flex-col justify-center overflow-hidden bg-[#095247] bg-gradient-to-br from-[#126555] to-[#063f3a] py-5 pl-5 pr-[min(41%,190px)] text-[#fffdf8]">
+        <Skyline />
+        <div className="relative">
+          <p className="flex items-center gap-2 text-sm font-medium text-[#c1f2db]">
+            <span
+              aria-hidden
+              className="size-2 shrink-0 rounded-full bg-[#ffd28b] ring-4 ring-[#ffdb941f]"
+            />
+            {label}
+          </p>
+          {value && (
+            <p className="mt-2 text-[clamp(1.75rem,9vw,2.875rem)] font-semibold leading-tight tracking-tight tabular-nums">
+              {value}
+            </p>
+          )}
+          <h3 className="mt-1 text-xl font-semibold">{title}</h3>
+        </div>
+      </div>
+      <div aria-hidden className="relative">
+        {['-left-2', '-right-2'].map((side) => (
+          <span
+            key={side}
+            className={'absolute -top-2 size-4 rounded-full bg-background ' + side}
+          />
+        ))}
+      </div>
+      {leg}
+      <div className="flex flex-wrap gap-3 p-4 [&>*]:min-h-12 [&>*]:h-auto [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-28 [&>*]:whitespace-normal [&>*]:rounded-xl [&>*]:text-center">
+        {children}
+      </div>
+    </div>
+  );
+}

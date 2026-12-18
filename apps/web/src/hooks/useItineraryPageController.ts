@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getActivityExpenses } from '@/actions';
 import { unwrapActionResult } from '@/lib/actionQuery';
 import { tripKeys } from '@/hooks/queries/keys';
+import { useLocalMinute } from './useLocalMinute';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { itineraryDayAnchorId } from '@/components/trips/detail/itinerary';
@@ -70,23 +71,8 @@ export function useItineraryPageController() {
   const tripQuery = useTrip(tripId);
   const { data: trip } = tripQuery;
   const { data: shell, refetch: refreshShell } = useTripShell(tripId);
-  const [now, setNow] = useState(() => new Date());
+  const now = useLocalMinute();
   const today = localDateKey(now);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      clearTimeout(timer);
-      const current = new Date();
-      setNow(current);
-      timer = setTimeout(tick, 60000 - (current.getTime() % 60000));
-    };
-    timer = setTimeout(tick, 60000 - (Date.now() % 60000));
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, []);
   useEffect(() => {
     if (shell?.role && shell.today_date !== today) void refreshShell?.();
   }, [shell?.role, shell?.today_date, refreshShell, today]);

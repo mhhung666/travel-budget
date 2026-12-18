@@ -1,0 +1,92 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { JourneySpotlight } from '@/components/trips/JourneySpotlight';
+import type { TripWithMembers } from '@/types';
+
+const h = vi.hoisted(() => ({ read: vi.fn(), record: vi.fn() }));
+vi.mock('@/actions', () => ({ getItinerary: h.read }));
+vi.mock('@/hooks/queries/useTripQueries', () => ({
+  useCurrentUser: () => ({ data: { id: 'member' } }),
+}));
+vi.mock('@/hooks/useLocalMinute', () => ({ useLocalMinute: () => new Date(2026, 11, 18, 13, 25) }));
+vi.mock('@/components/trips/space/usePersonalBudget', () => ({ usePersonalBudget: () => null }));
+vi.mock('@/i18n/navigation', () => ({ Link: 'a' }));
+
+const trip = {
+  id: 'abc',
+  hash_code: 'invite',
+  name: 'Tokyo',
+  start_date: '2026-12-16',
+  end_date: '2026-12-20',
+  archived_at: null,
+  ledger: { baseCurrency: 'JPY', moneyScale: 2 },
+  my_spent: 0,
+  my_balance: 0,
+} as TripWithMembers;
+const content = () => ({
+  success: true,
+  data: [
+    {
+      id: 'd3',
+      day_number: 3,
+      activities: [
+        {
+          id: 'tower',
+          title: 'Sky tower',
+          type: 'sightseeing',
+          time: '14:00',
+          end_time: null,
+          attachments: [],
+          confirmation_code: 'private',
+        },
+      ],
+    },
+  ],
+});
+function view(online = true, trips = [trip]) {
+  const client = new QueryClient();
+  return render(
+    <QueryClientProvider client={client}>
+      <JourneySpotlight online={online} trips={trips} version={1} onRecord={h.record} />
+    </QueryClientProvider>
+  );
+}
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+it('only loads the featured itinerary, hides booking codes and preserves activity defaults', async () => {
+  h.read.mockResolvedValueOnce(content());
+  view(true, [trip, { ...trip, id: 'other' }]);
+  await screen.findByText('Sky tower');
+  expect(h.read).toHaveBeenCalledTimes(1);
+  expect(h.read).toHaveBeenCalledWith('abc');
+  expect(screen.queryByText('private')).toBeNull();
+  expect(screen.getByText('ticket').closest('a')?.getAttribute('href')).toContain('tower');
+  fireEvent.click(screen.getByText('record'));
+  expect(h.record).toHaveBeenCalledWith(trip, {
+    category: 'tickets',
+    date: '2026-12-18',
+    description: 'Sky tower',
+    link: { dayId: 'd3', activityId: 'tower' },
+  });
+});
+it('no pass for archived or undated rows, no new private reads when offline', () => {
+  view(true, [
+    { ...trip, archived_at: '2026-12-17' },
+    { ...trip, start_date: null },
+  ]);
+  expect(screen.queryByTestId('journey-pass')).toBeNull();
+  view(false);
+  expect(screen.queryByText('record')).toBeNull();
+  expect(h.read).not.toHaveBeenCalled();
+});
+it('a refused read does not present a missed stop as a free day', async () => {
+  h.read.mockResolvedValueOnce({ success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' });
+  view();
+  await vi.waitFor(() => expect(h.read).toHaveBeenCalledOnce());
+  expect(screen.queryByText('empty')).toBeNull();
+  expect(screen.queryByText('ticket')).toBeNull();
+  expect(screen.getByText('unknown')).toBeVisible();
+});

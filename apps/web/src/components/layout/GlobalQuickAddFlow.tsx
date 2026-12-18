@@ -130,6 +130,7 @@ function QuickAddLoading({ open, onClose }: { open: boolean; onClose: () => void
 /** 指定旅行的新增支出表單（也供旅行列表卡片的「記一筆」直接開啟）。 */
 export function GlobalExpenseForm({
   tripId,
+  initialActivity,
   open,
   onClose,
   path,
@@ -138,6 +139,7 @@ export function GlobalExpenseForm({
   tripId: string;
   open: boolean;
   onClose: () => void;
+  initialActivity?: import('@travel-budget/contracts').ActivityExpenseDefaults;
   path: 'direct' | 'picker' | 'created';
   onSwitchTrip?: () => void;
 }) {
@@ -171,6 +173,7 @@ export function GlobalExpenseForm({
     <ExpenseFormSheet
       baseCurrency={trip.ledger!.baseCurrency}
       mode="add"
+      initialActivity={initialActivity}
       tripId={tripId}
       open={open}
       onClose={onClose}

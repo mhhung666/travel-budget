@@ -6,11 +6,13 @@ import { getPersonalBudget } from '@/actions';
 import { useCurrentUser } from '@/hooks/queries/useTripQueries';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useLocalDay } from '@/hooks/useLocalDay';
-import type { TripShell } from '@/types';
+import type { TripShell, TripWithMembers } from '@/types';
 
-export function usePersonalBudget(trip: TripShell | undefined, version: number) {
+export function usePersonalBudget(trip: TripShell | TripWithMembers | undefined, version: number) {
   const online = useOnlineStatus();
-  const active = !!trip?.role && !!trip.ledger && online;
+  const fromList = trip && 'my_spent' in trip;
+  const spent = fromList ? trip.my_spent : trip?.total_spent;
+  const active = !!trip?.ledger && (fromList || !!trip.role) && online;
   const account = useCurrentUser(active, { refreshPreference: true });
   const { id, preferred_currency: preferredCurrency } = account.data ?? {};
   const { day, offsetMinutes } = useLocalDay(active);
@@ -19,7 +21,7 @@ export function usePersonalBudget(trip: TripShell | undefined, version: number) 
   const currency = trip?.ledger?.baseCurrency;
   const showToday =
     !!trip?.start_date && !!trip.end_date && day >= trip.start_date && day <= trip.end_date;
-  const showEstimate = currency !== preferredCurrency && (trip?.total_spent ?? 0) > 0;
+  const showEstimate = currency !== preferredCurrency && (spent ?? 0) > 0;
   const enabled =
     active &&
     !!tripId &&
@@ -49,13 +51,13 @@ export function usePersonalBudget(trip: TripShell | undefined, version: number) 
     retry: false,
     gcTime: 0,
   });
-  if (!enabled || !trip || !currency || isError || isFetching) return null;
+  if (!enabled || !trip || spent === undefined || !currency || isError || isFetching) return null;
   return matchesPersonalBudget(data, {
     tripId: trip.id,
     currency,
     preferredCurrency,
     day,
-    spent: trip.total_spent,
+    spent,
     total: trip.budget?.total ?? null,
     startDate: trip.start_date,
     endDate: trip.end_date,
