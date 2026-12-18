@@ -73,7 +73,11 @@ async function buildActivitiesStorage(
     // Reconstruct in submitted order regardless of HEAD completion order.
     const resolved = (a.attachments ?? []).map(({ key }) => resolvedByKey.get(key)!);
     for (const at of resolved) keptKeys.add(at.key);
+    // Omission is an older client; only an explicit null clears a saved reserve.
+    const travelTime =
+      a.travel_time === undefined && a.id ? existingById.get(a.id)?.travelTime : a.travel_time;
     storage.push({
+      ...(travelTime ? { travelTime } : {}),
       ...(a.id ? { _id: a.id } : {}),
       time: a.time ?? null,
       endTime: a.end_time ?? null,
@@ -216,7 +220,7 @@ export async function updateItineraryDayForActor(
     const validated = parsed.data;
     const currentDayQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
       .select(
-        'activities._id activities.revision activities.attachments activities.endDayOffset updatedAt revision dayNumber'
+        'activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime updatedAt revision dayNumber'
       )
       .lean<{
         activities?: LeanActivity[];
@@ -429,7 +433,7 @@ export async function mutateItineraryActivityForActor(
     const data = parsed.data;
     const currentQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
       .select(
-        'activities._id activities.revision activities.attachments activities.endDayOffset updatedAt revision'
+        'activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime updatedAt revision'
       )
       .lean<{ activities?: LeanActivity[]; updatedAt: Date; revision: number } | null>();
     const current = await (context ? currentQuery.setOptions(context.options()) : currentQuery);

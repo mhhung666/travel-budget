@@ -1,5 +1,6 @@
 'use client';
 
+import { parseTravelTime, TRAVEL_MODES, type TravelTime } from '@travel-budget/contracts';
 import ActivityTimeFields from './ActivityTimeFields';
 import { Plus, Trash2, ArrowDownUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -53,6 +54,10 @@ export function ActivityCard({
   onRemove?: () => void;
 }) {
   const t = useTranslations('itinerary.activities');
+  const travel = useTranslations('travelTime');
+  const minutes = activity.travelMinutes ?? '';
+  const mode = activity.travelMode ?? 'other';
+  const duration = parseTravelTime(minutes, mode);
   const LegacyTransportIcon = ACTIVITY_TYPE_ICON.transport;
 
   return (
@@ -66,6 +71,49 @@ export function ActivityCard({
         endDate={endDate}
         onValidityChange={onValidityChange}
       />
+      <details className="rounded-xl border bg-background px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+          {travel('heading')}
+          {duration
+            ? ' · ' + travel(duration.mode) + ' ' + travel('minutes', { minutes: duration.minutes })
+            : ''}
+        </summary>
+        <div className="grid gap-2 pb-3 sm:grid-cols-2">
+          <label className="min-w-0 space-y-1 text-sm">
+            {travel('duration')}
+            <Input
+              inputMode="numeric"
+              type="text"
+              maxLength={4}
+              aria-invalid={duration === undefined}
+              value={minutes}
+              onChange={(event) => onChange({ travelMinutes: event.target.value })}
+            />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 text-sm">
+            {travel('mode')}
+            <select
+              value={mode}
+              className="min-h-10 max-w-full rounded-md border bg-background px-2"
+              onChange={(event) =>
+                onChange({ travelMode: event.target.value as TravelTime['mode'] })
+              }
+            >
+              {TRAVEL_MODES.map((option) => (
+                <option key={option} value={option}>
+                  {travel(option)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-xs text-muted-foreground sm:col-span-2">{travel('help')}</p>
+        </div>
+      </details>
+      {duration === undefined && (
+        <p role="alert" className="text-sm text-destructive-text">
+          {travel('invalid')}
+        </p>
+      )}
       <div className="flex justify-end">
         {onRemove && (
           <Button

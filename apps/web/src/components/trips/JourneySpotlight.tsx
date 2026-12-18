@@ -24,6 +24,7 @@ import { journeyDays } from '@/lib/journeyDays';
 import type { TripWithMembers } from '@/types';
 import { Button } from '@/components/ui/button';
 import { usePersonalBudget } from './space/usePersonalBudget';
+import { TravelLeg } from './TravelLeg';
 import { TravelPass } from './TravelPass';
 
 type Props = {
@@ -143,7 +144,12 @@ function Pass({
         </Link>
       </div>
       <div className="min-w-0 md:col-start-2 md:row-start-1 md:row-span-2">
-        <TravelPass label={label} value={value} title={title}>
+        <TravelPass
+          label={label}
+          value={value}
+          title={title}
+          leg={<TravelLeg connection={stop?.connection} pass />}
+        >
           {past ? (
             <>
               <Button asChild variant="outline">

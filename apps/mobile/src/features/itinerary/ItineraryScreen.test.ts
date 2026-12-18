@@ -30,6 +30,7 @@ const h = vi.hoisted(() => ({
 vi.mock('./ActivityContinuations', () => ({ ActivityContinuations: 'ActivityContinuations' }));
 vi.mock('./ActivityActions', () => ({ ActivityActions: 'ActivityActions' }));
 vi.mock('@/features/trips/queries', () => ({
+  useTripClock: () => new Date(2026, 11, 18, 13, 25),
   useTrip: () => ({ data: { role: 'admin' }, isError: false }),
 }));
 vi.mock('./DayActions', () => ({ DayActions: 'DayActions' }));

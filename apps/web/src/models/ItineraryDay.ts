@@ -1,4 +1,4 @@
-import { MAX_ITINERARY_END_DAY_OFFSET } from '@travel-budget/contracts';
+import { MAX_ITINERARY_END_DAY_OFFSET, TRAVEL_MODES } from '@travel-budget/contracts';
 import mongoose, { Schema, type InferSchemaType, type Model } from 'mongoose';
 
 /** 當日活動的類型。`transport` 僅保留給舊資料，新活動拆成航班與地面交通。 */
@@ -35,7 +35,17 @@ const ActivityAttachmentSchema = new Schema(
   { _id: false }
 );
 
+// An optional reserve for arriving at a stop. Absence is meaningful: no estimate.
+const TravelTimeSchema = new Schema(
+  {
+    mode: { type: String, enum: TRAVEL_MODES, required: true },
+    minutes: { type: Number, min: 1, max: 1440, validate: Number.isInteger, required: true },
+  },
+  { _id: false }
+);
+
 const ActivitySchema = new Schema({
+  travelTime: { type: TravelTimeSchema, default: undefined },
   revision: { type: Number, required: true, default: 0, min: 0 },
   // "HH:mm" 24 小時制；null＝未指定時間（渲染時排在有時間的活動之後）
   time: { type: String, default: null },

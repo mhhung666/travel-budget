@@ -1,7 +1,8 @@
-import { itineraryActivityInput } from '@travel-budget/contracts';
+import { parseTravelTime, TRAVEL_MODES, itineraryActivityInput } from '@travel-budget/contracts';
 import { Action, Copy, DetailRow, Section, TextField } from '@/components/ui';
 import { NavigationMenu } from '@/components/NavigationMenu';
 import { useAppLocale, useMessages } from '@/i18n/useMessages';
+import { travelTimeMessages } from '@/i18n/travelTimeMessages';
 import { activityMessages, activityRejection } from '@/i18n/activityMessages';
 import {
   ItineraryEditorScreen,
@@ -71,6 +72,8 @@ function ActivityFieldsForm({
     t = useMessages();
   const day = context.days.find((d) => d.id === target.dayId);
   const disabled = frozen || !!target.remove;
+  const travel = travelTimeMessages[locale];
+  const duration = parseTravelTime(fields.travelMinutes, fields.travelMode);
   return (
     <>
       <DetailRow
@@ -112,6 +115,38 @@ function ActivityFieldsForm({
             frozen={frozen}
             change={change}
           />
+          {context.capabilities?.activityTravelTime && (
+            <Section title={travel.heading}>
+              <TextField
+                label={travel.duration}
+                testID="activity-travel-minutes"
+                value={fields.travelMinutes}
+                keyboardType="number-pad"
+                maxLength={4}
+                editable={!frozen}
+                onChangeText={(v) => change('travelMinutes', v)}
+              />
+              {duration === undefined && <Copy>{travel.invalid}</Copy>}
+              {duration &&
+                (frozen ? (
+                  <DetailRow label={travel.mode} value={travel[duration.mode]} />
+                ) : (
+                  <NavigationMenu
+                    title={travel.mode}
+                    label={travel[duration.mode]}
+                    closeLabel={t.closeNavigation}
+                    testID="activity-travel-mode"
+                    choices={TRAVEL_MODES.map((mode) => ({
+                      label: travel[mode],
+                      selected: mode === duration.mode,
+                      testID: 'travel-' + mode,
+                      onPress: () => change('travelMode', mode),
+                    }))}
+                  />
+                ))}
+              <Copy>{travel.help}</Copy>
+            </Section>
+          )}
           <TextField
             label={copy.locationName}
             value={fields.locationName}
@@ -193,6 +228,16 @@ function ActivityDetails({ context, target }: ContextProps) {
                 .summary
             }
           />
+          {activity.travelTime && (
+            <DetailRow
+              label={travelTimeMessages[locale].heading}
+              value={
+                travelTimeMessages[locale][activity.travelTime.mode] +
+                ' · ' +
+                activity.travelTime.minutes
+              }
+            />
+          )}
           <DetailRow label={copy.locationName} value={activity.locationName || '—'} />
           <DetailRow label={copy.place} value={activity.location?.name || '—'} />
           {activity.location && (

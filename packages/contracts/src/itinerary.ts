@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { travelTimeSchema, journeyConnections } from './travelTime.ts';
 import { dateSchema, idSchema, ledgerSchema, MAX_EXPENSE_DESCRIPTION } from './primitives.ts';
 
 // Member-only itinerary reader. No attachment keys/URLs or public-share fallback.
@@ -71,6 +72,7 @@ export const itineraryActivitySchema = z.object({
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
     .nullable(),
   endDayOffset: itineraryEndDayOffsetSchema.optional(),
+  travelTime: travelTimeSchema.optional(),
   endTime: z
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
@@ -158,7 +160,14 @@ export type ItineraryLocation = z.infer<typeof itineraryLocationSchema>;
 
 type TodayActivity = Pick<
   ItineraryActivity,
-  'id' | 'time' | 'title' | 'endTime' | 'endDayOffset' | 'confirmationCode' | 'hasTicket'
+  | 'id'
+  | 'time'
+  | 'title'
+  | 'endTime'
+  | 'endDayOffset'
+  | 'confirmationCode'
+  | 'hasTicket'
+  | 'travelTime'
 >;
 export type TodayEntry<T extends TodayActivity = TodayActivity> = {
   activity: T;
@@ -228,7 +237,17 @@ export function todayItinerary<T extends TodayActivity>(
   const next = schedule.find((item) => item.state === 'next');
   const active = schedule.find((item) => item.state === 'active');
   const untimed = schedule.find((item) => item.state === 'untimed');
-  return { dayNumber, dayId: today?.id, schedule, next, active, untimed, tickets };
+  const connections = journeyConnections(
+    today?.activities ?? [],
+    schedule
+      .filter((row) => row.continuation)
+      .map(({ activity, dayNumber: source }) => ({
+        title: activity.title,
+        endTime: activity.endTime,
+        isEndDay: source + (activity.endDayOffset ?? 0) === dayNumber,
+      }))
+  );
+  return { dayNumber, dayId: today?.id, schedule, next, active, untimed, tickets, connections };
 }
 
 // Both inputs are already in the same ledger unit. Keep a zero budget distinct from missing.
@@ -332,6 +351,7 @@ export const itineraryActivityInput = z
     type: itineraryActivitySchema.shape.type,
     time: itineraryActivitySchema.shape.time,
     endTime: itineraryActivitySchema.shape.endTime,
+    travelTime: travelTimeSchema.nullable().optional(),
     // Do not default: omission must survive persisted payload decoding and UUID hashing.
     endDayOffset: itineraryEndDayOffsetSchema.optional(),
     location: itineraryWriteLocation.nullable(),
@@ -449,7 +469,12 @@ export const itineraryDeleteImpactSchema = z.object({
   revision: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export const itineraryEditContextSchema = itinerarySchema.omit({ activityExpenses: true }).extend({
-  capabilities: z.object({ activityEndDayOffset: z.literal(true) }).optional(),
+  capabilities: z
+    .object({
+      activityEndDayOffset: z.literal(true),
+      activityTravelTime: z.literal(true).optional(),
+    })
+    .optional(),
   days: z.array(
     itineraryDaySchema.extend({
       revision: itineraryRevisionSchema,

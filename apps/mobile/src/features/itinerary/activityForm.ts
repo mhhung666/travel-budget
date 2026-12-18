@@ -1,5 +1,6 @@
 import {
   itineraryWriteInput,
+  parseTravelTime,
   itineraryActivityTiming,
   itineraryEndDayOffsetSchema,
   dateSchema,
@@ -14,6 +15,8 @@ export type ActivityFields = {
   type: string;
   time: string;
   endTime: string;
+  travelMinutes: string;
+  travelMode: string;
   endDayMode: string;
   endDayValue: string;
   locationName: string;
@@ -42,6 +45,8 @@ export function activityFields(
     type: activity?.type ?? 'activity',
     time: activity?.time ?? '',
     endTime: activity?.endTime ?? '',
+    travelMinutes: activity?.travelTime ? String(activity.travelTime.minutes) : '',
+    travelMode: activity?.travelTime?.mode ?? 'other',
     endDayMode:
       offset === null ? 'unknown' : offset === 0 || offset === 1 ? String(offset) : 'other',
     endDayValue: day?.date ? (endDate ?? '') : String((day?.dayNumber ?? 1) + (offset ?? 0)),
@@ -75,7 +80,7 @@ export function validActivityEndDate(
   dayId: string
 ) {
   const day = context.days.find((d) => d.id === dayId);
-  if (!day) return false;
+  if (!day || parseTravelTime(fields.travelMinutes, fields.travelMode) === undefined) return false;
   if (!context.capabilities?.activityEndDayOffset) return true;
   try {
     activityEndDayOffset(fields, day);
@@ -102,6 +107,10 @@ export function prepareActivity(
       activityId: current.id,
       expected_activity_revision: current.revision,
     });
+  const travelTime = parseTravelTime(fields.travelMinutes, fields.travelMode);
+  if (travelTime === undefined) throw new DayFormError('VALIDATION_ERROR');
+  const travelSupported = context.capabilities?.activityTravelTime === true;
+  if (!travelSupported && travelTime) throw new DayFormError('FEATURE_NOT_AVAILABLE');
   const supported = context.capabilities?.activityEndDayOffset === true;
   const endDayOffset = supported ? activityEndDayOffset(fields, day) : undefined;
   if (!supported) {
@@ -137,6 +146,7 @@ export function prepareActivity(
     ...(current ? { activityId: current.id, expected_activity_revision: current.revision } : {}),
     activity: {
       ...(supported ? { endDayOffset } : {}),
+      ...(travelSupported ? { travelTime } : {}),
       title: fields.title,
       type: fields.type,
       time: fields.time.trim() || null,
@@ -159,6 +169,7 @@ export function sameActivitySnapshot(
   if (!oldDay || !nextDay) return false;
   // Day labels/date are part of the user's confirmation; unrelated activities do not conflict.
   if (
+    a.capabilities?.activityTravelTime !== b.capabilities?.activityTravelTime ||
     a.capabilities?.activityEndDayOffset !== b.capabilities?.activityEndDayOffset ||
     a.startDate !== b.startDate ||
     a.endDate !== b.endDate ||
@@ -187,6 +198,10 @@ export function restoreActivityFields(
       ...command.activity,
       id: current?.id ?? '',
       revision: current?.revision ?? 0,
+      travelTime:
+        'travelTime' in command.activity
+          ? (command.activity.travelTime ?? undefined)
+          : current?.travelTime,
       endDayOffset:
         'endDayOffset' in command.activity ? command.activity.endDayOffset : current?.endDayOffset,
     },

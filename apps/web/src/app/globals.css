@@ -344,6 +344,40 @@
     }
   }
 
+  .itinerary-activity [data-activity-clock] {
+    position: relative;
+    padding-inline-start: 0.875rem;
+    align-self: stretch;
+  }
+
+  .itinerary-activity [data-activity-clock]::before {
+    content: '';
+    position: absolute;
+    inset: 0.7rem auto 0 0.205rem;
+    border-inline-start: 1px solid hsl(var(--border));
+  }
+
+  .itinerary-activity [data-activity-clock]::after {
+    content: '';
+    position: absolute;
+    inset: 0.45rem auto auto 0;
+    width: 0.48rem;
+    height: 0.48rem;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    background: hsl(var(--card));
+  }
+
+  .itinerary-activity[aria-current='step'] [data-activity-clock] {
+    color: var(--ticket);
+    font-weight: 600;
+  }
+
+  .itinerary-activity[aria-current='step'] [data-activity-clock]::after {
+    background: currentColor;
+    box-shadow: 0 0 0 3px var(--travel-surface);
+  }
+
   /* 主區觸發整卡回饋；更多與快捷保留自己的焦點和點擊範圍。 */
   .trip-card-summary[data-stacked='false'] > :last-child {
     padding-left: 12px;

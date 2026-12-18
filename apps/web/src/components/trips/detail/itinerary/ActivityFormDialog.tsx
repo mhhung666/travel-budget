@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { parseTravelTime } from '@travel-budget/contracts';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Activity } from '@/types';
@@ -77,9 +78,11 @@ export default function ActivityFormDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, activity]);
 
+  const validTravel =
+    parseTravelTime(draft.travelMinutes ?? '', draft.travelMode ?? 'other') !== undefined;
   const handleSubmit = async () => {
     const [payload] = draftsToPayload([draft]); // 沒填標題會被濾掉 → undefined
-    if (!payload || !validTime || datesChanged) return;
+    if (!payload || !validTime || !validTravel || datesChanged) return;
     setLoading(true);
     try {
       await onSubmit(payload);
@@ -148,7 +151,7 @@ export default function ActivityFormDialog({
           <Button
             type="button"
             onClick={handleSubmit}
-            disabled={loading || !draft.title.trim() || !validTime || datesChanged}
+            disabled={loading || !draft.title.trim() || !validTime || !validTravel || datesChanged}
           >
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {tCommon('save')}

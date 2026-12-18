@@ -37,6 +37,7 @@ export interface ActivityPayload {
   time: string | null;
   end_time: string | null;
   end_day_offset?: number | null;
+  travel_time?: import('@travel-budget/contracts').TravelTime | null;
   title: string;
   type: ActivityType;
   location?: Location | null;

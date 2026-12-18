@@ -1,4 +1,8 @@
-import { activityLinkSchema, itineraryEndDayOffsetSchema } from '@travel-budget/contracts';
+import {
+  activityLinkSchema,
+  itineraryEndDayOffsetSchema,
+  travelTimeSchema,
+} from '@travel-budget/contracts';
 import { newPasswordSchema } from '@travel-budget/contracts';
 import { displayNameInputSchema } from '@travel-budget/contracts';
 import { expenseSplitInput, virtualMemberNameSchema } from '@travel-budget/contracts';
@@ -292,6 +296,7 @@ export const activitySchema = z.object({
   time: timeOfDaySchema,
   end_time: timeOfDaySchema,
   end_day_offset: itineraryEndDayOffsetSchema.optional(),
+  travel_time: travelTimeSchema.nullable().optional(),
   title: z.string().min(1, '活動標題不能為空').trim(),
   type: z
     .enum([

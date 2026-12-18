@@ -7,7 +7,9 @@ import {
   type ActivityExpenseDefaults,
   type ActivityExpenseGroup,
 } from '@travel-budget/contracts';
-import type { ItineraryContinuation } from '@travel-budget/contracts';
+import { TravelLeg } from '../../TravelLeg';
+import { journeyDays } from '@/lib/journeyDays';
+import { journeyConnections, type ItineraryContinuation } from '@travel-budget/contracts';
 import { activityAnchorId } from '@/lib/itineraryContinuations';
 import { ActivityContinuations } from './ActivityContinuations';
 import { activityTimingLabels, activityTimingText } from '@/lib/activityTiming';
@@ -53,6 +55,7 @@ interface ItineraryDayCardProps {
   expenseCurrency?: string;
   dayTotal?: number;
   day: ItineraryDay;
+  currentTime?: string;
   continuations?: readonly ItineraryContinuation[];
   /** 由旅程開始日與 day number 推算，不另外存入行程日。 */
   date?: string | null;
@@ -89,6 +92,7 @@ export default function ItineraryDayCard({
   expenseCurrency,
   dayTotal,
   continuations = [],
+  currentTime,
   date,
   outsideTripRange,
   tripStartDate,
@@ -105,6 +109,7 @@ export default function ItineraryDayCard({
   photos,
   onSelectPhoto,
 }: ItineraryDayCardProps) {
+  const journey = useTranslations('journey');
   const tTime = useTranslations('itinerary.timing');
   const timingLabels = activityTimingLabels(tTime);
   const tItinerary = useTranslations('itinerary');
@@ -115,6 +120,8 @@ export default function ItineraryDayCard({
   const selecting = batch?.dayId === day.id;
 
   const activities = sortActivities(day.activities);
+  const next = currentTime && activities.find((a) => a.time && a.time >= currentTime);
+  const connections = journeyConnections(journeyDays([day])[0].activities, continuations);
 
   return (
     <Card className="shadow-sm hover:shadow-md transition-shadow">
@@ -309,9 +316,15 @@ export default function ItineraryDayCard({
                 id={activityAnchorId(day.id, activity.id)}
                 tabIndex={-1}
                 role="group"
+                aria-current={activity === next ? 'step' : undefined}
                 aria-label={`${timing.summary} · ${activity.title}`}
                 className={`itinerary-activity outline-none focus:ring-2 focus:ring-primary scroll-mt-[calc(var(--trip-space-header-height,0px)+5rem)] md:scroll-mt-[calc(var(--trip-space-header-height,0px)+9rem)] grid items-start gap-x-2 gap-y-1 border-b border-border/50 py-3 last:border-b-0 sm:gap-x-3 ${hasClock ? 'grid-cols-[max-content_minmax(0,1fr)_auto] sm:grid-cols-[max-content_1.75rem_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[1.75rem_minmax(0,1fr)_auto]'}`}
               >
+                {connections.has(activity.id) && (
+                  <div className="col-span-full row-start-1 mb-1 rounded-lg border-l-2 border-primary/60 bg-muted/50 px-3">
+                    <TravelLeg connection={connections.get(activity.id)} />
+                  </div>
+                )}
                 {hasClock && (
                   <div
                     data-activity-clock
@@ -329,6 +342,11 @@ export default function ItineraryDayCard({
                   <Icon className="h-3.5 w-3.5" />
                 </span>
                 <div className="itinerary-activity-info min-w-0 [overflow-wrap:anywhere]">
+                  {activity === next && (
+                    <p className="mb-1 text-xs font-semibold text-[var(--ticket)]">
+                      {journey('next')}
+                    </p>
+                  )}
                   <span className="font-medium text-foreground">
                     <Icon
                       className="mr-1 inline-block h-4 w-4 align-text-bottom text-muted-foreground sm:hidden"
@@ -437,7 +455,7 @@ export default function ItineraryDayCard({
                   )}
                 </div>
                 <div
-                  className={`itinerary-activity-actions row-start-1 flex flex-col items-center gap-1 ${hasClock ? 'col-start-3 sm:col-start-4' : 'col-start-2 sm:col-start-3'}`}
+                  className={`itinerary-activity-actions ${connections.has(activity.id) ? 'row-start-2' : 'row-start-1'} flex flex-col items-center gap-1 ${hasClock ? 'col-start-3 sm:col-start-4' : 'col-start-2 sm:col-start-3'}`}
                 >
                   {importedActivityIds.has(activity.id) && (
                     <span

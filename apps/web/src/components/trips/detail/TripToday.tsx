@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { ChevronDown, ReceiptText, Ticket } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { budgetPace, todayItinerary, type TodayEntry } from '@travel-budget/contracts';
+import { TravelLeg } from '../TravelLeg';
 import { useBudgetSnapshot } from '../space/TripSpaceContext';
 import { BudgetPacePanel } from '../space/BudgetPacePanel';
 import { formatCurrency } from '@/constants/currencies';
@@ -35,6 +36,7 @@ export function TripToday({
   onAddExpense,
 }: Props) {
   const t = useTranslations('trip.context.todayMode');
+  const travel = useTranslations('travelTime');
   const context = useTranslations('trip.context');
   const locale = useLocale();
   const unit = useLedgerCurrency();
@@ -122,6 +124,7 @@ export function TripToday({
             )}
           </span>
           {entryLink(featured)}
+          <TravelLeg connection={view.connections.get(featured.activity.id)} />
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
@@ -214,13 +217,32 @@ export function TripToday({
           {view.schedule.length > 0 && (
             <details className="min-w-0 grow">
               <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium [overflow-wrap:anywhere]">
-                {t('plan')} · {view.schedule.length}
+                {travel('timeline')} · {view.schedule.length}
               </summary>
-              <ul className="divide-y">
+              <ol className="ml-2 border-l-2 border-primary/25">
                 {view.schedule.map((entry) => (
-                  <li key={entry.activity.id}>{entryLink(entry)}</li>
+                  <li key={entry.activity.id} className="relative mb-1 pl-4">
+                    <TravelLeg connection={view.connections.get(entry.activity.id)} />
+                    <div
+                      className={
+                        'relative rounded-xl px-2 ' +
+                        (entry === featured
+                          ? 'bg-[var(--travel-surface)] ring-1 ring-primary/30'
+                          : '')
+                      }
+                    >
+                      <span
+                        aria-hidden
+                        className={
+                          'absolute -left-[1.43rem] top-4 size-3 rounded-full border-2 border-primary ring-4 ring-background ' +
+                          (entry === featured ? 'bg-primary' : 'bg-background')
+                        }
+                      />
+                      {entryLink(entry)}
+                    </div>
+                  </li>
                 ))}
-              </ul>
+              </ol>
             </details>
           )}
           <Button

@@ -650,6 +650,28 @@
     "plan": "Plan your trip",
     "unknown": "Check your itinerary"
   },
+  "travelTime": {
+    "heading": "Travel time to this stop",
+    "duration": "Minutes to allow (optional)",
+    "mode": "How to get there",
+    "walk": "Walk",
+    "metro": "Metro",
+    "bus": "Bus",
+    "train": "Train",
+    "car": "Car or taxi",
+    "other": "Travel",
+    "minutes": "{minutes} min",
+    "help": "Counted back from the start. Check after changing stops. Clear to remove.",
+    "invalid": "Enter a whole number from 1 to 1440.",
+    "depart": "Leave by {time}",
+    "yesterday": "{time} the day before",
+    "buffer": "{minutes} min to spare",
+    "short": "{minutes} min short",
+    "overlap": "Overlaps previous stop by {minutes} min",
+    "noBuffer": "No time to spare",
+    "from": "From {title}",
+    "timeline": "Daily timeline"
+  },
   "trips": {
     "title": "My trips",
     "list": "My trips",

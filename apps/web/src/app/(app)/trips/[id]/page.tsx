@@ -227,6 +227,11 @@ function ItineraryPageContent() {
                   >
                     <ItineraryDayCard
                       day={day}
+                      currentTime={
+                        date && date === c.today && date <= (trip?.end_date ?? '')
+                          ? c.now.toTimeString().slice(0, 5)
+                          : undefined
+                      }
                       onRecord={isMember ? (activity) => openAddExpense({ activity }) : undefined}
                       expenseGroups={
                         isMember && !activityExpenseQuery.isError ? expenseGroups : undefined

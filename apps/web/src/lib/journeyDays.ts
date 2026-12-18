@@ -10,6 +10,7 @@ export function journeyDays(days: ItineraryDay[]) {
       title: activity.title,
       type: activity.type,
       time: activity.time,
+      travelTime: activity.travel_time,
       endTime: activity.end_time,
       endDayOffset: activity.end_day_offset,
       hasTicket: activity.attachments.length ? (true as const) : undefined,

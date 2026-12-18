@@ -17867,6 +17867,32 @@
                           }
                         ]
                       },
+                      "travelTime": {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "walk",
+                              "metro",
+                              "bus",
+                              "train",
+                              "car",
+                              "other"
+                            ]
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "minutes"
+                        ],
+                        "additionalProperties": false
+                      },
                       "endTime": {
                         "anyOf": [
                           {
@@ -18144,6 +18170,32 @@
                           }
                         ]
                       },
+                      "travelTime": {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "walk",
+                              "metro",
+                              "bus",
+                              "train",
+                              "car",
+                              "other"
+                            ]
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "minutes"
+                        ],
+                        "additionalProperties": false
+                      },
                       "endTime": {
                         "anyOf": [
                           {
@@ -18301,6 +18353,10 @@
             "type": "object",
             "properties": {
               "activityEndDayOffset": {
+                "type": "boolean",
+                "const": true
+              },
+              "activityTravelTime": {
                 "type": "boolean",
                 "const": true
               }
@@ -18726,6 +18782,39 @@
                       }
                     ]
                   },
+                  "travelTime": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "walk",
+                              "metro",
+                              "bus",
+                              "train",
+                              "car",
+                              "other"
+                            ]
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "minutes"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "endDayOffset": {
                     "anyOf": [
                       {
@@ -18885,6 +18974,39 @@
                       {
                         "type": "string",
                         "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "travelTime": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "walk",
+                              "metro",
+                              "bus",
+                              "train",
+                              "car",
+                              "other"
+                            ]
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "minutes"
+                        ],
+                        "additionalProperties": false
                       },
                       {
                         "type": "null"

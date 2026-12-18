@@ -23,6 +23,20 @@ describe('activity draft identity', () => {
     expect(draftsToPayload([draft])[0]).toMatchObject({ id: activity.id, title: 'Edited' });
   });
 
+  it('preserves travel mode and distinguishes clearing from a legacy payload', () => {
+    const stop = {
+      ...makeEmptyActivity(),
+      title: 'Tower',
+      travelMode: 'metro' as const,
+      travelMinutes: '25',
+    };
+    expect(draftsToPayload([stop])[0].travel_time).toEqual({ mode: 'metro', minutes: 25 });
+    expect(draftsToPayload([{ ...stop, travelMinutes: '' }])[0].travel_time).toBeNull();
+    expect(draftsToPayload([{ ...makeEmptyActivity(), title: 'Walk' }])[0]).not.toHaveProperty(
+      'travel_time'
+    );
+  });
+
   it('marks new activities explicitly without sending their temporary render keys', () => {
     const draft = makeEmptyActivity();
     draft.title = 'New';

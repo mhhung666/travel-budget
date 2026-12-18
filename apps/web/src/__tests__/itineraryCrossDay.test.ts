@@ -121,6 +121,7 @@ it('member/public/native projections preserve explicit dates and never infer unk
       revision: 0,
       ...activity,
       endDayOffset: offset,
+      travelTime: { mode: 'walk' as const, minutes: 17 },
       attachments: [
         {
           key: 'private-ticket',
@@ -135,6 +136,8 @@ it('member/public/native projections preserve explicit dates and never infer unk
   const member = toDayDto(raw);
   expect(member.activities.map((a) => a.end_day_offset)).toEqual([0, 1, -1, null, null]);
   const publicDay = toDayDto(raw, false);
+  expect(publicDay.activities[0]).not.toHaveProperty('travel_time');
+  expect(member.activities[0].travel_time).toEqual({ mode: 'walk', minutes: 17 });
   expect(publicDay.activities.map((a) => a.end_day_offset)).toEqual([0, 1, -1, null, null]);
   expect(JSON.stringify(publicDay)).not.toMatch(/PRIVATE|private-ticket/);
   const mobile = projectMobileItinerary(id, { startDate: new Date('2026-01-12') }, [member]);

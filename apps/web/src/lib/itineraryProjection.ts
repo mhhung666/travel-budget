@@ -29,6 +29,7 @@ export function projectMobileItinerary(
           title: activity.title,
           type: activity.type,
           time: activity.time,
+          ...(activity.travel_time ? { travelTime: activity.travel_time } : {}),
           endTime: activity.end_time,
           endDayOffset: activity.end_day_offset ?? null,
           location: activity.location,

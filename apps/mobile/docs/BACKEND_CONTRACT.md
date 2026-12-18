@@ -6,6 +6,8 @@ App 只呼叫同一 repository 後端的 `/api/v2`；端點與欄位以 [共用 
 
 ## App 行程閱讀
 
+[一日時間軸](../../../docs/design/ITINERARY_PRESENTATION.md#一日時間軸與交通時間)使用活動可選欄位 `travelTime`。編輯支援以 `capabilities.activityTravelTime` 宣告，舊命令省略欄位保留設定。
+
 `GET /api/v2/trips/{id}/itinerary` 為 bearer 成員限定讀取，輸出使用共用 `itinerarySchema`；未知／非法 ObjectId、非成員及已撤權皆為 404，不接受分享碼或 fallback 公開資料。回應 no-store、Vary Authorization，不含 Email、票券附件 key／URL、相片或協作者身分。
 
 有行程日時另回 `activityExpenses`，含帳本單位、各日合計 `days`、活動全團總額與本人分攤 `myShare`、支出 ID、日期、說明、基準金額。舊後端未回傳的摘要或入口不顯示。[確認支出](../../web/docs/MOBILE_API.md#app-行程閱讀)時才送出 `itinerary_activity`，不改分帳預覽。

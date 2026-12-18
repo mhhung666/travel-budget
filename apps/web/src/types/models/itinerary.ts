@@ -25,6 +25,7 @@ export interface Activity {
   end_time: string | null;
   /** Signed local day difference; missing/null means the end date is unconfirmed. */
   end_day_offset?: number | null;
+  travel_time?: import('@travel-budget/contracts').TravelTime;
   title: string;
   type: ActivityType;
   /** 活動地點；未設為 null。 */

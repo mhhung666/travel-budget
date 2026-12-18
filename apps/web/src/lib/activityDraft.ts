@@ -1,3 +1,4 @@
+import { parseTravelTime, type TravelTime } from '@travel-budget/contracts';
 import type { Activity, ActivityType, ExpenseAttachment } from '@/types';
 import type { ActivityPayload } from '@/hooks/queries/useItineraryMutations';
 import type { LocationOption } from '@/components/location/LocationAutocomplete';
@@ -9,6 +10,8 @@ export interface ActivityDraft {
   id: string | null;
   time: string;
   endTime: string;
+  travelMinutes?: string;
+  travelMode?: TravelTime['mode'];
   endDayOffset: number | null;
   title: string;
   type: ActivityType;
@@ -50,6 +53,8 @@ export function dayActivitiesToDrafts(activities: Activity[]): ActivityDraft[] {
     id: a.id,
     time: a.time ?? '',
     endTime: a.end_time ?? '',
+    travelMinutes: a.travel_time ? String(a.travel_time.minutes) : '',
+    travelMode: a.travel_time?.mode ?? 'other',
     endDayOffset: a.end_day_offset ?? null,
     title: a.title,
     type: a.type,
@@ -80,6 +85,9 @@ export function draftsToPayload(drafts: ActivityDraft[]): ActivityPayload[] {
       time: d.time || null,
       end_time: d.endTime || null,
       end_day_offset: d.endDayOffset,
+      ...(d.travelMinutes !== undefined
+        ? { travel_time: parseTravelTime(d.travelMinutes, d.travelMode ?? 'other') }
+        : {}),
       title: d.title.trim(),
       type: d.type,
       location: d.location,

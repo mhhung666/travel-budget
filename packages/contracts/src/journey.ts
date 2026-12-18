@@ -71,6 +71,7 @@ export function journeyStop<T extends TodayEntry['activity']>(
     !before && view.next?.activity.time ? minutes(view.next.activity.time) - minutes(time) : null;
   return {
     entry,
+    connection: entry ? view.connections.get(entry.activity.id) : undefined,
     wait,
     ticket:
       entry && (entry.activity.hasTicket || entry.activity.confirmationCode.trim())

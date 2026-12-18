@@ -12,7 +12,13 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Text, type TextHandle } from '@/components/Text';
-import type { ItineraryActivity } from '@travel-budget/contracts';
+import { TravelLeg } from './TravelLeg';
+import {
+  journeyConnections,
+  itineraryContinuations,
+  type Connection,
+  type ItineraryActivity,
+} from '@travel-budget/contracts';
 import { ScreenFrame } from '@/components/frame';
 import { ScrollChrome } from '@/components/scrollChrome';
 import { ActivityDetails, LocationDetails, ReadableText } from './ActivityDetails';
@@ -28,7 +34,8 @@ import { useMessages, useAppLocale } from '@/i18n/useMessages';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
 import { useOnline } from '@/providers/useOnline';
 import { radius, sizing, spacing, typography } from '@/theme/tokens';
-import { useTrip } from '@/features/trips/queries';
+import { useTrip, useTripClock } from '@/features/trips/queries';
+import { journeyMessages } from '@/i18n/journeyMessages';
 import { ActivityActions } from './ActivityActions';
 import { DayActions } from './DayActions';
 import { useActivityTarget } from './useActivityTarget';
@@ -99,9 +106,10 @@ function ItineraryReader({
     selectedId === null && activityId
       ? days.find((d) => d.activities.some((a) => a.id === activityId))
       : undefined;
+  const now = useTripClock();
   const today =
     !trip.isError && trip.data?.phase === 'ongoing'
-      ? days.find((d) => d.date === localDate())
+      ? days.find((d) => d.date === localDate(now))
       : undefined;
   const day = target ?? days.find((d) => d.id === selectedId) ?? today ?? days[0];
   const targetIndex = target?.activities.findIndex((a) => a.id === activityId) ?? -1;
@@ -116,6 +124,14 @@ function ItineraryReader({
     target && activityId ? target.id + activityId : undefined,
     targetIndex,
     query.isFetching
+  );
+  const next =
+    day && day === today
+      ? day.activities.find((a) => a.time && a.time >= now.toTimeString().slice(0, 5))
+      : undefined;
+  const legs = journeyConnections(
+    day?.activities ?? [],
+    day ? itineraryContinuations(days).get(day.id) : undefined
   );
   const daily = costs?.days?.find((d) => d.dayId === day?.id);
   return (
@@ -275,6 +291,8 @@ function ItineraryReader({
           return (
             <ActivityCard
               activity={item}
+              connection={legs.get(item.id)}
+              upcoming={item === next}
               highlighted={!!target && item.id === activityId}
               titleRef={target && item.id === activityId ? targetTitle : undefined}
               onTitleLayout={target && item.id === activityId ? onTitleLayout : undefined}
@@ -385,6 +403,8 @@ function ItineraryReader({
 }
 export function ActivityCard({
   activity,
+  connection,
+  upcoming,
   highlighted,
   titleRef,
   onTitleLayout,
@@ -394,6 +414,8 @@ export function ActivityCard({
   trip,
 }: {
   activity: ItineraryActivity;
+  connection?: Connection;
+  upcoming?: boolean;
   highlighted?: boolean;
   titleRef?: Ref<TextHandle>;
   onTitleLayout?: () => void;
@@ -422,11 +444,58 @@ export function ActivityCard({
         borderColor: p.border,
       }}
     >
+      {connection && (
+        <View
+          style={{
+            paddingLeft: spacing.small,
+            borderLeftWidth: 2,
+            borderLeftColor: p.primary,
+            marginBottom: spacing.small,
+          }}
+        >
+          <TravelLeg connection={connection} />
+        </View>
+      )}
       <View style={activityLayout(largeText)}>
         {(timing.compactStart || timing.compactEnd) && (
-          <View testID="activity-clock" style={{ gap: spacing.tiny, maxWidth: '100%' }}>
+          <View
+            testID="activity-clock"
+            style={{ gap: spacing.tiny, maxWidth: '100%', paddingLeft: spacing.compact }}
+          >
+            <View
+              style={{
+                position: 'absolute',
+                left: 3.5,
+                top: 10,
+                bottom: 0,
+                borderLeftWidth: 1,
+                borderLeftColor: p.border,
+              }}
+            />
+            <View
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 6,
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                borderWidth: 1,
+                borderColor: upcoming ? p.ticket : p.muted,
+                backgroundColor: upcoming ? p.ticket : p.surface,
+              }}
+            />
             {timing.compactStart && (
-              <Text style={[typography.label, { color: p.muted, fontVariant: ['tabular-nums'] }]}>
+              <Text
+                style={[
+                  typography.label,
+                  {
+                    color: upcoming ? p.ticket : p.muted,
+                    fontWeight: upcoming ? '600' : '400',
+                    fontVariant: ['tabular-nums'],
+                  },
+                ]}
+              >
                 {timing.compactStart}
               </Text>
             )}
@@ -438,6 +507,11 @@ export function ActivityCard({
         <View
           style={largeText ? { gap: spacing.tiny } : { flex: 1, minWidth: 110, gap: spacing.tiny }}
         >
+          {upcoming && (
+            <Text style={[typography.meta, { color: p.ticket, fontWeight: '600' }]}>
+              {journeyMessages[locale].next}
+            </Text>
+          )}
           <View style={{ flexDirection: 'row', gap: spacing.small, alignItems: 'flex-start' }}>
             <Icon name={activityIcon(activity.type)} color={p.primary} />
             <Text

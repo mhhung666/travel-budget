@@ -9,8 +9,10 @@ import {
 } from '@travel-budget/contracts';
 import type { Trip } from '@/api/contracts';
 import { baseCurrency } from '@/api/ledger';
+import { TravelLeg } from '@/features/itinerary/TravelLeg';
+import { travelTimeMessages } from '@/i18n/travelTimeMessages';
 import { Disclosure } from '@/components/Disclosure';
-import { Action, Card, Copy, DetailRow, Section } from '@/components/ui';
+import { Action, Card, Copy, DetailRow, Section, usePalette } from '@/components/ui';
 import { localDate } from '@/i18n/format';
 import { formatIcuMessage } from '@/i18n/icu';
 import { todayMessages } from '@/i18n/todayMessages';
@@ -29,6 +31,7 @@ export function TripTodayCard({ trip, itinerary, now, personal }: Props & { now:
   const { locale, money } = useDisplayFormat(baseCurrency(trip));
   const { fontScale } = useWindowDimensions();
   const cell = { flexGrow: 1, flexBasis: 125 * Math.max(1, fontScale), maxWidth: '100%' as const };
+  const p = usePalette();
   const budget = budgetPaceMessages[locale];
   const t = todayMessages[locale];
   const view = todayItinerary(itinerary, localDate(now), now.toTimeString().slice(0, 5));
@@ -75,6 +78,7 @@ export function TripTodayCard({ trip, itinerary, now, personal }: Props & { now:
         ) : (
           <Copy>{view.schedule.length ? t.done : t.empty}</Copy>
         )}
+        {featured && <TravelLeg connection={view.connections.get(featured.activity.id)} />}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small }}>
           <View style={cell}>
             <DetailRow
@@ -134,14 +138,41 @@ export function TripTodayCard({ trip, itinerary, now, personal }: Props & { now:
           </Disclosure>
         )}
         {view.schedule.length > 0 && (
-          <Disclosure title={t.plan + ' · ' + view.schedule.length} testID="today-schedule">
+          <Disclosure
+            title={travelTimeMessages[locale].timeline + ' · ' + view.schedule.length}
+            testID="today-schedule"
+          >
             {view.schedule.map((entry) => (
-              <Action
+              <View
                 key={entry.activity.id}
-                variant="ghost"
-                label={entryLabel(entry)}
-                onPress={() => open(entry)}
-              />
+                style={{
+                  marginLeft: spacing.small,
+                  borderLeftColor: p.border,
+                  borderLeftWidth: 2,
+                  paddingLeft: spacing.medium,
+                }}
+              >
+                <TravelLeg connection={view.connections.get(entry.activity.id)} />
+                <View style={{ justifyContent: 'center' }}>
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: -23,
+                      width: 12,
+                      height: 12,
+                      borderRadius: 6,
+                      borderWidth: 2,
+                      borderColor: p.primary,
+                      backgroundColor: entry === featured ? p.primary : p.surface,
+                    }}
+                  />
+                  <Action
+                    variant={entry === featured ? 'secondary' : 'ghost'}
+                    label={entryLabel(entry)}
+                    onPress={() => open(entry)}
+                  />
+                </View>
+              </View>
             ))}
           </Disclosure>
         )}

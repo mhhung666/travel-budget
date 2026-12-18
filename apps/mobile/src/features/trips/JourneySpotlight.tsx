@@ -14,6 +14,7 @@ import { useDisplayFormat } from '@/i18n/useDisplayFormat';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePersonalBudget } from './usePersonalBudget';
 import { useTripClock } from './queries';
+import { TravelLeg } from '@/features/itinerary/TravelLeg';
 import { TravelPass } from './TravelPass';
 
 type Props = { trips: Trip[]; version: number; online: boolean };
@@ -130,7 +131,12 @@ function Pass({
           onPress={() => itinerary(entry?.activity.id)}
         />
       </View>
-      <TravelPass label={label} value={value} title={title}>
+      <TravelPass
+        label={label}
+        value={value}
+        title={title}
+        leg={<TravelLeg connection={stop?.connection} pass />}
+      >
         {past ? (
           <>
             <View style={cell}>

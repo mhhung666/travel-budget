@@ -650,6 +650,28 @@
     "plan": "予定を立てる",
     "unknown": "最新の旅程を確認"
   },
+  "travelTime": {
+    "heading": "ここまでの移動時間",
+    "duration": "所要時間（分、任意）",
+    "mode": "移動手段",
+    "walk": "徒歩",
+    "metro": "地下鉄",
+    "bus": "バス",
+    "train": "列車",
+    "car": "車・タクシー",
+    "other": "移動",
+    "minutes": "{minutes} 分",
+    "help": "開始時刻から逆算します。順序を変えたら確認してください。空欄で解除します。",
+    "invalid": "1～1440 の整数を入力してください。",
+    "depart": "{time} までに出発",
+    "yesterday": "前日 {time}",
+    "buffer": "余裕 {minutes} 分",
+    "short": "{minutes} 分不足",
+    "overlap": "前の予定と {minutes} 分重複",
+    "noBuffer": "余裕なし",
+    "from": "{title} から",
+    "timeline": "一日の流れ"
+  },
   "trips": {
     "title": "自分の旅行",
     "list": "自分の旅行",

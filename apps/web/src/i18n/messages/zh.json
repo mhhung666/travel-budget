@@ -650,6 +650,28 @@
     "plan": "安排行程",
     "unknown": "查看最新行程"
   },
+  "travelTime": {
+    "heading": "到這站的交通時間",
+    "duration": "預留幾分鐘（選填）",
+    "mode": "交通方式",
+    "walk": "步行",
+    "metro": "地鐵",
+    "bus": "公車",
+    "train": "火車",
+    "car": "開車／計程車",
+    "other": "交通",
+    "minutes": "{minutes} 分",
+    "help": "依開始時間往前推算，換站後請確認預留時間。清空即可移除。",
+    "invalid": "請填 1 到 1440 的整數分鐘",
+    "depart": "{time} 前出發",
+    "yesterday": "前一天 {time}",
+    "buffer": "緩衝 {minutes} 分",
+    "short": "少 {minutes} 分鐘",
+    "overlap": "與上一站重疊 {minutes} 分",
+    "noBuffer": "沒有緩衝時間",
+    "from": "從{title}出發",
+    "timeline": "一日時間軸"
+  },
   "trips": {
     "title": "我的旅行",
     "list": "我的旅行",

@@ -9,6 +9,28 @@ import {
   restoreActivityFields,
   sameActivitySnapshot,
 } from './activityForm';
+it('travel time requires a capable server and round-trips in the confirmed command', () => {
+  const enabled = {
+    ...context,
+    capabilities: { activityEndDayOffset: true as const, activityTravelTime: true as const },
+  };
+  const draft = { ...activityFields(activity), travelMode: 'metro', travelMinutes: '25' };
+  expect(() => prepareActivity(context, draft, dayId, activityId)).toThrow();
+  expect(() =>
+    prepareActivity(enabled, { ...draft, travelMinutes: '1441' }, dayId, activityId)
+  ).toThrow();
+  const command = prepareActivity(enabled, draft, dayId, activityId);
+  expect(command).toMatchObject({ activity: { travelTime: { mode: 'metro', minutes: 25 } } });
+  expect(restoreActivityFields(command, enabled)).toMatchObject({
+    travelMinutes: '25',
+    travelMode: 'metro',
+  });
+  expect(
+    prepareActivity(enabled, { ...draft, travelMinutes: '' }, dayId, activityId)
+  ).toMatchObject({ activity: { travelTime: null } });
+  expect(sameActivitySnapshot(enabled, context, dayId, activityId)).toBe(false);
+});
+
 const tripId = 'a'.repeat(24),
   dayId = 'b'.repeat(24),
   activityId = 'c'.repeat(24);

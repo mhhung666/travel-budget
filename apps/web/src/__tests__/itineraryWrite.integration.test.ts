@@ -986,7 +986,7 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       const result = await write(input);
       expect(result).toMatchObject({ status: 'committed' });
       const ctx = await context();
-      expect(ctx.capabilities).toEqual({ activityEndDayOffset: true });
+      expect(ctx.capabilities).toEqual({ activityEndDayOffset: true, activityTravelTime: true });
       expect(ctx.days[0].activities[0]).toMatchObject({ endDayOffset });
       expect(await write(input)).toEqual(result);
       expect(await receipt(input.client_request_id)).toEqual(result);
@@ -996,6 +996,73 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       expect(ctx.days[0].activities).toHaveLength(1);
     }
   );
+  it('keeps travel estimates by activity ID through legacy writes, rejects changed retries and allows explicit removal', async () => {
+    const day = await addDay();
+    const a = await addActivity(day.dayId);
+    const b = await addActivity(day.dayId);
+    const travelTime = { mode: 'metro', minutes: 25 };
+    const update = {
+      operation: 'activity.update',
+      client_request_id: randomUUID(),
+      dayId: day.dayId,
+      activityId: a.activityId,
+      expected_activity_revision: 0,
+      activity: { ...activity, travelTime },
+    };
+    const committed = await write(update);
+    expect(committed).toMatchObject({ status: 'committed' });
+    expect(await write(update)).toEqual(committed);
+    await expect(
+      write({ ...update, activity: { ...activity, travelTime: null } })
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect(
+      await write({
+        ...update,
+        expected_activity_revision: 1,
+        client_request_id: randomUUID(),
+        activity,
+      })
+    ).toMatchObject({ status: 'committed' });
+    const loaded = await context();
+    const web = {
+      title: 'Edit',
+      type: 'flight' as const,
+      time: '09:00',
+      end_time: '10:00',
+      location: null,
+      location_name: '',
+      confirmation_code: '',
+      note: '',
+    };
+    expect(
+      (
+        await updateItineraryDay(trip.toString(), day.dayId, {
+          expected_revision: loaded.days[0].revision,
+          activities: [
+            { ...web, id: b.activityId! },
+            { ...web, id: a.activityId! },
+          ],
+        })
+      ).success
+    ).toBe(true);
+    const rows = (await context()).days[0].activities;
+    const saved = rows.find((x) => x.id === a.activityId)!;
+    expect(saved.travelTime).toEqual(travelTime);
+    expect(rows.find((x) => x.id === b.activityId)?.travelTime).toBeUndefined();
+    expect(
+      (
+        await mutateItineraryActivity(trip.toString(), day.dayId, {
+          operation: 'update',
+          activity_id: a.activityId!,
+          expected_activity_revision: saved.revision,
+          activity: { ...web, travel_time: null },
+        })
+      ).success
+    ).toBe(true);
+    expect(
+      (await context()).days[0].activities.find((x) => x.id === a.activityId)?.travelTime
+    ).toBeUndefined();
+  });
   it('CD0 omitted native/Web updates retain dates; explicit null clears; original frozen UUID remains replayable', async () => {
     const day = await addDay();
     const a = await addActivity(day.dayId);
