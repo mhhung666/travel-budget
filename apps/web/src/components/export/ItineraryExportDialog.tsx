@@ -9,9 +9,10 @@ import { fetchWithPublicFallback } from '@/hooks/queries/fetcher';
 import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
 import type { TripLanding } from '@/types/tripLanding';
 import type { ItineraryDay } from '@/types';
-import { buildItineraryPdfModel, type PdfLabels } from '@/lib/exporters/itineraryPdfModel';
+import type { PdfLabels } from '@/lib/exporters/itineraryPdfModel';
 import { dateForDayNumber, toDateOnly } from '@/lib/itineraryDayTarget';
-import { sanitizeBaseName } from '@/lib/download';
+import { downloadFile, sanitizeBaseName } from '@/lib/download';
+import { exportItinerary, type ExportFormat } from '@/lib/exporters';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -21,20 +22,27 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 
-export default function ItineraryPdfExportDialog({
+export default function ItineraryExportDialog({
   tripId,
+  format,
+  tripName,
   days,
   isMember,
   startDate,
   onClose,
 }: {
   tripId: string;
+  format: ExportFormat | 'pdf';
+  tripName: string;
   days: ItineraryDay[];
   isMember: boolean;
   startDate?: string | null;
   onClose: () => void;
 }) {
+  const isPdf = format === 'pdf';
   const t = useTranslations('export.pdfOptions');
+  const exp = useTranslations('export');
+  const travel = useTranslations('travelTime');
   const tTime = useTranslations('itinerary.timing');
   const tAct = useTranslations('itinerary.activities');
   const locale = useLocale();
@@ -43,6 +51,7 @@ export default function ItineraryPdfExportDialog({
   const saving = useIsMutating() > 0;
   const [selected, setSelected] = useState(() => days.map((day) => day.id));
   const [notes, setNotes] = useState(true);
+  const [activityNotes, setActivityNotes] = useState(false);
   const [confirmation, setConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -54,6 +63,7 @@ export default function ItineraryPdfExportDialog({
   const cancelRender = useRef<(() => void) | null>(null);
 
   function clearFile() {
+    setError('');
     if (url.current) URL.revokeObjectURL(url.current);
     url.current = null;
     setReady(null);
@@ -68,22 +78,87 @@ export default function ItineraryPdfExportDialog({
     []
   );
 
+  const start = toDateOnly(startDate);
+  const allSelected = days.every((day) => selected.includes(day.id));
+  const options = {
+    dayIds: selected,
+    includeNotes: notes,
+    includeActivityNotes: activityNotes,
+    includeConfirmation: confirmation,
+  };
+  const timing = activityTimingLabels(tTime);
+  const types = {
+    sightseeing: tAct('types.sightseeing'),
+    food: tAct('types.food'),
+    flight: tAct('types.flight'),
+    ground_transport: tAct('types.ground_transport'),
+    transport: tAct('types.transport'),
+    accommodation: tAct('types.accommodation'),
+    shopping: tAct('types.shopping'),
+    activity: tAct('types.activity'),
+    other: tAct('types.other'),
+  };
+
+  function downloadText(
+    name: string,
+    start: string | null | undefined,
+    source: ItineraryDay[],
+    member: boolean
+  ) {
+    if (format === 'pdf') return;
+    const heading = exp('itinerary.heading');
+    const file = exportItinerary(
+      source,
+      format,
+      {
+        heading,
+        timing,
+        travel,
+        startDate: toDateOnly(start),
+        activityColumn: tTime('activity'),
+        startColumn: tTime('csvStart'),
+        endColumn: tTime('csvEnd'),
+        day: (n) => exp('itinerary.day', { n }),
+        columns: {
+          day: exp('itinerary.colDay'),
+          title: exp('itinerary.colTitle'),
+          content: exp('itinerary.colContent'),
+          date: exp('itinerary.colDate'),
+          dayLocation: exp('itinerary.colDayLocation'),
+          type: tAct('typeLabel'),
+          location: exp('itinerary.colActivityLocation'),
+          travel: exp('itinerary.colTravel'),
+          note: tAct('note'),
+          confirmation: tAct('confirmationCode'),
+        },
+        activityTypes: types,
+      },
+      options,
+      member
+    );
+    downloadFile(`${name}-${heading}`, file);
+    onClose();
+  }
+
+  const warnAboutNotes = activityNotes && !confirmation && isMember;
+  const savingMessage = isPdf ? t('saving') : exp('itinerary.saving');
   async function generate() {
     if (pending.current || !selected.length) return;
     clearFile();
-    setError('');
-    if (!navigator.onLine) {
-      setError(t('offline'));
+    if (!navigator.onLine && (isPdf || confirmation)) {
+      setError(isPdf ? t('offline') : exp('itinerary.offline'));
       return;
     }
     if (client.isMutating()) {
-      setError(t('saving'));
+      setError(savingMessage);
       return;
     }
     pending.current = true;
     setBusy(true);
     const run = ++generation.current;
     try {
+      // Plain-text exports without codes remain available from the displayed itinerary offline.
+      if (!isPdf && !confirmation) return downloadText(tripName, startDate, days, false);
       // Bypass query/landing caches. The endpoint rechecks membership and strips public fields.
       const snapshot = await fetchWithPublicFallback(
         tripId,
@@ -94,38 +169,36 @@ export default function ItineraryPdfExportDialog({
       );
       if (run !== generation.current) return;
       if (!snapshot?.trip || !snapshot.shell || !Array.isArray(snapshot.itinerary))
-        throw new Error('PDF_READ_FAILED');
-      if (client.isMutating()) throw new Error('PDF_SAVING');
+        throw new Error('EXPORT_READ_FAILED');
+      if (client.isMutating()) throw new Error('EXPORT_SAVING');
+      const member = isMember && snapshot.shell.role != null;
+      if (!isPdf)
+        return downloadText(
+          snapshot.trip.name,
+          snapshot.trip.start_date,
+          snapshot.itinerary,
+          member
+        );
+      // Keep text exports usable on a first visit offline. Only PDF needs the Markdown parser.
+      const { buildItineraryPdfModel } = await import('@/lib/exporters/itineraryPdfModel');
+      if (run !== generation.current) return;
       const labels: PdfLabels = {
-        timing: activityTimingLabels(tTime),
+        timing,
+        travel,
+        types,
+        heading: exp('itinerary.heading'),
+        summary: (days, activities) => t('summary', { days, activities }),
         day: t('day', { n: '{n}' }),
         generated: t('generated'),
-        range: t('range'),
         outsideRange: t('outsideRange'),
-        end: tAct('endTime'),
         confirmation: tAct('confirmationCode'),
         imageOmitted: t('imageOmitted'),
-        types: {
-          sightseeing: tAct('types.sightseeing'),
-          food: tAct('types.food'),
-          flight: tAct('types.flight'),
-          ground_transport: tAct('types.ground_transport'),
-          transport: tAct('types.transport'),
-          accommodation: tAct('types.accommodation'),
-          shopping: tAct('types.shopping'),
-          activity: tAct('types.activity'),
-          other: tAct('types.other'),
-        },
       };
       const model = buildItineraryPdfModel(
         snapshot.trip,
         snapshot.itinerary,
-        {
-          dayIds: selected,
-          includeNotes: notes,
-          includeConfirmation: confirmation,
-        },
-        isMember && snapshot.shell.role != null,
+        options,
+        member,
         locale,
         labels
       );
@@ -166,14 +239,11 @@ export default function ItineraryPdfExportDialog({
       url.current = URL.createObjectURL(blob);
       setReady({ url: url.current, name: `${sanitizeBaseName(snapshot.trip.name)}-itinerary.pdf` });
     } catch (cause) {
-      if (run === generation.current)
-        setError(
-          t(
-            cause instanceof Error && cause.message === 'PDF_SELECTION_CHANGED'
-              ? 'selectionChanged'
-              : 'failed'
-          )
-        );
+      if (run !== generation.current) return;
+      const reason = cause instanceof Error ? cause.message : '';
+      if (reason === 'EXPORT_SELECTION_CHANGED') setError(t('selectionChanged'));
+      else if (reason === 'EXPORT_SAVING') setError(savingMessage);
+      else setError(isPdf ? t('failed') : exp('itinerary.failed'));
     } finally {
       if (run === generation.current) {
         cancelRender.current?.();
@@ -193,29 +263,43 @@ export default function ItineraryPdfExportDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] gap-3 overflow-y-auto rounded-xl p-4 sm:p-6">
         <DialogHeader>
-          <DialogTitle>{t('title')}</DialogTitle>
-          <DialogDescription>{t('description')}</DialogDescription>
+          <DialogTitle>
+            {isPdf ? t('title') : exp('itinerary.textTitle', { format: exp(format) })}
+          </DialogTitle>
+          <DialogDescription>
+            {isPdf ? t('description') : exp('itinerary.textDescription')}
+          </DialogDescription>
         </DialogHeader>
-        <fieldset disabled={busy} className="space-y-4">
-          <legend className="mb-2 font-medium">{t('range')}</legend>
-          <label className="flex items-center gap-2">
+        <fieldset disabled={busy} className="space-y-2">
+          <legend className="font-medium">{t('range')}</legend>
+          <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
             <input
               type="checkbox"
-              checked={selected.length === days.length}
+              className="size-4 accent-primary"
+              ref={(node) => {
+                if (node) node.indeterminate = !!selected.length && !allSelected;
+              }}
+              checked={allSelected}
               onChange={(event) => {
                 clearFile();
                 setSelected(event.target.checked ? days.map((day) => day.id) : []);
               }}
             />
             {t('allDays')}
+            <span aria-hidden className="ml-auto font-mono text-xs text-muted-foreground">
+              {selected.length} / {days.length}
+            </span>
           </label>
-          <div className="max-h-48 overflow-y-auto space-y-2 rounded-md border p-3">
+          <div className="max-h-[min(30dvh,13.875rem)] divide-y overflow-y-auto rounded-lg border">
             {days.map((day) => (
-              <label key={day.id} className="flex items-start gap-2">
+              <label
+                key={day.id}
+                className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-muted"
+              >
                 <input
-                  className="mt-1"
+                  className="size-4 shrink-0 accent-primary"
                   type="checkbox"
                   checked={selected.includes(day.id)}
                   onChange={(event) => {
@@ -227,45 +311,49 @@ export default function ItineraryPdfExportDialog({
                     );
                   }}
                 />
-                <span>
+                <span className="min-w-0 break-words">
                   {t('day', { n: day.day_number })}
-                  {toDateOnly(startDate)
-                    ? ` · ${dateForDayNumber(toDateOnly(startDate)!, day.day_number)}`
-                    : ''}
+                  {start ? ` · ${dateForDayNumber(start, day.day_number)}` : ''}
                   {day.title ? ` · ${day.title}` : ''}
                 </span>
               </label>
             ))}
           </div>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={notes}
-              onChange={(event) => {
-                clearFile();
-                setNotes(event.target.checked);
-              }}
-            />
-            {t('includeNotes')}
-          </label>
-          {isMember && (
-            <label className="flex items-center gap-2">
+        </fieldset>
+        <fieldset disabled={busy}>
+          <legend className="mb-1 font-medium">{t('contents')}</legend>
+          {[
+            { label: t('includeNotes'), checked: notes, set: setNotes },
+            { label: t('includeActivityNotes'), checked: activityNotes, set: setActivityNotes },
+            ...(isMember
+              ? [{ label: t('includeConfirmation'), checked: confirmation, set: setConfirmation }]
+              : []),
+          ].map(({ label, checked, set }) => (
+            <label key={label} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
               <input
+                className="size-4 accent-primary"
                 type="checkbox"
-                checked={confirmation}
+                checked={checked}
                 onChange={(event) => {
                   clearFile();
-                  setConfirmation(event.target.checked);
+                  set(event.target.checked);
                 }}
               />
-              {t('includeConfirmation')}
+              {label}
             </label>
-          )}
+          ))}
         </fieldset>
-        <p className="text-xs text-muted-foreground">{t('privacy')}</p>
+        <p
+          className={
+            warnAboutNotes ? 'text-sm font-medium text-warning' : 'text-sm text-muted-foreground'
+          }
+          aria-live="polite"
+        >
+          {warnAboutNotes ? t('sensitive') : t('privacy')}
+        </p>
         {saving && (
           <p role="status" className="text-sm">
-            {t('saving')}
+            {savingMessage}
           </p>
         )}
         {error && (
@@ -273,8 +361,8 @@ export default function ItineraryPdfExportDialog({
             {error}
           </p>
         )}
-        <div role="status" aria-live="polite" className="text-sm">
-          {busy ? t('generating') : ready ? t('ready') : ''}
+        <div role="status" aria-live="polite" className="text-sm empty:hidden">
+          {busy && isPdf ? t('generating') : ready ? t('ready') : ''}
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
@@ -298,7 +386,7 @@ export default function ItineraryPdfExportDialog({
               disabled={busy || saving || selected.length === 0}
               onClick={() => void generate()}
             >
-              {t('generate')}
+              {isPdf ? t('generate') : exp('itinerary.download')}
             </Button>
           )}
         </div>

@@ -29,6 +29,8 @@ const members = ['a', 'b', 'c'].map((id) => ({
 const labels: ExpenseLabels = {
   heading: 'Expenses',
   total: 'Total',
+  unavailable: 'Unknown',
+  day: (n) => 'Day ' + n,
   columns: {
     date: 'Date',
     description: 'Description',
@@ -40,6 +42,8 @@ const labels: ExpenseLabels = {
     rate: 'Rate',
     splits: 'Shares',
     tags: 'Tags',
+    days: 'Allocated days',
+    activity: 'Activity',
   },
   category: (k) => k,
 };
@@ -47,9 +51,19 @@ const settlementLabels: SettlementLabels = {
   heading: 'Settlement',
   totalExpenses: 'Total',
   balancesHeading: 'Balances',
+  paymentsHeading: 'Recorded transfers',
   transfersHeading: 'Transfers',
   noTransfers: 'Settled',
-  columns: { member: 'Member', paid: 'Paid', owed: 'Owed', balance: 'Balance' },
+  columns: {
+    member: 'Member',
+    paid: 'Paid',
+    owed: 'Owed',
+    balance: 'Balance',
+    kind: 'Type',
+    from: 'From',
+    to: 'To',
+    recordedAt: 'Recorded at',
+  },
 };
 const row = (baseCurrency = 'JPY'): Expense =>
   buildOptimisticExpense(

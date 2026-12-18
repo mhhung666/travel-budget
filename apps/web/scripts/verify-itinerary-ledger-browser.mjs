@@ -101,7 +101,9 @@ export async function verifyItineraryLedgerBrowser({
   }
 
   await checkOfflineBooking(browser, origin, session, fixture, now, eventually);
-  pass('P13/P14 member departure time, explicit save, private offline reopen and sticky header');
+  pass(
+    'P13/P14 offline wallet, departure time, sticky header and text exports without booking codes'
+  );
   await runIsolated('en', 'light', 320, 568, 200);
   pass('P5 keyboard navigation, 200% text, split amounts, focus and settlement on one trip');
   if (!matrix) return;
@@ -201,6 +203,21 @@ async function checkOfflineBooking(browser, origin, session, { hashCode }, now, 
         }),
       'The offline notice must not cover navigation'
     );
+    // First open the export picker after going offline, before any PDF chunk was loaded.
+    for (const format of ['CSV', 'Markdown', 'JSON']) {
+      await offline.getByRole('button', { name: 'Export', exact: true }).click();
+      await offline.getByRole('menuitem', { name: new RegExp('^' + format) }).click();
+      const dialog = offline.getByRole('dialog');
+      const [file] = await Promise.all([
+        offline.waitForEvent('download'),
+        dialog.getByRole('button', { name: 'Download file' }).click(),
+      ]);
+      const content = await readFile(await file.path(), 'utf8');
+      assert(content.includes('東京晴空塔'));
+      assert(!content.includes('TK999'));
+      if (format === 'JSON') assert.equal(JSON.parse(content).length, 3);
+      await dialog.waitFor({ state: 'hidden' });
+    }
     const restored = await booking(offline);
     await restored.getByText(/Showing saved tickets/).waitFor();
     await context.setOffline(false);

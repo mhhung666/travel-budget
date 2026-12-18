@@ -43,9 +43,18 @@ try {
       dates: '2026-09-18 – 2026-10-18',
       generated: '2026-09-18 10:00 GMT+8',
       locale: 'zh-TW',
-      labels: { generated: '產生時間', range: '範圍', confirmation: '確認碼' },
+      summary: count + ' 天',
+      labels: {
+        heading: '旅程規劃',
+        generated: '產生時間',
+        unconfirmed: '結束日期待確認',
+        confirmation: '確認碼',
+      },
       days: Array.from({ length: count }, (_, d) => ({
         heading: `Day ${d + 1} · 臺北・東京・北京`,
+        label: 'Day ' + (d + 1),
+        title: '臺北・東京・北京',
+        date: '',
         location: '東京都新宿區',
         content: [
           { kind: 'heading', content: [{ text: '每日說明' }] },
@@ -70,6 +79,12 @@ try {
         activities: Array.from({ length: 15 }, (_, a) => ({
           title: `活動 ${a + 1} · 奈良公園 京都駅`,
           time: '09:00 – 10:30',
+          start: '09:00',
+          end: '10:30',
+          endDate: '',
+          unconfirmed: true,
+          kind: 'sightseeing',
+          travel: '',
           type: '景點',
           location: '臺北車站',
           note: `繁體與简体日本語 English. ${count === 30 && d === 0 && a === 0 ? 'LONG_START ' + '不截斷長文字測試日本語English'.repeat(500) + ' LONG_END' : ''}`,

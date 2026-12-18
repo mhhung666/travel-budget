@@ -1,53 +1,68 @@
-import { activityTimingText, type ActivityTimingLabels } from '@/lib/activityTiming';
+import type { ActivityTimingLabels } from '@/lib/activityTiming';
 import { dateForDayNumber } from '@/lib/itineraryDayTarget';
-import type { Activity, ItineraryDay } from '@/types';
-import { sortActivities } from '@/lib/itineraryActivities';
+import type { ItineraryDay } from '@/types';
 import type { ExportFile, ExportFormat } from './types';
 import { FORMAT_META } from './types';
 import { toCsv } from './csv';
+import { markdownText } from './markdown';
+import {
+  exportStops,
+  selectExportDays,
+  type ItineraryExportOptions,
+  type TravelLabels,
+} from './itineraryDays';
 
-/** 已在地化的標籤（由元件以 next-intl 提供；測試可直接傳入） */
 export interface ItineraryLabels {
-  /** 文件主標題，例如「行程規劃」 */
   heading: string;
   timing: ActivityTimingLabels;
+  travel: TravelLabels;
   startDate?: string | null;
   activityColumn: string;
   startColumn: string;
   endColumn: string;
-  /** 第 n 天的顯示文字，例如 (1) => 「第 1 天」/「Day 1」 */
   day: (n: number) => string;
-  /** CSV 表頭 */
-  columns: { day: string; title: string; content: string };
-  /** 活動類型在地化標籤（選填；缺時退回原始 type 字串）。 */
+  columns: {
+    day: string;
+    title: string;
+    content: string;
+    date: string;
+    dayLocation: string;
+    type: string;
+    location: string;
+    travel: string;
+    note: string;
+    confirmation: string;
+  };
   activityTypes?: Record<string, string>;
 }
 
-/** 把單一活動序列化成一行 markdown 清單項目。 */
-function activityLine(activity: Activity, day: ItineraryDay, labels: ItineraryLabels): string {
-  const date = labels.startDate ? dateForDayNumber(labels.startDate, day.day_number) : null;
-  const time = activityTimingText(activity, day.day_number, date, labels.timing).summary;
-  const typeLabel = labels.activityTypes?.[activity.type] ?? activity.type;
-  const segments = [
-    time,
-    `**${activity.title}**`,
-    `(${typeLabel})`,
-    activity.location?.name,
-    activity.note || undefined,
-    activity.confirmation_code || undefined,
-  ].filter(Boolean);
-  return `- ${segments.join(' · ')}`;
+function textDays(days: ItineraryDay[], labels: ItineraryLabels) {
+  return days.map((day) => {
+    const date = labels.startDate ? dateForDayNumber(labels.startDate, day.day_number) : null;
+    return { day, date, place: day.location?.name ?? '', stops: exportStops(day, date, labels) };
+  });
 }
 
 function toMarkdown(days: ItineraryDay[], labels: ItineraryLabels): string {
   const parts = [`# ${labels.heading}`, ''];
-  for (const d of days) {
-    parts.push(`## ${labels.day(d.day_number)} — ${d.title}`);
-    if (d.content.trim()) {
-      parts.push('', d.content.trim());
-    }
-    if (d.activities.length > 0) {
-      parts.push('', ...sortActivities(d.activities).map((a) => activityLine(a, d, labels)));
+  for (const { day, date, place, stops } of textDays(days, labels)) {
+    parts.push(`## ${labels.day(day.day_number)} — ${markdownText(day.title)}`);
+    if (date || place) parts.push('', [date, markdownText(place)].filter(Boolean).join(' · '));
+    // Daily descriptions are authored in Markdown. Activity fields are plain text.
+    if (day.content.trim()) parts.push('', day.content.trim());
+    if (stops.length) parts.push('');
+    for (const { activity, timing, location, travel } of stops) {
+      const line = [
+        timing.summary,
+        `**${markdownText(activity.title)}**`,
+        `(${labels.activityTypes?.[activity.type] ?? activity.type})`,
+        markdownText(location),
+        travel,
+        markdownText(activity.note),
+        activity.confirmation_code &&
+          `${labels.columns.confirmation}: ${markdownText(activity.confirmation_code)}`,
+      ].filter(Boolean);
+      parts.push(`- ${line.join(' · ')}`);
     }
     parts.push('');
   }
@@ -55,48 +70,62 @@ function toMarkdown(days: ItineraryDay[], labels: ItineraryLabels): string {
 }
 
 function toItineraryCsv(days: ItineraryDay[], labels: ItineraryLabels): string {
-  const { columns } = labels;
-  return toCsv(
-    [
-      columns.day,
-      columns.title,
-      columns.content,
-      labels.activityColumn,
-      labels.startColumn,
-      labels.endColumn,
-    ],
-    days.flatMap((d) => {
-      if (!d.activities.length) return [[d.day_number, d.title, d.content, '', '', '']];
-      const date = labels.startDate ? dateForDayNumber(labels.startDate, d.day_number) : null;
-      return sortActivities(d.activities).map((a) => {
-        const summary = activityTimingText(a, d.day_number, date, labels.timing).summary;
-        const [start, end] = summary.split(' → ');
-        return [d.day_number, d.title, d.content, a.title, start, end];
-      });
-    })
-  );
+  const { columns: c } = labels;
+  const header = [
+    c.day,
+    c.title,
+    c.content,
+    labels.activityColumn,
+    labels.startColumn,
+    labels.endColumn,
+    c.date,
+    c.dayLocation,
+    c.type,
+    c.location,
+    c.travel,
+    c.note,
+    c.confirmation,
+  ];
+  const rows = textDays(days, labels).flatMap(({ day, date, place, stops }) => {
+    const base = [day.day_number, day.title, day.content];
+    return (stops.length ? stops : [null]).map((stop) => {
+      const a = stop?.activity;
+      return [
+        ...base,
+        a?.title,
+        stop?.timing.startSummary,
+        stop?.timing.endSummary,
+        date,
+        place,
+        a && (labels.activityTypes?.[a.type] ?? a.type),
+        stop?.location,
+        stop?.travel,
+        a?.note,
+        a?.confirmation_code,
+      ];
+    });
+  });
+  return toCsv(header, rows);
 }
 
-/**
- * 把行程規劃序列化成指定格式。
- */
 export function exportItinerary(
   days: ItineraryDay[],
   format: ExportFormat,
-  labels: ItineraryLabels
+  labels: ItineraryLabels,
+  options: ItineraryExportOptions = {
+    dayIds: days.map((day) => day.id),
+    includeNotes: true,
+    includeActivityNotes: false,
+    includeConfirmation: false,
+  },
+  isMember = false
 ): ExportFile {
-  const meta = FORMAT_META[format];
-  let content: string;
-  switch (format) {
-    case 'markdown':
-      content = toMarkdown(days, labels);
-      break;
-    case 'csv':
-      content = toItineraryCsv(days, labels);
-      break;
-    case 'json':
-      content = JSON.stringify(days, null, 2);
-      break;
-  }
-  return { content, ...meta };
+  const chosen = selectExportDays(days, options, isMember);
+  const content =
+    format === 'json'
+      ? JSON.stringify(chosen, null, 2)
+      : format === 'csv'
+        ? toItineraryCsv(chosen, labels)
+        : toMarkdown(chosen, labels);
+  return { content, ...FORMAT_META[format] };
 }

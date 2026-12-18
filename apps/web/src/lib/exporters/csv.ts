@@ -7,10 +7,11 @@ const BOM = '﻿';
 
 /**
  * 跳脫單一欄位：含有逗號、雙引號、換行（\n 或 \r）時以雙引號包起，
- * 內部雙引號加倍。其餘原樣輸出。
+ * 內部雙引號加倍。避免試算表將文字視為公式，實際數值（含負結餘）不加前綴。
  */
 export function escapeCsvField(value: unknown): string {
-  const s = value === null || value === undefined ? '' : String(value);
+  let s = String(value ?? '');
+  if (typeof value === 'string' && /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(s)) s = "'" + s;
   if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }

@@ -2050,7 +2050,17 @@
       "day": "{n}日目",
       "colDay": "日数",
       "colTitle": "タイトル",
-      "colContent": "内容"
+      "colContent": "内容",
+      "colDate": "日付",
+      "colDayLocation": "その日の場所",
+      "colActivityLocation": "予定の場所",
+      "colTravel": "移動時間と出発時刻",
+      "textTitle": "旅程の書き出し · {format}",
+      "textDescription": "選択した日程を書き出します。チケットの添付ファイルは含まれません。",
+      "download": "ファイルをダウンロード",
+      "offline": "予約番号の書き出しにはインターネット接続が必要です。",
+      "failed": "旅程を書き出せません。もう一度お試しください。",
+      "saving": "旅程の保存が終わるまでお待ちください。"
     },
     "expense": {
       "heading": "支出明細",
@@ -2064,7 +2074,11 @@
       "colCurrency": "通貨",
       "colRate": "レート",
       "colSplits": "割り勘明細",
-      "colTags": "タグ"
+      "colTags": "タグ",
+      "colDays": "費用を配分した日",
+      "colActivity": "関連する予定",
+      "unavailable": "関連あり、詳細未取得",
+      "filtered": "絞り込み結果を書き出す（{count} 件）"
     },
     "settlement": {
       "heading": "精算",
@@ -2075,17 +2089,21 @@
       "colMember": "メンバー",
       "colPaid": "支払済",
       "colOwed": "負担額",
-      "colBalance": "収支"
+      "colBalance": "収支",
+      "colKind": "項目",
+      "colFrom": "支払った人",
+      "colTo": "受け取った人",
+      "colRecordedAt": "記録日時"
     },
     "pdfOptions": {
       "title": "旅程を PDF に出力",
-      "description": "保存済みの日程を選択してください。表は簡略化され、画像と添付ファイルは含まれません。絵文字や未対応の文字は Unicode コードで表示します。初回は CJK フォントをダウンロードします。",
+      "description": "A4 縦、テキスト検索対応。表は簡略化し、画像とチケットは除きます。初回はフォントをダウンロードします。",
       "range": "出力範囲",
       "allDays": "すべての日程",
       "day": "{n} 日目",
       "includeNotes": "毎日の説明を含める",
       "includeConfirmation": "予約確認番号を含める",
-      "privacy": "確認番号は初期設定では含まれません。説明やメモに入力した個人情報にもご注意ください。",
+      "privacy": "共有前に場所や説明、メモに個人情報がないかご確認ください。",
       "generate": "PDF を作成",
       "generating": "最新の旅程を読み込み、PDF を作成しています…",
       "ready": "PDF の準備ができました。ダウンロードするか、開いて保存してください。",
@@ -2098,7 +2116,11 @@
       "selectionChanged": "選択した日程が変更されました。閉じてから再度選択してください。",
       "generated": "作成日時",
       "outsideRange": "旅行期間外",
-      "imageOmitted": "画像は省略"
+      "imageOmitted": "画像は省略",
+      "summary": "{days} 日分  ·  予定 {activities} 件",
+      "includeActivityNotes": "予定のメモを含める",
+      "contents": "追加する情報",
+      "sensitive": "予定のメモが含まれます。予約番号のチェックを外しても、メモに書かれた予約番号は出力されます。"
     }
   },
   "map": {

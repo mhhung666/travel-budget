@@ -2050,7 +2050,17 @@
       "day": "第 {n} 天",
       "colDay": "天数",
       "colTitle": "标题",
-      "colContent": "内容"
+      "colContent": "内容",
+      "colDate": "日期",
+      "colDayLocation": "当天地点",
+      "colActivityLocation": "活动地点",
+      "colTravel": "预留交通与出发时间",
+      "textTitle": "导出行程 · {format}",
+      "textDescription": "导出选定的行程日，不包含票券附件。",
+      "download": "下载文件",
+      "offline": "导出确认码需要网络连接。",
+      "failed": "无法导出行程，请重试。",
+      "saving": "正在保存行程，请稍候。"
     },
     "expense": {
       "heading": "支出明细",
@@ -2064,7 +2074,11 @@
       "colCurrency": "币种",
       "colRate": "汇率",
       "colSplits": "分摊明细",
-      "colTags": "标签"
+      "colTags": "标签",
+      "colDays": "分摊行程日",
+      "colActivity": "关联活动",
+      "unavailable": "已关联，数据未加载",
+      "filtered": "导出筛选结果（{count} 条）"
     },
     "settlement": {
       "heading": "结算",
@@ -2075,17 +2089,21 @@
       "colMember": "成员",
       "colPaid": "已付",
       "colOwed": "应分摊",
-      "colBalance": "结余"
+      "colBalance": "结余",
+      "colKind": "项目",
+      "colFrom": "付款人",
+      "colTo": "收款人",
+      "colRecordedAt": "登记时间"
     },
     "pdfOptions": {
       "title": "导出行程 PDF",
-      "description": "选择已保存的行程日。导出版面会简化表格，不包含图片和附件；emoji 或缺失字形以 Unicode 编码显示。首次生成需下载中文字体。",
+      "description": "A4 纵向，可搜索文字。每日说明中的表格会简化，不包含图片与票券。首次生成需下载字体。",
       "range": "导出范围",
       "allDays": "所有行程日",
       "day": "第 {n} 天",
       "includeNotes": "包含每日说明",
       "includeConfirmation": "包含预订确认码",
-      "privacy": "默认不包含确认码；请留意自行写在说明或备注中的私人信息。",
+      "privacy": "分享前请检查地点、每日说明与备注中是否有私人信息。",
       "generate": "生成 PDF",
       "generating": "正在读取最新行程并生成 PDF…",
       "ready": "PDF 已准备好，请下载或打开保存。",
@@ -2098,7 +2116,11 @@
       "selectionChanged": "所选行程日已变更，请关闭窗口并重新选择。",
       "generated": "生成时间",
       "outsideRange": "超出旅程日期",
-      "imageOmitted": "未包含图片"
+      "imageOmitted": "未包含图片",
+      "summary": "{days} 天  ·  {activities} 个活动",
+      "includeActivityNotes": "包含活动备注",
+      "contents": "选择附加内容",
+      "sensitive": "已勾选活动备注。写在备注里的订位代码也会导出，即使你没有勾选确认码。"
     }
   },
   "map": {

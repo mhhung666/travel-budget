@@ -26,7 +26,6 @@ import {
 import type { ActivityPayload } from '@/hooks/queries/useItineraryMutations';
 import { useToast } from '@/hooks/use-toast';
 import { useEditTrip } from '@/hooks/useEditTrip';
-import { activityTimingLabels } from '@/lib/activityTiming';
 import {
   activityImportKind,
   dayDateFromTrip,
@@ -35,9 +34,9 @@ import {
   parseFlightNo,
   parseNights,
 } from '@/lib/collectionImport';
-import { exportItinerary, type ExportFormat } from '@/lib/exporters';
+import type { ExportFormat } from '@/lib/exporters';
 import { activityAnchorId, projectItineraryContinuations } from '@/lib/itineraryContinuations';
-import { toDateOnly, tripDateList } from '@/lib/itineraryDayTarget';
+import { tripDateList } from '@/lib/itineraryDayTarget';
 import { intlLocale } from '@/lib/relativeTime';
 import { getTripPhase, ongoingDayNumber, localDateKey } from '@/lib/tripStatus';
 import type {
@@ -54,12 +53,11 @@ export interface CollectionImportDraftState {
 }
 
 export function useItineraryPageController() {
-  const [pdfOpen, setPdfOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState<ExportFormat | 'pdf' | null>(null);
   const params = useParams();
   const tripId = params.id as string;
   const tItinerary = useTranslations('itinerary');
   const tAct = useTranslations('itinerary.activities');
-  const tExport = useTranslations('export');
   const tTime = useTranslations('itinerary.timing');
   const tCommon = useTranslations('common');
   const locale = useLocale();
@@ -166,33 +164,6 @@ export function useItineraryPageController() {
   const { create, update, remove, mutateActivity } = useItineraryMutations(tripId);
   // 行程資訊卡（原在支出分頁）：行程分頁成為空間落點後改掛這裡
   const { editTripDialog, handleEditTrip } = useEditTrip(tripId);
-
-  const buildExport = (format: ExportFormat) =>
-    exportItinerary(days, format, {
-      heading: tExport('itinerary.heading'),
-      timing: activityTimingLabels(tTime),
-      startDate: toDateOnly(trip?.start_date),
-      activityColumn: tTime('activity'),
-      startColumn: tTime('csvStart'),
-      endColumn: tTime('csvEnd'),
-      day: (n) => tExport('itinerary.day', { n }),
-      columns: {
-        day: tExport('itinerary.colDay'),
-        title: tExport('itinerary.colTitle'),
-        content: tExport('itinerary.colContent'),
-      },
-      activityTypes: {
-        sightseeing: tAct('types.sightseeing'),
-        food: tAct('types.food'),
-        flight: tAct('types.flight'),
-        ground_transport: tAct('types.ground_transport'),
-        transport: tAct('types.transport'),
-        accommodation: tAct('types.accommodation'),
-        shopping: tAct('types.shopping'),
-        activity: tAct('types.activity'),
-        other: tAct('types.other'),
-      },
-    });
 
   const photosByDay = useMemo(() => {
     const map = new Map<string, TripPhoto[]>();
@@ -497,7 +468,6 @@ export function useItineraryPageController() {
     tripId,
     tItinerary,
     tAct,
-    tExport,
     tTime,
     tCommon,
     itineraryQuery,
@@ -526,13 +496,12 @@ export function useItineraryPageController() {
     openAddExpense,
     editTripDialog,
     handleEditTrip,
-    buildExport,
     photosByDay,
     viewingPhotos,
     setViewingPhotos,
     viewingDayPhotos,
-    pdfOpen,
-    setPdfOpen,
+    exportFormat,
+    setExportFormat,
     dialogOpen,
     setDialogOpen,
     dayEditorFocus,

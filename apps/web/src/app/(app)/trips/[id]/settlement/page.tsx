@@ -169,12 +169,13 @@ export default function SettlementPage() {
 
   const buildExport = (format: ExportFormat) =>
     exportSettlement(
-      { balances, transactions, totalExpenses, ledger: settlementQuery.data?.ledger },
+      { balances, transactions, payments, totalExpenses, ledger: settlementQuery.data?.ledger },
       format,
       {
         heading: tExport('settlement.heading'),
         totalExpenses: tExport('settlement.totalExpenses'),
         balancesHeading: tExport('settlement.balancesHeading'),
+        paymentsHeading: tSettlement('paymentHistory'),
         transfersHeading: tExport('settlement.transfersHeading'),
         noTransfers: tExport('settlement.noTransfers'),
         columns: {
@@ -182,6 +183,10 @@ export default function SettlementPage() {
           paid: tExport('settlement.colPaid'),
           owed: tExport('settlement.colOwed'),
           balance: tExport('settlement.colBalance'),
+          kind: tExport('settlement.colKind'),
+          from: tExport('settlement.colFrom'),
+          to: tExport('settlement.colTo'),
+          recordedAt: tExport('settlement.colRecordedAt'),
         },
       }
     );

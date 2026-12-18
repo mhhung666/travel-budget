@@ -1,12 +1,12 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import { CalendarDays, Plus } from 'lucide-react';
 import { EmptyState } from '@/components/common';
 import { ClientQueryBoundary } from '@/components/common/ClientQueryBoundary';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { ExportMenu } from '@/components/export';
+import ItineraryExportDialog from '@/components/export/ItineraryExportDialog';
 import { ItinerarySkeleton } from '@/components/skeletons';
 import {
   ItineraryDayCard,
@@ -21,11 +21,6 @@ import { Button } from '@/components/ui/button';
 import { useItineraryPageController } from '@/hooks/useItineraryPageController';
 import { isTripDayOutsideRange } from '@/lib/collectionImport';
 import { toDateOnly } from '@/lib/itineraryDayTarget';
-
-const ItineraryPdfExportDialog = dynamic(
-  () => import('@/components/export/ItineraryPdfExportDialog'),
-  { ssr: false }
-);
 
 /**
  * 行程空間的「行程」分頁，同時是空間落點（trips/[id]）：行程資訊卡 + 每日行程卡。
@@ -44,7 +39,6 @@ function ItineraryPageContent() {
   const {
     tripId,
     tItinerary,
-    tExport,
     itineraryQuery,
     tripQuery,
     checklistQuery,
@@ -66,11 +60,10 @@ function ItineraryPageContent() {
     expenseGroups,
     openAddExpense,
     editTripDialog,
-    buildExport,
     photosByDay,
     setViewingPhotos,
-    pdfOpen,
-    setPdfOpen,
+    exportFormat,
+    setExportFormat,
     itineraryContent,
     hasImportable,
     importedActivityIds,
@@ -152,12 +145,7 @@ function ItineraryPageContent() {
 
         {/* 頁首由行程空間殼提供（分頁列已標示所在位置），此列只放動作 */}
         <div className="mb-2 flex items-center justify-end gap-2">
-          <ExportMenu
-            onExportPdf={() => setPdfOpen(true)}
-            build={buildExport}
-            fileBaseName={`${trip?.name ?? 'trip'}-${tExport('itinerary.heading')}`}
-            disabled={days.length === 0}
-          />
+          <ExportMenu onSelectFormat={setExportFormat} disabled={days.length === 0} />
           {/* 旅程內的日期都建立後就沒有可新增的目標，入口改成導向既有卡片。 */}
           {isAdmin &&
             days.length > 0 &&
@@ -184,14 +172,16 @@ function ItineraryPageContent() {
           </p>
         )}
 
-        {pdfOpen && (
-          <ItineraryPdfExportDialog
+        {exportFormat && (
+          <ItineraryExportDialog
             key={`${tripId}-${isMember}`}
+            format={exportFormat}
+            tripName={trip?.name ?? 'trip'}
             startDate={trip?.start_date}
             tripId={tripId}
             days={days}
             isMember={isMember}
-            onClose={() => setPdfOpen(false)}
+            onClose={() => setExportFormat(null)}
           />
         )}
 

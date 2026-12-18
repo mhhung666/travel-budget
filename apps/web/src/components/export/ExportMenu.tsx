@@ -7,28 +7,38 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { downloadFile } from '@/lib/download';
 import { cn } from '@/lib/utils';
 import type { ExportFile, ExportFormat } from '@/lib/exporters';
 
-interface ExportMenuProps {
-  /** 依使用者選的格式產生檔案內容（呼叫端注入在地化標籤） */
-  build: (format: ExportFormat) => ExportFile;
-  /** 檔名前綴（不含副檔名），例如 `${tripName}-itinerary` */
-  fileBaseName: string;
+type ExportMenuProps = (
+  | {
+      onSelectFormat: (format: ExportFormat | 'pdf') => void;
+      build?: never;
+      fileBaseName?: never;
+    }
+  | {
+      onSelectFormat?: never;
+      /** 依使用者選的格式產生檔案內容（呼叫端注入在地化標籤） */
+      build: (format: ExportFormat) => ExportFile;
+      /** 檔名前綴（不含副檔名），例如 `${tripName}-itinerary` */
+      fileBaseName: string;
+    }
+) & {
   /** 提供的格式，預設三種皆有 */
   formats?: ExportFormat[];
-  onExportPdf?: () => void;
   disabled?: boolean;
+  scopeLabel?: string;
   variant?: ButtonProps['variant'];
   size?: ButtonProps['size'];
   align?: 'start' | 'center' | 'end';
   className?: string;
   /** 套用在文字標籤上的 class（例如手機版隱藏文字：`hidden sm:inline`） */
   labelClassName?: string;
-}
+};
 
 const DEFAULT_FORMATS: ExportFormat[] = ['markdown', 'csv', 'json'];
 
@@ -37,7 +47,8 @@ export default function ExportMenu({
   fileBaseName,
   formats = DEFAULT_FORMATS,
   disabled = false,
-  onExportPdf,
+  scopeLabel,
+  onSelectFormat,
   variant = 'outline',
   size = 'sm',
   align = 'end',
@@ -47,7 +58,8 @@ export default function ExportMenu({
   const t = useTranslations('export');
 
   const handleExport = (format: ExportFormat) => {
-    downloadFile(fileBaseName, build(format));
+    if (onSelectFormat) onSelectFormat(format);
+    else downloadFile(fileBaseName, build(format));
   };
 
   return (
@@ -66,7 +78,10 @@ export default function ExportMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align}>
-        {onExportPdf && <DropdownMenuItem onClick={onExportPdf}>PDF</DropdownMenuItem>}
+        {scopeLabel && <DropdownMenuLabel>{scopeLabel}</DropdownMenuLabel>}
+        {onSelectFormat && (
+          <DropdownMenuItem onClick={() => onSelectFormat('pdf')}>PDF</DropdownMenuItem>
+        )}
         {formats.map((format) => (
           <DropdownMenuItem key={format} onClick={() => handleExport(format)}>
             {t(format)}

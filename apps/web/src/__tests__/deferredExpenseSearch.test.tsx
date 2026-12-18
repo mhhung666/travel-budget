@@ -6,7 +6,25 @@ import { EMPTY_EXPENSE_FILTERS } from '@/lib/expenseFilters';
 import type { Expense } from '@/types';
 
 vi.mock('@/hooks/queries', () => ({ useCommentCounts: () => ({ data: {} }) }));
-vi.mock('@/components/export', () => ({ ExportMenu: () => null }));
+const download = vi.hoisted(() => vi.fn());
+vi.mock('@/components/export', () => ({
+  ExportMenu: ({
+    build,
+    disabled,
+    scopeLabel,
+  }: {
+    build: (format: 'json') => { content: string };
+    disabled: boolean;
+    scopeLabel?: string;
+  }) => (
+    <button
+      disabled={disabled}
+      onClick={() => download(JSON.parse(build('json').content).expenses)}
+    >
+      {scopeLabel ?? 'export all'}
+    </button>
+  ),
+}));
 vi.mock('@/components/trips/detail/ExpenseListItem', () => ({
   default: ({ expense, onDelete }: { expense: Expense; onDelete: (id: string) => void }) => (
     <button data-testid="row" onClick={() => onDelete(expense.id)}>
@@ -75,6 +93,21 @@ it('commits the input before replacing results and marks the old results busy', 
   expect(commits).toContainEqual({ input: 'Sushi', count: 20, busy: true });
   expect(commits.at(-1)).toEqual({ input: 'Sushi', count: 1, busy: false });
   expect(screen.getByTestId('row')).toHaveTextContent('Sushi');
+});
+
+it('exports every matching expense before pagination and disables empty results', () => {
+  render(<Harness />);
+  expect(screen.getAllByTestId('row')).toHaveLength(20);
+  fireEvent.click(screen.getByRole('button', { name: 'export all' }));
+  expect(download.mock.calls[0][0]).toHaveLength(45);
+  const input = screen.getByLabelText('search');
+  fireEvent.change(input, { target: { value: 'Coffee' } });
+  fireEvent.click(screen.getByRole('button', { name: 'expense.filtered' }));
+  const matches: Expense[] = download.mock.calls[1][0];
+  expect(matches).toHaveLength(44);
+  expect(matches.some((expense) => expense.description === 'Sushi')).toBe(false);
+  fireEvent.change(input, { target: { value: 'absent' } });
+  expect(screen.getByRole('button', { name: 'expense.filtered' })).toBeDisabled();
 });
 
 it('resets progressive rows on settled search/clear and keeps the selected expense id', () => {

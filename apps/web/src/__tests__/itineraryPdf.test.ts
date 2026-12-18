@@ -9,9 +9,10 @@ const labels: PdfLabels = {
   day: 'Day {n}',
   timing: messages.itinerary.timing,
   generated: 'Generated',
-  range: 'Range',
+  heading: 'Itinerary',
+  travel: (key) => key,
+  summary: (d, a) => d + ' days / ' + a + ' activities',
   outsideRange: 'Outside trip',
-  end: 'End',
   confirmation: 'Booking',
   imageOmitted: 'Image omitted',
   types: {
@@ -57,7 +58,12 @@ const day = (n: number): ItineraryDay => ({
   updated_at: '',
 });
 const trip = { name: 'Trip', start_date: '2024-02-28', end_date: '2024-02-29' };
-const options = { dayIds: ['1', '3'], includeNotes: true, includeConfirmation: false };
+const options = {
+  dayIds: ['1', '3'],
+  includeNotes: true,
+  includeActivityNotes: false,
+  includeConfirmation: false,
+};
 const build = (member: boolean, includeConfirmation = false) =>
   buildItineraryPdfModel(
     trip,
@@ -72,6 +78,8 @@ const build = (member: boolean, includeConfirmation = false) =>
 describe('PDF itinerary projection', () => {
   it('preserves sparse days and UTC leap-day arithmetic, stable time ordering and fallback places', () => {
     const model = build(true);
+    expect(model.dates).toBe('');
+    expect(model.summary).toBe('2 days / 8 activities');
     expect(model.days[0].heading).toContain('Day 1');
     expect(model.days[1].heading).toContain('Day 3');
     expect(model.days[1].heading).toContain('3月1日');
@@ -85,7 +93,44 @@ describe('PDF itinerary projection', () => {
     expect(model.days[0].activities[3]).toMatchObject({
       time: 'Start 2024-02-28 Time not set → End date unconfirmed 19:00',
       location: 'Text place',
+      unconfirmed: true,
+      endDate: '',
+      end: '19:00',
     });
+  });
+  it('prints only the selected date in the header and keeps departure and arrival calendar dates distinct', () => {
+    const train: Activity = {
+      ...activity('Night train', '00:20'),
+      end_day_offset: 1,
+      end_time: '07:15',
+      type: 'ground_transport',
+      travel_time: { mode: 'walk', minutes: 30 },
+      note: 'PNR in legacy text',
+    };
+    const model = buildItineraryPdfModel(
+      trip,
+      [day(1), { ...day(2), activities: [train] }],
+      { ...options, dayIds: ['2'] },
+      true,
+      'zh',
+      {
+        ...labels,
+        travel: (key, values) => [key, values?.minutes, values?.time].filter(Boolean).join(' '),
+      }
+    );
+    expect(model.dates).toBe(model.days[0].date);
+    expect(model.dates).toContain('2月29日');
+    expect(model.days[0].activities[0]).toMatchObject({
+      start: '00:20',
+      end: '07:15',
+      endDate: '2024-03-01',
+      unconfirmed: false,
+      travel: 'walk minutes 30 · depart yesterday 23:50',
+      note: '',
+      confirmation: '',
+    });
+    expect(structuredClone(model)).toEqual(model);
+    expect(JSON.stringify(model)).not.toContain('PNR in legacy text');
   });
   it('only includes confirmation codes for explicitly opted-in members, never attachments', () => {
     expect(JSON.stringify(build(false, true))).not.toContain('PRIVATE-PNR');
@@ -120,7 +165,7 @@ describe('PDF itinerary projection', () => {
     for (const dayIds of [[], ['1', 'removed']])
       expect(() =>
         buildItineraryPdfModel(trip, [day(1)], { ...options, dayIds }, true, 'en', labels)
-      ).toThrow('PDF_SELECTION_CHANGED');
+      ).toThrow('EXPORT_SELECTION_CHANGED');
   });
 });
 

@@ -2,7 +2,7 @@ import coverage from './pdfFontCoverage.json';
 
 /** Missing glyphs are preserved as explicit Unicode code points, never invisible boxes. */
 export function pdfText(text: string): string {
-  return Array.from(text)
+  return Array.from(text.replace(/\r\n?/g, '\n'))
     .map((character) => {
       const code = character.codePointAt(0)!;
       if (character === '\n' || character === '\t') return character;

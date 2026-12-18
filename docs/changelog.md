@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-19 Web 旅行匯出
+
+- [行程 PDF](design/ITINERARY_PRESENTATION.md#web-行程匯出)改用時間欄、活動圖示與每日書籤，換頁時重複當日標題。PDF、CSV、Markdown 和 JSON 都可選日期，活動備註與訂位確認碼預設不匯出。
+- 支出依篩選結果匯出，CSV 和 Markdown 標示分攤日及關聯活動。結算分列轉帳建議與已登記轉帳，匯出檔不含票券或收據附件。
+
 ### 2026-12-18 旅行內的 AI 草稿
 
 - Web 在「每日行程」顯示本人這趟旅行的[待審 AI 草稿](../apps/web/docs/plans/EXTERNAL_AI.md#待審草稿與到期時間)，可直接審核，返回旅行時更新資料。

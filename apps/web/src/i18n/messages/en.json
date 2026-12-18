@@ -2057,7 +2057,17 @@
       "day": "Day {n}",
       "colDay": "Day",
       "colTitle": "Title",
-      "colContent": "Content"
+      "colContent": "Content",
+      "colDate": "Date",
+      "colDayLocation": "Day location",
+      "colActivityLocation": "Activity location",
+      "colTravel": "Travel time and departure",
+      "textTitle": "Export itinerary · {format}",
+      "textDescription": "Export the selected days without ticket attachments.",
+      "download": "Download file",
+      "offline": "Connect to export booking codes.",
+      "failed": "Could not export the itinerary. Please try again.",
+      "saving": "Wait for the itinerary to finish saving."
     },
     "expense": {
       "heading": "Expenses",
@@ -2071,7 +2081,11 @@
       "colCurrency": "Currency",
       "colRate": "Rate",
       "colSplits": "Splits",
-      "colTags": "Tags"
+      "colTags": "Tags",
+      "colDays": "Allocated days",
+      "colActivity": "Linked activity",
+      "unavailable": "Linked, details unavailable",
+      "filtered": "Export filtered results ({count})"
     },
     "settlement": {
       "heading": "Settlement",
@@ -2082,17 +2096,21 @@
       "colMember": "Member",
       "colPaid": "Paid",
       "colOwed": "Owed",
-      "colBalance": "Balance"
+      "colBalance": "Balance",
+      "colKind": "Record type",
+      "colFrom": "From",
+      "colTo": "To",
+      "colRecordedAt": "Recorded at"
     },
     "pdfOptions": {
       "title": "Export itinerary PDF",
-      "description": "Choose saved itinerary days. Tables use a simplified layout; images and attachments are omitted. Emoji and missing glyphs appear as Unicode codes. The first export downloads a CJK font.",
+      "description": "Searchable A4 portrait. Tables are simplified and images and tickets are omitted. The first export downloads a font.",
       "range": "Export range",
       "allDays": "All itinerary days",
       "day": "Day {n}",
       "includeNotes": "Include daily notes",
       "includeConfirmation": "Include booking references",
-      "privacy": "Booking references are excluded by default. Check notes for any personal information you entered.",
+      "privacy": "Check places and notes for private information before sharing.",
       "generate": "Generate PDF",
       "generating": "Loading the latest itinerary and generating PDF…",
       "ready": "Your PDF is ready. Download it or open it to save.",
@@ -2105,7 +2123,11 @@
       "selectionChanged": "Selected days have changed. Close this window and select them again.",
       "generated": "Generated",
       "outsideRange": "Outside trip dates",
-      "imageOmitted": "Image omitted"
+      "imageOmitted": "Image omitted",
+      "summary": "{days, plural, one {# day} other {# days}}  ·  {activities, plural, one {# activity} other {# activities}}",
+      "includeActivityNotes": "Include activity notes",
+      "contents": "Optional details",
+      "sensitive": "Activity notes are included. Booking codes typed in notes will appear even if you leave booking codes unchecked."
     }
   },
   "map": {

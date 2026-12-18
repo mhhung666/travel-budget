@@ -1,9 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import ItineraryPdfExportDialog from '@/components/export/ItineraryPdfExportDialog';
+import ItineraryExportDialog from '@/components/export/ItineraryExportDialog';
 import type { ItineraryDay } from '@/types';
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), isMutating: vi.fn(() => 0) }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), download: vi.fn(), isMutating: vi.fn(() => 0) }));
+vi.mock('@/lib/download', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/download')>()),
+  downloadFile: mocks.download,
+}));
 vi.mock('@/actions/tripLanding.actions', () => ({ getLedgerTripLanding: vi.fn() }));
 vi.mock('@/hooks/queries/fetcher', () => ({ fetchWithPublicFallback: mocks.read }));
 vi.mock('@/components/providers/QueryProvider', () => ({ useAuthenticatedSession: () => true }));
@@ -29,7 +33,7 @@ const day: ItineraryDay = {
       end_time: null,
       type: 'other',
       location: null,
-      note: '',
+      note: 'Legacy PNR in text',
       confirmation_code: 'PRIVATE',
       attachments: [],
     },
@@ -50,9 +54,16 @@ class FakeWorker {
     this.onmessage?.({ data: { blob: new Blob(['pdf'], { type: 'application/pdf' }) } });
   }
 }
-function mount(member = true) {
+function mount(member = true, format: 'pdf' | 'csv' | 'markdown' | 'json' = 'pdf') {
   return render(
-    <ItineraryPdfExportDialog tripId="trip" days={[day]} isMember={member} onClose={vi.fn()} />
+    <ItineraryExportDialog
+      format={format}
+      tripName="Trip"
+      tripId="trip"
+      days={[day]}
+      isMember={member}
+      onClose={vi.fn()}
+    />
   );
 }
 
@@ -71,7 +82,7 @@ beforeEach(() => {
   });
 });
 
-describe('PDF export dialog', () => {
+describe('itinerary export dialog', () => {
   it('reads fresh data once, defaults to no codes, provides a real download and releases its URL', async () => {
     const view = mount();
     fireEvent.click(screen.getByRole('button', { name: 'generate' }));
@@ -79,7 +90,7 @@ describe('PDF export dialog', () => {
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
     expect(mocks.read).toHaveBeenCalledTimes(1);
     const worker = FakeWorker.instances[0];
-    expect(JSON.stringify(worker.postMessage.mock.calls)).not.toContain('PRIVATE');
+    expect(JSON.stringify(worker.postMessage.mock.calls)).not.toMatch(/PRIVATE|Legacy PNR/);
     await act(async () => worker.complete());
     expect(screen.getByRole('link', { name: 'download' })).toHaveAttribute(
       'download',
@@ -89,6 +100,57 @@ describe('PDF export dialog', () => {
     expect(worker.terminate).toHaveBeenCalled();
     view.unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:pdf');
+  });
+  it('makes free text independent of confirmation codes and invalidates a ready file on change', async () => {
+    mount();
+    const includeNotes = screen.getByRole('checkbox', { name: 'includeActivityNotes' });
+    expect(includeNotes).not.toBeChecked();
+    fireEvent.click(includeNotes);
+    expect(screen.getByText('sensitive')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'generate' }));
+    await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
+    const worker = FakeWorker.instances[0];
+    const payload = JSON.stringify(worker.postMessage.mock.calls);
+    expect(payload).toContain('Legacy PNR in text');
+    expect(payload).not.toContain('PRIVATE');
+    await act(async () => worker.complete());
+    expect(screen.getByRole('link', { name: 'download' })).toBeInTheDocument();
+    fireEvent.click(includeNotes);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:pdf');
+    expect(screen.queryByRole('link', { name: 'download' })).toBeNull();
+  });
+  it.each(['csv', 'markdown', 'json'] as const)(
+    'keeps a local %s download available offline without codes or notes',
+    (format) => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+      mount(true, format);
+      fireEvent.click(screen.getByRole('button', { name: 'itinerary.download' }));
+      expect(mocks.read).not.toHaveBeenCalled();
+      expect(FakeWorker.instances).toHaveLength(0);
+      expect(mocks.download).toHaveBeenCalledTimes(1);
+      const content = mocks.download.mock.calls[0][1].content;
+      expect(content).toContain('Saved activity');
+      expect(content).not.toMatch(/PRIVATE|Legacy PNR/);
+    }
+  );
+  it('rechecks membership before exporting codes to a text file and keeps codes out after a downgrade', async () => {
+    mocks.read.mockResolvedValueOnce({
+      trip: { name: 'Trip', start_date: null },
+      shell: { role: null },
+      itinerary: [day],
+    });
+    mount(true, 'json');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'includeConfirmation' }));
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    const download = screen.getByRole('button', { name: 'itinerary.download' });
+    fireEvent.click(download);
+    expect(screen.getByRole('alert')).toHaveTextContent('itinerary.offline');
+    expect(mocks.download).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    fireEvent.click(download);
+    await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(1));
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(mocks.download.mock.calls[0][1].content).not.toMatch(/PRIVATE|Legacy PNR/);
   });
   it('keeps a public snapshot private even when a formerly-member user selected codes', async () => {
     mocks.read.mockResolvedValue({

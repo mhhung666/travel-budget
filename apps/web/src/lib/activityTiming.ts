@@ -53,9 +53,12 @@ export function activityTimingText(
     timing.endDayOffset === null
       ? `${labels.unconfirmed} ${endTime}`
       : `${transport ? labels.arrival : labels.end} ${endDate} ${endTime}`;
-  const rangeSummary = `${transport ? labels.departure : labels.start} ${startDate} ${startTime} → ${finish}`;
   const point = !activity.end_time && (timing.endDayOffset === null || timing.endDayOffset === 0);
-  const summary = point ? `${startDate}${activity.time ? ` ${activity.time}` : ''}` : rangeSummary;
+  const startSummary = point
+    ? `${startDate}${activity.time ? ` ${activity.time}` : ''}`
+    : `${transport ? labels.departure : labels.start} ${startDate} ${startTime}`;
+  const endSummary = point ? '' : finish;
+  const summary = point ? startSummary : `${startSummary} → ${endSummary}`;
   return {
     compactStart: activity.time || null,
     compactEnd: activity.end_time
@@ -64,6 +67,10 @@ export function activityTimingText(
     start: startTime,
     end,
     summary,
+    startSummary,
+    endSummary,
+    endDateLabel: !point && timing.endDayOffset !== 0 ? endDate : '',
+    unconfirmed: !point && timing.endDateUnconfirmed,
     warning: timing.needsEndDateConfirmation,
     showSummary:
       (timing.endDayOffset !== null && timing.endDayOffset !== 0) ||

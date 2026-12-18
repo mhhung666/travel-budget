@@ -39,7 +39,19 @@ const itineraryLabels: ItineraryLabels = {
   startColumn: 'Start date / time',
   endColumn: 'End date / time',
   day: (n) => `Day ${n}`,
-  columns: { day: 'Day', title: 'Title', content: 'Content' },
+  travel: (key: string) => key,
+  columns: {
+    day: 'Day',
+    title: 'Title',
+    content: 'Content',
+    date: 'Date',
+    dayLocation: 'Place',
+    type: 'Type',
+    location: 'Activity place',
+    travel: 'Travel',
+    note: 'Note',
+    confirmation: 'Code',
+  },
 };
 
 const days: ItineraryDay[] = [
@@ -139,6 +151,8 @@ describe('exportItinerary', () => {
 const expenseLabels: ExpenseLabels = {
   heading: 'Expenses',
   total: 'Total',
+  unavailable: 'Unknown',
+  day: (n) => 'Day ' + n,
   columns: {
     date: 'Date',
     description: 'Description',
@@ -150,6 +164,8 @@ const expenseLabels: ExpenseLabels = {
     rate: 'Rate',
     splits: 'Splits',
     tags: 'Tags',
+    days: 'Allocated days',
+    activity: 'Activity',
   },
   category: (key) => key.toUpperCase(),
 };
@@ -209,9 +225,19 @@ const settlementLabels: SettlementLabels = {
   heading: 'Settlement',
   totalExpenses: 'Total',
   balancesHeading: 'Balances',
+  paymentsHeading: 'Recorded transfers',
   transfersHeading: 'Transfers',
   noTransfers: 'All settled',
-  columns: { member: 'Member', paid: 'Paid', owed: 'Owed', balance: 'Balance' },
+  columns: {
+    member: 'Member',
+    paid: 'Paid',
+    owed: 'Owed',
+    balance: 'Balance',
+    kind: 'Type',
+    from: 'From',
+    to: 'To',
+    recordedAt: 'Recorded at',
+  },
 };
 
 const settlement: SettlementExportData = {
@@ -272,4 +298,191 @@ it('exports legacy split remainders consistently in every format', () => {
   const [row] = JSON.parse(exportExpenses([legacy], 'json', expenseLabels).content).expenses;
   expect(row.splits.map((s: { share_amount: number }) => s.share_amount)).toEqual([15.13, 15.12]);
   expect(legacy.splits[0].share_amount).toBe(15.125);
+});
+
+describe('export fidelity and disclosure', () => {
+  const ticket: ItineraryDay = {
+    ...days[0],
+    location: { name: 'Kyoto', display_name: 'Kyoto, JP', lat: 35, lon: 135 },
+    activities: [
+      {
+        id: 'stop',
+        revision: 1,
+        time: '00:10',
+        end_time: '05:30',
+        end_day_offset: 1,
+        title: 'Night train',
+        type: 'ground_transport',
+        location: null,
+        location_name: 'Central station',
+        travel_time: { mode: 'walk', minutes: 25 },
+        note: 'PNR in free text',
+        confirmation_code: 'PRIVATE-CODE',
+        attachments: [{ key: 'ticket-secret', content_type: 'application/pdf', size: 88 }],
+      },
+    ],
+  };
+  const labels: ItineraryLabels = {
+    ...itineraryLabels,
+    startDate: '2028-02-29',
+    activityTypes: { ground_transport: 'Ground transport' },
+    travel: (key, values) => {
+      if (key === 'minutes') return values?.minutes + ' min';
+      if (key === 'depart') return 'Leave by ' + values?.time;
+      if (key === 'yesterday') return 'previous day ' + values?.time;
+      return key;
+    },
+  };
+  const options = {
+    dayIds: [ticket.id],
+    includeNotes: false,
+    includeConfirmation: true,
+    includeActivityNotes: false,
+  };
+
+  it.each(['markdown', 'csv', 'json'] as const)(
+    'keeps codes, attachment keys and old codes in notes out of default %s',
+    (format) => {
+      const build = (member: boolean, includeActivityNotes = false) =>
+        exportItinerary(
+          [ticket, days[1]],
+          format,
+          labels,
+          { ...options, includeActivityNotes },
+          member
+        ).content;
+      const standard = exportItinerary([ticket], format, labels).content;
+      expect(standard).not.toMatch(/PRIVATE-CODE|PNR in free text|ticket-secret/);
+      expect(standard).toContain('Arrive');
+      expect(build(false)).not.toMatch(/PRIVATE-CODE|ticket-secret|Arrive/);
+      expect(build(true)).toContain('PRIVATE-CODE');
+      expect(build(true)).not.toMatch(/PNR in free text|ticket-secret|Arrive/);
+      expect(build(true, true)).toContain('PNR in free text');
+      expect(ticket.activities[0].attachments).toHaveLength(1);
+      if (format === 'json') {
+        expect(JSON.parse(build(true))).toEqual([
+          {
+            ...ticket,
+            content: '',
+            activities: [{ ...ticket.activities[0], note: '', attachments: [] }],
+          },
+        ]);
+      } else {
+        for (const term of [
+          '2028-02-29',
+          '2028-03-01',
+          'Kyoto',
+          'Ground transport',
+          'Central station',
+          'walk 25 min · Leave by previous day 23:45',
+        ]) {
+          expect(standard).toContain(term);
+        }
+        expect(build(true).match(/Night train/g)).toHaveLength(1);
+      }
+    }
+  );
+
+  it('emits a rectangular CSV even on days without activities, and rejects removed days', () => {
+    const file = exportItinerary(
+      [days[1], ticket],
+      'csv',
+      labels,
+      { ...options, dayIds: ['1', '2'] },
+      false
+    );
+    const rows = file.content.split('\r\n').map((line) => line.split(','));
+    expect(rows.map((row) => row.length)).toEqual([13, 13, 13]);
+    expect(rows[1][3]).toBe('Night train');
+    expect(rows[2][6]).toBe('2028-03-01');
+    expect(() => exportItinerary([days[1]], 'json', labels, options)).toThrow(
+      'EXPORT_SELECTION_CHANGED'
+    );
+  });
+
+  it('protects spreadsheet text cells without converting negative numeric balances to text', () => {
+    for (const field of [
+      '=1+1',
+      '  +7',
+      '-42',
+      '@SUM',
+      '\tvalue',
+      '\n=2',
+      '＝1',
+      '＋2',
+      '－3',
+      '＠4',
+    ]) {
+      expect(escapeCsvField(field).replace(/^"/, '').startsWith("'")).toBe(true);
+    }
+    expect(escapeCsvField(-42)).toBe('-42');
+    expect(escapeCsvField('9-5')).toBe('9-5');
+  });
+
+  it('distinguishes the allocated dates from the linked stop and never exports receipt keys', () => {
+    const row = {
+      ...expenses[0],
+      date: '2026-06-01T00:01:00+08:00',
+      itinerary_day_ids: ['2', '1'],
+      activity_id: 'stop',
+      attachments: [{ key: 'receipt-secret', content_type: 'image/jpeg', size: 23 }],
+    };
+    for (const format of ['markdown', 'csv'] as const) {
+      const out = exportExpenses([row], format, expenseLabels, 'TWD', [ticket, days[1]]).content;
+      expect(out).toContain('2026-06-01');
+      expect(out).toContain('Day 2 — Kyoto / Day 1 — Osaka');
+      expect(out).toContain('Day 1 — Night train');
+      expect(out).not.toMatch(/receipt-secret|ticket-secret|PRIVATE-CODE|PNR/);
+    }
+    const json = JSON.parse(exportExpenses([row], 'json', expenseLabels).content);
+    expect(json.expenses[0]).toMatchObject({
+      itinerary_day_ids: ['2', '1'],
+      activity_id: 'stop',
+      attachments: [],
+    });
+    expect(row.attachments).toHaveLength(1);
+  });
+
+  it('keeps recorded payments distinct from suggestions and the expense total', () => {
+    const payment = {
+      fromName: 'Bob',
+      toName: 'Alice',
+      amount: 50,
+      createdAt: '2028-02-29T12:03:04Z',
+      note: 'private',
+      id: 'internal',
+    };
+    const data = {
+      ...settlement,
+      payments: [payment],
+      transactions: [{ from: 'Bob', to: 'Alice', amount: 100 }],
+      balances: settlement.balances.map((b) => ({ ...b, balance: b.balance > 0 ? 100 : -100 })),
+    };
+    const csv = exportSettlement(data, 'csv', settlementLabels).content;
+    expect(csv).toContain('Bob,0,150,-100,Balances');
+    expect(csv).toContain('Transfers,Bob,Alice,100,,');
+    expect(csv).toContain('Recorded transfers,Bob,Alice,,50,2028-02-29T12:03:04Z');
+    expect(csv.split('\r\n').every((row) => row.split(',').length === 10)).toBe(true);
+    const md = exportSettlement(
+      { ...data, transactions: [] },
+      'markdown',
+      settlementLabels
+    ).content;
+    expect(md).toContain('All settled');
+    expect(md).toContain('Bob → Alice: 50.00 TWD');
+    expect(md).toContain('**Total: 300.00 TWD**');
+    const json = exportSettlement(data, 'json', settlementLabels).content;
+    expect(JSON.parse(json).payments[0]).toMatchObject({
+      amount: 50,
+      createdAt: payment.createdAt,
+    });
+    expect([csv, md, json].join(' ')).not.toMatch(/private|internal/);
+    expect(() =>
+      exportSettlement(
+        { ...data, payments: [{ ...payment, ledger: { baseCurrency: 'EUR', moneyScale: 2 } }] },
+        'json',
+        settlementLabels
+      )
+    ).toThrow('LEDGER_CURRENCY_MISMATCH');
+  });
 });

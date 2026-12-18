@@ -106,10 +106,12 @@ export default function TripExpenses({
 
   // 手機篩選區展開後佔滿首屏：提供「查看 N 筆結果」收合面板並捲回列表（條件保留）。
   const sectionRef = useRef<HTMLElement>(null);
-  const matchCount = useMemo(
-    () => (showFilters ? filterExpenses(expenses, deferredFilters).length : 0),
-    [showFilters, expenses, deferredFilters]
+  // Display, counts and downloads use the same matches, before list pagination.
+  const filtered = useMemo(
+    () => filterExpenses(expenses, deferredFilters),
+    [expenses, deferredFilters]
   );
+  const matchCount = filtered.length;
   const showResults = () => {
     setShowFilters(false);
     requestAnimationFrame(() => {
@@ -122,11 +124,13 @@ export default function TripExpenses({
 
   const buildExport = (format: ExportFormat) =>
     exportExpenses(
-      expenses,
+      filtered,
       format,
       {
         heading: tExport('expense.heading'),
         total: tExport('expense.total'),
+        day: (n) => tExport('itinerary.day', { n }),
+        unavailable: tExport('expense.unavailable'),
         columns: {
           date: tExport('expense.colDate'),
           description: tExport('expense.colDescription'),
@@ -138,10 +142,13 @@ export default function TripExpenses({
           rate: tExport('expense.colRate'),
           splits: tExport('expense.colSplits'),
           tags: tExport('expense.colTags'),
+          days: tExport('expense.colDays'),
+          activity: tExport('expense.colActivity'),
         },
         category: (key) => (CATEGORY_CODES.includes(key) ? tCategory(key) : key),
       },
-      baseCurrency
+      baseCurrency,
+      itineraryDays
     );
 
   return (
@@ -195,7 +202,10 @@ export default function TripExpenses({
             <ExportMenu
               build={buildExport}
               fileBaseName={`${tripName ?? 'trip'}-${tExport('expense.heading')}`}
-              disabled={expenses.length === 0}
+              disabled={isSearchPending || !filtered.length}
+              scopeLabel={
+                activeCount ? tExport('expense.filtered', { count: matchCount }) : undefined
+              }
               size="default"
               className="px-3 sm:px-4"
               labelClassName="hidden sm:inline"
@@ -347,7 +357,8 @@ export default function TripExpenses({
       <div aria-busy={isSearchPending} className={isSearchPending ? 'opacity-60' : undefined}>
         <ExpenseResults
           tripId={tripId}
-          expenses={expenses}
+          hasExpenses={expenses.length > 0}
+          filtered={filtered}
           itineraryDays={itineraryDays}
           isCurrentUserMember={isCurrentUserMember}
           currentUserId={currentUserId}
@@ -366,7 +377,8 @@ export default function TripExpenses({
 // Memo boundary is essential: urgent input updates must skip list filtering and rows.
 const ExpenseResults = memo(function ExpenseResults({
   tripId,
-  expenses,
+  hasExpenses,
+  filtered,
   itineraryDays,
   isCurrentUserMember,
   currentUserId,
@@ -379,7 +391,6 @@ const ExpenseResults = memo(function ExpenseResults({
 }: Pick<
   TripExpensesProps,
   | 'tripId'
-  | 'expenses'
   | 'isCurrentUserMember'
   | 'currentUserId'
   | 'isCurrentUserAdmin'
@@ -388,7 +399,7 @@ const ExpenseResults = memo(function ExpenseResults({
   | 'onAdd'
   | 'onEdit'
   | 'onDelete'
-> & { itineraryDays: ItineraryDay[] }) {
+> & { hasExpenses: boolean; filtered: Expense[]; itineraryDays: ItineraryDay[] }) {
   const baseCurrency = useLedgerCurrency();
   const tExpense = useTranslations('expense');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -416,7 +427,6 @@ const ExpenseResults = memo(function ExpenseResults({
     setVisibleCount(PAGE_SIZE);
   }
   const activeCount = countActiveFilters(filters);
-  const filtered = useMemo(() => filterExpenses(expenses, filters), [expenses, filters]);
   const visible = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
 
   // 依日期分組（沿用伺服器的日期排序；同一天以當地時區歸組）。
@@ -449,7 +459,7 @@ const ExpenseResults = memo(function ExpenseResults({
   return (
     <>
       {isCurrentUserMember && <QueryStatus query={countsQuery} />}
-      {expenses.length === 0 ? (
+      {!hasExpenses ? (
         <EmptyState
           icon={ReceiptText}
           title={tExpense('noExpenses')}
