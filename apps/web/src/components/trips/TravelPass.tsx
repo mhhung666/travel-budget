@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { skyline } from '@travel-budget/icons';
 
-function Skyline() {
+export function Skyline() {
   return (
     <svg
       aria-hidden="true"

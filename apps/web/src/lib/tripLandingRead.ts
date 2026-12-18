@@ -7,6 +7,8 @@ import { toTripDto, type TripDtoInput } from '@/lib/dto';
 import { readTripShell, type LeanTripShell } from '@/lib/tripShellRead';
 import { readItinerary } from '@/lib/itineraryRead';
 import { readSettlement } from '@/lib/settlementRead';
+import { readWebPaymentContext } from '@/lib/paymentWrite';
+import { getEnv } from '@/lib/env';
 import { authorizeLedger, validateLedgerChildren } from './ledger';
 import type { TripLanding } from '@/types/tripLanding';
 
@@ -58,12 +60,16 @@ export async function readTripLanding(
     readTripShell(trip, viewerId, today),
     readItinerary(tripId, !!viewerId),
     phase === 'preTrip' ? readChecklists(tripId) : Promise.resolve(null),
+    // The landing bootstraps the settlement tab's cache. Its member payload must
+    // include the exact revision and transfer IDs that a subsequent confirmation uses.
     phase === 'postTrip'
-      ? readSettlement(
-          tripId,
-          trip.members.map((member) => member.user.toString()),
-          trip
-        )
+      ? viewerId
+        ? readWebPaymentContext(mongoose.connection.db!, viewerId, tripId, getEnv().JWT_SECRET)
+        : readSettlement(
+            tripId,
+            trip.members.map((member) => member.user.toString()),
+            trip
+          )
       : Promise.resolve(null),
   ]);
   return { trip: dto, shell, itinerary, checklists, settlement };

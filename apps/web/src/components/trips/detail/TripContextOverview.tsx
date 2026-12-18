@@ -2,6 +2,8 @@
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
 import { TicketWalletButton } from '../TicketWallet';
+import type { JourneyRecap } from '@travel-budget/companion';
+import { TripRecap } from './TripRecap';
 import { TripToday } from './TripToday';
 import { useState } from 'react';
 import {
@@ -38,6 +40,7 @@ interface TripContextOverviewProps {
   checklists?: Checklist[];
   /** 旅後才查；undefined＝尚未載入，不顯示結算狀態。 */
   settlement?: Settlement;
+  recap?: JourneyRecap | null;
   isMember: boolean;
   isAdmin: boolean;
   onEdit: () => void;
@@ -57,6 +60,7 @@ export default function TripContextOverview({
   budgetTotal = null,
   checklists,
   settlement,
+  recap,
   isMember,
   isAdmin,
   onEdit,
@@ -113,7 +117,7 @@ export default function TripContextOverview({
     );
     if (isMember && todaySpent !== undefined)
       summary.push(t('todaySpent', { amount: formatCurrency(todaySpent, baseCurrency) }));
-  } else if (phase.phase === 'postTrip' && settlement) {
+  } else if (phase.phase === 'postTrip' && !isMember && settlement) {
     const outstanding = settlement.transactions.reduce(
       (sum, transaction) => sum + transaction.amount,
       0
@@ -173,7 +177,9 @@ export default function TripContextOverview({
           </div>
         </div>
 
-        {todayMode ? (
+        {phase.phase === 'postTrip' && isMember && recap ? (
+          <TripRecap recap={recap} code={trip.hash_code} onAdd={onAddExpense} />
+        ) : todayMode ? (
           <TripToday
             now={now}
             trip={trip}

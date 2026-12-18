@@ -21,6 +21,7 @@ export interface AddExpensePrefill {
  * 勾選後「記一筆」帶入品名（`prefill.description`）。
  */
 export interface TripSpaceActions {
+  memberId?: string;
   openAddExpense: (prefill?: AddExpensePrefill) => void;
 }
 

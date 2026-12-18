@@ -82,6 +82,37 @@ afterEach(() => {
 });
 
 describe('itinerary first screen', () => {
+  it('keeps the recap and personal payment status private even if a stale recap prop is present', () => {
+    const trip = { ...baseTrip, start_date: ymd(-4), end_date: ymd(-1) };
+    const recap = {
+      status: 'others' as const,
+      days: 4,
+      expenseCount: 2,
+      paid: 80,
+      share: 80,
+      average: 20,
+      remaining: -10,
+      balance: 0,
+      total: 100,
+      transfers: 1,
+      mine: 0,
+      payments: 0,
+    };
+    const { rerender } = render(
+      <TripContextOverview {...overviewProps} trip={trip} recap={recap} />
+    );
+    expect(screen.getByTestId('trip-recap')).toHaveTextContent('others');
+    expect(screen.getByTestId('trip-recap')).toHaveTextContent('over');
+    expect(screen.getByRole('link', { name: 'check' })).toHaveAttribute(
+      'href',
+      '/trips/abc123/settlement'
+    );
+    rerender(<TripContextOverview {...overviewProps} trip={trip} recap={recap} isMember={false} />);
+    expect(screen.queryByTestId('trip-recap')).toBeNull();
+    rerender(<TripContextOverview {...overviewProps} trip={baseTrip} recap={recap} />);
+    expect(screen.queryByTestId('trip-recap')).toBeNull();
+  });
+
   it('condenses the pre-trip state into one line', () => {
     const checklists = [{ items: [{ done: true }, { done: true }] }] as unknown as Checklist[];
     render(<TripContextOverview {...overviewProps} trip={baseTrip} checklists={checklists} />);

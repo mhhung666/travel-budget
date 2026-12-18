@@ -20,7 +20,10 @@ export const settlementQuery = (
       ),
   });
 
-export function useSettlement(tripId: string) {
+export function useSettlement(tripId: string, enabled = true) {
   const { manager, user } = useAuth();
-  return useQuery(settlementQuery(manager, user?.id, tripId));
+  return useQuery({
+    ...settlementQuery(manager, user?.id, tripId),
+    enabled: enabled && !!user?.id,
+  });
 }

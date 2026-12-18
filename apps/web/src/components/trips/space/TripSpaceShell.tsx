@@ -200,6 +200,7 @@ export function TripSpaceShell({
   };
   const contextValue = useMemo(
     () => ({
+      memberId: isMember ? currentUser?.id : undefined,
       openAddExpense: (prefill?: AddExpensePrefill) => {
         const focused = document.activeElement;
         expenseTrigger.current =
@@ -207,7 +208,7 @@ export function TripSpaceShell({
         openAddExpense(prefill);
       },
     }),
-    [openAddExpense]
+    [openAddExpense, currentUser?.id, isMember]
   );
 
   // PWA「記一筆」捷徑（/quick-add → /trips/[id]?add=expense）：成員身分確認後

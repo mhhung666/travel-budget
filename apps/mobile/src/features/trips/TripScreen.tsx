@@ -1,3 +1,8 @@
+import { journeyRecap } from '@travel-budget/companion';
+import { TripRecap } from './TripRecap';
+import { useSettlement } from '@/features/settlement/queries';
+import { journeyRecapMessages } from '@/i18n/journeyRecapMessages';
+import { localDate } from '@/i18n/format';
 import { TripTodayCard } from './TripToday';
 import { usePersonalBudget } from './usePersonalBudget';
 import { useItinerary } from '@/features/itinerary/queries';
@@ -41,11 +46,41 @@ export function TripScreen({ id }: { id: string }) {
   const scope = user ? { environment: manager.api.environment, accountId: user.id } : null;
   const ongoing = trip?.phase === 'ongoing';
   const itinerary = useItinerary(id, { enabled: ongoing && !isAccessDenied(query.error) });
+  const past = trip?.phase === 'past' && trip.id === id;
+  const settlement = useSettlement(
+    id,
+    past && !query.isError && online && !!scope && catalog.isVisible(scope, id)
+  );
   const denied =
     isAccessDenied(query.error) ||
+    (past && isAccessDenied(settlement.error)) ||
     (ongoing && isAccessDenied(itinerary.error)) ||
     !scope ||
     !catalog.isVisible(scope, id);
+  const canReview =
+    past &&
+    !denied &&
+    online &&
+    !query.isError &&
+    !settlement.isError &&
+    !settlement.isFetching &&
+    !query.isFetching;
+  const recap =
+    canReview && settlement.data && user
+      ? journeyRecap({
+          userId: user.id,
+          today: localDate(now),
+          startDate: trip.startDate,
+          endDate: trip.endDate,
+          currency: baseCurrency(trip),
+          personalBudget: trip.budgetTotal,
+          mySpent: trip.mySpent,
+          myBalance: trip.myBalance,
+          expenseCount: trip.expenseCount,
+          settlement: settlement.data,
+          transfers: settlement.data.suggestedTransfers,
+        })
+      : null;
   const personal = usePersonalBudget(
     trip && !denied && !query.isError && trip.id === id
       ? {
@@ -64,9 +99,9 @@ export function TripScreen({ id }: { id: string }) {
     <Page>
       {!online && <Notice tone="warning">{t.offline}</Notice>}
       {query.isPending && online && <ActivityIndicator accessibilityLabel={t.loading} />}
-      {ongoing && isAccessDenied(itinerary.error) && !query.isError && (
-        <Notice tone="danger">{t.notFound}</Notice>
-      )}
+      {((ongoing && isAccessDenied(itinerary.error)) ||
+        (past && isAccessDenied(settlement.error))) &&
+        !query.isError && <Notice tone="danger">{t.notFound}</Notice>}
       {query.isError && (
         <>
           <Notice tone={trip && !denied ? 'warning' : 'danger'}>
@@ -88,7 +123,35 @@ export function TripScreen({ id }: { id: string }) {
             <Title>{trip.name}</Title>
             <Badge label={trip.archived ? t.archived : t[trip.phase]} />
           </View>
-          <TripFinancialSummary trip={trip} display={personal?.display} />
+          {recap ? (
+            <TripRecap
+              id={id}
+              recap={recap}
+              currency={baseCurrency(trip)}
+              display={personal?.display}
+            />
+          ) : (
+            <TripFinancialSummary trip={trip} display={personal?.display} />
+          )}
+          {past &&
+            online &&
+            !query.isError &&
+            !query.isFetching &&
+            !settlement.isFetching &&
+            !settlement.isPending &&
+            !recap && (
+              <>
+                <Notice tone="warning">{journeyRecapMessages[locale].stale}</Notice>
+                <Action
+                  secondary
+                  label={t.retry}
+                  onPress={() => {
+                    void query.refetch();
+                    void settlement.refetch();
+                  }}
+                />
+              </>
+            )}
           {ongoing &&
             (itinerary.isError ? (
               <>
@@ -107,11 +170,13 @@ export function TripScreen({ id }: { id: string }) {
             ) : (
               <Copy>{t.staleData}</Copy>
             ))}
-          <Action
-            testID="trip-add-expense"
-            label={t.addExpense}
-            onPress={() => router.push({ pathname: '/trips/[id]/expenses/new', params: { id } })}
-          />
+          {!recap && (
+            <Action
+              testID="trip-add-expense"
+              label={t.addExpense}
+              onPress={() => router.push({ pathname: '/trips/[id]/expenses/new', params: { id } })}
+            />
+          )}
           <EntryGroup
             entries={[
               {
@@ -144,7 +209,7 @@ export function TripScreen({ id }: { id: string }) {
           </Section>
           <Section title={t.tripDetails}>
             <Card>
-              {(!ongoing || !itinerary.data || itinerary.isError) && (
+              {!past && (!ongoing || !itinerary.data || itinerary.isError) && (
                 <DetailRow
                   testID="trip-group-spent"
                   label={t.todayGroupSpent}
@@ -180,7 +245,10 @@ export function TripScreen({ id }: { id: string }) {
             label={query.isFetching ? t.loading : t.refresh}
             busy={query.isFetching}
             disabled={!online}
-            onPress={() => void query.refetch()}
+            onPress={() => {
+              void query.refetch();
+              if (past) void settlement.refetch();
+            }}
           />
         </>
       )}

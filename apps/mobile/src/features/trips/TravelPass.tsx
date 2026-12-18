@@ -5,7 +5,7 @@ import { skyline } from '@travel-budget/icons';
 import { usePalette } from '@/components/ui';
 import { radius, spacing, typography } from '@/theme/tokens';
 
-function Skyline() {
+export function Skyline() {
   return (
     <Svg width="100%" height="100%" viewBox="0 0 184 172" preserveAspectRatio="xMaxYMax meet">
       <G fill="none" stroke="#ace5cb" strokeLinecap="round">

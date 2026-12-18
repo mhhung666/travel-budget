@@ -8,7 +8,7 @@
 
 - Web 與 App 的[下一站旅券](design/MY_TRIPS.md#下一站旅券)依旅行日期顯示倒數、下一站、活動記帳、今日分攤與旅後入口。[一日時間軸](design/ITINERARY_PRESENTATION.md#一日時間軸與交通時間)依自填交通時間提示出發與緩衝。
 - [票券夾](design/ITINERARY_PRESENTATION.md#票券夾)支援代碼、圖片、PDF 與七天加密離線副本。原生 PDF 需自建 App，離線時無法即時撤權。
-- [旅途記帳](design/README.md#旅途記帳)支援四則運算、釘選常用項目與記帳後的個人預算試算。
+- [旅途記帳](design/README.md#旅途記帳)支援四則運算、釘選常用項目與記帳後的個人預算試算。[旅程回顧](design/MY_TRIPS.md#旅程回顧)分開呈現分攤與待收付，修正 Web 從行程進結算時缺少還款版本的問題。
 
 ### 2026-12-18 旅行記帳與個人報表
 

@@ -10,6 +10,7 @@ import { formatDate, money } from '@/i18n/format';
 import type { TripListMetadata } from '@travel-budget/contracts';
 import type { Trip } from '@/api/contracts';
 import { TripsScreen } from './TripsScreen';
+import { TripRecap } from './TripRecap';
 import { TripScreen, TripSupplement } from './TripScreen';
 import { TripCard } from './TripCard';
 import {
@@ -40,6 +41,7 @@ const h = vi.hoisted(() => ({
   selected: null as { trip: Trip; owner: string } | null,
   online: true,
   itineraryError: null as null | string,
+  recap: { data: undefined as unknown, error: undefined as unknown },
   user: { id: 'account' } as { id: string } | null,
   deniedIds: [] as string[],
   push: vi.fn(),
@@ -200,6 +202,7 @@ vi.mock('@/features/auth/errorMessage', () => ({
   errorMessage: () => 'Failure',
 }));
 vi.mock('@/providers/useOnline', () => ({ useOnline: () => h.online }));
+vi.mock('@/features/settlement/queries', () => ({ useSettlement: () => h.recap }));
 vi.mock('@/features/itinerary/queries', () => ({
   useItinerary: () => ({ data: undefined, error: h.itineraryError, isError: !!h.itineraryError }),
 }));
@@ -261,6 +264,44 @@ const trip: Trip = {
   mySpent: 43.3,
   myBalance: -0.01,
 };
+it('opens the right settlement for a finished trip and hides stale or denied totals', () => {
+  h.trip.data = {
+    ...h.trip.data!,
+    ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+    phase: 'past',
+    expenseCount: 1,
+    budgetTotal: 40,
+    endDate: '2026-10-08',
+  };
+  h.recap.data = {
+    ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+    balances: [
+      { userId: 'account', totalOwed: 43.3, totalPaid: 43.29, balance: -0.01 },
+      { userId: 'b', totalOwed: 10, totalPaid: 10.01, balance: 0.01 },
+    ],
+    totalExpenses: 53.3,
+    payments: [],
+    suggestedTransfers: [{ fromId: 'account', toId: 'b' }],
+  };
+  const read = () => nodes(TripScreen({ id: trip.id })).find((n) => n.type === TripRecap);
+  const page = read();
+  expect(page?.props.recap).toMatchObject({
+    status: 'pay',
+    share: 43.3,
+    balance: 0.01,
+    remaining: -3.3,
+  });
+  const receipt = TripRecap(page!.props as Parameters<typeof TripRecap>[0]);
+  press(find(receipt, 'testID', 'recap-settlement'));
+  expect(h.push).toHaveBeenCalledWith({ pathname: '/trips/[id]/settlement', params: { id: 'a' } });
+  h.trip.data!.mySpent = 99;
+  expect(read()).toBeUndefined();
+  h.recap.error = 'denied';
+  expect(nodes(TripScreen({ id: 'a' })).some((n) => n.props.testID === 'trip-add-expense')).toBe(
+    false
+  );
+});
+
 it('announces a supplemental personal estimate alongside the original ledger without converting debt', () => {
   const tree = TripCard({ trip, estimate: { amount: 1.35, currency: 'USD' } });
   const label = find(tree, 'testID', `trip-${trip.id}`).props.accessibilityLabel;
@@ -272,6 +313,7 @@ it('announces a supplemental personal estimate alongside the original ledger wit
 beforeEach(() => {
   h.params = {};
   h.itineraryError = null;
+  h.recap = { data: undefined, error: undefined };
   vi.clearAllMocks();
   Object.assign(h, {
     locale: 'en',

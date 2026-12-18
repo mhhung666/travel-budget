@@ -138,6 +138,7 @@ function ItineraryPageContent() {
             budgetTotal={shell?.budget?.total}
             checklists={checklists}
             settlement={settlement}
+            recap={c.recap}
             isMember={isMember}
             isAdmin={isAdmin}
             onEdit={editTripDialog.openDialog}

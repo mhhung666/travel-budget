@@ -17,8 +17,10 @@ const mocks = vi.hoisted(() => ({
   expenses: vi.fn(),
   payments: vi.fn(),
   users: vi.fn(),
+  memberSettlement: vi.fn(),
   session: vi.fn(),
 }));
+vi.mock('@/lib/paymentWrite', () => ({ readWebPaymentContext: mocks.memberSettlement }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
 vi.mock('@/lib/auth', () => ({ getSession: mocks.session }));
 vi.mock('@/models', () => ({
@@ -106,17 +108,39 @@ describe('trip landing authorization and data boundary', () => {
     expect(mocks.checklists).not.toHaveBeenCalled();
   });
 
-  it('loads only the phase-specific overview and reuses member IDs after the trip', async () => {
+  it('loads a revision-bound settlement only for a member’s completed trip', async () => {
     await getTripLanding('abc12345', '2026-08-31');
     expect(mocks.checklists).toHaveBeenCalledOnce();
     expect(mocks.payments).not.toHaveBeenCalled();
     vi.clearAllMocks();
-    await getTripLanding('abc12345', '2026-09-11');
+    const snapshot = { settlementRevision: 'member-revision', paymentRevisions: {} };
+    mocks.memberSettlement.mockResolvedValue(snapshot);
+    expect(await getTripLanding('abc12345', '2026-09-11')).toMatchObject({
+      success: true,
+      data: { settlement: snapshot },
+    });
     expect(mocks.trip).toHaveBeenCalledOnce();
     expect(mocks.tripById).not.toHaveBeenCalled();
+    expect(mocks.memberSettlement).toHaveBeenCalledExactlyOnceWith(
+      undefined,
+      userId,
+      tripId,
+      expect.any(String)
+    );
+    expect(mocks.payments).not.toHaveBeenCalled();
+    expect(mocks.checklists).not.toHaveBeenCalled();
+  });
+
+  it('uses only public settlement fields for a completed public itinerary', async () => {
+    const res = await GET(
+      new NextRequest('https://example.com/api/public/v2/trips/abc12345/landing?date=2026-09-11'),
+      { params: Promise.resolve({ id: 'abc12345' }) }
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.memberSettlement).not.toHaveBeenCalled();
     expect(mocks.users).toHaveBeenCalledWith({ _id: { $in: [userId] } });
     expect(mocks.payments).toHaveBeenCalledOnce();
-    expect(mocks.checklists).not.toHaveBeenCalled();
+    expect((await res.json()).settlement).not.toHaveProperty('settlementRevision');
   });
 
   it('rejects a missing/non-member trip before reading children', async () => {

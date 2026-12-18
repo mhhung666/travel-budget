@@ -5,6 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getActivityExpenses } from '@/actions';
 import { unwrapActionResult } from '@/lib/actionQuery';
 import { tripKeys } from '@/hooks/queries/keys';
+import { journeyRecap } from '@travel-budget/companion';
+import { useOnlineStatus } from './useOnlineStatus';
 import { useLocalMinute } from './useLocalMinute';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -70,7 +72,8 @@ export function useItineraryPageController() {
   const continuations = useMemo(() => projectItineraryContinuations(days), [days]);
   const tripQuery = useTrip(tripId);
   const { data: trip } = tripQuery;
-  const { data: shell, refetch: refreshShell } = useTripShell(tripId);
+  const shellQuery = useTripShell(tripId);
+  const { data: shell, refetch: refreshShell } = shellQuery;
   const now = useLocalMinute();
   const today = localDateKey(now);
   useEffect(() => {
@@ -84,7 +87,32 @@ export function useItineraryPageController() {
   const { data: settlement } = settlementQuery;
   const isAdmin = shell?.role === 'admin';
   const isMember = shell?.role != null;
-  const { openAddExpense } = useTripSpaceActions();
+  const { openAddExpense, memberId } = useTripSpaceActions();
+  const online = useOnlineStatus();
+  const canReview =
+    !!memberId &&
+    isMember &&
+    phase === 'postTrip' &&
+    online &&
+    !!shell &&
+    shell.id === trip?.id &&
+    !!settlement?.settlementRevision &&
+    ![tripQuery, shellQuery, settlementQuery].some((q) => q.isError || q.isFetching || q.isPaused);
+  const recap =
+    canReview && shell.ledger
+      ? journeyRecap({
+          userId: memberId,
+          today,
+          currency: shell.ledger.baseCurrency,
+          startDate: shell.start_date?.slice(0, 10) ?? null,
+          endDate: shell.end_date?.slice(0, 10) ?? null,
+          expenseCount: shell.expense_count,
+          personalBudget: shell.budget?.total ?? null,
+          mySpent: shell.total_spent,
+          settlement,
+          transfers: settlement.transactions,
+        })
+      : null;
   // 當天相片：與相簿頁共用同一份 query 快取（一趟旅程只查一次），在這裡依行程日分組。
   // 成員限定——usePhotos 無公開 fallback；非成員（含分享頁訪客）連問都不必問，故用 isMember 擋掉。
   const activityExpenseQuery = useQuery({
@@ -488,7 +516,8 @@ export function useItineraryPageController() {
     today,
     phase,
     checklists,
-    settlement,
+    settlement: !isMember && !settlementQuery.isError ? settlement : undefined,
+    recap,
     isAdmin,
     isMember,
     activityExpenseQuery,

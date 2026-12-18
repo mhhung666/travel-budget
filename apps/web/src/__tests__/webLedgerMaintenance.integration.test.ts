@@ -9,6 +9,7 @@ import {
   updateExpenseForActor,
   webExpenseRevision,
 } from '@/lib/expenseMaintenance';
+import { readTripLanding } from '@/lib/tripLandingRead';
 import { readWebPaymentContext } from '@/lib/paymentWrite';
 import { Expense } from '@/models';
 import { MUTATION_REQUESTS, readTripMutation } from '@/lib/tripEntry';
@@ -212,6 +213,41 @@ describe.skipIf(!uri || !allowed)(
       expect(await db.collection(MUTATION_REQUESTS).countDocuments({})).toBe(2);
       expect(await db.collection('activitylogs').countDocuments({})).toBe(1);
     });
+    it('seeds a member’s post-trip cache with the same write revision as settlement and keeps it out of public reads', async () => {
+      await db.collection('trips').updateOne(
+        { _id: trip },
+        {
+          $set: {
+            startDate: new Date('2026-10-08'),
+            endDate: new Date('2026-10-09'),
+            createdAt: new Date('2026-10-01'),
+          },
+        }
+      );
+      const read = await withLedgerV2(() =>
+        readTripLanding('usdtest1', actor.toString(), '2026-10-10')
+      );
+      const context = await withLedgerV2(() =>
+        readWebPaymentContext(db, actor.toString(), trip.toString(), secret)
+      );
+      expect(read?.settlement?.settlementRevision).toBeTruthy();
+      expect(read?.settlement?.settlementRevision).toEqual(context.settlementRevision);
+      expect(read?.settlement?.transactions).toMatchObject([
+        { fromId: peer.toString(), toId: actor.toString(), amount: 5 },
+      ]);
+      const pub = await withLedgerV2(() => readTripLanding('usdtest1', undefined, '2026-10-10'));
+      expect(pub?.settlement?.totalExpenses).toBe(10);
+      expect(pub?.settlement).not.toHaveProperty('settlementRevision');
+      expect(pub?.settlement).not.toHaveProperty('paymentRevisions');
+      expect(pub?.settlement?.transactions[0]).not.toHaveProperty('fromId');
+      expect(pub?.settlement?.transactions[0]).not.toHaveProperty('toId');
+      expect(
+        await withLedgerV2(() =>
+          readTripLanding('usdtest1', new mongo.ObjectId().toString(), '2026-10-10')
+        )
+      ).toBeNull();
+    });
+
     it('does not increment the delivery fence while reading settlement or its revisions', async () => {
       await db.collection('trips').updateOne({ _id: trip }, { $set: { expenseDeliveryFence: 7 } });
       const results = await Promise.all(
