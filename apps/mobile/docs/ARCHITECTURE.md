@@ -70,6 +70,7 @@ src/
     auth/              登入、恢復登入與安全路由；匿名註冊／Email 驗證碼重設
     navigation/        全域／旅行分頁、我的、選旅行與本機記帳入口
     trips/             旅行列表、摘要與查詢 hooks
+    travelMap/         私人地圖、原生手勢、重遊與年度明信片
     expenses/          支出清單、明細、游標查詢與列資料轉換；新增／維護支出拆分為畫面殼層、
                        狀態控制器（useNewExpenseEntryController／useEditExpenseController）與表單區段
     localDrafts/       受限本機入口、最小旅行快照與持久化撤權
@@ -330,6 +331,10 @@ receiptFiles 用 Expo picker／manipulator／filesystem：圖片最長邊 2400�
 `FriendsManager` 透過 SessionManager.requestAs、登入世代及 online／前景 guard 讀寫 v2 關係；FriendsScreen 依環境／帳號／世代／來源重建。私人清單只留頁面記憶體，不進 Query、SQLite、憑證或帳務 journal。未知寫入不重送，成功重讀只承認目前狀態；成功寫入後列表刷新失敗單獨標示且阻止重送。
 
 旅行成員頁只對其他真人提供入口；讀取及送出前各重讀名冊，捕捉 catalog 撤權世代，發送前及回應後重核可見性。撤權後不顯示邀請來源名冊／姓名，已有本人好友關係仍按好友契約可讀。來源只是原生入口，後端沿用 Web 已知目標 ID 的規則；好友沒有旅行權限。狀態機與欄位見 [M4b 契約](BACKEND_CONTRACT.md#m4b-好友)。
+
+## 旅行地圖
+
+登入後的 `/map` 使用[成員地圖契約](BACKEND_CONTRACT.md#旅行地圖)與 `@travel-budget/companion` 的圖資、投影、地點分組、年度和明信片。使用 `react-native-svg` 繪製，地區譯名隨 App 提供，更新 Node 的 ICU 資料後可在 `apps/mobile` 執行 `node scripts/generate-map-labels.mjs` 重新產生。明信片只在使用者選擇分享後寫入暫存 PNG。Android 選取接收程式後保留五分鐘再嘗試移除，避免對方讀取時檔案已失效。
 
 ## T1 旅行列表資料
 

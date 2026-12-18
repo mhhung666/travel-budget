@@ -59,6 +59,7 @@ const config: ExpoConfig = {
     'expo-localization',
     'expo-splash-screen',
     'expo-secure-store',
+    'expo-sharing',
     [
       'expo-image-picker',
       {

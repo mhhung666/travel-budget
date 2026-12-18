@@ -2,6 +2,11 @@ export const colors = {
   light: {
     scrim: '#000000',
     background: '#F6F8F7',
+    sea: '#E2F1F0',
+    land: '#FBF9F1',
+    shore: '#BFD5CE',
+    mapInk: '#194C47',
+    mapDot: '#10776B',
     surface: '#FFFFFF',
     text: '#18181B',
     muted: '#5F6565',
@@ -33,6 +38,11 @@ export const colors = {
   dark: {
     scrim: '#000000',
     background: '#101817',
+    sea: '#112428',
+    land: '#2A3A3A',
+    shore: '#405954',
+    mapInk: '#DCF7ED',
+    mapDot: '#63D3BC',
     surface: '#182321',
     text: '#F4FAF8',
     muted: '#ADBEB8',

@@ -1,8 +1,9 @@
-import { locationKey, type MapPlace } from '@travel-budget/companion';
-import type { HeatPoint } from './types';
+import { locationKey, type MapPlace, type MapCoordinate } from './footprints.ts';
+
+type DayPoint = MapCoordinate & { planned?: boolean; weight: number };
 
 /** Group only visible places and retain keys for opening their related trips. */
-export function countryBreakdown(places: MapPlace[], days: HeatPoint[], plannedOnly: Set<string>) {
+export function countryBreakdown(places: MapPlace[], days: DayPoint[], plannedOnly: Set<string>) {
   const counts = new Map<string, number>();
   for (const point of days) {
     if (point.planned) continue;

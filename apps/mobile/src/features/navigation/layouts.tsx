@@ -8,7 +8,8 @@ import { ScrollChromeProvider } from '@/components/scrollChrome';
 import { useNavigationFit, type NavigationFit } from '@/components/navigationFit';
 import { ContentInsets, useContentEdges } from '@/components/frame';
 import { Action, Icon, Notice, Page, usePalette } from '@/components/ui';
-import { useMessages } from '@/i18n/useMessages';
+import { useMessages, useAppLocale } from '@/i18n/useMessages';
+import { mapMessages } from '@/i18n/mapMessages';
 import { radius, sizing, spacing, typography } from '@/theme/tokens';
 import { useTrip } from '@/features/trips/queries';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -255,7 +256,8 @@ export function GlobalLayout() {
 }
 
 function TripChrome({ children, state, navigation }: LayoutProps) {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, fromMap } = useLocalSearchParams<{ id: string; fromMap?: string }>();
+  const mapLabel = mapMessages[useAppLocale()].returnToMap;
   const parentEdges = useContentEdges();
   const t = useMessages();
   const p = usePalette();
@@ -309,9 +311,9 @@ function TripChrome({ children, state, navigation }: LayoutProps) {
           <Action
             variant="ghost"
             icon="chevron-left"
-            label={t.back}
+            label={fromMap === '1' ? mapLabel : t.back}
             testID="trip-back"
-            onPress={() => router.dismissTo('/trips')}
+            onPress={() => router.dismissTo(fromMap === '1' ? '/map' : '/trips')}
           />
         </View>
         <View

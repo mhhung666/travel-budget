@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
-import { groupMapPlaces } from '@travel-budget/companion';
-import { countryBreakdown } from '@/components/map/countryBreakdown';
+import { groupMapPlaces, countryBreakdown } from '@travel-budget/companion';
 import { flightPaths } from '@/components/map/arc';
 
 it('counts distinct places and past itinerary days, with links only to the right status', () => {

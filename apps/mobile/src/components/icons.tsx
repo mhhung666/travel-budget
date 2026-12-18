@@ -23,6 +23,10 @@ export type IconName =
   | 'camera'
   | 'more'
   | 'menu'
+  | 'map'
+  | 'postcard'
+  | 'layers'
+  | 'calendar'
   | 'map-pin'
   | 'plus'
   | 'user'
@@ -93,6 +97,7 @@ const paths: Partial<Record<IconName, readonly Segment[]>> = {
 
 const travelNames = {
   trips: 'trips',
+  map: 'map',
   stats: 'stats',
   bed: 'accommodation',
   train: 'transportation',
@@ -105,6 +110,11 @@ const travelNames = {
 
 // Keep action symbols distinct from category glyphs (notably “other”).
 const actions = {
+  postcard:
+    'M4 4.5h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM12.5 8v8m3-8.5h3v3h-3zM4 16l3.5-5 3 4m5-1h3m-3 2.5h2',
+  layers: 'M2 8L12 3l10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+  calendar:
+    'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M8 14h2m4 0h2m-8 3h2',
   ledger:
     'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 0v18m3.5-13h5m-5 4h3.5',
   record:

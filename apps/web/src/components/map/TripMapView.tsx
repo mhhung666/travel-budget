@@ -16,8 +16,12 @@ import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
 import { MapToolbar } from './MapToolbar';
 import FootprintList from './FootprintList';
-import { groupMapPlaces, locationKey, validCoordinate } from '@travel-budget/companion';
-import { countryBreakdown } from './countryBreakdown';
+import {
+  groupMapPlaces,
+  locationKey,
+  validCoordinate,
+  countryBreakdown,
+} from '@travel-budget/companion';
 import PhotoPinDialog from './PhotoPinDialog';
 import { computeMapStats, plannedCountrySet, visitedCountrySet } from './stats';
 import { groupPhotoAreas, groupPhotoPins, type PhotoPin } from './photos';

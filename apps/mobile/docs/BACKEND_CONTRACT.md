@@ -346,6 +346,10 @@ Mobile 明確提交一次，401 也不自動 refresh／重送；可能送達後�
 - `GET /api/v2/me/notifications` 回傳 `items` 和 `unreadCount`，按建立時間、ID 由新至舊排序。僅需數字時用 `GET /api/v2/me/notifications/unread-count` 取得 `count`。
 - `PATCH /api/v2/me/notifications` 接受 `{ action: "open", id }` 或 `{ action: "all", throughId }`。前者傳回好友、支出、結算或旅行目的地，後者以已顯示清單的最新 ID 作為含首筆的上界。只改目前可見的通知。拒絕無效命令（400），不存在或不可見一律 404。結果不明時重讀，避免自動重送。
 
+## 旅行地圖
+
+[GET /api/v2/me/map](../../web/docs/MOBILE_API.md#旅行地圖)傳裝置當地日期。回應依 `travelMapSchema` 驗證，以環境、帳號、登入次序與日期隔離。背景或離開頁面即卸載，重新顯示前等待最新回應。查詢期間若收到撤權，捨棄遲到的結果。離線時顯示需連線提示，不使用本機草稿猜測足跡。須先部署提供此路由的 Web 後端。
+
 ## 個人統計
 
 [本人摘要與逐頁明細](../../web/docs/MOBILE_API.md#個人統計)使用 `spendingSummarySchema` 與 `spendingPageSchema`。查詢僅限本人，不能指定其他帳號，也不能據此計算結算金額。

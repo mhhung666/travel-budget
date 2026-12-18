@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   manual: undefined as string | undefined,
   returnTrip: undefined as string | undefined,
   returnLocal: undefined as string | undefined,
+  fromMap: undefined as string | undefined,
   fetched: false,
   status: 'signedIn',
   actor: 'account',
@@ -169,6 +170,7 @@ vi.mock('expo-router', async () => {
       manual: h.manual,
       returnTrip: h.returnTrip,
       returnLocal: h.returnLocal,
+      fromMap: h.fromMap,
     }),
   };
 });
@@ -276,7 +278,7 @@ function press(element: Element) {
   return (element.props.onPress as () => void)();
 }
 beforeEach(() => {
-  h.manual = h.returnTrip = h.returnLocal = undefined;
+  h.manual = h.returnTrip = h.returnLocal = h.fromMap = undefined;
   h.fetched = false;
   h.status = 'signedIn';
   h.actor = 'account';
@@ -327,6 +329,7 @@ it.each(['local', 'signedIn', 'signedOut', 'loading', 'error'])(
         'inbox',
         'notifications',
         'stats',
+        'map',
         'display-currency',
         'friends',
       ]);
@@ -674,6 +677,22 @@ it('moves global navigation into content at large scale and keeps footer safe ar
   const normal = (tabs.props.layout as (props: object) => Element)(props);
   expect(normal.props.header).toBeNull();
   expect(find(normal, 'children', 'content').props.edges).not.toContain('bottom');
+});
+
+it.each([
+  [undefined, '/trips'],
+  ['1', '/map'],
+] as const)('returns a trip to its origin when fromMap is %s', (param, path) => {
+  h.fromMap = param;
+  const tabs = TripLayout() as Element;
+  const layout = (tabs.props.layout as (props: object) => Element)({
+    state: { index: 0, routes: [{ name: 'itinerary', key: 'plan' }] },
+    navigation: {},
+    children: 'trip',
+  });
+  const chrome = render(() => (layout.type as (props: object) => ReactElement)(layout.props));
+  press(find(chrome, 'testID', 'trip-back'));
+  expect(h.dismissTo).toHaveBeenCalledExactlyOnceWith(path);
 });
 
 it('withholds cached trip names inside compact menus after revocation and keeps Back available', () => {

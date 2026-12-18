@@ -6,6 +6,7 @@ import { EntryGroup } from '@/components/EntryGroup';
 import { LocalWorkLink } from '@/features/trips/LocalWorkLink';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { errorMessage } from '@/features/auth/errorMessage';
+import { mapMessages } from '@/i18n/mapMessages';
 import { spendingMessages } from '@/i18n/spendingMessages';
 import { inboxMessages } from '@/i18n/inboxMessages';
 import { currencyMessages } from '@/i18n/currencyMessages';
@@ -58,6 +59,12 @@ export function MyScreen() {
         </Card>
         <EntryGroup
           entries={[
+            {
+              testID: 'my-map',
+              label: mapMessages[locale].title,
+              disabled: busy,
+              onPress: () => router.push('/map'),
+            },
             {
               testID: 'my-stats',
               label: spendingMessages[locale].title,
