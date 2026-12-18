@@ -171,6 +171,9 @@ export function GlobalExpenseForm({
 
   return (
     <ExpenseFormSheet
+      personalBudget={
+        trip ? { total: trip.budget?.total ?? null, spent: trip.total_spent } : undefined
+      }
       baseCurrency={trip.ledger!.baseCurrency}
       mode="add"
       initialActivity={initialActivity}

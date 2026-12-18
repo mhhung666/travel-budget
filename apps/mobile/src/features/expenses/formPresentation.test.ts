@@ -138,6 +138,9 @@ vi.mock('@/features/auth/AuthProvider', () => ({
     },
   }),
 }));
+vi.mock('@/storage/expensePins', () => ({
+  openExpensePins: async () => ({ read: async () => [], write: async () => {} }),
+}));
 vi.mock('@/storage/expenseTripPreference', () => ({
   openLastExpenseTripStore: async () => ({ read: h.preferenceRead, write: h.preferenceWrite }),
 }));
@@ -750,6 +753,9 @@ it('keeps advanced drafts editable offline or on an older backend, with neither 
   expect(id(form().entryTree, 'expense-queue-confirm').props.disabled).toBe(true);
   press(id(form().entryTree, 'expense-queue-confirm'));
   h.online = false;
+  // LocalDraftForm mounts its own hook tree. Keep the stored draft, not the previous screen's hook slots.
+  h.slots = [];
+  h.refs = [];
   expect(id(form(true).entryTree, 'new-expense-confirm').props.disabled).toBe(true);
   expect(h.enqueue).not.toHaveBeenCalled();
   expect(h.requestPreview).not.toHaveBeenCalled();

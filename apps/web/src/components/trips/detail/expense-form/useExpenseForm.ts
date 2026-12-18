@@ -1,5 +1,6 @@
 'use client';
 
+import { entryAmount } from '@travel-budget/companion';
 import type { ActivityExpenseDefaults, ActivityLink } from '@travel-budget/contracts';
 
 import { referenceRatesSchema } from '@travel-budget/contracts';
@@ -431,7 +432,8 @@ export function useExpenseForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 同上：以序列化結果代表 snapshot
   }, [open, draftTripId, isDirty, serializedSnapshot]);
 
-  const originalAmount = parseFloat(form.original_amount) || 0;
+  const evaluatedAmount = entryAmount(form.original_amount);
+  const originalAmount = Number(evaluatedAmount);
   const hasValidAmount =
     Number.isFinite(originalAmount) &&
     originalAmount > 0 &&
@@ -515,6 +517,7 @@ export function useExpenseForm({
 
     return {
       ...form,
+      original_amount: preserve ? form.original_amount : evaluatedAmount!,
       exchange_rate: form.currency === baseCurrency ? '1' : form.exchange_rate,
       preserve_money: preserve,
       base_currency: baseCurrency,

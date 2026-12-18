@@ -1,12 +1,20 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { ExpenseShortcut } from '@travel-budget/contracts';
 import {
-  quickExpenseItems,
-  travelExpenseItems,
-  type ExpenseShortcut,
-} from '@travel-budget/contracts';
+  entryOperators,
+  entryAmount,
+  hasCalculation,
+  normalizeCalculation,
+  insertOperation,
+  entryShortcuts,
+  togglePin,
+} from '@travel-budget/companion';
+import { journeyEntryMessages } from '@/i18n/journeyEntryMessages';
+import { usePinnedItems } from './usePinnedItems';
+import { PreviewBudget } from './PreviewBudget';
 import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
 import { formatIcuMessage } from '@/i18n/icu';
-import { Keyboard, Text, View } from 'react-native';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import { ApiError } from '@/api/client';
 import { baseCurrency } from '@/api/ledger';
 import { Disclosure } from '@/components/Disclosure';
@@ -25,7 +33,7 @@ import {
 import { errorMessage } from '@/features/auth/errorMessage';
 import { localDate } from '@/i18n/format';
 import { isTwdQueueDraft } from '@/storage/expenseDrafts';
-import { spacing } from '@/theme/tokens';
+import { radius, spacing, typography } from '@/theme/tokens';
 import { currencyDefaults, draftCurrencies } from './draft';
 import { ExpenseFormSection, ExpenseMemberSelection } from './ExpenseFormParts';
 import { CategoryPicker, CategoryLine } from './CategoryPicker';
@@ -44,20 +52,26 @@ export function EntryForm(props: EntryFormProps) {
   const [expanded, setExpanded] = useState(false);
   const [quick, setQuick] = useState(!!c.draft.activity);
   const [showMore, setShowMore] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const pref = usePinnedItems(c.scope);
+  const items = entryShortcuts(pref.pins);
+  const entry = journeyEntryMessages[c.f.locale];
+  const selection = useRef<{ start: number; end: number } | null>(null);
   function choicesFor(items: readonly ExpenseShortcut[]) {
     return items
       .filter(([, code]) => c.options.categories.includes(code))
       .map(([id, category]) => {
         const key =
           `quick${id.charAt(0).toUpperCase()}${id.slice(1)}` as `quick${Capitalize<typeof id>}`;
-        return { key, category, description: c.t[key] };
+        return { id, key, category, description: c.t[key] };
       });
   }
-  const choices = choicesFor(quickExpenseItems);
-  const extraItems = choicesFor(travelExpenseItems);
+  const choices = choicesFor(items.top);
+  const extraItems = choicesFor(editing ? items.all : items.more);
   function pickItem(description: string, category: typeof c.draft.category) {
     setQuick(true);
     setShowMore(false);
+    setEditing(false);
     c.chooseShortcut(description, category);
     if (c.draft.amountText) Keyboard.dismiss();
     else c.amountInput.current?.focus();
@@ -75,6 +89,7 @@ export function EntryForm(props: EntryFormProps) {
   const payer = c.options.members.find((member) => member.id === c.draft.payerId);
   return (
     <>
+      {renderAmount(c, selection)}
       <Action
         variant="ghost"
         label={c.t.switchTrip}
@@ -108,12 +123,12 @@ export function EntryForm(props: EntryFormProps) {
         <View style={{ gap: spacing.small }}>
           <Copy>{c.t.quickItems}</Copy>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small }}>
-            {choices.map(({ key, category, description }) => (
+            {choices.map(({ id, key, category, description }) => (
               <Chip
                 key={key}
                 testID={`new-expense-${key}`}
                 role="button"
-                label={description}
+                label={pref.pins.includes(id) ? '★ ' + description : description}
                 disabled={c.locked}
                 selected={c.draft.description === description && c.draft.category === category}
                 onPress={() => pickItem(description, category)}
@@ -126,8 +141,32 @@ export function EntryForm(props: EntryFormProps) {
               label={showMore ? c.t.quickLess : c.t.quickMore}
               testID="quick-expense-more"
               disabled={c.locked}
-              onPress={() => setShowMore((old) => !old)}
+              onPress={() => {
+                setShowMore((old) => !old);
+                setEditing(false);
+              }}
             />
+          )}
+          {showMore && c.scope && (
+            <>
+              <Action
+                variant="ghost"
+                label={editing ? entry.done : entry.manage}
+                disabled={c.locked || pref.busy}
+                testID="edit-expense-pins"
+                onPress={() => setEditing(!editing)}
+              />
+              {editing && <Copy>{entry.pinHelp}</Copy>}
+              {editing && pref.pins.length > 0 && (
+                <Action
+                  variant="ghost"
+                  label={entry.reset}
+                  disabled={c.locked || pref.busy}
+                  onPress={() => void pref.save([])}
+                />
+              )}
+              {pref.failed && <Notice tone="warning">{entry.failed}</Notice>}
+            </>
           )}
           {showMore &&
             c.options.categories.map((code) => {
@@ -139,17 +178,23 @@ export function EntryForm(props: EntryFormProps) {
                       <Copy>{categoryLabel(code, c.t)}</Copy>
                     </CategoryLine>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small }}>
-                      {group.map(({ key, category, description }) => (
+                      {group.map(({ id, key, category, description }) => (
                         <Chip
                           key={key}
-                          testID={'new-expense-' + key}
+                          testID={(editing ? 'pin-expense-' : 'new-expense-') + key}
                           role="button"
                           label={description}
-                          disabled={c.locked}
+                          disabled={c.locked || (editing && pref.busy)}
                           selected={
-                            c.draft.description === description && c.draft.category === category
+                            editing
+                              ? pref.pins.includes(id)
+                              : c.draft.description === description && c.draft.category === category
                           }
-                          onPress={() => pickItem(description, category)}
+                          onPress={() =>
+                            editing
+                              ? void pref.save(togglePin(pref.pins, id))
+                              : pickItem(description, category)
+                          }
                         />
                       ))}
                     </View>
@@ -193,10 +238,32 @@ export function EntryForm(props: EntryFormProps) {
   );
 }
 
-function renderMoneySection(c: NewExpenseEntryController) {
-  const { t, options, draft, locked, rates, rateError, rateLoading, localOnly, online } = c;
+function renderAmount(
+  c: NewExpenseEntryController,
+  selection: { current: { start: number; end: number } | null }
+) {
+  const { t, draft, options, locked, p } = c;
+  const calc = journeyEntryMessages[c.f.locale];
+  const text = draft.amountText;
+  const result = entryAmount(text);
+  const formula = hasCalculation(text);
+  function change(amountText: string) {
+    c.reset();
+    c.edit({ amountText: normalizeCalculation(amountText) });
+    selection.current = null;
+  }
+  function press(key: string) {
+    const pos = selection.current;
+    const next =
+      key === '=' && result
+        ? { text: result, caret: result.length }
+        : insertOperation(text, key, pos?.start, pos?.end);
+    change(next.text);
+    c.amountInput.current?.focus();
+    requestAnimationFrame(() => c.amountInput.current?.setSelection(next.caret, next.caret));
+  }
   return (
-    <View testID="new-expense-money" style={{ gap: spacing.compact }}>
+    <View testID="entry-amount-calculation" style={{ gap: spacing.small }}>
       <TextField
         testID="new-expense-amount"
         inputRef={c.amountInput}
@@ -206,22 +273,78 @@ function renderMoneySection(c: NewExpenseEntryController) {
             ? t.amountTwd
             : `${t.originalAmount} (${draft.currency})`
         }
+        labelEnd={
+          formula &&
+          result && (
+            <Text accessibilityLiveRegion="polite" style={[typography.label, { color: p.primary }]}>
+              {`= ${result} ${draft.currency ?? baseCurrency(options)}`}
+            </Text>
+          )
+        }
         kind="amount"
         placeholder="0"
         accessibilityHint={t.amountHint}
         value={draft.amountText}
-        onChangeText={(amountText) => {
-          c.reset();
-          c.edit({ amountText });
+        onSelectionChange={(event) => {
+          selection.current = event.nativeEvent.selection;
         }}
+        onChangeText={change}
         editable={!locked}
         keyboardType="decimal-pad"
         returnKeyType="done"
         onSubmitEditing={Keyboard.dismiss}
         inputAccessoryViewID={c.amountAccessoryId}
         autoCorrect={false}
-        error={c.message('amount')}
+        error={formula && !result ? undefined : c.message('amount')}
       />
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.tiny }}>
+        {Object.entries({ ...entryOperators, apply: '=' }).map(([key, op]) => {
+          const disabled = locked || !text || (op === '=' && (!result || !formula));
+          return (
+            <Pressable
+              key={key}
+              testID={'entry-' + key}
+              accessibilityRole="button"
+              accessibilityLabel={calc[key as keyof typeof entryOperators | 'apply']}
+              accessibilityState={{ disabled }}
+              disabled={disabled}
+              style={({ pressed }) => ({
+                flex: 1,
+                minWidth: 44,
+                minHeight: 44,
+                borderRadius: radius.control,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: pressed ? p.border : op === '=' ? p.selected : p.surface,
+              })}
+              onPress={() => press(op)}
+            >
+              <Text
+                style={{
+                  fontSize: 22,
+                  color: disabled ? p.onDisabled : op === '=' ? p.primary : p.text,
+                }}
+              >
+                {op}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {formula && !result && (
+        <Text accessibilityLiveRegion="polite" style={[typography.body, { color: p.muted }]}>
+          {/[+−×÷]$/.test(text) ? calc.hint : calc.invalid}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function renderMoneySection(c: NewExpenseEntryController) {
+  const { t, options, draft, locked, rates, rateError, rateLoading, localOnly, online } = c;
+  return (
+    <View testID="new-expense-money" style={{ gap: spacing.compact }}>
       <Section title={t.expenseCurrency}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {draftCurrencies(options, draft).map((code) => (
@@ -505,6 +628,7 @@ function renderPreviewAndConfirmSection(c: NewExpenseEntryController) {
       {current && (
         <Section title={t.previewTitle}>
           <Copy>{t.previewHint}</Copy>
+          <PreviewBudget entry={c} />
           <Card testID="new-expense-preview-card">
             <DetailRow label={t.splitMode} value={splitLabel(splitModeOf(draft), t)} />
             <DetailRow
@@ -538,13 +662,16 @@ function renderPreviewAndConfirmSection(c: NewExpenseEntryController) {
                   label={c.memberLabel(split.userId, split.displayName)}
                   value={f.money(split.shareAmount)}
                 />
-                {split.originalShareAmount !== undefined && (
-                  <DetailRow
-                    testID={`new-expense-original-split-${index}`}
-                    label={t.originalAmount}
-                    value={f.originalAmount(split.originalShareAmount, current.currency!)}
-                  />
-                )}
+                {split.originalShareAmount !== undefined &&
+                  (splitModeOf(draft) !== 'equal' ||
+                    current.currency !== baseCurrency(options) ||
+                    split.originalShareAmount !== split.shareAmount) && (
+                    <DetailRow
+                      testID={`new-expense-original-split-${index}`}
+                      label={t.originalAmount}
+                      value={f.originalAmount(split.originalShareAmount, current.currency!)}
+                    />
+                  )}
               </View>
             ))}
           </Card>

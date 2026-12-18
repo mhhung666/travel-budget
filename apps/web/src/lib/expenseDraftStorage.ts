@@ -1,3 +1,4 @@
+import { entryAmount, hasCalculation } from '@travel-budget/companion';
 import { activityLinkSchema, type ActivityLink } from '@travel-budget/contracts';
 import type { SplitMode } from '@/lib/expenseSplit';
 import type { ExpenseAttachment } from '@/types';
@@ -41,6 +42,7 @@ export interface ExpenseDraftSnapshot {
 }
 
 interface StoredExpenseDraft {
+  calculation?: string;
   version: number;
   savedAt: number;
   snapshot: ExpenseDraftSnapshot;
@@ -133,6 +135,9 @@ export function loadExpenseDraft(
   }
 
   if (baseCurrency && (stored.snapshot.ledger?.baseCurrency ?? 'TWD') !== baseCurrency) return null;
+  if (typeof stored.calculation === 'string' && hasCalculation(stored.calculation)) {
+    stored.snapshot.form.original_amount = stored.calculation;
+  }
   return stored.snapshot;
 }
 
@@ -145,6 +150,15 @@ export function saveExpenseDraft(
   const store = storage();
   if (!store) return false;
   const record: StoredExpenseDraft = { version: EXPENSE_DRAFT_VERSION, savedAt: now, snapshot };
+  // Older tabs parse the decimal prefix. Keep unfinished expressions out of that field.
+  const text = snapshot.form.original_amount;
+  if (hasCalculation(text)) {
+    record.calculation = text;
+    record.snapshot = {
+      ...snapshot,
+      form: { ...snapshot.form, original_amount: entryAmount(text) ?? '' },
+    };
+  }
   try {
     store.setItem(expenseDraftKey(tripId), JSON.stringify(record));
     return true;

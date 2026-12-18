@@ -56,6 +56,57 @@ function renderForm(props: Partial<Parameters<typeof ExpenseFormSheet>[0]> = {})
   );
 }
 
+it('calculates the full expression and shows only the signed-in share against the budget', async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn().mockResolvedValue(undefined);
+  renderForm({ personalBudget: { total: 30, spent: 20 }, onSubmit });
+  const amount = screen.getByLabelText('amount');
+  const submit = screen.getByRole('button', { name: 'add' });
+  await user.type(screen.getByLabelText('form.description'), 'Lunch');
+  await user.type(amount, '10');
+  await user.click(screen.getByRole('button', { name: 'plus' }));
+  expect(amount).toHaveValue('10+');
+  expect(submit).toBeDisabled();
+  expect(screen.queryByText('remaining')).toBeNull();
+  fireEvent.change(amount, { target: { value: '10+5*2' } });
+  expect(screen.getByText('= 20 TWD')).toBeVisible();
+  expect(screen.getByText('remaining')).toBeVisible();
+  fireEvent.change(amount, { target: { value: '10+5/0' } });
+  expect(submit).toBeDisabled();
+  expect(screen.queryByText('remaining')).toBeNull();
+  fireEvent.change(amount, { target: { value: '10+5*2+0.01' } });
+  expect(screen.getByText('over')).toBeVisible();
+  await user.click(submit);
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({
+    original_amount: '20.01',
+    splits: [
+      { user_id: 'me', share_amount: 10.01 },
+      { user_id: 'ben', share_amount: 10 },
+    ],
+  });
+});
+
+it('pins a localized preset for one account without applying it to the draft', async () => {
+  const user = userEvent.setup();
+  const view = renderForm();
+  await user.click(screen.getByText('form.quick.more'));
+  await user.click(screen.getByRole('button', { name: 'manage' }));
+  await user.click(screen.getByRole('button', { name: 'form.quick.flight' }));
+  expect(screen.getByLabelText('form.description')).toHaveValue('');
+  expect(localStorage.getItem('entry-shortcuts:v1:me')).toBe('flight');
+  view.unmount();
+  const mine = renderForm();
+  expect(document.querySelector('.expense-shortcuts button')).toHaveTextContent(
+    'form.quick.flight'
+  );
+  mine.unmount();
+  renderForm({ currentUser: { id: 'ben' } });
+  expect(document.querySelector('.expense-shortcuts button')).toHaveTextContent(
+    'form.quick.breakfast'
+  );
+});
+
 it('shows payer, date and split summary without opening more settings', async () => {
   const user = userEvent.setup();
   renderForm({ tripName: 'Chengdu' });

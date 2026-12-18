@@ -322,6 +322,7 @@ export function Badge({
 /** Labelled single input; the error, when there is one, is announced right under it. */
 export function TextField({
   label,
+  labelEnd,
   error,
   inputRef,
   description,
@@ -332,6 +333,7 @@ export function TextField({
   ...input
 }: TextInputProps & {
   label: string;
+  labelEnd?: ReactNode;
   error?: string;
   description?: string;
   kind?: 'text' | 'amount';
@@ -342,7 +344,17 @@ export function TextField({
   useAnnouncement(error ?? '', 'polite');
   return (
     <View style={{ gap: spacing.small }}>
-      <Text style={[styles.label, { color: p.text }]}>{label}</Text>
+      <View
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: spacing.tiny,
+        }}
+      >
+        <Text style={[styles.label, { color: p.text }]}>{label}</Text>
+        {labelEnd}
+      </View>
       <TextInput
         ref={inputRef}
         {...input}

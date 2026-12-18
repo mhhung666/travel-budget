@@ -707,6 +707,23 @@
     "pdfUnavailable": "请使用完整版 App 或网页版打开 PDF。",
     "back": "所有票券"
   },
+  "journeyEntry": {
+    "plus": "加",
+    "subtract": "减",
+    "multiply": "乘以",
+    "divide": "除以",
+    "apply": "使用计算结果",
+    "invalid": "请完成算式，结果须大于零且不能除以零。",
+    "hint": "可用加减乘除，先乘除后加减。",
+    "remaining": "我分摊 {share}，记账后预计剩 {amount}",
+    "over": "我分摊 {share}，记账后预计超出预算 {amount}",
+    "manage": "编辑常用项目",
+    "pinned": "已固定",
+    "pinHelp": "点选项目即可固定或取消。这台设备会保留最近固定的六项，其余位置用默认项目补齐。",
+    "reset": "恢复默认项目",
+    "failed": "这台设备无法保存常用项目。",
+    "done": "完成"
+  },
   "trips": {
     "title": "我的旅行",
     "list": "我的旅行",

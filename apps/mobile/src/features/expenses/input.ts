@@ -1,3 +1,4 @@
+import { entryAmount, hasCalculation } from '@travel-budget/companion';
 import { MAX_EXPENSE_AMOUNT, isPositiveCentAmount } from '@/api/contracts';
 
 export type AmountResult =
@@ -24,6 +25,14 @@ export function parseAmount(text: string, currency = 'TWD', base = 'TWD'): Amoun
   )
     return { ok: false, reason: 'zero' };
   return { ok: true, amount };
+}
+
+/** Arithmetic is available only in new expenses, never repayments or rate inputs. */
+export function parseEntryAmount(text: string, currency = 'TWD', base = 'TWD'): AmountResult {
+  if (!hasCalculation(text) && !text.trim().startsWith('.'))
+    return parseAmount(text, currency, base);
+  const decimal = entryAmount(text);
+  return decimal ? parseAmount(decimal, currency, base) : { ok: false, reason: 'format' };
 }
 
 /** A real calendar day in YYYY-MM-DD. `new Date('2026-02-31')` would roll over to March, so check. */

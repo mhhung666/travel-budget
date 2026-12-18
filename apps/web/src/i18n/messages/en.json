@@ -707,6 +707,23 @@
     "pdfUnavailable": "Open PDFs in the full app or on the web.",
     "back": "All tickets"
   },
+  "journeyEntry": {
+    "plus": "Plus",
+    "subtract": "Minus",
+    "multiply": "Multiply by",
+    "divide": "Divide by",
+    "apply": "Use result",
+    "invalid": "Complete the calculation. Use a positive result and avoid division by zero.",
+    "hint": "Multiplication and division come first.",
+    "remaining": "My share {share} · Estimated budget left {amount}",
+    "over": "My share {share} · Estimated over budget by {amount}",
+    "manage": "Edit shortcuts",
+    "pinned": "Pinned",
+    "pinHelp": "Tap to pin or unpin. This device keeps your last six pins and fills empty spots with defaults.",
+    "reset": "Restore defaults",
+    "failed": "Couldn’t save shortcuts on this device.",
+    "done": "Done"
+  },
   "trips": {
     "title": "My trips",
     "list": "My trips",

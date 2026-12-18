@@ -11,7 +11,7 @@ import { RecoveryCard } from '@/components/RecoveryCard';
 import { useDraftCatalog } from '@/features/localDrafts/provider';
 import { useRecoveryDeadline } from '@/features/recovery/useRecoveryDeadline';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
-import { parseAmount } from '@/features/expenses/input';
+import { parseEntryAmount } from '@/features/expenses/input';
 import { queueRecordVisible } from '@/features/recovery/visibility';
 import { retiredOperation } from '@/api/recovery';
 import { queueRetryDeadline } from './presentation';
@@ -216,6 +216,6 @@ function ScopedQueueScreen() {
 }
 
 function queueAmount(text: string, money: (amount: number) => string) {
-  const parsed = parseAmount(text);
+  const parsed = parseEntryAmount(text);
   return parsed.ok ? money(parsed.amount) : text;
 }

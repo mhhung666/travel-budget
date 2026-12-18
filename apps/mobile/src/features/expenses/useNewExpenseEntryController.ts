@@ -466,6 +466,9 @@ export function useNewExpenseEntryController({
   );
 
   return {
+    tripId,
+    scope,
+    userId: user?.id,
     t,
     p,
     f,

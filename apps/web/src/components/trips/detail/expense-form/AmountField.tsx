@@ -10,7 +10,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { normalizeUnsignedDecimalInput } from '@/lib/decimalInput';
+import { useRef } from 'react';
+import {
+  entryAmount,
+  entryOperators,
+  hasCalculation,
+  insertOperation,
+  normalizeCalculation,
+} from '@travel-budget/companion';
 import { CURRENCY_OPTIONS } from './currencies';
 
 interface AmountFieldProps {
@@ -34,43 +41,112 @@ export function AmountField({
   currencyOptions,
 }: AmountFieldProps) {
   const t = useTranslations('expense.form');
+  const calc = useTranslations('journeyEntry');
+  const field = useRef<HTMLInputElement>(null);
+  const formula = hasCalculation(amount);
+  const result = entryAmount(amount);
+  const update = (text: string, caret: number) => {
+    field.current?.focus();
+    onAmountChange(text);
+    requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
+  };
+  const insert = (op: string) => {
+    const input = field.current;
+    const start = input?.selectionStart ?? amount.length;
+    const next = insertOperation(amount, op, start, input?.selectionEnd ?? start);
+    update(next.text, next.caret);
+  };
   const options = currencyOptions ?? CURRENCY_OPTIONS.map((c) => c.code);
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/50 px-[min(1rem,4vw)] py-2">
-      <Label htmlFor="expense-amount" className="sr-only">
-        {t('amount')}
-      </Label>
-      <Input
-        id="expense-amount"
-        aria-label={t('amount')}
-        placeholder="0"
-        value={amount}
-        onChange={(e) => {
-          const normalized = normalizeUnsignedDecimalInput(e.target.value);
-          if (normalized !== null) onAmountChange(normalized);
-        }}
-        required
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        className="h-16 min-w-0 flex-[1_1_7rem] border-none bg-transparent px-0 text-4xl md:text-4xl font-bold tabular-nums shadow-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-        autoFocus
-      />
-      <Select value={currency} onValueChange={onCurrencyChange}>
-        <SelectTrigger
-          aria-label={t('currency')}
-          className="ml-auto h-auto w-auto max-w-full shrink-0 gap-1 border-none bg-transparent px-2 text-lg font-medium"
+    <div className="rounded-xl border bg-muted/50 px-[min(1rem,4vw)] py-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="expense-amount" className="sr-only">
+          {t('amount')}
+        </Label>
+        <Input
+          id="expense-amount"
+          ref={field}
+          aria-describedby="expense-calculation"
+          aria-label={t('amount')}
+          placeholder="0"
+          value={amount}
+          onChange={(event) => onAmountChange(normalizeCalculation(event.target.value))}
+          onKeyDown={(event) => {
+            if (event.key === '=') {
+              event.preventDefault();
+              if (result && formula) update(result, result.length);
+            }
+          }}
+          required
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          style={
+            amount.length > 8 ? { fontSize: amount.length > 13 ? '1.125rem' : '1.5rem' } : undefined
+          }
+          className="h-16 min-w-0 flex-[1_1_7rem] border-none bg-transparent px-0 text-4xl md:text-4xl font-bold tabular-nums shadow-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          autoFocus
+        />
+        <Select value={currency} onValueChange={onCurrencyChange}>
+          <SelectTrigger
+            aria-label={t('currency')}
+            className="ml-auto h-auto w-auto max-w-full shrink-0 gap-1 border-none bg-transparent px-2 text-lg font-medium"
+          >
+            <SelectValue placeholder={t('currency')} />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((code) => (
+              <SelectItem key={code} value={code}>
+                {code}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid grid-cols-5 border-t py-0.5 text-xl tabular-nums">
+        {Object.entries(entryOperators).map(([key, op]) => (
+          <button
+            key={op}
+            type="button"
+            aria-label={calc(key as keyof typeof entryOperators)}
+            className="min-h-11 rounded-lg hover:bg-background focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40"
+            disabled={!amount}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => insert(op)}
+          >
+            {op}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-label={calc('apply')}
+          className="min-h-11 rounded-lg bg-primary/10 font-bold text-primary focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40"
+          disabled={!result || !formula}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => result && update(result, result.length)}
         >
-          <SelectValue placeholder={t('currency')} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((code) => (
-            <SelectItem key={code} value={code}>
-              {code}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          =
+        </button>
+      </div>
+      <div id="expense-calculation" aria-live="polite">
+        {formula || (amount && !result) ? (
+          <p
+            className={
+              result
+                ? 'pb-2 text-right font-semibold tabular-nums'
+                : 'pb-2 text-sm text-muted-foreground'
+            }
+          >
+            {result
+              ? `= ${result} ${currency}`
+              : /[+−×÷]$/.test(amount)
+                ? calc('hint')
+                : calc('invalid')}
+          </p>
+        ) : (
+          <span className="sr-only">{calc('hint')}</span>
+        )}
+      </div>
     </div>
   );
 }

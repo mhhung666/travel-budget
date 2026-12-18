@@ -1,11 +1,7 @@
 'use client';
-import {
-  quickExpenseItems,
-  travelExpenseItems,
-  expenseCategories,
-  type ExpenseShortcut,
-} from '@travel-budget/contracts';
-import { CategoryIcon } from '@/components/TravelIcon';
+import { budgetAfterEntry } from '@travel-budget/companion';
+import { ExpenseShortcuts } from './ExpenseShortcuts';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { ledgerErrorMessage } from '@/lib/ledgerErrorMessage';
 import { useLedgerCurrency, TripLedgerProvider } from '@/components/trips/space/LedgerCurrency';
 
@@ -34,6 +30,7 @@ import { useExpenseForm, type ExpenseFormData } from './useExpenseForm';
 
 interface ExpenseFormSheetProps {
   baseCurrency?: string;
+  personalBudget?: { total: number | null; spent: number };
   mode: 'add' | 'edit';
   tripId: string;
   open: boolean;
@@ -82,6 +79,7 @@ interface PendingLeave {
  */
 export default function ExpenseFormSheet({
   baseCurrency: providedBase,
+  personalBudget,
   mode,
   tripId,
   open,
@@ -358,19 +356,19 @@ export default function ExpenseFormSheet({
     submitting ||
     (!preserveMoney &&
       (!isValidSplit || !hasValidAmount || !hasValidExchangeRate || !form.original_amount));
-  const tCategory = useTranslations('category');
-  const localizeItem = ([key, category]: ExpenseShortcut) => ({
-    key,
-    category,
-    description: tExpense(`form.quick.${key}`),
-  });
-  const quickItems = quickExpenseItems.map(localizeItem);
-  const extraItems = travelExpenseItems.map(localizeItem);
-  const showQuickItems =
+  const online = useOnlineStatus();
+  const tEntry = useTranslations('journeyEntry');
+  const share = currentUser ? split.twd[currentUser.id] : undefined;
+  const remaining =
     draftEnabled &&
-    !activityLink &&
-    (!form.description.trim() ||
-      [...quickItems, ...extraItems].some((item) => item.description === form.description));
+    online &&
+    !submitDisabled &&
+    personalBudget &&
+    share !== undefined &&
+    totalAmountTWD > 0 &&
+    totalAmountTWD <= 1_000_000_000
+      ? budgetAfterEntry(personalBudget.total, personalBudget.spent, share)
+      : null;
   const pickItem = (description: string, category: string) => {
     setForm((prev) => ({ ...prev, description, category }));
     if (!form.original_amount) focusAmount();
@@ -592,6 +590,21 @@ export default function ExpenseFormSheet({
                 baseCurrency
               )}
             />
+            {remaining !== null && share !== undefined && (
+              <p
+                role="status"
+                className={
+                  remaining < 0
+                    ? '-mt-2 px-1 text-sm font-medium text-destructive-text'
+                    : '-mt-2 px-1 text-sm font-medium text-primary'
+                }
+              >
+                {tEntry(remaining < 0 ? 'over' : 'remaining', {
+                  share: formatCurrency(share, baseCurrency, locale),
+                  amount: formatCurrency(Math.abs(remaining), baseCurrency, locale),
+                })}
+              </p>
+            )}
             {conversionSummary && (
               <p
                 className={
@@ -614,67 +627,13 @@ export default function ExpenseFormSheet({
               required
             />
 
-            {showQuickItems && (
-              <div
-                role="group"
-                aria-label={tExpense('form.quick.quickItems')}
-                className="expense-quick"
-              >
-                <div className="expense-shortcuts grid gap-1.5">
-                  {quickItems.map(({ key, description, category }) => (
-                    <Button
-                      key={key}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      aria-pressed={form.description === description && form.category === category}
-                      className="h-auto min-h-11 min-w-0 whitespace-normal rounded-full px-1 text-sm [overflow-wrap:anywhere] aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
-                      onClick={() => pickItem(description, category)}
-                    >
-                      {description}
-                    </Button>
-                  ))}
-                </div>
-                <details className="mt-1.5">
-                  <summary className="min-h-11 cursor-pointer py-3 text-center text-sm font-medium text-primary">
-                    {tExpense('form.quick.more')}
-                  </summary>
-                  <div className="grid gap-3 border-y py-3">
-                    {expenseCategories.map((code) => (
-                      <div key={code} className="flex flex-wrap items-center gap-2">
-                        <span className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
-                          <CategoryIcon code={code} size={18} />
-                          {tCategory(code)}
-                        </span>
-                        {extraItems
-                          .filter((item) => item.category === code)
-                          .map(({ key, description, category }) => (
-                            <Button
-                              key={key}
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              aria-pressed={
-                                form.description === description && form.category === category
-                              }
-                              className="h-auto min-h-11 max-w-full whitespace-normal rounded-full px-3 text-sm [overflow-wrap:anywhere] aria-pressed:border-primary aria-pressed:bg-primary/10"
-                              onClick={(event) => {
-                                const panel = event.currentTarget.closest('details');
-                                if (panel) {
-                                  panel.open = false;
-                                  panel.querySelector('summary')?.focus();
-                                }
-                                pickItem(description, category);
-                              }}
-                            >
-                              {description}
-                            </Button>
-                          ))}
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              </div>
+            {draftEnabled && !activityLink && (
+              <ExpenseShortcuts
+                key={currentUser?.id}
+                userId={currentUser?.id}
+                form={form}
+                pickItem={pickItem}
+              />
             )}
 
             {/* 3. 分類（icon 網格） */}

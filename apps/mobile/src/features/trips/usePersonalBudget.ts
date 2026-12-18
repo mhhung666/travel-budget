@@ -13,7 +13,9 @@ import { useOnline } from '@/providers/useOnline';
 interface Source {
   tripId: string;
   currency: string;
-  spent: number;
+  // A new expense preview has no balance yet. In that case use the single
+  // authoritative response for both total and spent.
+  spent?: number;
   // List rows have the member’s share but no budget. The private read supplies it.
   total?: number | null;
   startDate?: string | null;
@@ -83,9 +85,10 @@ export function usePersonalBudget(source: Source | null, now: Date) {
       }
     },
   });
-  if (!enabled || !source || isFetching || isError) return null;
+  if (!enabled || !source || !data || isFetching || isError) return null;
   return matchesPersonalBudget(data, {
     ...source,
+    spent: source.spent ?? data.spent,
     day,
     total: source.total === undefined ? (data?.total ?? null) : source.total,
   })

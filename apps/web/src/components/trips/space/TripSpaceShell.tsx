@@ -461,6 +461,9 @@ export function TripSpaceShell({
             <>
               {/* Start the requested chunk in parallel with metadata; only the read dialog is visible until ready. */}
               <ExpenseFormSheet
+                personalBudget={
+                  trip ? { total: trip.budget?.total ?? null, spent: trip.total_spent } : undefined
+                }
                 preload
                 mode="add"
                 tripId={tripId}

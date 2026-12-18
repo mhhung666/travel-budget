@@ -120,6 +120,19 @@ function loadStubSnapshot(description = 'Draft') {
   };
 }
 
+it.each([
+  ['12+', ''],
+  ['12×3', '36'],
+])('restores %s without exposing a partial cost to older tabs', (text, decimal) => {
+  const snapshot = loadStubSnapshot();
+  snapshot.form.original_amount = text;
+  expect(saveExpenseDraft(TRIP, snapshot)).toBe(true);
+  expect(
+    JSON.parse(localStorage.getItem(expenseDraftKey(TRIP))!).snapshot.form.original_amount
+  ).toBe(decimal);
+  expect(loadExpenseDraft(TRIP)).toEqual(snapshot);
+});
+
 it('keeps what was typed when the add form is closed, and brings it back', async () => {
   const user = userEvent.setup();
   const onClose = vi.fn();

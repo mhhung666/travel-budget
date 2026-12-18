@@ -41,6 +41,41 @@ const preview = (amount: number, shares: [string, number][]): ExpensePreview => 
   splits: shares.map(([userId, shareAmount]) => ({ userId, displayName: userId, shareAmount })),
 });
 
+it('keeps the formula in a draft but previews and confirms only its complete numeric result', () => {
+  const input = valid({ amountText: '1200+350+80', memberIds: [ME, ANN] });
+  const saved = expenseDraftSchema.parse(input);
+  expect(saved.amountText).toBe('1200+350+80');
+  const read = previewInputOf(saved, options);
+  expect(read?.amount).toBe(1630);
+  const result = confirmedFields(
+    saved,
+    options,
+    preview(1630, [
+      [ME, 815],
+      [ANN, 815],
+    ])
+  );
+  expect(result.original_amount).toBe(1630);
+  expect(JSON.stringify(result)).not.toContain('1200+350');
+  for (const amountText of ['1200+', '1200÷0', '10-20', '1.55+1.234']) {
+    expect(previewInputOf({ ...saved, amountText }, options)).toBeNull();
+    expect(validateDraft({ ...saved, amountText }, options)).toContainEqual({
+      field: 'amount',
+      code: 'format',
+    });
+  }
+  expect(() =>
+    confirmedFields(
+      { ...saved, amountText: '1200+20' },
+      options,
+      preview(1630, [
+        [ME, 815],
+        [ANN, 815],
+      ])
+    )
+  ).toThrow('STALE_PREVIEW');
+});
+
 describe('newDraft', () => {
   it('preserves the activity through SQLite and confirmation without adding fields to the split preview', () => {
     const source = activityExpenseDefaults(

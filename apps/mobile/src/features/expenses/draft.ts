@@ -11,7 +11,7 @@ import {
   type ExpensePreviewInput,
 } from '@/api/contracts';
 import type { ExpenseDraft } from '@/storage/expenseDrafts';
-import { isCalendarDate, parseAmount, parseRate } from './input';
+import { isCalendarDate, parseEntryAmount, parseRate } from './input';
 
 /** What a user-confirmed submission carries before it receives its request id. */
 type WithoutRequestId<T> = T extends unknown ? Omit<T, 'client_request_id'> : never;
@@ -62,7 +62,7 @@ export function validateDraft(draft: ExpenseDraft, options: ExpenseOptions): Dra
   if (!description) issues.push({ field: 'description', code: 'required' });
   else if (description.length > MAX_EXPENSE_DESCRIPTION)
     issues.push({ field: 'description', code: 'tooLong' });
-  const amount = parseAmount(
+  const amount = parseEntryAmount(
     draft.amountText,
     draft.currency ?? baseCurrency(draft),
     baseCurrency(options)
@@ -90,7 +90,7 @@ export function previewInputOf(
   draft: ExpenseDraft,
   options: ExpenseOptions
 ): ExpensePreviewInput | null {
-  const amount = parseAmount(
+  const amount = parseEntryAmount(
     draft.amountText,
     draft.currency ?? baseCurrency(draft),
     baseCurrency(options)
