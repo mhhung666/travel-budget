@@ -34,6 +34,24 @@ it('shows distinct visits newest first and routes with member trip codes', async
   await user.click(screen.getByRole('button', { name: 'clearPlace' }));
   expect(select).toHaveBeenCalledWith([]);
 });
+it('shows the place once for a city-state and uses the only known date', () => {
+  const city = groupMapPlaces([
+    { ...p, lat: 1.29, lon: 103.85, name: 'Singapore', countryCode: 'SG' },
+  ]);
+  const props = {
+    places: city,
+    trips: [{ ...trips[0], start_date: null, end_date: '2025-09-10' }],
+    onSelect: vi.fn(),
+    names: new Intl.DisplayNames('en', { type: 'region' }),
+    planned: false,
+    onFlights: vi.fn(),
+  };
+  const { rerender } = render(<FootprintList {...props} selectedKeys={[]} />);
+  expect(screen.getAllByText('Singapore')).toHaveLength(1);
+  rerender(<FootprintList {...props} selectedKeys={[city[0].key]} />);
+  expect(screen.getAllByText('Singapore')).toHaveLength(1);
+  expect(screen.getByText('2025-09-10')).toBeInTheDocument();
+});
 it('provides a path back to trips without a destination', () => {
   render(
     <FootprintList

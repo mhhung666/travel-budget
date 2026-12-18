@@ -62,6 +62,14 @@ describe('member travel map', () => {
     expect(result.rows.map((row) => row.target)).toEqual([{ id: revisit.id }, { id: past.id }]);
     expect(mapRows(model, [], 'en').missingHeading).toBe('1 trip without a location');
   });
+  it('does not repeat a place name as its country in the list or details', () => {
+    const singapore = { lat: 1.29, lon: 103.85, name: 'Singapore', countryCode: 'SG', days: 1 };
+    const model = mapModel([{ ...past, stops: [singapore] }], 'en', null, null);
+    expect(mapRows(model, [], 'en').rows[0].detail).toBeUndefined();
+    const selected = mapRows(model, model.pins, 'en');
+    expect(selected.title).toBe('Singapore');
+    expect(selected.detail).toBe('1 trip');
+  });
   it('counts a cross-year trip once, preserves end-only years and keeps undated plans in All', () => {
     expect(tripYears(all)).toEqual([2026, 2025, 2024, 2022]);
     expect(mapModel(all, 'en', 2025, null).shown).toEqual([past, revisit, missing]);
@@ -90,6 +98,8 @@ describe('member travel map', () => {
       { code: 'JP', keys: ['past/35.68,139.65'], visits: 3, planned: false },
       { code: 'KR', keys: ['plan/37.57,126.98'], visits: 0, planned: true },
     ]);
+    const remaining = countries.pins.filter((pin) => pin.countryCode === 'KR');
+    expect(mapRows(countries, remaining, 'en').rows[0].target).toEqual({ id: plans.id });
     expect(mapRows(countries, [], 'en').rows.map((r) => r.title)).toEqual(['Japan', 'South Korea']);
   });
   it('retains trip navigation even when a location or region label is unavailable', () => {

@@ -60,7 +60,8 @@ export function mapModel(
       (layer === 'density' ? !p.planned && weight(p) > 0 : p.planned === (layer === 'planned'))
   );
   if (layer === 'density') pins.sort((a, b) => weight(b) - weight(a));
-  const shown = included.filter((t) => t.planned === (layer === 'planned'));
+  const shown =
+    layer === 'countries' ? included : included.filter((t) => t.planned === (layer === 'planned'));
   const missing = shown.filter((t) => t.stops.length === 0);
   return { layer, pins, shown, missing, countries, weight, past, plannedOnly };
 }

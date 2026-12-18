@@ -26,6 +26,10 @@ export function mapRows(
   const t = mapMessages[locale],
     name = (code?: string) =>
       code ? (countryLabels[code]?.[countryColumns[locale]] ?? code) : undefined;
+  const placeCountry = (place: MapPlace) => {
+    const country = name(place.countryCode);
+    return country === place.name ? undefined : country;
+  };
   const label = (pattern: string, count: number) => formatIcuMessage(locale, pattern, { count });
   const { pins, shown, missing, countries, layer } = data;
   const tripRow = (trip: MapTrip): MapRow => ({
@@ -42,7 +46,7 @@ export function mapRows(
   const placeRow = (p: MapPlace): MapRow => ({
     key: p.key,
     title: p.name || t.unnamed,
-    detail: name(p.countryCode),
+    detail: placeCountry(p),
     badge:
       layer === 'density'
         ? label(t.heatVisits, data.weight(p))
@@ -59,7 +63,7 @@ export function mapRows(
     const related = visits(shown, place);
     title = place.name || t.unnamed;
     detail = [
-      name(place.countryCode),
+      placeCountry(place),
       label(!place.planned && related.length > 1 ? t.revisited : t.tripCount, related.length),
     ]
       .filter(Boolean)
