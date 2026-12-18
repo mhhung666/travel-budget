@@ -326,18 +326,34 @@ export async function itineraryDraftTool(
   return 'error' in stored ? stored : response(stored);
 }
 
-export async function pendingItineraries(db: mongo.Db, actorId: string, grantIds: string[]) {
+export async function pendingItineraries(
+  db: mongo.Db,
+  actorId: string,
+  grantIds: string[],
+  tripId?: string
+) {
   if (!grantIds.length) return [];
   return drafts(db)
     .find(
       {
         actorId,
+        ...(tripId ? { tripId } : {}),
         grantId: { $in: grantIds },
         direct: { $ne: true },
         'rows.status': 'pending',
         expiresAt: { $gt: new Date() },
       },
-      { projection: { grantId: 1, tripId: 1, createdAt: 1, requiredScope: 1, requiredScopes: 1 } }
+      {
+        projection: {
+          grantId: 1,
+          tripId: 1,
+          createdAt: 1,
+          clientId: 1,
+          expiresAt: 1,
+          requiredScope: 1,
+          requiredScopes: 1,
+        },
+      }
     )
     .sort({ createdAt: -1 })
     .limit(50)

@@ -101,6 +101,9 @@
     }
   },
   "assistants": {
+    "pendingAiDrafts": "{count} 份 AI 草稿待審",
+    "draftExpiry": "{date} 到期",
+    "otherDrafts": "另外 {count} 份草稿",
     "activity": {
       "title": "近期操作紀錄",
       "hint": "顯示有效連線最近 20 筆已處理的操作，紀錄自請求建立起保留 31 天。",

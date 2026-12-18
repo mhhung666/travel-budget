@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import mongoose, { mongo } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { getTripDrafts } from '@/actions/tripDrafts.actions';
 import { getLedgerExpenses } from '@/actions/expense.actions';
 import { getItinerary } from '@/actions/itinerary.actions';
 import { getLedgerSettlement } from '@/actions/settlement.actions';
@@ -172,6 +173,149 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     };
     return { apply, read: (actor: OAuthGrant) => review(db, actor.actorId, id) };
   }
+
+  it('lists only the signed-in member’s actionable drafts in this trip and rechecks access', async () => {
+    const hashCode = tripId.slice(-8);
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { hashCode } });
+    const own = await pending(alice, 'note');
+    const other = await pending(bob, 'checklist');
+    const link = await own.read(alice);
+    expect(link).not.toBeNull();
+    const row = await db.collection('mcpnotedrafts').findOne({ actorId: alice.actorId, tripId });
+    expect(row!.expiresAt.getTime() - row!.createdAt.getTime()).toBeLessThanOrEqual(86400000);
+    expect(row!.purgeAt.getTime() - row!.createdAt.getTime()).toBe(31 * 86400000);
+    const expected = {
+      success: true,
+      data: [
+        {
+          href: '/settings/assistants/notes/' + row!._id,
+          label: 'note.reviewCreate',
+          expiresAt: row!.expiresAt.toISOString(),
+        },
+      ],
+    };
+    expect(await getTripDrafts(tripId)).toEqual(expected);
+    expect(await getTripDrafts(hashCode)).toEqual(expected);
+    expect(await getTripDrafts('??')).toMatchObject({ success: false, code: 'VALIDATION_ERROR' });
+    session.userId = oid().toString();
+    expect(await getTripDrafts(tripId)).toMatchObject({ success: false, code: 'FORBIDDEN' });
+    session.userId = bob.actorId;
+    expect(await getTripDrafts(tripId)).toEqual({
+      success: true,
+      data: [
+        {
+          href: expect.stringContaining('/settings/assistants/checklists/'),
+          label: 'checklist.reviewCreate',
+          expiresAt: expect.any(String),
+        },
+      ],
+    });
+    expect(await other.apply()).toBe('applied');
+    expect(await getTripDrafts(tripId)).toEqual({ success: true, data: [] });
+    session.userId = alice.actorId;
+    await grants.revokeGrant(db, alice.actorId, alice.grantId);
+    expect(await getTripDrafts(tripId)).toEqual({ success: true, data: null });
+  });
+
+  it('limits the search to this trip before pagination and keeps partially reviewed itineraries until expiry', async () => {
+    const now = Date.now();
+    const base = {
+      actorId: alice.actorId,
+      grantId: alice.grantId,
+      clientId: alice.clientId,
+      tripId,
+      createdAt: new Date(now - 8000),
+      expiresAt: new Date(now + 200000),
+      direct: false,
+    };
+    const ledger = { ...base, kind: 'expenses', status: 'pending' };
+    const expenses = db.collection<mongo.Document & { _id: string }>('mcpledgerdrafts');
+    const foreignTrip = oid().toString();
+    await expenses.insertMany([
+      ...Array.from({ length: 51 }, () => ({
+        ...ledger,
+        _id: randomUUID(),
+        tripId: foreignTrip,
+        createdAt: new Date(now),
+      })),
+      { ...ledger, _id: 'valid', proposal: { description: 'private receipt' } },
+      { ...ledger, _id: 'discarded', status: 'discarded' },
+      { ...ledger, _id: 'direct', direct: true },
+      { ...ledger, _id: 'expired', expiresAt: new Date(now - 1000) },
+      { ...ledger, _id: 'different-client', clientId: 'unknown' },
+      { ...ledger, _id: 'wrong-grant', grantId: bob.grantId },
+      { ...ledger, _id: 'other-actor', actorId: bob.actorId },
+    ]);
+    const earlier = new Date(now + 60000);
+    await db.collection<mongo.Document & { _id: string }>('mcpitinerarydrafts').insertMany([
+      {
+        ...base,
+        _id: 'partial',
+        expiresAt: earlier,
+        rows: [{ status: 'applied' }, { status: 'pending' }],
+      },
+      { ...base, _id: 'complete', rows: [{ status: 'applied' }, { status: 'discarded' }] },
+    ]);
+    const expense = {
+      href: '/settings/assistants/ledger/valid',
+      label: 'reviewExpense',
+      expiresAt: base.expiresAt.toISOString(),
+    };
+    expect(await getTripDrafts(tripId)).toEqual({
+      success: true,
+      data: [
+        {
+          href: '/settings/assistants/itinerary/partial',
+          label: 'reviewItinerary',
+          expiresAt: earlier.toISOString(),
+        },
+        expense,
+      ],
+    });
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { 'members.0.role': 'member' } });
+    expect(await getTripDrafts(tripId)).toEqual({ success: true, data: [expense] });
+    await db
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { expenseDeliveryDeleting: true } });
+    expect(await getTripDrafts(tripId)).toMatchObject({ success: false, code: 'FORBIDDEN' });
+  });
+
+  it('respects a shorter authorization deadline even after renewal and omits inaccessible links', async () => {
+    const rows = db.collection<mongo.Document & { _id: string }>('mcpoauthgrants');
+    const key = { _id: alice.grantId };
+    const expiresAt = new Date(Date.now() + 120000);
+    await rows.updateOne(key, { $set: { expiresAt } });
+    await pending(alice, 'note');
+    await rows.updateOne(key, { $set: { expiresAt: new Date(Date.now() + 86400000) } });
+    expect(await getTripDrafts(tripId)).toMatchObject({
+      success: true,
+      data: [{ label: 'note.reviewCreate', expiresAt: expiresAt.toISOString() }],
+    });
+    await rows.updateOne(key, {
+      $set: { allTripScopes: ['members:read', 'expenses:read', 'expenses:draft', 'expenses:edit'] },
+    });
+    await db.collection('mcpledgerdrafts').insertOne({
+      actorId: alice.actorId,
+      grantId: alice.grantId,
+      clientId: alice.clientId,
+      tripId,
+      kind: 'expenses',
+      status: 'pending',
+      requiredScopes: ['expenses:edit', 'expenses:attach'],
+      createdAt: new Date(),
+      expiresAt,
+    });
+    expect(await getTripDrafts(tripId)).toEqual({ success: true, data: [] });
+    await rows.updateOne(key, { $set: { allTripScopes: ['notes:read'] } });
+    expect(await getTripDrafts(tripId)).toEqual({ success: true, data: null });
+    await rows.updateOne(key, {
+      $set: {
+        allTripScopes: ['notes:read', 'notes:draft'],
+        redirectUri: 'https://example.invalid',
+      },
+    });
+    expect(await getTripDrafts(tripId)).toEqual({ success: true, data: null });
+  });
 
   it.each(['note', 'checklist'] as const)(
     'returns the same result to both concurrent %s confirmations',

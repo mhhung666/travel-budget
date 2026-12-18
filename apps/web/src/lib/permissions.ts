@@ -63,6 +63,8 @@ export interface TripMembershipOptions {
    * (`withTripReadInDatabase` / `withTripWriteInDatabase`) that validates children.
    */
   validateChildren?: boolean;
+  /** Match the assistant review rules while a trip is being deleted. */
+  excludeDeleting?: boolean;
 }
 
 /**
@@ -76,7 +78,10 @@ export async function getTripMembership(
 ): Promise<MembershipResult | null> {
   await dbConnect();
 
-  const trip = await Trip.findOne(tripQuery(tripIdOrCode))
+  const trip = await Trip.findOne({
+    ...tripQuery(tripIdOrCode),
+    ...(options?.excludeDeleting ? { expenseDeliveryDeleting: { $ne: true } } : {}),
+  })
     .select('_id members baseCurrency')
     .lean();
   if (!trip) return null;

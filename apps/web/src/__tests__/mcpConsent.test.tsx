@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TripReviewForm } from '@/app/(app)/settings/assistants/trips/[id]/TripReviewForm';
 import TripPage from '@/app/(app)/settings/assistants/trips/[id]/page';
@@ -50,6 +50,7 @@ vi.mock('next-intl', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: vi.fn(), refresh: mock.refresh }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   redirect: mock.redirect,
   notFound: () => {
     throw new Error('not found');
@@ -108,6 +109,7 @@ vi.mock('@/lib/mcp/oauth/grants', () => ({
 
 const issuer = 'https://budget.example';
 const redirect_uri = 'https://muse.ai/api/hatch/oauth/callback';
+const registered = { clientId: 'muse', redirectUri: redirect_uri, resource: issuer + '/api/mcp' };
 const params = {
   response_type: 'code',
   client_id: 'muse',
@@ -682,8 +684,15 @@ it('rejects a stale consent form after ten minutes or a password change', async 
   expect(mock.approve).not.toHaveBeenCalled();
 });
 
-it('hides pending deletion links after a downgrade and keeps authorized edit links', async () => {
-  const link = { grantId: 'g', tripId: '1', createdAt: new Date() };
+it('hides downgraded deletions and refreshes when the remaining edit link expires', async () => {
+  vi.useFakeTimers();
+  const link = {
+    grantId: 'g',
+    tripId: '1',
+    clientId: 'muse',
+    createdAt: new Date(),
+    expiresAt: new Date(Date.now() + 3600000),
+  };
   mock.pendingItineraries.mockResolvedValueOnce([
     { ...link, _id: 'edit', requiredScope: 'itinerary:edit' },
     { ...link, _id: 'delete', requiredScope: 'itinerary:delete' },
@@ -692,15 +701,31 @@ it('hides pending deletion links after a downgrade and keeps authorized edit lin
     {
       _id: 'g',
       clientName: 'Demo',
-      expiresAt: new Date(),
+      ...registered,
+      scope: 'trips:read itinerary:read itinerary:draft itinerary:edit',
+      expiresAt: link.expiresAt,
       trips: [{ tripId: '1', scopes: ['itinerary:read', 'itinerary:draft', 'itinerary:edit'] }],
     },
   ]);
   render(await Assistants());
-  expect(screen.getByRole('link', { name: /reviewItinerary/ })).toHaveAttribute(
-    'href',
-    '/settings/assistants/itinerary/edit'
+  const allowed = screen.getByRole('link', { name: /reviewItinerary/ });
+  expect(allowed).toHaveAttribute('href', '/settings/assistants/itinerary/edit');
+  expect(within(allowed).getByText('created')).toHaveAttribute(
+    'datetime',
+    link.createdAt.toISOString()
   );
+  expect(within(allowed).getByText('expires')).toHaveAttribute(
+    'datetime',
+    link.expiresAt.toISOString()
+  );
+  act(() => {
+    vi.advanceTimersByTime(3_599_999);
+  });
+  expect(mock.refresh).not.toHaveBeenCalled();
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(mock.refresh).toHaveBeenCalledOnce();
 });
 it('shows recent activity for the signed-in user with unavailable trip names redacted', async () => {
   mock.connections.mockResolvedValueOnce([
@@ -747,13 +772,22 @@ async function openRevoke(index = 0) {
 }
 it('shows only current trip names in settings and revokes the selected connection', async () => {
   mock.pending.mockResolvedValue([
-    { _id: 'draft1', grantId: 'grant1', tripId: '1', createdAt: new Date() },
+    {
+      _id: 'draft1',
+      grantId: 'grant1',
+      clientId: 'muse',
+      tripId: '1',
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 3600000),
+    },
   ]);
   mock.connections.mockResolvedValue([
     {
       _id: 'grant1',
       clientName: 'Demo',
-      expiresAt: new Date(),
+      ...registered,
+      scope: 'trips:read budget:read budget:draft itinerary:read',
+      expiresAt: new Date(Date.now() + 7200000),
       lastUsedAt: new Date(),
       trips: [
         { tripId: '1', scopes: ['budget:read', 'budget:draft'] },
@@ -799,6 +833,30 @@ const draft = {
   changes: [{ field: 'food', from: 6000, to: 8000 }],
 };
 const reviewPage = () => ReviewPage({ params: Promise.resolve({ id: draft.id }) });
+it.each([
+  ['?from=trip&returnTo=https://example.org', 'backToTrip', '/trips/1'],
+  ['?from=other', 'title', '/settings/assistants'],
+  ['', 'title', '/settings/assistants'],
+])(
+  'returns to the verified trip only when opened from the trip (%s)',
+  async (search, label, target) => {
+    const original = window.location.href;
+    window.history.replaceState({}, '', '/settings/assistants/budget/' + draft.id + search);
+    try {
+      mock.review.mockResolvedValueOnce(draft);
+      render(await reviewPage());
+      expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', target);
+      expect(screen.getByText('expires')).toHaveAttribute(
+        'datetime',
+        draft.expiresAt.toISOString()
+      );
+      expect(mock.decideBudget).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState({}, '', original);
+    }
+  }
+);
+
 it('only sends reviewed amounts on explicit confirmation and rechecks a lost response', async () => {
   mock.review.mockResolvedValueOnce(draft).mockResolvedValueOnce({ ...draft, status: 'applied' });
   mock.decideBudget.mockRejectedValueOnce(new Error('lost response'));
@@ -1175,14 +1233,23 @@ it('links a creation draft from the assistant even when it has no trips', async 
     {
       _id: 'first',
       clientName: 'Muse',
-      expiresAt: new Date(),
+      ...registered,
+      expiresAt: new Date(Date.now() + 7200000),
       scope: 'trips:read trip-create:draft',
       trips: [],
       allTripScopes: ['trip-create:draft'],
     },
   ]);
   mock.pendingTrips.mockResolvedValueOnce([
-    { _id: id, kind: 'trip-create', tripId: null, grantId: 'first', createdAt: new Date() },
+    {
+      _id: id,
+      kind: 'trip-create',
+      tripId: null,
+      grantId: 'first',
+      clientId: 'muse',
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 3600000),
+    },
   ]);
   render(await Assistants());
   expect(screen.getByRole('link', { name: /trip.reviewCreate/ })).toHaveAttribute(

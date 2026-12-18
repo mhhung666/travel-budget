@@ -72,6 +72,7 @@ function shouldPersistQuery(query: { queryKey: readonly unknown[]; state: { stat
     'notifications',
     'mapPhotos',
     'personal-budget',
+    'trip-ai-drafts',
     'journey-pass',
   ]);
   const isPhotoQuery = rootKey === 'trip' && query.queryKey[2] === 'photos';

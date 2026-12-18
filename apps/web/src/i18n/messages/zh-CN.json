@@ -101,6 +101,9 @@
     }
   },
   "assistants": {
+    "pendingAiDrafts": "{count} 份 AI 草稿待审核",
+    "draftExpiry": "{date} 到期",
+    "otherDrafts": "另外 {count} 份草稿",
     "activity": {
       "title": "近期操作记录",
       "hint": "显示有效连接最近 20 笔已处理的操作，记录自请求创建起保留 31 天。",

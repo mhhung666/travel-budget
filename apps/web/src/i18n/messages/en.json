@@ -101,6 +101,9 @@
     }
   },
   "assistants": {
+    "pendingAiDrafts": "{count, plural, one {# AI draft to review} other {# AI drafts to review}}",
+    "draftExpiry": "Expires {date}",
+    "otherDrafts": "{count, plural, one {# more draft} other {# more drafts}}",
     "activity": {
       "title": "Recent activity",
       "hint": "The last 20 completed actions on active connections. Records are kept for 31 days from the request.",

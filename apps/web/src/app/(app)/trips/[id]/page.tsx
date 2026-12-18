@@ -15,6 +15,7 @@ import {
 } from '@/components/trips/detail/itinerary';
 import { ActivityBatchDeletionProvider } from '@/components/trips/detail/itinerary/ActivityBatchDeletion';
 import { ItineraryPageDialogs } from '@/components/trips/detail/itinerary/ItineraryPageDialogs';
+import { TripDraftNotice } from '@/components/trips/detail/TripDraftNotice';
 import TripContextOverview from '@/components/trips/detail/TripContextOverview';
 import { Button } from '@/components/ui/button';
 import { useItineraryPageController } from '@/hooks/useItineraryPageController';
@@ -127,6 +128,9 @@ function ItineraryPageContent() {
             isPaused={activityExpenseQuery.isPaused}
             onRetry={() => void activityExpenseQuery.refetch()}
           />
+        )}
+        {isMember && shell && !tripQuery.isError && shell.id === trip?.id && (
+          <TripDraftNotice tripId={shell.id} routeId={tripId} />
         )}
         {trip && (
           <TripContextOverview

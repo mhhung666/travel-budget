@@ -101,6 +101,9 @@
     }
   },
   "assistants": {
+    "pendingAiDrafts": "AI の下書き {count} 件を確認",
+    "draftExpiry": "期限 {date}",
+    "otherDrafts": "ほかの下書き {count} 件",
     "activity": {
       "title": "最近の操作",
       "hint": "有効な接続の処理済み操作を直近 20 件表示します。記録はリクエストの作成から 31 日間保持されます。",

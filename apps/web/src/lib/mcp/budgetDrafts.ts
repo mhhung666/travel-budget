@@ -192,18 +192,24 @@ export async function budgetDraftTool(
 }
 
 // Only identifiers for the latest pending reviews, never amounts or previous budget snapshots.
-export async function pendingBudgetDrafts(db: mongo.Db, actorId: string, grantIds: string[]) {
+export async function pendingBudgetDrafts(
+  db: mongo.Db,
+  actorId: string,
+  grantIds: string[],
+  tripId?: string
+) {
   if (!grantIds.length) return [];
   return drafts(db)
     .find(
       {
         actorId,
+        ...(tripId ? { tripId } : {}),
         direct: { $ne: true },
         grantId: { $in: grantIds },
         status: 'pending',
         expiresAt: { $gt: new Date() },
       },
-      { projection: { grantId: 1, tripId: 1, createdAt: 1 } }
+      { projection: { grantId: 1, tripId: 1, createdAt: 1, clientId: 1, expiresAt: 1 } }
     )
     .sort({ createdAt: -1 })
     .limit(50)

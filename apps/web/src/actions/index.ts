@@ -21,6 +21,7 @@ export {
 export type { AuthUser, AuthUserWithCreatedAt } from './auth.actions';
 
 // Trip actions
+export { getTripDrafts } from './tripDrafts.actions';
 export { getLedgerTripLanding as getTripLanding } from './tripLanding.actions';
 export {
   getLedgerTrips as getTrips,

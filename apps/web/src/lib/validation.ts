@@ -663,7 +663,7 @@ export const deletePhotosSchema = z.object({
 // （ObjectId 或 hash_code，由 action 以 getTripMembership 解析＋驗證成員身分）。
 const datePrecisionSchema = z.enum(['day', 'month', 'year']).default('day');
 const ymdSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式錯誤');
-const tripIdOrCodeSchema = z
+export const tripIdOrCodeSchema = z
   .string()
   .regex(/^([0-9a-fA-F]{24}|[a-z0-9]{6,10})$/, '無效的旅程識別碼');
 

@@ -2,8 +2,10 @@ import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { getFormatter, getTranslations } from 'next-intl/server';
-import { ArrowLeft, CalendarDays } from 'lucide-react';
+import { getTranslations } from 'next-intl/server';
+import { AssistantTime } from '@/components/settings/AssistantTime';
+import { DraftBackLink } from '@/components/settings/DraftBackLink';
+import { CalendarDays } from 'lucide-react';
 import { ROUTES } from '@/constants/routes';
 import { getSession } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -22,7 +24,6 @@ export default async function ItineraryReviewPage({ params }: { params: Promise<
   if (!session)
     redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.ITINERARY_DRAFT(id)));
   const t = await getTranslations('assistants');
-  const format = await getFormatter();
   const db = (await dbConnect()).connection.db!;
   const review = await itineraryReview(db, session.userId, id);
   if (!review)
@@ -39,13 +40,7 @@ export default async function ItineraryReviewPage({ params }: { params: Promise<
   const { tripId, operationId } = review;
   return (
     <main className="mx-auto max-w-2xl px-4 py-6 sm:py-10">
-      <Link
-        href={ROUTES.SETTINGS_ASSISTANTS}
-        className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        {t('title')}
-      </Link>
+      <DraftBackLink tripId={review.tripId} />
       <div className="my-3 flex items-center gap-2 text-sm font-semibold text-primary">
         <CalendarDays className="size-5" aria-hidden="true" />
         {t('reviewItinerary')}
@@ -58,14 +53,7 @@ export default async function ItineraryReviewPage({ params }: { params: Promise<
         {t(review.days[0]?.proposal.kind === 'batch' ? 'reviewBatch' : 'reviewDays')}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
-        {t('expires', {
-          date:
-            format.dateTime(review.expiresAt, {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-              timeZone: 'UTC',
-            }) + ' UTC',
-        })}
+        <AssistantTime value={review.expiresAt.toISOString()} label="expires" />
       </p>
       {review.days.map((row) => {
         const identity = { actorId: session.userId, tripId, id, operationId, date: row.date };

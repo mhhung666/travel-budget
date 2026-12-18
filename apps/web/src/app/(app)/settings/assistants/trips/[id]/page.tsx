@@ -2,8 +2,10 @@ import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { getFormatter, getTranslations } from 'next-intl/server';
-import { ArrowLeft, MapPin } from 'lucide-react';
+import { getTranslations } from 'next-intl/server';
+import { AssistantTime } from '@/components/settings/AssistantTime';
+import { DraftBackLink } from '@/components/settings/DraftBackLink';
+import { MapPin } from 'lucide-react';
 import { ROUTES } from '@/constants/routes';
 import { getSession } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -21,7 +23,6 @@ export default async function TripDraftPage({ params }: { params: Promise<{ id: 
   const session = await getSession();
   if (!session) redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(path));
   const t = await getTranslations('assistants');
-  const format = await getFormatter();
   const db = (await dbConnect()).connection.db!;
   const review = await tripReview(db, session.userId, id);
   if (!review)
@@ -78,13 +79,7 @@ export default async function TripDraftPage({ params }: { params: Promise<{ id: 
   const pending = review.status === 'pending';
   return (
     <main className="mx-auto max-w-xl px-4 py-6 sm:py-10">
-      <Link
-        href={ROUTES.SETTINGS_ASSISTANTS}
-        className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        {t('title')}
-      </Link>
+      <DraftBackLink tripId={review.tripId} />
       <section className="mt-3 rounded-2xl border bg-card p-5 shadow-sm sm:p-7">
         <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-primary">
           <MapPin className="size-5" aria-hidden="true" />
@@ -102,14 +97,7 @@ export default async function TripDraftPage({ params }: { params: Promise<{ id: 
               {t(review.before ? 'trip.updateHint' : 'trip.createHint')}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {t('expires', {
-                date:
-                  format.dateTime(review.expiresAt, {
-                    dateStyle: 'medium',
-                    timeStyle: 'short',
-                    timeZone: 'UTC',
-                  }) + ' UTC',
-              })}
+              <AssistantTime value={review.expiresAt.toISOString()} label="expires" />
             </p>
             <TripReviewForm
               key={id}

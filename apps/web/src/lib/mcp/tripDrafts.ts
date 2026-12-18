@@ -225,18 +225,24 @@ export async function tripDraftTool(
   return respond(await insertOnce<Draft>(draft, (value) => drafts(db).insertOne(value), load));
 }
 
-export async function pendingTripDrafts(db: mongo.Db, actorId: string, grantIds: string[]) {
+export async function pendingTripDrafts(
+  db: mongo.Db,
+  actorId: string,
+  grantIds: string[],
+  tripId?: string
+) {
   if (!grantIds.length) return [];
   return drafts(db)
     .find(
       {
         actorId,
+        ...(tripId ? { tripId } : {}),
         direct: false,
         grantId: { $in: grantIds },
         status: 'pending',
         expiresAt: { $gt: new Date() },
       },
-      { projection: { grantId: 1, tripId: 1, createdAt: 1, kind: 1 } }
+      { projection: { grantId: 1, tripId: 1, createdAt: 1, clientId: 1, expiresAt: 1, kind: 1 } }
     )
     .sort({ createdAt: -1 })
     .limit(50)

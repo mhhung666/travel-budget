@@ -173,12 +173,18 @@ export async function noteDraftTool(
   return response(stored);
 }
 
-export async function pendingNoteDrafts(db: mongo.Db, actorId: string, grantIds: string[]) {
+export async function pendingNoteDrafts(
+  db: mongo.Db,
+  actorId: string,
+  grantIds: string[],
+  tripId?: string
+) {
   if (!grantIds.length) return [];
   return drafts(db)
     .find(
       {
         actorId,
+        ...(tripId ? { tripId } : {}),
         direct: { $ne: true },
         grantId: { $in: grantIds },
         status: 'pending',
@@ -189,6 +195,8 @@ export async function pendingNoteDrafts(db: mongo.Db, actorId: string, grantIds:
           grantId: 1,
           tripId: 1,
           createdAt: 1,
+          clientId: 1,
+          expiresAt: 1,
           'proposal.noteId': 1,
         },
       }

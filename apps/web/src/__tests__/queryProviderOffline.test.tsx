@@ -92,12 +92,16 @@ afterEach(() => {
 });
 
 describe('QueryProvider offline startup', () => {
-  it('does not persist account-specific budget estimates with the cached trip shell', async () => {
+  it('does not persist personal budget estimates or AI draft links with the trip shell', async () => {
     const mounted = renderHook(useProbe, { wrapper });
     try {
       await waitFor(() => expect(mounted.result.current.restoring).toBe(false));
       const { client } = mounted.result.current;
       client.setQueryData(['personal-budget', 'user', 'USD', 'trip'], { todaySpent: 91.23 });
+      client.setQueryData(
+        ['trip-ai-drafts', 'user', 'trip'],
+        [{ href: '/settings/assistants/ledger/private-draft' }]
+      );
       client.setQueryData(shellKey, { id: 'trip' });
       await waitFor(
         () =>
@@ -107,6 +111,7 @@ describe('QueryProvider offline startup', () => {
         { timeout: 3000 }
       );
       expect(storage.get(persistKey)).not.toContain('91.23');
+      expect(storage.get(persistKey)).not.toContain('private-draft');
     } finally {
       mounted.unmount();
     }

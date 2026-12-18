@@ -764,6 +764,9 @@ export async function connections(db: mongo.Db, actorId: string, authVersion: nu
       {
         projection: {
           clientName: 1,
+          clientId: 1,
+          redirectUri: 1,
+          resource: 1,
           trips: 1,
           scope: 1,
           allTripScopes: 1,

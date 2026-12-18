@@ -346,12 +346,18 @@ export async function ledgerDraftTool(
   );
   return 'error' in stored ? stored : response(stored);
 }
-export async function pendingLedgerDrafts(db: mongo.Db, actorId: string, grantIds: string[]) {
+export async function pendingLedgerDrafts(
+  db: mongo.Db,
+  actorId: string,
+  grantIds: string[],
+  tripId?: string
+) {
   if (!grantIds.length) return [];
   return drafts(db)
     .find(
       {
         actorId,
+        ...(tripId ? { tripId } : {}),
         direct: { $ne: true },
         grantId: { $in: grantIds },
         status: 'pending',
@@ -362,6 +368,8 @@ export async function pendingLedgerDrafts(db: mongo.Db, actorId: string, grantId
           grantId: 1,
           tripId: 1,
           createdAt: 1,
+          clientId: 1,
+          expiresAt: 1,
           kind: 1,
           requiredScope: 1,
           requiredScopes: 1,

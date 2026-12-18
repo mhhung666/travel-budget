@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Unplug } from 'lucide-react';
@@ -37,9 +37,11 @@ type Connection = {
 export function AssistantConnections({
   connections,
   endpoint,
+  nextDraftExpiry,
 }: {
   connections: Connection[];
   endpoint?: string;
+  nextDraftExpiry?: number;
 }) {
   const t = useTranslations('assistants');
   const router = useRouter();
@@ -48,6 +50,15 @@ export function AssistantConnections({
   const [target, setTarget] = useState<string>();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Refresh the server-rendered links and the permission editor's affected count together.
+  useEffect(() => {
+    if (nextDraftExpiry === undefined) return;
+    const timer = window.setTimeout(
+      () => router.refresh(),
+      Math.max(0, nextDraftExpiry - Date.now())
+    );
+    return () => window.clearTimeout(timer);
+  }, [nextDraftExpiry, router]);
   const active = connections.filter((c) => !removed.includes(c.id));
   const current = active.find((c) => c.id === target);
   const identity = (c: Connection) => c.name + ' · #' + c.id.slice(-8);

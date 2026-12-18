@@ -293,12 +293,18 @@ export async function checklistDraftTool(
   return response(stored);
 }
 
-export async function pendingChecklistDrafts(db: mongo.Db, actorId: string, grantIds: string[]) {
+export async function pendingChecklistDrafts(
+  db: mongo.Db,
+  actorId: string,
+  grantIds: string[],
+  tripId?: string
+) {
   if (!grantIds.length) return [];
   return drafts(db)
     .find(
       {
         actorId,
+        ...(tripId ? { tripId } : {}),
         direct: { $ne: true },
         grantId: { $in: grantIds },
         status: 'pending',
@@ -309,6 +315,8 @@ export async function pendingChecklistDrafts(db: mongo.Db, actorId: string, gran
           grantId: 1,
           tripId: 1,
           createdAt: 1,
+          clientId: 1,
+          expiresAt: 1,
           kind: 1,
           'proposal.checklistId': 1,
         },

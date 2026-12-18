@@ -1,24 +1,17 @@
+import { pendingReviews } from '@/lib/mcp/pendingReviews';
 import { recentActivity } from '@/lib/mcp/activity';
 import { headers } from 'next/headers';
 import { PermissionEditor, type EditResult } from '@/components/settings/AssistantPermissions';
-import { features, levelFor, ledgerLabels } from '@/lib/mcp/permissions';
+import { features, levelFor } from '@/lib/mcp/permissions';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
-import { pendingTripDrafts } from '@/lib/mcp/tripDrafts';
-import { pendingMemberDrafts } from '@/lib/mcp/memberDrafts';
-import { pendingChecklistDrafts } from '@/lib/mcp/checklistDrafts';
-import { pendingNoteDrafts } from '@/lib/mcp/noteDrafts';
 import {
-  type TripScope,
   tripScopes,
   requiresAcknowledgement,
   allTripAccess,
   requiresAdmin,
   scopeLabels,
 } from '@/lib/mcp/access';
-import { pendingLedgerDrafts } from '@/lib/mcp/ledgerDrafts';
 import Link from 'next/link';
-import { pendingItineraries } from '@/lib/mcp/itineraryDrafts';
-import { pendingBudgetDrafts } from '@/lib/mcp/budgetDrafts';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
@@ -51,72 +44,31 @@ export default async function Assistants() {
   );
   const names = new Map(memberships.map((t) => [t.id, t.name]));
   const adminIds = new Set(memberships.filter((t) => t.isAdmin).map((t) => t.id));
-  const activity = await recentActivity(
-    db,
-    actorId,
-    records.map((g) => g._id)
-  );
-  const ledgerPending = await pendingLedgerDrafts(
-    db,
-    actorId,
-    grants
-      .filter((g) =>
-        g.trips.some(
-          (t) => t.scopes.includes('expenses:draft') || t.scopes.includes('repayment:draft')
-        )
-      )
-      .map((g) => g._id)
-  );
-  const tripPending = await pendingTripDrafts(
-    db,
-    actorId,
-    grants
-      .filter(
-        (g) =>
-          g.allTripScopes?.includes('trip-create:draft') ||
-          g.trips.some((t) => adminIds.has(t.tripId) && t.scopes.includes('trip-settings:draft'))
-      )
-      .map((g) => g._id)
-  );
-  const memberPending = await pendingMemberDrafts(
-    db,
-    actorId,
-    grants
-      .filter((g) =>
-        g.trips.some((t) => adminIds.has(t.tripId) && t.scopes.includes('members:draft'))
-      )
-      .map((g) => g._id)
-  );
-  const itineraryPending = await pendingItineraries(
-    db,
-    actorId,
-    grants
-      .filter((g) =>
-        g.trips.some((t) => adminIds.has(t.tripId) && t.scopes.includes('itinerary:draft'))
-      )
-      .map((g) => g._id)
-  );
-  const pending = await pendingBudgetDrafts(
-    db,
-    actorId,
-    grants
-      .filter((g) => g.trips.some((trip) => trip.scopes.includes('budget:draft')))
-      .map((g) => g._id)
-  );
-  const checklistPending = await pendingChecklistDrafts(
-    db,
-    actorId,
-    grants
-      .filter((g) => g.trips.some((trip) => trip.scopes.includes('checklists:draft')))
-      .map((g) => g._id)
-  );
-  const notePending = await pendingNoteDrafts(
-    db,
-    actorId,
-    grants
-      .filter((g) => g.trips.some((trip) => trip.scopes.includes('notes:draft')))
-      .map((g) => g._id)
-  );
+  const [activity, available] = await Promise.all([
+    recentActivity(
+      db,
+      actorId,
+      records.map((g) => g._id)
+    ),
+    pendingReviews(db, actorId, records, memberships),
+  ]);
+  const reviews = available ?? [];
+  function reviewLink(link: (typeof reviews)[number]) {
+    return (
+      <Link
+        key={link.href}
+        href={link.href}
+        prefetch={false}
+        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 py-2 text-sm font-medium text-primary hover:underline"
+      >
+        {t(link.label)}
+        <span className="flex flex-col gap-1 text-xs font-normal">
+          <AssistantTime value={link.createdAt.toISOString()} label="created" />
+          <AssistantTime value={link.expiresAt.toISOString()} label="expires" />
+        </span>
+      </Link>
+    );
+  }
   async function save(
     id: string,
     revision: number,
@@ -167,130 +119,19 @@ export default async function Assistants() {
     <SettingsSubpage title={t('title')}>
       <AssistantConnections
         endpoint={oauth?.resource}
+        nextDraftExpiry={
+          reviews.length ? Math.min(...reviews.map((d) => d.expiresAt.getTime())) : undefined
+        }
         connections={grants.map((grant) => {
-          const create = grant.allTripScopes?.includes('trip-create:draft')
-            ? tripPending.filter((d) => d.grantId === grant._id && d.kind === 'trip-create')
-            : [];
-          const draftRequirements: TripScope[][] = create.map(() => ['trip-create:draft']);
+          const pending = reviews.filter((d) => d.grantId === grant._id);
+          const draftRequirements = pending.map((d) => d.required);
           const rows = grant.trips.map((trip) => {
-            const matches = (d: { grantId: string; tripId: string }) =>
-              d.grantId === grant._id && d.tripId === trip.tripId;
-            const links: {
-              required: TripScope[];
-              id: string;
-              href: string;
-              title: string;
-              createdAt: Date;
-            }[] = [];
-            if (names.has(trip.tripId)) {
-              if (trip.scopes.includes('trip-settings:draft') && adminIds.has(trip.tripId))
-                for (const d of tripPending)
-                  if (
-                    d.grantId === grant._id &&
-                    d.tripId === trip.tripId &&
-                    d.kind === 'trip-settings'
-                  )
-                    links.push({
-                      id: d._id,
-                      required: ['trip-settings:draft'],
-                      href: ROUTES.TRIP_DRAFT(d._id),
-                      title: t('trip.reviewUpdate'),
-                      createdAt: d.createdAt,
-                    });
-              if (trip.scopes.includes('budget:draft'))
-                for (const d of pending.filter(matches))
-                  links.push({
-                    id: d._id,
-                    required: ['budget:draft'],
-                    href: ROUTES.BUDGET_DRAFT(d._id),
-                    title: t('review'),
-                    createdAt: d.createdAt,
-                  });
-              if (trip.scopes.includes('itinerary:draft') && adminIds.has(trip.tripId))
-                for (const d of itineraryPending.filter(matches)) {
-                  const needed = d.requiredScopes ?? (d.requiredScope ? [d.requiredScope] : []);
-                  if (needed.some((s) => !trip.scopes.includes(s))) continue;
-                  links.push({
-                    id: d._id,
-                    required: ['itinerary:draft', ...needed],
-                    href: ROUTES.ITINERARY_DRAFT(d._id),
-                    title: t('reviewItinerary'),
-                    createdAt: d.createdAt,
-                  });
-                }
-              if (trip.scopes.includes('members:draft') && adminIds.has(trip.tripId))
-                for (const d of memberPending.filter(matches))
-                  links.push({
-                    id: d._id,
-                    required: ['members:draft'],
-                    href: ROUTES.MEMBER_DRAFT(d._id),
-                    title: t(
-                      d.proposal && 'memberId' in d.proposal ? 'reviewRename' : 'reviewVirtual'
-                    ),
-                    createdAt: d.createdAt,
-                  });
-              if (trip.scopes.includes('checklists:draft'))
-                for (const d of checklistPending.filter(matches))
-                  links.push({
-                    id: d._id,
-                    required: ['checklists:draft'],
-                    href: ROUTES.CHECKLIST_DRAFT(d._id),
-                    title: t(
-                      d.proposal && 'checklistId' in d.proposal
-                        ? 'checklist.reviewUpdate'
-                        : 'checklist.reviewCreate'
-                    ),
-                    createdAt: d.createdAt,
-                  });
-              if (trip.scopes.includes('notes:draft'))
-                for (const d of notePending.filter(matches))
-                  links.push({
-                    id: d._id,
-                    required: ['notes:draft'],
-                    href: ROUTES.NOTE_DRAFT(d._id),
-                    title: t(
-                      d.proposal && 'noteId' in d.proposal
-                        ? 'note.reviewUpdate'
-                        : 'note.reviewCreate'
-                    ),
-                    createdAt: d.createdAt,
-                  });
-              for (const d of ledgerPending.filter(matches)) {
-                const needed = d.requiredScopes ?? (d.requiredScope ? [d.requiredScope] : []);
-                if (
-                  trip.scopes.includes(`${d.kind}:draft`) &&
-                  needed.every((s) => trip.scopes.includes(s))
-                )
-                  links.push({
-                    id: d._id,
-                    required: [`${d.kind}:draft`, ...needed],
-                    href: ROUTES.LEDGER_DRAFT(d._id),
-                    title: t(ledgerLabels(d.kind, needed.length ? needed : d.requiredScope).review),
-                    createdAt: d.createdAt,
-                  });
-              }
-            }
-
+            const links = pending.filter((d) => d.tripId === trip.tripId);
             if (!links.length) return null;
-            draftRequirements.push(...links.map((link) => link.required));
             return (
               <li key={trip.tripId} className="break-words py-3">
                 <div className="font-medium">{names.get(trip.tripId) ?? t('unavailable')}</div>
-                {links
-                  .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-                  .map((link) => (
-                    <Link
-                      key={link.id}
-                      href={link.href}
-                      prefetch={false}
-                      className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
-                    >
-                      {link.title}
-                      <span className="text-xs font-normal">
-                        <AssistantTime value={link.createdAt.toISOString()} />
-                      </span>
-                    </Link>
-                  ))}
+                {links.map(reviewLink)}
               </li>
             );
           });
@@ -392,20 +233,7 @@ export default async function Assistants() {
               ),
             drafts: (
               <>
-                {create.map((d) => (
-                  <Link
-                    key={d._id}
-                    href={ROUTES.TRIP_DRAFT(d._id)}
-                    prefetch={false}
-                    className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 text-sm font-medium text-primary hover:underline"
-                  >
-                    {t('trip.reviewCreate')}
-                    <span className="text-xs font-normal">
-                      <AssistantTime value={d.createdAt.toISOString()} />
-                    </span>
-                  </Link>
-                ))}
-
+                {pending.filter((d) => !d.tripId).map(reviewLink)}
                 <ul className="divide-y">{rows}</ul>
               </>
             ),
