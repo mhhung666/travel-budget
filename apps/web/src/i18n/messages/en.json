@@ -2180,7 +2180,11 @@
     "noPlaces": "No trips match this view.",
     "openTrips": "My trips",
     "hideList": "Hide list",
-    "showList": "Show list"
+    "showList": "Show list",
+    "undated": "No dates",
+    "revisited": "Revisited · {count} trips",
+    "unlinked": "Refresh to load the related trips.",
+    "noCoordinates": "{count, plural, one {# trip without a location} other {# trips without locations}}"
   },
   "notifications": {
     "title": "Notifications",

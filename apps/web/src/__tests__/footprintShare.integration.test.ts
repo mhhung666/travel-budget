@@ -3,6 +3,7 @@ import mongoose, { Types } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { up, down } from '../../migrations/20261218173000-footprint-link.js';
+import { getVisitedPlaces } from '@/actions/map.actions';
 import { GET } from '@/app/api/public/map/[code]/route';
 import {
   previewFootprints,
@@ -125,6 +126,40 @@ describe.skipIf(!uri || !optIn)('independent footprint links', () => {
     expect(await unpublishFootprints(allCode)).toMatchObject({ success: true });
     expect((await fetchMap(allCode)).status).toBe(404);
   });
+  it('joins itinerary-only places to distinct member trips and separates future repeats', async () => {
+    const tripIds = Array.from({ length: 4 }, () => new Types.ObjectId());
+    for (const [i, id] of tripIds.entries()) {
+      await db()
+        .collection('trips')
+        .insertOne({
+          _id: id,
+          members: [{ user: i === 3 ? other : actor }],
+          startDate: new Date(i === 2 ? '2040-03-02' : '2016-02-01'),
+        });
+      await db()
+        .collection('itinerarydays')
+        .insertMany(
+          [1, 2, 3, 4].map((day) => ({
+            day,
+            trip: id,
+            location: { name: 'Kyoto', lat: 35.0116, lon: 135.7681, country_code: 'JP' },
+          }))
+        );
+    }
+    const data = await getVisitedPlaces({ year: null, today: '2026-01-01' });
+    if (!data.success) throw Error(data.error);
+    const places = data.data.filter((p) => p.name === 'Kyoto');
+    expect(places).toHaveLength(2);
+    const past = places.find((p) => !p.planned);
+    expect(past?.tripIds.sort()).toEqual(tripIds.slice(0, 2).map(String).sort());
+    expect(past?.weight).toBe(8);
+    expect(places.find((p) => p.planned)?.tripIds).toEqual([String(tripIds[2])]);
+    expect(await getVisitedPlaces({ year: 2016, today: '2026-01-01' })).toMatchObject({
+      success: true,
+      data: [{ weight: 8, planned: false }],
+    });
+  });
+
   it('rejects scope tampering and invalid codes', async () => {
     expect(
       await publishFootprints({ ...scope, previous: null, through: '2999-01-01' })

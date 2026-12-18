@@ -3,6 +3,7 @@
  * name/countryCode 可選——公開分享頁去識別化時只有座標與權重。
  */
 export interface HeatPoint {
+  tripIds?: string[];
   lat: number;
   lon: number;
   weight: number;

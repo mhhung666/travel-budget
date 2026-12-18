@@ -2173,7 +2173,11 @@
     "noPlaces": "この条件に一致する旅行はありません。",
     "openTrips": "旅行一覧",
     "hideList": "一覧を閉じる",
-    "showList": "一覧を開く"
+    "showList": "一覧を開く",
+    "undated": "日付未定",
+    "revisited": "再訪 · 合計 {count} 回",
+    "unlinked": "再読み込みして旅行を確認してください。",
+    "noCoordinates": "場所が未設定の旅行 {count} 件"
   },
   "notifications": {
     "title": "通知",

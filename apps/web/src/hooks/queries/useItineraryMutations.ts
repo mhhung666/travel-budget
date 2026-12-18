@@ -75,8 +75,11 @@ export function useItineraryMutations(tripId: string) {
     void queryClient.invalidateQueries({ queryKey: tripKeys.expenses(tripId) });
     void queryClient.invalidateQueries({ queryKey: tripKeys.activityExpenses(tripId) });
   };
-  const invalidatePhotos = () =>
-    queryClient.invalidateQueries({ queryKey: tripKeys.photos(tripId) });
+  const invalidatePhotos = () => {
+    void queryClient.invalidateQueries({ queryKey: tripKeys.visitedPlaces });
+    void queryClient.invalidateQueries({ queryKey: tripKeys.mapPhotos });
+    return queryClient.invalidateQueries({ queryKey: tripKeys.photos(tripId) });
+  };
 
   const reportUpdateError = (error: Error) => {
     const conflict = error instanceof ActionQueryError && error.code === 'CONFLICT';

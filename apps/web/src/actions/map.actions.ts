@@ -14,6 +14,8 @@ import { logger } from '@/lib/logger';
 
 /** 旅行地圖熱點的一個地點：座標 + 造訪次數。多語地名保留，供前端依語系顯示。 */
 export interface VisitedPlace {
+  /** Member-only reverse lookup. Never used by the public route. */
+  tripIds: string[];
   lat: number;
   lon: number;
   name: string;
@@ -26,6 +28,7 @@ export interface VisitedPlace {
 }
 
 type AggRow = {
+  tripIds: Types.ObjectId[];
   lat: number;
   lon: number;
   name?: string;
@@ -95,6 +98,7 @@ export const getVisitedPlaces = withAuth(
               planned: '$planned',
             },
             weight: { $sum: 1 },
+            tripIds: { $addToSet: '$trip' },
             planned: { $first: '$planned' },
             lat: { $first: '$location.lat' },
             lon: { $first: '$location.lon' },
@@ -115,6 +119,7 @@ export const getVisitedPlaces = withAuth(
         names: r.names,
         countryCode: r.countryCode,
         weight: r.weight,
+        tripIds: r.tripIds.map(String),
         planned: r.planned,
       }));
 

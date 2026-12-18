@@ -2173,7 +2173,11 @@
     "noPlaces": "这个范围还没有旅行。",
     "openTrips": "我的旅行",
     "hideList": "收起列表",
-    "showList": "展开列表"
+    "showList": "展开列表",
+    "undated": "未排日期",
+    "revisited": "重游 · 共 {count} 趟旅行",
+    "unlinked": "未找到相关旅行，请刷新。",
+    "noCoordinates": "另有 {count} 趟旅行还没有地点"
   },
   "notifications": {
     "title": "通知",

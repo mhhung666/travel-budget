@@ -27,6 +27,31 @@ export default function FootprintList({
   const t = useTranslations('map');
   const focus = places.filter((p) => selectedKeys.includes(p.key));
   const visible = focus.length ? focus : places;
+  const linked = new Set(places.flatMap((p) => p.tripIds));
+  const missing = trips.filter((trip) => !linked.has(trip.id));
+  const related =
+    focus.length === 1
+      ? trips
+          .filter((trip) => focus[0].tripIds.includes(trip.id))
+          .sort((a, b) => (b.start_date ?? '').localeCompare(a.start_date ?? ''))
+      : [];
+  const tripLink = (trip: TripWithMembers) => (
+    <li key={trip.id}>
+      <Link
+        className="flex min-h-14 items-center gap-2 rounded-lg px-1 py-2 text-left hover:bg-muted/60"
+        href={ROUTES.TRIP_DETAIL(trip.hash_code)}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{trip.name}</span>
+          <span className="block text-xs text-muted-foreground">
+            {trip.start_date || t('undated')}
+            {trip.end_date && trip.end_date !== trip.start_date ? ' – ' + trip.end_date : ''}
+          </span>
+        </span>
+        <ChevronRight className="size-4 text-muted-foreground" />
+      </Link>
+    </li>
+  );
   const countryCount = new Set(places.map((p) => p.countryCode).filter(Boolean)).size;
   const title =
     focus.length === 1
@@ -63,8 +88,20 @@ export default function FootprintList({
           </Button>
         )}
       </div>
-      {!places.length ? (
-        <div className="space-y-3">
+      {focus.length === 1 ? (
+        <div className="min-h-0 lg:overflow-y-auto">
+          <p className="mb-1 text-xs font-medium text-primary">
+            {related.length
+              ? t(related.length > 1 && !planned ? 'revisited' : 'tripCount', {
+                  count: related.length,
+                })
+              : t('unlinked')}
+          </p>
+          <ul className="divide-y divide-border/70">{related.map(tripLink)}</ul>
+        </div>
+      ) : !places.length ? (
+        <div className="min-h-0 space-y-3 lg:overflow-y-auto">
+          <ul className="divide-y divide-border/70">{missing.map(tripLink)}</ul>
           <Button asChild variant="outline">
             <Link href={ROUTES.TRIPS}>{t('openTrips')}</Link>
           </Button>
@@ -104,6 +141,16 @@ export default function FootprintList({
               </button>
             </li>
           ))}
+          {!focus.length && missing.length > 0 && (
+            <li>
+              <details className="py-2">
+                <summary className="cursor-pointer py-1 text-xs text-muted-foreground">
+                  {t('noCoordinates', { count: missing.length })}
+                </summary>
+                <ul>{missing.map(tripLink)}</ul>
+              </details>
+            </li>
+          )}
         </ul>
       )}
     </section>

@@ -100,6 +100,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
         lat: p.lat,
         lon: p.lon,
         weight: p.weight,
+        tripIds: p.tripIds,
         name: pickLocalizedName(p.names, locale, p.name),
         countryCode: p.countryCode,
         planned: p.planned,

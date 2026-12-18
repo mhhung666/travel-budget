@@ -62,6 +62,13 @@ export function PlaceMarkers({
       map.off('moveend resize load', onMove);
     };
   }, [map]);
+  const target = selected ? places.find((p) => p.key === selected) : undefined;
+  const lat = target?.lat,
+    lon = target?.lon;
+  useEffect(() => {
+    if (lat !== undefined && lon !== undefined)
+      map.panInside([lat, lon], { paddingTopLeft: [72, 76], paddingBottomRight: [64, 72] });
+  }, [map, lat, lon]);
   const { x: w, y: h } = map.getSize();
   if (!w || !h) return null;
   const pins = layoutMapPins(
