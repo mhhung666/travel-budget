@@ -80,6 +80,7 @@ export * from './itinerary.ts';
 export * from './trips.ts';
 export * from './expenses.ts';
 export * from './reporting.ts';
+export * from './travelMap.ts';
 export * from './budgetPace.ts';
 export * from './journey.ts';
 export * from './travelTime.ts';

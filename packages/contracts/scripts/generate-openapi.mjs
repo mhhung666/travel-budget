@@ -27,6 +27,8 @@ import {
   spendingQuery,
   spendingPageQuery,
   personalBudgetSchema,
+  travelMapSchema,
+  travelMapQuery,
   spendingSummarySchema,
   spendingPageSchema,
   notificationPreferencesSchema,
@@ -158,6 +160,7 @@ const schemas = Object.fromEntries(
     AccountProfileInput: accountProfileInput,
     CurrencyPreference: currencyPreferenceSchema,
     PersonalBudget: personalBudgetSchema,
+    TravelMap: travelMapSchema,
     SpendingSummary: spendingSummarySchema,
     SpendingPage: spendingPageSchema,
     TripEstimateIds: tripEstimateIds,
@@ -250,7 +253,7 @@ const dateParam = {
 const objectId = { type: 'string', pattern: '^[a-fA-F0-9]{24}$' };
 const tripIdParam = { name: 'id', in: 'path', required: true, schema: objectId };
 // Shared operation templates; only their v2 forms below are published (v1 retired in B5d-2).
-function spendingParams(schema) {
+function queryParameters(schema) {
   const input = z.toJSONSchema(schema, { io: 'input' });
   return Object.entries(input.properties).map(([name, value]) => ({
     name,
@@ -389,6 +392,16 @@ const templates = {
       authenticated: true,
     }),
   },
+  '/me/map': {
+    get: {
+      ...operation('memberTravelMap', 'TravelMap', undefined, {
+        authenticated: true,
+        description:
+          'Member-only destinations and itinerary locations by trip. The required date is the device calendar date. A destination has zero days. No photos, links, member details, or money.',
+      }),
+      parameters: queryParameters(travelMapQuery),
+    },
+  },
   '/me/spending': {
     get: {
       ...ledgerOperation('memberSpending', 'SpendingSummary', undefined, {
@@ -396,7 +409,7 @@ const templates = {
           'Personal shares in the signed-in account display currency. Pass both calendar dates or neither. Optional offsetMinutes is minutes east of UTC. Returns up to 20 trips, 20 items and the last 366 periods.',
         errors: { 409: 'RESOURCE_CHANGED. Discard this report and reload the summary.' },
       }),
-      parameters: spendingParams(spendingQuery),
+      parameters: queryParameters(spendingQuery),
     },
   },
   '/me/spending/expenses': {
@@ -408,7 +421,7 @@ const templates = {
           409: 'PREFERENCE_CHANGED or RESOURCE_CHANGED. Discard this report and reload the summary.',
         },
       }),
-      parameters: spendingParams(spendingPageQuery),
+      parameters: queryParameters(spendingPageQuery),
     },
   },
   '/me/trip-share-estimates': {

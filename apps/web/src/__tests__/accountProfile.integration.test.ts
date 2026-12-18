@@ -8,6 +8,7 @@ import { User } from '@/models';
 import { updateProfile, getCurrentUser, saveCurrencyPreference } from '@/actions/auth.actions';
 import { GET as readUnit, PATCH as saveUnit } from '@/app/api/v2/me/currency-preference/route';
 import { GET as personalBudget } from '@/app/api/v2/trips/[id]/personal-budget/route';
+import { GET as readMap } from '@/app/api/v2/me/map/route';
 import { GET as spending } from '@/app/api/v2/me/spending/route';
 import { GET as spendingPage } from '@/app/api/v2/me/spending/expenses/route';
 import { spendingSummarySchema, spendingPageSchema } from '@travel-budget/contracts';
@@ -76,6 +77,75 @@ describe.skipIf(!uri || !allowed)('M1 self profile on an owned database', () => 
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+  it('limits destination and itinerary pins to current bearer membership, scoped by trip', async () => {
+    const db = mongoose.connection.db!;
+    const actor = new mongoose.Types.ObjectId(h.actor);
+    const url = 'https://example.invalid/api/v2/me/map';
+    const get = (query: string) =>
+      readMap(new Request(url + query, { headers: request().headers }));
+    expect((await readMap(new Request(url + '?date=2026-04-12'))).status).toBe(401);
+    for (const query of [
+      '',
+      '?date=2026-02-30',
+      '?date=2026-01-01&date=2026-01-01',
+      '?date=2026-01-01&actor=other',
+    ]) {
+      expect((await get(query)).status).toBe(400);
+    }
+    const location = {
+      lat: 35.2,
+      lon: 139.3,
+      name: 'Tokyo',
+      names: { zh: '東京', other: 'private-label' },
+      display_name: 'private-street',
+      country_code: 'jp',
+    };
+    const ids = [0, 1, 2].map(() => new mongoose.Types.ObjectId());
+    for (const [i, id] of ids.entries()) {
+      const trip = {
+        _id: id,
+        name: 'Trip ' + i,
+        startDate: new Date(i === 0 ? '2026-04-12' : '2026-04-15'),
+        members: [{ user: i === 2 ? new mongoose.Types.ObjectId() : actor }],
+        hashCode: 'private-hash',
+        description: 'private-notes',
+        destinationLocation: i === 0 ? location : null,
+      };
+      await db.collection('trips').insertOne(trip);
+      await db
+        .collection('itinerarydays')
+        .insertMany(
+          Array.from({ length: i + 2 }, () => ({ trip: id, location, title: 'private-day' }))
+        );
+    }
+    const res = await get('?date=2026-04-12');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toContain('no-store');
+    const { data } = await res.json();
+    expect(JSON.stringify(data)).not.toMatch(/private-|Trip 2|members|amount/);
+    expect(data.trips).toHaveLength(2);
+    expect(data.trips).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: String(ids[0]),
+          planned: false,
+          stops: [
+            expect.objectContaining({ countryCode: 'JP', days: 0 }),
+            expect.objectContaining({ names: { zh: '東京' }, days: 2 }),
+          ],
+        }),
+        expect.objectContaining({
+          id: String(ids[1]),
+          planned: true,
+          stops: [expect.objectContaining({ days: 3 })],
+        }),
+      ])
+    );
+    await db.collection('trips').updateOne({ _id: ids[0] }, { $set: { members: [] } });
+    expect((await (await get('?date=2026-04-15')).json()).data.trips).toMatchObject([
+      { id: String(ids[1]), planned: false },
+    ]);
+  });
   it('requires a bearer session and a bounded trip list for private card estimates', async () => {
     const url = 'https://example.invalid/api/v2/me/trip-share-estimates';
     const query = '?tripId=' + 'a'.repeat(24);
