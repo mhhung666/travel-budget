@@ -106,7 +106,7 @@ export default function ItineraryDayNav({
     <nav
       ref={navRef}
       aria-label={t('dayNav')}
-      className="itinerary-day-nav sticky top-[var(--trip-space-header-height,0px)] z-30 -mx-4 mb-4 flex gap-2 overflow-x-auto border-b bg-background px-4 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-6 md:top-[calc(4rem+var(--trip-space-header-height,0px))] [&::-webkit-scrollbar]:hidden"
+      className="itinerary-day-nav sticky top-[calc(var(--offline-inset,0px)+var(--trip-space-header-height,0px))] z-30 -mx-4 mb-4 flex gap-2 overflow-x-auto border-b bg-background px-4 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-6 md:top-[calc(4rem+var(--offline-inset,0px)+var(--trip-space-header-height,0px))] [&::-webkit-scrollbar]:hidden"
     >
       {days.map((day) => {
         const active = day.day_number === activeDay;

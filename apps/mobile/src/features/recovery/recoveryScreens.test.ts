@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { DayContext } from '@/features/reminders/DayLink';
 import { QueueScreen } from '@/features/expenseQueue/QueueScreen';
 import { OperationsScreen } from '@/features/tripEntry/OperationsScreen';
 import { LocalTripsScreen, LocalDraftScreen } from '@/features/localDrafts/LocalDraftsScreen';
@@ -18,6 +19,7 @@ const h = vi.hoisted(() => ({
   locale: 'en' as keyof typeof messages,
   status: 'signedIn',
   account: 'account-a',
+  nativeDay: false,
   version: 1,
   online: true,
   visible: true,
@@ -52,6 +54,10 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
+  useContext: (context: unknown) => {
+    if (context !== DayContext) throw new Error('Unexpected screen provider');
+    return h.nativeDay ? {} : null;
+  },
   useState: (initial: unknown) => {
     const i = h.i++;
     if (!(i in h.values)) h.values[i] = typeof initial === 'function' ? initial() : initial;
@@ -240,6 +246,7 @@ beforeEach(() => {
   h.locale = 'en';
   h.status = 'signedIn';
   h.account = scope.accountId;
+  h.nativeDay = false;
   h.version = 1;
   h.online = true;
   h.visible = true;
@@ -261,6 +268,15 @@ beforeEach(() => {
   h.retry.mockResolvedValue({ kind: 'pending' });
   h.restore.mockResolvedValue(undefined);
   h.abandon.mockResolvedValue(undefined);
+});
+
+it('keeps device settings accessible offline only on builds with the day module', () => {
+  h.status = 'local';
+  h.online = false;
+  expect(render(LocalTripsScreen).some((node) => node.props.testID === 'day-settings')).toBe(false);
+  h.nativeDay = true;
+  action(render(LocalTripsScreen), 'day-settings').onPress();
+  expect(h.push).toHaveBeenCalledWith({ pathname: '/day', params: {} });
 });
 it.each(['zh', 'zh-CN', 'en', 'jp'] as const)(
   'distinguishes empty, loading and failed local reads in %s',

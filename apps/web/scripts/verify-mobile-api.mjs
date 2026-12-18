@@ -4236,6 +4236,36 @@ try {
     142, 42, 46, -4,
   ]);
   pass('P5 member itinerary, daily totals, personal budget and settlement agree over HTTP');
+  const destination = schedule.days
+    .flatMap((day) => day.activities)
+    .find((activity) => activity.id === itineraryLedger.activityId);
+  assert.deepEqual(destination.travelTime, { mode: 'metro', minutes: 20 });
+  const walletPath = travelPath + '/itinerary/tickets';
+  const { data: wallet } = await request(walletPath, {
+    token: travelToken,
+    schema: contracts.ticketWalletSchema,
+  });
+  assert.equal(wallet.tripId, itineraryLedger.tripId);
+  assert.deepEqual(wallet.items, [
+    {
+      activityId: itineraryLedger.activityId,
+      title: '東京晴空塔',
+      type: 'sightseeing',
+      time: '23:59',
+      confirmationCode: 'TK999',
+      dayNumber: 2,
+      date,
+      files: [],
+    },
+  ]);
+  const nonMember = await login('mobile-empty');
+  const unlinked = walletPath + '/' + itineraryLedger.activityId + '/' + 'a'.repeat(64);
+  for (const path of [walletPath, unlinked]) {
+    await request(path, { status: 401 });
+    await request(path, { token: nonMember.accessToken, status: 404 });
+  }
+  await request(unlinked, { token: travelToken, status: 404 });
+  pass('P13/P14: travel time, private ticket list, no-store, membership and attachment binding');
   // Return fresh fixtures for device testing; automated acceptance must not consume their quota.
   await db.collection('mobilesessions').deleteMany({});
   await db.collection('mobileloginattempts').deleteMany({});

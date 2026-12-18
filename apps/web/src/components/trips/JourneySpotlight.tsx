@@ -162,7 +162,7 @@ function Pass({
             </>
           ) : (
             <>
-              {ticket || !online ? (
+              {stop?.hasTickets || !online ? (
                 <TicketWalletButton
                   trip={trip}
                   initial={ticket?.activity.id}

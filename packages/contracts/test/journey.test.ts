@@ -40,6 +40,18 @@ test('the pass respects archive, inclusive day boundaries and the list tie break
   assert.equal(select([trip, next], '2026-12-15')?.trip, trip);
   assert.equal(select([{ ...trip, archived: true }, next])?.trip, next);
 });
+test('the pass opens the wallet list when the only ticket belongs to another stop', () => {
+  const before = journeyStop(select([trip], '2026-12-15')!, days, '2026-12-15', '19:00')!;
+  assert.equal(before.entry?.activity.title, 'Arrival');
+  assert.equal(before.hasTickets, true);
+  assert.equal(before.ticket, undefined);
+  const current = journeyStop(select([trip])!, days, today, '14:00')!;
+  assert.equal(current.hasTickets, true);
+  assert.equal(current.ticket, current.entry);
+  const later = journeyStop(select([trip])!, days, today, '16:00')!;
+  assert.equal(later.hasTickets, false);
+  assert.equal(later.ticket, undefined);
+});
 test('departure shows day one, today counts minutes, untimed and finished never invent times', () => {
   const now = select([trip])!;
   const first = journeyStop(select([trip], '2026-12-15')!, days, '2026-12-15', '19:00');

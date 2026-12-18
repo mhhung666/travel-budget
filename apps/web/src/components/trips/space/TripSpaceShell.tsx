@@ -236,7 +236,7 @@ export function TripSpaceShell({
           {/* 空間頁首 + 分頁列 + 摘要條：sticky（行動端置頂；桌機貼在 AppShell 頂列下方） */}
           <div
             ref={stickyHeaderRef}
-            className="trip-space-header sticky top-0 z-40 border-b bg-background pt-[env(safe-area-inset-top)] md:top-16"
+            className="trip-space-header sticky top-[var(--offline-inset,0px)] z-40 border-b bg-background pt-[max(0px,env(safe-area-inset-top)-var(--offline-inset,0px))] md:top-[calc(4rem+var(--offline-inset,0px))]"
           >
             <div className="container mx-auto max-w-6xl px-2 sm:px-4">
               {/* 頁首列 */}
@@ -462,11 +462,11 @@ export function TripSpaceShell({
             <>
               {/* Start the requested chunk in parallel with metadata; only the read dialog is visible until ready. */}
               <ExpenseFormSheet
+                preload
+                mode="add"
                 personalBudget={
                   trip ? { total: trip.budget?.total ?? null, spent: trip.total_spent } : undefined
                 }
-                preload
-                mode="add"
                 tripId={tripId}
                 open={formReady}
                 onClose={closeAddExpense}

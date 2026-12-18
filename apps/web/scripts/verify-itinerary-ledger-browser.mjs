@@ -100,6 +100,8 @@ export async function verifyItineraryLedgerBrowser({
     }
   }
 
+  await checkOfflineBooking(browser, origin, session, fixture, now, eventually);
+  pass('P13/P14 member departure time, explicit save, private offline reopen and sticky header');
   await runIsolated('en', 'light', 320, 568, 200);
   pass('P5 keyboard navigation, 200% text, split amounts, focus and settlement on one trip');
   if (!matrix) return;
@@ -118,6 +120,95 @@ export async function verifyItineraryLedgerBrowser({
       }
       pass(`P5 ${locale} ${theme} keyboard, responsive layout and axe (4 widths × 2 sizes)`);
     }
+  }
+}
+
+async function checkOfflineBooking(browser, origin, session, { hashCode }, now, eventually) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'reduce',
+  });
+  const errors = [];
+  const url = origin + '/trips/' + hashCode;
+  try {
+    await context.addCookies([session, { name: 'NEXT_LOCALE', value: 'en', url: origin }]);
+    await context.route('**/*', (route) =>
+      route
+        .request()
+        .url()
+        .startsWith(origin + '/')
+        ? route.continue()
+        : route.abort()
+    );
+    context.on('page', (tab) => tab.on('pageerror', (error) => errors.push(error.message)));
+    const tab = await context.newPage();
+    await tab.clock.install({ time: now });
+    await tab.goto(url);
+    await tab.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await tab.reload();
+    await tab.getByTestId('trip-today').waitFor();
+    await tab.getByText(/23:39/).first().waitFor();
+    const booking = async (page) => {
+      await page.getByRole('button', { name: 'Travel wallet', exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: /東京晴空塔/ }).click();
+      await dialog.getByText('TK999', { exact: true }).waitFor();
+      return dialog;
+    };
+    const dialog = await booking(tab);
+    await dialog.getByRole('button', { name: 'Save offline' }).click();
+    await dialog.getByRole('button', { name: 'Remove offline copy' }).waitFor();
+    await eventually(
+      () =>
+        tab.evaluate(async () => {
+          const db = await new Promise((resolve, reject) => {
+            const req = indexedDB.open('keyval-store');
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          try {
+            const values = await new Promise((resolve, reject) => {
+              const r = db.transaction('keyval', 'readonly').objectStore('keyval').getAll();
+              r.onsuccess = () => resolve(r.result);
+              r.onerror = () => reject(r.error);
+            });
+            return (
+              values.some((value) => typeof value === 'string' && value.includes('東京晴空塔')) &&
+              !JSON.stringify(values).includes('TK999')
+            );
+          } finally {
+            db.close();
+          }
+        }),
+      'The schedule should persist without the booking reference'
+    );
+    // A new tab must not rewind the clock to before the copy was saved.
+    const resumeAt = await tab.evaluate(() => Date.now());
+    await tab.close();
+    await context.setOffline(true);
+    const offline = await context.newPage();
+    await offline.clock.install({ time: resumeAt });
+    await offline.goto(url);
+    await offline.locator('[data-offline-banner]').waitFor();
+    await offline.locator('.trip-space-header').waitFor();
+    await offline.evaluate(() => window.scrollTo(0, 120));
+    await eventually(
+      () =>
+        offline.evaluate(() => {
+          const notice = document.querySelector('[data-offline-banner]').getBoundingClientRect();
+          const header = document.querySelector('.trip-space-header').getBoundingClientRect();
+          return notice.bottom <= header.top + 1;
+        }),
+      'The offline notice must not cover navigation'
+    );
+    const restored = await booking(offline);
+    await restored.getByText(/Showing saved tickets/).waitFor();
+    await context.setOffline(false);
+    await restored.getByText(/Showing saved tickets/).waitFor({ state: 'hidden' });
+    await restored.getByRole('button', { name: 'Remove offline copy' }).waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
   }
 }
 

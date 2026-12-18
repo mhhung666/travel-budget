@@ -64,6 +64,7 @@ export async function seedItineraryLedger(db, user, peer, date) {
           type: 'sightseeing',
           time: '23:59',
           confirmationCode: 'TK999',
+          travelTime: { mode: 'metro', minutes: 20 },
         },
       ],
     },

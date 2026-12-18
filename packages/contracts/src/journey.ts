@@ -73,10 +73,9 @@ export function journeyStop<T extends TodayEntry['activity']>(
     entry,
     connection: entry ? view.connections.get(entry.activity.id) : undefined,
     wait,
-    ticket:
-      entry && (entry.activity.hasTicket || entry.activity.confirmationCode.trim())
-        ? entry
-        : view.tickets[0],
+    // Never present a different stop's booking under this stop's name.
+    ticket: entry && view.tickets.includes(entry) ? entry : undefined,
+    hasTickets: view.tickets.length > 0,
     finished: !entry && view.schedule.length > 0,
   };
 }

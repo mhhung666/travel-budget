@@ -9,6 +9,7 @@ import { useItinerary } from '@/features/itinerary/queries';
 import { localDate } from '@/i18n/format';
 import { formatIcuMessage } from '@/i18n/icu';
 import { todayMessages } from '@/i18n/todayMessages';
+import { ticketWalletMessages } from '@/i18n/ticketWalletMessages';
 import { journeyMessages } from '@/i18n/journeyMessages';
 import { useMessages } from '@/i18n/useMessages';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
@@ -74,6 +75,7 @@ function Pass({
     : null;
   const entry = stop?.entry;
   const ticket = stop?.ticket;
+  const showWallet = stop?.hasTickets || !online;
   const balance = !trip.myBalance
     ? language.balanced
     : trip.myBalance > 0
@@ -155,13 +157,21 @@ function Pass({
             <View style={cell}>
               <Action
                 variant="secondary"
-                label={ticket ? t.ticket : ongoing ? t.open : t.first}
-                icon={ticket ? 'ticket' : undefined}
+                label={
+                  showWallet
+                    ? ticket
+                      ? t.ticket
+                      : ticketWalletMessages[locale].title
+                    : ongoing
+                      ? t.open
+                      : t.first
+                }
+                icon={showWallet ? 'ticket' : undefined}
                 onPress={() =>
-                  ticket
+                  showWallet
                     ? router.push({
                         pathname: '/tickets/[id]',
-                        params: { id, activityId: ticket.activity.id },
+                        params: ticket ? { id, activityId: ticket.activity.id } : { id },
                       })
                     : itinerary(entry?.activity.id)
                 }

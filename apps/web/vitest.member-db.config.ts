@@ -31,6 +31,7 @@ const suites = [
   'receiptRead',
   'receiptWrite',
   'reportingRates',
+  'ticketRead',
   'tripAccess',
   'tripCurrencyManagement',
   'tripEffects',

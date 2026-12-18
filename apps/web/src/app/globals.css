@@ -464,6 +464,7 @@
 }
 
 html {
+  scroll-padding-top: var(--offline-inset, 0px);
   scroll-behavior: smooth;
 }
 

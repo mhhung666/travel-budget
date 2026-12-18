@@ -14,8 +14,8 @@ import { getTicketWallet, getTicketView } from '@/actions/ticket.actions';
 import { mobileTickets } from '@/lib/mobile/itinerary';
 import { receiptAttachmentId } from '@/lib/receiptRead';
 import { withLedgerV2 } from '@/lib/ledger';
-const uri = process.env.MONGODB_QUEUE_TEST_URI;
-const allowed = process.env.MONGODB_QUEUE_TEST_ALLOW_WRITES === '1';
+const uri = process.env.MONGODB_MEMBER_TEST_URI;
+const allowed = process.env.MONGODB_MEMBER_TEST_ALLOW_WRITES === '1';
 if ((uri || allowed) && !(uri && allowed))
   throw new Error('Explicit isolated test URI and write opt-in required');
 const oid = () => new mongoose.Types.ObjectId();

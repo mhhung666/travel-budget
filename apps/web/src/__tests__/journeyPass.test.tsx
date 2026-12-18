@@ -72,6 +72,22 @@ it('only loads the featured itinerary, hides booking codes and preserves activit
     link: { dayId: 'd3', activityId: 'tower' },
   });
 });
+it('labels the wallet separately when only a later stop has a booking', async () => {
+  const result = content();
+  const activities = result.data[0].activities;
+  activities.unshift({
+    ...activities[0],
+    id: 'station',
+    title: 'Train station',
+    time: '13:30',
+    confirmation_code: '',
+  });
+  h.read.mockResolvedValueOnce(result);
+  view();
+  await screen.findByText('Train station');
+  expect(screen.queryByRole('button', { name: 'ticket' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'title' })).toHaveAttribute('aria-haspopup', 'dialog');
+});
 it('no pass for archived or undated rows, no new private reads when offline', () => {
   view(true, [
     { ...trip, archived_at: '2026-12-17' },

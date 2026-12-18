@@ -123,7 +123,7 @@ export function AppShell({
     <div className="flex min-h-screen flex-col bg-background">
       <header
         className={cn(
-          'app-header sticky top-0 z-50 border-b pt-[env(safe-area-inset-top)]',
+          'app-header sticky top-[var(--offline-inset,0px)] z-50 border-b pt-[max(0px,env(safe-area-inset-top)-var(--offline-inset,0px))]',
           inTripSpace && 'hidden md:block'
         )}
       >

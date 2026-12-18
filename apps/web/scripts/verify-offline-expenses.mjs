@@ -285,7 +285,13 @@ try {
     { name: 'NEXT_LOCALE', value: 'en', url: origin },
   ]);
   const pageErrors = [];
-  context.on('page', (tab) => tab.on('pageerror', (error) => pageErrors.push(error.message)));
+  context.on('page', (tab) =>
+    tab.on('pageerror', (error) => {
+      const detail = `${new URL(tab.url()).pathname} (${results.length} checks completed): ${error.message}`;
+      pageErrors.push(detail);
+      console.error(detail);
+    })
+  );
   page = await context.newPage();
   const expensesUrl = `${origin}/trips/${tripId}/expenses`;
   const outboxKey = `travel-budget-expense-outbox:${encodeURIComponent(`user:${userId}`)}`;
