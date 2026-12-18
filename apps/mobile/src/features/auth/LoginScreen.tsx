@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, TextInput } from 'react-native';
 import { useAuth } from './AuthProvider';
 import { errorMessage } from './errorMessage';
 import { Action, Card, Copy, Notice, Page, TextField, Title } from '@/components/ui';
+import { JourneyDemo } from '@/features/trips/JourneyDemo';
 import { useMessages } from '@/i18n/useMessages';
 
 export function LoginScreen() {
@@ -103,6 +104,13 @@ export function LoginScreen() {
             onPress={() => void submit()}
           />
         </Card>
+        <JourneyDemo
+          disabled={busy}
+          onFinish={() => {
+            setPassword('');
+            router.push('/register');
+          }}
+        />
         <Action
           testID="login-preferences"
           variant="secondary"

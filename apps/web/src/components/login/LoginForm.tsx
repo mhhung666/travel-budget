@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { newPasswordSchema } from '@travel-budget/contracts';
+import { JourneyDemo } from '@/components/trips/JourneyDemo';
 import { Link } from '@/i18n/navigation';
 import { ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -208,6 +209,18 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
             </Button>
           </div>
         </form>
+        {isLogin && (
+          <div className="mt-3 grid">
+            <JourneyDemo
+              disabled={loading}
+              onFinish={() => {
+                handleTabChange('register');
+                setFormData((prev) => ({ ...prev, password: '' }));
+                requestAnimationFrame(() => document.getElementById('username')?.focus());
+              }}
+            />
+          </div>
+        )}
 
         {/* 返回首頁 */}
         {!hideBackToHome && (

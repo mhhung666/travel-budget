@@ -55,6 +55,10 @@ vi.mock('react-native', () => ({
     },
   },
 }));
+vi.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: 'SafeAreaView',
+  SafeAreaProvider: 'SafeAreaProvider',
+}));
 vi.mock('expo-router', () => ({
   router: { push: h.push, replace: h.replace },
   useLocalSearchParams: () => h.params,
@@ -189,6 +193,15 @@ it('required input and failed login keep the error visible without clearing retr
   await flush();
   expect(find('login-password').props.value).toBe('secret');
   expect(nodes(render()).some((n) => n.type === 'Notice' && n.props.tone === 'danger')).toBe(true);
+});
+it('opening registration from the sample clears the password without logging in or writing a trip', () => {
+  edit('login-password', 'secret');
+  const sample = nodes(render()).find((n) => typeof n.props.onFinish === 'function')!;
+  (sample.props.onFinish as () => void)();
+  expect(find('login-password').props.value).toBe('');
+  expect(h.login).not.toHaveBeenCalled();
+  expect(h.fetcher).not.toHaveBeenCalled();
+  expect(h.push).toHaveBeenCalledExactlyOnceWith('/register');
 });
 it.each([
   ['login-register', '/register'],

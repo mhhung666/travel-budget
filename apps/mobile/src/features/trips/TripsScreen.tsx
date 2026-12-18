@@ -1,3 +1,4 @@
+import { JourneyDemo } from './JourneyDemo';
 import { InboxBell } from '@/features/notifications/InboxBell';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -296,6 +297,11 @@ export function TripsScreen() {
                     label={t.joinTrip}
                     disabled={!online}
                     onPress={() => router.push('/trips/join')}
+                  />
+                  <JourneyDemo
+                    member
+                    disabled={!online}
+                    onFinish={() => router.push('/trips/create')}
                   />
                 </>
               )}
