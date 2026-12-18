@@ -41,8 +41,12 @@ function MapRequest({ code, retry }: { code: string; retry: () => void }) {
     const { signal } = controller;
     async function load() {
       try {
-        // Bypass both HTTP and PWA caches so revoked links cannot be served from an old response.
-        const res = await fetch(ROUTES.API.PUBLIC_MAP(code), { cache: 'no-store', signal });
+        // Older service workers may still have a response for the bare URL.
+        const fresh = crypto.randomUUID?.() ?? String(Date.now());
+        const res = await fetch(`${ROUTES.API.PUBLIC_MAP(code)}?_fresh=${fresh}`, {
+          cache: 'no-store',
+          signal,
+        });
         if (!res.ok) {
           if (!signal.aborted) setData(res.status === 404 ? 'notFound' : 'error');
           return;

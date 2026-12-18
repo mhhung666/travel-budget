@@ -7,7 +7,8 @@
  *   Serwist's `defaultCache` (CacheFirst / StaleWhileRevalidate presets).
  * - Document navigations: NetworkFirst, falling back to the precached
  *   `/offline.html` when both network and cache miss.
- * - Leaflet map tiles: CacheFirst so the basemap renders offline.
+ * - Public and member map APIs: NetworkOnly. The Natural Earth overview ships with
+ *   the app. Explicitly requested street tiles use CacheFirst.
  * - R2 avatars: CacheFirst. Signed files: NetworkOnly.
  *
  * Reads/writes go through Next.js server actions (POST RPC) which we
@@ -48,6 +49,15 @@ const runtimeCaching: RuntimeCaching[] = [
         url.pathname === '/settings/assistants' ||
         url.pathname.startsWith('/settings/assistants/') ||
         url.pathname.startsWith('/.well-known/oauth-')),
+    method: 'GET',
+    handler: new NetworkOnly(),
+  },
+  // An intermediary may change request.cache. Match location data by pathname as well
+  // so an old link or a previous member response never falls through to the API cache.
+  {
+    matcher: ({ sameOrigin, url }) =>
+      sameOrigin &&
+      (url.pathname.startsWith('/api/public/map/') || url.pathname === '/api/v2/me/map'),
     method: 'GET',
     handler: new NetworkOnly(),
   },

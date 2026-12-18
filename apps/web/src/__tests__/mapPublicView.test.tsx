@@ -32,10 +32,13 @@ it('displays the link year, loads the coastline first and keeps private actions 
   const user = userEvent.setup();
   render(<PublicMapView code="sharing1" />);
   expect(await screen.findByTestId('canvas')).toHaveTextContent('footprints');
-  expect(request).toHaveBeenCalledWith('/api/public/map/sharing1', {
-    cache: 'no-store',
-    signal: expect.anything(),
-  });
+  expect(request).toHaveBeenCalledWith(
+    expect.stringMatching(/^\/api\/public\/map\/sharing1\?_fresh=.+/),
+    {
+      cache: 'no-store',
+      signal: expect.anything(),
+    }
+  );
   expect(screen.getByRole('heading')).toHaveTextContent('2025');
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   expect(screen.getByText('public.regional')).toBeInTheDocument();
@@ -59,6 +62,7 @@ it('lets the visitor retry a transient failure, then forgets the old map when th
   const { rerender } = render(<PublicMapView code="sharing1" />);
   await user.click(await screen.findByRole('button', { name: 'retry' }));
   expect(await screen.findByTestId('canvas')).toBeInTheDocument();
+  expect(request.mock.calls[0][0]).not.toBe(request.mock.calls[1][0]);
   rerender(<PublicMapView code="invalid2" />);
   expect(screen.queryByTestId('canvas')).not.toBeInTheDocument();
   expect(await screen.findByText('notFound')).toBeInTheDocument();
