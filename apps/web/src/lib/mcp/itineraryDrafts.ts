@@ -16,7 +16,7 @@ import {
 } from './itineraryEdits';
 import { writeEdits } from './itineraryEditWrite';
 import { z } from 'zod';
-import { idSchema } from '@travel-budget/contracts';
+import { idSchema, type TravelTime } from '@travel-budget/contracts';
 import { ROUTES } from '@/constants/routes';
 import { withLedgerV2 } from '@/lib/ledger';
 import { dayNumberForDate, toDateOnly } from '@/lib/itineraryDayTarget';
@@ -62,6 +62,7 @@ type Row = {
     time: string | null;
     endTime: string | null;
     endDayOffset: number | null;
+    travelTime?: TravelTime;
   };
 };
 type Draft = {
@@ -151,6 +152,8 @@ async function calendar(db: mongo.Db, trip: mongo.ObjectId, options: mongo.FindO
           'activities.time': 1,
           'activities.endTime': 1,
           'activities.endDayOffset': 1,
+          'activities.travelTime.mode': 1,
+          'activities.travelTime.minutes': 1,
           'activities.attachments.key': 1,
         },
       }
@@ -185,6 +188,7 @@ export function inspectProposal(
         time: target.time ?? null,
         endTime: target.endTime ?? null,
         endDayOffset: target.endDayOffset ?? null,
+        ...(target.travelTime && { travelTime: target.travelTime }),
       };
     }
     rows.push(row);
@@ -204,6 +208,7 @@ function previewEdits(proposal: ItineraryEdits, dates: DayDates, calendar: EditS
       id: a._id.toString(),
       title: a.title,
       time: a.time ?? null,
+      ...(a.travelTime && { travelTime: a.travelTime }),
     })),
   }));
   return { rows };

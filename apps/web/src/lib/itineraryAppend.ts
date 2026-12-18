@@ -7,6 +7,7 @@ import { dayNumberForDate } from '@/lib/itineraryDayTarget';
 import { createHash } from 'node:crypto';
 import { rebindAutoPhotosInTransaction } from '@/lib/photoItineraryTransaction';
 import { ItineraryDay } from '@/models';
+import type { TravelTime } from '@travel-budget/contracts';
 import { activitySchema } from '@/lib/validation';
 import mongoose from 'mongoose';
 
@@ -35,6 +36,7 @@ export type ItineraryAppendActivity = {
   title: string;
   type: ItineraryAppendActivityType;
   locationName?: string;
+  travelTime?: TravelTime;
   note?: string;
   confirmationCode?: string;
 };
@@ -71,6 +73,7 @@ function activityStorage(activity: ImportActivityWithAttachments): Record<string
     time: activity.time ?? null,
     end_time: activity.endTime ?? null,
     end_day_offset: activity.endDayOffset ?? null,
+    travel_time: activity.travelTime,
     title: activity.title,
     type: activity.type,
     location: null,
@@ -83,6 +86,7 @@ function activityStorage(activity: ImportActivityWithAttachments): Record<string
     time: validated.time,
     endTime: validated.end_time,
     endDayOffset: validated.end_day_offset,
+    ...(validated.travel_time && { travelTime: validated.travel_time }),
     title: validated.title,
     type: validated.type,
     location: null,

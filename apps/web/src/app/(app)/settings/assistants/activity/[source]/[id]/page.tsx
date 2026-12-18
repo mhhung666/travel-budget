@@ -32,6 +32,9 @@ export default async function Activity({ params, searchParams }: Props) {
   const detail = await activityDetail(db, actorId, target);
   const t = await getTranslations('assistants');
   const activityType = await getTranslations('itinerary.activities.types');
+  const travel = await getTranslations('travelTime');
+  const estimate = (duration: import('@travel-budget/contracts').TravelTime) =>
+    ' · ' + travel(duration.mode) + ' ' + travel('minutes', { minutes: duration.minutes });
   const category = await getTranslations('category');
   const format = await getFormatter();
   const back = (
@@ -119,7 +122,21 @@ export default async function Activity({ params, searchParams }: Props) {
             <span>{t('activity.after')}</span>
           </div>
           {detail.changes.map(
-            ({ field, before, after, label, unit, beforeType, afterType, summaryOnly }, i) => {
+            (
+              {
+                field,
+                before,
+                after,
+                label,
+                unit,
+                beforeType,
+                afterType,
+                beforeTravelTime,
+                afterTravelTime,
+                summaryOnly,
+              },
+              i
+            ) => {
               const render = (value: string | number | null) =>
                 value === null || value === ''
                   ? '—'
@@ -142,11 +159,13 @@ export default async function Activity({ params, searchParams }: Props) {
                       <span className="text-muted-foreground">
                         {render(before)}
                         {beforeType && ' · ' + activityType(beforeType)}
+                        {beforeTravelTime && estimate(beforeTravelTime)}
                       </span>
                       <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
                       <span className="font-medium">
                         {render(after)}
                         {afterType && ' · ' + activityType(afterType)}
+                        {afterTravelTime && estimate(afterTravelTime)}
                       </span>
                     </div>
                   )}

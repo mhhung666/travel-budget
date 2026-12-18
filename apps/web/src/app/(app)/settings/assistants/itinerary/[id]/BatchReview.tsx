@@ -1,6 +1,7 @@
 'use client';
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { TravelTimeReview } from './TravelTimeReview';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
@@ -112,6 +113,14 @@ export function BatchReview({
                   field('locationName' + suffix, t('replaceLocation'), item.locationName, 300)}
                 {item.note !== undefined &&
                   field('note' + suffix, t('replaceNote'), item.note, 5000)}
+                <TravelTimeReview
+                  previous={
+                    item.kind === 'update'
+                      ? labels.find((a) => a.id === item.activityId)?.travelTime
+                      : undefined
+                  }
+                  estimate={item.travelTime}
+                />
                 {item.time !== undefined && (
                   <p>
                     {trip('timing.startTime')} · {item.time ?? t('unset')}

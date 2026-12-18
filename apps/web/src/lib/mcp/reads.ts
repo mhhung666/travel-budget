@@ -1,4 +1,5 @@
 import { mongo } from 'mongoose';
+import { journeyConnections, travelTimeSchema } from '@travel-budget/contracts';
 import { readBudget } from '@/lib/budgetRead';
 import { sortActivities } from '@/lib/itineraryActivities';
 import { dateForDayNumber, dayNumberForDate, toDateOnly } from '@/lib/itineraryDayTarget';
@@ -55,6 +56,40 @@ export async function listTrips(db: mongo.Db, grant: ReadGrant) {
 type DayRange = { tripId: string; from?: string; to?: string; afterDay?: number };
 const pageSize = 14;
 
+// Build from a fixed allowlist even when the database driver returns additional fields.
+function publicDay(day: LeanDay, startDate: string | null) {
+  const activities = sortActivities(
+    (day.activities ?? []).map((a) => {
+      const estimate = a.travelTime && travelTimeSchema.safeParse(a.travelTime);
+      return {
+        id: a._id.toString(),
+        title: a.title,
+        type: a.type,
+        revision: a.revision,
+        time: a.time ?? null,
+        endTime: a.endTime ?? null,
+        endDayOffset: a.endDayOffset ?? null,
+        locationName: a.locationName ?? '',
+        ...(estimate?.success && { travelTime: estimate.data }),
+      };
+    })
+  );
+  const connections = journeyConnections(activities);
+  return {
+    id: day._id.toString(),
+    dayNumber: day.dayNumber,
+    title: day.title,
+    revision: day.revision,
+    date: startDate ? dateForDayNumber(startDate, day.dayNumber) : null,
+    activities: activities.map((a) => {
+      const connection = connections.get(a.id);
+      return connection?.departure
+        ? { ...a, departure: { time: connection.departure, previousDay: connection.previousDay } }
+        : a;
+    }),
+  };
+}
+
 // Only activity start days count. A continuation is represented by endDayOffset.
 export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
   const { tripId } = range;
@@ -105,6 +140,8 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
               'activities.endTime': 1,
               'activities.endDayOffset': 1,
               'activities.locationName': 1,
+              'activities.travelTime.mode': 1,
+              'activities.travelTime.minutes': 1,
             },
           }
         )
@@ -116,25 +153,7 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
         startDate,
         endDate,
         nextAfterDay: days.length > pageSize ? days[pageSize - 1].dayNumber : null,
-        days: days.slice(0, pageSize).map((day) => ({
-          id: day._id.toString(),
-          dayNumber: day.dayNumber,
-          title: day.title,
-          revision: day.revision,
-          date: startDate ? dateForDayNumber(startDate, day.dayNumber) : null,
-          activities: sortActivities(
-            (day.activities ?? []).map((a) => ({
-              id: a._id.toString(),
-              title: a.title,
-              type: a.type,
-              revision: a.revision,
-              time: a.time ?? null,
-              endTime: a.endTime ?? null,
-              endDayOffset: a.endDayOffset ?? null,
-              locationName: a.locationName ?? '',
-            }))
-          ),
-        })),
+        days: days.slice(0, pageSize).map((day) => publicDay(day, startDate)),
       };
     },
     true

@@ -120,11 +120,16 @@ const createExpenseInstructions =
   splitInstructions +
   categoryInstructions;
 const expenseBatchInstructions = createExpenseInstructions + batchInstructions;
+const travelInstructions =
+  'Optional travelTime {mode, minutes} reserves 1–1440 whole minutes BEFORE the stop. Use a user-supplied estimate, never invent a route. ';
 const dayBatchInstructions =
+  travelInstructions +
   'Admin only. Read get_itinerary first. Append only, one item per date. Use expectedDay null and dayTitle for new dates, omit dayTitle for existing dates. Specify overnight offsets. Optional activity uploadIds require itinerary:attach. ' +
   batchInstructions;
 
 const editInstructions =
+  travelInstructions +
+  'On update omit travelTime to keep it or use null to clear. For legacy transport omit type to preserve or select flight or ground_transport. ' +
   'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. Optional uploadIds attach uploaded ticket files (requires itinerary:attach, max 10 per activity, preserving existing attachments). order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
 const changeInstructions =
   'Use get_expense revision as expectedRevision and ledger.baseCurrency. Retry only with identical input and requestId.';
@@ -187,7 +192,7 @@ const tools = {
   get_itinerary: {
     scope: 'itinerary:read',
     description:
-      'Read up to 14 itinerary days ordered by activity start day. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
+      'Read up to 14 itinerary days ordered by activity start day. travelTime is a time allowance before a stop. departure.time is local and previousDay marks the preceding date. Cross-midnight activities are listed on their start day only. Ticket files, codes and notes are excluded. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
     schema: z
       .strictObject({
         tripId: idSchema,
@@ -220,7 +225,8 @@ const tools = {
   propose_itinerary: {
     scope: 'itinerary:draft',
     description:
-      'Propose itinerary drafts for the authorizing admin. Read trip dates and revisions with get_itinerary first. One operation per date. Append to a versioned day or set expectedDay null and dayTitle for a new date. Optional activities[].uploadIds from prepare_attachment_upload require itinerary:attach. Reschedule replaces the times of one activity on its original date. Explicitly specify cross-day offsets. Return reviewUrl. Each day requires separate Web confirmation.',
+      travelInstructions +
+      'Propose itinerary drafts for the authorizing admin. Read trip dates and revisions with get_itinerary first. One operation per date. Append to a versioned day or set expectedDay null and dayTitle for a new date. Optional activities[].uploadIds from prepare_attachment_upload require itinerary:attach. Reschedule replaces times on the original date and preserves travelTime. Explicitly specify cross-day offsets. Return reviewUrl. Each day requires separate Web confirmation.',
     schema: itineraryProposalSchema,
   },
   list_members: {
@@ -322,7 +328,8 @@ const tools = {
     scope: 'itinerary:write',
     schema: itineraryWriteSchema,
     description:
-      'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Append activities or reschedule one activity on one date using get_itinerary dates and revisions. Optional activities[].uploadIds from prepare_attachment_upload require itinerary:attach. For overlaps use propose_itinerary. Retry only with identical input and requestId.',
+      travelInstructions +
+      'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Append activities or reschedule one activity on one date using get_itinerary dates and revisions. Optional activities[].uploadIds from prepare_attachment_upload require itinerary:attach. Reschedule preserves travelTime. For overlaps use propose_itinerary. Retry only with identical input and requestId.',
   },
   create_expense: {
     scope: 'expenses:write',

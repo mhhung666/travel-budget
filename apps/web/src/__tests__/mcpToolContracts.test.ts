@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
-import { expenseCategories, quickExpenseItems, travelExpenseItems } from '@travel-budget/contracts';
+import { ITINERARY_APPEND_ACTIVITY_TYPES } from '@/lib/itineraryLimits';
+import {
+  TRAVEL_MODES,
+  expenseCategories,
+  quickExpenseItems,
+  travelExpenseItems,
+} from '@travel-budget/contracts';
 import { CATEGORY_CODES } from '@/constants/categories';
 import { allTripAccess, tripScopes } from '@/lib/mcp/access';
 import { listTools } from '@/lib/mcp/tools';
@@ -48,4 +54,24 @@ it('keeps expense writes, filters and budget categories aligned with all editabl
   });
   expect(find('list_expenses').description).toContain('itineraryDayTotal');
   expect(find('get_expense').description).toContain('expenses:edit');
+});
+
+it('advertises the same six travel modes and eight selectable types for every itinerary write', () => {
+  for (const name of [
+    'propose_itinerary',
+    'update_itinerary',
+    'propose_itinerary_batch',
+    'append_itinerary_batch',
+    'propose_itinerary_edits',
+    'edit_itinerary',
+  ]) {
+    const { inputSchema, description } = find(name);
+    const contract = JSON.stringify(inputSchema);
+    expect(contract).toContain('"travelTime"');
+    expect(contract).toContain(JSON.stringify(TRAVEL_MODES));
+    expect(contract).toContain(JSON.stringify(ITINERARY_APPEND_ACTIVITY_TYPES));
+    expect(contract).not.toContain('"transport"');
+    expect(description).toContain('travelTime');
+  }
+  expect(find('get_itinerary').description).toContain('previousDay');
 });

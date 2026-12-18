@@ -5,6 +5,7 @@ import {
   idSchema,
   itineraryActivityInput,
   itineraryEndDayOffsetSchema,
+  travelTimeSchema,
 } from '@travel-budget/contracts';
 import {
   ITINERARY_APPEND_ACTIVITY_TYPES,
@@ -29,6 +30,7 @@ const appendActivity = z
     endDayOffset: itineraryEndDayOffsetSchema.optional(),
     title: z.string().trim().min(1).max(limits.activityTitleCharacters),
     type: z.enum(ITINERARY_APPEND_ACTIVITY_TYPES),
+    travelTime: travelTimeSchema.optional(),
     locationName: z.string().trim().min(1).max(limits.locationNameCharacters).optional(),
     uploadIds: uploadIdListSchema.optional(),
   })

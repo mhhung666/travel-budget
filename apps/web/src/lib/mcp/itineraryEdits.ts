@@ -5,6 +5,8 @@ import {
   dateSchema,
   idSchema,
   itineraryActivityInput,
+  travelTimeSchema,
+  type TravelTime,
 } from '@travel-budget/contracts';
 import { ITINERARY_WRITE_LIMITS as limits } from '@/lib/itineraryLimits';
 import { dayNumberForDate } from '@/lib/itineraryDayTarget';
@@ -31,7 +33,7 @@ const target = { activityId: id, expectedActivityRevision: revision };
 const fields = itineraryActivityInput
   .pick({
     title: true,
-    type: true,
+    travelTime: true,
     locationName: true,
     note: true,
     time: true,
@@ -39,6 +41,8 @@ const fields = itineraryActivityInput
     endDayOffset: true,
   })
   .extend({
+    // Keep legacy transport on existing activities by omission only.
+    type: itineraryActivityInput.shape.type.exclude(['transport']),
     title: z.string().trim().min(1).max(limits.activityTitleCharacters),
     note: z.string().max(limits.activityNoteCharacters),
   })
@@ -47,7 +51,8 @@ const change = z.discriminatedUnion('kind', [
   fields.extend({
     kind: z.literal('add'),
     title: fields.shape.title.unwrap(),
-    type: fields.shape.type.unwrap().exclude(['transport']),
+    type: fields.shape.type.unwrap(),
+    travelTime: travelTimeSchema.optional(),
     uploadIds: uploadIdListSchema.optional(),
   }),
   fields.extend({
@@ -88,7 +93,7 @@ export const itineraryEditsSchema = z
   });
 export type ItineraryEdits = z.infer<typeof itineraryEditsSchema>;
 export type EditDay = ItineraryEdits['edits'][number];
-export type EditLabel = { id: string; title: string; time: string | null };
+export type EditLabel = { id: string; title: string; time: string | null; travelTime?: TravelTime };
 
 export function editUploadIds(input: ItineraryEdits): string[] {
   return input.edits.flatMap((day) =>
@@ -223,6 +228,7 @@ export function planEdits(
         activityId: _id,
         expectedActivityRevision: _revision,
         toDate,
+        travelTime,
         uploadIds,
         ...patch
       } = item;
@@ -230,7 +236,7 @@ export function planEdits(
       if (
         !destination ||
         (toDate && destination === day) ||
-        (!toDate && !Object.keys(patch).length && !uploadIds?.length)
+        (!toDate && travelTime === undefined && !Object.keys(patch).length && !uploadIds?.length)
       )
         return invalid;
       const existingAttachments = source.attachments ?? [];
@@ -251,6 +257,8 @@ export function planEdits(
           : {}),
         revision: source.revision + 1,
       };
+      if (travelTime === null) delete activity.travelTime;
+      else if (travelTime) activity.travelTime = travelTime;
       // Plain text cannot supply coordinates. Never keep a pin at a replaced place.
       if (patch.locationName !== undefined) activity.location = null;
       if (toDate || 'time' in patch || 'endTime' in patch || 'endDayOffset' in patch)

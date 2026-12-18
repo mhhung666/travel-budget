@@ -312,11 +312,14 @@ export async function undoActivity(db: mongo.Db, actorId: string, input: unknown
                   throw new TripWriteError('CONFLICT');
                 if (item.previous.title !== undefined && !item.previous.title.trim())
                   throw new TripWriteError('VALIDATION_ERROR');
+                const { travelTime, ...previous } = item.previous;
                 const restored = {
                   ...activities[idx],
-                  ...item.previous,
+                  ...previous,
                   revision: activities[idx].revision + 1,
                 };
+                if (travelTime === null) delete restored.travelTime;
+                else if (travelTime) restored.travelTime = travelTime;
                 if (
                   ('time' in item.previous ||
                     'endTime' in item.previous ||

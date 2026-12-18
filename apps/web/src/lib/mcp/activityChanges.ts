@@ -7,6 +7,7 @@ import {
   MAX_EXPENSE_MEMBERS,
   MAX_EXPENSE_DESCRIPTION,
   type ActivityLink,
+  type TravelTime,
   type BudgetFields,
   type ExpenseEditContext,
 } from '@travel-budget/contracts';
@@ -57,6 +58,8 @@ export type ActivityChange = {
   unit?: string;
   beforeType?: string;
   afterType?: string;
+  beforeTravelTime?: TravelTime;
+  afterTravelTime?: TravelTime;
 };
 export type ItineraryUndoActivity = {
   activityId: string;
@@ -67,6 +70,7 @@ export type ItineraryUndoActivity = {
     locationName?: string;
     location?: LeanActivity['location'];
     note?: string;
+    travelTime?: TravelTime | null;
     time?: string | null;
     endTime?: string | null;
     endDayOffset?: number | null;
@@ -145,7 +149,12 @@ export function auditChanges(
   undoBlockedReason?: 'incomplete'
 ): Audit {
   const delta = changes.filter(
-    (c) => c.summaryOnly || c.before !== c.after || c.beforeType !== c.afterType
+    (c) =>
+      c.summaryOnly ||
+      c.before !== c.after ||
+      c.beforeType !== c.afterType ||
+      c.beforeTravelTime?.mode !== c.afterTravelTime?.mode ||
+      c.beforeTravelTime?.minutes !== c.afterTravelTime?.minutes
   );
   return {
     changes: delta,
@@ -194,7 +203,13 @@ export function dayChanges(
   if (day.kind === 'append') {
     if (day.dayTitle) changes.push({ field: 'dayTitle', before: null, after: day.dayTitle });
     for (const a of day.activities)
-      changes.push({ field: 'activity', before: null, after: activityText(a), afterType: a.type });
+      changes.push({
+        field: 'activity',
+        before: null,
+        after: activityText(a),
+        afterType: a.type,
+        ...(a.travelTime && { afterTravelTime: a.travelTime }),
+      });
     return auditChanges(changes);
   }
   if (original) {
@@ -224,7 +239,11 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
     new Map(
       list.map((a, i) => [
         a._id.toString(),
-        { text: (day.edit.order ? i + 1 + '. ' : '') + activityText(a), type: a.type },
+        {
+          text: (day.edit.order ? i + 1 + '. ' : '') + activityText(a),
+          type: a.type,
+          travelTime: a.travelTime,
+        },
       ])
     );
   const prev = describe(prior);
@@ -236,6 +255,8 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
       after: next.get(id)?.text ?? null,
       beforeType: prev.get(id)?.type,
       afterType: next.get(id)?.type,
+      ...(prev.get(id)?.travelTime && { beforeTravelTime: prev.get(id)?.travelTime }),
+      ...(next.get(id)?.travelTime && { afterTravelTime: next.get(id)?.travelTime }),
     });
   }
   // A note edit or clearing a pin can leave all displayed activity text unchanged.
@@ -285,6 +306,7 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
       previous.location = source.location ?? null;
     }
     if (item.note !== undefined) previous.note = source.note ?? '';
+    if (item.travelTime !== undefined) previous.travelTime = source.travelTime ?? null;
     if (item.time !== undefined) previous.time = source.time ?? null;
     if (item.endTime !== undefined) previous.endTime = source.endTime ?? null;
     if (item.endDayOffset !== undefined) previous.endDayOffset = source.endDayOffset ?? null;

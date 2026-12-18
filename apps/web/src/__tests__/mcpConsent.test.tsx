@@ -948,7 +948,12 @@ it('shows the target and requests explicit deletion confirmation on an editable 
           dayTitle: 'Day',
           changes: [
             { kind: 'delete', activityId: id, expectedActivityRevision: 0 },
-            { kind: 'add', title: 'Museum', type: 'sightseeing' },
+            {
+              kind: 'add',
+              title: 'Museum',
+              type: 'sightseeing',
+              travelTime: { mode: 'walk', minutes: 25 },
+            },
           ],
         },
       ]}
@@ -958,6 +963,7 @@ it('shows the target and requests explicit deletion confirmation on an editable 
     />
   );
   expect(screen.getByText(/Old stop/)).toBeVisible();
+  expect(screen.getByText(/heading · walk minutes/)).toBeVisible();
   expect(screen.getByLabelText('acceptDeletion')).toBeRequired();
   fireEvent.click(screen.getByRole('button', { name: 'applyBatch' }));
   expect(decide).not.toHaveBeenCalled();
@@ -978,13 +984,21 @@ it('preserves edits when an overlap needs acknowledgment and displays the explic
         dayTitle: 'Flight',
         date: '2028-02-29',
         activities: [
-          { type: 'flight', title: 'Outbound', time: '23:30', endTime: '06:00', endDayOffset: 1 },
+          {
+            type: 'flight',
+            title: 'Outbound',
+            time: '23:30',
+            endTime: '06:00',
+            endDayOffset: 1,
+            travelTime: { mode: 'metro', minutes: 50 },
+          },
         ],
       }}
       overlap={false}
       decide={decide}
     />
   );
+  expect(screen.getByText(/heading · metro minutes/)).toBeVisible();
   expect(screen.getByLabelText('timing.endDate')).toHaveValue('2028-03-01');
   fireEvent.change(screen.getByLabelText('activities.title'), {
     target: { value: 'Red-eye' },

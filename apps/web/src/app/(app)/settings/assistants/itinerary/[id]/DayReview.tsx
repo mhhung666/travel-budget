@@ -1,14 +1,20 @@
 'use client';
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { itineraryActivityTiming } from '@travel-budget/contracts';
+import { TravelTimeReview } from './TravelTimeReview';
+import { itineraryActivityTiming, type TravelTime } from '@travel-budget/contracts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
 import type { AttachmentPreview } from '@/lib/mcp/attachmentSchemas';
 import type { DayProposal } from '@/lib/mcp/itineraryProposal';
 
-type Timing = { time?: string | null; endTime?: string | null; endDayOffset?: number | null };
+type Timing = {
+  travelTime?: TravelTime;
+  time?: string | null;
+  endTime?: string | null;
+  endDayOffset?: number | null;
+};
 export type Feedback = 'unknown' | 'missingDraft' | 'overlap' | 'invalidDay' | null;
 
 function ends(date: string, item: Timing) {
@@ -88,6 +94,7 @@ export function DayReview({
       {original && (
         <div className="rounded-lg bg-muted p-3">
           <p className="break-words font-medium">{original.title}</p>
+          <TravelTimeReview estimate={original.travelTime} />
           <p className="mt-1 text-sm text-muted-foreground">
             {t('original', {
               amount: [
@@ -108,6 +115,7 @@ export function DayReview({
               <legend className="pr-2 text-sm font-semibold">
                 {i + 1} · {trip('activities.types.' + item.type)}
               </legend>
+              <TravelTimeReview estimate={item.travelTime} />
               <div className="grid gap-3 sm:grid-cols-2">
                 {field('title:' + i, trip('activities.title'), item.title, 'text', true)}
                 {field(

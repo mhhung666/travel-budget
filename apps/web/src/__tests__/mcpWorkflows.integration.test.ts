@@ -11,6 +11,7 @@ import { allTripAccess, tripScopes, type OAuthGrant } from '@/lib/mcp/access';
 import { recentActivity } from '@/lib/mcp/activity';
 import { activityDetail, undoActivity } from '@/lib/mcp/activityDetail';
 import { checklistReview, decideChecklist } from '@/lib/mcp/checklistDrafts';
+import { decideItinerary, itineraryReview } from '@/lib/mcp/itineraryDrafts';
 import { decideLedger, ledgerReview } from '@/lib/mcp/ledgerDrafts';
 import { decideNote, noteReview } from '@/lib/mcp/noteDrafts';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
@@ -432,6 +433,180 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       canUndo: false,
       restoredAt: expect.any(Date),
     });
+  });
+
+  it('keeps travel reserves through append, reschedule, reviewed edits, clear and undo', async () => {
+    const travelTime = { mode: 'metro', minutes: 120 };
+    const seed = itineraryBatch();
+    const days = seed.days.map((d) => ({
+      ...d,
+      activities: d.activities.map((a) => ({ ...a, travelTime })),
+    }));
+    expect(await invoke(alice, 'append_itinerary_batch', { ...dates, days })).toMatchObject({
+      status: 'applied',
+    });
+    const read = () => invoke(bob, 'get_itinerary', { from: end, to: end });
+    expect(await read()).toMatchObject({
+      days: [{ activities: [{ travelTime, departure: { time: '23:30', previousDay: true } }] }],
+    });
+    expect((await webDays())[1].activities[0]).toMatchObject({ travel_time: travelTime });
+    const native = () => withLedgerV2(() => mobileItinerary(bob.actorId, tripId));
+    expect((await native()).days[1].activities[0].travelTime).toEqual(travelTime);
+    const target = async () => {
+      const day = (await webDays())[1],
+        stop = day.activities[0];
+      return {
+        date: end,
+        expectedDay: { id: day.id, revision: day.revision },
+        activityId: stop.id,
+        expectedActivityRevision: stop.revision,
+      };
+    };
+    expect(
+      await invoke(alice, 'update_itinerary', {
+        ...dates,
+        requestId: randomUUID(),
+        days: [
+          {
+            ...(await target()),
+            kind: 'reschedule',
+            time: '03:00',
+            endTime: '04:00',
+            endDayOffset: 0,
+          },
+        ],
+      })
+    ).toMatchObject({ status: 'applied' });
+    expect(await read()).toMatchObject({
+      days: [{ activities: [{ travelTime, departure: { time: '01:00', previousDay: false } }] }],
+    });
+    const change = async (fields: object) => {
+      const { date, expectedDay, ...activity } = await target();
+      return {
+        ...dates,
+        requestId: randomUUID(),
+        edits: [{ date, expectedDay, changes: [{ kind: 'update', ...activity, ...fields }] }],
+      };
+    };
+    for (const minutes of [0, 1441, 2.5]) {
+      expect(
+        await invoke(
+          alice,
+          'edit_itinerary',
+          await change({ travelTime: { mode: 'walk', minutes } })
+        )
+      ).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+    }
+    const next = { mode: 'walk', minutes: 20 };
+    const draft = await invoke(
+      alice,
+      'propose_itinerary_edits',
+      await change({ travelTime: next })
+    );
+    const id = z.object({ draftId: z.string() }).parse(draft).draftId;
+    const review = await itineraryReview(db, alice.actorId, id);
+    expect(review?.days[0].proposal).toMatchObject({
+      labels: [{ travelTime }],
+      edits: [{ changes: [{ travelTime: next }] }],
+    });
+    const form = new FormData();
+    form.set('decision', 'apply');
+    form.set('travelTime:0:0', '999');
+    expect(
+      await decideItinerary(
+        db,
+        { actorId: alice.actorId, tripId, id, operationId: review!.operationId, date: end },
+        form
+      )
+    ).toBe('applied');
+    expect((await native()).days[1].activities[0].travelTime).toEqual(next);
+    const before = await history(alice);
+    const clear = await change({ travelTime: null });
+    expect(await invoke(alice, 'edit_itinerary', clear)).toMatchObject({ status: 'applied' });
+    expect((await native()).days[1].activities[0]).not.toHaveProperty('travelTime');
+    expect(JSON.stringify(await read())).not.toMatch(/departure|travelTime/);
+    const entry = (await history(alice)).find((e) => !before.some((prev) => prev.key === e.key))!;
+    expect(await activityDetail(db, alice.actorId, entry)).toMatchObject({
+      canUndo: true,
+      changes: [{ field: 'activity', beforeTravelTime: next }],
+    });
+    await undoActivity(db, alice.actorId, entry);
+    expect(await read()).toMatchObject({
+      days: [{ activities: [{ travelTime: next, departure: { time: '02:40' } }] }],
+    });
+    expect(await invoke(alice, 'edit_itinerary', clear)).toMatchObject({ status: 'applied' });
+    expect((await native()).days[1].activities[0].travelTime).toEqual(next);
+  });
+
+  it('allows legacy transport to survive edits but never accepts it as a new type', async () => {
+    const datesForAppend = { date: start, expectedDay: null, dayTitle: 'Departure' };
+    const create = (type: string) =>
+      invoke(alice, 'update_itinerary', {
+        ...dates,
+        requestId: randomUUID(),
+        days: [
+          {
+            ...datesForAppend,
+            kind: 'append',
+            activities: [{ type, title: 'Stop', travelTime: { mode: 'bus', minutes: 1440 } }],
+          },
+        ],
+      });
+    expect(await create('transport')).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+    expect(await create('ground_transport')).toMatchObject({ status: 'applied' });
+    await db
+      .collection('itinerarydays')
+      .updateOne(
+        { trip },
+        {
+          $set: {
+            'activities.0.type': 'transport',
+            'activities.0.confirmationCode': 'private-code',
+          },
+        }
+      );
+    const day = (await webDays())[0];
+    const stop = day.activities[0];
+    const patch = (fields: object) =>
+      invoke(alice, 'edit_itinerary', {
+        ...dates,
+        requestId: randomUUID(),
+        edits: [
+          {
+            date: start,
+            expectedDay: { id: day.id, revision: day.revision },
+            changes: [
+              {
+                kind: 'update',
+                activityId: stop.id,
+                expectedActivityRevision: stop.revision,
+                ...fields,
+              },
+              {
+                kind: 'add',
+                type: 'food',
+                title: 'Lunch',
+                travelTime: { mode: 'walk', minutes: 1 },
+              },
+            ],
+          },
+        ],
+      });
+    expect(await patch({ type: 'transport' })).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+    expect(await patch({ title: 'Updated' })).toMatchObject({ status: 'applied' });
+    const read = await invoke(alice, 'get_itinerary');
+    expect(read).toMatchObject({
+      days: [
+        {
+          activities: [
+            { type: 'transport', title: 'Updated', travelTime: { minutes: 1440 } },
+            { title: 'Lunch', travelTime: { minutes: 1 } },
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(read)).not.toMatch(/private-code|confirmationCode|attachments|departure/);
+    expect((await webDays())[0].activities[0].confirmation_code).toBe('private-code');
   });
 
   it('rolls back both the note and the grant write when the review receipt cannot commit', async () => {

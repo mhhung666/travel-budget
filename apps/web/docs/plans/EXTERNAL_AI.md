@@ -157,6 +157,12 @@ P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，�
 - 修改支出的 `basic`、`split` 都可傳 `changes.itineraryActivity`，省略保留、傳物件換活動、傳 `null` 解除。活動和分攤日各自獨立，移動活動會保留連結，刪除活動只解除活動連結，支出與原分攤日不變。
 - 指定、修改或解除活動需同團行程讀取權限。審核頁顯示原活動與新選擇，送出時重新檢查授權、行程日及活動版本。審核前若活動已移動、修改或刪除，請重新讀取後再提案。復原修改時若原活動已不在原日，整筆復原會中止。
 
+### 活動前的交通預留
+
+- 追加、批次追加及進階新增／修改活動都可指定 `travelTime: {mode, minutes}`。使用者提供的估計以整數分鐘表示（1–1440），交通方式選用 `walk`、`metro`、`bus`、`train`、`car` 或 `other`。進階修改傳 `null` 清除，省略及單純改時刻都保留原估計。
+- `get_itinerary` 回傳已設定的 `travelTime`。有開始時刻時，[共用算法](../../../../packages/contracts/src/travelTime.ts)另回傳建議出發的當地時間 `departure.time` 和是否要前一天出發的 `departure.previousDay`。這是活動前預留時間，未查詢即時路況。
+- Web 草稿與操作紀錄可核對估計，符合[復原條件](#p15-操作紀錄明細與復原)的修改會還原原值。舊活動的 `transport` 仍可讀取，編輯時省略 `type` 即可保留。新增或改類型沿用 Web 八類，交通請選 `flight` 或 `ground_transport`。
+
 ## P19 支出關聯行程日
 
 沿用 [Expense.itineraryDays](../../src/models/Expense.ts) 與現有支出／行程權限，無須新增 OAuth scope、環境變數、資料庫遷移或 MCP 工具，原生 `/api/v2` 契約維持不變。
@@ -560,7 +566,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `get_trip_settings` | `trip-settings:read`（限管理員） | 讀取旅行名稱、說明、起訖日期、目的地座標、基準幣別與版本 |
 | `propose_trip_create`、`create_trip` | `trip-create:draft`（直接寫入需 `trip-create:write`，僅全旅行授權） | 建立新旅行草稿或直接建立，由本人擔任管理員 |
 | `propose_trip_update`、`update_trip` | `trip-settings:read`、`trip-settings:draft`（直接寫入需 `trip-settings:write`，限管理員） | 提案或直接修改旅行名稱、說明、起訖日期與目的地座標 |
-| `get_itinerary` | `itinerary:read` | 指定旅行與日期範圍讀取日和活動 ID、標題、時間、跨日、地點名稱與版本，排除日說明、備註、訂位碼與票券 |
+| `get_itinerary` | `itinerary:read` | 指定旅行與日期範圍讀取日和活動 ID、標題、時間、跨日、[交通預留](#活動前的交通預留)、地點名稱與版本，排除日說明、備註、訂位碼與票券 |
 | `propose_itinerary` | `itinerary:read`、`itinerary:draft`（限管理員，含 `uploadIds` 另需 `itinerary:attach`） | 1–14 天，每日可追加活動或調整一個活動在原日的時間，逐日審核 |
 | `update_itinerary` | 同上，另需 `itinerary:write` | 直接寫入，限 1 天，追加活動或調整一個活動在原日的時間 |
 | `propose_itinerary_batch`、`append_itinerary_batch` | `itinerary:read`、`itinerary:draft`（限管理員，直接寫入另需 `itinerary:write`，含 `uploadIds` 另需 `itinerary:attach`） | 1–10 天，僅追加活動，每個日期使用獨立的 `requestId`，可逐日重試 |
