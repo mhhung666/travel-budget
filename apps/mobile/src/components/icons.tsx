@@ -1,8 +1,14 @@
 import { ActivityIndicator, View, type ViewStyle } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { TravelIcon } from './TravelIcon';
 import { sizing } from '@/theme/tokens';
 
 export type IconName =
+  | 'ledger'
+  | 'record'
+  | 'wallet'
+  | 'luggage'
+  | 'copy'
   | 'trips'
   | 'stats'
   | 'bell'
@@ -97,8 +103,40 @@ const travelNames = {
   receipt: 'other',
 } as const;
 
+// Keep action symbols distinct from category glyphs (notably “other”).
+const actions = {
+  ledger:
+    'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 0v18m3.5-13h5m-5 4h3.5',
+  record:
+    'M5 3l2.3 1.6L9.6 3 12 4.6 14.4 3l2.3 1.6L19 3v18l-2.3-1.6-2.3 1.6L12 19.4 9.6 21l-2.3-1.6L5 21V3Zm3.5 6h7m-7 4h7m-7 4h3',
+  wallet:
+    'M3 7.5 16 3a1 1 0 0 1 1.4 1v3M4.8 7H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a1 1 0 0 1 1-1Zm16 5h-4.2a2 2 0 0 0 0 4h4.2',
+  luggage:
+    'M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M6 6h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm2 0v14m8-14v14m-9 0v2m10-2v2',
+  copy: 'M8 8h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V8Zm7-3a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2',
+};
+
 /** Decorative native outlines: their owning control supplies the translated accessible label. */
 export function Icon({ name, color }: { name: IconName; color: string }) {
+  if (Object.hasOwn(actions, name))
+    return (
+      <Svg
+        accessible={false}
+        pointerEvents="none"
+        width={sizing.icon}
+        height={sizing.icon}
+        viewBox="0 0 24 24"
+      >
+        <Path
+          d={actions[name as keyof typeof actions]}
+          stroke={color}
+          fill="none"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    );
   if (Object.hasOwn(travelNames, name))
     return (
       <TravelIcon

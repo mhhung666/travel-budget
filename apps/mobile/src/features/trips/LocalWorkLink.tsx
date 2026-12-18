@@ -9,8 +9,9 @@ import { spacing } from '@/theme/tokens';
 /** Account-scoped local records only; counts never expose trip names or replace draft state. */
 export function LocalWorkLink({
   disabled = false,
+  alertsOnly = false,
   testID = 'local-work',
-}: { disabled?: boolean; testID?: string } = {}) {
+}: { disabled?: boolean; alertsOnly?: boolean; testID?: string } = {}) {
   const { queue, operations, queueCount, operationCount, showOperations } = useLocalWorkCounts();
   const t = useMessages();
   const failed = queue.isError || (showOperations && operations.isError);
@@ -21,6 +22,8 @@ export function LocalWorkLink({
   ]
     .filter(Boolean)
     .join(' · ');
+  // The global bar keeps /work reachable even when neither queue has an alert.
+  if (alertsOnly && !failed && !loading && !counts) return null;
   return (
     <View style={{ gap: spacing.tiny }}>
       <EntryGroup

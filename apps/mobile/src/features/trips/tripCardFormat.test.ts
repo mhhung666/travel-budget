@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { messages } from '@/i18n/messages';
 import { cardDates, cardMoney, cardPhase, cardSummaryColumns } from './tripCardFormat';
+import { listClockDate } from '@/i18n/format';
 
 it.each(['zh', 'zh-CN', 'en', 'jp'] as const)(
   'card amounts keep ISO codes and cents without symbols in %s',
@@ -24,7 +25,11 @@ it.each(['zh', 'zh-CN', 'en', 'jp'] as const)(
     expect(single.match(/2027/g)).toHaveLength(1);
     const sameYear = cardDates({ startDate: '2027-01-12', endDate: '2027-01-18' }, t, locale);
     expect(sameYear).toContain('2027');
-    if (locale !== 'en') expect(sameYear).toBe('2027年1月12日 – 1月18日');
+    expect(sameYear).toBe(locale === 'en' ? '1/12/2027 – 1/18' : '2027/1/12 – 1/18');
+    const clock = listClockDate(new Date(2027, 0, 12, 0, 1), locale);
+    expect(clock).toBe(
+      { zh: '1/12週二', 'zh-CN': '1/12周二', en: 'Tue, 1/12', jp: '1/12(火)' }[locale]
+    );
     const crossYear = cardDates({ startDate: '2026-12-31', endDate: '2027-01-01' }, t, locale);
     expect(crossYear).toContain('2026');
     expect(crossYear).toContain('2027');

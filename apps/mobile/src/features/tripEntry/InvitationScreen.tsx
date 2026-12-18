@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { ApiError } from '@/api/client';
-import { invitationSchema } from '@/api/contracts';
+import { requestInvitation } from './requestInvitation';
 import { Action, Card, DetailRow, Notice, Page } from '@/components/ui';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useDraftCatalog } from '@/features/localDrafts/provider';
@@ -41,10 +41,7 @@ export function InvitationScreen({ id }: { id: string }) {
     const controller = new AbortController();
     const scope = { environment: manager.api.environment, accountId };
     const version = catalog.accessVersion(scope, id);
-    void manager
-      .requestAs(accountId, `/trips/${encodeURIComponent(id)}/invitation`, invitationSchema, {
-        signal: controller.signal,
-      })
+    void requestInvitation(manager, accountId, id, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted)
           setResult(

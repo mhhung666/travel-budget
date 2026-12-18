@@ -1,0 +1,17 @@
+appId: ${MAESTRO_APP_ID}
+---
+# A list card opens the itinerary. The summary is a separate tab within the same trip.
+- extendedWaitUntil:
+    visible:
+      id: 'trip-tab-index|trip-navigation-menu'
+    timeout: 30000
+- runFlow:
+    when:
+      notVisible:
+        id: trip-tab-index
+    commands:
+      - tapOn:
+          id: trip-navigation-menu
+- tapOn:
+    id: trip-tab-index
+- waitForAnimationToEnd

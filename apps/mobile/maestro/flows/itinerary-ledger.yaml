@@ -11,6 +11,7 @@ appId: ${MAESTRO_APP_ID}
 - tapOn:
     id: trip-${MAESTRO_TRIP_ID}
     point: '30%,60%'
+- runFlow: show-overview.yaml
 - waitForAnimationToEnd
 - scrollUntilVisible:
     direction: DOWN

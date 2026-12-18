@@ -84,6 +84,7 @@ export function Action({
   busy = false,
   variant,
   compact = false,
+  density = 'regular',
   icon,
   testID,
   expanded,
@@ -97,6 +98,7 @@ export function Action({
   busy?: boolean;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   compact?: boolean;
+  density?: 'regular' | 'list';
   icon?: IconName;
   testID?: string;
   expanded?: boolean;
@@ -159,9 +161,13 @@ export function Action({
                     ? p.primary
                     : kind === 'danger'
                       ? p.dangerFill
-                      : p.controlBorder,
+                      : density === 'list'
+                        ? p.border
+                        : p.controlBorder,
           borderWidth: focused && !blocked ? 2 : sizing.border,
-          paddingVertical: spacing.compact - (focused && !blocked ? 1 : 0),
+          paddingVertical:
+            (density === 'list' ? spacing.small : spacing.compact) - (focused && !blocked ? 1 : 0),
+          gap: density === 'list' ? spacing.tiny : spacing.small,
           paddingHorizontal:
             (compact ? spacing.small : spacing.medium) - (focused && !blocked ? 1 : 0),
         },
@@ -177,6 +183,7 @@ export function Action({
           <Text
             style={[
               styles.buttonLabel,
+              density === 'list' && typography.label,
               {
                 color: contentColor(pressed),
               },

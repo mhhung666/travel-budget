@@ -38,7 +38,7 @@ export function TravelPass({
 }) {
   const p = usePalette();
   const { fontScale, width } = useWindowDimensions();
-  const large = fontScale > 1.25 || width < 350;
+  const wide = fontScale > 1.25 || width < 350 || (value?.length ?? 0) > 10;
   return (
     <View
       style={{
@@ -79,16 +79,16 @@ export function TravelPass({
               position: 'absolute',
               right: 0,
               bottom: 0,
-              width: large ? '32%' : '46%',
+              width: wide ? '32%' : '46%',
               height: '100%',
               maxWidth: 210,
-              opacity: large ? 0.35 : 1,
+              opacity: wide ? 0.35 : 1,
             }}
           >
             <Skyline />
           </View>
         </View>
-        <View style={{ maxWidth: large ? '85%' : '59%', gap: spacing.tiny }}>
+        <View style={{ maxWidth: wide ? '85%' : '59%', gap: spacing.tiny }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.small }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#ffd28b' }} />
             <Text

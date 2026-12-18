@@ -106,3 +106,19 @@ it('a refused read does not present a missed stop as a free day', async () => {
   expect(screen.queryByText('ticket')).toBeNull();
   expect(screen.getByText('unknown')).toBeVisible();
 });
+
+it('keeps the full personal balance in the recent return pass without loading an itinerary', () => {
+  view(true, [
+    {
+      ...trip,
+      start_date: '2026-12-12',
+      end_date: '2026-12-15',
+      ledger: { baseCurrency: 'TWD', moneyScale: 2 },
+      my_balance: -1415.2,
+    },
+  ]);
+  const balance = screen.getByText(/1,415\.2/);
+  expect(balance).toBeVisible();
+  expect(screen.getByText('pay')).toBeVisible();
+  expect(h.read).not.toHaveBeenCalled();
+});

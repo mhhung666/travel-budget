@@ -4,6 +4,7 @@ appId: ${MAESTRO_APP_ID}
     id: trip-${MAESTRO_SHARED_TRIP}
     # The top of a large-text card is visible before its off-screen center.
     point: '50%,10%'
+- runFlow: show-overview.yaml
 - scrollUntilVisible:
     element:
       id: trip-my-spent

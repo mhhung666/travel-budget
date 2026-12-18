@@ -13,11 +13,12 @@ import { ticketWalletMessages } from '@/i18n/ticketWalletMessages';
 import { journeyMessages } from '@/i18n/journeyMessages';
 import { useMessages } from '@/i18n/useMessages';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
-import { radius, spacing, typography } from '@/theme/tokens';
+import { radius, sizing, spacing, typography } from '@/theme/tokens';
 import { usePersonalBudget } from './usePersonalBudget';
 import { useTripClock } from './queries';
 import { TravelLeg } from '@/features/itinerary/TravelLeg';
 import { TravelPass } from './TravelPass';
+import { cardDates } from './tripCardFormat';
 
 type Props = { trips: Trip[]; version: number; online: boolean };
 
@@ -115,7 +116,19 @@ function Pass({
       <View
         style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.small }}
       >
-        <View style={{ ...cell, flexBasis: 148 }}>
+        <Pressable
+          testID="journey-title"
+          accessibilityRole="link"
+          onPress={() => itinerary()}
+          style={({ pressed }) => ({
+            ...cell,
+            flexBasis: 148,
+            minHeight: sizing.touch,
+            justifyContent: 'center',
+            gap: spacing.tiny,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
           <Text
             accessibilityRole="header"
             style={[typography.section, { color: p.text, fontWeight: '600' }]}
@@ -125,14 +138,28 @@ function Pass({
           <Text style={[typography.label, { color: p.muted }]}>
             {ongoing
               ? formatIcuMessage(locale, t.day, { day, days })
-              : journey.startDate + ' – ' + journey.endDate}
+              : cardDates(trip, language, locale)}
           </Text>
-        </View>
-        <Action
-          variant="ghost"
-          label={ongoing ? t.today : t.open}
+        </Pressable>
+        <Pressable
+          accessibilityRole="link"
+          testID="journey-itinerary"
           onPress={() => itinerary(entry?.activity.id)}
-        />
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.tiny,
+            minHeight: sizing.touch,
+            borderRadius: radius.control,
+            maxWidth: '100%',
+            backgroundColor: pressed ? p.selected : 'transparent',
+          })}
+        >
+          <Text style={[typography.label, { color: p.ticket, fontWeight: '600', flexShrink: 1 }]}>
+            {ongoing ? t.today : t.open}
+          </Text>
+          <Icon name="chevron-right" color={p.ticket} />
+        </Pressable>
       </View>
       <TravelPass
         label={label}
@@ -143,10 +170,18 @@ function Pass({
         {past ? (
           <>
             <View style={cell}>
-              <Action variant="secondary" label={t.review} onPress={overview} />
+              <Action
+                testID="journey-recap"
+                density="list"
+                variant="secondary"
+                label={t.review}
+                onPress={overview}
+              />
             </View>
             <View style={cell}>
               <Action
+                testID="journey-settlement"
+                density="list"
                 label={language.viewSettlement}
                 onPress={() => router.push({ pathname: '/trips/[id]/settlement', params: { id } })}
               />
@@ -157,6 +192,10 @@ function Pass({
             <View style={cell}>
               <Action
                 variant="secondary"
+                density="list"
+                testID={
+                  showWallet ? 'journey-tickets' : ongoing ? 'journey-plan' : 'journey-budget'
+                }
                 label={
                   showWallet
                     ? ticket
@@ -164,7 +203,7 @@ function Pass({
                       : ticketWalletMessages[locale].title
                     : ongoing
                       ? t.open
-                      : t.first
+                      : language.personalBudget
                 }
                 icon={showWallet ? 'ticket' : undefined}
                 onPress={() =>
@@ -173,7 +212,9 @@ function Pass({
                         pathname: '/tickets/[id]',
                         params: ticket ? { id, activityId: ticket.activity.id } : { id },
                       })
-                    : itinerary(entry?.activity.id)
+                    : ongoing
+                      ? itinerary(entry?.activity.id)
+                      : router.push({ pathname: '/trips/[id]/budget', params: { id } })
                 }
               />
             </View>
@@ -181,7 +222,8 @@ function Pass({
               {ongoing ? (
                 <Action
                   testID="record-stop"
-                  icon="receipt"
+                  icon="record"
+                  density="list"
                   label={entry ? t.record : language.recordExpense}
                   onPress={() =>
                     router.push({
@@ -195,8 +237,10 @@ function Pass({
                 />
               ) : (
                 <Action
-                  label={language.budgetTotal}
-                  onPress={() => router.push({ pathname: '/trips/[id]/budget', params: { id } })}
+                  testID="journey-first"
+                  label={t.first}
+                  density="list"
+                  onPress={() => itinerary(entry?.activity.id)}
                 />
               )}
             </View>
@@ -206,52 +250,89 @@ function Pass({
       {ongoing && <DayLink tripId={trip.id} />}
       {personal && calendar && (
         <>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/trips/[id]/budget', params: { id } })}
-            style={({ pressed }) => ({
+          <View
+            style={{
               flexDirection: 'row',
               flexWrap: 'wrap',
               alignItems: 'center',
-              gap: spacing.compact,
+              gap: spacing.small,
               borderRadius: radius.card,
               borderWidth: 1,
               borderColor: p.border,
-              backgroundColor: pressed ? p.selected : p.surface,
-              padding: spacing.medium,
-            })}
+              backgroundColor: p.surface,
+              padding: spacing.small,
+            }}
           >
-            <View style={cell}>
-              <Text style={[typography.label, { color: p.muted }]}>{t.spent}</Text>
-              <Text
-                style={[
-                  typography.section,
-                  { fontWeight: '600', color: p.text, fontVariant: ['tabular-nums'] },
-                ]}
-              >
-                {currency(personal.todaySpent, unit)}
-              </Text>
-            </View>
+            <JourneyAmount
+              label={t.spent}
+              value={currency(personal.todaySpent, unit)}
+              onPress={() => router.push({ pathname: '/trips/[id]/expenses', params: { id } })}
+            />
             {calendar.perDay !== null && (
-              <View style={cell}>
-                <Text style={[typography.label, { color: p.muted }]}>{t.budget}</Text>
-                <Text
-                  style={[
-                    typography.section,
-                    { fontWeight: '600', color: p.ticket, fontVariant: ['tabular-nums'] },
-                  ]}
-                >
-                  {currency(calendar.perDay, unit)}
-                </Text>
-              </View>
+              <JourneyAmount
+                budget
+                label={t.budget}
+                value={currency(calendar.perDay, unit)}
+                onPress={() => router.push({ pathname: '/trips/[id]/budget', params: { id } })}
+              />
             )}
-            <Icon name="chevron-right" color={p.muted} />
-          </Pressable>
+          </View>
           <Text style={[typography.meta, { color: p.muted }]}>
             {unit} · {formatIcuMessage(locale, t.left, { days: calendar.daysLeft })}
           </Text>
         </>
       )}
     </View>
+  );
+}
+
+function JourneyAmount({
+  label,
+  value,
+  onPress,
+  budget = false,
+}: {
+  label: string;
+  value: string;
+  onPress: () => void;
+  budget?: boolean;
+}) {
+  const p = usePalette();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      testID={budget ? 'journey-budget' : 'journey-expenses'}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexGrow: 1,
+        flexBasis: 120 * Math.max(1, fontScale),
+        maxWidth: '100%',
+        minHeight: sizing.touch,
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: spacing.small,
+        gap: spacing.tiny,
+        backgroundColor: pressed ? p.selected : 'transparent',
+        ...(budget && {
+          borderLeftColor: p.border,
+          borderLeftWidth: sizing.border,
+          paddingLeft: spacing.medium,
+        }),
+      })}
+    >
+      <View style={{ flex: 1, gap: spacing.tiny }}>
+        <Text style={[typography.label, { color: p.muted }]}>{label}</Text>
+        <Text
+          style={[
+            typography.section,
+            { fontWeight: '600', fontVariant: ['tabular-nums'], color: budget ? p.ticket : p.text },
+          ]}
+        >
+          {value}
+        </Text>
+      </View>
+      <Icon name="chevron-right" color={p.muted} />
+    </Pressable>
   );
 }

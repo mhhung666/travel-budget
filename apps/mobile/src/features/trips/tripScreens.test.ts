@@ -9,7 +9,10 @@ import { colors } from '@/theme/tokens';
 import { formatDate, money } from '@/i18n/format';
 import type { TripListMetadata } from '@travel-budget/contracts';
 import type { Trip } from '@/api/contracts';
+import { CopyInvitationAction } from './CopyInvitationAction';
 import { TripsScreen } from './TripsScreen';
+import { TripListClock } from './TripsHeader';
+import { JourneySpotlight } from './JourneySpotlight';
 import { TripRecap } from './TripRecap';
 import { TripScreen, TripSupplement } from './TripScreen';
 import { TripCard } from './TripCard';
@@ -23,7 +26,9 @@ import { TripFinancialSummary, tripDates } from './TripSummary';
 import { LocalWorkLink } from './LocalWorkLink';
 import { EntryGroup } from '@/components/EntryGroup';
 vi.mock('./useTripShareEstimates', () => ({ useTripShareEstimates: () => new Map() }));
-vi.mock('./usePersonalBudget', () => ({ usePersonalBudget: () => null }));
+vi.mock('./usePersonalBudget', () => ({
+  usePersonalBudget: (source: unknown) => source && h.budget,
+}));
 
 const h = vi.hoisted(() => ({
   params: {} as { archive?: string },
@@ -41,6 +46,7 @@ const h = vi.hoisted(() => ({
   selected: null as { trip: Trip; owner: string } | null,
   online: true,
   itineraryError: null as null | string,
+  budget: null as unknown,
   recap: { data: undefined as unknown, error: undefined as unknown },
   user: { id: 'account' } as { id: string } | null,
   deniedIds: [] as string[],
@@ -155,6 +161,7 @@ vi.mock('expo-router', () => ({
       h.params = params;
     },
   },
+  useIsFocused: () => true,
   useLocalSearchParams: () => h.params,
   useFocusEffect: (fn: () => void) => fn(),
 }));
@@ -207,9 +214,11 @@ vi.mock('@/features/itinerary/queries', () => ({
   useItinerary: () => ({ data: undefined, error: h.itineraryError, isError: !!h.itineraryError }),
 }));
 vi.mock('./queries', () => ({
+  useTripClock: () => new Date(2026, 9, 9, 10),
   useTripList: () => ({ ...h.list, refresh: h.list.refetch }),
   useTripOverview: () => ({ query: h.trip, now: new Date(2026, 9, 9, 9, 0) }),
 }));
+vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('./PersonalArchive', () => ({ PersonalArchive: 'PersonalArchive' }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
 vi.mock('@/features/expenses/entryProvider', () => ({
@@ -313,6 +322,7 @@ it('announces a supplemental personal estimate alongside the original ledger wit
 beforeEach(() => {
   h.params = {};
   h.itineraryError = null;
+  h.budget = null;
   h.recap = { data: undefined, error: undefined };
   vi.clearAllMocks();
   Object.assign(h, {
@@ -408,7 +418,10 @@ it('keeps long archived names and truthful accounting in the accessible card, in
     expect(tree.props.style).not.toHaveProperty('backgroundColor');
     press(tree);
   }
-  expect(h.push).toHaveBeenLastCalledWith({ pathname: '/trips/[id]', params: { id: 'a' } });
+  expect(h.push).toHaveBeenLastCalledWith({
+    pathname: '/trips/[id]/itinerary',
+    params: { id: 'a' },
+  });
 });
 it('deduplicates paged trips while preserving refresh and load-more callbacks', () => {
   h.list.data!.pages.push({ items: [trip, { ...trip, id: 'b' }] });
@@ -679,7 +692,128 @@ it('known catalog revocation suppresses full totals including trips absent from 
     )
   ).toBe(false);
 });
-it('card actions are siblings of the main overview hit target and archived cards only offer more', () => {
+function renderPass(row: Trip, online = true) {
+  const pass = JourneySpotlight({ trips: [row], online, version: 1 })!;
+  return (pass.type as (props: unknown) => ReactNode)(pass.props);
+}
+
+it('opens separate expense and budget destinations only for available personal figures', () => {
+  h.budget = {
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    day: '2026-10-09',
+    total: 103.3,
+    spent: trip.mySpent,
+    todaySpent: 4,
+  };
+  const amounts = (tree: ReactNode) => nodes(tree).filter((n) => n.props.value && n.props.onPress);
+  const tree = renderPass(trip);
+  const cells = amounts(tree);
+  expect(cells).toHaveLength(2);
+  const [expense, budget] = cells.map((cell) =>
+    (cell.type as (props: unknown) => ReactNode)(cell.props)
+  );
+  press(find(expense, 'testID', 'journey-expenses'));
+  press(find(budget, 'testID', 'journey-budget'));
+  expect(h.push.mock.calls).toEqual([
+    [{ pathname: '/trips/[id]/expenses', params: { id: 'a' } }],
+    [{ pathname: '/trips/[id]/budget', params: { id: 'a' } }],
+  ]);
+  expect(amounts(renderPass(trip, false))).toHaveLength(0);
+  h.itineraryError = 'denied';
+  expect(amounts(renderPass(trip))).toHaveLength(0);
+});
+
+it('opens the itinerary, a clean expense form without a stop, and the appropriate pre/post-trip actions', () => {
+  const active = renderPass(trip);
+  press(find(active, 'testID', 'journey-title'));
+  press(find(active, 'testID', 'record-stop'));
+  const before = renderPass({ ...trip, phase: 'upcoming', startDate: '2026-10-10' });
+  press(find(before, 'testID', 'journey-budget'));
+  press(find(before, 'testID', 'journey-first'));
+  const after = renderPass({ ...trip, phase: 'past', endDate: '2026-10-08' });
+  press(find(after, 'testID', 'journey-recap'));
+  press(find(after, 'testID', 'journey-settlement'));
+  expect(h.push.mock.calls.map(([target]) => target)).toEqual([
+    { pathname: '/trips/[id]/itinerary', params: { id: 'a' } },
+    { pathname: '/trips/[id]/expenses/new', params: { id: 'a' } },
+    { pathname: '/trips/[id]/budget', params: { id: 'a' } },
+    { pathname: '/trips/[id]/itinerary', params: { id: 'a' } },
+    { pathname: '/trips/[id]', params: { id: 'a' } },
+    { pathname: '/trips/[id]/settlement', params: { id: 'a' } },
+  ]);
+});
+
+it('opens the itinerary from the card body and retains direct overview and invitation actions in More', () => {
+  const tree = list();
+  const row = (tree.props.renderItem as (info: { item: Trip; index: number }) => Element)({
+    item: trip,
+    index: 0,
+  });
+  const card = nodes(row).find((node) => node.type === TripCard)!;
+  const body = TripCard(card.props as Parameters<typeof TripCard>[0]);
+  press(find(body, 'testID', 'trip-a'));
+  expect(h.push).toHaveBeenCalledExactlyOnceWith({
+    pathname: '/trips/[id]/itinerary',
+    params: { id: trip.id },
+  });
+  h.push.mockClear();
+  press(find(body, 'testID', 'trip-more-a'));
+  const modal = TripsScreen();
+  expect(h.push).not.toHaveBeenCalled();
+  expect(nodes(modal).find((n) => n.type === CopyInvitationAction)?.props.tripId).toBe('a');
+  press(find(modal, 'testID', 'trip-more-overview'));
+  expect(h.push).toHaveBeenCalledExactlyOnceWith({ pathname: '/trips/[id]', params: { id: 'a' } });
+  expect(h.selected).toBeNull();
+});
+it('keeps on-device alerts discoverable without duplicating an idle bottom action', () => {
+  expect(LocalWorkLink({ alertsOnly: true })).toBeNull();
+  expect(LocalWorkLink()).not.toBeNull();
+  h.queue.isPending = true;
+  expect(content(LocalWorkLink({ alertsOnly: true }))).toContain(messages.en.loading);
+  h.queue.isPending = false;
+  h.operations.isError = true;
+  expect(content(LocalWorkLink({ alertsOnly: true }))).toContain(
+    messages.en.localStatusUnavailable
+  );
+  h.operations.isError = false;
+  h.operations.data = [
+    {
+      status: 'pending',
+      environment: 'https://test/api/v1',
+      accountId: 'account',
+      tripId: trip.id,
+    },
+  ];
+  expect(content(LocalWorkLink({ alertsOnly: true }))).toContain(messages.en.pendingOperations);
+});
+it('shows an archive result outside the scrolled list, scoped to its tab and owner', () => {
+  h.selected = { trip, owner: h.archiveSelection.owner };
+  const archive = nodes(TripsScreen()).find((node) => String(node.type) === 'PersonalArchive')!;
+  (archive.props.onSettled as () => void)();
+  const screen = TripsScreen();
+  expect(content(find(screen, 'testID', 'trip-archive-result'))).toContain(
+    messages.en.archiveSuccess
+  );
+  expect(h.selected).toBeNull();
+  h.user = { id: 'another' };
+  expect(content(TripsScreen())).not.toContain(messages.en.archiveSuccess);
+});
+it('reports singular and plural member totals on Hermes without Intl.PluralRules', () => {
+  vi.stubGlobal('Intl', Object.create(Intl, { PluralRules: { value: undefined } }));
+  try {
+    for (const [memberCount, expected] of [
+      [1, '1 member'],
+      [3, '3 members'],
+    ] as const) {
+      const main = find(TripCard({ trip: { ...trip, memberCount } }), 'testID', 'trip-a');
+      expect(main.props.accessibilityLabel).toContain(expected + ',');
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it('card actions are siblings of the main itinerary hit target and archived cards only offer more', () => {
   const tree = TripCard({
     trip: { ...trip, phase: 'past' },
     actions: true,
@@ -714,6 +848,31 @@ it('an open more dialog cannot carry the previous account name into a new login'
   h.user = { id: 'another-account' };
   expect(nodes(TripsScreen()).some((node) => node.props.visible === true)).toBe(false);
 });
+it('refreshes More with the current row and dismisses removed trips without reopening them', () => {
+  h.selected = { trip, owner: h.archiveSelection.owner };
+  const sheet = () => nodes(TripsScreen()).find((n) => n.type === 'Modal')!;
+  h.list.data = { pages: [{ items: [{ ...trip, name: 'New trip name' }] }] };
+  expect(content(sheet())).toContain('New trip name');
+  h.list.data.pages[0].items = [];
+  const removed = sheet();
+  expect(removed.props.visible).toBe(false);
+  expect(nodes(removed).some((n) => n.type === CopyInvitationAction)).toBe(false);
+  expect(h.selected).toBeNull();
+  h.list.data.pages[0].items = [trip];
+  expect(sheet().props.visible).toBe(false);
+});
+
+it('preserves the archive confirmation result while its row moves, but never after denial', () => {
+  h.selected = { trip, owner: h.archiveSelection.owner };
+  h.expanded = true; // The boolean state mock is also used by archiveBusy.
+  h.list.data = { pages: [{ items: [] }] };
+  const sheet = () => nodes(TripsScreen()).find((n) => n.type === 'Modal')!;
+  expect(sheet().props.visible).toBe(true);
+  expect(find(sheet(), 'testID', 'trip-more-overview').props.disabled).toBe(true);
+  h.deniedIds = [trip.id];
+  expect(sheet().props.visible).toBe(false);
+});
+
 it('the global archived navigation request selects the archive tab even on a retained homepage, then consumes the request', () => {
   h.params = { archive: 'archived' };
   list();
@@ -732,7 +891,7 @@ it('the global archived navigation request selects the archive tab even on a ret
   ).toBe(true);
 });
 
-it('UX-T tabs are horizontal semantic controls, followed by the compact local-work link', () => {
+it('UX-T tabs are horizontal semantic controls, followed by local work alerts', () => {
   h.list.data = { pages: [{ items: [trip], metadata: listMetadata }] };
   const header = list().props.ListHeaderComponent as ReactNode;
   const tablist = find(header, 'accessibilityRole', 'tablist');
@@ -742,6 +901,29 @@ it('UX-T tabs are horizontal semantic controls, followed by the compact local-wo
   expect(general.props.accessibilityState).toEqual({ selected: true, disabled: false });
   const all = nodes(header);
   expect(all.indexOf(tablist)).toBeLessThan(all.findIndex((n) => n.type === LocalWorkLink));
+  expect(all.find((n) => n.type === LocalWorkLink)?.props.alertsOnly).toBe(true);
+});
+it('keeps the clock above an empty tab if the other tab has trips, not on a new account', () => {
+  const clock = () =>
+    nodes(list().props.ListHeaderComponent as ReactNode).some(
+      (node) => node.type === TripListClock
+    );
+  h.list.data = {
+    pages: [{ items: [], metadata: { ...listMetadata, counts: { archived: 1, unarchived: 0 } } }],
+  };
+  expect(clock()).toBe(true);
+  h.deniedIds = ['unavailable'];
+  expect(clock()).toBe(false);
+  h.deniedIds = [];
+  h.list.data.pages[0].metadata = { ...listMetadata, counts: { archived: 0, unarchived: 0 } };
+  expect(clock()).toBe(false);
+  h.archiveSelection.value = 'archived';
+  h.list.data.pages[0].metadata = {
+    ...listMetadata,
+    archive: 'archived',
+    counts: { archived: 0, unarchived: 1 },
+  };
+  expect(clock()).toBe(true);
 });
 it('UX-T a truly empty list moves create and join into the empty state without duplicate header actions', () => {
   h.list.data = {
@@ -768,7 +950,7 @@ it('UX-T compact finances always stack despite iPad width, and the card has no n
   const withoutDestination = TripCard({ trip: { ...trip, destination: null } });
   const label = find(withoutDestination, 'testID', `trip-${trip.id}`).props.accessibilityLabel;
   expect(label).not.toMatch(/,\s*,/);
-  expect(label).toContain(messages.en.memberCount);
+  expect(label).toContain(`${trip.memberCount} ${trip.memberCount === 1 ? 'member' : 'members'}`);
   expect(main.props.accessibilityLabel).toContain(messages.en.openTrip);
   const more = find(tree, 'testID', `trip-more-${trip.id}`);
   expect(more.props.accessibilityLabel).toContain(trip.name);

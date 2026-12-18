@@ -7,6 +7,21 @@ export const displayLocales: Record<AppLocale, string> = {
   en: 'en-US',
   jp: 'ja-JP',
 };
+// A phone may only have the OS locale's weekday data, even with a different in-app language.
+const weekdays = {
+  zh: ['週日', '週一', '週二', '週三', '週四', '週五', '週六'],
+  'zh-CN': ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  jp: ['日', '月', '火', '水', '木', '金', '土'],
+} as const satisfies Record<AppLocale, readonly string[]>;
+export function listClockDate(now: Date, locale: AppLocale) {
+  const day = weekdays[locale][now.getDay()];
+  const date = `${now.getMonth() + 1}/${now.getDate()}`;
+  if (locale === 'en') return `${day}, ${date}`;
+  if (locale === 'jp') return `${date}(${day})`;
+  return date + day;
+}
+
 /** Display only: preserve cents for every currency, including JPY; never change stored amounts. */
 export function formatCurrency(value: number, currency: string, locale: AppLocale = 'en') {
   return formatLedgerAmount(value, currency, displayLocales[locale]);

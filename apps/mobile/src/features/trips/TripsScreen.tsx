@@ -1,5 +1,5 @@
 import { JourneyDemo } from './JourneyDemo';
-import { InboxBell } from '@/features/notifications/InboxBell';
+import { TripsHeader, TripListClock } from './TripsHeader';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -18,7 +18,7 @@ import { ScrollChrome } from '@/components/scrollChrome';
 import { ScreenFrame } from '@/components/frame';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { errorMessage, isAccessDenied } from '@/features/auth/errorMessage';
-import { Action, Copy, Notice, Title, styles, usePalette } from '@/components/ui';
+import { Action, Icon, Notice, Title, styles, usePalette } from '@/components/ui';
 import { useMessages } from '@/i18n/useMessages';
 import { radius, sizing, spacing, typography } from '@/theme/tokens';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -27,6 +27,7 @@ import type { Trip } from '@/api/contracts';
 import { JourneySpotlight } from './JourneySpotlight';
 import { TripCard } from './TripCard';
 import { TripCardsLoading } from './TripCardLayout';
+import { CopyInvitationAction } from './CopyInvitationAction';
 import { PersonalArchive } from './PersonalArchive';
 import { LocalWorkLink } from './LocalWorkLink';
 import { useOnline } from '@/providers/useOnline';
@@ -58,10 +59,16 @@ export function TripsScreen() {
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [focusedTab, setFocusedTab] = useState<'unarchived' | 'archived' | null>(null);
   const [resultOwner, setResultOwner] = useState('');
+  const resultKey = `${owner}:${archive}`;
+  useEffect(() => {
+    if (!resultOwner) return;
+    const timer = setTimeout(() => setResultOwner(''), 3500);
+    return () => clearTimeout(timer);
+  }, [resultOwner]);
   const archiveSettled = useCallback(() => {
-    setResultOwner(owner);
+    setResultOwner(resultKey);
     setSelected(null);
-  }, [owner]);
+  }, [resultKey]);
   const query = useTripList({ archive, sort: 'list' });
   const online = useOnline();
   const { catalog } = useDraftCatalog();
@@ -80,14 +87,18 @@ export function TripsScreen() {
     query.data?.pages[0]?.metadata,
     !!scope && !hidden && !query.isError && !query.isFetching
   );
+  // A refresh can rename a trip, move it to another tab or remove access. Only an
+  // in-flight archive may outlive its list row while we reconcile the result.
   const shown =
     selected &&
     selected.owner === owner &&
     scope &&
     !denied &&
     catalog.isVisible(scope, selected.trip.id)
-      ? selected.trip
+      ? (trips.find((trip) => trip.id === selected.trip.id) ?? (archiveBusy ? selected.trip : null))
       : null;
+  // Forget the selection before committing this render so it cannot reopen on a later page.
+  if (selected && !shown) setSelected(null);
   const focusTarget = useRef<TextInstance>(null);
   const restoreFocus = () => {
     const handle = focusTarget.current && findNodeHandle(focusTarget.current);
@@ -99,21 +110,31 @@ export function TripsScreen() {
 
   const noTrips =
     archive === 'unarchived' &&
-    counts?.unarchived === 0 &&
-    counts.archived === 0 &&
+    !items.length &&
+    !hidden &&
+    !query.isError &&
+    !!scope &&
+    query.data?.pages[0]?.metadata?.counts.unarchived === 0 &&
+    query.data.pages[0].metadata.counts.archived === 0 &&
     !query.isPending;
+  // Web has both tabs in memory. On mobile the other tab may hold the only trips.
+  const showClock = trips.length > 0 || !!counts?.archived || !!counts?.unarchived;
+  const showTabs =
+    archive === 'archived' || (query.data?.pages[0]?.metadata?.counts.archived ?? 0) > 0 || hidden;
   const { refresh } = query;
   useEffect(() => {
     if (hidden && online) void refresh();
   }, [hidden, online, refresh]);
   return (
-    <ScreenFrame>
+    <ScreenFrame style={{ backgroundColor: p.surface }}>
+      <TripsHeader heading={focusTarget} />
       <FlatList
+        style={{ backgroundColor: p.background }}
         key={`${owner}:${archive}`}
         testID="trips-list"
         data={trips}
         keyExtractor={(trip) => trip.id}
-        contentContainerStyle={[styles.page, { flexGrow: 1 }]}
+        contentContainerStyle={[styles.page, { gap: 0, paddingTop: spacing.compact }]}
         refreshControl={
           <RefreshControl
             refreshing={query.isRefetching && !query.isFetchingNextPage}
@@ -122,37 +143,21 @@ export function TripsScreen() {
           />
         }
         ListHeaderComponent={
-          <View style={{ gap: spacing.compact, marginBottom: spacing.medium }}>
+          <View style={{ gap: spacing.compact, marginBottom: noTrips ? 0 : spacing.medium }}>
             <ScrollChrome />
-            <View
-              style={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: spacing.small,
-              }}
-            >
+            {!noTrips && (
               <View
                 style={{
                   flexDirection: 'row',
+                  flexWrap: 'wrap',
                   alignItems: 'center',
                   gap: spacing.small,
-                  maxWidth: '100%',
                 }}
               >
-                <Text
-                  ref={focusTarget}
-                  accessibilityRole="header"
-                  style={[typography.page, { color: p.text, fontWeight: '700', flexShrink: 1 }]}
-                >
-                  {t.trips}
-                </Text>
-                <InboxBell />
-              </View>
-              {!noTrips && (
+                {showClock && <TripListClock />}
                 <View
                   style={{
+                    marginLeft: 'auto',
                     flexDirection: 'row',
                     flexWrap: 'wrap',
                     gap: spacing.small,
@@ -160,24 +165,28 @@ export function TripsScreen() {
                   }}
                 >
                   <Action
-                    compact
                     testID="create-trip"
                     variant="secondary"
+                    compact
+                    density="list"
+                    icon="plus"
                     label={t.createTrip}
                     disabled={!online}
                     onPress={() => router.push('/trips/create')}
                   />
                   <Action
-                    compact
                     testID="join-trip"
                     variant="ghost"
+                    compact
+                    density="list"
+                    icon="user-plus"
                     label={t.joinTrip}
                     disabled={!online}
                     onPress={() => router.push('/trips/join')}
                   />
                 </View>
-              )}
-            </View>
+              </View>
+            )}
             {archive === 'unarchived' && !!trips.length && (
               <JourneySpotlight
                 trips={trips}
@@ -185,12 +194,11 @@ export function TripsScreen() {
                 version={query.dataUpdatedAt}
               />
             )}
-            {(archive === 'archived' ||
-              (query.data?.pages[0]?.metadata?.counts.archived ?? 0) > 0 ||
-              hidden) && (
+            {showTabs && (
               <View
                 accessibilityRole="tablist"
                 style={{
+                  flexWrap: 'wrap',
                   flexDirection: 'row',
                   gap: spacing.small,
                   borderBottomWidth: sizing.border,
@@ -212,10 +220,11 @@ export function TripsScreen() {
                       onBlur={() => setFocusedTab(null)}
                       onPress={() => setArchive(value)}
                       style={({ pressed }) => ({
-                        flex: 1,
+                        maxWidth: '100%',
                         minWidth: sizing.touch,
                         minHeight: sizing.touch,
-                        padding: spacing.small,
+                        paddingHorizontal: spacing.medium,
+                        paddingVertical: spacing.small,
                         justifyContent: 'center',
                         alignItems: 'center',
                         borderTopWidth: 2,
@@ -229,7 +238,7 @@ export function TripsScreen() {
                     >
                       <Text
                         style={[
-                          typography.body,
+                          typography.label,
                           {
                             color: chosen ? p.primary : p.muted,
                             fontWeight: chosen ? '700' : '400',
@@ -244,8 +253,7 @@ export function TripsScreen() {
                 })}
               </View>
             )}
-            <LocalWorkLink />
-            {resultOwner === owner && <Notice tone="success">{t.operationDone}</Notice>}
+            <LocalWorkLink alertsOnly />
             {!online && <Notice tone="warning">{t.offline}</Notice>}
             {query.isError && (
               <>
@@ -269,24 +277,67 @@ export function TripsScreen() {
               <TripCardsLoading archived={archive === 'archived'} />
             ) : undefined
           ) : !query.isError ? (
-            <View style={{ gap: spacing.compact }}>
-              <Title>
+            <View
+              testID="trips-empty"
+              style={{
+                marginTop: spacing.medium,
+                alignItems: 'center',
+                gap: spacing.small,
+                paddingVertical: spacing.section,
+                paddingHorizontal: spacing.medium,
+                ...(noTrips && {
+                  backgroundColor: p.surface,
+                  borderRadius: radius.card,
+                  borderWidth: 2,
+                  borderColor: p.border,
+                  borderStyle: 'dashed' as const,
+                }),
+              }}
+            >
+              <View
+                style={{
+                  borderRadius: radius.badge,
+                  backgroundColor: p.selected,
+                  width: 48,
+                  height: 48,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Icon name="luggage" color={p.ticket} />
+              </View>
+              <Text
+                accessibilityRole="header"
+                style={[
+                  typography.section,
+                  { textAlign: 'center', color: p.text, fontWeight: '600' },
+                ]}
+              >
                 {noTrips
                   ? t.noTrips
                   : archive === 'archived'
                     ? t.noArchivedTrips
                     : t.noGeneralTrips}
-              </Title>
-              <Copy>
+              </Text>
+              <Text style={[typography.label, { color: p.muted, textAlign: 'center' }]}>
                 {noTrips
                   ? t.noTripsHint
                   : archive === 'archived'
                     ? t.noArchivedTripsHint
                     : t.noGeneralTripsHint}
-              </Copy>
+              </Text>
               {noTrips && (
-                <>
+                <View
+                  style={{
+                    gap: spacing.small,
+                    width: '100%',
+                    maxWidth: 320,
+                    marginTop: spacing.small,
+                  }}
+                >
                   <Action
+                    icon="plus"
+                    density="list"
                     testID="create-trip"
                     label={t.createFirstTrip}
                     disabled={!online}
@@ -294,6 +345,8 @@ export function TripsScreen() {
                   />
                   <Action
                     testID="join-trip"
+                    icon="user-plus"
+                    density="list"
                     variant="ghost"
                     label={t.joinTrip}
                     disabled={!online}
@@ -304,7 +357,7 @@ export function TripsScreen() {
                     disabled={!online}
                     onFinish={() => router.push('/trips/create')}
                   />
-                </>
+                </View>
               )}
               {!noTrips && archive === 'unarchived' && (counts?.archived ?? 0) > 0 && (
                 <Action variant="ghost" label={t.archived} onPress={() => setArchive('archived')} />
@@ -312,12 +365,6 @@ export function TripsScreen() {
               {archive === 'archived' && (
                 <Action label={t.tripListGeneral} onPress={() => setArchive('unarchived')} />
               )}
-              <Action
-                variant="secondary"
-                label={t.refresh}
-                disabled={!online || query.isFetching}
-                onPress={() => void query.refresh()}
-              />
             </View>
           ) : undefined
         }
@@ -328,17 +375,20 @@ export function TripsScreen() {
               {group && (
                 <View
                   style={{
-                    marginTop: index ? spacing.large : spacing.small,
+                    marginTop: index ? spacing.medium : spacing.small,
                     marginBottom: spacing.medium,
                   }}
                 >
-                  <Title>
+                  <Text
+                    accessibilityRole="header"
+                    style={{ fontSize: 18, lineHeight: 26, fontWeight: '600', color: p.text }}
+                  >
                     {group === 'current'
                       ? t.currentTripsGroup
                       : group === 'no-date'
                         ? t.unscheduled
                         : group}
-                  </Title>
+                  </Text>
                 </View>
               )}
               <TripCard
@@ -369,6 +419,21 @@ export function TripsScreen() {
           ) : undefined
         }
       />
+      {resultOwner === resultKey && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            bottom: spacing.medium,
+            alignSelf: 'center',
+            maxWidth: '90%',
+          }}
+        >
+          <Notice testID="trip-archive-result" tone="success" announce="polite" role="status">
+            {archive === 'unarchived' ? t.archiveSuccess : t.restoreSuccess}
+          </Notice>
+        </View>
+      )}
       <Modal
         visible={!!shown}
         transparent
@@ -396,7 +461,33 @@ export function TripsScreen() {
             <ScrollView contentContainerStyle={styles.page}>
               {shown && (
                 <View accessibilityViewIsModal style={{ gap: spacing.medium }}>
-                  <Title>{shown.name}</Title>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.small }}>
+                    <View style={{ flex: 1 }}>
+                      <Title>{shown.name}</Title>
+                    </View>
+                    <Action
+                      testID="trip-more-close"
+                      variant="ghost"
+                      compact
+                      density="list"
+                      label={t.close}
+                      disabled={archiveBusy}
+                      onPress={closeMore}
+                    />
+                  </View>
+                  <Action
+                    testID="trip-more-overview"
+                    variant="secondary"
+                    icon="trips"
+                    label={t.overview}
+                    disabled={archiveBusy}
+                    onPress={() => {
+                      if (archiveBusy) return;
+                      setSelected(null);
+                      router.push({ pathname: '/trips/[id]', params: { id: shown.id } });
+                    }}
+                  />
+                  <CopyInvitationAction key={shown.id} tripId={shown.id} disabled={archiveBusy} />
                   <PersonalArchive
                     tripId={shown.id}
                     archived={shown.archived}
@@ -405,13 +496,6 @@ export function TripsScreen() {
                   />
                 </View>
               )}
-              <Action
-                testID="trip-more-close"
-                variant="ghost"
-                label={t.close}
-                disabled={archiveBusy}
-                onPress={closeMore}
-              />
             </ScrollView>
           </SafeAreaView>
         </View>

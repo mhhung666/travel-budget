@@ -19,6 +19,7 @@ name: Transport timeout, failed logout and cold restore recovery
       USERNAME: mobile-a
 - tapOn:
     id: trip-${MAESTRO_SHARED_TRIP}
+- runFlow: flows/show-overview.yaml
 - scrollUntilVisible:
     element:
       id: trip-budget
@@ -101,6 +102,7 @@ name: Transport timeout, failed logout and cold restore recovery
     timeout: 30000
 - tapOn:
     id: trip-${MAESTRO_SHARED_TRIP}
+- runFlow: flows/show-overview.yaml
 - scrollUntilVisible:
     element:
       id: trip-budget

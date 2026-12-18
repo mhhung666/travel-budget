@@ -3,13 +3,13 @@ import { useEffect, useRef, type ComponentProps } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NavigationMenu } from '@/components/NavigationMenu';
+import { NavigationMenu, type NavigationChoice } from '@/components/NavigationMenu';
 import { ScrollChromeProvider } from '@/components/scrollChrome';
 import { useNavigationFit, type NavigationFit } from '@/components/navigationFit';
 import { ContentInsets, useContentEdges } from '@/components/frame';
-import { Action, Icon, Notice, Page, usePalette, type IconName } from '@/components/ui';
+import { Action, Icon, Notice, Page, usePalette } from '@/components/ui';
 import { useMessages } from '@/i18n/useMessages';
-import { sizing, spacing, typography } from '@/theme/tokens';
+import { radius, sizing, spacing, typography } from '@/theme/tokens';
 import { useTrip } from '@/features/trips/queries';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { isAccessDenied } from '@/features/auth/errorMessage';
@@ -22,27 +22,23 @@ type LayoutProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['layout']>
 function NavigationItem({
   label,
   selected = false,
-  icon,
   onPress,
   testID,
-  action = false,
   onTextLayout,
 }: {
   label: string;
   selected?: boolean;
-  icon?: IconName;
   onPress: () => void;
   testID: string;
-  action?: boolean;
   onTextLayout?: NavigationFit['onTextLayout'];
 }) {
   const p = usePalette();
   return (
     <Pressable
       testID={testID}
-      accessibilityRole={action ? 'button' : 'tab'}
+      accessibilityRole="tab"
       accessibilityLabel={label}
-      accessibilityState={action ? undefined : { selected }}
+      accessibilityState={{ selected }}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: sizing.touch,
@@ -66,13 +62,12 @@ function NavigationItem({
           }}
         />
       )}
-      {icon && <Icon name={icon} color={selected || action ? p.primary : p.muted} />}
       <Text
         onTextLayout={onTextLayout}
         style={[
           typography.label,
           {
-            color: selected || action ? p.primary : p.text,
+            color: selected ? p.primary : p.text,
             textAlign: 'center',
             fontWeight: selected ? '700' : '500',
           },
@@ -83,6 +78,20 @@ function NavigationItem({
     </Pressable>
   );
 }
+function useGlobalAction(pathname: string) {
+  const opening = useRef(false);
+  useEffect(() => {
+    opening.current = false;
+  }, [pathname]);
+  // These three routes are screens above the tabs. Dismissing one returns to the same
+  // list, archive selection and scroll position without creating a second tab navigator.
+  return (href: '/work' | '/record' | '/stats') => {
+    if (opening.current) return;
+    opening.current = true;
+    router.push(href);
+  };
+}
+
 export function GlobalTabBar(
   props: TabBarProps & {
     compact?: boolean;
@@ -93,44 +102,54 @@ export function GlobalTabBar(
   const p = usePalette();
   const t = useMessages();
   const insets = useSafeAreaInsets();
-  const opening = useRef(false);
   const pathname = usePathname();
-  useEffect(() => {
-    opening.current = false;
-  }, [pathname]);
-  const record = () => {
-    if (opening.current) return;
-    opening.current = true;
-    router.push('/record');
-  };
+  const open = useGlobalAction(pathname);
+  const selected = props.state.routes[props.state.index].name;
+  const choices: (NavigationChoice & { short?: string })[] = [
+    {
+      label: t.navTrips,
+      icon: 'trips',
+      selected: selected === 'trips',
+      testID: 'nav-trips',
+      onPress: () => {
+        if (selected === 'trips' && pathname.startsWith('/trips/')) router.dismissTo('/trips');
+        else selectTab(props, 'trips');
+      },
+    },
+    {
+      label: t.localWork,
+      short: t.navWork,
+      icon: 'ledger',
+      testID: 'nav-work',
+      onPress: () => open('/work'),
+    },
+    {
+      label: t.recordExpense,
+      short: t.navRecord,
+      icon: 'record',
+      testID: 'nav-record',
+      onPress: () => open('/record'),
+    },
+    { label: t.navStats, icon: 'stats', testID: 'nav-stats', onPress: () => open('/stats') },
+    {
+      label: t.myAccount,
+      icon: 'user',
+      selected: selected === 'me',
+      testID: 'nav-me',
+      onPress: () => selectTab(props, 'me'),
+    },
+  ];
   if (props.menu)
     return (
       <NavigationMenu
         testID="global-navigation-menu"
         title={t.navigationMenu}
-        label={props.state.routes[props.state.index].name === 'me' ? t.myAccount : t.navTrips}
+        label={selected === 'me' ? t.myAccount : t.navTrips}
         closeLabel={t.closeNavigation}
-        choices={[
-          {
-            label: t.navTrips,
-            icon: 'trips',
-            selected: props.state.routes[props.state.index].name === 'trips',
-            testID: 'nav-trips',
-            onPress: () => selectTab(props, 'trips'),
-          },
-          { label: t.recordExpense, icon: 'plus', testID: 'nav-record', onPress: record },
-          {
-            label: t.myAccount,
-            icon: 'user',
-            selected: props.state.routes[props.state.index].name === 'me',
-            testID: 'nav-me',
-            onPress: () => selectTab(props, 'me'),
-          },
-        ]}
+        choices={choices}
       />
     );
   if (props.compact) return null;
-  // The footer remains mounted beneath a pushed form. No footer is rendered by that form's stack.
   return (
     <View
       onLayout={props.fit?.onLayout}
@@ -144,43 +163,76 @@ export function GlobalTabBar(
         borderTopColor: p.border,
       }}
     >
-      <NavigationItem
-        onTextLayout={props.fit?.onTextLayout}
-        label={t.navTrips}
-        icon="trips"
-        selected={props.state.routes[props.state.index].name === 'trips'}
-        testID="nav-trips"
-        onPress={() => {
-          opening.current = false;
-          selectTab(props, 'trips');
-        }}
-      />
-      <NavigationItem
-        onTextLayout={props.fit?.onTextLayout}
-        label={t.recordExpense}
-        icon="plus"
-        action
-        testID="nav-record"
-        onPress={record}
-      />
-      <NavigationItem
-        onTextLayout={props.fit?.onTextLayout}
-        label={t.myAccount}
-        icon="user"
-        selected={props.state.routes[props.state.index].name === 'me'}
-        testID="nav-me"
-        onPress={() => {
-          opening.current = false;
-          selectTab(props, 'me');
-        }}
-      />
+      {choices.map(({ testID, label, short, icon, selected, onPress }) => {
+        const primary = testID === 'nav-record';
+        const color = selected || primary ? p.primary : p.muted;
+        return (
+          <Pressable
+            key={testID}
+            testID={testID}
+            accessibilityRole={selected === undefined ? 'button' : 'tab'}
+            accessibilityLabel={label}
+            accessibilityState={selected === undefined ? undefined : { selected }}
+            onPress={onPress}
+            style={({ pressed }) => ({
+              flex: 1,
+              minHeight: sizing.touch,
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              paddingTop: spacing.tiny,
+              paddingBottom: spacing.tiny,
+              paddingHorizontal: 2,
+              backgroundColor: pressed ? p.selected : p.surface,
+            })}
+          >
+            {selected && (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  width: 32,
+                  height: 3,
+                  borderRadius: radius.badge,
+                  backgroundColor: p.primary,
+                }}
+              />
+            )}
+            <View
+              style={{
+                width: 36,
+                height: 36,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: radius.badge,
+                backgroundColor: primary ? p.primary : 'transparent',
+              }}
+            >
+              {icon && <Icon name={icon} color={primary ? p.onPrimary : color} />}
+            </View>
+            <Text
+              onTextLayout={props.fit?.onTextLayout}
+              style={{
+                fontSize: 11,
+                lineHeight: 16,
+                textAlign: 'center',
+                fontWeight: selected || primary ? '700' : '500',
+                color,
+              }}
+            >
+              {short ?? label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 export function GlobalLayout() {
   const p = usePalette();
   const t = useMessages();
-  const fit = useNavigationFit(`${t.navTrips}:${t.recordExpense}:${t.myAccount}`);
+  const fit = useNavigationFit(
+    `${t.navTrips}:${t.navWork}:${t.navRecord}:${t.navStats}:${t.myAccount}`
+  );
   return (
     <Tabs
       backBehavior="history"

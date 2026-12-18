@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 2026-12-18 我的旅行跨端對齊
+
+- App [我的旅行](design/MY_TRIPS.md#共同資訊與操作)對齊手機 Web 的品牌列、旅券、旅行卡和空白頁。卡片開行程，「更多」可開旅行摘要、複製邀請及封存。
+- App 底部新增本機記帳與個人統計，旅中分攤與每日可用分別開支出、預算。修正 Android 的星期與成員數、Web 旅後金額換行。
+- 以隔離資料完成 Chrome、iOS 及 Android 模擬器的[一般操作驗收](../apps/mobile/docs/LOCAL_ACCEPTANCE.md#t2-旅行首頁與封存交接)。真機與獨立使用者測試待驗。
+
 ### 2026-12-18 Mobile 開發環境
 
 - App 升級至 Expo SDK 58 並調整分頁導覽，支援同版 Expo Go。Web 與 App 各自使用相容的 React 型別。

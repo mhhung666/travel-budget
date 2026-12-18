@@ -20,7 +20,7 @@ Server Actions 與 HTTP API 是兩個呼叫入口，均由現有 Next.js 後端�
 
 ## App 行程閱讀
 
-`features/itinerary` 提供單一記憶體 Query、水平逐日選擇與日卡分隔活動 FlatList；薄路由為 `trips/[id]/itinerary`。`TripLayout` 在原三頁前增加行程，沿用安全區與大字級導覽選單；原概覽 URL／進旅行落點不變。日卡日期與排序由後端提供，App 不拼接空白日或重新排序；活動結束日期僅由 contracts 共用 date-only 規則推導。選中日以穩定 ID 保留，日遭刪除時回第一個現有日；換日重建列表並回頂端；水平列依實際量測位置顯示選中日，完整選單保留。日卡表頭／備註／工具列與活動清單沿用同一 surface，單筆選單與詳情不另掛遠端 Query。
+`features/itinerary` 提供單一記憶體 Query、水平逐日選擇與日卡分隔活動 FlatList；薄路由為 `trips/[id]/itinerary`。`TripLayout` 提供行程、旅行摘要、支出及結算。列表主區和旅券標題直達行程，原摘要路徑 `trips/[id]` 由分頁、「更多」及旅後回顧開啟。日卡日期與排序由後端提供，App 不拼接空白日或重新排序；活動結束日期僅由 contracts 共用 date-only 規則推導。選中日以穩定 ID 保留，日遭刪除時回第一個現有日；換日重建列表並回頂端；水平列依實際量測位置顯示選中日，完整選單保留。日卡表頭／備註／工具列與活動清單沿用同一 surface，單筆選單與詳情不另掛遠端 Query。
 
 [從活動記帳](../../../docs/design/README.md#從活動記帳)只把旅行、日與活動 ID 帶到原新增支出路由。依成員行程解析預填內容，沿用每趟旅行的 SQLite 草稿與既有確認流程。新增、修改及刪除支出後同步刷新行程 Query。
 
@@ -87,7 +87,7 @@ assets/                目前保留 Expo 模板圖示
 
 路由為 `trips/[id]`（摘要）、`trips/[id]/expenses`（清單）、`trips/[id]/expenses/new`（新增）、`trips/[id]/expenses/[expenseId]`（明細）與 `trips/[id]/settlement`；`features/expenses`、`settlement` 各放畫面、查詢選項與可單元測試的純函式。
 
-`AppProviders` 留在根 `_layout`，登入、QueryClient、草稿、C／D 與 E 引擎不因切分頁／表單而重建。`(app)` 的 Stack 同時容納 `(tabs)`、私有 `trips` 動作、`record` 選擇器及 `(local)`；`Stack.Protected` 只在 signedIn 時提供前三者，local 只進本機頁。全域及旅行分頁使用既有 Expo Router Tabs；同層透過 navigator 的 navigate 切換，選取當前頁不堆疊。旅行分頁切換明確傳入父層目前的 `id`：未造訪的 sibling route 尚無 params，不可只沿用目標 route.params，否則支出／名冊／結算會查詢 `/trips/undefined/...` 並誤顯示撤權。全域分頁不傳旅行參數。選擇器以 replace 交給既有新增／本機草稿，取消可 pop 回原分頁；成功進旅行使用 dismissTo 沿用原分頁。網址維持原路徑，新增 `/me`、`/record` 與 `/work`。
+`AppProviders` 留在根 `_layout`，登入、QueryClient、草稿、C／D 與 E 引擎不因切分頁／表單而重建。`(app)` 的 Stack 同時容納 `(tabs)`、私有 `trips` 動作、`record` 選擇器及 `(local)`；`Stack.Protected` 只在 signedIn 時提供前三者，local 只進本機頁。全域及旅行分頁共用 `selectTab`。Expo Router 底欄依 route key 呼叫 `navigateToTab`，版面內選單以 `navigation.navigate` 切換。再次點「我的旅行」可從旅行內回原清單。「本機記帳」、「記一筆」與「個人統計」開在分頁上層，阻擋連點，返回保留原列表。旅行分頁切換明確傳入父層目前的 `id`：未造訪的 sibling route 尚無 params，不可只沿用目標 route.params，否則支出／名冊／結算會查詢 `/trips/undefined/...` 並誤顯示撤權。全域分頁不傳旅行參數。選擇器以 replace 交給既有新增／本機草稿，取消可 pop 回原分頁；成功進旅行使用 dismissTo 沿用原分頁。網址維持原路徑，新增 `/me`、`/record` 與 `/work`。
 
 `components/frame.tsx` 按容器分配安全區域：全域列負責底部、旅行頁首負責頂部，FlatList 直接使用 ScreenFrame，不外包 ScrollView。`components/screen.tsx` 管理共用頁首與 FormPage 的鍵盤避讓，表單在分頁外仍沿用 feature 的 usePreventRemove 與 D 保存；命名旅行上下文與整個旅行空間受既有 catalog／HTTP 撤權限制，長名稱留在可捲動內容中。
 
@@ -336,6 +336,8 @@ receiptFiles 用 Expo picker／manipulator／filesystem：圖片最長邊 2400�
 T2 首頁與 T3a 候選使用 `tripListQuery`／`useTripList`，候選透過 `useTripCandidates` 指定 unarchived／quick-add；原無參數 useTrips 已移除。key 延續 trips 前綴並增加 archive／sort，環境、帳號、本地日期及 v2 仍隔離；requestAs 保護原帳號、signal 取消請求，不落盤。缺全量 metadata 或模式／日期不符拒絕讀取，不能以第一頁猜計數／唯一性。後端仍全量讀取並批次驗證／摘要，Web 列表與 quick-add 共用排序 helper；詳細規則見 [T1 契約](BACKEND_CONTRACT.md#t1-旅行列表篩選與排序)。
 
 ## T2 列表與共用封存
+
+[我的旅行](../../../docs/design/MY_TRIPS.md)使用固定品牌列與單一 FlatList。時鐘獨立更新，旅券只讀一趟。更多面板依最新列表項目更新，目標消失時關閉，送出中的封存保留至結果確認。使用者選擇複製才由 `requestInvitation` 讀取，寫入剪貼簿前再次檢查畫面、登入、前景與旅行權限世代。邀請資料不進查詢快取或本機草稿。
 
 TripsScreen 採 T1 的 unarchived／archived + list；tripListRows 僅分組／去重及計數遮罩，不重算排序或帳務。記憶體分頁與更多視窗綁定環境／帳號／登入世代；列表名冊及 catalog 原機制不變，hasDenied 只查目前 scope 的既有 deny，不修改／解除權限。
 

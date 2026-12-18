@@ -21,14 +21,18 @@ export function cardDates(
   if (!start && !end) return t.unscheduled;
   if (!start || !end)
     return `${t.startDate}: ${start ? formatDate(start, locale) : t.notSet} · ${t.endDate}: ${end ? formatDate(end, locale) : t.notSet}`;
-  if (start === end) return formatDate(start, locale);
-  const sameYear = start.slice(0, 4) === end.slice(0, 4);
-  const last =
-    sameYear && locale !== 'en'
-      ? formatDate(end, locale).replace(/^\d+年/, '')
-      : formatDate(end, locale);
-  return `${formatDate(start, locale)} – ${last}`;
+  // The dates are already local calendar values. Format the fields directly so
+  // the device time zone cannot shift either boundary.
+  const short = (date: string, withYear = true) => {
+    const [year, month, day] = date.split('-');
+    const md = Number(month) + '/' + Number(day);
+    if (!withYear) return md;
+    return locale === 'en' ? md + '/' + year : year + '/' + md;
+  };
+  if (start === end) return short(start);
+  return short(start) + ' – ' + short(end, start.slice(0, 4) !== end.slice(0, 4));
 }
+
 export function cardPhase(trip: Pick<Trip, 'phase' | 'archived'>, t: Messages) {
   const phase = trip.phase === 'unscheduled' ? t.unscheduledPhase : t[trip.phase];
   return trip.archived ? `${t.archived}${trip.phase === 'past' ? '' : ` · ${phase}`}` : phase;

@@ -42,6 +42,7 @@ const h = vi.hoisted(() => ({
   k: 0,
   logout: vi.fn(),
   push: vi.fn(),
+  dismissTo: vi.fn(),
   replace: vi.fn(),
   back: vi.fn(),
   remote: {
@@ -155,7 +156,13 @@ vi.mock('expo-router', async () => {
     }),
     Tabs: Object.assign((props: object) => createElement('Tabs', props), { Screen: 'Screen' }),
     Redirect: 'Redirect',
-    router: { push: h.push, replace: h.replace, back: h.back, canGoBack: () => true },
+    router: {
+      push: h.push,
+      dismissTo: h.dismissTo,
+      replace: h.replace,
+      back: h.back,
+      canGoBack: () => true,
+    },
     usePathname: () => h.pathname,
     useLocalSearchParams: () => ({
       id: h.tripId,
@@ -326,7 +333,11 @@ it.each(['local', 'signedIn', 'signedOut', 'loading', 'error'])(
     }
   }
 );
-it('opens the global action once, then allows another attempt after returning', () => {
+it.each([
+  ['nav-record', '/record'],
+  ['nav-stats', '/stats'],
+  ['nav-work', '/work'],
+])('opens %s once, then allows another attempt after returning', (testID, href) => {
   const props = {
     state: {
       index: 0,
@@ -338,15 +349,43 @@ it('opens the global action once, then allows another attempt after returning', 
   } as unknown as Parameters<typeof GlobalTabBar>[0];
   const component = () => GlobalTabBar(props);
   let element = render(component);
-  press(find(element, 'testID', 'nav-record'));
-  press(find(element, 'testID', 'nav-record'));
-  expect(h.push).toHaveBeenCalledOnce();
-  h.pathname = '/record';
+  expect(
+    nodes(element)
+      .map((node) => node.props.testID)
+      .filter(Boolean)
+  ).toEqual(['nav-trips', 'nav-work', 'nav-record', 'nav-stats', 'nav-me']);
+  press(find(element, 'testID', testID));
+  press(find(element, 'testID', testID));
+  expect(h.push).toHaveBeenCalledExactlyOnceWith(href);
+  h.pathname = href;
   render(component);
   h.pathname = '/trips';
   element = render(component);
-  press(find(element, 'testID', 'nav-record'));
+  press(find(element, 'testID', testID));
   expect(h.push).toHaveBeenCalledTimes(2);
+});
+it('returns to the retained trip list when the active trips tab is tapped inside a trip', () => {
+  const props = {
+    state: {
+      index: 0,
+      routes: [
+        { name: 'trips', key: 't' },
+        { name: 'me', key: 'm' },
+      ],
+    },
+  } as unknown as Parameters<typeof GlobalTabBar>[0];
+  const tab = () =>
+    find(
+      render(() => GlobalTabBar(props)),
+      'testID',
+      'nav-trips'
+    );
+  press(tab());
+  expect(h.dismissTo).not.toHaveBeenCalled();
+  h.pathname = '/trips/example/itinerary';
+  press(tab());
+  expect(h.dismissTo).toHaveBeenCalledExactlyOnceWith('/trips');
+  expect(h.push).not.toHaveBeenCalled();
 });
 it('requires a fresh read for automatic entry, blocks rapid selection, and preserves the original cancel history', () => {
   const element = render(SelectTripScreen)! as Element;

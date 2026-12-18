@@ -19,6 +19,7 @@ name: Leave an authenticated private summary in the background
       USERNAME: mobile-a
 - tapOn:
     id: trip-${MAESTRO_SHARED_TRIP}
+- runFlow: flows/show-overview.yaml
 - scrollUntilVisible:
     element:
       id: trip-budget

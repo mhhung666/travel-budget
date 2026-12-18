@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import { ApiError } from '@/api/client';
 import { messages } from '@/i18n/messages';
 import { TripFormScreen } from './TripFormScreen';
+import { CopyInvitationAction } from '@/features/trips/CopyInvitationAction';
 import { InvitationScreen } from './InvitationScreen';
 type ReadOptions = {
   queryKey: unknown[];
@@ -62,6 +63,8 @@ const h = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   dismissTo: vi.fn(),
+  deny: vi.fn(async () => undefined),
+  dispose: undefined as void | (() => void),
   copy: vi.fn(),
   share: vi.fn(),
   dismiss: vi.fn(),
@@ -89,7 +92,9 @@ vi.mock('react', async (original) => ({
     ];
   },
   useRef: (initial: unknown) => (h.refs[h.j++] ??= { current: initial }),
-  useLayoutEffect: (fn: () => void) => fn(),
+  useLayoutEffect: (fn: () => void | (() => void)) => {
+    h.dispose = fn();
+  },
   useEffect: (fn: () => void | (() => void)) => {
     h.effects.push(fn);
   },
@@ -99,6 +104,7 @@ vi.mock('react-native', () => ({
   Alert: { alert: vi.fn() },
   Keyboard: { dismiss: h.dismiss },
   AppState: {
+    currentState: 'active',
     addEventListener: (_name: string, fn: (state: string) => void) => {
       h.background = fn;
       return { remove: vi.fn() };
@@ -157,7 +163,7 @@ vi.mock('@/features/auth/AuthProvider', () => ({
 }));
 vi.mock('@/features/localDrafts/provider', () => ({
   useDraftCatalog: () => ({
-    catalog: { isVisible: () => h.visible, accessVersion: () => h.access, deny: vi.fn() },
+    catalog: { isVisible: () => h.visible, accessVersion: () => h.access, deny: h.deny },
   }),
 }));
 
@@ -168,11 +174,12 @@ function nodes(node: ReactNode): Element[] {
   const e = node as Element;
   return [e, ...nodes(e.props.children as ReactNode)];
 }
-let mode: 'create' | 'join' | 'invitation' = 'create';
+let mode: 'create' | 'join' | 'invitation' | 'copy' = 'create';
 let formKey: string | null = null;
 function render() {
   h.i = h.j = 0;
   h.effects = [];
+  if (mode === 'copy') return CopyInvitationAction({ tripId: 'trip', disabled: false });
   if (mode === 'invitation') return InvitationScreen({ id: 'trip' });
   const element = TripFormScreen({ mode });
   if (!element) return null;
@@ -352,6 +359,67 @@ it('offline join disables submission and rejects malformed input before calling 
   expect(h.confirm).not.toHaveBeenCalled();
   expect(nodes(render()).some((n) => n.props.children === messages.en.invalidInvite)).toBe(true);
 });
+it('only requests an invitation on explicit list action, coalesces taps and never renders the secret', async () => {
+  mode = 'copy';
+  h.copy.mockResolvedValue(true);
+  const action = find('trip-copy-invitation');
+  expect(h.request).not.toHaveBeenCalled();
+  (action.props.onPress as () => void)();
+  (action.props.onPress as () => void)();
+  await flush();
+  expect(h.request).toHaveBeenCalledExactlyOnceWith(
+    h.account,
+    '/trips/trip/invitation',
+    expect.anything(),
+    { signal: expect.any(AbortSignal) }
+  );
+  expect(h.copy).toHaveBeenCalledExactlyOnceWith(invitation.url, {
+    android: { isSensitive: true },
+  });
+  expect(find('trip-invitation-copied').props.announce).toBe('polite');
+  expect(JSON.stringify(h.values)).not.toContain(invitation.code);
+  expect(JSON.stringify(render())).not.toContain(invitation.url);
+});
+it.each(['close', 'background', 'environment', 'sign-in', 'revoked', 'rejoined'])(
+  'discards a delayed list invitation after %s',
+  async (change) => {
+    mode = 'copy';
+    press('trip-copy-invitation');
+    if (change === 'close') h.dispose?.();
+    if (change === 'background') h.background('background');
+    if (change === 'environment') h.environment = 'https://another/api/v1';
+    if (change === 'sign-in') h.version++;
+    if (change === 'revoked') h.visible = false;
+    if (change === 'rejoined') h.access++;
+    await flush();
+    expect(h.copy).not.toHaveBeenCalled();
+    if (change === 'close' || change === 'background')
+      expect(h.request.mock.calls[0][3].signal.aborted).toBe(true);
+    expect(h.values).not.toContain('busy');
+  }
+);
+it('keeps invitation copy offline-safe and distinguishes a denied read from clipboard failure', async () => {
+  mode = 'copy';
+  h.online = false;
+  expect(find('trip-copy-invitation').props.disabled).toBe(true);
+  press('trip-copy-invitation');
+  expect(h.request).not.toHaveBeenCalled();
+  h.online = true;
+  h.copy.mockResolvedValue(false);
+  press('trip-copy-invitation');
+  await flush();
+  expect(nodes(render()).some((n) => n.props.children === messages.en.copyFailed)).toBe(true);
+  expect(h.deny).not.toHaveBeenCalled();
+  h.request.mockRejectedValueOnce(new ApiError('NOT_FOUND', 404));
+  press('trip-copy-invitation');
+  await flush();
+  expect(h.deny).toHaveBeenCalledExactlyOnceWith(
+    { environment: h.environment, accountId: h.account },
+    'trip'
+  );
+  expect(h.copy).toHaveBeenCalledTimes(1);
+});
+
 it('invitation copies/shares only visible data and reports failure outside the details', async () => {
   await openInvitation();
   press('invitation-copy');

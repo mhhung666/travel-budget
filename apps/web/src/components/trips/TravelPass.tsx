@@ -2,13 +2,17 @@
 
 import type { ReactNode } from 'react';
 import { skyline } from '@travel-budget/icons';
+import { cn } from '@/lib/utils';
 
-export function Skyline() {
+export function Skyline({ muted = false }: { muted?: boolean }) {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 184 172"
-      className="absolute bottom-0 right-0 w-[46%] max-w-[208px] max-h-full text-[#ace5cb]"
+      className={cn(
+        'absolute bottom-0 right-0 max-w-[208px] max-h-full text-[#ace5cb]',
+        muted ? 'w-[32%] opacity-35' : 'w-[46%]'
+      )}
       stroke="currentColor"
       fill="none"
       strokeLinecap="round"
@@ -35,10 +39,16 @@ type Props = {
 };
 
 export function TravelPass({ label, value, title, children, leg }: Props) {
+  const wide = (value?.length ?? 0) > 10;
   return (
     <div className="min-w-0 overflow-hidden rounded-[20px] border bg-card shadow-sm [overflow-wrap:anywhere]">
-      <div className="relative isolate flex min-h-40 flex-col justify-center overflow-hidden bg-[#095247] bg-gradient-to-br from-[#126555] to-[#063f3a] py-5 pl-5 pr-[min(41%,190px)] text-[#fffdf8]">
-        <Skyline />
+      <div
+        className={cn(
+          'relative isolate flex min-h-40 flex-col justify-center overflow-hidden bg-[#095247] bg-gradient-to-br from-[#126555] to-[#063f3a] py-5 pl-5 text-[#fffdf8]',
+          wide ? 'pr-[min(15%,100px)]' : 'pr-[min(41%,190px)]'
+        )}
+      >
+        <Skyline muted={wide} />
         <div className="relative">
           <p className="flex items-center gap-2 text-sm font-medium text-[#c1f2db]">
             <span
@@ -48,7 +58,14 @@ export function TravelPass({ label, value, title, children, leg }: Props) {
             {label}
           </p>
           {value && (
-            <p className="mt-2 text-[clamp(1.75rem,9vw,2.875rem)] font-semibold leading-tight tracking-tight tabular-nums">
+            <p
+              className={cn(
+                'mt-2 font-semibold leading-tight tracking-tight tabular-nums',
+                value.length > 5
+                  ? 'text-[clamp(1.5rem,7.5vw,1.875rem)]'
+                  : 'text-[clamp(1.75rem,9vw,2.875rem)]'
+              )}
+            >
               {value}
             </p>
           )}

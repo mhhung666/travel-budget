@@ -29,6 +29,7 @@ export function JourneyDemo({ member, disabled, onFinish }: Props) {
       <Action
         testID="demo-start"
         icon="ticket"
+        density={member ? 'list' : 'regular'}
         label={member ? copy.try : copy.start}
         variant="secondary"
         disabled={disabled}

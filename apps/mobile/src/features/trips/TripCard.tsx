@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import type { Trip } from '@/api/contracts';
 import { Action, Icon, usePalette } from '@/components/ui';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
+import { formatIcuMessage } from '@/i18n/icu';
 import { useMessages } from '@/i18n/useMessages';
 import { cardShadows, radius, sizing, spacing, typography } from '@/theme/tokens';
 import {
@@ -39,6 +40,8 @@ export function TripCard({
       ? '≈ ' + cardMoney(estimate.amount, estimate.currency, locale)
       : '';
   const state = cardPhase(trip, t);
+  const members = formatIcuMessage(locale, t.cardMembers, { count: trip.memberCount });
+  const settle = trip.phase === 'past' && Math.abs(trip.myBalance) >= 0.01;
   const balance = trip.myBalance === 0 ? t.balanced : trip.myBalance > 0 ? t.receivable : t.payable;
   return (
     <View
@@ -52,7 +55,7 @@ export function TripCard({
       <Pressable
         testID={`trip-${trip.id}`}
         accessibilityRole="button"
-        accessibilityLabel={`${trip.name}, ${state}, ${cardDates(trip, t, locale)}, ${trip.destination ? `${trip.destination}, ` : ''}${t.memberCount}: ${trip.memberCount}, ${t.mySpent}: ${money(trip.mySpent)}${equivalent ? ' ' + equivalent : ''}, ${balance}${trip.myBalance === 0 ? '' : `: ${money(Math.abs(trip.myBalance))}`}, ${t.openTrip}`}
+        accessibilityLabel={`${trip.name}, ${state}, ${cardDates(trip, t, locale)}, ${trip.destination ? `${trip.destination}, ` : ''}${members}, ${t.mySpent}: ${money(trip.mySpent)}${equivalent ? ' ' + equivalent : ''}, ${balance}${trip.myBalance === 0 ? '' : `: ${money(Math.abs(trip.myBalance))}`}, ${t.openTrip}`}
         onFocus={() => setMainFocused(true)}
         onBlur={() => {
           setMainFocused(false);
@@ -62,7 +65,7 @@ export function TripCard({
         onPressOut={() => setMainPressed(false)}
         onHoverIn={() => setMainHovered(true)}
         onHoverOut={() => setMainHovered(false)}
-        onPress={() => router.push({ pathname: '/trips/[id]', params: { id: trip.id } })}
+        onPress={() => router.push({ pathname: '/trips/[id]/itinerary', params: { id: trip.id } })}
         style={{
           position: 'absolute',
           top: 0,
@@ -99,7 +102,7 @@ export function TripCard({
         members={
           <Text style={[typography.label, { color: p.muted }]}>
             {trip.destination ? `${trip.destination} · ` : ''}
-            {t.memberCount}: {trip.memberCount}
+            {members}
           </Text>
         }
         summary={
@@ -167,7 +170,7 @@ export function TripCard({
                 backgroundColor: pressed ? p.selected : 'transparent',
               })}
             >
-              <Text style={[typography.section, { color: p.primary }]}>⋯</Text>
+              <Icon name="more" color={p.muted} />
             </Pressable>
           ) : undefined
         }
@@ -176,17 +179,12 @@ export function TripCard({
             <Action
               testID={`trip-action-${trip.id}`}
               variant="secondary"
-              label={
-                trip.phase === 'past' && Math.abs(trip.myBalance) >= 0.01
-                  ? t.viewSettlement
-                  : t.recordExpense
-              }
+              density="list"
+              icon={settle ? 'wallet' : 'record'}
+              label={settle ? t.viewSettlement : t.recordExpense}
               onPress={() =>
                 router.push({
-                  pathname:
-                    trip.phase === 'past' && Math.abs(trip.myBalance) >= 0.01
-                      ? '/trips/[id]/settlement'
-                      : '/trips/[id]/expenses/new',
+                  pathname: settle ? '/trips/[id]/settlement' : '/trips/[id]/expenses/new',
                   params: { id: trip.id },
                 })
               }

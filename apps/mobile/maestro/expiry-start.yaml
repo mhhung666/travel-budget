@@ -19,6 +19,7 @@ name: Start a real fifteen minute access JWT
       USERNAME: mobile-a
 - tapOn:
     id: trip-${MAESTRO_SHARED_TRIP}
+- runFlow: flows/show-overview.yaml
 - scrollUntilVisible:
     element:
       id: trip-budget
