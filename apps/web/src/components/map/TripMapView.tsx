@@ -1,4 +1,5 @@
 'use client';
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { combineReadStates } from '@/lib/queryReadState';
 
@@ -13,7 +14,9 @@ import { useVisitedPlaces, useMapPhotos, useCollections, useAirports } from '@/h
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
-import MapShareDialog from './MapShareDialog';
+import { MapToolbar } from './MapToolbar';
+import FootprintList from './FootprintList';
+import { groupMapPlaces } from '@travel-budget/companion';
 import MapStatsBar from './MapStatsBar';
 import PhotoPinDialog from './PhotoPinDialog';
 import { computeMapStats, plannedCountrySet, visitedCountrySet } from './stats';
@@ -47,7 +50,14 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   const locale = useLocale();
   // null = 全部年份；否則只看與該年（1/1–12/31）重疊的旅程。
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
-  const [mode, setMode] = useState<MapMode>('flights');
+  const [requested, setRequested] = useState<MapMode | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const chooseMode = (next: MapMode | null) => {
+    setSelectedKeys([]);
+    setRequested(next);
+    setCollapsed(false);
+  };
   const [selectedFlightKey, setSelectedFlightKey] = useState<string | null>(null);
   const [flightDialogOpen, setFlightDialogOpen] = useState(false);
 
@@ -57,18 +67,18 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   const visitedQuery = useVisitedPlaces(true, selectedYear, today);
   const { data: visited = [] } = visitedQuery;
   // 相片釘點：只在相片模式才查（含 $lookup 關聯行程日，較重）。年份篩選連動。
-  const photosQuery = useMapPhotos(mode === 'photos', selectedYear);
+  const photosQuery = useMapPhotos(requested === 'photos', selectedYear);
   const { data: mapPhotos = [] } = photosQuery;
   // 飛行航線（旅行成就）：紀錄＋機場目錄都只在飛行模式才抓；登入限定、不進公開分享。
-  const collectionsQuery = useCollections(mode === 'flights');
+  const collectionsQuery = useCollections(requested === 'flights');
   const { data: collections } = collectionsQuery;
-  const airportsQuery = useAirports(mode === 'flights');
+  const airportsQuery = useAirports(requested === 'flights');
   const { data: airports } = airportsQuery;
   const query = combineReadStates([
     visitedQuery,
-    ...(mode === 'photos'
+    ...(requested === 'photos'
       ? [photosQuery]
-      : mode === 'flights'
+      : requested === 'flights'
         ? [collectionsQuery, airportsQuery]
         : []),
   ]);
@@ -174,6 +184,31 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
     [destinations, filteredTripIds]
   );
 
+  const allPlaces = useMemo(
+    () =>
+      groupMapPlaces([
+        ...filteredDestinations.map((d) => ({ ...d, tripIds: [d.id] })),
+        ...visitsPoints,
+      ]),
+    [filteredDestinations, visitsPoints]
+  );
+  const plannedCount = filteredTrips.filter((tr) =>
+    isPlannedTrip(tr.start_date, tr.end_date, dateFromLocalDateKey(today) ?? undefined)
+  ).length;
+  const mode: MapMode =
+    requested ??
+    ((allPlaces.length && allPlaces.every((p) => p.planned)) ||
+    (!allPlaces.length && plannedCount > 0 && plannedCount === filteredTrips.length)
+      ? 'planned'
+      : 'footprints');
+  const isOverview = mode === 'footprints' || mode === 'planned';
+  const showingPlans = mode === 'planned';
+  const places = allPlaces.filter((p) => p.planned === showingPlans);
+  const shownTrips = filteredTrips.filter(
+    (tr) =>
+      isPlannedTrip(tr.start_date, tr.end_date, dateFromLocalDateKey(today) ?? undefined) ===
+      showingPlans
+  );
   // 飛行里程只來自實際 FlightRecord 航段，不再以旅行目的地推測交通距離。
   const stats = useMemo(
     () => computeMapStats(filteredTrips.length, filteredDestinations, visitsPoints, flightSegments),
@@ -255,9 +290,12 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
       title: t('photoTitle', { count: mapPhotos.length }),
       description: t('photoDescription', { spots: photoPins.length }),
     },
-  } satisfies Record<MapMode, { icon: typeof Plane; title: string; description: string }>;
-  const activeMeta = modeMeta[mode];
-  const ActiveModeIcon = activeMeta.icon;
+  } satisfies Record<
+    Exclude<MapMode, 'footprints' | 'planned'>,
+    { icon: typeof Plane; title: string; description: string }
+  >;
+  const activeMeta = isOverview ? null : modeMeta[mode];
+  const ActiveModeIcon = activeMeta?.icon;
 
   if (loading) {
     return (
@@ -274,301 +312,280 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   }
 
   return (
-    // 桌機：扣掉 sticky 頂列（4rem）與 main 底部 padding（2rem）後佔滿視窗高度的 flex 欄，
-    // 避免地圖高度硬算（會多出一點點 scrollbar）；列表在自己的欄內捲動。手機維持一般文件流捲動。
-    <div className="container mx-auto px-4 pt-4 pb-8 lg:flex lg:h-[calc(100vh-6rem)] lg:flex-col lg:overflow-hidden lg:pb-4">
+    <div className="container mx-auto px-3 pt-2 pb-8 sm:px-5 sm:pt-4 lg:flex lg:h-[calc(100dvh-6rem)] lg:min-h-[480px] lg:flex-col lg:overflow-hidden lg:pb-4">
       <QueryStatus query={query} />
-      {/* 工具列：飛行是唯一線段資料；其餘模式呈現旅行目的地與行程內容。 */}
-      <div className="mb-4 flex flex-wrap items-center gap-2 lg:shrink-0">
-        <div className="inline-flex rounded-lg border border-border p-0.5">
-          <Button
-            variant={mode === 'flights' ? 'default' : 'ghost'}
-            size="sm"
-            className="h-7 px-3 text-xs"
-            onClick={() => setMode('flights')}
-          >
-            {t('modeFlights')}
-          </Button>
-          <Button
-            variant={mode === 'heat' ? 'default' : 'ghost'}
-            size="sm"
-            className="h-7 px-3 text-xs"
-            onClick={() => setMode('heat')}
-          >
-            {t('modeHeat')}
-          </Button>
-          <Button
-            variant={mode === 'countries' ? 'default' : 'ghost'}
-            size="sm"
-            className="h-7 px-3 text-xs"
-            onClick={() => setMode('countries')}
-          >
-            {t('modeCountries')}
-          </Button>
-          <Button
-            variant={mode === 'photos' ? 'default' : 'ghost'}
-            size="sm"
-            className="h-7 px-3 text-xs"
-            onClick={() => setMode('photos')}
-          >
-            {t('modePhotos')}
-          </Button>
-        </div>
-
-        {/* 年份快速篩選 */}
-        {years.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              variant={selectedYear === null ? 'secondary' : 'ghost'}
-              size="sm"
-              className="h-7 px-3 text-xs"
-              onClick={() => setSelectedYear(null)}
-            >
-              {t('filterAll')}
-            </Button>
-            {years.map((y) => (
-              <Button
-                key={y}
-                variant={selectedYear === y ? 'secondary' : 'ghost'}
-                size="sm"
-                className="h-7 px-3 text-xs"
-                onClick={() => setSelectedYear(y)}
-              >
-                {y}
-              </Button>
-            ))}
-          </div>
-        )}
-
-        <div className="ml-auto">
-          <MapShareDialog year={selectedYear} />
-        </div>
-      </div>
-
-      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[360px_1fr]">
-        {/* 旅行總覽：統計、目前圖層說明與清單集中在同一資訊面板。 */}
-        <aside className="order-2 min-w-0 overflow-hidden rounded-xl border border-border bg-card lg:order-1 lg:flex lg:min-h-0 lg:flex-col">
-          <div className="border-b border-border p-4">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="font-semibold">{t('overviewTitle')}</h2>
-                <p className="text-xs text-muted-foreground">
-                  {selectedYear === null
-                    ? t('overviewPeriodAll')
-                    : t('overviewPeriodYear', { year: selectedYear })}
-                </p>
+      <MapToolbar
+        mode={mode}
+        year={selectedYear}
+        years={years}
+        changeMode={chooseMode}
+        changeYear={(year) => {
+          setSelectedYear(year);
+          setSelectedKeys([]);
+          if (isOverview) setRequested(null);
+          setSelectedFlightKey(null);
+          setActivePin(null);
+        }}
+      />
+      <div
+        className={
+          'grid gap-3 lg:min-h-0 lg:flex-1 lg:gap-4 ' +
+          (collapsed
+            ? 'lg:grid-cols-1 lg:[&>aside]:hidden'
+            : 'lg:grid-cols-[minmax(0,1fr)_316px] xl:grid-cols-[minmax(0,1fr)_340px]')
+        }
+      >
+        {activeMeta && ActiveModeIcon ? (
+          <aside className="order-2 min-w-0 overflow-hidden rounded-xl border border-border bg-card lg:flex lg:min-h-0 lg:flex-col">
+            <div className="border-b border-border p-4">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold">{t('overviewTitle')}</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {selectedYear === null
+                      ? t('overviewPeriodAll')
+                      : t('overviewPeriodYear', { year: selectedYear })}
+                  </p>
+                </div>
+                <Badge variant="outline">{selectedYear ?? t('filterAll')}</Badge>
               </div>
-              <Badge variant="outline">{selectedYear ?? t('filterAll')}</Badge>
+              <MapStatsBar
+                stats={stats}
+                compact
+                distinguishPlanned
+                showDistance={requested === 'flights'}
+              />
             </div>
-            <MapStatsBar
-              stats={stats}
-              compact
-              distinguishPlanned
-              showDistance={mode === 'flights'}
-            />
-          </div>
 
-          <div className="border-b border-border px-4 py-3">
-            <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 rounded-md bg-primary/10 p-1.5 text-primary">
-                <ActiveModeIcon className="h-4 w-4" />
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-sm font-medium">{activeMeta.title}</h3>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                  {activeMeta.description}
-                </p>
+            <div className="border-b border-border px-4 py-3">
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 rounded-md bg-primary/10 p-1.5 text-primary">
+                  <ActiveModeIcon className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-medium">{activeMeta.title}</h3>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                    {activeMeta.description}
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-            {mode === 'heat' ? (
-              <>
-                {rankedPlaces.length === 0 ? (
-                  <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
-                    {t('heatEmpty')}
-                  </p>
-                ) : (
-                  <ol className="space-y-2">
-                    {rankedPlaces.map((p, index) => (
-                      <li
-                        key={`${p.lat},${p.lon}`}
-                        className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-2.5"
-                      >
-                        <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                          <span className="w-5 shrink-0 text-center text-xs font-medium text-muted-foreground">
-                            {index + 1}
-                          </span>
-                          <span className="shrink-0 text-base">
-                            {countryCodeToFlag(p.countryCode)}
-                          </span>
-                          <span className="truncate font-medium">{p.name}</span>
-                        </span>
-                        <Badge variant="secondary" className="shrink-0">
-                          {t('heatVisits', { count: p.weight })}
-                        </Badge>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </>
-            ) : mode === 'countries' ? (
-              <>
-                {rankedCountries.length === 0 ? (
-                  <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
-                    {t('heatEmpty')}
-                  </p>
-                ) : (
-                  <ol className="space-y-2">
-                    {rankedCountries.map((c) => (
-                      <li
-                        key={c.code}
-                        className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-2.5"
-                      >
-                        <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                          <span className="shrink-0 text-xl">{countryCodeToFlag(c.code)}</span>
-                          <span className="min-w-0">
-                            <span className="block truncate font-medium">
-                              {countryNames?.of(c.code) ?? c.code}
-                            </span>
-                            <span className="block text-xs text-muted-foreground">
-                              {c.code}
-                              {c.visits > 0 && ` · ${t('heatVisits', { count: c.visits })}`}
-                            </span>
-                          </span>
-                        </span>
-                        {c.planned ? (
-                          <Badge variant="outline" className="shrink-0 border-dashed">
-                            {t('countryPlanned')}
-                          </Badge>
-                        ) : (
-                          c.cities > 0 && (
-                            <Badge variant="secondary" className="shrink-0">
-                              {t('countryCities', { count: c.cities })}
-                            </Badge>
-                          )
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </>
-            ) : mode === 'flights' ? (
-              <>
-                {flightSegments.length === 0 ? (
-                  <div className="space-y-3 rounded-lg bg-muted/40 p-3">
-                    <p className="text-sm text-muted-foreground">{t('flightEmpty')}</p>
-                    <Button size="sm" onClick={() => setFlightDialogOpen(true)}>
-                      <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                      {tCollections('flights.addFlight')}
-                    </Button>
-                  </div>
-                ) : (
-                  <ol className="space-y-2">
-                    {flightSegments.map((s) => (
-                      <li key={s.key}>
-                        <button
-                          type="button"
-                          aria-pressed={selectedFlightKey === s.key}
-                          onClick={() =>
-                            setSelectedFlightKey((current) => (current === s.key ? null : s.key))
-                          }
-                          className={`flex w-full items-center justify-between gap-3 rounded-lg p-2.5 text-left transition-colors ${
-                            selectedFlightKey === s.key
-                              ? 'bg-primary/10 ring-1 ring-primary/30'
-                              : 'bg-muted/40 hover:bg-muted/70'
-                          }`}
+            <div className="p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+              {mode === 'heat' ? (
+                <>
+                  {rankedPlaces.length === 0 ? (
+                    <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
+                      {t('heatEmpty')}
+                    </p>
+                  ) : (
+                    <ol className="space-y-2">
+                      {rankedPlaces.map((p, index) => (
+                        <li
+                          key={`${p.lat},${p.lon}`}
+                          className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-2.5"
                         >
                           <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                            <Plane className="h-4 w-4 shrink-0 text-primary" />
+                            <span className="w-5 shrink-0 text-center text-xs font-medium text-muted-foreground">
+                              {index + 1}
+                            </span>
+                            <span className="shrink-0 text-base">
+                              {countryCodeToFlag(p.countryCode)}
+                            </span>
+                            <span className="truncate font-medium">{p.name}</span>
+                          </span>
+                          <Badge variant="secondary" className="shrink-0">
+                            {t('heatVisits', { count: p.weight })}
+                          </Badge>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </>
+              ) : mode === 'countries' ? (
+                <>
+                  {rankedCountries.length === 0 ? (
+                    <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
+                      {t('heatEmpty')}
+                    </p>
+                  ) : (
+                    <ol className="space-y-2">
+                      {rankedCountries.map((c) => (
+                        <li
+                          key={c.code}
+                          className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-2.5"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5 text-sm">
+                            <span className="shrink-0 text-xl">{countryCodeToFlag(c.code)}</span>
                             <span className="min-w-0">
-                              <span className="block font-medium">
-                                <span className="font-mono">{s.from.iata}</span>
-                                <ArrowLeftRight className="mx-1 inline h-3 w-3" />
-                                <span className="font-mono">{s.to.iata}</span>
+                              <span className="block truncate font-medium">
+                                {countryNames?.of(c.code) ?? c.code}
                               </span>
-                              <span className="block truncate text-xs text-muted-foreground">
-                                {s.from.name} ⇄ {s.to.name}
+                              <span className="block text-xs text-muted-foreground">
+                                {c.code}
+                                {c.visits > 0 && ` · ${t('heatVisits', { count: c.visits })}`}
                               </span>
                             </span>
                           </span>
-                          <Badge variant="secondary" className="shrink-0">
-                            ×{s.count}
-                          </Badge>
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </>
-            ) : mode === 'photos' ? (
-              <>
-                {photoPins.length === 0 ? (
-                  <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
-                    {t('photoEmpty')}
-                  </p>
-                ) : (
-                  <ol className="space-y-2">
-                    {photoAreas.map((area) => {
-                      // 無法取得地名的地區，退最新一張的拍攝日期當辨識標籤。
-                      const takenAt = area.photos[0]?.taken_at;
-                      const label =
-                        area.name || (takenAt ? new Date(takenAt).toLocaleDateString(locale) : '—');
-                      const thumbs = area.photos.slice(0, 3);
-                      return (
-                        <li key={area.id}>
+                          {c.planned ? (
+                            <Badge variant="outline" className="shrink-0 border-dashed">
+                              {t('countryPlanned')}
+                            </Badge>
+                          ) : (
+                            c.cities > 0 && (
+                              <Badge variant="secondary" className="shrink-0">
+                                {t('countryCities', { count: c.cities })}
+                              </Badge>
+                            )
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </>
+              ) : requested === 'flights' ? (
+                <>
+                  {flightSegments.length === 0 ? (
+                    <div className="space-y-3 rounded-lg bg-muted/40 p-3">
+                      <p className="text-sm text-muted-foreground">{t('flightEmpty')}</p>
+                      <Button size="sm" onClick={() => setFlightDialogOpen(true)}>
+                        <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                        {tCollections('flights.addFlight')}
+                      </Button>
+                    </div>
+                  ) : (
+                    <ol className="space-y-2">
+                      {flightSegments.map((s) => (
+                        <li key={s.key}>
                           <button
                             type="button"
-                            onClick={() => setActivePin(area)}
-                            className="flex w-full items-center justify-between gap-3 rounded-lg bg-muted/40 p-2 text-left transition-colors hover:bg-muted"
+                            aria-pressed={selectedFlightKey === s.key}
+                            onClick={() =>
+                              setSelectedFlightKey((current) => (current === s.key ? null : s.key))
+                            }
+                            className={`flex w-full items-center justify-between gap-3 rounded-lg p-2.5 text-left transition-colors ${
+                              selectedFlightKey === s.key
+                                ? 'bg-primary/10 ring-1 ring-primary/30'
+                                : 'bg-muted/40 hover:bg-muted/70'
+                            }`}
                           >
                             <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                              <span className="relative h-11 w-[3.75rem] shrink-0">
-                                {thumbs.map((photo, index) => (
-                                  // eslint-disable-next-line @next/next/no-img-element -- presigned R2 縮圖不走 next/image
-                                  <img
-                                    key={photo.id}
-                                    src={photo.thumb_url}
-                                    alt=""
-                                    loading="lazy"
-                                    className="absolute top-0.5 h-10 w-10 rounded-md border-2 border-card object-cover shadow-sm"
-                                    style={{
-                                      left: `${index * 10}px`,
-                                      zIndex: thumbs.length - index,
-                                    }}
-                                  />
-                                ))}
-                              </span>
+                              <Plane className="h-4 w-4 shrink-0 text-primary" />
                               <span className="min-w-0">
-                                <span className="block truncate font-medium">
-                                  {countryCodeToFlag(area.countryCode)} {label}
+                                <span className="block font-medium">
+                                  <span className="font-mono">{s.from.iata}</span>
+                                  <ArrowLeftRight className="mx-1 inline h-3 w-3" />
+                                  <span className="font-mono">{s.to.iata}</span>
                                 </span>
-                                <span className="block text-xs text-muted-foreground">
-                                  {t('photoSpotCount', { count: area.spotCount })}
+                                <span className="block truncate text-xs text-muted-foreground">
+                                  {s.from.name} ⇄ {s.to.name}
                                 </span>
                               </span>
                             </span>
-                            <Badge variant="secondary" className="shrink-0 gap-1">
-                              <Camera className="h-3 w-3" />
-                              {area.photos.length}
+                            <Badge variant="secondary" className="shrink-0">
+                              ×{s.count}
                             </Badge>
                           </button>
                         </li>
-                      );
-                    })}
-                  </ol>
-                )}
-              </>
-            ) : null}
-          </div>
-        </aside>
-
-        {/* 地圖 */}
-        <div className="order-1 h-[50vh] min-w-0 overflow-hidden rounded-lg lg:order-2 lg:h-full">
+                      ))}
+                    </ol>
+                  )}
+                </>
+              ) : requested === 'photos' ? (
+                <>
+                  {photoPins.length === 0 ? (
+                    <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
+                      {t('photoEmpty')}
+                    </p>
+                  ) : (
+                    <ol className="space-y-2">
+                      {photoAreas.map((area) => {
+                        // 無法取得地名的地區，退最新一張的拍攝日期當辨識標籤。
+                        const takenAt = area.photos[0]?.taken_at;
+                        const label =
+                          area.name ||
+                          (takenAt ? new Date(takenAt).toLocaleDateString(locale) : '—');
+                        const thumbs = area.photos.slice(0, 3);
+                        return (
+                          <li key={area.id}>
+                            <button
+                              type="button"
+                              onClick={() => setActivePin(area)}
+                              className="flex w-full items-center justify-between gap-3 rounded-lg bg-muted/40 p-2 text-left transition-colors hover:bg-muted"
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5 text-sm">
+                                <span className="relative h-11 w-[3.75rem] shrink-0">
+                                  {thumbs.map((photo, index) => (
+                                    // eslint-disable-next-line @next/next/no-img-element -- presigned R2 縮圖不走 next/image
+                                    <img
+                                      key={photo.id}
+                                      src={photo.thumb_url}
+                                      alt=""
+                                      loading="lazy"
+                                      className="absolute top-0.5 h-10 w-10 rounded-md border-2 border-card object-cover shadow-sm"
+                                      style={{
+                                        left: `${index * 10}px`,
+                                        zIndex: thumbs.length - index,
+                                      }}
+                                    />
+                                  ))}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block truncate font-medium">
+                                    {countryCodeToFlag(area.countryCode)} {label}
+                                  </span>
+                                  <span className="block text-xs text-muted-foreground">
+                                    {t('photoSpotCount', { count: area.spotCount })}
+                                  </span>
+                                </span>
+                              </span>
+                              <Badge variant="secondary" className="shrink-0 gap-1">
+                                <Camera className="h-3 w-3" />
+                                {area.photos.length}
+                              </Badge>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </>
+              ) : null}
+            </div>
+          </aside>
+        ) : (
+          <aside className="order-2 min-w-0 rounded-xl bg-card px-2 py-2 lg:min-h-0 lg:border lg:p-4">
+            <FootprintList
+              places={places}
+              trips={shownTrips}
+              planned={showingPlans}
+              selectedKeys={selectedKeys}
+              onSelect={setSelectedKeys}
+              names={countryNames}
+              onFlights={() => chooseMode('flights')}
+            />
+          </aside>
+        )}
+        <div className="relative order-1 h-[clamp(310px,49svh,540px)] min-w-0 overflow-hidden rounded-2xl border bg-muted lg:h-full">
           <TripMapCanvas
             mode={mode}
             destinations={filteredDestinations}
+            places={isOverview ? places : mode === 'countries' ? allPlaces : undefined}
+            selectedPlace={isOverview && selectedKeys.length === 1 ? selectedKeys[0] : undefined}
+            onSelectPlaces={
+              isOverview
+                ? (keys) => {
+                    setSelectedKeys(keys);
+                    setCollapsed(false);
+                  }
+                : mode === 'countries'
+                  ? (keys) => {
+                      const p = allPlaces.find((p) => p.key === keys[0]);
+                      chooseMode(p?.planned ? 'planned' : 'footprints');
+                      setSelectedKeys(keys);
+                    }
+                  : undefined
+            }
             flightSegments={flightSegments}
             selectedFlightKey={selectedFlightKey}
             onFlightSelect={setSelectedFlightKey}
@@ -579,6 +596,23 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
             photoPins={photoPins}
             onPhotoPinSelect={setActivePin}
           />
+          <Button
+            className="absolute top-3 right-3 hidden rounded-xl lg:inline-flex"
+            variant="outline"
+            size="icon"
+            aria-expanded={!collapsed}
+            aria-label={t(collapsed ? 'showList' : 'hideList')}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {collapsed ? <PanelRightOpen /> : <PanelRightClose />}
+          </Button>
+          {isOverview && !places.length && (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center p-8">
+              <p className="rounded-xl border bg-card/95 p-4 text-center text-sm shadow-sm">
+                {t(shownTrips.length ? 'missingLocation' : 'noPlaces')}
+              </p>
+            </div>
+          )}
         </div>
       </div>
 

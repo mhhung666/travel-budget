@@ -8,6 +8,7 @@ import { pickLocalizedName } from '@/lib/utils';
 import { ROUTES } from '@/constants/routes';
 import { Button } from '@/components/ui/button';
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher';
+import { MapYear } from './MapToolbar';
 import MapStatsBar from './MapStatsBar';
 import { computeMapStats, visitedCountrySet } from './stats';
 import type { LocalizedNames } from '@/types';
@@ -201,34 +202,7 @@ export default function PublicMapView({ code }: PublicMapViewProps) {
               </Button>
             </div>
 
-            {/* 年份快速篩選 */}
-            {years.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button
-                  variant={selectedYear === null ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className="h-7 px-3 text-xs"
-                  onClick={() => {
-                    setSelectedYear(null);
-                  }}
-                >
-                  {t('filterAll')}
-                </Button>
-                {years.map((y) => (
-                  <Button
-                    key={y}
-                    variant={selectedYear === y ? 'secondary' : 'ghost'}
-                    size="sm"
-                    className="h-7 px-3 text-xs"
-                    onClick={() => {
-                      setSelectedYear(y);
-                    }}
-                  >
-                    {y}
-                  </Button>
-                ))}
-              </div>
-            )}
+            <MapYear years={years} year={selectedYear} onChange={setSelectedYear} />
           </div>
         </div>
       </header>

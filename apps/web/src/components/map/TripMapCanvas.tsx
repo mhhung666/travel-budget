@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense, lazy } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import {
@@ -13,16 +13,23 @@ import { useTheme } from 'next-themes';
 import 'leaflet/dist/leaflet.css';
 import type { TripDestinationPoint, HeatPoint, FlightSegment } from './types';
 import { mergePhotoPins, type PhotoPin } from './photos';
-import { countryCodeToFlag, countryColor } from './country';
+import { countryCodeToFlag } from './country';
 import { greatCirclePositions } from './arc';
 import HeatLayer from './HeatLayer';
 import { basemapFor, TILE_ERROR_THRESHOLD, TRANSPARENT_TILE } from './basemaps';
-import CountriesLayer from './CountriesLayer';
+import { LandLayer, PlaceMarkers } from './AtlasLayers';
+import { groupMapPlaces, type MapPlace } from '@travel-budget/companion';
+import './atlas.css';
+const CountriesLayer = lazy(() => import('./CountriesLayer'));
 
-export type MapMode = 'flights' | 'heat' | 'countries' | 'photos';
+export type MapMode = 'footprints' | 'planned' | 'flights' | 'heat' | 'countries' | 'photos';
 
 interface TripMapCanvasProps {
   mode?: MapMode;
+  places?: MapPlace[];
+  selectedPlace?: string;
+  onSelectPlaces?: (keys: string[]) => void;
+  detailed?: boolean;
   /** 旅行主要目的地；國家模式顯示點位，不畫交通線。 */
   destinations?: TripDestinationPoint[];
   /** 飛行航段（mode === 'flights' 時使用；登入限定、不進公開分享）。 */
@@ -89,34 +96,20 @@ function FitBounds({ coords }: { coords: [number, number][] }) {
   // 以座標字串為依賴，避免每次 render 都重框。
   const key = coords.map((c) => c.join(',')).join('|');
   useEffect(() => {
-    if (coords.length === 0) return;
-    if (coords.length === 1) {
-      map.setView(coords[0], 6);
-      return;
-    }
-    map.fitBounds(new LatLngBounds(coords), { padding: [48, 48] });
+    map.attributionControl?.setPrefix(false);
+    const fit = () => {
+      map.invalidateSize({ pan: false });
+      if (!coords.length) map.setView([20, 0], 1, { animate: false });
+      else
+        map.fitBounds(new LatLngBounds(coords), { padding: [38, 52], maxZoom: 6, animate: false });
+    };
+    fit();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    observer?.observe(map.getContainer());
+    return () => observer?.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, key]);
   return null;
-}
-
-/** 目的地圖釘：代表旅行主要目的地，不暗示交通方式。 */
-function destinationIcon(color: string, flag: string) {
-  const size = 22;
-  return divIcon({
-    className: 'trip-map-pin',
-    html: `<div style="
-      width:${size}px;height:${size}px;
-      background:${color};
-      border:2px solid #fff;
-      border-radius:50%;
-      box-shadow:0 1px 4px rgba(0,0,0,.4);
-      display:flex;align-items:center;justify-content:center;
-      font-size:12px;line-height:1;
-    ">${flag}</div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-  });
 }
 
 /** 飛行航線圖的機場點：實心小圓（用主線色），tooltip 顯示 IATA + 城市。 */
@@ -279,26 +272,12 @@ function PhotoPinsLayer({
   );
 }
 
-/** 目的地聚合的數量氣泡（markercluster 預設 CSS 未載入，樣式自己畫）。 */
-function destinationClusterIcon(cluster: { getChildCount(): number }) {
-  const size = 34;
-  return divIcon({
-    className: 'trip-map-pin',
-    html: `<div style="
-      width:${size}px;height:${size}px;
-      background:#2563eb;
-      border:2px solid #fff;
-      border-radius:50%;
-      box-shadow:0 1px 4px rgba(0,0,0,.4);
-      display:flex;align-items:center;justify-content:center;
-      color:#fff;font-size:13px;font-weight:600;">${cluster.getChildCount()}</div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-  });
-}
-
 export default function TripMapCanvas({
-  mode = 'flights',
+  mode = 'footprints',
+  places,
+  selectedPlace,
+  onSelectPlaces,
+  detailed = false,
   destinations = [],
   flightSegments = [],
   selectedFlightKey = null,
@@ -312,12 +291,13 @@ export default function TripMapCanvas({
 }: TripMapCanvasProps) {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
-  const lineColor = isDark ? '#93c5fd' : '#2563eb';
+  const lineColor = isDark ? '#69d5c1' : '#0a766b';
   const selectedLineColor = isDark ? '#fb923c' : '#ea580c';
 
   const isHeat = mode === 'heat';
   const isCountries = mode === 'countries';
   const isPhotos = mode === 'photos';
+  const pins = places ?? groupMapPlaces([...destinations, ...heatPoints]);
   const isFlights = mode === 'flights';
   // 飛行模式的機場點（去重；tooltip / fit 視野用）。
   const flightAirports = (() => {
@@ -335,7 +315,7 @@ export default function TripMapCanvas({
       ? photoPins.map((p) => [p.lat, p.lon])
       : isFlights
         ? flightAirports.map((a) => [a.lat, a.lon])
-        : destinations.map((destination) => [destination.lat, destination.lon]);
+        : pins.map((p) => [p.lat, p.lon]);
   const maxWeight = heatPoints.reduce((m, p) => Math.max(m, p.weight), 0);
   const heatTuples = heatPoints.map((p) => [p.lat, p.lon, p.weight] as [number, number, number]);
 
@@ -343,22 +323,30 @@ export default function TripMapCanvas({
     <MapContainer
       center={[20, 0]}
       zoom={2}
+      minZoom={0}
+      maxZoom={isPhotos ? 18 : 9}
+      zoomSnap={0.25}
+      maxBounds={[
+        [-85.05, -180],
+        [85.05, 180],
+      ]}
       scrollWheelZoom
-      className="bg-muted h-full w-full rounded-lg"
-      worldCopyJump
+      className="travel-atlas h-full w-full"
     >
-      <BasemapLayers isDark={isDark} />
+      {isPhotos && detailed ? <BasemapLayers isDark={isDark} /> : <LandLayer />}
       <FitBounds coords={fitCoords} />
 
       {isHeat && <HeatLayer points={heatTuples} max={maxWeight} />}
 
       {isCountries && (
-        <CountriesLayer
-          visited={visitedCountries ?? new Set()}
-          planned={plannedCountries}
-          plannedLabel={plannedCountryLabel}
-          isDark={isDark}
-        />
+        <Suspense fallback={null}>
+          <CountriesLayer
+            visited={visitedCountries ?? new Set()}
+            planned={plannedCountries}
+            plannedLabel={plannedCountryLabel}
+            isDark={isDark}
+          />
+        </Suspense>
       )}
 
       {/* 相片釘點：縮圖卡片，近點聚合成同款卡片（radius 涵蓋卡片寬避免重疊），點擊開啟 gallery。 */}
@@ -413,30 +401,8 @@ export default function TripMapCanvas({
           </Marker>
         ))}
 
-      {/* 國家模式同時顯示旅行主要目的地，但不以弧線暗示實際交通方式。 */}
-      {isCountries && (
-        <MarkerClusterGroup
-          chunkedLoading
-          showCoverageOnHover={false}
-          maxClusterRadius={40}
-          iconCreateFunction={destinationClusterIcon}
-        >
-          {destinations.map((destination) => {
-            const color = countryColor(destination.countryCode);
-            return (
-              <Marker
-                key={`dest-${destination.id}`}
-                position={[destination.lat, destination.lon]}
-                icon={destinationIcon(color, countryCodeToFlag(destination.countryCode))}
-              >
-                <Tooltip direction="top" offset={[0, -14]}>
-                  {destination.tripName ? `${destination.tripName} — ` : ''}
-                  {countryCodeToFlag(destination.countryCode)} {destination.name}
-                </Tooltip>
-              </Marker>
-            );
-          })}
-        </MarkerClusterGroup>
+      {!isFlights && !isPhotos && !isHeat && (
+        <PlaceMarkers places={pins} selected={selectedPlace} onSelect={onSelectPlaces} />
       )}
     </MapContainer>
   );

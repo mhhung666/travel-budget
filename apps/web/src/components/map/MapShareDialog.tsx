@@ -123,7 +123,7 @@ export default function MapShareDialog({
           variant="outline"
           size={compact ? 'icon' : 'sm'}
           aria-label={t('button')}
-          className="shrink-0 gap-2"
+          className="h-10 shrink-0 gap-2"
         >
           <Share2 className="size-4" />
           {!compact && t('button')}

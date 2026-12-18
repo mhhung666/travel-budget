@@ -95,8 +95,11 @@ describe('TripMapView planned footprint and flight entry', () => {
     const { default: TripMapView } = await import('@/components/map/TripMapView');
     render(<TripMapView trips={trips} loading={false} error="" />);
 
+    expect(screen.getByRole('button', { name: 'planned' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Tokyo')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'layers' }));
+    await user.click(screen.getByRole('menuitem', { name: 'modeCountries' }));
     expect(screen.getByText('statPlannedCountries')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'modeCountries' }));
     expect(screen.getByText('countryPlanned')).toBeInTheDocument();
   });
 
@@ -104,7 +107,8 @@ describe('TripMapView planned footprint and flight entry', () => {
     const user = userEvent.setup();
     const { default: TripMapView } = await import('@/components/map/TripMapView');
     render(<TripMapView trips={trips} loading={false} error="" />);
-    await user.click(screen.getByRole('button', { name: 'modeHeat' }));
+    await user.click(screen.getByRole('button', { name: 'layers' }));
+    await user.click(screen.getByRole('menuitem', { name: 'modeHeat' }));
     expect(screen.getByText('heatEmpty')).toBeInTheDocument();
     expect(screen.queryByText('heatVisits')).not.toBeInTheDocument();
   });
@@ -115,6 +119,8 @@ describe('TripMapView planned footprint and flight entry', () => {
     render(<TripMapView trips={trips} loading={false} error="" />);
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'layers' }));
+    await user.click(screen.getByRole('menuitem', { name: 'modeFlights' }));
     await user.click(screen.getByRole('button', { name: 'flights.addFlight' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('flight-form');
   });

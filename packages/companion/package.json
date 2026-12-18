@@ -2,7 +2,11 @@
   "name": "@travel-budget/companion",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./land": "./src/land.ts",
+    "./regions": "./src/regions.ts"
+  },
   "scripts": {
     "test": "node --test 'test/*.test.ts'",
     "typecheck": "tsc --noEmit"

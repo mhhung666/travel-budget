@@ -1,0 +1,106 @@
+'use client';
+
+import { memo, useEffect, useReducer } from 'react';
+import { GeoJSON, Marker, useMap } from 'react-leaflet';
+import { divIcon } from 'leaflet';
+import { useTranslations } from 'next-intl';
+import { land } from '@travel-budget/companion/land';
+import { layoutMapPins, type MapPlace, type PlacePin } from '@travel-budget/companion';
+
+const geography = { type: 'MultiPolygon' as const, coordinates: land };
+const attribution = '<a href="https://www.naturalearthdata.com/">Natural Earth</a>';
+export const LandLayer = memo(function LandLayer() {
+  return (
+    <GeoJSON
+      data={geography}
+      attribution={attribution}
+      pane="tilePane"
+      interactive={false}
+      style={{ className: 'map-land', fillOpacity: 1, weight: 0.8 }}
+    />
+  );
+});
+
+function placeIcon(pin: PlacePin, active: boolean) {
+  const cluster = pin.members.length > 1 && !active;
+  const dot = document.createElement('span');
+  dot.className = [
+    'atlas-dot',
+    pin.place.planned ? 'is-plan' : '',
+    active ? 'is-selected' : '',
+    cluster ? 'is-group' : '',
+  ].join(' ');
+  if (cluster) dot.textContent = String(pin.members.length);
+  if (pin.side !== 'none') {
+    const label = document.createElement('span');
+    label.className = 'atlas-label ' + pin.side;
+    label.style.maxWidth = pin.labelWidth + 'px';
+    label.textContent =
+      pin.place.name + (pin.place.tripIds.length > 1 ? ' ×' + pin.place.tripIds.length : '');
+    dot.appendChild(label);
+  }
+  return divIcon({ html: dot, className: 'atlas-pin', iconSize: [44, 44], iconAnchor: [22, 22] });
+}
+
+export function PlaceMarkers({
+  places,
+  selected,
+  onSelect,
+}: {
+  places: MapPlace[];
+  selected?: string;
+  onSelect?: (keys: string[]) => void;
+}) {
+  const map = useMap();
+  const t = useTranslations('map');
+  const [, repaint] = useReducer((n) => n + 1, 0);
+  useEffect(() => {
+    const onMove = () => repaint();
+    map.on('moveend resize', onMove);
+    map.whenReady(onMove);
+    return () => {
+      map.off('moveend resize load', onMove);
+    };
+  }, [map]);
+  const { x: w, y: h } = map.getSize();
+  if (!w || !h) return null;
+  const pins = layoutMapPins(
+    places,
+    (p) => map.latLngToContainerPoint([p.lat, p.lon]),
+    w,
+    h,
+    selected,
+    [
+      { x: 30, y: 54, w: 56, h: 104 },
+      { x: w - 61, y: h - 9, w: 122, h: 18 },
+    ]
+  );
+  return (
+    <>
+      {pins.map((pin) => {
+        const p = pin.place;
+        const active = p.key === selected;
+        const label =
+          pin.members.length > 1 && !active
+            ? t('nearby', { count: pin.members.length })
+            : p.name || t('unnamed');
+        return (
+          <Marker
+            key={p.key + '|' + label}
+            title={label}
+            alt={label}
+            position={[p.lat, p.lon]}
+            icon={placeIcon(pin, active)}
+            zIndexOffset={active ? 1000 : 0}
+            eventHandlers={{
+              click: () => {
+                if (onSelect) onSelect(active ? [p.key] : pin.members.map((place) => place.key));
+                else if (pin.members.length > 1) map.setView([p.lat, p.lon], map.getZoom() + 1);
+              },
+            }}
+          />
+        );
+      })}
+    </>
+  );
+}

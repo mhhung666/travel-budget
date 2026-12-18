@@ -21,9 +21,15 @@ vi.mock('react-leaflet', () => ({
     return null;
   },
   Marker: () => null,
+  GeoJSON: () => <div data-testid="land" />,
   Polyline: () => null,
   Tooltip: () => null,
-  useMap: () => ({ setView: () => {}, fitBounds: () => {} }),
+  useMap: () => ({
+    invalidateSize: () => {},
+    getContainer: () => document.createElement('div'),
+    setView: () => {},
+    fitBounds: () => {},
+  }),
 }));
 vi.mock('react-leaflet-cluster', () => ({ default: () => null }));
 vi.mock('@/components/map/HeatLayer', () => ({ default: () => null }));
@@ -53,8 +59,16 @@ function failTiles(pick: (layers: TileProps[]) => TileProps): TileProps[] {
   return layers;
 }
 
+it('uses only local contours until street detail is requested', () => {
+  const { getByTestId, rerender } = render(<TripMapCanvas mode="flights" />);
+  expect(getByTestId('land')).toBeInTheDocument();
+  rerender(<TripMapCanvas mode="photos" />);
+  expect(getByTestId('land')).toBeInTheDocument();
+  expect(tiles).toHaveLength(0);
+});
+
 it('loads tiles with CORS so the service worker can cache them offline', () => {
-  render(<TripMapCanvas mode="flights" />);
+  render(<TripMapCanvas mode="photos" detailed />);
   const layers = renderedTiles();
   expect(layers).toHaveLength(2);
   // opaque 回應存不進 CacheFirst，離線就沒有底圖。
@@ -62,7 +76,7 @@ it('loads tiles with CORS so the service worker can cache them offline', () => {
 });
 
 it('switches to the fallback source when the label layer keeps failing', () => {
-  render(<TripMapCanvas mode="flights" />);
+  render(<TripMapCanvas mode="photos" detailed />);
   const layers = failTiles((tileLayers) => tileLayers[1]);
 
   expect(layers[0].url).toBe(basemapFor(false, true).base);
@@ -71,14 +85,14 @@ it('switches to the fallback source when the label layer keeps failing', () => {
 });
 
 it('switches to the fallback source when the base layer keeps failing', () => {
-  render(<TripMapCanvas mode="flights" />);
+  render(<TripMapCanvas mode="photos" detailed />);
   const layers = failTiles((tileLayers) => tileLayers[0]);
 
   expect(layers[0].url).toBe(basemapFor(false, true).base);
 });
 
 it('keeps the primary source while failures stay occasional', () => {
-  render(<TripMapCanvas mode="flights" />);
+  render(<TripMapCanvas mode="photos" detailed />);
   let layers = renderedTiles();
   for (let i = 0; i < TILE_ERROR_THRESHOLD - 1; i++) {
     act(() => layers[0].eventHandlers?.tileerror?.());

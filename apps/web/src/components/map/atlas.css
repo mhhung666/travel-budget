@@ -1,0 +1,120 @@
+.leaflet-container.travel-atlas {
+  --sea: #e2f1f0;
+  --land: #fbf9f1;
+  --shore: #bfd5ce;
+  --dot: #10776b;
+  --label: #194c47;
+  --on-dot: #fff;
+  --plan: #96561a;
+  background: var(--sea);
+  font-family: inherit;
+}
+.dark .leaflet-container.travel-atlas {
+  --sea: #112428;
+  --land: #2a3a3a;
+  --shore: #405954;
+  --dot: #63d3bc;
+  --label: #dcf7ed;
+  --on-dot: #0f2426;
+  --plan: #efb579;
+}
+.travel-atlas .map-land {
+  fill: var(--land);
+  stroke: var(--shore);
+}
+.travel-atlas .leaflet-bar {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 3px 12px #0a39290b;
+}
+.travel-atlas .leaflet-bar a,
+.travel-atlas .leaflet-bar a:hover,
+.travel-atlas .leaflet-bar a.leaflet-disabled {
+  background: var(--card);
+  color: var(--foreground);
+  border-color: var(--border);
+  font-size: 19px;
+}
+.travel-atlas .leaflet-bar a.leaflet-disabled {
+  color: var(--muted-foreground);
+}
+.travel-atlas .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  color: var(--muted-foreground);
+  font-size: 10px;
+  border-top-left-radius: 6px;
+}
+.travel-atlas .leaflet-control-attribution a {
+  color: var(--label);
+}
+.travel-atlas .atlas-pin {
+  display: grid;
+  place-items: center;
+}
+.atlas-dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--on-dot);
+  background: var(--dot);
+  color: var(--on-dot);
+  box-shadow: 0 1px 4px #082c2730;
+}
+.atlas-dot.is-plan {
+  --dot: var(--plan);
+  background: var(--card);
+  border: 2px dashed var(--dot);
+}
+.atlas-dot.is-group {
+  width: 32px;
+  height: 32px;
+  background: var(--dot);
+  border: 2px solid var(--on-dot);
+  font-size: 13px;
+  font-weight: 600;
+}
+.atlas-dot.is-selected {
+  width: 19px;
+  height: 19px;
+  background: var(--dot);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--dot) 18%, transparent);
+}
+.atlas-dot.is-selected::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: var(--on-dot);
+  border-radius: 50%;
+}
+.atlas-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, calc(-50% - 31px));
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--label);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 7px;
+  padding: 2px 5px;
+  text-shadow:
+    0 0 3px var(--land),
+    0 0 3px var(--land);
+}
+.atlas-label.below {
+  transform: translate(-50%, calc(-50% + 31px));
+}
+.atlas-dot.is-selected .atlas-label {
+  background: var(--dot);
+  color: var(--on-dot);
+  padding: 2px 8px;
+  text-shadow: none;
+}
