@@ -69,7 +69,9 @@ Expo 的建議版本清單會隨同 SDK patch 更新，交付時須重新執行�
 
 SDK 57 的 iOS 工程透過 [expo-build-properties](https://docs.expo.dev/versions/v57.0.0/sdk/build-properties/) 啟用 `enableSceneSupport`，支援 Xcode 27 的視窗生命週期。自動連結本機 `modules/travel-companion`。PDF 以 PDFKit 或 PdfRenderer 在裝置上逐頁繪製，需重建原生包。Expo Go 不載入此模組。
 
-目前沒有 EAS project、bundle ID 或簽章設定。啟動原生整合時，先選定擁有者與 iOS bundleIdentifier／Android package，安裝 `expo-dev-client`，再從 `apps/mobile` 使用 `pnpm exec expo run:ios`／`run:android` 或另行設定 EAS development build。App 內的 `pnpm ios`／`android`、根目錄的 `mobile:ios`／`mobile:android` 都只啟動預覽，不會完成原生編譯。
+專案未綁定 EAS、正式識別碼或簽章。在本機提供 `TRAVEL_BUDGET_IOS_BUNDLE_ID` 與／或 `TRAVEL_BUDGET_ANDROID_PACKAGE`，指定獨立的測試識別碼與隔離的 API、Web 環境。從 `apps/mobile` 使用 `pnpm exec expo run:ios` 或 `pnpm exec expo run:android`。App 內的 `pnpm ios`／`android`、根目錄的 `mobile:ios`／`mobile:android` 都只啟動預覽，不會完成原生編譯。
+
+[裝置今日提醒](../../../docs/design/README.md#裝置今日提醒)需要重建原生包。iOS 識別碼提供後，[設定插件](../modules/travel-companion/app.plugin.js)在 prebuild 加入 `<bundleIdentifier>.TravelDay` 擴充，App 與擴充共用 `group.<bundleIdentifier>.travelday`。裝置安裝前兩個 target 都要有對應的簽章和 App Group 權限。Android 由本機模組合併 AppWidget、重新啟動與通知權限，採[一般鬧鐘](https://developer.android.com/develop/background-work/services/alarms/schedule)，未要求精準鬧鐘。Expo Go 和瀏覽器匯出不提供此入口。
 
 採 Expo CNG 管理 native 專案；`ios/`、`android/` 由設定與 config plugins 生成，除非另立決策改為維護原生工程。正式 build／submit、推播帳戶、商店與 OTA 發布是後續工作，不包含在初始化中。OTA 更新不得包含不相容的 native 變更。
 

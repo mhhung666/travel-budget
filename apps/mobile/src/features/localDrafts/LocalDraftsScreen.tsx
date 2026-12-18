@@ -1,3 +1,4 @@
+import { DayLink } from '@/features/reminders/DayLink';
 import { ticketWalletMessages } from '@/i18n/ticketWalletMessages';
 import { FormPage, PageHeader } from '@/components/screen';
 import { RecoveryCard } from '@/components/RecoveryCard';
@@ -71,6 +72,7 @@ export function LocalTripsScreen() {
       />
       <Copy>{t.localDraftHint}</Copy>
       <LocalSessionActions />
+      <DayLink />
       {query.storageFailed && <Notice tone="danger">{t.localSnapshotFailed}</Notice>}
       {query.isPending && <RecoveryCard message={t.loading} />}
       {query.isError && (

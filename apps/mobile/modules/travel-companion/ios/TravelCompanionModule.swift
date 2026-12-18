@@ -5,6 +5,18 @@ import UIKit
 public class TravelCompanionModule: Module {
   public func definition() -> ModuleDefinition {
     Name("TravelCompanion")
+    AsyncFunction("journeyCapabilities") { () async -> [String: Any] in
+      await TravelDayService.capabilities()
+    }
+    AsyncFunction("requestJourneyAlerts") { () async throws -> Bool in
+      try await TravelDayService.requestAlerts()
+    }
+    AsyncFunction("syncJourney") { (json: String, manual: Bool) async throws in
+      try await TravelDayService.sync(json, startLive: manual)
+    }
+    AsyncFunction("clearJourney") { () async throws in
+      try await TravelDayService.clear()
+    }
 
     // Render just one bounded, inert page. No filesystem, WebView or external viewer.
     AsyncFunction("page") { (source: String, index: Int) throws -> [String: Any] in
@@ -34,6 +46,6 @@ public class TravelCompanionModule: Module {
   }
 }
 
-private final class InvalidTicket: Exception {
+private final class InvalidTicket: Exception, @unchecked Sendable {
   override var reason: String { "Unable to read the selected page." }
 }

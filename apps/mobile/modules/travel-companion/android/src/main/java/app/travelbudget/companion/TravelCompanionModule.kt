@@ -1,6 +1,9 @@
 package app.travelbudget.companion
 
+import android.Manifest
 import android.graphics.Bitmap
+import android.os.Build
+import expo.modules.kotlin.Promise
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -15,6 +18,25 @@ import kotlin.math.max
 class TravelCompanionModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TravelCompanion")
+    AsyncFunction("journeyCapabilities") {
+      TravelDay.capabilities(requireNotNull(appContext.reactContext))
+    }
+    AsyncFunction("requestJourneyAlerts") { promise: Promise ->
+      val context = requireNotNull(appContext.reactContext)
+      if (Build.VERSION.SDK_INT < 33 || TravelDay.alerts(context)) {
+        promise.resolve(TravelDay.alerts(context))
+      } else {
+        requireNotNull(appContext.permissions).askForPermissions(
+          { promise.resolve(TravelDay.alerts(context)) }, Manifest.permission.POST_NOTIFICATIONS
+        )
+      }
+    }
+    AsyncFunction("syncJourney") { json: String, manual: Boolean ->
+      TravelDay.sync(requireNotNull(appContext.reactContext), json, manual)
+    }
+    AsyncFunction("clearJourney") {
+      TravelDay.clear(requireNotNull(appContext.reactContext))
+    }
     AsyncFunction("page") { source: String, index: Int ->
       val bytes = Base64.decode(source, Base64.DEFAULT)
       require(bytes.size <= 8 * 1024 * 1024)

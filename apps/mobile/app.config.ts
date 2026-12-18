@@ -2,6 +2,10 @@ import type { ExpoConfig } from 'expo/config';
 
 import { version } from './package.json';
 
+// Native identifiers are selected by the build environment, never by the API host.
+const bundleIdentifier = process.env.TRAVEL_BUDGET_IOS_BUNDLE_ID;
+const androidPackage = process.env.TRAVEL_BUDGET_ANDROID_PACKAGE;
+
 const config: ExpoConfig = {
   name: 'Travel Budget',
   slug: 'travel-budget-mobile',
@@ -10,7 +14,7 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   icon: './assets/images/icon.png',
-  ios: { supportsTablet: true },
+  ios: { supportsTablet: true, ...(bundleIdentifier ? { bundleIdentifier } : {}) },
   locales: {
     'zh-Hant': {
       ios: {
@@ -39,6 +43,7 @@ const config: ExpoConfig = {
     },
   },
   android: {
+    ...(androidPackage ? { package: androidPackage } : {}),
     adaptiveIcon: {
       foregroundImage: './assets/images/android-icon-foreground.png',
       backgroundColor: '#E6F4FE',
@@ -47,6 +52,7 @@ const config: ExpoConfig = {
   web: { bundler: 'metro', output: 'single', favicon: './assets/images/favicon.png' },
   plugins: [
     'expo-router',
+    './modules/travel-companion/app.plugin.js',
     ['expo-build-properties', { ios: { enableSceneSupport: true } }],
     'expo-localization',
     'expo-splash-screen',

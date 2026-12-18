@@ -3,6 +3,7 @@ import { useEffect, useState, type PropsWithChildren } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PreferencesProvider } from '@/features/preferences/PreferencesProvider';
 import { AppAppearance } from '@/features/preferences/AppAppearance';
+import { DayProvider } from '@/features/reminders/DayProvider';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { DraftCatalogProvider } from '@/features/localDrafts/provider';
 import { TripEntryProvider } from '@/features/tripEntry/provider';
@@ -28,11 +29,13 @@ export function AppProviders({ children }: PropsWithChildren) {
           <QueryClientProvider client={queryClient}>
             <AuthProvider>
               <DraftCatalogProvider>
-                <ExpenseEntryProvider>
-                  <TripEntryProvider>
-                    <ExpenseBrowseProvider>{children}</ExpenseBrowseProvider>
-                  </TripEntryProvider>
-                </ExpenseEntryProvider>
+                <DayProvider>
+                  <ExpenseEntryProvider>
+                    <TripEntryProvider>
+                      <ExpenseBrowseProvider>{children}</ExpenseBrowseProvider>
+                    </TripEntryProvider>
+                  </ExpenseEntryProvider>
+                </DayProvider>
               </DraftCatalogProvider>
             </AuthProvider>
           </QueryClientProvider>

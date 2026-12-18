@@ -1,3 +1,4 @@
+import { DayLink } from '@/features/reminders/DayLink';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, AppState, Switch } from 'react-native';
 import { useFocusEffect, useNavigation } from 'expo-router';
@@ -127,6 +128,7 @@ function NotificationsForm() {
         disabled={!online}
         onPress={() => void editor.read()}
       />
+      <DayLink />
     </FormPage>
   );
 }

@@ -1,0 +1,9 @@
+<resources>
+  <string name="travel_day_widget">Travel Budget · Next stop</string>
+  <string name="travel_day_description">See today’s next stop and departure time.</string>
+  <string name="travel_day_next">Next stop</string>
+  <string name="travel_day_leave">Leave</string>
+  <string name="travel_day_start">Start</string>
+  <string name="travel_day_open">Open today’s itinerary</string>
+  <string name="travel_day_channel">Itinerary reminders</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+  <string name="travel_day_widget">Travel Budget · 次の予定</string>
+  <string name="travel_day_description">今日の次の予定と出発時刻を確認できます。</string>
+  <string name="travel_day_next">次の予定</string>
+  <string name="travel_day_leave">出発</string>
+  <string name="travel_day_start">開始</string>
+  <string name="travel_day_open">今日の行程を開く</string>
+  <string name="travel_day_channel">行程のリマインダー</string>
+</resources>

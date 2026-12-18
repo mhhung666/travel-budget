@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/travel_day_surface"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical"
+    android:padding="14dp" android:background="@drawable/travel_day_surface">
+  <TextView android:id="@+id/travel_day_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:drawableStart="@drawable/travel_day_ticket" android:drawableTint="#FFD18A" android:drawablePadding="6dp"
+      android:text="@string/travel_day_next" android:textStyle="bold" android:textSize="15sp" android:gravity="center_vertical"
+      android:textColor="#FFD18A" android:maxLines="1" android:ellipsize="end" />
+  <TextView android:id="@+id/travel_day_time" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:textSize="32sp" android:textStyle="bold" android:maxLines="1" android:visibility="gone"
+      android:autoSizeTextType="uniform" android:autoSizeMinTextSize="16sp" android:autoSizeMaxTextSize="36sp" android:textColor="#FFFDFA" />
+  <TextView android:id="@+id/travel_day_action" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:textSize="14sp" android:textColor="#DEFFEF" android:maxLines="2" android:ellipsize="end"
+      android:text="@string/travel_day_open" />
+</LinearLayout>

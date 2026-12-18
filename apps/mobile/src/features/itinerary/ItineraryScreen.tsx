@@ -1,3 +1,4 @@
+import { DayLink } from '@/features/reminders/DayLink';
 import { ticketWalletMessages } from '@/i18n/ticketWalletMessages';
 import { localDate } from '@/i18n/format';
 import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
@@ -170,6 +171,7 @@ function ItineraryReader({
               }}
             >
               <Title>{t.itinerary}</Title>
+              {today && <DayLink tripId={tripId} />}
               <Action
                 variant="ghost"
                 icon="ticket"

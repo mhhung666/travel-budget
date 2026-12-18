@@ -44,7 +44,11 @@ export function itineraryQuery(
 }
 export function useItinerary(
   tripId: string,
-  { refreshOnMount = false, enabled = true }: { refreshOnMount?: boolean; enabled?: boolean } = {}
+  {
+    refreshOnMount = false,
+    enabled = true,
+    follow = false,
+  }: { refreshOnMount?: boolean; enabled?: boolean; follow?: boolean } = {}
 ) {
   const { manager, user, status } = useAuth();
   const { catalog } = useDraftCatalog();
@@ -53,6 +57,8 @@ export function useItinerary(
   const query = useQuery({
     ...options,
     refetchOnMount: refreshOnMount ? 'always' : true,
+    refetchOnWindowFocus: follow ? 'always' : true,
+    refetchOnReconnect: follow ? 'always' : true,
     enabled: canRead,
   });
   return {

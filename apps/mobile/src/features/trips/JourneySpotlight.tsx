@@ -1,3 +1,4 @@
+import { DayLink } from '@/features/reminders/DayLink';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { budgetPace, featuredJourney, journeyStop, type Journey } from '@travel-budget/contracts';
@@ -192,6 +193,7 @@ function Pass({
           </>
         )}
       </TravelPass>
+      {ongoing && <DayLink tripId={trip.id} />}
       {personal && calendar && (
         <>
           <Pressable

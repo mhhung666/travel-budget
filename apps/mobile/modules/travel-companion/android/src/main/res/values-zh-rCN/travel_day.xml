@@ -1,0 +1,9 @@
+<resources>
+  <string name="travel_day_widget">旅行记账 · 下一站</string>
+  <string name="travel_day_description">查看今天的下一站和出发时间。</string>
+  <string name="travel_day_next">下一站</string>
+  <string name="travel_day_leave">出发</string>
+  <string name="travel_day_start">开始</string>
+  <string name="travel_day_open">打开今日行程</string>
+  <string name="travel_day_channel">行程提醒</string>
+</resources>
