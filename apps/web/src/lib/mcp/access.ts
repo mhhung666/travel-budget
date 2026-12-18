@@ -114,6 +114,7 @@ export function isCreationScope(scope: TripScope) {
   return scope === 'trip-create:draft' || scope === 'trip-create:write';
 }
 export type ExtraScope =
+  | 'itinerary:read'
   | 'itinerary:edit'
   | 'itinerary:delete'
   | 'itinerary:attach'

@@ -4,6 +4,7 @@ import type { ExtraScope } from './access';
 import { uploadIdListSchema, type StoredDraftAttachment } from './attachmentSchemas';
 import {
   identity,
+  expenseActivityLink,
   itineraryDayIdListSchema,
   expenseProposal,
   prepareLedger,
@@ -19,7 +20,7 @@ export const expenseDeleteProposal = z.strictObject({
 export const expenseReceiptsProposal = expenseDeleteProposal.extend({
   uploadIds: uploadIdListSchema,
 });
-// The member editor's activity link is outside the assistant tool contract.
+// The review form may correct text and date, but never redirect a proposed link.
 const basic = z.strictObject(expenseUpdateV2Input.options[0].shape.changes.shape).pick({
   description: true,
   category: true,
@@ -47,9 +48,13 @@ export const expenseUpdateProposal = expenseDeleteProposal.extend({
         mode: z.literal('basic'),
         ...basic.shape,
         itineraryDayIds: itineraryDayIdListSchema.optional(),
+        itineraryActivity: expenseActivityLink.nullable().optional(),
       })
       .refine((v) => Object.keys(v).length > 1),
-    replacement.extend({ mode: z.literal('split') }),
+    replacement.extend({
+      mode: z.literal('split'),
+      itineraryActivity: expenseActivityLink.nullable().optional(),
+    }),
   ]),
 });
 export type ExpenseChange =
@@ -57,13 +62,18 @@ export type ExpenseChange =
   | z.infer<typeof expenseReceiptsProposal>
   | z.infer<typeof expenseUpdateProposal>;
 export type LedgerProposal = Proposal | ExpenseChange;
+export function proposalActivity(p: LedgerProposal) {
+  if ('changes' in p) return p.changes.itineraryActivity;
+  return 'payerId' in p ? p.itineraryActivity : undefined;
+}
 export function expenseScopes(p: LedgerProposal): ExtraScope[] {
+  const scopes: ExtraScope[] = [];
   if ('expenseId' in p) {
-    if ('uploadIds' in p) return ['expenses:edit', 'expenses:attach'];
-    return 'changes' in p ? ['expenses:edit'] : ['expenses:delete'];
+    scopes.push('changes' in p || 'uploadIds' in p ? 'expenses:edit' : 'expenses:delete');
   }
-  if ('payerId' in p && p.uploadIds?.length) return ['expenses:attach'];
-  return [];
+  if (proposalUploadIds(p).length) scopes.push('expenses:attach');
+  if (proposalActivity(p) !== undefined) scopes.push('itinerary:read');
+  return scopes;
 }
 export function expenseScope(p: LedgerProposal) {
   const scopes = expenseScopes(p);
@@ -76,13 +86,15 @@ export function proposalUploadIds(p: LedgerProposal): string[] {
 }
 export function proposalItineraryDayIds(p: LedgerProposal): string[] | undefined {
   if ('expenseId' in p) return 'changes' in p ? p.changes.itineraryDayIds : undefined;
-  if ('payerId' in p) return p.itineraryDayIds;
+  if ('payerId' in p)
+    return p.itineraryDayIds ?? (p.itineraryActivity ? [p.itineraryActivity.dayId] : undefined);
   return undefined;
 }
 export function splitReplacement(p: ExpenseChange) {
   if (!('changes' in p) || p.changes.mode !== 'split') return null;
   const { expenseId: _, changes, ...common } = p;
-  const { mode: _mode, ...fields } = changes;
+  // The link is locked separately, including an explicit unlink (not valid on create).
+  const { mode: _mode, itineraryActivity: _link, ...fields } = changes;
   return { ...common, ...fields };
 }
 
@@ -102,7 +114,16 @@ export function parseLedgerReview(original: LedgerProposal, value: unknown): Led
       baseCurrency: _base,
       ...fields
     } = parsed;
-    return { ...original, changes: { mode: 'split', ...fields } };
+    return {
+      ...original,
+      changes: {
+        mode: 'split',
+        ...fields,
+        ...(original.changes.itineraryActivity !== undefined
+          ? { itineraryActivity: original.changes.itineraryActivity }
+          : {}),
+      },
+    };
   }
   const parsed = basicFields.safeParse(value);
   if (!parsed.success || Object.keys(parsed.data).some((k) => !Object.hasOwn(original.changes, k)))
@@ -114,6 +135,9 @@ export function parseLedgerReview(original: LedgerProposal, value: unknown): Led
   const merged = {
     mode: 'basic' as const,
     ...parsed.data,
+    ...(original.changes.itineraryActivity !== undefined
+      ? { itineraryActivity: original.changes.itineraryActivity }
+      : {}),
     ...(original.changes.itineraryDayIds !== undefined
       ? { itineraryDayIds: original.changes.itineraryDayIds }
       : {}),
@@ -162,11 +186,12 @@ export function prepareProposal(
         }
       : null;
   }
-  const { mode, itineraryDayIds, ...fields } = p.changes;
+  const { mode, itineraryDayIds, itineraryActivity, ...fields } = p.changes;
+  const link = itineraryActivity !== undefined ? { itinerary_activity: itineraryActivity } : {};
   if (mode === 'basic') {
     const input =
-      Object.keys(fields).length > 0
-        ? expenseUpdateV2Input.safeParse({ ...common, mode, changes: fields })
+      Object.keys(fields).length > 0 || itineraryActivity !== undefined
+        ? expenseUpdateV2Input.safeParse({ ...common, mode, changes: { ...fields, ...link } })
         : itineraryDayIds !== undefined
           ? basicEmptyUpdate.safeParse({ ...common, mode, changes: {} })
           : ({ success: false } as const);
@@ -180,6 +205,7 @@ export function prepareProposal(
             expenseId: p.expenseId,
             changes: {
               ...fields,
+              ...(itineraryActivity !== undefined ? { itineraryActivity } : {}),
               ...(itineraryDayIds !== undefined ? { itineraryDayIds } : {}),
             },
           },
@@ -204,6 +230,7 @@ export function prepareProposal(
     ...common,
     mode,
     changes: {
+      ...link,
       description,
       category,
       date,
@@ -221,7 +248,11 @@ export function prepareProposal(
         operation: 'expense.update' as const,
         input: input.data,
         ...(itineraryDayIds !== undefined ? { itineraryDayIds } : {}),
-        preview: { expenseId: p.expenseId, ...allocation.preview },
+        preview: {
+          expenseId: p.expenseId,
+          ...allocation.preview,
+          ...(itineraryActivity !== undefined ? { itineraryActivity } : {}),
+        },
       }
     : null;
 }

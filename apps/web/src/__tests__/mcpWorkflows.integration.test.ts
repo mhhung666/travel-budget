@@ -11,6 +11,7 @@ import { allTripAccess, tripScopes, type OAuthGrant } from '@/lib/mcp/access';
 import { recentActivity } from '@/lib/mcp/activity';
 import { activityDetail, undoActivity } from '@/lib/mcp/activityDetail';
 import { checklistReview, decideChecklist } from '@/lib/mcp/checklistDrafts';
+import { decideLedger, ledgerReview } from '@/lib/mcp/ledgerDrafts';
 import { decideNote, noteReview } from '@/lib/mcp/noteDrafts';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import * as grants from '@/lib/mcp/oauth/grants';
@@ -547,6 +548,307 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
         options
       )
     ).toMatchObject({ error: 'NOT_FOUND' });
+  });
+
+  async function linkedExpense() {
+    expect(await invoke(alice, 'append_itinerary_batch', itineraryBatch())).toMatchObject({
+      status: 'applied',
+    });
+    const [flight, train] = (await webDays()).map((d) => ({
+      dayId: d.id,
+      activityId: d.activities[0].id,
+    }));
+    const { revision: expectedRevision } = revision.parse(await invoke(alice, 'list_members'));
+    const baseCurrency = 'TWD';
+    const fields = {
+      description: 'Transit',
+      category: 'transportation',
+      date: start,
+      payerId: alice.actorId,
+      memberIds: [alice.actorId, bob.actorId],
+      split: { mode: 'equal' },
+      currency: baseCurrency,
+      amount: 80,
+      exchangeRate: 1,
+    };
+    const item = { ...fields, requestId: randomUUID(), itineraryActivity: flight };
+    const input = {
+      baseCurrency,
+      expectedRevision,
+      expenses: [
+        item,
+        {
+          ...item,
+          description: 'Pass',
+          requestId: randomUUID(),
+          itineraryActivity: train,
+          itineraryDayIds: [],
+        },
+      ],
+    };
+    const created = await invoke(alice, 'create_expenses', input);
+    expect(created).toMatchObject({ status: 'applied' });
+    expect(await invoke(alice, 'create_expenses', input)).toEqual(created);
+    const list = await invoke(alice, 'list_expenses', { activityId: flight.activityId });
+    expect(list).toMatchObject({
+      total: 80,
+      count: 1,
+      mySpent: 40,
+      items: [{ activityId: flight.activityId, itineraryDayIds: [flight.dayId] }],
+    });
+    expect(await invoke(alice, 'list_expenses', { activityId: train.activityId })).toMatchObject({
+      count: 1,
+      items: [{ activityId: train.activityId, itineraryDayIds: [] }],
+    });
+    const expenseId = z.object({ items: z.array(z.object({ id: z.string() })) }).parse(list)
+      .items[0].id;
+    const detail = () => invoke(alice, 'get_expense', { expenseId });
+    const update = async (changes: object) => ({
+      expenseId,
+      baseCurrency,
+      expectedRevision: revision.parse(await detail()).revision,
+      requestId: randomUUID(),
+      changes,
+    });
+    return { flight, train, expenseId, fields, update, detail };
+  }
+
+  it('keeps activity links independent from day allocations on updates, retries and undo', async () => {
+    const { flight, train, fields, update, detail } = await linkedExpense();
+    const original = {
+      expense: { activityId: flight.activityId, itineraryDayIds: [flight.dayId], amount: 80 },
+    };
+    expect(await detail()).toMatchObject(original);
+    const edit = await update({ mode: 'basic', description: 'A new name' });
+    expect(await invoke(alice, 'update_expense', edit)).toMatchObject({ status: 'applied' });
+    expect(await detail()).toMatchObject(original);
+    for (const changes of [
+      { mode: 'basic', itineraryActivity: null },
+      { ...fields, mode: 'split', amount: 100, itineraryActivity: train },
+    ]) {
+      const previous = await history(alice);
+      const change = await update(changes);
+      const result = await invoke(alice, 'update_expense', change);
+      expect(result).toMatchObject({ status: 'applied' });
+      expect(await invoke(alice, 'update_expense', change)).toEqual(result);
+      const current = await detail();
+      expect(current).toMatchObject({ expense: { itineraryDayIds: [flight.dayId] } });
+      if (changes.itineraryActivity)
+        expect(current).toMatchObject({ expense: { activityId: train.activityId, amount: 100 } });
+      else expect(current).not.toHaveProperty('expense.activityId');
+      const entry = (await history(alice)).find((e) => !previous.some((old) => old.key === e.key))!;
+      expect(await activityDetail(db, alice.actorId, entry)).toMatchObject({ canUndo: true });
+      await undoActivity(db, alice.actorId, entry);
+      expect(await detail()).toMatchObject(original);
+    }
+    const entryBefore = await history(alice);
+    const detach = await update({ mode: 'basic', itineraryActivity: null });
+    expect(await invoke(alice, 'update_expense', detach)).toMatchObject({ status: 'applied' });
+    const entry = (await history(alice)).find(
+      (e) => !entryBefore.some((old) => old.key === e.key)
+    )!;
+    await db
+      .collection('itinerarydays')
+      .updateOne({ _id: new mongo.ObjectId(flight.dayId) }, { $set: { activities: [] } });
+    await expect(undoActivity(db, alice.actorId, entry)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(await detail()).not.toHaveProperty('expense.activityId');
+  });
+
+  it('requires itinerary permission on the expense trip for reading, linking, reviewing and replaying a link', async () => {
+    const { flight, train, expenseId, update } = await linkedExpense();
+    const limited: OAuthGrant = {
+      ...alice,
+      trips: [
+        { tripId, scopes: alice.trips[0].scopes.filter((s) => !s.startsWith('itinerary:')) },
+        { tripId: oid().toString(), scopes: ['itinerary:read'] },
+      ],
+    };
+    expect(JSON.stringify(await invoke(limited, 'list_expenses'))).not.toContain('activityId');
+    expect(await invoke(limited, 'get_expense', { expenseId })).not.toHaveProperty(
+      'expense.activityId'
+    );
+    expect(await invoke(limited, 'list_expenses', { activityId: flight.activityId })).toMatchObject(
+      { error: 'NOT_FOUND' }
+    );
+    const invalid = await update({
+      mode: 'basic',
+      itineraryActivity: { ...flight, dayId: train.dayId },
+    });
+    expect(await invoke(alice, 'update_expense', invalid)).toMatchObject({
+      error: 'RESOURCE_CHANGED',
+    });
+    const foreign = oid();
+    await db
+      .collection('itinerarydays')
+      .insertOne({ _id: oid(), trip: oid(), activities: [{ _id: foreign, title: 'Private' }] });
+    expect(await invoke(alice, 'list_expenses', { activityId: foreign.toString() })).toMatchObject({
+      error: 'NOT_FOUND',
+    });
+    expect(
+      await invoke(
+        alice,
+        'propose_expense_update',
+        await update({
+          mode: 'basic',
+          itineraryActivity: { ...train, activityId: foreign.toString() },
+        })
+      )
+    ).toMatchObject({ error: 'RESOURCE_CHANGED' });
+    const change = await update({ mode: 'basic', itineraryActivity: train });
+    expect(await invoke(limited, 'update_expense', change)).toMatchObject({ error: 'NOT_FOUND' });
+    const proposed = await invoke(alice, 'propose_expense_update', change);
+    const id = z.object({ draftId: z.string() }).parse(proposed).draftId;
+    const review = await ledgerReview(db, alice.actorId, id);
+    expect(review).toMatchObject({
+      beforeActivity: { ...flight, title: 'Flight' },
+      activity: { ...train, title: 'Train' },
+    });
+    const apply = async (proposal: object) => {
+      const form = new FormData();
+      form.set('decision', 'apply');
+      form.set('proposal', JSON.stringify(proposal));
+      return decideLedger(
+        db,
+        { actorId: alice.actorId, tripId, id, operationId: review!.operationId },
+        form,
+        vi.fn()
+      );
+    };
+    expect(await apply({ itineraryActivity: flight })).toBe('invalid');
+    const permissions = new FormData();
+    permissions.set('allTrips', 'on');
+    permissions.set(
+      'permissions',
+      JSON.stringify(['members:read', 'expenses:read', 'expenses:draft', 'expenses:edit'])
+    );
+    permissions.set('ack:expenses:edit', 'on');
+    expect(
+      await grants.editPermissions(
+        db,
+        oauthConfig()!,
+        { userId: alice.actorId },
+        alice.grantId,
+        0,
+        permissions
+      )
+    ).toBe(true);
+    expect(await ledgerReview(db, alice.actorId, id)).toBeNull();
+    expect(await invoke(alice, 'get_draft_status', { draftId: id })).toMatchObject({
+      error: 'NOT_FOUND',
+    });
+    await expect(apply({})).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(
+      (
+        await db.collection('expenses').findOne({ _id: new mongo.ObjectId(expenseId) })
+      )?.itineraryActivity.toString()
+    ).toBe(flight.activityId);
+  });
+
+  it('tracks the same stop through a move and detaches deleted stops without deleting expenses or reallocating days', async () => {
+    const { flight, train, detail, update } = await linkedExpense();
+    const draft = await invoke(
+      alice,
+      'propose_expense_update',
+      await update({ mode: 'basic', itineraryActivity: train })
+    );
+    const id = z.object({ draftId: z.string() }).parse(draft).draftId;
+    const review = await ledgerReview(db, alice.actorId, id);
+    const form = new FormData();
+    form.set('decision', 'apply');
+    form.set('proposal', '{}');
+    expect(
+      await decideLedger(
+        db,
+        { actorId: alice.actorId, tripId, id, operationId: review!.operationId },
+        form,
+        vi.fn()
+      )
+    ).toBe('applied');
+    const [departure, arrival] = await webDays();
+    const target = (d: typeof arrival) => ({ id: d.id, revision: d.revision });
+    const edit = (edits: object[]) =>
+      invoke(alice, 'edit_itinerary', { ...dates, requestId: randomUUID(), edits });
+    expect(
+      await edit([
+        { date: start, expectedDay: target(departure) },
+        {
+          date: end,
+          expectedDay: target(arrival),
+          changes: [
+            {
+              kind: 'update',
+              activityId: train.activityId,
+              expectedActivityRevision: arrival.activities[0].revision,
+              toDate: start,
+            },
+          ],
+        },
+      ])
+    ).toMatchObject({ status: 'applied' });
+    const [moved] = await webDays();
+    const stop = moved.activities.find((a) => a.id === train.activityId)!;
+    expect(await invoke(alice, 'list_expenses', { activityId: train.activityId })).toMatchObject({
+      count: 2,
+      total: 160,
+    });
+    expect(
+      await invoke(
+        alice,
+        'update_expense',
+        await update({ mode: 'basic', itineraryActivity: train })
+      )
+    ).toMatchObject({ error: 'RESOURCE_CHANGED' });
+    expect(
+      await edit([
+        {
+          date: start,
+          expectedDay: target(moved),
+          changes: [
+            { kind: 'delete', activityId: stop.id, expectedActivityRevision: stop.revision },
+          ],
+        },
+      ])
+    ).toMatchObject({ status: 'applied' });
+    const result = await detail();
+    expect(result).not.toHaveProperty('expense.activityId');
+    expect(result).toMatchObject({ expense: { amount: 80, itineraryDayIds: [flight.dayId] } });
+    expect(await invoke(alice, 'list_expenses')).toMatchObject({ count: 2, total: 160 });
+  });
+
+  it('rolls back an expense if the linked activity changes after draft review', async () => {
+    const { flight, train, update, detail } = await linkedExpense();
+    const change = await update({
+      mode: 'basic',
+      itineraryActivity: train,
+      description: 'Updated',
+    });
+    const id = z
+      .object({ draftId: z.string() })
+      .parse(await invoke(alice, 'propose_expense_update', change)).draftId;
+    const review = await ledgerReview(db, alice.actorId, id);
+    const form = new FormData();
+    form.set('decision', 'apply');
+    form.set('proposal', JSON.stringify({ description: 'Updated' }));
+    await db.collection('itinerarydays').updateOne(
+      { _id: new mongo.ObjectId(train.dayId) },
+      {
+        $set: { 'activities.0.title': 'Changed' },
+        $inc: { 'activities.0.revision': 1 },
+      }
+    );
+    expect(
+      await decideLedger(
+        db,
+        { actorId: alice.actorId, tripId, id, operationId: review!.operationId },
+        form,
+        vi.fn()
+      )
+    ).toBe('conflict');
+    expect(await detail()).toMatchObject({
+      expense: { activityId: flight.activityId, description: 'Transit' },
+    });
   });
 
   it('retries partial expense batches and restores currency, payer, splits and day links exactly once', async () => {

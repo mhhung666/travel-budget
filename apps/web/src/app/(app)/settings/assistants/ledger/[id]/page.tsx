@@ -16,6 +16,7 @@ import {
   splitReplacement,
   expenseScope,
   expenseScopes,
+  proposalActivity,
   proposalItineraryDayIds,
 } from '@/lib/mcp/expenseChanges';
 import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
@@ -92,6 +93,11 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
   const category = await getTranslations('category');
   const pay = await getTranslations('settlement');
   const full = 'expenseId' in review.proposal ? splitReplacement(review.proposal) : review.proposal;
+  const activity = await getTranslations('itinerary.activities');
+  const formatActivity = (stop: NonNullable<typeof review.activity>) =>
+    activity('activityOption', { day: stop.dayNumber, title: stop.title }) +
+    ' · ' +
+    stop.activityId.slice(-6);
   const linkedDayIds = proposalItineraryDayIds(review.proposal);
   const formatDay = (day: { dayNumber: number; title: string }) =>
     day.title ? `Day ${day.dayNumber} · ${day.title}` : `Day ${day.dayNumber}`;
@@ -156,6 +162,11 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
                     </li>
                   ))}
                 </ul>
+                {review.beforeActivity && (
+                  <p className="text-xs text-muted-foreground">
+                    {activity('linkLabel')} · {formatActivity(review.beforeActivity)}
+                  </p>
+                )}
                 {review.beforeItineraryDays.length > 0 && (
                   <p className="text-xs text-muted-foreground">
                     {t('linkedItineraryDays')} ·{' '}
@@ -163,6 +174,12 @@ export default async function LedgerDraftPage({ params }: { params: Promise<{ id
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground">ID · {before.id}</p>
+              </section>
+            )}
+            {proposalActivity(review.proposal) !== undefined && (
+              <section className="my-4 space-y-1.5 break-words rounded-xl border bg-muted/40 p-4 text-sm">
+                <h2 className="font-semibold">{activity('linkLabel')}</h2>
+                <p>{review.activity ? formatActivity(review.activity) : activity('noActivity')}</p>
               </section>
             )}
             {linkedDayIds !== undefined && (

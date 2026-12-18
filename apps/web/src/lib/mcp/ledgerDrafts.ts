@@ -18,13 +18,14 @@ import {
 } from './attachments';
 import { hash, oauthConfig } from './oauth/config';
 import { draftGrant, memberTrips, withinLimit } from './oauth/grants';
-import type { ExpenseEditContext } from '@travel-budget/contracts';
+import type { ActivityLink, ExpenseEditContext } from '@travel-budget/contracts';
 import {
   expenseUpdateProposal,
   expenseDeleteProposal,
   expenseReceiptsProposal,
   expenseScope,
   expenseScopes,
+  proposalActivity,
   proposalUploadIds,
   proposalItineraryDayIds,
   prepareProposal,
@@ -46,6 +47,43 @@ export type StoredDraftItineraryDay = {
   title: string;
 };
 
+export type LinkedActivity = ActivityLink & { dayNumber: number; title: string; revision: number };
+
+async function linkedActivity(
+  db: mongo.Db,
+  tripId: string,
+  activityId: string,
+  session?: mongo.ClientSession
+): Promise<LinkedActivity | undefined> {
+  const day = await db
+    .collection<{
+      _id: mongo.ObjectId;
+      dayNumber: number;
+      activities: { _id: mongo.ObjectId; title: string; revision?: number }[];
+    }>('itinerarydays')
+    .findOne(
+      { trip: new mongo.ObjectId(tripId), 'activities._id': new mongo.ObjectId(activityId) },
+      {
+        session,
+        projection: {
+          dayNumber: 1,
+          'activities._id': 1,
+          'activities.title': 1,
+          'activities.revision': 1,
+        },
+      }
+    );
+  const activity = day?.activities.find((a) => a._id.toString() === activityId);
+  if (!day || !activity) return undefined;
+  return {
+    dayId: day._id.toString(),
+    dayNumber: day.dayNumber,
+    activityId,
+    title: activity.title,
+    revision: activity.revision ?? 0,
+  };
+}
+
 type Draft = {
   direct?: boolean;
   _id: string;
@@ -56,6 +94,8 @@ type Draft = {
   kind: 'expenses' | 'repayment';
   proposal: LedgerProposal;
   before?: ExpenseEditContext['expense'];
+  beforeActivity?: LinkedActivity;
+  activity?: LinkedActivity;
   beforeItineraryDayIds?: string[];
   beforeItineraryDays?: StoredDraftItineraryDay[];
   itineraryDays?: StoredDraftItineraryDay[];
@@ -200,15 +240,26 @@ export async function ledgerDraftTool(
     return { error: 'LEDGER_CURRENCY_MISMATCH' };
   let before: Draft['before'];
   let beforeItineraryDayIds: string[] | undefined;
+  const requestedActivity = proposalActivity(input);
+  let beforeActivity: LinkedActivity | undefined;
   let participants: Participant[] = context.members;
   if ('expenseId' in input) {
-    const current = await getExpense(db, actorId, tripId, input.expenseId);
+    const current = await getExpense(
+      db,
+      actorId,
+      tripId,
+      input.expenseId,
+      requestedActivity !== undefined
+    );
     if (!current) return hidden;
     if (current.ledger.baseCurrency !== input.baseCurrency)
       return { error: 'LEDGER_CURRENCY_MISMATCH' };
     if (current.revision !== input.expectedRevision) return { error: 'RESOURCE_CHANGED' };
-    const { itineraryDayIds: existingDayIds, ...beforeExpense } =
-      current.expense as ExpenseEditContext['expense'] & { itineraryDayIds?: string[] };
+    const { itineraryDayIds: existingDayIds, activityId, ...beforeExpense } = current.expense;
+    if (activityId && requestedActivity !== undefined) {
+      beforeActivity = await linkedActivity(db, tripId, activityId);
+      if (!beforeActivity) return { error: 'RESOURCE_CHANGED' };
+    }
     before = beforeExpense;
     beforeItineraryDayIds = existingDayIds ?? [];
     participants = current.members.map((m) => ({ ...m, isVirtual: m.isVirtual === true }));
@@ -228,6 +279,11 @@ export async function ledgerDraftTool(
     displayName,
     isVirtual,
   }));
+  const activity = requestedActivity
+    ? await linkedActivity(db, tripId, requestedActivity.activityId)
+    : undefined;
+  if (requestedActivity && activity?.dayId !== requestedActivity.dayId)
+    return { error: 'RESOURCE_CHANGED' };
   const requestedDayIds = proposalItineraryDayIds(input);
   let itineraryDays: StoredDraftItineraryDay[] | undefined;
   let beforeItineraryDays: StoredDraftItineraryDay[] | undefined;
@@ -267,6 +323,8 @@ export async function ledgerDraftTool(
     ...(primaryScope ? { requiredScope: primaryScope } : {}),
     ...(extras.length ? { requiredScopes: extras } : {}),
     ...(before ? { before } : {}),
+    ...(beforeActivity && { beforeActivity }),
+    ...(activity && { activity }),
     ...(beforeItineraryDayIds !== undefined ? { beforeItineraryDayIds } : {}),
     ...(beforeItineraryDays?.length ? { beforeItineraryDays } : {}),
     ...(itineraryDays?.length ? { itineraryDays } : {}),
@@ -345,6 +403,8 @@ export async function ledgerReview(db: mongo.Db, actorId: string, id: string) {
     tripName,
     clientName,
     before: draft.before,
+    beforeActivity: draft.beforeActivity,
+    activity: draft.activity,
     beforeItineraryDays: draft.beforeItineraryDays ?? [],
     itineraryDays: draft.itineraryDays ?? [],
     attachments,
@@ -356,7 +416,7 @@ export async function ledgerReview(db: mongo.Db, actorId: string, id: string) {
     status: state,
   };
 }
-class RosterChanged extends Error {}
+class DraftContextChanged extends Error {}
 type Identity = { actorId: string; tripId: string; id: string; operationId: string };
 export async function decideLedger(
   db: mongo.Db,
@@ -387,7 +447,20 @@ export async function decideLedger(
       throw new TripWriteError('FORBIDDEN');
     if (next === 'applied') {
       const current = await roster(db, session, actorId, tripId, getEnv().JWT_SECRET);
-      if (current.revision !== draft.rosterRevision) throw new RosterChanged();
+      if (current.revision !== draft.rosterRevision) throw new DraftContextChanged();
+      // A move/rename can leave the expense revision unchanged while invalidating the review.
+      for (const stop of [draft.beforeActivity, draft.activity]) {
+        if (!stop) continue;
+        const now = await linkedActivity(db, tripId, stop.activityId, session);
+        if (
+          !now ||
+          now.dayId !== stop.dayId ||
+          now.dayNumber !== stop.dayNumber ||
+          now.revision !== stop.revision ||
+          now.title !== stop.title
+        )
+          throw new DraftContextChanged();
+      }
     }
     const saved = await drafts(db).updateOne(
       { _id: id, actorId, tripId, operationId, status: 'pending', expiresAt: { $gt: new Date() } },
@@ -457,6 +530,8 @@ export async function decideLedger(
               meta?.revision,
               meta?.incomplete,
               {
+                beforeActivity: draft.beforeActivity,
+                activity: draft.activity,
                 beforeItineraryDayIds: meta?.beforeItineraryDayIds ?? draft.beforeItineraryDayIds,
                 itineraryDayLabels: new Map(
                   [...(draft.beforeItineraryDays ?? []), ...(draft.itineraryDays ?? [])].map(
@@ -522,7 +597,7 @@ export async function decideLedger(
       }
       return 'applied';
     } catch (error) {
-      if (error instanceof RosterChanged) return close('conflict');
+      if (error instanceof DraftContextChanged) return close('conflict');
       // Includes a concurrent confirmation or a lost commit response. Never issue a new UUID.
       const latest = await ownedDraft(db, actorId, id, form === null);
       if (latest && status(latest.draft) !== 'pending') return status(latest.draft);

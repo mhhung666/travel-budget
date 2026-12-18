@@ -35,13 +35,16 @@ it('keeps expense writes, filters and budget categories aligned with all editabl
     'propose_expense_update',
     'update_expense',
   ]) {
-    const { description } = find(name);
+    const { description, inputSchema } = find(name);
+    expect(JSON.stringify(inputSchema)).toContain('"itineraryActivity"');
+    expect(description).toContain('itinerary:read');
     for (const [key, category] of [...quickExpenseItems, ...travelExpenseItems]) {
       expect(description).toMatch(new RegExp(category + '=[a-zA-Z,]*\\b' + key + '\\b'));
     }
   }
   expect(find('list_expenses').inputSchema.properties).toMatchObject({
     includeSplits: { type: 'boolean' },
+    activityId: { type: 'string' },
   });
   expect(find('list_expenses').description).toContain('itineraryDayTotal');
   expect(find('get_expense').description).toContain('expenses:edit');

@@ -116,7 +116,7 @@ const categoryInstructions =
 const splitInstructions =
   'Use numeric original amounts. exchangeRate is ledger units per original unit (1 for the same currency). Omit split.values for equal, otherwise align with memberIds in original amounts, percentages or weights. Never guess rates or members. ';
 const createExpenseInstructions =
-  'Use list_members revision as expectedRevision and ledger.baseCurrency. Optional uploadIds from prepare_attachment_upload require expenses:attach. Optional itineraryDayIds from get_itinerary allocate spending across days in the given order without changing member splits. ' +
+  'Use list_members revision as expectedRevision and ledger.baseCurrency. Optional uploadIds from prepare_attachment_upload require expenses:attach. Optional itineraryDayIds from get_itinerary allocate spending across days in the given order without changing member splits. Optional itineraryActivity {dayId, activityId} from get_itinerary needs itinerary:read and defaults itineraryDayIds to [dayId] unless explicitly supplied (use [] for no days). ' +
   splitInstructions +
   categoryInstructions;
 const expenseBatchInstructions = createExpenseInstructions + batchInstructions;
@@ -129,7 +129,7 @@ const editInstructions =
 const changeInstructions =
   'Use get_expense revision as expectedRevision and ledger.baseCurrency. Retry only with identical input and requestId.';
 const updateInstructions =
-  'Use changes.mode basic for description, category, date or itineraryDayIds only, preserving shares. Use split for full replacement including payer, metadata and allocation. Omit itineraryDayIds to keep the links, pass [] to unlink all days, or supply replacement IDs from get_itinerary. Use the dedicated receipt tool for uploadIds. ' +
+  'Use changes.mode basic for description, category, date, itineraryDayIds or itineraryActivity only, preserving shares. Use split for full replacement including payer, metadata and allocation. Omit itineraryDayIds to keep the links, pass [] to unlink all days, or supply replacement IDs from get_itinerary. Independently omit itineraryActivity to preserve, set {dayId, activityId} from get_itinerary to link or null to detach (requires itinerary:read). Use the dedicated receipt tool for uploadIds. ' +
   splitInstructions +
   categoryInstructions +
   changeInstructions;
@@ -232,14 +232,14 @@ const tools = {
   list_expenses: {
     scope: 'expenses:read',
     description:
-      'List shared expenses with payers and itineraryDayIds, newest first. Set includeSplits=true for each member’s userId and shareAmount in ledger currency. dateFrom/dateTo filter payment dates. itineraryDayId selects whole linked expenses and adds itineraryDayAmount per expense and itineraryDayTotal for the allocated day. Never sum whole expenses across days. total and mySpent cover all matching whole expenses, not a page or day allocation. Pass nextCursor as cursor with identical options.',
+      'List shared expenses with payers and itineraryDayIds, newest first. With itinerary:read, returns the linked activityId and accepts an activityId filter. Set includeSplits=true for each member’s userId and shareAmount in ledger currency. dateFrom/dateTo filter payment dates. itineraryDayId selects whole linked expenses and adds itineraryDayAmount per expense and itineraryDayTotal for the allocated day. Never sum whole expenses across days. total and mySpent cover all matching whole expenses, not a page or day allocation. Pass nextCursor as cursor with identical options.',
     schema: expenseListSchema,
   },
   get_expense: {
     scope: 'expenses:edit',
     schema: z.strictObject({ tripId: idSchema, expenseId: idSchema.toLowerCase() }),
     description:
-      'Requires expenses:edit. For read-only splits use list_expenses with includeSplits. Read one shared expense by ID from list_expenses before editing or deleting. Returns revision, members, itineraryDayIds, originalAmount in original currency, amount and shareAmount in ledger currency. Never infer the split mode from rounded shares.',
+      'Requires expenses:edit. For read-only splits use list_expenses with includeSplits. Read one shared expense by ID from list_expenses before editing or deleting. Returns revision, members, itineraryDayIds, linked activityId (with itinerary:read), originalAmount in original currency, amount and shareAmount in ledger currency. Never infer the split mode from rounded shares.',
   },
   propose_expense_update: {
     scope: 'expenses:edit',
@@ -791,9 +791,12 @@ export async function callTool(
       if (!('tripId' in input.data)) return { error: 'INVALID_ARGUMENTS' };
       const tripId = input.data.tripId.toLowerCase();
       const scope = tools[name].scope;
+      const tripAccess = grant.trips.find((t) => t.tripId === tripId);
+      const includeActivity = !!tripAccess && hasScope(tripAccess.scopes, 'itinerary:read');
       if (
         (scope !== 'itinerary:read' && scope !== 'budget:read' && !isOAuthGrant(grant)) ||
-        !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, scope))
+        !tripAccess ||
+        !hasScope(tripAccess.scopes, scope)
       )
         return { error: 'NOT_FOUND' };
       const db = (await dbConnect()).connection.db!;
@@ -801,13 +804,14 @@ export async function callTool(
         return (await getTripSettings(db, grant.actorId, tripId)) ?? { error: 'NOT_FOUND' };
       if (name === 'get_expense' && 'expenseId' in input.data)
         return (
-          (await getExpense(db, grant.actorId, tripId, input.data.expenseId)) ?? {
+          (await getExpense(db, grant.actorId, tripId, input.data.expenseId, includeActivity)) ?? {
             error: 'NOT_FOUND',
           }
         );
       if (name === 'list_members') return listMembers(db, grant.actorId, tripId);
       if (name === 'get_settlement') return settlement(db, grant.actorId, tripId);
-      if (name === 'list_expenses') return listExpenses(db, grant.actorId, tripId, input.data);
+      if (name === 'list_expenses')
+        return listExpenses(db, grant.actorId, tripId, input.data, includeActivity);
       if (name === 'list_checklists' || name === 'list_notes') {
         const list = name === 'list_checklists' ? listChecklists : listNotes;
         const cursor = 'cursor' in input.data ? input.data.cursor : undefined;

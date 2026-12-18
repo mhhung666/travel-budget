@@ -8,6 +8,7 @@ import { readPaymentContext } from '@/lib/paymentWrite';
 import {
   readExpenseSearch,
   ExpenseSearchChanged,
+  ExpenseActivityNotFound,
   ExpenseItineraryDayNotFound,
 } from '@/lib/expenseSearch';
 import { expenseSearchInputSchema, idSchema } from '@travel-budget/contracts';
@@ -16,10 +17,17 @@ export const expenseListSchema = expenseSearchInputSchema.safeExtend({
   tripId: idSchema,
   itineraryDayId: idSchema.toLowerCase().optional(),
   includeSplits: z.boolean().optional(),
+  activityId: idSchema.toLowerCase().optional(),
 });
-export async function getExpense(db: mongo.Db, actorId: string, tripId: string, expenseId: string) {
+export async function getExpense(
+  db: mongo.Db,
+  actorId: string,
+  tripId: string,
+  expenseId: string,
+  includeActivity = false
+) {
   const { readAssistantExpense } = await import('@/lib/expenseMaintenance');
-  return readAssistantExpense(db, actorId, tripId, expenseId, getEnv().JWT_SECRET);
+  return readAssistantExpense(db, actorId, tripId, expenseId, getEnv().JWT_SECRET, includeActivity);
 }
 export function listMembers(db: mongo.Db, actorId: string, tripId: string) {
   return withTripReadInDatabase(db, tripId, actorId, async (session) => {
@@ -56,12 +64,27 @@ export async function settlement(db: mongo.Db, actorId: string, tripId: string) 
     suggestedTransfers,
   };
 }
-export async function listExpenses(db: mongo.Db, actorId: string, tripId: string, args: unknown) {
-  const { tripId: _, itineraryDayId, includeSplits, ...filters } = expenseListSchema.parse(args);
+export async function listExpenses(
+  db: mongo.Db,
+  actorId: string,
+  tripId: string,
+  args: unknown,
+  includeActivity = false
+) {
+  const {
+    tripId: _,
+    itineraryDayId,
+    includeSplits,
+    activityId,
+    ...filters
+  } = expenseListSchema.parse(args);
+  if (activityId && !includeActivity) return { error: 'NOT_FOUND' };
   try {
     const result = await readExpenseSearch(db, actorId, tripId, filters, {
       includeItineraryDayIds: true,
       includeSplits,
+      includeActivity,
+      activityId,
       ...(itineraryDayId ? { itineraryDayId } : {}),
     });
     const { ledger, items, nextCursor, summary } = result;
@@ -76,6 +99,7 @@ export async function listExpenses(db: mongo.Db, actorId: string, tripId: string
       mySpent: summary.mySpent,
     };
   } catch (e) {
+    if (e instanceof ExpenseActivityNotFound) return { error: 'NOT_FOUND' };
     if (e instanceof ExpenseSearchChanged) return { error: 'RESOURCE_CHANGED' };
     if (e instanceof ExpenseItineraryDayNotFound) return { error: 'ITINERARY_DAY_NOT_FOUND' };
     throw e;

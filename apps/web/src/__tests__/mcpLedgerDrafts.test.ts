@@ -343,7 +343,7 @@ it('selects member identity, excludes payment notes and delegates paged filters'
     actorId,
     tripId,
     { keyword: 'Lunch' },
-    { includeItineraryDayIds: true }
+    { includeItineraryDayIds: true, includeActivity: true }
   );
   expect(JSON.stringify(reads)).not.toContain('PRIVATE');
 });
@@ -625,7 +625,12 @@ it('locks itinerary links on expense creation even when the original draft omitt
   expect(await decide({ ...expense, itineraryDayIds: [id()] })).toBe('invalid');
   expect(mocks.expense).not.toHaveBeenCalled();
   const links = [id(), id()];
-  const original = expenseProposal.parse({ ...expense, itineraryDayIds: links });
+  const itineraryActivity = { dayId: links[0], activityId: id() };
+  expect(await decide({ ...expense, itineraryActivity })).toBe('invalid');
+  const original = expenseProposal.parse({ ...expense, itineraryDayIds: links, itineraryActivity });
+  expect(
+    parseEdit(original, { ...expense, itineraryActivity: { dayId: links[1], activityId: id() } })
+  ).toMatchObject({ itineraryActivity });
   expect(parseEdit(original, { ...expense, itineraryDayIds: [] })).toMatchObject({
     itineraryDayIds: links,
   });
@@ -740,7 +745,14 @@ it('requires expense history, draft and explicit edit access on the same trip, w
   expect(await callTool(grant, 'get_expense', { tripId, expenseId })).toMatchObject({
     structuredContent: { revision: expenseRevision, expense: { id: expenseId } },
   });
-  expect(mocks.detail).toHaveBeenCalledWith(db, actorId, tripId, expenseId, expect.any(String));
+  expect(mocks.detail).toHaveBeenCalledWith(
+    db,
+    actorId,
+    tripId,
+    expenseId,
+    expect.any(String),
+    true
+  );
   for (const missing of ['expenses:read', 'expenses:draft', 'expenses:edit']) {
     expect(
       tripAccess.safeParse([{ tripId, scopes: previousScopes.filter((s) => s !== missing) }])

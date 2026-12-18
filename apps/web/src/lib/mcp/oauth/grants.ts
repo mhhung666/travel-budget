@@ -329,7 +329,15 @@ export async function draftGrant(
   const extras = !extra ? [] : Array.isArray(extra) ? extra : [extra];
   if (ref.direct && !row.scope?.split(' ').includes(needed)) return null;
   const grantedScopeList = row.scope?.split(' ') ?? [];
-  if (extras.some((s) => !s.startsWith(kind + ':') || !grantedScopeList.includes(s))) return null;
+  // An expense may refer to a specific stop only with itinerary access on this same trip.
+  if (
+    extras.some(
+      (s) =>
+        (!s.startsWith(kind + ':') && !(kind === 'expenses' && s === 'itinerary:read')) ||
+        !grantedScopeList.includes(s)
+    )
+  )
+    return null;
   const covers = (scopes: TripScope[]) =>
     hasScope(scopes, needed) && extras.every((s) => hasScope(scopes, s));
   if (kind === 'trip-create') {

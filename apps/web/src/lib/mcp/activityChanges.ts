@@ -6,6 +6,7 @@ import {
   MAX_EXPENSE_AMOUNT,
   MAX_EXPENSE_MEMBERS,
   MAX_EXPENSE_DESCRIPTION,
+  type ActivityLink,
   type BudgetFields,
   type ExpenseEditContext,
 } from '@travel-budget/contracts';
@@ -15,6 +16,7 @@ import { roundMoney } from '@/lib/money';
 import type { LeanActivity } from '@/lib/itineraryRead';
 import type { PlannedDay } from './itineraryEdits';
 import type { DayProposal } from './itineraryProposal';
+import type { LinkedActivity } from './ledgerDrafts';
 import type { LedgerProposal } from './expenseChanges';
 import { expensePreview, type Participant } from './ledgerProposal';
 
@@ -78,6 +80,7 @@ export type ExpenseUndoPayload =
         category?: string;
         date?: string;
         itineraryDayIds?: string[];
+        itineraryActivity?: ActivityLink | null;
       };
     }
   | {
@@ -93,6 +96,7 @@ export type ExpenseUndoPayload =
         exchangeRate: number;
         splits: { userId: string; shareAmount: number }[];
         itineraryDayIds?: string[];
+        itineraryActivity?: ActivityLink | null;
       };
     };
 type Inverse =
@@ -325,19 +329,24 @@ function expenseUndoPayload(
   p: Extract<LedgerProposal, { expenseId: string; changes: unknown }>,
   members: Participant[],
   before?: ExpenseEditContext['expense'],
-  beforeItineraryDayIds?: string[]
+  beforeItineraryDayIds?: string[],
+  beforeActivity?: LinkedActivity
 ): { inverse: Inverse } | { blocked: 'incomplete' } | null {
   if (!before) return { blocked: 'incomplete' };
   const validDescription = (value: string) =>
     !!value.trim() && value.length <= MAX_EXPENSE_DESCRIPTION;
   const validCategory = (value: string) => (expenseCategories as readonly string[]).includes(value);
+  // Only restore the link when this operation actually touched it. Never store display data as input.
+  const priorLink =
+    p.changes.itineraryActivity === undefined
+      ? {}
+      : {
+          itineraryActivity: beforeActivity
+            ? { dayId: beforeActivity.dayId, activityId: beforeActivity.activityId }
+            : null,
+        };
   if (p.changes.mode === 'basic') {
-    const previous: {
-      description?: string;
-      category?: string;
-      date?: string;
-      itineraryDayIds?: string[];
-    } = {};
+    const previous: Extract<ExpenseUndoPayload, { mode: 'basic' }>['previous'] = { ...priorLink };
     if (p.changes.description !== undefined) {
       if (!validDescription(before.description)) return { blocked: 'incomplete' };
       previous.description = before.description;
@@ -427,6 +436,7 @@ function expenseUndoPayload(
         currency: before.currency,
         exchangeRate: before.exchangeRate,
         splits,
+        ...priorLink,
         ...(p.changes.itineraryDayIds !== undefined && beforeItineraryDayIds
           ? { itineraryDayIds: beforeItineraryDayIds.map((id) => id.toLowerCase()) }
           : {}),
@@ -444,6 +454,8 @@ export function ledgerChanges(
   itinerary?: {
     beforeItineraryDayIds?: string[];
     itineraryDayLabels?: ReadonlyMap<string, string>;
+    beforeActivity?: LinkedActivity;
+    activity?: LinkedActivity;
   }
 ) {
   const changes: ActivityChange[] = [];
@@ -475,7 +487,8 @@ export function ledgerChanges(
           p,
           members,
           incomplete ? undefined : before,
-          incomplete ? undefined : itinerary?.beforeItineraryDayIds
+          incomplete ? undefined : itinerary?.beforeItineraryDayIds,
+          itinerary?.beforeActivity
         )
       : null;
   const inverse = undoCheck && 'inverse' in undoCheck ? undoCheck.inverse : undefined;
@@ -484,6 +497,15 @@ export function ledgerChanges(
   for (const field of ['description', 'date', 'category'] as const) {
     if (!next || next[field] !== undefined)
       changes.push({ field, before: before?.[field] ?? null, after: next?.[field] ?? null });
+  }
+  if (next?.itineraryActivity !== undefined) {
+    const label = (a?: LinkedActivity) =>
+      a ? `Day ${a.dayNumber} · ${a.title} · ${a.activityId.slice(-6)}` : null;
+    changes.push({
+      field: 'activity',
+      before: label(itinerary?.beforeActivity),
+      after: label(itinerary?.activity),
+    });
   }
   if (next?.itineraryDayIds !== undefined) {
     // Keep order in the delta, including edits that only move the daily rounding remainder.

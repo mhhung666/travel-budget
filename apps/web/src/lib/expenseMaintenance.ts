@@ -34,6 +34,7 @@ import { logger } from '@/lib/logger';
 import { createHash, createHmac } from 'node:crypto';
 import mongoose, { mongo } from 'mongoose';
 import {
+  activityLinkSchema,
   expenseCategories,
   expenseEditContextSchema,
   expenseUpdateV2Input,
@@ -344,7 +345,8 @@ export function readAssistantExpense(
   actorId: string,
   tripId: string,
   expenseId: string,
-  secret: string
+  secret: string,
+  includeActivity = false
 ) {
   return withTripReadInDatabase(db, tripId, actorId, async (session) => {
     const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
@@ -352,7 +354,11 @@ export function readAssistantExpense(
     return {
       tripId,
       ledger: currentLedger(),
-      expense: { ...current.expense, itineraryDayIds: current.itineraryDayIds },
+      expense: {
+        ...current.expense,
+        itineraryDayIds: current.itineraryDayIds,
+        ...(includeActivity && current.activityId ? { activityId: current.activityId } : {}),
+      },
       revision: current.revision,
       members: current.options.members,
     };
@@ -635,6 +641,7 @@ const restoreExpenseInputSchema = z.discriminatedUnion('mode', [
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional(),
         itineraryDayIds: itineraryDayIdsSchema.optional(),
+        itineraryActivity: activityLinkSchema.nullable().optional(),
       })
       .refine((v) => Object.keys(v).length > 0),
   }),
@@ -662,6 +669,7 @@ const restoreExpenseInputSchema = z.discriminatedUnion('mode', [
         .min(1)
         .max(MAX_EXPENSE_MEMBERS),
       itineraryDayIds: itineraryDayIdsSchema.optional(),
+      itineraryActivity: activityLinkSchema.nullable().optional(),
     }),
   }),
 ]);
@@ -756,6 +764,12 @@ export async function restoreExpense(
             set.exchangeRate = p.exchangeRate;
             set.splits = splits;
           }
+          const link = input.previous.itineraryActivity;
+          if (link) {
+            if (!(await activityBelongsToDay(db, tripId, link, session)))
+              throw new TripEntryError('RESOURCE_CHANGED');
+            set.itineraryActivity = new mongo.ObjectId(link.activityId);
+          }
           if (input.previous.itineraryDayIds !== undefined) {
             if (input.previous.itineraryDayIds.length > 0) {
               const matchedDays = await db.collection('itinerarydays').countDocuments(
@@ -775,7 +789,7 @@ export async function restoreExpense(
             .collection('expenses')
             .updateOne(
               { _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) },
-              { $set: set },
+              { $set: set, ...(link === null ? { $unset: { itineraryActivity: '' } } : {}) },
               { session }
             );
           await recordExpenseActivity(db, session, {

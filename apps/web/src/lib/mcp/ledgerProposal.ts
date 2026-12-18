@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  activityLinkSchema,
   clientRequestIdSchema,
   currencyCodeSchema,
   idSchema,
@@ -24,6 +25,10 @@ export const itineraryDayIdListSchema = z
   .array(idSchema.toLowerCase())
   .max(MAX_EXPENSE_ITINERARY_DAYS)
   .refine((ids) => new Set(ids).size === ids.length);
+export const expenseActivityLink = activityLinkSchema.extend({
+  dayId: idSchema.toLowerCase(),
+  activityId: idSchema.toLowerCase(),
+});
 export const identity = {
   tripId: idSchema.toLowerCase(),
   requestId: clientRequestIdSchema.toLowerCase(),
@@ -43,6 +48,7 @@ export const expenseProposal = z.strictObject({
   split: expenseSplitInput,
   uploadIds: uploadIdListSchema.optional(),
   itineraryDayIds: itineraryDayIdListSchema.optional(),
+  itineraryActivity: expenseActivityLink.optional(),
 });
 export const repaymentProposal = z
   .strictObject({
@@ -62,7 +68,13 @@ export const ledgerStatusSchema = z.strictObject({
 });
 
 // The same pure preview drives the review and the exact shares sent to the transaction.
-export function expensePreview(p: z.infer<typeof expenseProposal>, members: Participant[]) {
+export function expensePreview(
+  p: Pick<
+    z.infer<typeof expenseProposal>,
+    'memberIds' | 'amount' | 'baseCurrency' | 'currency' | 'exchangeRate' | 'split' | 'payerId'
+  >,
+  members: Participant[]
+) {
   const ids = p.memberIds.map((id) => id.toLowerCase());
   const parsed = expensePreviewV2Input.safeParse({
     amount: p.amount,
@@ -120,6 +132,7 @@ export function prepareLedger(
     const shares = new Map(preview.shares.map((s) => [s.id, s.amount]));
     const parsed = expenseCreateV2Input.safeParse({
       ...common,
+      ...(proposal.itineraryActivity ? { itinerary_activity: proposal.itineraryActivity } : {}),
       payer_id: proposal.payerId,
       original_amount: proposal.amount,
       currency: proposal.currency,
@@ -136,9 +149,10 @@ export function prepareLedger(
     const attachmentInput = attachments?.length
       ? attachments.map((a) => ({ key: a.key, content_type: a.contentType, size: a.size }))
       : undefined;
-    const itineraryDayInput = proposal.itineraryDayIds?.length
-      ? proposal.itineraryDayIds
-      : undefined;
+    // As on Web, a new activity-linked expense defaults to that day. An explicit [] overrides it.
+    const itineraryDayInput =
+      proposal.itineraryDayIds ??
+      (proposal.itineraryActivity ? [proposal.itineraryActivity.dayId] : undefined);
     return {
       kind: 'expenses' as const,
       input: {
@@ -149,9 +163,8 @@ export function prepareLedger(
       preview: {
         ...preview,
         ...(proposal.uploadIds?.length ? { attachmentCount: proposal.uploadIds.length } : {}),
-        ...(proposal.itineraryDayIds !== undefined
-          ? { itineraryDayIds: proposal.itineraryDayIds }
-          : {}),
+        ...(itineraryDayInput ? { itineraryDayIds: itineraryDayInput } : {}),
+        ...(proposal.itineraryActivity ? { itineraryActivity: proposal.itineraryActivity } : {}),
       },
     };
   }
@@ -178,6 +191,8 @@ export function parseEdit(original: Proposal, input: unknown) {
   // Omission is locked too: a split review cannot turn "keep links" into "unlink all".
   if ('payerId' in original && original.itineraryDayIds === undefined && 'itineraryDayIds' in input)
     return null;
+  if ('payerId' in original && 'itineraryActivity' in input && !original.itineraryActivity)
+    return null;
   const schema = 'payerId' in original ? expenseProposal : repaymentProposal;
   const parsed = schema.safeParse({
     ...input,
@@ -186,6 +201,9 @@ export function parseEdit(original: Proposal, input: unknown) {
     baseCurrency: original.baseCurrency,
     expectedRevision: original.expectedRevision,
     ...('payerId' in original && original.uploadIds ? { uploadIds: original.uploadIds } : {}),
+    ...('payerId' in original && original.itineraryActivity
+      ? { itineraryActivity: original.itineraryActivity }
+      : {}),
     ...('payerId' in original && original.itineraryDayIds !== undefined
       ? { itineraryDayIds: original.itineraryDayIds }
       : {}),
