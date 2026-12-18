@@ -1,5 +1,5 @@
 'use client';
-import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { Map as MapIcon, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { combineReadStates } from '@/lib/queryReadState';
 
@@ -16,8 +16,8 @@ import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
 import { MapToolbar } from './MapToolbar';
 import FootprintList from './FootprintList';
-import { groupMapPlaces } from '@travel-budget/companion';
-import MapStatsBar from './MapStatsBar';
+import { groupMapPlaces, locationKey, validCoordinate } from '@travel-budget/companion';
+import { countryBreakdown } from './countryBreakdown';
 import PhotoPinDialog from './PhotoPinDialog';
 import { computeMapStats, plannedCountrySet, visitedCountrySet } from './stats';
 import { groupPhotoAreas, groupPhotoPins, type PhotoPin } from './photos';
@@ -51,17 +51,20 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   // null = 全部年份；否則只看與該年（1/1–12/31）重疊的旅程。
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [requested, setRequested] = useState<MapMode | null>(null);
+  const [detail, setDetail] = useState<'off' | 'streets' | 'unavailable'>('off');
   const [collapsed, setCollapsed] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const chooseMode = (next: MapMode | null) => {
+    setDetail('off');
     setSelectedKeys([]);
+    setSelectedFlightKey(null);
     setRequested(next);
     setCollapsed(false);
   };
   const [selectedFlightKey, setSelectedFlightKey] = useState<string | null>(null);
   const [flightDialogOpen, setFlightDialogOpen] = useState(false);
 
-  // 行程日地點（造訪次數權重）：供儀表板「城市數」、國家點亮與熱點一起用。
+  // 行程日地點同時用於足跡、國家與行程日分布。
   // 目的地與行程地點用同一個「今天」判斷計畫中（伺服器收到的也是這個值）。
   const today = localDateKey();
   const visitedQuery = useVisitedPlaces(true, selectedYear, today);
@@ -96,7 +99,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
 
   const visitsPoints = useMemo<HeatPoint[]>(
     () =>
-      visited.map((p) => ({
+      visited.filter(validCoordinate).map((p) => ({
         lat: p.lat,
         lon: p.lon,
         weight: p.weight,
@@ -108,7 +111,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
     [visited, locale]
   );
   const heatPoints = useMemo(() => visitsPoints.filter((p) => !p.planned), [visitsPoints]);
-  // 熱點側欄：依造訪次數排序的地點清單。
+  // 行程日分布依紀錄筆數排序。
   const rankedPlaces = useMemo(
     () => [...heatPoints].sort((a, b) => b.weight - a.weight),
     [heatPoints]
@@ -117,7 +120,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   // 旅行只提供主要目的地點位；實際航線一律由 FlightRecord 提供。
   const destinations = useMemo<TripDestinationPoint[]>(() => {
     const toPoint = (loc: Location | null | undefined, fallbackName: string): GeoPoint | null => {
-      if (!loc || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lon)) return null;
+      if (!loc || !validCoordinate(loc)) return null;
       return {
         name: pickLocalizedName(loc.names, locale, loc.name || fallbackName),
         lat: loc.lat,
@@ -225,40 +228,25 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
     [filteredDestinations, visitsPoints]
   );
 
-  // 國家模式側欄：已造訪國家依造訪城市次數排序，計畫中國家排在後面；
-  // 兩類各自只統計自己的地點，已造訪國家的次數不混入還沒出發的行程日。
-  const rankedCountries = useMemo(() => {
-    const rank = (planned: boolean) => {
-      const map = new Map<string, { code: string; cities: number; visits: number }>();
-      const cityKeys = new Map<string, Set<string>>();
-      const addCity = (code: string, lat: number, lon: number) => {
-        const set = cityKeys.get(code) ?? new Set<string>();
-        set.add(`${lat.toFixed(2)},${lon.toFixed(2)}`);
-        cityKeys.set(code, set);
-      };
-      const include = (code: string | undefined, isPlanned: boolean | undefined) =>
-        !!code && !!isPlanned === planned && (!planned || plannedCountries.has(code));
-      for (const p of visitsPoints) {
-        const code = p.countryCode?.toUpperCase();
-        if (!code || !include(code, p.planned)) continue;
-        const e = map.get(code) ?? { code, cities: 0, visits: 0 };
-        e.visits += p.weight;
-        map.set(code, e);
-        addCity(code, p.lat, p.lon);
-      }
-      for (const destination of filteredDestinations) {
-        const code = destination.countryCode?.toUpperCase();
-        if (!code || !include(code, destination.planned)) continue;
-        if (!map.has(code)) map.set(code, { code, cities: 0, visits: 0 });
-        addCity(code, destination.lat, destination.lon);
-      }
-      for (const [code, entry] of map) entry.cities = cityKeys.get(code)?.size ?? 0;
-      return [...map.values()]
-        .sort((a, b) => b.visits - a.visits || b.cities - a.cities)
-        .map((entry) => ({ ...entry, planned }));
-    };
-    return [...rank(false), ...rank(true)];
-  }, [visitsPoints, filteredDestinations, plannedCountries]);
+  const rankedCountries = useMemo(
+    () => countryBreakdown(allPlaces, heatPoints, plannedCountries),
+    [allPlaces, heatPoints, plannedCountries]
+  );
+  const openPlaces = (keys: string[]) => {
+    const chosen = allPlaces.filter((p) => keys.includes(p.key));
+    if (!chosen.length) return;
+    if (mode === 'countries' && chosen.length > 1) {
+      // Keep the country view until one place is chosen, including countryGroup clusters.
+      setSelectedKeys(keys);
+      setCollapsed(false);
+      return;
+    }
+    chooseMode(chosen[0].planned ? 'planned' : 'footprints');
+    setSelectedKeys(keys);
+  };
+  const focusedCountryPlaces =
+    mode === 'countries' ? allPlaces.filter((p) => selectedKeys.includes(p.key)) : [];
+  const countryGroup = focusedCountryPlaces.length > 1;
 
   const countryNames = useMemo(() => {
     const intlLocale =
@@ -336,35 +324,27 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
             : 'lg:grid-cols-[minmax(0,1fr)_316px] xl:grid-cols-[minmax(0,1fr)_340px]')
         }
       >
-        {activeMeta && ActiveModeIcon ? (
+        {activeMeta && ActiveModeIcon && !countryGroup ? (
           <aside className="order-2 min-w-0 overflow-hidden rounded-xl border border-border bg-card lg:flex lg:min-h-0 lg:flex-col">
-            <div className="border-b border-border p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold">{t('overviewTitle')}</h2>
-                  <p className="text-xs text-muted-foreground">
-                    {selectedYear === null
-                      ? t('overviewPeriodAll')
-                      : t('overviewPeriodYear', { year: selectedYear })}
-                  </p>
-                </div>
-                <Badge variant="outline">{selectedYear ?? t('filterAll')}</Badge>
-              </div>
-              <MapStatsBar
-                stats={stats}
-                compact
-                distinguishPlanned
-                showDistance={requested === 'flights'}
-              />
-            </div>
-
             <div className="border-b border-border px-4 py-3">
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 rounded-md bg-primary/10 p-1.5 text-primary">
                   <ActiveModeIcon className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <h3 className="text-sm font-medium">{activeMeta.title}</h3>
+                  <h2 className="font-semibold">
+                    {activeMeta.title}
+                    {mode === 'flights' && flightSegments.length > 0 && (
+                      <span className="ml-2 text-sm font-medium text-primary">
+                        {stats.distanceKm.toLocaleString(locale === 'jp' ? 'ja' : locale)} km
+                      </span>
+                    )}
+                    {mode === 'countries' && stats.plannedCountries > 0 && (
+                      <span className="ml-2 text-sm font-medium text-muted-foreground">
+                        {t('statPlannedCountries', { count: stats.plannedCountries })}
+                      </span>
+                    )}
+                  </h2>
                   <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                     {activeMeta.description}
                   </p>
@@ -382,22 +362,34 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
                   ) : (
                     <ol className="space-y-2">
                       {rankedPlaces.map((p, index) => (
-                        <li
-                          key={`${p.lat},${p.lon}`}
-                          className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-2.5"
-                        >
-                          <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                            <span className="w-5 shrink-0 text-center text-xs font-medium text-muted-foreground">
-                              {index + 1}
+                        <li key={`${p.lat},${p.lon}`}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openPlaces(
+                                allPlaces
+                                  .filter(
+                                    (place) =>
+                                      !place.planned && locationKey(place) === locationKey(p)
+                                  )
+                                  .map((place) => place.key)
+                              )
+                            }
+                            className="flex w-full items-center justify-between gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-muted"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5 text-sm">
+                              <span className="w-5 shrink-0 text-center text-xs font-medium text-muted-foreground">
+                                {index + 1}
+                              </span>
+                              <span className="shrink-0 text-base">
+                                {countryCodeToFlag(p.countryCode)}
+                              </span>
+                              <span className="truncate font-medium">{p.name}</span>
                             </span>
-                            <span className="shrink-0 text-base">
-                              {countryCodeToFlag(p.countryCode)}
-                            </span>
-                            <span className="truncate font-medium">{p.name}</span>
-                          </span>
-                          <Badge variant="secondary" className="shrink-0">
-                            {t('heatVisits', { count: p.weight })}
-                          </Badge>
+                            <Badge variant="secondary" className="shrink-0">
+                              {t('heatVisits', { count: p.weight })}
+                            </Badge>
+                          </button>
                         </li>
                       ))}
                     </ol>
@@ -407,38 +399,41 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
                 <>
                   {rankedCountries.length === 0 ? (
                     <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
-                      {t('heatEmpty')}
+                      {t('noCountries')}
                     </p>
                   ) : (
                     <ol className="space-y-2">
                       {rankedCountries.map((c) => (
-                        <li
-                          key={c.code}
-                          className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-2.5"
-                        >
-                          <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                            <span className="shrink-0 text-xl">{countryCodeToFlag(c.code)}</span>
-                            <span className="min-w-0">
-                              <span className="block truncate font-medium">
-                                {countryNames?.of(c.code) ?? c.code}
-                              </span>
-                              <span className="block text-xs text-muted-foreground">
-                                {c.code}
-                                {c.visits > 0 && ` · ${t('heatVisits', { count: c.visits })}`}
+                        <li key={c.code}>
+                          <button
+                            type="button"
+                            onClick={() => openPlaces(c.keys)}
+                            className="flex w-full items-center justify-between gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-muted"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5 text-sm">
+                              <span className="shrink-0 text-xl">{countryCodeToFlag(c.code)}</span>
+                              <span className="min-w-0">
+                                <span className="block truncate font-medium">
+                                  {countryNames?.of(c.code) ?? c.code}
+                                </span>
+                                <span className="block text-xs text-muted-foreground">
+                                  {c.code}
+                                  {c.visits > 0 && ` · ${t('heatVisits', { count: c.visits })}`}
+                                </span>
                               </span>
                             </span>
-                          </span>
-                          {c.planned ? (
-                            <Badge variant="outline" className="shrink-0 border-dashed">
-                              {t('countryPlanned')}
-                            </Badge>
-                          ) : (
-                            c.cities > 0 && (
-                              <Badge variant="secondary" className="shrink-0">
-                                {t('countryCities', { count: c.cities })}
+                            {c.planned ? (
+                              <Badge variant="outline" className="shrink-0 border-dashed">
+                                {t('countryPlanned')}
                               </Badge>
-                            )
-                          )}
+                            ) : (
+                              c.keys.length > 0 && (
+                                <Badge variant="secondary" className="shrink-0">
+                                  {t('countryCities', { count: c.keys.length })}
+                                </Badge>
+                              )
+                            )}
+                          </button>
                         </li>
                       ))}
                     </ol>
@@ -557,11 +552,16 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
         ) : (
           <aside className="order-2 min-w-0 rounded-xl bg-card px-2 py-2 lg:min-h-0 lg:border lg:p-4">
             <FootprintList
-              places={places}
+              places={countryGroup ? allPlaces : places}
               trips={shownTrips}
               planned={showingPlans}
+              countryGroup={countryGroup}
               selectedKeys={selectedKeys}
-              onSelect={setSelectedKeys}
+              onSelect={
+                countryGroup
+                  ? (keys) => (keys.length ? openPlaces(keys) : setSelectedKeys([]))
+                  : setSelectedKeys
+              }
               names={countryNames}
               onFlights={() => chooseMode('flights')}
             />
@@ -571,7 +571,15 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
           <TripMapCanvas
             mode={mode}
             destinations={filteredDestinations}
-            places={isOverview ? places : mode === 'countries' ? allPlaces : undefined}
+            places={
+              isOverview
+                ? places
+                : mode === 'countries'
+                  ? countryGroup
+                    ? focusedCountryPlaces
+                    : allPlaces
+                  : undefined
+            }
             selectedPlace={isOverview && selectedKeys.length === 1 ? selectedKeys[0] : undefined}
             onSelectPlaces={
               isOverview
@@ -580,16 +588,17 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
                     setCollapsed(false);
                   }
                 : mode === 'countries'
-                  ? (keys) => {
-                      const p = allPlaces.find((p) => p.key === keys[0]);
-                      chooseMode(p?.planned ? 'planned' : 'footprints');
-                      setSelectedKeys(keys);
-                    }
+                  ? openPlaces
                   : undefined
             }
+            detailed={mode === 'photos' && detail === 'streets'}
+            onDetailUnavailable={() => setDetail('unavailable')}
             flightSegments={flightSegments}
             selectedFlightKey={selectedFlightKey}
-            onFlightSelect={setSelectedFlightKey}
+            onFlightSelect={(key) => {
+              setSelectedFlightKey(key);
+              setCollapsed(false);
+            }}
             heatPoints={heatPoints}
             visitedCountries={visitedCountries}
             plannedCountries={plannedCountries}
@@ -607,6 +616,25 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
           >
             {collapsed ? <PanelRightOpen /> : <PanelRightClose />}
           </Button>
+          {mode === 'photos' && photoPins.length > 0 && (
+            <div className="absolute top-3 right-3 flex max-w-[65%] flex-col items-end gap-1 lg:right-16">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-10 rounded-xl bg-card"
+                aria-pressed={detail === 'streets'}
+                onClick={() => setDetail(detail === 'streets' ? 'off' : 'streets')}
+              >
+                <MapIcon />
+                {t(detail === 'streets' ? 'localMap' : 'streetDetail')}
+              </Button>
+              {detail === 'unavailable' && (
+                <p role="status" className="rounded-lg bg-card px-2 py-1 text-xs shadow-sm">
+                  {t('detailUnavailable')}
+                </p>
+              )}
+            </div>
+          )}
           {isOverview && !places.length && (
             <div className="pointer-events-none absolute inset-0 grid place-items-center p-8">
               <p className="rounded-xl border bg-card/95 p-4 text-center text-sm shadow-sm">

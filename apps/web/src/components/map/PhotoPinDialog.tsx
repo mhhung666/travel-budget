@@ -9,6 +9,8 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { Link } from '@/i18n/navigation';
+import { ROUTES } from '@/constants/routes';
 import { PhotoLightbox } from '@/components/trips/detail/album/DeferredPhotoLightbox';
 import { countryCodeToFlag } from './country';
 import type { PhotoPin } from './photos';
@@ -28,6 +30,8 @@ export default function PhotoPinDialog({
   const t = useTranslations('map');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
+  const trip = pin?.photos[0]?.tripHashCode;
+  const singleAlbum = trip && pin?.photos.every((p) => p.tripHashCode === trip);
   return (
     <>
       <Dialog open={pin !== null} onOpenChange={onOpenChange}>
@@ -35,7 +39,7 @@ export default function PhotoPinDialog({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <span>{countryCodeToFlag(pin?.countryCode)}</span>
-              <span className="truncate">{pin?.name}</span>
+              <span className="truncate">{pin?.name || t('modePhotos')}</span>
             </DialogTitle>
             <DialogDescription>
               {t('photoCount', { count: pin?.photos.length ?? 0 })}
@@ -61,6 +65,11 @@ export default function PhotoPinDialog({
                 </button>
               ))}
             </div>
+          )}
+          {singleAlbum && (
+            <Link className="py-2 text-sm font-medium text-primary" href={ROUTES.TRIP_ALBUM(trip)}>
+              {t('openAlbum')}
+            </Link>
           )}
         </DialogContent>
       </Dialog>

@@ -2106,7 +2106,7 @@
     "overviewPeriodYear": "{year} 年的旅行足迹",
     "modeHeat": "行程日分布",
     "heatTitle": "共 {count} 个地点",
-    "heatDescription": "颜色越深，代表该地点出现在越多条行程日。只计入已出发的旅行。",
+    "heatDescription": "颜色越深，代表这一带有越多笔行程日。点选地点可回看已出发的旅行。",
     "heatEmpty": "还没有行程地点。在行程的某天加上地点，就能画出热点图。",
     "heatVisits": "{count} 条行程日",
     "share": {
@@ -2155,7 +2155,7 @@
     "photoCount": "{count} 张照片",
     "modeFlights": "飞行",
     "flightTitle": "{count} 条航线",
-    "flightDescription": "往返记录合并为同一条航线；悬停或选择时可查看详情。",
+    "flightDescription": "往返合并为一条航线。点选航线可查看两端机场，里程依每趟飞行估算。",
     "flightEmpty": "还没有可显示的飞行。新增含出发／到达机场的飞行记录，就会画出航线。",
     "footprints": "足迹",
     "planned": "计划",
@@ -2177,7 +2177,12 @@
     "undated": "未排日期",
     "revisited": "重游 · 共 {count} 趟旅行",
     "unlinked": "未找到相关旅行，请刷新。",
-    "noCoordinates": "另有 {count} 趟旅行还没有地点"
+    "noCoordinates": "另有 {count} 趟旅行还没有地点",
+    "streetDetail": "街道详图",
+    "localMap": "返回简图",
+    "detailUnavailable": "无法加载街道，已返回简图。",
+    "noCountries": "这个范围没有标示国家或地区的地点。",
+    "openAlbum": "查看旅行相册"
   },
   "notifications": {
     "title": "通知",

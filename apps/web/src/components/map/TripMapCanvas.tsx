@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, Suspense, lazy } from 'react';
+import { useEffect, useState, useMemo, Suspense, lazy } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import {
@@ -14,7 +14,7 @@ import 'leaflet/dist/leaflet.css';
 import type { TripDestinationPoint, HeatPoint, FlightSegment } from './types';
 import { mergePhotoPins, type PhotoPin } from './photos';
 import { countryCodeToFlag } from './country';
-import { greatCirclePositions } from './arc';
+import { flightPaths } from './arc';
 import HeatLayer from './HeatLayer';
 import { basemapFor, TILE_ERROR_THRESHOLD, TRANSPARENT_TILE } from './basemaps';
 import { LandLayer, PlaceMarkers } from './AtlasLayers';
@@ -30,6 +30,7 @@ interface TripMapCanvasProps {
   selectedPlace?: string;
   onSelectPlaces?: (keys: string[]) => void;
   detailed?: boolean;
+  onDetailUnavailable?: () => void;
   /** 旅行主要目的地；國家模式顯示點位，不畫交通線。 */
   destinations?: TripDestinationPoint[];
   /** 飛行航段（mode === 'flights' 時使用；登入限定、不進公開分享）。 */
@@ -56,14 +57,19 @@ interface TripMapCanvasProps {
  * 主題感應底圖（來源與理由見 ./basemaps）。
  * 圖磚連續載入失敗就換備援來源，別讓使用者對著空白或破圖的地圖。
  */
-function BasemapLayers({ isDark }: { isDark: boolean }) {
+function BasemapLayers({ isDark, onFail }: { isDark: boolean; onFail?: () => void }) {
   const [tileErrors, setTileErrors] = useState(0);
   const fallback = tileErrors >= TILE_ERROR_THRESHOLD;
   const source = basemapFor(isDark, fallback);
   const theme = isDark ? 'dark' : 'light';
-  // 換過備援就不再計數，免得備援也失敗時一直重設圖層。
-  // 地名是獨立一層，它掛掉一樣要換來源，否則會一直顯示沒有地名的底圖。
-  const eventHandlers = fallback ? undefined : { tileerror: () => setTileErrors((n) => n + 1) };
+  // A burst of errors from a discarded source must not count against its successor.
+  const limit = TILE_ERROR_THRESHOLD * (fallback ? 2 : 1);
+  const eventHandlers = { tileerror: () => setTileErrors((n) => (n < limit ? n + 1 : n)) };
+  const unavailable = tileErrors >= 2 * TILE_ERROR_THRESHOLD;
+  useEffect(() => {
+    if (unavailable) onFail?.();
+  }, [unavailable, onFail]);
+  if (unavailable) return <LandLayer />;
   return (
     <>
       <TileLayer
@@ -99,7 +105,14 @@ function FitBounds({ coords }: { coords: [number, number][] }) {
     map.attributionControl?.setPrefix(false);
     const fit = () => {
       map.invalidateSize({ pan: false });
-      if (!coords.length) map.setView([20, 0], 1, { animate: false });
+      if (!coords.length)
+        map.fitBounds(
+          new LatLngBounds([
+            [-55, -172],
+            [75, 176],
+          ]),
+          { animate: false, maxZoom: 2 }
+        );
       else
         map.fitBounds(new LatLngBounds(coords), { padding: [38, 52], maxZoom: 6, animate: false });
     };
@@ -278,6 +291,7 @@ export default function TripMapCanvas({
   selectedPlace,
   onSelectPlaces,
   detailed = false,
+  onDetailUnavailable,
   destinations = [],
   flightSegments = [],
   selectedFlightKey = null,
@@ -309,18 +323,30 @@ export default function TripMapCanvas({
     }
     return [...map.values()];
   })();
+  const routes = useMemo(
+    () =>
+      isFlights
+        ? flightSegments.map((s) => ({
+            ...s,
+            paths: flightPaths([s.from.lat, s.from.lon], [s.to.lat, s.to.lon]),
+          }))
+        : [],
+    [isFlights, flightSegments]
+  );
+  const activeRoute = routes.find((s) => s.key === selectedFlightKey);
   const fitCoords: [number, number][] = isHeat
     ? heatPoints.map((p) => [p.lat, p.lon])
     : isPhotos
       ? photoPins.map((p) => [p.lat, p.lon])
       : isFlights
-        ? flightAirports.map((a) => [a.lat, a.lon])
+        ? (activeRoute ? [activeRoute] : routes).flatMap((route) => route.paths.flat())
         : pins.map((p) => [p.lat, p.lon]);
   const maxWeight = heatPoints.reduce((m, p) => Math.max(m, p.weight), 0);
   const heatTuples = heatPoints.map((p) => [p.lat, p.lon, p.weight] as [number, number, number]);
 
   return (
     <MapContainer
+      key={isPhotos ? 'photos' : 'atlas'}
       center={[20, 0]}
       zoom={2}
       minZoom={0}
@@ -333,7 +359,11 @@ export default function TripMapCanvas({
       scrollWheelZoom
       className="travel-atlas h-full w-full"
     >
-      {isPhotos && detailed ? <BasemapLayers isDark={isDark} /> : <LandLayer />}
+      {isPhotos && detailed ? (
+        <BasemapLayers key={String(isDark)} isDark={isDark} onFail={onDetailUnavailable} />
+      ) : (
+        <LandLayer />
+      )}
       <FitBounds coords={fitCoords} />
 
       {isHeat && <HeatLayer points={heatTuples} max={maxWeight} />}
@@ -354,8 +384,7 @@ export default function TripMapCanvas({
 
       {/* 飛行航線：預設保持低干擾，滑過或選取時才強調；往返已合併為單一路線。 */}
       {isFlights &&
-        flightSegments.map((s) => {
-          const positions = greatCirclePositions([s.from.lat, s.from.lon], [s.to.lat, s.to.lon]);
+        routes.map((s) => {
           const selected = selectedFlightKey === s.key;
           const baseWeight = Math.min(1.25 + Math.log2(s.count + 1) * 0.55, 3);
           const baseStyle = {
@@ -366,7 +395,7 @@ export default function TripMapCanvas({
           return (
             <Polyline
               key={`flight-${s.key}`}
-              positions={positions}
+              positions={s.paths}
               pathOptions={baseStyle}
               eventHandlers={{
                 mouseover: (event) => {

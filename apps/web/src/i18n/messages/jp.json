@@ -2106,7 +2106,7 @@
     "overviewPeriodYear": "{year} 年の旅の足跡",
     "modeHeat": "行程日の分布",
     "heatTitle": "{count} か所",
-    "heatDescription": "出発済みの旅行で、行程日の登録が多い場所ほど色が濃くなります。",
+    "heatDescription": "色が濃いほど行程日が多い地域です。場所を選ぶと出発済みの旅行を確認できます。",
     "heatEmpty": "旅程の場所がまだありません。旅程の日に場所を追加するとヒートマップが作れます。",
     "heatVisits": "行程日 {count} 件",
     "share": {
@@ -2155,7 +2155,7 @@
     "photoCount": "写真 {count} 枚",
     "modeFlights": "フライト",
     "flightTitle": "{count} 路線",
-    "flightDescription": "往復便を同じ路線にまとめ、ホバーまたは選択時に詳細を表示します。",
+    "flightDescription": "往復は同じ路線にまとめます。路線を選ぶと両端の空港が見えます。距離は各便の概算です。",
     "flightEmpty": "表示できるフライトがありません。出発／到着空港つきのフライトを追加すると航路が表示されます。",
     "footprints": "足跡",
     "planned": "予定",
@@ -2177,7 +2177,12 @@
     "undated": "日付未定",
     "revisited": "再訪 · 合計 {count} 回",
     "unlinked": "再読み込みして旅行を確認してください。",
-    "noCoordinates": "場所が未設定の旅行 {count} 件"
+    "noCoordinates": "場所が未設定の旅行 {count} 件",
+    "streetDetail": "詳細地図",
+    "localMap": "簡易地図に戻る",
+    "detailUnavailable": "詳細地図を読み込めないため簡易地図に戻りました。",
+    "noCountries": "この期間に国や地域が登録された場所はありません。",
+    "openAlbum": "旅行のアルバムを見る"
   },
   "notifications": {
     "title": "通知",

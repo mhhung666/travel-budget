@@ -24,7 +24,10 @@ export default function HeatLayer({ points, max }: HeatLayerProps) {
       radius: 28,
       blur: 20,
       max: max && max > 0 ? max : 1,
-      minOpacity: 0.25,
+      // Keep the same contrast after zooming out to see the whole trip.
+      maxZoom: 0,
+      minOpacity: 0.32,
+      gradient: { 0.15: '#73d4bd', 0.55: '#249986', 0.85: '#10776b', 1: '#074c48' },
     });
     layer.addTo(map);
     return () => {

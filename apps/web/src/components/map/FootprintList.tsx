@@ -13,6 +13,7 @@ export default function FootprintList({
   onSelect,
   trips,
   planned,
+  countryGroup = false,
   onFlights,
   names,
 }: {
@@ -21,6 +22,7 @@ export default function FootprintList({
   onSelect: (keys: string[]) => void;
   trips: TripWithMembers[];
   planned: boolean;
+  countryGroup?: boolean;
   onFlights: () => void;
   names: Intl.DisplayNames | null;
 }) {
@@ -52,12 +54,19 @@ export default function FootprintList({
       </Link>
     </li>
   );
-  const countryCount = new Set(places.map((p) => p.countryCode).filter(Boolean)).size;
+  const countries = new Set(visible.map((p) => p.countryCode).filter(Boolean));
+  const countryCount = countries.size;
+  const sameCountry =
+    countryGroup && countryCount === 1 && focus.every((p) => !!p.countryCode)
+      ? focus[0].countryCode
+      : undefined;
   const title =
     focus.length === 1
       ? focus[0].name || t('unnamed')
       : focus.length
-        ? t('nearby', { count: focus.length })
+        ? sameCountry
+          ? (names?.of(sameCountry) ?? sameCountry)
+          : t('nearby', { count: focus.length })
         : t(planned ? 'plannedSummary' : 'pastSummary', {
             trips: trips.length,
             places: places.length,
@@ -71,9 +80,11 @@ export default function FootprintList({
           </h2>
           {countryCount > 0 && (
             <p className="mt-1 text-xs text-muted-foreground">
-              {focus.length === 1 && focus[0].countryCode
-                ? (names?.of(focus[0].countryCode) ?? focus[0].countryCode)
-                : t('regions', { count: countryCount })}
+              {sameCountry
+                ? t('countryCities', { count: focus.length })
+                : focus.length === 1 && focus[0].countryCode
+                  ? (names?.of(focus[0].countryCode) ?? focus[0].countryCode)
+                  : t('regions', { count: countryCount })}
             </p>
           )}
         </div>
@@ -132,6 +143,9 @@ export default function FootprintList({
                     </span>
                   )}
                 </span>
+                {countryGroup && p.planned && (
+                  <span className="text-xs text-muted-foreground">{t('countryPlanned')}</span>
+                )}
                 {p.tripIds.length > 1 && (
                   <span className="text-xs font-medium text-primary">
                     {t('tripCount', { count: p.tripIds.length })}

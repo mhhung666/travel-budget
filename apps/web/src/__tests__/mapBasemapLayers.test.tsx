@@ -91,6 +91,21 @@ it('switches to the fallback source when the base layer keeps failing', () => {
   expect(layers[0].url).toBe(basemapFor(false, true).base);
 });
 
+it('drops back to local contours when both street sources fail', () => {
+  const onDetailUnavailable = vi.fn();
+  const { getByTestId } = render(
+    <TripMapCanvas mode="photos" detailed onDetailUnavailable={onDetailUnavailable} />
+  );
+  let layers = failTiles((tileLayers) => tileLayers[0]);
+  for (let i = 0; i < TILE_ERROR_THRESHOLD; i++) {
+    act(() => layers[0].eventHandlers?.tileerror?.());
+    layers = renderedTiles();
+  }
+  expect(layers).toHaveLength(0);
+  expect(getByTestId('land')).toBeInTheDocument();
+  expect(onDetailUnavailable).toHaveBeenCalledOnce();
+});
+
 it('keeps the primary source while failures stay occasional', () => {
   render(<TripMapCanvas mode="photos" detailed />);
   let layers = renderedTiles();

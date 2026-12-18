@@ -2113,7 +2113,7 @@
     "overviewPeriodYear": "Travel footprint in {year}",
     "modeHeat": "Day density",
     "heatTitle": "{count} places",
-    "heatDescription": "Darker areas have more itinerary day entries for trips that have started.",
+    "heatDescription": "Darker areas have more itinerary days. Choose a place to see trips that have started.",
     "heatEmpty": "No itinerary locations yet. Add a location to an itinerary day to build the heatmap.",
     "heatVisits": "{count} itinerary days",
     "share": {
@@ -2162,7 +2162,7 @@
     "photoCount": "{count} photos",
     "modeFlights": "Flights",
     "flightTitle": "{count, plural, one {# route} other {# routes}}",
-    "flightDescription": "Return flights share one route; hover or select a route to see its details.",
+    "flightDescription": "Return flights share one route. Select one to frame both airports. Distances are estimated per flight.",
     "flightEmpty": "No flights to show yet. Add a flight with departure and arrival airports to draw its route.",
     "footprints": "Places",
     "planned": "Plans",
@@ -2184,7 +2184,12 @@
     "undated": "No dates",
     "revisited": "Revisited · {count} trips",
     "unlinked": "Refresh to load the related trips.",
-    "noCoordinates": "{count, plural, one {# trip without a location} other {# trips without locations}}"
+    "noCoordinates": "{count, plural, one {# trip without a location} other {# trips without locations}}",
+    "streetDetail": "Street detail",
+    "localMap": "Simple map",
+    "detailUnavailable": "Streets unavailable. Back on the simple map.",
+    "noCountries": "No places have a country or region in this period.",
+    "openAlbum": "Open trip album"
   },
   "notifications": {
     "title": "Notifications",

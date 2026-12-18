@@ -83,6 +83,7 @@ describe('TripMapView planned footprint and flight entry', () => {
   const trips = [
     {
       id: 'trip-1',
+      hash_code: 'samplejp',
       name: 'Tokyo',
       start_date: '2099-01-01',
       end_date: '2099-01-05',
@@ -101,6 +102,9 @@ describe('TripMapView planned footprint and flight entry', () => {
     await user.click(screen.getByRole('menuitem', { name: 'modeCountries' }));
     expect(screen.getByText('statPlannedCountries')).toBeInTheDocument();
     expect(screen.getByText('countryPlanned')).toBeInTheDocument();
+    await user.click(screen.getByText('countryPlanned'));
+    expect(screen.getByRole('button', { name: 'planned' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: /Tokyo/ })).toHaveAttribute('href', '/trips/samplejp');
   });
 
   it('excludes future itinerary days from density and ranking', async () => {

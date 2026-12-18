@@ -60,6 +60,27 @@ export function greatCirclePositions(
   return pts;
 }
 
+/** Render both halves of a dateline crossing on a single non-repeating world. */
+export function flightPaths(from: [number, number], to: [number, number]) {
+  const points = greatCirclePositions(from, to);
+  const paths: [number, number][][] = [[points[0]]];
+  let offset = 0;
+  for (const [lat, longitude] of points.slice(1)) {
+    const lon = longitude - offset;
+    const current = paths[paths.length - 1];
+    if (lon > 180 || lon < -180) {
+      const edge = lon > 180 ? 180 : -180;
+      const [prevLat, prevLon] = current[current.length - 1];
+      const crossing = prevLat + ((lat - prevLat) * (edge - prevLon)) / (lon - prevLon);
+      current.push([crossing, edge]);
+      offset += 2 * edge;
+      paths.push([[crossing, -edge]]);
+    }
+    paths[paths.length - 1].push([lat, longitude - offset]);
+  }
+  return paths;
+}
+
 // `haversineKm` 已抽到 lib 層（[lib/geo.ts]，讓非元件程式碼也能用）；此處 re-export
 // 維持既有 import 路徑（components/map/stats.ts 等）不變。
 export { haversineKm } from '@/lib/geo';
