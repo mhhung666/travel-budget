@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 2026-12-18 Web 與 Muse 的行程及帳務
+
+- Muse 可選擇讀取每人分攤，區分行程日分配與整筆支出，記帳工具沿用 Web 的七類與 29 個捷徑。[工具契約](../apps/web/docs/plans/EXTERNAL_AI.md#工具契約)
+
 ### 2026-12-18 旅途操作
 
 - Web 與 App 同步調升主版本，支援[免註冊試玩](design/README.md#免註冊體驗)。[下一站旅券](design/MY_TRIPS.md#下一站旅券)依旅行日期顯示倒數、下一站、活動記帳、今日分攤與旅後入口。[一日時間軸](design/ITINERARY_PRESENTATION.md#一日時間軸與交通時間)依自填交通時間提示出發與緩衝。

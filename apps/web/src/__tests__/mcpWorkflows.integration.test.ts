@@ -458,6 +458,97 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect(await db.collection('notes').countDocuments({ trip })).toBe(1);
   });
 
+  it('exposes opt-in read-only shares and full-result day allocations independently of pagination', async () => {
+    expect(await invoke(alice, 'append_itinerary_batch', itineraryBatch())).toMatchObject({
+      status: 'applied',
+    });
+    const ids = (await webDays()).map((day) => new mongo.ObjectId(day.id));
+    const viewer: OAuthGrant = {
+      ...bob,
+      trips: [{ tripId, scopes: ['members:read', 'expenses:read'] }],
+    };
+    const expenses = Array.from({ length: 21 }, (_, i) => ({
+      _id: oid(),
+      trip,
+      description: 'Stay ' + i,
+      category: 'accommodation',
+      amount: 100.01,
+      originalAmount: 100.01,
+      baseCurrency: 'TWD',
+      currency: 'TWD',
+      exchangeRate: 1,
+      payer: new mongo.ObjectId(alice.actorId),
+      date: new Date(start),
+      createdAt: new Date(start),
+      itineraryDays: ids,
+      tags: ['private'],
+      attachments: [{ key: 'private' }],
+      splits: [
+        { user: new mongo.ObjectId(alice.actorId), shareAmount: 60.01 },
+        { user: new mongo.ObjectId(bob.actorId), shareAmount: 40 },
+      ],
+    }));
+    await db.collection('expenses').insertMany(expenses);
+    const list = (args: object) => invoke(viewer, 'list_expenses', args);
+    const plain = await list({});
+    expect(JSON.stringify(plain)).not.toMatch(
+      /splits|itineraryDayAmount|itineraryDayTotal|private/
+    );
+    const options = { itineraryDayId: ids[0].toString(), includeSplits: true };
+    const first = await list(options);
+    const expected = { count: 21, total: 2100.21, mySpent: 840, itineraryDayTotal: 1050.21 };
+    expect(first).toMatchObject(expected);
+    const result = z
+      .object({
+        items: z.array(z.object({ itineraryDayAmount: z.number(), splits: z.array(z.unknown()) })),
+        nextCursor: z.string(),
+      })
+      .parse(first);
+    expect(result.items).toHaveLength(20);
+    expect(result.items[0]).toEqual({
+      itineraryDayAmount: 50.01,
+      splits: [
+        { userId: alice.actorId, shareAmount: 60.01 },
+        { userId: bob.actorId, shareAmount: 40 },
+      ],
+    });
+    expect(JSON.stringify(first)).not.toMatch(
+      /private|username|displayName|revision|exchangeRate/i
+    );
+    expect(await list({ ...options, cursor: result.nextCursor })).toMatchObject({
+      ...expected,
+      items: [{ itineraryDayAmount: 50.01 }],
+      nextCursor: null,
+    });
+    expect(
+      await list({ ...options, cursor: result.nextCursor, includeSplits: false })
+    ).toMatchObject({
+      error: 'RESOURCE_CHANGED',
+    });
+    expect(await list({ itineraryDayId: ids[1].toString() })).toMatchObject({
+      ...expected,
+      itineraryDayTotal: 1050,
+    });
+    expect(await list({ ...options, dateFrom: end })).toMatchObject({
+      count: 0,
+      total: 0,
+      itineraryDayTotal: 0,
+    });
+    expect(await list({ includeSplits: 'true' })).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+    expect(
+      await invoke(viewer, 'get_expense', { expenseId: expenses[0]._id.toString() })
+    ).toMatchObject({
+      error: 'NOT_FOUND',
+    });
+    expect(
+      await invoke(
+        { ...viewer, trips: [{ tripId, scopes: ['members:read'] }] },
+        'list_expenses',
+        options
+      )
+    ).toMatchObject({ error: 'NOT_FOUND' });
+  });
+
   it('retries partial expense batches and restores currency, payer, splits and day links exactly once', async () => {
     const actorId = alice.actorId;
     expect(await invoke(alice, 'append_itinerary_batch', itineraryBatch())).toMatchObject({

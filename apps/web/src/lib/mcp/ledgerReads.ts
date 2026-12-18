@@ -1,4 +1,5 @@
 import type { mongo } from 'mongoose';
+import { z } from 'zod';
 import { getEnv } from '@/lib/env';
 import { currentLedger } from '@/lib/ledger';
 import { withTripReadInDatabase } from '@/lib/tripWriteTransaction';
@@ -14,6 +15,7 @@ import { expenseSearchInputSchema, idSchema } from '@travel-budget/contracts';
 export const expenseListSchema = expenseSearchInputSchema.safeExtend({
   tripId: idSchema,
   itineraryDayId: idSchema.toLowerCase().optional(),
+  includeSplits: z.boolean().optional(),
 });
 export async function getExpense(db: mongo.Db, actorId: string, tripId: string, expenseId: string) {
   const { readAssistantExpense } = await import('@/lib/expenseMaintenance');
@@ -55,22 +57,19 @@ export async function settlement(db: mongo.Db, actorId: string, tripId: string) 
   };
 }
 export async function listExpenses(db: mongo.Db, actorId: string, tripId: string, args: unknown) {
-  const { tripId: _, itineraryDayId, ...filters } = expenseListSchema.parse(args);
+  const { tripId: _, itineraryDayId, includeSplits, ...filters } = expenseListSchema.parse(args);
   try {
-    const { ledger, items, nextCursor, summary } = await readExpenseSearch(
-      db,
-      actorId,
-      tripId,
-      filters,
-      {
-        includeItineraryDayIds: true,
-        ...(itineraryDayId ? { itineraryDayId } : {}),
-      }
-    );
+    const result = await readExpenseSearch(db, actorId, tripId, filters, {
+      includeItineraryDayIds: true,
+      includeSplits,
+      ...(itineraryDayId ? { itineraryDayId } : {}),
+    });
+    const { ledger, items, nextCursor, summary } = result;
     return {
       tripId,
       ledger,
       items,
+      ...('itineraryDayTotal' in result ? { itineraryDayTotal: result.itineraryDayTotal } : {}),
       nextCursor,
       count: summary.count,
       total: summary.total,

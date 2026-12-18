@@ -142,6 +142,12 @@ P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，�
   - 新增或修改文字與 `pinned` 時檢查版本並完整保留既有附件與已轉行程狀態。
 - **審核與紀錄**：提供 Web 清單與隨手記草稿審核頁，支援編輯標題／項目文字或筆記內容後確認或捨棄；套用結果記入助理操作紀錄。
 
+## P25 支出查詢與快速記帳
+
+- `list_expenses` 預設不列每人分攤。傳 `includeSplits: true` 才會在每筆回傳 `splits[].userId`（歷史成員無法辨識時為 null）和帳本幣別的 `shareAmount`。沿用全團支出讀取授權，無須開放編輯。每頁最多 20 筆，續頁須保留條件與分攤選項。
+- `dateFrom`、`dateTo` 篩選付款日期。`itineraryDayId` 篩選有關聯的整筆支出，另外回傳每筆的 `itineraryDayAmount` 和全部符合條件的 `itineraryDayTotal`，沿用 [Web 每日花費分配](../../src/lib/tripStats.ts)。例如 1,000 元平均分配給兩天，各日查詢的 `total` 都是 1,000，日卡金額各為 500。不要把跨日整筆金額或各頁合計重複相加。`mySpent` 永遠是符合條件整筆支出中的本人分攤。
+- 新增、批次和修改支出的工具說明從[共用捷徑](../../../../packages/contracts/src/expenses.ts)產生分類提示。29 個項目只預填描述與七大類，沒有子分類欄位。保留使用者自訂的支出描述，個人報表按大類及完整描述分組。
+
 ## P19 支出關聯行程日
 
 沿用 [Expense.itineraryDays](../../src/models/Expense.ts) 與現有支出／行程權限，無須新增 OAuth scope、環境變數、資料庫遷移或 MCP 工具，原生 `/api/v2` 契約維持不變。
@@ -554,7 +560,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `propose_my_budget`、`set_my_budget` | `budget:read`、`budget:draft`（直接寫入需 `budget:write`） | 調整本人正數總額或分類預算，採帳本幣別與既有到分規則 |
 | `list_members` | `members:read` | 列出成員 ID、顯示名稱、是否虛擬、本人標記、名單版本與基準幣別 |
 | `propose_virtual_member`、`create_virtual_member`、`propose_rename_member`、`rename_virtual_member` | `members:read`、`members:draft`（直接寫入需 `members:write`；限管理員） | 新增可參與分帳的虛擬成員或依成員 ID 改名 |
-| `list_expenses` | `members:read`、`expenses:read` | 付款人、分攤、`itineraryDayIds` 與支出明細；每頁 20 筆，支援 `itineraryDayId` 等篩選與 `cursor`，排除附件及標籤 |
+| `list_expenses` | `members:read`、`expenses:read` | 付款人、`itineraryDayIds` 與支出明細。選填 [`includeSplits` 與行程日分配額](#p25-支出查詢與快速記帳)，排除附件及標籤 |
 | `propose_expense`、`create_expense`、`propose_expenses`、`create_expenses` | `members:read`、`expenses:draft`（直接寫入需 `expenses:write`；含 `uploadIds` 另需 `expenses:attach`） | 單筆或多筆（1–10 筆）新增分帳支出，支援四種分攤與 `itineraryDayIds` |
 | `get_expense`、`propose_expense_update`、`update_expense` | `members:read`、`expenses:read`、`expenses:draft`、`expenses:edit`（直接寫入另需 `expenses:write`） | 讀取單筆支出（含 `itineraryDayIds`）與版本，或進行 `basic`（含 `itineraryDayIds`）／`split` 修改 |
 | `propose_expense_delete`、`delete_expense` | 同上，另需 `expenses:delete`（直接寫入另需 `expenses:write`） | 刪除單筆支出及其留言，移除收據連結，清理不再被引用的附件 |

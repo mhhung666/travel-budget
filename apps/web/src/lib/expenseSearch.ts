@@ -8,7 +8,7 @@ import {
 } from '@travel-budget/contracts';
 import { toExpenseDto, type ExpenseDtoInput } from './dto';
 import { EMPTY_EXPENSE_FILTERS, filterExpenses } from './expenseFilters';
-import { computeTripStats } from './tripStats';
+import { computeTripStats, expenseDayShares } from './tripStats';
 import { currentLedger } from './ledger';
 import { moneyTotal } from './money';
 import { withTripReadInDatabase } from './tripWriteTransaction';
@@ -27,6 +27,7 @@ export function parseExpenseSearch(url: URL): ExpenseSearchInput {
 type SearchRow = ExpenseDtoInput;
 export type ExpenseSearchOptions = {
   includeItineraryDayIds?: boolean;
+  includeSplits?: boolean;
   itineraryDayId?: string;
 };
 /** Shared Web filters/calculator, applied before pagination to one authorized snapshot. */
@@ -52,12 +53,10 @@ export function searchExpenseRows(
     return id;
   };
   const payerIds = new Set<string>();
-  const byExpenseId = new Map<string, string[]>();
   const dtos = rows.map((row) => {
     payerIds.add(identity(row.payer));
     row.splits?.forEach((s) => identity(s.user));
     const dto = toExpenseDto(row, tripId, { attachments: false });
-    byExpenseId.set(dto.id, dto.itinerary_day_ids);
     // Match the existing native DTO's unknown-category bucket; hidden tags never affect search.
     return {
       ...dto,
@@ -77,8 +76,18 @@ export function searchExpenseRows(
     dateTo: filters.dateTo ?? '',
   });
   const dayFilter = options?.itineraryDayId?.toLowerCase();
+  // Filtering by a linked day selects whole expenses. Its allocation is a separate
+  // ledger total, independent of payment dates and the members' shares.
+  const dayAmounts = new Map<string, number>();
   const matches = dayFilter
-    ? baseMatches.filter((e) => (byExpenseId.get(e.id) ?? []).includes(dayFilter))
+    ? baseMatches.filter((e) => {
+        if (!e.itinerary_day_ids.includes(dayFilter)) return false;
+        const amount = expenseDayShares(e.amount, e.itinerary_day_ids)
+          .filter(({ dayId }) => dayId === dayFilter)
+          .map(({ share }) => share);
+        dayAmounts.set(e.id, moneyTotal(amount));
+        return true;
+      })
     : baseMatches;
   const stats = computeTripStats(
     matches.map((e) => ({
@@ -105,6 +114,7 @@ export function searchExpenseRows(
         ledger,
         filters,
         ...(dayFilter ? [dayFilter] : []),
+        ...(options?.includeSplits ? ['includeSplits'] : []),
         dtos,
         [...identities],
       ])
@@ -152,9 +162,19 @@ export function searchExpenseRows(
   if (!options?.includeItineraryDayIds) return parsed;
   return {
     ...parsed,
-    items: parsed.items.map((item) => ({
+    ...(dayFilter ? { itineraryDayTotal: moneyTotal([...dayAmounts.values()]) } : {}),
+    items: parsed.items.map((item, index) => ({
       ...item,
-      itineraryDayIds: byExpenseId.get(item.id) ?? [],
+      itineraryDayIds: page[index].itinerary_day_ids,
+      ...(dayFilter ? { itineraryDayAmount: dayAmounts.get(item.id) } : {}),
+      ...(options.includeSplits
+        ? {
+            splits: page[index].splits.map((s) => ({
+              userId: s.user_id || null,
+              shareAmount: s.share_amount,
+            })),
+          }
+        : {}),
     })),
   };
 }

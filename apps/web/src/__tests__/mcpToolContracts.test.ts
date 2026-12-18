@@ -1,0 +1,48 @@
+// @vitest-environment node
+import { expect, it } from 'vitest';
+import { expenseCategories, quickExpenseItems, travelExpenseItems } from '@travel-budget/contracts';
+import { CATEGORY_CODES } from '@/constants/categories';
+import { allTripAccess, tripScopes } from '@/lib/mcp/access';
+import { listTools } from '@/lib/mcp/tools';
+
+const grant = {
+  grantId: 'test',
+  clientId: 'muse',
+  actorId: 'a'.repeat(24),
+  creationScopes: tripScopes.filter((s) => s.startsWith('trip-create:')),
+  trips: allTripAccess([...tripScopes], [{ id: 'b'.repeat(24), isAdmin: true }]),
+};
+const tools = listTools(grant);
+const find = (name: string) => tools.find((tool) => tool.name === name)!;
+
+it('keeps expense writes, filters and budget categories aligned with all editable Web shortcuts', () => {
+  expect(tools).toHaveLength(48);
+  expect(CATEGORY_CODES).toEqual(expenseCategories);
+  const categoryEnum = JSON.stringify(expenseCategories);
+  const usingCategories = tools.filter((t) =>
+    JSON.stringify(t.inputSchema).includes('"category":{')
+  );
+  expect(usingCategories).toHaveLength(9);
+  for (const tool of usingCategories) {
+    expect(JSON.stringify(tool.inputSchema)).toContain(categoryEnum);
+    expect(JSON.stringify(tool.inputSchema)).not.toMatch(/subcategory|itemKey/i);
+  }
+  for (const name of [
+    'propose_expense',
+    'create_expense',
+    'propose_expenses',
+    'create_expenses',
+    'propose_expense_update',
+    'update_expense',
+  ]) {
+    const { description } = find(name);
+    for (const [key, category] of [...quickExpenseItems, ...travelExpenseItems]) {
+      expect(description).toMatch(new RegExp(category + '=[a-zA-Z,]*\\b' + key + '\\b'));
+    }
+  }
+  expect(find('list_expenses').inputSchema.properties).toMatchObject({
+    includeSplits: { type: 'boolean' },
+  });
+  expect(find('list_expenses').description).toContain('itineraryDayTotal');
+  expect(find('get_expense').description).toContain('expenses:edit');
+});
