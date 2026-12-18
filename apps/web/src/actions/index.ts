@@ -1,5 +1,6 @@
 // Types
 export * from './types';
+export { getTicketWallet, getTicketView } from './ticket.actions';
 
 // Auth actions
 export {

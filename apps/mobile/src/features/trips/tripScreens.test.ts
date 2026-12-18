@@ -915,7 +915,11 @@ it.each(['zh', 'zh-CN', 'en', 'jp'] as const)(
     });
     expect(find(card, 'testID', 'trip-group-spent').props.value).toBe(money(100, locale));
     expect(find(card, 'value', 'T-124')).toBeDefined();
-    expect(content(card)).toContain(labels.webOnly);
+    press(find(card, 'testID', 'today-show-ticket'));
+    expect(h.push).toHaveBeenCalledWith({
+      pathname: '/tickets/[id]',
+      params: { id: trip.id, activityId: 'ticket' },
+    });
     press(find(card, 'testID', 'today-next'));
     expect(h.push).toHaveBeenCalledWith({
       pathname: '/trips/[id]/itinerary',

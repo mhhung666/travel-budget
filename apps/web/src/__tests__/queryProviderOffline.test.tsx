@@ -111,6 +111,29 @@ describe('QueryProvider offline startup', () => {
       mounted.unmount();
     }
   });
+  it('persists the schedule without member booking codes or private attachment references', async () => {
+    const mounted = renderHook(useProbe, { wrapper });
+    try {
+      await waitFor(() => expect(mounted.result.current.restoring).toBe(false));
+      const { client } = mounted.result.current;
+      const key = tripKeys.itinerary('trip');
+      const day = {
+        activities: [
+          {
+            title: 'Airport',
+            confirmation_code: 'TEST-CODE',
+            attachments: [{ key: 'itinerary/trip/private.pdf' }],
+          },
+        ],
+      };
+      client.setQueryData(key, [day]);
+      await waitFor(() => expect(storage.get(persistKey)).toContain('Airport'), { timeout: 3000 });
+      expect(storage.get(persistKey)).not.toMatch(/TEST-CODE|private\.pdf/);
+      expect(client.getQueryData(key)).toEqual([day]);
+    } finally {
+      mounted.unmount();
+    }
+  });
   it('keeps the offline itinerary but revalidates a fresh disk snapshot on reload', async () => {
     const snapshot = new QueryClient();
     const key = tripKeys.itinerary('trip');

@@ -92,7 +92,7 @@ export const getItineraryAttachmentUrl = withAuth(
       if (!isItineraryKeyForTrip(membership.tripId, key)) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
-      const url = await presignGet('receipts', key);
+      const url = await presignGet('receipts', key, { noStore: true });
       return { success: true, data: { url } };
     } catch (error) {
       logger.error('getItineraryAttachmentUrl error', error);

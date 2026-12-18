@@ -9,6 +9,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiClient, validateBaseUrl } from '@/api/client';
 import { SessionManager } from '@/api/session';
+import { clearDeviceTickets } from '@/storage/tickets';
 import { createCredentialStore } from '@/storage/credentials';
 
 const AuthContext = createContext<SessionManager | null>(null);
@@ -26,6 +27,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return new SessionManager(api, createCredentialStore(api.environment), async () => {
       await cache.cancelQueries();
       cache.clear();
+      await clearDeviceTickets(api.environment);
     });
   });
   useEffect(() => {

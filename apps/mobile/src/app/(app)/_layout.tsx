@@ -1,7 +1,14 @@
+import { ActivityIndicator } from 'react-native';
+import { useMessages } from '@/i18n/useMessages';
 import { Redirect, Stack } from 'expo-router';
 import { useAuth } from '@/features/auth/AuthProvider';
 export default function AppLayout() {
   const { status } = useAuth();
+  const t = useMessages();
+  // Keep the requested deep link while restoring the session. Do not mount
+  // private screens or redirect to the login root until the result is known.
+  if (status === 'loading')
+    return <ActivityIndicator style={{ flex: 1 }} accessibilityLabel={t.restoreTitle} />;
   if (status !== 'signedIn' && status !== 'local') return <Redirect href="/" />;
   return (
     <Stack screenOptions={{ headerShown: false }}>

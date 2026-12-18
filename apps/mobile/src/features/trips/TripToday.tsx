@@ -16,6 +16,7 @@ import { Action, Card, Copy, DetailRow, Section, usePalette } from '@/components
 import { localDate } from '@/i18n/format';
 import { formatIcuMessage } from '@/i18n/icu';
 import { todayMessages } from '@/i18n/todayMessages';
+import { ticketWalletMessages } from '@/i18n/ticketWalletMessages';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
 import { spacing } from '@/theme/tokens';
 import { budgetPaceMessages } from '@/i18n/budgetPaceMessages';
@@ -132,7 +133,20 @@ export function TripTodayCard({ trip, itinerary, now, personal }: Props & { now:
                 {!!entry.activity.confirmationCode && (
                   <DetailRow label={t.code} value={entry.activity.confirmationCode} />
                 )}
-                {entry.activity.hasTicket && <Copy>{t.webOnly}</Copy>}
+                {entry.activity.hasTicket && (
+                  <Action
+                    variant="secondary"
+                    testID={'today-show-' + entry.activity.id}
+                    label={ticketWalletMessages[locale].full}
+                    icon="ticket"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/tickets/[id]',
+                        params: { id: trip.id, activityId: entry.activity.id },
+                      })
+                    }
+                  />
+                )}
               </View>
             ))}
           </Disclosure>

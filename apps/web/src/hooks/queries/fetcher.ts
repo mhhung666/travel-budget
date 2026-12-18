@@ -1,3 +1,4 @@
+import { forgetTripTickets } from '@/lib/ticketStorage';
 import { requireWebLedger } from '@/lib/webLedger';
 import { ActionQueryError } from '@/lib/actionQuery';
 import type { ActionResult } from '@/actions';
@@ -116,6 +117,7 @@ export async function fetchWithPublicFallback<T>(
     result.code === 'NOT_FOUND'
   ) {
     const current = stillCurrent();
+    if (current) await forgetTripTickets(tripId).catch(() => {});
     if (resolveMode) resolveMode('public');
     else if (current) accessModeByTrip.set(tripId, Promise.resolve('public'));
     if (current) resolvedAt.set(tripId, Date.now());

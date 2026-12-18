@@ -4,6 +4,24 @@ import { getMemberTrip } from '@/lib/permissions';
 import { readItinerary } from '@/lib/itineraryRead';
 import { projectMobileItinerary } from '../itineraryProjection';
 import { ApiError } from './http';
+import mongoose from 'mongoose';
+import { requireTripMember } from './access';
+import { ticketWallet, ticketView } from '@/lib/ticketRead';
+import { ReceiptReadError } from '@/lib/receiptRead';
+
+export async function mobileTickets(user: string, trip: string, ...file: [] | [string, string]) {
+  await requireTripMember(user, trip, { validateChildren: false });
+  try {
+    const db = mongoose.connection.db!;
+    return file.length
+      ? await ticketView(db, user, trip, file[0], file[1])
+      : await ticketWallet(db, user, trip);
+  } catch (error) {
+    if (error instanceof ReceiptReadError)
+      throw new ApiError(error.code === 'ATTACHMENT_DATA_INVALID' ? 503 : 404, error.code);
+    throw error;
+  }
+}
 
 type TripDates = {
   _id: { toString(): string };

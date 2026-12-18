@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import { errorMessage, isAccessDenied } from '@/features/auth/errorMessage';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
+import { ticketWalletMessages } from '@/i18n/ticketWalletMessages';
 import { useMessages } from '@/i18n/useMessages';
 import { useOnline } from '@/providers/useOnline';
 import { useTripOverview } from './queries';
@@ -32,7 +33,7 @@ export function TripScreen({ id }: { id: string }) {
   const { now, query } = useTripOverview(id);
   const trip = query.data;
   const t = useMessages(baseCurrency(trip));
-  const { money, date } = useDisplayFormat(baseCurrency(trip));
+  const { money, date, locale } = useDisplayFormat(baseCurrency(trip));
   const online = useOnline();
   // Never leave a previously cached member payload visible after access is denied.
   const { manager, user } = useAuth();
@@ -113,6 +114,11 @@ export function TripScreen({ id }: { id: string }) {
           />
           <EntryGroup
             entries={[
+              {
+                testID: 'trip-wallet',
+                label: ticketWalletMessages[locale].title,
+                onPress: () => router.push({ pathname: '/tickets/[id]', params: { id } }),
+              },
               {
                 testID: 'trip-budget-open',
                 label: t.personalBudget,

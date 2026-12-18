@@ -20,6 +20,7 @@ import {
 } from '@/lib/queryPersister';
 import { expenseCreateMutationKey, registerOfflineMutationDefaults } from '@/lib/offlineMutations';
 import { bindExpenseOutbox, clearExpenseOutbox, expenseOutboxQueryKey } from '@/lib/expenseOutbox';
+import { clearWebTickets } from '@/lib/ticketStorage';
 import { clearTripAccessModes } from '@/hooks/queries/fetcher';
 
 interface QueryPersistenceControls {
@@ -28,6 +29,10 @@ interface QueryPersistenceControls {
 }
 
 const AuthStateContext = createContext(false);
+const PrivateScopeContext = createContext('');
+export function usePrivateScope() {
+  return useContext(PrivateScopeContext);
+}
 
 /** Server-resolved login state, so public pages do not probe an authenticated action first. */
 export function useAuthenticatedSession(): boolean {
@@ -52,6 +57,7 @@ export async function clearQueryState(
   queryClient.clear();
   await clearExpenseOutbox(queryClient);
   clearTripAccessModes();
+  await clearWebTickets();
   await persister.removeClient();
   if (typeof caches !== 'undefined') {
     await caches.delete('r2-images').catch(() => false);
@@ -194,7 +200,9 @@ export function QueryProvider({
           }}
         >
           <ConfirmedWebRecovery />
-          {children}
+          <PrivateScopeContext.Provider value={authenticated ? cacheScope : ''}>
+            {children}
+          </PrivateScopeContext.Provider>
         </PersistQueryClientProvider>
       </QueryPersistenceContext.Provider>
     </AuthStateContext.Provider>

@@ -20,7 +20,8 @@ export class DraftCatalog {
   private state = { revision: 0, storageFailed: false };
   constructor(
     private open: () => Promise<DraftTripStore>,
-    private now = Date.now
+    private now = Date.now,
+    private revoke?: (scope: PendingScope, tripId: string) => Promise<void>
   ) {}
   hasDenied(scope: PendingScope) {
     return [...this.blocked.values()].some(
@@ -67,7 +68,7 @@ export class DraftCatalog {
     this.unsavedDenials.set(key, denied);
     this.publish(); // Hide immediately, before SQLite resolves (even if it fails).
     return this.enqueue(`deny:${key}`, async (store) => {
-      await store.deny(scope, tripId);
+      await Promise.all([store.deny(scope, tripId), this.revoke?.(scope, tripId)]);
       if (this.unsavedDenials.get(key) === denied) this.unsavedDenials.delete(key);
     });
   }
@@ -123,7 +124,10 @@ export class DraftCatalog {
         async (store) => {
           // A queued successful authorization may have already replaced this failed denial.
           if (this.unsavedDenials.get(key) !== denied) return;
-          await store.deny(denied.scope, denied.tripId);
+          await Promise.all([
+            store.deny(denied.scope, denied.tripId),
+            this.revoke?.(denied.scope, denied.tripId),
+          ]);
           if (this.unsavedDenials.get(key) === denied) this.unsavedDenials.delete(key);
         },
         false

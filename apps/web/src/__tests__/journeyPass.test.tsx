@@ -63,7 +63,7 @@ it('only loads the featured itinerary, hides booking codes and preserves activit
   expect(h.read).toHaveBeenCalledTimes(1);
   expect(h.read).toHaveBeenCalledWith('abc');
   expect(screen.queryByText('private')).toBeNull();
-  expect(screen.getByText('ticket').closest('a')?.getAttribute('href')).toContain('tower');
+  expect(screen.getByRole('button', { name: 'ticket' })).toHaveAttribute('aria-haspopup', 'dialog');
   fireEvent.click(screen.getByText('record'));
   expect(h.record).toHaveBeenCalledWith(trip, {
     category: 'tickets',

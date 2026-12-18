@@ -156,7 +156,14 @@ function Pass({
                 variant="secondary"
                 label={ticket ? t.ticket : ongoing ? t.open : t.first}
                 icon={ticket ? 'ticket' : undefined}
-                onPress={() => itinerary(ticket?.activity.id ?? entry?.activity.id)}
+                onPress={() =>
+                  ticket
+                    ? router.push({
+                        pathname: '/tickets/[id]',
+                        params: { id, activityId: ticket.activity.id },
+                      })
+                    : itinerary(entry?.activity.id)
+                }
               />
             </View>
             <View style={cell}>

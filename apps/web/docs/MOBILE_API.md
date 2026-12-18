@@ -4,6 +4,12 @@
 
 非 TWD 建立固定開放，不需設定環境變數；B4 其餘跨端待驗見 [固定案例](../../mobile/docs/LOCAL_ACCEPTANCE.md#b4-固定帳務案例)。Web 已使用新版帳本 adapter，公開路徑與瀏覽器恢復見 [B2 架構](ARCHITECTURE.md#b2-web-帳本與恢復)。
 
+## 票券讀取
+
+`GET /api/v2/trips/{id}/itinerary/tickets` 回傳 `TicketWallet`。只列有訂位碼或附件的活動、日期與檔案摘要，附件 ID 為 key 的 SHA-256。出示時才以 `GET .../tickets/{activityId}/{attachmentId}` 讀取 `TicketView`，含短效 HTTPS URL 和到期毫秒。原生只接受 ObjectId，Web action 另可用分享碼定位旅行。兩者都限成員，不接受公開資料降級。
+
+同一快照核對成員、活動與檔案歸屬，核對私有物件類型和大小，簽發後重讀權限及引用。非成員、錯誤活動或不可用附件回 404，壞資料回 503。禁止快取回應或短效連結。詳見[離線保存界線](../../../docs/design/ITINERARY_PRESENTATION.md#票券夾)。
+
 ## App 行程閱讀
 
 [一日時間軸](../../../docs/design/ITINERARY_PRESENTATION.md#一日時間軸與交通時間)使用活動可選欄位 `travelTime`。編輯支援以 `capabilities.activityTravelTime` 宣告，舊命令省略欄位保留設定。

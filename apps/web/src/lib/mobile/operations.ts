@@ -4,7 +4,7 @@ import {
   mobileItineraryWrite,
   mobileItineraryRequest,
 } from './itineraryWrite';
-import { mobileItinerary } from './itinerary';
+import { mobileItinerary, mobileTickets } from './itinerary';
 import { mobileReceipts, mobileReceiptWrite } from './receipts';
 import { mobileExpenseSearch } from './expenseSearch';
 import { mobileBudget, mobilePersonalBudget, mobileSetBudget } from './budget';
@@ -29,6 +29,7 @@ import { mobileTrips, mobileLanding, viewerDate } from './trips';
 type RouteParams = {
   id: string;
   expenseId: string;
+  activityId: string;
   attachmentId: string;
   memberId: string;
   paymentId: string;
@@ -82,6 +83,10 @@ const operations = {
   'itinerary.editContext': op<'id'>((_, u, p) => mobileItineraryEditContext(u, p.id)),
   'itinerary.write': op<'id'>((r, u, p) => mobileItineraryWrite(r, u, p.id)),
   'itinerary.request': op<'id' | 'uuid'>((_, u, p) => mobileItineraryRequest(u, p.id, p.uuid)),
+  'itinerary.tickets': op<'id'>((_, u, p) => mobileTickets(u, p.id)),
+  'itinerary.ticketView': op<'id' | 'activityId' | 'attachmentId'>((_, u, p) =>
+    mobileTickets(u, p.id, p.activityId, p.attachmentId)
+  ),
   'trip.itinerary': op<'id'>((_, userId, p) => mobileItinerary(userId, p.id)),
   'trip.invitation': op<'id'>((_, userId, p) => mobileInvitation(userId, p.id)),
   'trip.settings': op<'id'>((_, userId, p) => mobileTripSettings(userId, p.id)),

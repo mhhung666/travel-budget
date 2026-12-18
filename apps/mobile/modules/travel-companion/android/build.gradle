@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.travelbudget.companion'
+def manifest = new groovy.json.JsonSlurper().parse(file('../../../package.json'))
+version = manifest.version
+
+android {
+  namespace 'app.travelbudget.companion'
+  defaultConfig {
+    versionName manifest.version
+  }
+}

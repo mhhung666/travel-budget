@@ -1,6 +1,7 @@
 'use client';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
+import { TicketWalletButton } from '../TicketWallet';
 import { TripToday } from './TripToday';
 import { useState } from 'react';
 import {
@@ -143,6 +144,7 @@ export default function TripContextOverview({
             )}
           </div>
           <div className="-my-1 ml-auto flex flex-wrap items-center sm:-mr-2">
+            {isMember && <TicketWalletButton trip={trip} compact />}
             {isAdmin && (
               <Button
                 size="icon"

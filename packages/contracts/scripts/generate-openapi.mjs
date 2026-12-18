@@ -50,6 +50,8 @@ import {
   tripListMetadataSchema,
   landingSchema,
   itinerarySchema,
+  ticketWalletSchema,
+  ticketViewSchema,
   itineraryEditContextSchema,
   itineraryWriteInput,
   itineraryWriteStateSchema,
@@ -176,6 +178,8 @@ const schemas = Object.fromEntries(
     TripListMetadata: tripListMetadataSchema,
     Landing: landingSchema,
     Itinerary: itinerarySchema,
+    TicketWallet: ticketWalletSchema,
+    TicketView: ticketViewSchema,
     ItineraryEditContext: itineraryEditContextSchema,
     ItineraryWriteInput: itineraryWriteInput,
     ItineraryWriteState: itineraryWriteStateSchema,
@@ -1027,6 +1031,36 @@ paths['/v2/trips/{id}/itinerary'] = {
     parameters: [tripIdParam],
     description:
       'Bearer member-only, no public fallback. Unknown/malformed trips and non-members return 404. Days ordered by dayNumber; activity start time ascending, untimed last, stable ties. Dates use UTC calendar-day arithmetic from trip start; gaps are preserved. No attachment metadata, storage keys, URLs, photos or collaborator identities. Private no-store response; no ledger amounts.',
+  },
+};
+paths['/v2/trips/{id}/itinerary/tickets'] = {
+  get: {
+    ...operation('ticketWallet', 'TicketWallet'),
+    parameters: [tripIdParam],
+    description:
+      'Current members only. Bookings with a code or attached ticket, no keys or URLs. Private no-store.',
+  },
+};
+paths['/v2/trips/{id}/itinerary/tickets/{activityId}/{attachmentId}'] = {
+  get: {
+    ...operation('ticketView', 'TicketView'),
+    parameters: [
+      tripIdParam,
+      {
+        name: 'activityId',
+        in: 'path',
+        required: true,
+        schema: { type: 'string', pattern: '^[a-fA-F0-9]{24}$' },
+      },
+      {
+        name: 'attachmentId',
+        in: 'path',
+        required: true,
+        schema: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+      },
+    ],
+    description:
+      'Current members only. Rechecks the activity and attachment after signing. Short-lived HTTPS GET, private no-store. Never persist the URL.',
   },
 };
 paths['/v2/trips/{id}/itinerary/edit-context'] = {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, ListChecks, ReceiptText, Ticket } from 'lucide-react';
+import { ChevronRight, ListChecks, ReceiptText } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   activityExpenseDefaults,
@@ -12,6 +12,7 @@ import {
   type ActivityExpenseDefaults,
   type Journey,
 } from '@travel-budget/contracts';
+import { TicketWalletButton } from './TicketWallet';
 import { getItinerary } from '@/actions';
 import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
@@ -161,21 +162,24 @@ function Pass({
             </>
           ) : (
             <>
-              <Button asChild variant="outline">
-                {ticket ? (
-                  <Link href={url + '?activity=' + encodeURIComponent(ticket.activity.id)}>
-                    <Ticket aria-hidden className="size-4" />
-                    {t('ticket')}
-                  </Link>
-                ) : ongoing ? (
-                  <Link href={target}>{t('open')}</Link>
-                ) : (
-                  <Link href={ROUTES.TRIP_CHECKLISTS(trip.hash_code)}>
-                    <ListChecks aria-hidden className="size-4" />
-                    {t('checklist')}
-                  </Link>
-                )}
-              </Button>
+              {ticket || !online ? (
+                <TicketWalletButton
+                  trip={trip}
+                  initial={ticket?.activity.id}
+                  label={ticket ? t('ticket') : undefined}
+                />
+              ) : (
+                <Button asChild variant="outline">
+                  {ongoing ? (
+                    <Link href={target}>{t('open')}</Link>
+                  ) : (
+                    <Link href={ROUTES.TRIP_CHECKLISTS(trip.hash_code)}>
+                      <ListChecks aria-hidden className="size-4" />
+                      {t('checklist')}
+                    </Link>
+                  )}
+                </Button>
+              )}
               {!ongoing ? (
                 <Button asChild>
                   <Link href={target}>{t('first')}</Link>

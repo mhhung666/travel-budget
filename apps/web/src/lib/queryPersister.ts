@@ -30,7 +30,7 @@ const LEGACY_IDB_KEY = 'travel-budget-rq-cache';
 const IDB_KEY_PREFIX = `${LEGACY_IDB_KEY}:`;
 
 /** Cache-shape version. Bump to invalidate every client's persisted cache. */
-export const PERSIST_BUSTER = 'v18-travel-time';
+export const PERSIST_BUSTER = 'v19-private-tickets';
 
 /** 7 days: long enough to cover a trip offline, short enough to self-clean. */
 export const PERSIST_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -43,6 +43,19 @@ export function createQueryPersister(cacheScope: string) {
   let active = true;
   const cache = createAsyncStoragePersister({
     key: getQueryPersistKey(cacheScope),
+    // Keep the offline schedule; booking references and attachment keys only
+    // belong in a user's explicitly encrypted wallet, never in a plain query.
+    serialize: (client) =>
+      JSON.stringify(client, (key, value) => {
+        if (key === 'confirmation_code') return '';
+        if (
+          key === 'attachments' &&
+          Array.isArray(value) &&
+          value.some((item) => typeof item?.key === 'string' && item.key.startsWith('itinerary/'))
+        )
+          return [];
+        return value;
+      }),
     deserialize: (serialized) => {
       const client: PersistedClient = JSON.parse(serialized);
       for (const mutation of client.clientState.mutations) {

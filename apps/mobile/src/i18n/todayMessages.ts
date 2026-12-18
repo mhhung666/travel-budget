@@ -17,7 +17,6 @@ export const todayMessages = {
     bookings: '即將使用的票券與訂位',
     day: '第 {day} 天',
     code: '訂位代號',
-    webOnly: '票券附件請到網頁版行程查看。',
   },
   'zh-CN': {
     heading: '今日旅行 · 第 {day} 天',
@@ -35,7 +34,6 @@ export const todayMessages = {
     bookings: '即将使用的票券与预订',
     day: '第 {day} 天',
     code: '预订代码',
-    webOnly: '请前往网页版行程查看票券附件。',
   },
   en: {
     heading: 'Today · Day {day}',
@@ -53,7 +51,6 @@ export const todayMessages = {
     bookings: 'Upcoming tickets and bookings',
     day: 'Day {day}',
     code: 'Booking reference',
-    webOnly: 'Open the itinerary on the web to view the ticket file.',
   },
   jp: {
     heading: '今日の旅行 · {day} 日目',
@@ -71,6 +68,5 @@ export const todayMessages = {
     bookings: 'これから使うチケット・予約',
     day: '{day} 日目',
     code: '予約番号',
-    webOnly: 'チケットの添付ファイルはウェブ版の旅程でご覧ください。',
   },
 } as const satisfies Record<AppLocale, Record<string, string>>;

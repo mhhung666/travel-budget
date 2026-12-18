@@ -8,7 +8,7 @@
  * - Document navigations: NetworkFirst, falling back to the precached
  *   `/offline.html` when both network and cache miss.
  * - Leaflet map tiles: CacheFirst so the basemap renders offline.
- * - R2 images (public avatars + presigned receipt GETs): CacheFirst.
+ * - R2 avatars: CacheFirst. Signed files: NetworkOnly.
  *
  * Reads/writes go through Next.js server actions (POST RPC) which we
  * deliberately do NOT cache here — offline reads are served from the
@@ -94,7 +94,13 @@ const runtimeCaching: RuntimeCaching[] = [
       ],
     }),
   },
-  // R2 blob images: public avatars (stable URL) + presigned receipt/ticket GETs.
+  // Private files are opt-in, encrypted offline copies. Never put their bearer URLs in CacheStorage.
+  {
+    matcher: ({ request, url }) =>
+      request.cache === 'no-store' || url.searchParams.has('X-Amz-Signature'),
+    handler: new NetworkOnly(),
+  },
+  // Public avatars (stable URL).
   {
     matcher: ({ request, url }) =>
       request.destination === 'image' &&

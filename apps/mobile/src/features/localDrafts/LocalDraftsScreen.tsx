@@ -1,3 +1,4 @@
+import { ticketWalletMessages } from '@/i18n/ticketWalletMessages';
 import { FormPage, PageHeader } from '@/components/screen';
 import { RecoveryCard } from '@/components/RecoveryCard';
 import { useDisplayFormat } from '@/i18n/useDisplayFormat';
@@ -84,6 +85,15 @@ export function LocalTripsScreen() {
         <Card key={trip.tripId}>
           <Section title={trip.name ?? t.cachedTrip}>
             <DetailRow label={t.localUpdated} value={format.instant(trip.updatedAt)} />
+            <Action
+              variant="secondary"
+              icon="ticket"
+              testID={'local-tickets-' + trip.tripId}
+              label={ticketWalletMessages[format.locale].title}
+              onPress={() =>
+                router.push({ pathname: '/tickets/[id]', params: { id: trip.tripId } })
+              }
+            />
             {!trip.options && <Notice tone="warning">{t.localTripUnavailable}</Notice>}
             <Action
               testID={`local-trip-${trip.tripId}`}

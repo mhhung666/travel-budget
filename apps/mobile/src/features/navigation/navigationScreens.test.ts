@@ -296,7 +296,10 @@ it.each(['local', 'signedIn', 'signedOut', 'loading', 'error'])(
   (status) => {
     h.status = status;
     const element = render(AppLayout);
-    if (status !== 'local' && status !== 'signedIn')
+    if (status === 'loading') {
+      expect(element!.props).toMatchObject({ accessibilityLabel: 'restoreTitle' });
+      expect(nodes(element).some((node) => node.props.href || node.props.name)).toBe(false);
+    } else if (status !== 'local' && status !== 'signedIn')
       expect(element!.props).toMatchObject({ href: '/' });
     else {
       const protectedGroup = nodes(element).find((node) => node.props.guard !== undefined)!;

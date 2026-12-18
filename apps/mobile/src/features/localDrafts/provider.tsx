@@ -9,12 +9,15 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { openDraftTripStore } from '@/storage/pendingExpenseDatabase';
+import { removeTripTickets } from '@/storage/tickets';
 import { DraftCatalog } from './catalog';
 
 const Context = createContext<DraftCatalog | null>(null);
 export function DraftCatalogProvider({ children }: PropsWithChildren) {
   const client = useQueryClient();
-  const [catalog] = useState(() => new DraftCatalog(openDraftTripStore));
+  const [catalog] = useState(
+    () => new DraftCatalog(openDraftTripStore, Date.now, removeTripTickets)
+  );
   useEffect(() => catalog.observe(client), [catalog, client]);
   return <Context.Provider value={catalog}>{children}</Context.Provider>;
 }

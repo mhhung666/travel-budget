@@ -1,3 +1,4 @@
+import { ticketWalletMessages } from '@/i18n/ticketWalletMessages';
 import { localDate } from '@/i18n/format';
 import { activityExpenseMessages } from '@/i18n/activityExpenseMessages';
 import { formatIcuMessage } from '@/i18n/icu';
@@ -159,7 +160,24 @@ function ItineraryReader({
             onLayout={(e) => measureHeader(e.nativeEvent.layout.height)}
           >
             <ScrollChrome />
-            <Title>{t.itinerary}</Title>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                gap: spacing.small,
+              }}
+            >
+              <Title>{t.itinerary}</Title>
+              <Action
+                variant="ghost"
+                icon="ticket"
+                testID="itinerary-wallet"
+                label={ticketWalletMessages[locale].title}
+                onPress={() => router.push({ pathname: '/tickets/[id]', params: { id: tripId } })}
+              />
+            </View>
             {query.data && <DayActions tripId={tripId} canEdit={canEdit} mode="add" />}
             {!online && <Notice tone="warning">{t.offline}</Notice>}
             {query.isPending && online && <ActivityIndicator accessibilityLabel={t.loading} />}

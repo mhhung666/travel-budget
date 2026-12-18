@@ -47,6 +47,7 @@ const config: ExpoConfig = {
   web: { bundler: 'metro', output: 'single', favicon: './assets/images/favicon.png' },
   plugins: [
     'expo-router',
+    ['expo-build-properties', { ios: { enableSceneSupport: true } }],
     'expo-localization',
     'expo-splash-screen',
     'expo-secure-store',
