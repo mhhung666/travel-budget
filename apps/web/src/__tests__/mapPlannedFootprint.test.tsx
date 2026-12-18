@@ -18,10 +18,18 @@ const read = <T,>(data: T) => ({
   refetch: vi.fn(),
 });
 
+const state = vi.hoisted(() => ({ failPhotos: false, failPlaces: false, retryPhotos: vi.fn() }));
 vi.mock('@/hooks/queries', () => ({
   useVisitedPlaces: () =>
-    read([{ lat: 35.68, lon: 139.69, name: 'Tokyo', countryCode: 'JP', weight: 2, planned: true }]),
-  useMapPhotos: () => read([]),
+    state.failPlaces
+      ? { ...read(undefined), isError: true }
+      : read([
+          { lat: 35.68, lon: 139.69, name: 'Tokyo', countryCode: 'JP', weight: 2, planned: true },
+        ]),
+  useMapPhotos: (enabled: boolean) =>
+    enabled && state.failPhotos
+      ? { ...read(undefined), isError: true, refetch: state.retryPhotos }
+      : read([]),
   useCollections: () => read({ flights: [], stays: [], countries: [] }),
   useAirports: () => read([]),
 }));
@@ -35,7 +43,12 @@ vi.mock('@/components/collections/DeferredDialogs', () => ({
 
 const NOW = new Date(2026, 8, 17, 12);
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  state.failPhotos = false;
+  state.failPlaces = false;
+  state.retryPhotos.mockClear();
+});
 
 describe('isPlannedTrip', () => {
   it('treats trips as footprints from their departure day onwards', () => {
@@ -115,6 +128,34 @@ describe('TripMapView planned footprint and flight entry', () => {
     await user.click(screen.getByRole('menuitem', { name: 'modeHeat' }));
     expect(screen.getByText('heatEmpty')).toBeInTheDocument();
     expect(screen.queryByText('heatVisits')).not.toBeInTheDocument();
+  });
+
+  it('keeps the controls usable after a failed photo read and retries only that layer', async () => {
+    const user = userEvent.setup();
+    state.failPhotos = true;
+    const { default: TripMapView } = await import('@/components/map/TripMapView');
+    render(<TripMapView trips={trips} loading={false} error="" />);
+    await user.click(screen.getByRole('button', { name: 'layers' }));
+    await user.click(screen.getByRole('menuitem', { name: 'modePhotos' }));
+    expect(screen.getByText('queryLoadFailed')).toBeInTheDocument();
+    expect(screen.queryByTestId('map-canvas')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'retry' }));
+    expect(state.retryPhotos).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: 'planned' }));
+    expect(screen.getByText('Tokyo')).toBeInTheDocument();
+    expect(screen.queryByText('queryLoadFailed')).not.toBeInTheDocument();
+  });
+
+  it('can still open flights if itinerary positions are unavailable', async () => {
+    const user = userEvent.setup();
+    state.failPlaces = true;
+    const { default: TripMapView } = await import('@/components/map/TripMapView');
+    render(<TripMapView trips={trips} loading={false} error="" />);
+    expect(screen.getByText('queryLoadFailed')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'layers' }));
+    await user.click(screen.getByRole('menuitem', { name: 'modeFlights' }));
+    expect(screen.getByRole('button', { name: 'flights.addFlight' })).toBeEnabled();
+    expect(screen.queryByText('queryLoadFailed')).not.toBeInTheDocument();
   });
 
   it('opens the flight form straight from the empty flight list', async () => {

@@ -1,7 +1,7 @@
 'use client';
 import { Map as MapIcon, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { QueryStatus } from '@/components/common/QueryStatus';
-import { combineReadStates } from '@/lib/queryReadState';
+import { combineReadStates, type ReadState } from '@/lib/queryReadState';
 
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -42,6 +42,29 @@ const TripMapCanvas = dynamic(() => import('./TripMapCanvas'), {
   ),
 });
 
+// Keep the year and layer controls available even if the active layer cannot load.
+function MapLayout({
+  toolbar,
+  query,
+  children,
+}: {
+  toolbar: React.ReactNode;
+  query: ReadState;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="container mx-auto px-3 pt-2 pb-8 sm:px-5 sm:pt-4 lg:flex lg:h-[calc(100dvh-6rem)] lg:min-h-[480px] lg:flex-col lg:overflow-hidden lg:pb-4">
+      {toolbar}
+      <QueryStatus query={query}>{children}</QueryStatus>
+      {query.data === undefined && !query.isError && !query.isPaused && (
+        <div className="grid min-h-60 place-items-center">
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface TripMapViewProps {
   trips: TripWithMembers[];
   loading: boolean;
@@ -71,7 +94,11 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   // 行程日地點同時用於足跡、國家與行程日分布。
   // 目的地與行程地點用同一個「今天」判斷計畫中（伺服器收到的也是這個值）。
   const today = localDateKey();
-  const visitedQuery = useVisitedPlaces(true, selectedYear, today);
+  const visitedQuery = useVisitedPlaces(
+    requested !== 'photos' && requested !== 'flights',
+    selectedYear,
+    today
+  );
   const { data: visited = [] } = visitedQuery;
   // 相片釘點：只在相片模式才查（含 $lookup 關聯行程日，較重）。年份篩選連動。
   const photosQuery = useMapPhotos(requested === 'photos', selectedYear);
@@ -81,14 +108,13 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   const { data: collections } = collectionsQuery;
   const airportsQuery = useAirports(requested === 'flights');
   const { data: airports } = airportsQuery;
-  const query = combineReadStates([
-    visitedQuery,
-    ...(requested === 'photos'
+  const query = combineReadStates(
+    requested === 'photos'
       ? [photosQuery]
       : requested === 'flights'
         ? [collectionsQuery, airportsQuery]
-        : []),
-  ]);
+        : [visitedQuery]
+  );
   // 開啟中的相片釘點（gallery 對話框）。
   const [activePin, setActivePin] = useState<PhotoPin | null>(null);
   const photoPins = useMemo<PhotoPin[]>(
@@ -298,28 +324,29 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
     );
   }
 
-  if (query.data === undefined) return <QueryStatus query={query} />;
-
   if (error) {
     return <div className="container mx-auto px-4 py-10 text-center text-destructive">{error}</div>;
   }
 
   return (
-    <div className="container mx-auto px-3 pt-2 pb-8 sm:px-5 sm:pt-4 lg:flex lg:h-[calc(100dvh-6rem)] lg:min-h-[480px] lg:flex-col lg:overflow-hidden lg:pb-4">
-      <QueryStatus query={query} />
-      <MapToolbar
-        mode={mode}
-        year={selectedYear}
-        years={years}
-        changeMode={chooseMode}
-        changeYear={(year) => {
-          setSelectedYear(year);
-          setSelectedKeys([]);
-          if (isOverview) setRequested(null);
-          setSelectedFlightKey(null);
-          setActivePin(null);
-        }}
-      />
+    <MapLayout
+      query={query}
+      toolbar={
+        <MapToolbar
+          mode={mode}
+          year={selectedYear}
+          years={years}
+          changeMode={chooseMode}
+          changeYear={(year) => {
+            setSelectedYear(year);
+            setSelectedKeys([]);
+            if (isOverview) setRequested(null);
+            setSelectedFlightKey(null);
+            setActivePin(null);
+          }}
+        />
+      }
+    >
       <div
         className={
           'grid gap-3 lg:min-h-0 lg:flex-1 lg:gap-4 ' +
@@ -656,6 +683,6 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
         onOpenChange={setFlightDialogOpen}
         editing={null}
       />
-    </div>
+    </MapLayout>
   );
 }

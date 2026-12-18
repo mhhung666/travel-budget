@@ -2144,10 +2144,11 @@
     },
     "public": {
       "title": "旅行地圖",
-      "subtitle": "{trips} 趟旅行 · {countries} 個國家",
       "notFound": "此分享地圖無法使用。",
       "empty": "這份地圖目前沒有可顯示的旅行。",
-      "regional": "只顯示概略區域"
+      "regional": "只顯示概略區域",
+      "overview": "概覽",
+      "area": "概略位置"
     },
     "modeCountries": "國家",
     "statTrips": "旅行",

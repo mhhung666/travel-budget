@@ -9,12 +9,10 @@ import { ROUTES } from '@/constants/routes';
 import { Button } from '@/components/ui/button';
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher';
 import type { PublicFootprints } from '@/lib/publicFootprints';
-import { MapYear } from './MapToolbar';
+import { MapYear } from './MapYear';
 import MapStatsBar from './MapStatsBar';
 import { computeMapStats, visitedCountrySet } from './stats';
-import type { LocalizedNames } from '@/types';
-import type { TripDestinationPoint, HeatPoint } from './types';
-import type { MapMode } from './TripMapCanvas';
+import type { TripDestinationPoint } from './types';
 
 // Leaflet 依賴 window，必須關閉 SSR。
 const TripMapCanvas = dynamic(() => import('./TripMapCanvas'), {
@@ -26,213 +24,166 @@ const TripMapCanvas = dynamic(() => import('./TripMapCanvas'), {
   ),
 });
 
-/** 公開 API 回傳的去識別化座標點。 */
-interface PublicGeoPoint {
-  name: string;
-  names?: LocalizedNames;
-  lat: number;
-  lon: number;
-  countryCode?: string;
+type PublicMode = 'footprints' | 'countries' | 'heat';
+
+export default function PublicMapView({ code }: { code: string }) {
+  const [attempt, retry] = useState(0);
+  // Changing links must immediately discard the previous response and selected year.
+  return <MapRequest key={code + ':' + attempt} code={code} retry={() => retry((n) => n + 1)} />;
 }
 
-interface PublicDestination {
-  id: string;
-  point: PublicGeoPoint;
-  years: number[];
-}
-
-/** 去識別化熱點：座標 + 權重 + 年份（year=null 代表無日期旅程）。 */
-interface PublicHeatPoint {
-  lat: number;
-  lon: number;
-  weight: number;
-  year: number | null;
-}
-
-interface PublicMapViewProps {
-  code: string;
-}
-
-export default function PublicMapView({ code }: PublicMapViewProps) {
-  const t = useTranslations('map');
-  const locale = useLocale();
-  const [destinations, setDestinations] = useState<PublicDestination[] | null>(null);
-  const [heat, setHeat] = useState<PublicHeatPoint[]>([]);
-  const [totals, setTotals] = useState<PublicHeatPoint[]>([]);
-  const [counts, setCounts] = useState<PublicFootprints['tripCounts']>();
-  const [regional, setRegional] = useState(false);
-  const [years, setYears] = useState<number[]>([]);
-  const [status, setStatus] = useState<'loading' | 'ok' | 'notFound' | 'error'>('loading');
-  const [mode, setMode] = useState<MapMode>('countries');
-  // null = 全部年份。
-  const [selectedYear, setSelectedYear] = useState<number | null>(null);
-
+function MapRequest({ code, retry }: { code: string; retry: () => void }) {
+  const t = useTranslations('map.public');
+  const common = useTranslations('common');
+  const [data, setData] = useState<PublicFootprints | 'loading' | 'notFound' | 'error'>('loading');
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
       try {
-        const res = await fetch(ROUTES.API.PUBLIC_MAP(code));
-        if (cancelled) return;
-        if (res.status === 404) {
-          setStatus('notFound');
-          return;
-        }
+        // Bypass both HTTP and PWA caches so revoked links cannot be served from an old response.
+        const res = await fetch(ROUTES.API.PUBLIC_MAP(code), { cache: 'no-store', signal });
         if (!res.ok) {
-          setStatus('error');
+          if (!signal.aborted) setData(res.status === 404 ? 'notFound' : 'error');
           return;
         }
-        const data: {
-          destinations: PublicDestination[];
-          heat?: PublicHeatPoint[];
-          totals: PublicHeatPoint[];
-          regional: boolean;
-          tripCounts: PublicFootprints['tripCounts'];
-          years?: number[];
-        } = await res.json();
-        if (cancelled) return;
-        setDestinations(data.destinations);
-        setHeat(data.heat ?? []);
-        setTotals(data.totals);
-        setRegional(data.regional);
-        setCounts(data.tripCounts);
-        setYears(data.years ?? []);
-        setStatus('ok');
+        const payload: PublicFootprints = await res.json();
+        if (!signal.aborted) setData(payload);
       } catch {
-        if (!cancelled) setStatus('error');
+        if (!signal.aborted) setData('error');
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    }
+    void load();
+    return () => controller.abort();
   }, [code]);
 
-  const filteredDestinations = useMemo(() => {
-    if (!destinations) return [];
-    if (selectedYear === null) return destinations;
-    return destinations.filter((destination) => destination.years.includes(selectedYear));
-  }, [destinations, selectedYear]);
+  if (typeof data !== 'string') return <SharedFootprints data={data} />;
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background px-4 text-center text-muted-foreground">
+      {data === 'loading' ? (
+        <Loader2 className="size-8 animate-spin" />
+      ) : (
+        <>
+          <MapPin className="size-10" />
+          <p>{data === 'notFound' ? t('notFound') : common('queryLoadFailed')}</p>
+          {data === 'error' && (
+            <Button onClick={retry} variant="outline">
+              {common('retry')}
+            </Button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
+function SharedFootprints({ data }: { data: PublicFootprints }) {
+  const t = useTranslations('map');
+  const locale = useLocale();
+  const { destinations, heat, totals, tripCounts, regional, years } = data;
+  const [requested, setMode] = useState<PublicMode>('footprints');
+  const [year, setYear] = useState<number | null>(null);
   const mapDestinations = useMemo<TripDestinationPoint[]>(
     () =>
-      filteredDestinations.map((destination) => ({
-        id: destination.id,
-        tripName: '',
-        startDate: null,
-        endDate: null,
-        name: pickLocalizedName(destination.point.names, locale, destination.point.name),
-        lat: destination.point.lat,
-        lon: destination.point.lon,
-        countryCode: destination.point.countryCode,
-      })),
-    [filteredDestinations, locale]
+      destinations
+        .filter((destination) => year === null || destination.years.includes(year))
+        .map(({ id, point }) => ({
+          id,
+          tripName: '',
+          startDate: null,
+          endDate: null,
+          name: pickLocalizedName(point.names, locale, point.name),
+          lat: point.lat,
+          lon: point.lon,
+          countryCode: point.countryCode,
+        })),
+    [destinations, year, locale]
   );
-
-  const heatPoints = useMemo<HeatPoint[]>(
-    () => (selectedYear === null ? totals : heat.filter((p) => p.year === selectedYear)),
-    [totals, heat, selectedYear]
+  const heatPoints = useMemo(
+    () => (year === null ? totals : heat.filter((p) => p.year === year)),
+    [totals, heat, year]
   );
-  const tripCount = counts
-    ? selectedYear === null
-      ? counts.total
-      : (counts.byYear[selectedYear] ?? 0)
-    : mapDestinations.length;
+  const trips = year === null ? tripCounts.total : (tripCounts.byYear[year] ?? 0);
   const stats = useMemo(
-    () => computeMapStats(tripCount, mapDestinations, heatPoints),
-    [tripCount, mapDestinations, heatPoints]
+    () => computeMapStats(trips, mapDestinations, heatPoints),
+    [trips, mapDestinations, heatPoints]
   );
   const visitedCountries = useMemo(
     () => visitedCountrySet(mapDestinations, heatPoints),
     [mapDestinations, heatPoints]
   );
-
-  const hasHeat = heatPoints.length > 0;
-
-  if (status === 'loading') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  if (status === 'notFound' || status === 'error') {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4 text-center text-muted-foreground">
-        <MapPin className="h-10 w-10" />
-        <p>{t('public.notFound')}</p>
-      </div>
-    );
-  }
-
+  const layers = [
+    { id: 'footprints', label: regional ? 'footprints' : 'public.overview', available: true },
+    { id: 'countries', label: 'modeCountries', available: visitedCountries.size > 0 },
+    { id: 'heat', label: 'modeHeat', available: heatPoints.length > 0 },
+  ] as const;
+  const modes = layers.filter((item) => item.available);
+  const mode = modes.some((item) => item.id === requested) ? requested : 'footprints';
+  const singleYear = regional && years.length === 1;
   return (
-    // 佔滿視窗高度、地圖以 flex 填滿剩餘空間，避免硬算高度而多出 scrollbar。
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
-      <header className="shrink-0 border-b border-border px-4 py-3">
-        <div className="container mx-auto flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-lg font-semibold">{t('public.title')}</h1>
-            {regional && <p className="text-xs text-muted-foreground">{t('public.regional')}</p>}
+    <div className="flex h-dvh min-h-[360px] flex-col bg-background">
+      <header className="shrink-0 border-b border-border">
+        <div className="container mx-auto flex flex-col gap-2 px-3 py-3 sm:px-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h1 className="text-lg font-semibold">
+                {singleYear && <span className="mr-2 text-primary">{years[0]}</span>}
+                {t('public.title')}
+              </h1>
+              {regional && <p className="text-xs text-muted-foreground">{t('public.regional')}</p>}
+            </div>
+            <LanguageSwitcher />
+          </div>
+          {(modes.length > 1 || (!singleYear && years.length > 0)) && (
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">
-                {t('public.subtitle', {
-                  trips: tripCount,
-                  countries: stats.countries,
-                })}
-              </span>
-              {/* 公開頁沒有主導覽列，語言切換放這裡（next-intl 會保留路徑只換 locale）。 */}
-              <LanguageSwitcher />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* 模式切換 */}
-            <div className="inline-flex rounded-lg border border-border p-0.5">
-              {hasHeat && (
-                <Button
-                  variant={mode === 'heat' ? 'default' : 'ghost'}
-                  size="sm"
-                  className="h-7 px-3 text-xs"
-                  onClick={() => {
-                    setMode('heat');
-                  }}
-                >
-                  {t('modeHeat')}
-                </Button>
+              {modes.length > 1 && (
+                <div className="flex shrink-0 items-center rounded-xl bg-muted p-0.5">
+                  {modes.map(({ id, label }) => (
+                    <Button
+                      key={id}
+                      variant={mode === id ? 'default' : 'ghost'}
+                      size="sm"
+                      className="h-10 min-w-11 rounded-[10px] px-2 text-[13px] shadow-none sm:px-4 sm:text-sm"
+                      aria-pressed={mode === id}
+                      onClick={() => setMode(id)}
+                    >
+                      {t(label)}
+                    </Button>
+                  ))}
+                </div>
               )}
-              <Button
-                variant={mode === 'countries' || !hasHeat ? 'default' : 'ghost'}
-                size="sm"
-                className="h-7 px-3 text-xs"
-                onClick={() => {
-                  setMode('countries');
-                }}
-              >
-                {t('modeCountries')}
-              </Button>
+              {!singleYear && <MapYear years={years} year={year} onChange={setYear} />}
             </div>
-
-            <MapYear years={years} year={selectedYear} onChange={setSelectedYear} />
-          </div>
+          )}
         </div>
       </header>
-
-      <div className="container mx-auto flex min-h-0 flex-1 flex-col gap-3 px-4 py-4">
-        {mapDestinations.length === 0 && heatPoints.length === 0 ? (
+      <div className="container mx-auto flex min-h-0 flex-1 flex-col gap-3 px-3 py-3 sm:px-5">
+        {stats.cities === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-            <MapPin className="h-10 w-10" />
+            <MapPin className="size-10" />
             <p>{t('public.empty')}</p>
           </div>
         ) : (
           <>
-            <MapStatsBar stats={stats} showDistance={false} />
-            <div className="min-h-0 flex-1">
+            <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border">
               <TripMapCanvas
-                mode={hasHeat ? mode : 'countries'}
+                mode={mode}
                 destinations={mapDestinations}
                 heatPoints={heatPoints}
                 visitedCountries={visitedCountries}
               />
             </div>
+            {regional ? (
+              <p className="text-center text-sm font-medium" aria-live="polite">
+                {[
+                  t('share.cardTrips', { count: trips }),
+                  t('share.cardRegions', { count: stats.cities }),
+                  ...(stats.countries ? [t('regions', { count: stats.countries })] : []),
+                ].join(' · ')}
+              </p>
+            ) : (
+              <MapStatsBar stats={stats} showDistance={false} />
+            )}
           </>
         )}
       </div>

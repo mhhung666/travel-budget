@@ -90,7 +90,7 @@ export function PlaceMarkers({
         const label =
           pin.members.length > 1 && !active
             ? t('nearby', { count: pin.members.length })
-            : p.name || t('unnamed');
+            : p.name || t(onSelect ? 'unnamed' : 'public.area');
         return (
           <Marker
             key={p.key + '|' + label}
@@ -99,6 +99,8 @@ export function PlaceMarkers({
             position={[p.lat, p.lon]}
             icon={placeIcon(pin, active)}
             zIndexOffset={active ? 1000 : 0}
+            keyboard={!!onSelect || pin.members.length > 1}
+            interactive={!!onSelect || pin.members.length > 1}
             eventHandlers={{
               click: () => {
                 if (onSelect) onSelect(active ? [p.key] : pin.members.map((place) => place.key));
