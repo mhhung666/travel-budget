@@ -115,7 +115,7 @@ export function presetScopes(preset: Preset, allowed: readonly string[]) {
     tripScopes.filter(
       (scope) =>
         preset === 'presetFull' ||
-        scope.endsWith(':read') ||
+        (scope.endsWith(':read') && scope !== 'itinerary:attachments:read') ||
         (preset === 'presetDraft' && scope.endsWith(':draft'))
     ),
     allowed

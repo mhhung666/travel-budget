@@ -10,8 +10,10 @@ import { sortActivities } from '@/lib/itineraryActivities';
 import { dateForDayNumber, dayNumberForDate, toDateOnly } from '@/lib/itineraryDayTarget';
 import type { LeanDay } from '@/lib/itineraryRead';
 import { baseCurrency, validateLedgerChildrenBatch } from '@/lib/ledger';
-import { withTripReadInDatabase } from '@/lib/tripWriteTransaction';
-import type { ReadGrant } from './access';
+import { TripWriteError, withTripReadInDatabase } from '@/lib/tripWriteTransaction';
+import type { ReadGrant, OAuthGrant } from './access';
+import { canReadItineraryDetails } from './oauth/grants';
+import { ticketMetadata, ticketProjection } from './itineraryTickets';
 
 export async function listTrips(db: mongo.Db, grant: ReadGrant, today?: string) {
   const access = new Map(grant.trips.map((t) => [t.tripId, t.scopes]));
@@ -75,13 +77,19 @@ type DayRange = {
   from?: string;
   to?: string;
   afterDay?: number;
+  includeAttachments?: boolean;
+  includeConfirmationStatus?: boolean;
   today?: string;
   localTime?: string;
 };
 const pageSize = 14;
 
 // Build from a fixed allowlist even when the database driver returns additional fields.
-function assistantDay(day: LeanDay, startDate: string | null) {
+function assistantDay(
+  day: LeanDay,
+  startDate: string | null,
+  details: { tripId: string; ticketGrantId?: string; confirmation?: boolean }
+) {
   const activities = sortActivities(
     (day.activities ?? []).map((a) => {
       const estimate = a.travelTime && travelTimeSchema.safeParse(a.travelTime);
@@ -95,6 +103,18 @@ function assistantDay(day: LeanDay, startDate: string | null) {
         endDayOffset: a.endDayOffset ?? null,
         locationName: a.locationName ?? '',
         ...(estimate?.success && { travelTime: estimate.data }),
+        ...(details.ticketGrantId && {
+          attachments: (a.attachments ?? []).flatMap((file) => {
+            const ticket = ticketMetadata(
+              details.ticketGrantId!,
+              details.tripId,
+              a._id.toString(),
+              file
+            );
+            return ticket ? [ticket] : [];
+          }),
+        }),
+        ...(details.confirmation && { hasConfirmationCode: !!a.confirmationCode?.trim() }),
       };
     })
   );
@@ -130,7 +150,7 @@ function localSchedule(
       days: days.map((d) => ({
         id: d.id,
         dayNumber: d.dayNumber,
-        activities: d.activities.map((a) => ({ ...a, confirmationCode: '' })),
+        activities: d.activities.map((a) => ({ ...a, confirmationCode: '', attachments: [] })),
       })),
     },
     date,
@@ -172,13 +192,28 @@ function localSchedule(
 
 // Normal pages are ordered by start day. The local-day view reads earlier continuations
 // in the same authorized snapshot, including those whose start falls outside a 14-day page.
-export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
+export function getItinerary(db: mongo.Db, actorId: string, range: DayRange, grant?: OAuthGrant) {
   const { tripId } = range;
   return withTripReadInDatabase(
     db,
     tripId,
     actorId,
-    async (_, options) => {
+    async (session, options) => {
+      const needed: ('itinerary:attachments:read' | 'itinerary:confirmation:write')[] = [];
+      if (range.includeAttachments) needed.push('itinerary:attachments:read');
+      if (range.includeConfirmationStatus) needed.push('itinerary:confirmation:write');
+      if (
+        needed.length &&
+        (!grant ||
+          grant.actorId !== actorId ||
+          !(await canReadItineraryDetails(db, grant, tripId, needed, session)))
+      )
+        throw new TripWriteError('FORBIDDEN');
+      const details = {
+        tripId,
+        ticketGrantId: range.includeAttachments ? grant?.grantId : undefined,
+        confirmation: range.includeConfirmationStatus,
+      };
       const trip = new mongo.ObjectId(tripId);
       const parent = await db.collection('trips').findOne(
         { _id: trip },
@@ -211,6 +246,8 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
         'activities.locationName': 1,
         'activities.travelTime.mode': 1,
         'activities.travelTime.minutes': 1,
+        ...(details.ticketGrantId && ticketProjection),
+        ...(details.confirmation && { 'activities.confirmationCode': 1 }),
       };
       const { today, localTime } = range;
       if (today && localTime) {
@@ -247,7 +284,7 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
           )
           .sort({ dayNumber: 1 })
           .toArray();
-        const days = matching.map((d) => assistantDay(d, startDate));
+        const days = matching.map((d) => assistantDay(d, startDate, details));
         return {
           ...base,
           days: days.filter((d) => d.dayNumber === n),
@@ -278,7 +315,7 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange) {
         startDate,
         endDate,
         nextAfterDay: days.length > pageSize ? days[pageSize - 1].dayNumber : null,
-        days: days.slice(0, pageSize).map((day) => assistantDay(day, startDate)),
+        days: days.slice(0, pageSize).map((day) => assistantDay(day, startDate, details)),
       };
     },
     true

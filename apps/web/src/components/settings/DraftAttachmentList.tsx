@@ -12,9 +12,11 @@ function formatBytes(size: number) {
 export function DraftAttachmentList({
   attachments,
   compact = false,
+  action,
 }: {
   attachments: readonly AttachmentPreview[];
   compact?: boolean;
+  action?: 'remove' | 'add';
 }) {
   const t = useTranslations('assistants');
   if (!attachments.length) return null;
@@ -22,22 +24,36 @@ export function DraftAttachmentList({
     <section
       className={
         compact
-          ? 'space-y-2 rounded-lg border bg-background/70 p-2.5 text-xs'
+          ? 'min-w-0 space-y-2 rounded-lg border bg-background/70 p-2.5 text-xs'
           : 'my-4 space-y-2 rounded-xl border bg-muted/40 p-3 text-sm'
       }
     >
-      <div className="flex items-center gap-1.5 font-medium">
-        <Paperclip aria-hidden="true" className="size-4 shrink-0 text-primary" />
-        <span>{t('draftAttachments', { count: attachments.length })}</span>
+      <div
+        className={
+          'flex items-center gap-1.5 font-medium ' +
+          (action === 'remove' ? 'text-destructive-text' : 'text-primary')
+        }
+      >
+        <Paperclip aria-hidden="true" className="size-4 shrink-0" />
+        <span>
+          {t(
+            action === 'remove'
+              ? 'removingTickets'
+              : action === 'add'
+                ? 'addingTickets'
+                : 'draftAttachments',
+            { count: attachments.length }
+          )}
+        </span>
       </div>
       {!compact && <p className="text-xs text-muted-foreground">{t('draftAttachmentsHint')}</p>}
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className={attachments.length > 1 ? 'grid gap-2 sm:grid-cols-2' : 'grid gap-2'}>
         {attachments.map((item) => {
           const isImage = item.contentType.startsWith('image/');
           return (
             <li
               key={item.uploadId}
-              className="flex items-center gap-2.5 overflow-hidden rounded-lg border bg-background p-2"
+              className="relative flex min-w-0 items-center gap-2.5 overflow-hidden rounded-lg border bg-background p-2 focus-within:ring-2 focus-within:ring-primary"
             >
               {isImage ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
@@ -58,7 +74,12 @@ export function DraftAttachmentList({
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs font-medium text-primary underline"
+                  aria-label={
+                    action
+                      ? [t('openAttachment'), item.fileName ?? item.contentType].join(' · ')
+                      : undefined
+                  }
+                  className="text-xs font-medium text-primary underline after:absolute after:inset-0"
                 >
                   {t('openAttachment')}
                 </a>

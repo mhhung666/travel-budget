@@ -156,12 +156,15 @@ export function PermissionFields({
                       {t('history')}
                     </label>
                   )}
-                {(value === 'draft' || value === 'direct') &&
+                {value !== 'off' &&
                   (
                     [
                       'itinerary:edit',
                       'itinerary:delete',
                       'itinerary:attach',
+                      'itinerary:attachments:read',
+                      'itinerary:attachments:remove',
+                      'itinerary:confirmation:write',
                       'expenses:edit',
                       'expenses:delete',
                       'expenses:attach',
@@ -194,7 +197,11 @@ export function PermissionFields({
                           }
                         />
                         <span
-                          className={scope.endsWith(':delete') ? 'text-destructive' : undefined}
+                          className={
+                            scope.endsWith(':delete') || scope.endsWith(':remove')
+                              ? 'text-destructive-text'
+                              : undefined
+                          }
                         >
                           {t(scopeLabels[scope].slice('permissions.'.length))}
                         </span>

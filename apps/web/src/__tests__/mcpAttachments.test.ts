@@ -12,6 +12,8 @@ import {
   MCP_ATTACHMENT_UPLOADS,
 } from '@/lib/mcp/attachments';
 import { decideLedger, ledgerReview } from '@/lib/mcp/ledgerDrafts';
+import { transformDraftCodes } from '@/lib/mcp/itineraryConfirmation';
+import type { ItineraryProposal } from '@/lib/mcp/itineraryProposal';
 import { decideItinerary, itineraryReview } from '@/lib/mcp/itineraryDrafts';
 import { authorizationRequest, hash } from '@/lib/mcp/oauth/config';
 
@@ -103,6 +105,16 @@ function matchesQuery(doc: mongo.Document, query: mongo.Document): boolean {
         return false;
       continue;
     }
+    if (k === 'activities.attachments.key') {
+      const keys = (v as { $in: string[] }).$in;
+      if (
+        !doc.activities.some((a: mongo.Document) =>
+          a.attachments?.some((file: mongo.Document) => keys.includes(file.key))
+        )
+      )
+        return false;
+      continue;
+    }
     const actual = doc[k];
     if (v && typeof v === 'object' && !(v instanceof Date) && !(v instanceof mongo.ObjectId)) {
       if ('$in' in v) {
@@ -180,6 +192,11 @@ function makeCollection(store: Map<string, mongo.Document>) {
             }
           }
         }
+        if (update.$push?.ticketReceipts)
+          doc.ticketReceipts = [
+            ...(doc.ticketReceipts ?? []),
+            ...update.$push.ticketReceipts.$each,
+          ];
         store.set(key, doc);
         return { matchedCount: 1, modifiedCount: 1 };
       }
@@ -392,12 +409,31 @@ beforeEach(() => {
         () => ({ session })
       )
   );
-  mocks.appendImportDay.mockResolvedValue({
-    status: 'success',
-    date: '2027-01-12',
-    addedActivities: 1,
+  mocks.appendImportDay.mockImplementation(async (_db, { day }) => {
+    const id = new mongo.ObjectId();
+    itineraryDays.set(id.toHexString(), {
+      _id: id,
+      trip: new mongo.ObjectId(tripId),
+      dayNumber: Number(day.date.slice(-2)) - 9,
+      revision: 0,
+      title: day.title,
+      activities: day.activities.map((a: mongo.Document) => ({
+        ...a,
+        _id: new mongo.ObjectId(),
+        revision: 0,
+      })),
+    });
+    return { status: 'success', date: day.date, addedActivities: day.activities.length };
   });
-  mocks.writeEdits.mockResolvedValue(undefined);
+  mocks.writeEdits.mockImplementation(async (_db, _actorId, _input, plan) => {
+    for (const day of plan.days)
+      if (day.source)
+        itineraryDays.set(day.source._id.toString(), {
+          ...day.source,
+          activities: day.activities,
+          revision: day.source.revision + 1,
+        });
+  });
 });
 
 afterEach(() => {
@@ -997,7 +1033,14 @@ describe('itinerary attachments and expiry cleanup', () => {
       ],
     });
     expect(edited).toMatchObject({
-      structuredContent: { tripId, requestId: editReq, status: 'applied' },
+      structuredContent: {
+        tripId,
+        requestId: editReq,
+        status: 'applied',
+        ticketReceipts: [
+          { uploadId: ticketId, activityId, attachmentId: expect.stringMatching(/^t_[\w-]{43}$/) },
+        ],
+      },
     });
     expect(mocks.writeEdits).toHaveBeenCalledTimes(1);
     const writtenPlan = mocks.writeEdits.mock.calls[0][3];
@@ -1197,7 +1240,12 @@ describe('independent itinerary batch appends with live calendar and grant check
     expect(result?.structuredContent).toMatchObject({
       status: 'partial',
       results: [
-        { status: 'applied', date: first.date, requestId: first.requestId },
+        {
+          status: 'applied',
+          date: first.date,
+          requestId: first.requestId,
+          ticketReceipts: [{ uploadId: ticket, attachmentId: expect.stringMatching(/^t_/) }],
+        },
         { status: 'conflict', date: stale.date, error: 'RESOURCE_CHANGED' },
         { status: 'applied', date: last.date, requestId: last.requestId },
       ],
@@ -1277,4 +1325,35 @@ describe('independent itinerary batch appends with live calendar and grant check
       mocks.appendImportDay.mock.calls[0][1].operationId
     );
   });
+});
+
+it('binds each encrypted booking reference to its draft and position without mutating the request', () => {
+  const day = '2027-01-01';
+  const request = {
+    tripId,
+    requestId: randomUUID(),
+    expectedStartDate: day,
+    expectedEndDate: day,
+    days: [
+      {
+        kind: 'append',
+        date: day,
+        expectedDay: null,
+        dayTitle: 'Arrival',
+        activities: [
+          { title: 'Outbound', type: 'flight', confirmationCode: 'AB1234' },
+          { title: 'Transfer', type: 'flight', confirmationCode: 'CD5678' },
+        ],
+      },
+    ],
+  } satisfies ItineraryProposal;
+  const sealed = transformDraftCodes(request, 'first', 'seal');
+  expect(JSON.stringify(sealed)).not.toMatch(/AB1234|CD5678/);
+  expect(transformDraftCodes(request, 'first', 'seal')).not.toEqual(sealed);
+  expect(transformDraftCodes(sealed, 'first', 'open')).toEqual(request);
+  expect(() => transformDraftCodes(sealed, 'other', 'open')).toThrow();
+  const codes = sealed.days[0].activities;
+  codes[0].confirmationCode = codes[1].confirmationCode;
+  expect(() => transformDraftCodes(sealed, 'first', 'open')).toThrow();
+  expect(request.days[0].activities[0].confirmationCode).toBe('AB1234');
 });

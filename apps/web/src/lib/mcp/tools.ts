@@ -31,7 +31,7 @@ import {
   virtualProposal,
   renameProposal,
 } from './memberDrafts';
-import { itineraryEditsSchema } from './itineraryEdits';
+import { directItineraryEditsSchema, itineraryEditsSchema } from './itineraryEdits';
 import { collectionListSchema, MAX_TOOL_RESULT_BYTES } from './collectionPage';
 import { checklistDraftTool, listChecklists } from './checklistDrafts';
 import {
@@ -123,15 +123,19 @@ const createExpenseInstructions =
 const expenseBatchInstructions = createExpenseInstructions + batchInstructions;
 const travelInstructions =
   'Optional travelTime {mode, minutes} reserves 1–1440 whole minutes BEFORE the stop. Use a user-supplied estimate, never invent a route. ';
+const ticketInstructions =
+  'Use confirmationCode for booking references / PNR (itinerary:confirmation:write). Never put codes in notes or titles. If unavailable, leave the code for the user. uploadIds from prepare_attachment_upload append tickets (itinerary:attach). Omit to keep existing files. Maximum 10 per activity. With itinerary:attachments:read check ticketReceipts (uploadId, activityId, attachmentId) after application. ';
 const dayBatchInstructions =
+  ticketInstructions +
   travelInstructions +
-  'Admin only. Read get_itinerary first. Append only, one item per date. Use expectedDay null and dayTitle for new dates, omit dayTitle for existing dates. Specify overnight offsets. Optional activity uploadIds require itinerary:attach. ' +
+  'Admin only. Read get_itinerary first. Append only, one item per date. Use expectedDay null and dayTitle for new dates, omit dayTitle for existing dates. Specify overnight offsets. ' +
   batchInstructions;
 
 const editInstructions =
+  ticketInstructions +
   travelInstructions +
   'On update omit travelTime to keep it or use null to clear. For legacy transport omit type to preserve or select flight or ground_transport. ' +
-  'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. Optional uploadIds attach uploaded ticket files (requires itinerary:attach, max 10 per activity, preserving existing attachments). order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
+  'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
 const changeInstructions =
   'Use get_expense revision as expectedRevision and ledger.baseCurrency. Retry only with identical input and requestId.';
 const updateInstructions =
@@ -193,13 +197,15 @@ const tools = {
   get_itinerary: {
     scope: 'itinerary:read',
     description:
-      'Read up to 14 itinerary days ordered by activity start day. travelTime is a time allowance before a stop. departure.time is local and previousDay marks the preceding date. Cross-midnight activities are listed on their start day only. Ticket files, codes and notes are excluded. For a local-day summary instead of a range or cursor, pass both today (YYYY-MM-DD) and localTime (HH:mm) in the user’s time zone. today.active includes overnight stays. today.next gives the next timed stop. A negative bufferMinutes means insufficient time. Archived or out-of-trip dates return today=null. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
+      'Read up to 14 itinerary days ordered by activity start day. travelTime is a time allowance before a stop. departure.time is local and previousDay marks the preceding date. Cross-midnight activities are listed on their start day only. Ticket files, codes and notes are excluded. Set includeAttachments=true (itinerary:attachments:read) for each activity’s attachments [{id, fileName (generated label), contentType, size in bytes, uploadedAt}]. IDs are scoped to this connection and activity. Set includeConfirmationStatus=true (itinerary:confirmation:write) for hasConfirmationCode only. For a local-day summary instead of a range or cursor, pass both today (YYYY-MM-DD) and localTime (HH:mm) in the user’s time zone. today.active includes overnight stays. today.next gives the next timed stop. A negative bufferMinutes means insufficient time. Archived or out-of-trip dates return today=null. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
     schema: z
       .strictObject({
         tripId: idSchema,
         from: dateSchema.optional(),
         to: dateSchema.optional(),
         afterDay: z.number().int().min(0).max(MAX_ITINERARY_DAY_NUMBER).optional(),
+        includeAttachments: z.boolean().optional(),
+        includeConfirmationStatus: z.boolean().optional(),
         today: dateSchema.optional(),
         localTime: itineraryActivityInput.shape.time.unwrap().optional(),
       })
@@ -228,13 +234,14 @@ const tools = {
     scope: 'attach',
     schema: prepareUploadSchema,
     description:
-      'Create a short-lived signed HTTPS PUT URL to upload a receipt photo/PDF (target: receipt, requires expenses:attach) or itinerary ticket/booking file (target: itinerary, admin only, requires itinerary:attach). Allowed MIME types: image/jpeg, image/png, image/webp, application/pdf up to 8 MiB. Upload the raw binary bytes to upload.url using upload.method and every header in upload.headers (including Content-Type and If-None-Match), then pass the returned uploadId to an expense or itinerary tool. If only the URL expires, retry with identical requestId and metadata. On UPLOAD_EXPIRED start a new upload with a new requestId.',
+      'Create a short-lived signed HTTPS PUT URL to upload a receipt photo/PDF (target: receipt, requires expenses:attach) or itinerary ticket/booking file (target: itinerary, admin only, requires itinerary:attach). Allowed MIME types: image/jpeg, image/png, image/webp, application/pdf up to 8 MiB. Upload the raw binary bytes to upload.url using upload.method and every header in upload.headers (including Content-Type and If-None-Match), then pass the returned uploadId to an expense or itinerary tool. PUT alone does not attach the file. For itinerary tickets, uploadIds append. To replace an existing ticket use propose_itinerary_edits. If only the URL expires, retry with identical requestId and metadata. On UPLOAD_EXPIRED start a new upload with a new requestId.',
   },
   propose_itinerary: {
     scope: 'itinerary:draft',
     description:
       travelInstructions +
-      'Propose itinerary drafts for the authorizing admin. Read trip dates and revisions with get_itinerary first. One operation per date. Append to a versioned day or set expectedDay null and dayTitle for a new date. Optional activities[].uploadIds from prepare_attachment_upload require itinerary:attach. Reschedule replaces times on the original date and preserves travelTime. Explicitly specify cross-day offsets. Return reviewUrl. Each day requires separate Web confirmation.',
+      'Propose itinerary drafts for the authorizing admin. Read trip dates and revisions with get_itinerary first. One operation per date. Append to a versioned day or set expectedDay null and dayTitle for a new date. Reschedule replaces times on the original date and preserves travelTime. Explicitly specify cross-day offsets. Return reviewUrl. Each day requires separate Web confirmation. ' +
+      ticketInstructions,
     schema: itineraryProposalSchema,
   },
   list_members: {
@@ -337,7 +344,8 @@ const tools = {
     schema: itineraryWriteSchema,
     description:
       travelInstructions +
-      'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Append activities or reschedule one activity on one date using get_itinerary dates and revisions. Optional activities[].uploadIds from prepare_attachment_upload require itinerary:attach. Reschedule preserves travelTime. For overlaps use propose_itinerary. Retry only with identical input and requestId.',
+      'Writes immediately without Web review. Use only on explicit user instructions. Admin only. Append activities or reschedule one activity on one date using get_itinerary dates and revisions. Reschedule preserves travelTime. For overlaps use propose_itinerary. Retry only with identical input and requestId. ' +
+      ticketInstructions,
   },
   create_expense: {
     scope: 'expenses:write',
@@ -368,14 +376,14 @@ const tools = {
     scope: 'itinerary:edit',
     schema: itineraryEditsSchema,
     description:
-      'Propose one atomic batch of itinerary edits. Show reviewUrl for Web confirmation. ' +
+      'Propose one atomic batch of itinerary edits. Show reviewUrl for Web confirmation. To remove tickets use update.removeAttachmentIds from get_itinerary(includeAttachments=true) with itinerary:attachments:read and itinerary:attachments:remove. For replacement include uploadIds on that same update. Removal always requires review. ' +
       editInstructions,
   },
   edit_itinerary: {
     scope: 'itinerary:write',
-    schema: itineraryEditsSchema,
+    schema: directItineraryEditsSchema,
     description:
-      'Immediately apply all edits together without Web review, only on explicit user instructions. Use propose_itinerary_edits if times overlap. ' +
+      'Immediately apply all edits together without Web review, only on explicit user instructions. Use propose_itinerary_edits for removing or replacing tickets or if times overlap. ' +
       editInstructions,
   },
   propose_expenses: {
@@ -468,7 +476,7 @@ const tools = {
   get_draft_status: {
     scope: 'either',
     description:
-      'Check a draft on this connection. Omit tripId only for trip creation. Report each date separately. Only applied means committed.',
+      'Check a draft on this connection. Omit tripId only for trip creation. Report each date separately. Only applied means committed. With itinerary:attachments:read, ticketReceipts link uploadId to activityId and attachmentId for applied itinerary changes. Re-read get_itinerary with includeAttachments=true to check current tickets.',
     schema: statusSchema.extend({
       tripId: idSchema.optional(),
       draftId: z.union([
@@ -531,6 +539,9 @@ export function listTools(grant: ReadGrant) {
 }
 
 const toolErrorMessages: Record<string, string> = {
+  REVIEW_REQUIRED: 'Remove or replace tickets with propose_itinerary_edits and Web confirmation.',
+  CONFIRMATION_CODE_IN_TEXT:
+    'Send PNR or booking codes only as confirmationCode with itinerary:confirmation:write. Otherwise omit the code.',
   NOT_FOUND: 'Resource not found or not available to this connection.',
   INVALID_ARGUMENTS: 'Check the tool inputs, member IDs, dates and amounts.',
   INVALID_BATCH: `Check shared inputs, unique request IDs and dates. Split into groups of 1–${maxBatchSize} items within 16 KiB.`,
@@ -853,7 +864,12 @@ export async function callTool(
         return list(db, grant.actorId, tripId, cursor);
       }
       return name === 'get_itinerary'
-        ? getItinerary(db, grant.actorId, { ...input.data, tripId })
+        ? getItinerary(
+            db,
+            grant.actorId,
+            { ...input.data, tripId },
+            isOAuthGrant(grant) ? grant : undefined
+          )
         : getMyBudget(db, grant.actorId, tripId, today);
     });
     if ('error' in data && data.error) return toolError(data.error);

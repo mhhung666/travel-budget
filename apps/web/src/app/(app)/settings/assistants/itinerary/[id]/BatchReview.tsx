@@ -27,6 +27,13 @@ export function BatchReview({
   const trip = useTranslations('itinerary');
   const [feedback, submit, pending] = useActionState(decide, null);
   const [text, setText] = useState<Record<string, string>>({});
+  const removals = edits.flatMap((day) =>
+    day.changes.flatMap((item) => (item.kind === 'update' ? (item.removeAttachmentIds ?? []) : []))
+  );
+  const missingTicket = removals.some((id) => !attachmentsById.has(id));
+  const [confirmedTickets, setConfirmedTickets] = useState('');
+  const removalKey = removals.join(',');
+  const needsConfirmation = !!removalKey && confirmedTickets !== removalKey;
   const deletion = edits.some((day) => day.changes.some((c) => c.kind === 'delete'));
   const label = (id: string) => {
     const a = labels.find((a) => a.id === id);
@@ -38,6 +45,7 @@ export function BatchReview({
       value: text[name] ?? value,
       required,
       maxLength: limit,
+      autoComplete: name.startsWith('confirmationCode:') ? 'off' : undefined,
       readOnly: pending,
     };
     return (
@@ -91,11 +99,13 @@ export function BatchReview({
               return (
                 <div
                   key={j}
-                  className="break-words rounded-lg border border-destructive/40 p-3 text-sm font-medium text-destructive"
+                  className="break-words rounded-lg border border-destructive/40 p-3 text-sm font-medium text-destructive-text"
                 >
                   {t('removeActivity')} · {label(item.activityId)}
                 </div>
               );
+            const removing = item.kind === 'update' ? item.removeAttachmentIds : undefined;
+            const paired = removing?.length === 1 && item.uploadIds?.length === 1;
             return (
               <div key={j} className="space-y-2 break-words rounded-xl bg-muted/60 p-3 text-sm">
                 <p className="font-medium">
@@ -111,6 +121,14 @@ export function BatchReview({
                   field('title' + suffix, trip('activities.title'), item.title, 200, true)}
                 {item.locationName !== undefined &&
                   field('locationName' + suffix, t('replaceLocation'), item.locationName, 300)}
+                {item.confirmationCode !== undefined &&
+                  field(
+                    'confirmationCode' + suffix,
+                    trip('activities.confirmationCodePlaceholder'),
+                    item.confirmationCode,
+                    200,
+                    true
+                  )}
                 {item.note !== undefined &&
                   field('note' + suffix, t('replaceNote'), item.note, 5000)}
                 <TravelTimeReview
@@ -136,13 +154,27 @@ export function BatchReview({
                     {t('offsetDays')} · {item.endDayOffset ?? t('unset')}
                   </p>
                 )}
-                {item.uploadIds && item.uploadIds.length > 0 && (
-                  <DraftAttachmentList
-                    compact
-                    attachments={item.uploadIds
-                      .map((id) => attachmentsById.get(id))
-                      .filter((a): a is AttachmentPreview => !!a)}
-                  />
+                {(removing || item.uploadIds) && (
+                  <div className={paired ? 'grid gap-2 sm:grid-cols-2' : 'space-y-2'}>
+                    {removing?.length ? (
+                      <DraftAttachmentList
+                        compact
+                        action="remove"
+                        attachments={removing
+                          .map((id) => attachmentsById.get(id))
+                          .filter((a): a is AttachmentPreview => !!a)}
+                      />
+                    ) : null}
+                    {item.uploadIds && item.uploadIds.length > 0 && (
+                      <DraftAttachmentList
+                        compact
+                        action="add"
+                        attachments={item.uploadIds
+                          .map((id) => attachmentsById.get(id))
+                          .filter((a): a is AttachmentPreview => !!a)}
+                      />
+                    )}
+                  </div>
                 )}
               </div>
             );
@@ -161,8 +193,27 @@ export function BatchReview({
           )}
         </fieldset>
       ))}
+      {missingTicket ? (
+        <p role="alert" className="text-sm text-destructive-text">
+          {t('ticketChanged')}
+        </p>
+      ) : (
+        removals.length > 0 && (
+          <label className="flex items-start gap-2 rounded-lg border border-destructive/40 p-3 text-sm font-medium text-destructive-text">
+            <input
+              name="acceptTicketRemoval"
+              checked={!needsConfirmation}
+              onChange={(event) => setConfirmedTickets(event.target.checked ? removalKey : '')}
+              type="checkbox"
+              required
+              className="mt-0.5 size-4 shrink-0"
+            />
+            {t('acceptTicketRemoval', { count: removals.length })}
+          </label>
+        )
+      )}
       {deletion && (
-        <label className="flex items-start gap-2 rounded-lg border border-destructive/40 p-3 text-sm font-medium text-destructive">
+        <label className="flex items-start gap-2 rounded-lg border border-destructive/40 p-3 text-sm font-medium text-destructive-text">
           <input
             name="acceptDeletion"
             type="checkbox"
@@ -194,8 +245,8 @@ export function BatchReview({
           type="submit"
           name="decision"
           value="apply"
-          variant={deletion ? 'destructive' : 'default'}
-          disabled={pending}
+          variant={deletion || removals.length > 0 ? 'destructive' : 'default'}
+          disabled={pending || missingTicket || needsConfirmation}
         >
           {t('applyBatch')}
         </Button>

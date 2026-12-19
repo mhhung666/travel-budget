@@ -14,7 +14,7 @@ export async function writeEdits(
   db: mongo.Db,
   actorId: string,
   input: ItineraryEdits,
-  plan: { days: PlannedDay[]; removed: LeanActivity[] },
+  plan: { days: PlannedDay[]; removed: LeanActivity[]; detachedKeys: string[] },
   parent: { startDate?: Date; endDate?: Date },
   session: mongo.ClientSession,
   options: () => TripTransactionOptions
@@ -70,5 +70,11 @@ export async function writeEdits(
     options()
   );
   // Cron cleans only blobs that have no remaining references after every move.
-  await retireUnreferencedBlobs(db, session, input.tripId, keys(plan.removed), options);
+  await retireUnreferencedBlobs(
+    db,
+    session,
+    input.tripId,
+    [...keys(plan.removed), ...plan.detachedKeys],
+    options
+  );
 }

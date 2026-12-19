@@ -10,6 +10,7 @@ import { POST as token } from '@/app/oauth/token/route';
 import { dbConnect } from '@/lib/mongodb';
 import {
   prerequisites,
+  requiresAcknowledgement,
   scopeLabels,
   tripScopes,
   validScopes,
@@ -428,13 +429,7 @@ describe('P21 MCP feature & permission audit', () => {
     data.set('allTrips', 'on');
     data.set('permissions', JSON.stringify(scopes));
     for (const s of scopes) {
-      if (
-        s.endsWith(':write') ||
-        s.endsWith(':edit') ||
-        s.endsWith(':delete') ||
-        s.endsWith(':attach')
-      )
-        data.set('ack:' + s, 'on');
+      if (requiresAcknowledgement(s)) data.set('ack:' + s, 'on');
     }
     if (extra) for (const [k, v] of Object.entries(extra)) data.set(k, v);
     return data;
@@ -442,7 +437,7 @@ describe('P21 MCP feature & permission audit', () => {
 
   it('maintains structural parity across scopes, permissions, 48 MCP tools, activity types, and all 4 locales', () => {
     // 1. Scopes & prerequisites
-    expect(tripScopes).toHaveLength(32);
+    expect(tripScopes).toHaveLength(35);
     expect(new Set(Object.keys(scopeLabels))).toEqual(new Set(tripScopes));
     expect(Object.keys(scopeLabels)).toHaveLength(tripScopes.length);
     expect(validScopes(tripScopes)).toBe(true);
@@ -455,11 +450,14 @@ describe('P21 MCP feature & permission audit', () => {
       }
     }
 
-    // 2. Every scope is mapped in permissions.ts features or the 6 extra scopes
+    // 2. Every scope is mapped in permissions.ts features or the 9 extra scopes
     const extraScopes = new Set<TripScope>([
       'itinerary:edit',
       'itinerary:delete',
       'itinerary:attach',
+      'itinerary:attachments:read',
+      'itinerary:attachments:remove',
+      'itinerary:confirmation:write',
       'expenses:edit',
       'expenses:delete',
       'expenses:attach',
@@ -487,11 +485,21 @@ describe('P21 MCP feature & permission audit', () => {
       code_challenge_method: 'S256',
       scope: fullOAuthScope,
     });
-    expect(fullAuthReq?.requested).toHaveLength(34);
+    expect(fullAuthReq?.requested).toHaveLength(37);
     expect(selection(permForm(tripScopes), fullAuthReq!)).toEqual({
       allTripScopes: [...tripScopes],
     });
 
+    for (const scope of [
+      'itinerary:attachments:read',
+      'itinerary:attachments:remove',
+      'itinerary:confirmation:write',
+    ] as const) {
+      const form = permForm(tripScopes);
+      expect(form.get('ack:' + scope)).toBe('on');
+      form.delete('ack:' + scope);
+      expect(selection(form, fullAuthReq!)).toBeNull();
+    }
     // 4. 48 MCP tools (11 read-only, 1 attachment, 18 propose, 18 direct) & admin-only isolation
     const fullAdminGrant: OAuthGrant = {
       actorId,
@@ -547,6 +555,8 @@ describe('P21 MCP feature & permission audit', () => {
       'currency',
       'activity',
       'noteChanged',
+      'confirmationChanged',
+      'ticketsChanged',
       'pinRemoved',
       'payerChanged',
       'dayTitle',

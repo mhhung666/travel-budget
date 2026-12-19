@@ -62,6 +62,7 @@ export function DayReview({
       <Input
         name={name}
         type={type}
+        autoComplete={name.startsWith('confirmationCode:') ? 'off' : undefined}
         className="h-11 min-w-0 bg-background text-base"
         maxLength={type === 'text' ? limit : undefined}
         required={required}
@@ -142,6 +143,15 @@ export function DayReview({
               {field('endDate:' + i, trip('timing.endDate'), ends(proposal.date, item), 'date')}
             </div>
           </div>
+          {'confirmationCode' in item &&
+            item.confirmationCode !== undefined &&
+            field(
+              'confirmationCode:' + i,
+              trip('activities.confirmationCodePlaceholder'),
+              item.confirmationCode,
+              'text',
+              true
+            )}
           {'uploadIds' in item && item.uploadIds && item.uploadIds.length > 0 && (
             <DraftAttachmentList
               compact

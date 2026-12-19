@@ -13,12 +13,10 @@ import { dayNumberForDate } from '@/lib/itineraryDayTarget';
 import { sortActivities } from '@/lib/itineraryActivities';
 import type { LeanActivity } from '@/lib/itineraryRead';
 import type { ExtraScope } from './access';
+import { MAX_ATTACHMENTS_PER_ITEM, type StoredDraftAttachment } from './attachmentSchemas';
 import {
-  MAX_ATTACHMENTS_PER_ITEM,
-  uploadIdListSchema,
-  type StoredDraftAttachment,
-} from './attachmentSchemas';
-import {
+  confirmationCodeSchema,
+  ticketUploads,
   checkDayVersion,
   checkTiming,
   interval,
@@ -27,6 +25,8 @@ import {
   type CalendarDay,
   type DayDates,
 } from './itineraryProposal';
+
+import { ticketId } from './itineraryTickets';
 
 const id = idSchema.toLowerCase();
 const target = { activityId: id, expectedActivityRevision: revision };
@@ -44,25 +44,41 @@ const fields = itineraryActivityInput
     // Keep legacy transport on existing activities by omission only.
     type: itineraryActivityInput.shape.type.exclude(['transport']),
     title: z.string().trim().min(1).max(limits.activityTitleCharacters),
-    note: z.string().max(limits.activityNoteCharacters),
+    note: z
+      .string()
+      .max(limits.activityNoteCharacters)
+      .describe('General notes only. Send booking codes and PNRs in confirmationCode.'),
+    confirmationCode: confirmationCodeSchema,
   })
   .partial();
+const add = fields.extend({
+  kind: z.literal('add'),
+  title: fields.shape.title.unwrap(),
+  type: fields.shape.type.unwrap(),
+  travelTime: travelTimeSchema.optional(),
+  uploadIds: ticketUploads.optional(),
+});
+const update = fields.extend({
+  kind: z.literal('update'),
+  ...target,
+  toDate: dateSchema.optional(),
+  uploadIds: ticketUploads.optional(),
+});
+const deletion = z.strictObject({ kind: z.literal('delete'), ...target });
+const removeAttachmentIds = z
+  .array(z.string().regex(/^t_[\w-]{43}$/))
+  .min(1)
+  .max(MAX_ATTACHMENTS_PER_ITEM)
+  .refine((ids) => new Set(ids).size === ids.length)
+  .describe(
+    'Web review required. Remove only these attachment IDs on this activity from get_itinerary(includeAttachments=true). Include uploadIds in this update for an atomic replacement.'
+  );
 const change = z.discriminatedUnion('kind', [
-  fields.extend({
-    kind: z.literal('add'),
-    title: fields.shape.title.unwrap(),
-    type: fields.shape.type.unwrap(),
-    travelTime: travelTimeSchema.optional(),
-    uploadIds: uploadIdListSchema.optional(),
-  }),
-  fields.extend({
-    kind: z.literal('update'),
-    ...target,
-    toDate: dateSchema.optional(),
-    uploadIds: uploadIdListSchema.optional(),
-  }),
-  z.strictObject({ kind: z.literal('delete'), ...target }),
+  add,
+  update.extend({ removeAttachmentIds: removeAttachmentIds.optional() }),
+  deletion,
 ]);
+const directChange = z.discriminatedUnion('kind', [add, update, deletion]);
 const edit = z.strictObject({
   date: dateSchema,
   expectedDay: expectedDay.nullable(),
@@ -85,12 +101,27 @@ export const itineraryEditsSchema = z
     const uploadIds = edits.flatMap((d) =>
       d.changes.flatMap((c) => (c.kind === 'delete' ? [] : (c.uploadIds ?? [])))
     );
+    const removals = ticketRemovalIds({ edits });
     return (
+      new Set(removals).size === removals.length &&
       new Set(edits.map((d) => d.date)).size === edits.length &&
       edits.reduce((sum, d) => sum + d.changes.length, 0) <= limits.totalActivities &&
       new Set(uploadIds).size === uploadIds.length
     );
   });
+export const directItineraryEditsSchema = itineraryEditsSchema.safeExtend({
+  edits: z
+    .array(
+      edit.extend({
+        changes: z
+          .array(directChange)
+          .max(2 * limits.activitiesPerDay)
+          .default([]),
+      })
+    )
+    .min(1)
+    .max(limits.days),
+});
 export type ItineraryEdits = z.infer<typeof itineraryEditsSchema>;
 export type EditDay = ItineraryEdits['edits'][number];
 export type EditLabel = { id: string; title: string; time: string | null; travelTime?: TravelTime };
@@ -98,6 +129,11 @@ export type EditLabel = { id: string; title: string; time: string | null; travel
 export function editUploadIds(input: ItineraryEdits): string[] {
   return input.edits.flatMap((day) =>
     day.changes.flatMap((c) => (c.kind === 'delete' ? [] : (c.uploadIds ?? [])))
+  );
+}
+export function ticketRemovalIds(input: { edits: z.infer<typeof edit>[] }) {
+  return input.edits.flatMap((day) =>
+    day.changes.flatMap((c) => (c.kind === 'update' ? (c.removeAttachmentIds ?? []) : []))
   );
 }
 export function editScope(input: ItineraryEdits) {
@@ -108,6 +144,14 @@ export function editScope(input: ItineraryEdits) {
 export function editScopes(input: ItineraryEdits): ExtraScope[] {
   const scopes: ExtraScope[] = [editScope(input)];
   if (editUploadIds(input).length) scopes.push('itinerary:attach');
+  if (ticketRemovalIds(input).length)
+    scopes.push('itinerary:attachments:read', 'itinerary:attachments:remove');
+  if (
+    input.edits.some((d) =>
+      d.changes.some((c) => c.kind !== 'delete' && c.confirmationCode !== undefined)
+    )
+  )
+    scopes.push('itinerary:confirmation:write');
   return scopes;
 }
 
@@ -119,7 +163,7 @@ export function reviewedEdits(input: ItineraryEdits, form: FormData) {
     if (day.dayTitle !== undefined) Object.assign(day, { dayTitle: field('dayTitle:' + i) });
     for (const [j, item] of day.changes.entries()) {
       if (item.kind === 'delete') continue;
-      for (const key of ['title', 'locationName', 'note'] as const) {
+      for (const key of ['title', 'locationName', 'note', 'confirmationCode'] as const) {
         if (item[key] !== undefined) Object.assign(item, { [key]: field(key + ':' + i + ':' + j) });
       }
     }
@@ -146,7 +190,8 @@ export function planEdits(
   input: ItineraryEdits,
   dates: DayDates,
   calendar: EditSource[],
-  resolvedUploads?: { actorId: string; byId: Map<string, StoredDraftAttachment> }
+  resolvedUploads?: { actorId: string; byId: Map<string, StoredDraftAttachment> },
+  grantId?: string
 ) {
   if (input.expectedStartDate !== dates.startDate || input.expectedEndDate !== dates.endDate)
     return { error: 'TRIP_DATES_CHANGED' } as const;
@@ -186,6 +231,7 @@ export function planEdits(
   }
   const seen = new Set<string>();
   const removed: LeanActivity[] = [];
+  const detachedKeys: string[] = [];
   const timed = new Set<LeanActivity>();
   for (const day of byDate.values()) {
     for (const item of day.edit.changes) {
@@ -230,16 +276,35 @@ export function planEdits(
         toDate,
         travelTime,
         uploadIds,
+        removeAttachmentIds,
         ...patch
       } = item;
       const destination = toDate ? byDate.get(toDate) : day;
       if (
         !destination ||
         (toDate && destination === day) ||
-        (!toDate && travelTime === undefined && !Object.keys(patch).length && !uploadIds?.length)
+        (!toDate &&
+          travelTime === undefined &&
+          !Object.keys(patch).length &&
+          !uploadIds?.length &&
+          !removeAttachmentIds?.length)
       )
         return invalid;
-      const existingAttachments = source.attachments ?? [];
+      const remainingIds = new Set(removeAttachmentIds);
+      if (
+        remainingIds.size &&
+        new Set(source.attachments?.map((file) => file.key)).size !==
+          (source.attachments?.length ?? 0)
+      )
+        return stale;
+      const existingAttachments = (source.attachments ?? []).filter((file) => {
+        if (!grantId || !remainingIds.size) return true;
+        const id = ticketId(grantId, input.tripId, item.activityId, file.key);
+        if (!id || !remainingIds.delete(id)) return true;
+        detachedKeys.push(file.key);
+        return false;
+      });
+      if (remainingIds.size) return stale;
       if (existingAttachments.length + (uploadIds?.length ?? 0) > MAX_ATTACHMENTS_PER_ITEM)
         return { error: 'ATTACHMENT_LIMIT' } as const;
       const addedDocs = resolveAttachmentDocs(uploadIds);
@@ -247,7 +312,7 @@ export function planEdits(
       const activity = {
         ...source,
         ...patch,
-        ...(uploadIds?.length
+        ...(uploadIds?.length || removeAttachmentIds?.length
           ? {
               attachments: [
                 ...existingAttachments,
@@ -315,5 +380,5 @@ export function planEdits(
       );
     });
   }
-  return { days, removed };
+  return { days, removed, detachedKeys };
 }

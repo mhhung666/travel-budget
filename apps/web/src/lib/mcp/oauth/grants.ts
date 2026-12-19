@@ -22,8 +22,15 @@ import {
   tripAccess,
   tripScopes,
   type ReadGrant,
+  type OAuthGrant,
 } from '../access';
-import { consentLifetimeMs, hash, type Authorization, type OAuthConfig } from './config';
+import {
+  consentLifetimeMs,
+  hash,
+  oauthConfig,
+  type Authorization,
+  type OAuthConfig,
+} from './config';
 
 const accessSeconds = 900;
 const refreshWindowMs = 90 * 24 * 60 * 60 * 1000;
@@ -307,6 +314,27 @@ async function activeGrant(
   if (!user) return rejected(trace, 'user_unavailable');
   if ((user.authVersion ?? 0) !== row.authVersion) return rejected(trace, 'auth_version_changed');
   return row;
+}
+// Also used on retries, so stale credentials cannot reveal historic upload mappings
+// after a downgrade. Only intersect the authenticated token with live trip access.
+export async function canReadItineraryDetails(
+  db: mongo.Db,
+  grant: OAuthGrant,
+  tripId: string,
+  needed: readonly ('itinerary:attachments:read' | 'itinerary:confirmation:write')[],
+  session?: mongo.ClientSession
+) {
+  const requestScopes = grant.trips.find((t) => t.tripId === tripId)?.scopes;
+  if (!requestScopes || !needed.every((s) => hasScope(requestScopes, s))) return false;
+  const config = oauthConfig();
+  if (!config) return false;
+  const row = await activeGrant(db, config, grant.grantId, grant.clientId, session);
+  if (!row?.generation || row.actorId !== grant.actorId) return false;
+  const current = row.allTripScopes ?? row.trips.find((t) => t.tripId === tripId)?.scopes;
+  const ceiling = row.scope.split(' ');
+  if (!current || !needed.every((s) => ceiling.includes(s) && hasScope(current, s))) return false;
+  const [member] = await memberTrips(db, grant.actorId, [tripId], session);
+  return !!member && (member.isAdmin || !needed.some(requiresAdmin));
 }
 // A write to the same authorization document serializes confirmation with revocation.
 export async function draftGrant(

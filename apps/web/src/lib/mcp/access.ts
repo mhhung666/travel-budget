@@ -20,6 +20,9 @@ export const tripScopes = [
   'itinerary:edit',
   'itinerary:delete',
   'itinerary:attach',
+  'itinerary:attachments:read',
+  'itinerary:attachments:remove',
+  'itinerary:confirmation:write',
   'expenses:edit',
   'expenses:delete',
   'expenses:attach',
@@ -55,6 +58,9 @@ export const scopeLabels = {
   'itinerary:edit': 'permissions.editActivities',
   'itinerary:delete': 'permissions.deleteActivities',
   'itinerary:attach': 'permissions.attachItinerary',
+  'itinerary:attachments:read': 'permissions.readTickets',
+  'itinerary:attachments:remove': 'permissions.removeTickets',
+  'itinerary:confirmation:write': 'permissions.writeConfirmation',
   'expenses:edit': 'permissions.editExpenses',
   'expenses:delete': 'permissions.deleteExpenses',
   'expenses:attach': 'permissions.attachExpenses',
@@ -86,6 +92,9 @@ export const prerequisites: Partial<Record<TripScope, TripScope[]>> = {
   'itinerary:edit': ['itinerary:draft'],
   'itinerary:delete': ['itinerary:edit'],
   'itinerary:attach': ['itinerary:draft'],
+  'itinerary:attachments:read': ['itinerary:read'],
+  'itinerary:attachments:remove': ['itinerary:edit', 'itinerary:attachments:read'],
+  'itinerary:confirmation:write': ['itinerary:draft'],
   'expenses:edit': ['expenses:read', 'expenses:draft'],
   'expenses:delete': ['expenses:edit'],
   'expenses:attach': ['expenses:draft'],
@@ -118,6 +127,9 @@ export type ExtraScope =
   | 'itinerary:edit'
   | 'itinerary:delete'
   | 'itinerary:attach'
+  | 'itinerary:attachments:read'
+  | 'itinerary:attachments:remove'
+  | 'itinerary:confirmation:write'
   | 'expenses:edit'
   | 'expenses:delete'
   | 'expenses:attach';
@@ -128,6 +140,8 @@ export function requiresAdmin(scope: TripScope) {
     scope === 'itinerary:edit' ||
     scope === 'itinerary:delete' ||
     scope === 'itinerary:attach' ||
+    scope === 'itinerary:attachments:remove' ||
+    scope === 'itinerary:confirmation:write' ||
     scope === 'members:draft' ||
     scope === 'itinerary:write' ||
     scope === 'members:write'
@@ -138,7 +152,9 @@ export function requiresAcknowledgement(scope: TripScope) {
     scope.endsWith(':write') ||
     scope.endsWith(':edit') ||
     scope.endsWith(':delete') ||
-    scope.endsWith(':attach')
+    scope.endsWith(':attach') ||
+    scope === 'itinerary:attachments:read' ||
+    scope === 'itinerary:attachments:remove'
   );
 }
 export function validScopes(scopes: readonly string[]) {

@@ -12,7 +12,7 @@
 
 ## 目前待辦清單
 
-[P22 自動化驗收](#隔離資料庫驗收)、[P23 內建 AI 退場](#web-內建-ai-匯入退場計畫)與 [P24 連接及授權簡化](#功能權限快速設定)已完成。[P25 支出查詢](#p25-支出查詢與快速記帳)、[P26 活動關聯與交通時間](#p26-活動關聯與交通時間)及 [P27 今日行程、預算與旅程回顧](#p27-今日行程預算與旅程回顧)已在本機隔離資料庫驗證，沿用 48 項工具及原 OAuth 權限。新欄位待 Muse 實測。人工驗收暫緩，恢復時優先核對 [Muse 三種匯入流程與跨端結果](#muse-連線與跨功能待驗收)。[目標環境索引與附件清理](#部署環境待驗收)另列追蹤。
+[P22 自動化驗收](#隔離資料庫驗收)、[P23 內建 AI 退場](#web-內建-ai-匯入退場計畫)與 [P24 連接及授權簡化](#功能權限快速設定)已完成。[P25 支出查詢](#p25-支出查詢與快速記帳)、[P26 活動關聯與交通時間](#p26-活動關聯與交通時間)及 [P27 今日行程、預算與旅程回顧](#p27-今日行程預算與旅程回顧)已在本機隔離資料庫驗證，沿用 48 項工具及原 OAuth 權限。[P28 票券與訂位確認碼](#p28-行程票券與訂位確認碼)另增三項可選權限。新欄位待 Muse 實測。人工驗收暫緩，恢復時優先核對 [Muse 三種匯入流程與跨端結果](#muse-連線與跨功能待驗收)。[目標環境索引與附件清理](#部署環境待驗收)另列追蹤。
 
 ### 換電腦接手
 
@@ -107,6 +107,7 @@ Web 支援限定 Muse 的 [OAuth 動態用戶端註冊（DCR）](https://www.rfc
 - [ ] **一般成員與降權**。驗證非管理員不能修改旅行基本資料或上傳行程票券。禁止隨手記後，核對 Web 無法核准原草稿，同一連線續期後仍無權讀寫。
 - [ ] **旅行建立與編輯**。逐項開放兩種操作，確認重新授權前不擴權、更新後舊權杖失效及降權後禁止寫入。驗證首趟旅行草稿、捨棄、確認、直接寫入、重送及 `get_draft_status` 的新旅行 ID。跨端核對日期、目的地、幣別與行程日期。
 - [ ] **P25–P27 新欄位**。用一筆跨日支出核對每人分攤和每日分配。連結再解除活動，確認分配不變。用當地日期和時間核對跨夜活動、出發時間、今日個人花費與每日可用預算，再用已結束的旅行核對回顧及待收付方向。
+- [ ] **P28 票券與訂位確認碼**。在隔離測試旅行授權後，確認 PNR 進入專用欄位。追加測試票後核對回執，再經 Web 審核換票，確認只有指定票券被取代。
 - [ ] **帳務、行程與復原**。核對預算、虛擬成員、批次支出與行程、行程日關聯、分帳還款、跨日移動及刪除。比對重送、並行、回滾及附件清理結果。用直接寫入與編輯後確認的草稿核對 Web 操作紀錄的篩選、差異、復原時間和原生 App 資料，確認旅伴修改後不能復原。
 - [ ] **撤銷與附件**。以獨立 DCR 測試連線確認撤銷後不能讀取、續期或套用草稿，其他連線不受影響。另在 Web 預覽行程草稿的 PDF，核對捨棄後的附件清理。
 
@@ -118,6 +119,27 @@ Web 支援限定 Muse 的 [OAuth 動態用戶端註冊（DCR）](https://www.rfc
 ## Web 內建 AI 匯入退場計畫
 
 P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，未授權的 MCP 請求回 401。手動輸入、收據草稿恢復、歷史活動及 MCP 審核與寫入回歸通過。[轉換指南](../AI.md)列出三種替代流程、既有資料與歷史紀錄。[Muse 端到端驗收](#muse-連線與跨功能待驗收)仍待完成。
+
+## P28 行程票券與訂位確認碼
+
+[行程工具](../../src/lib/mcp/tools.ts)沿用原本的 48 項工具。舊連線維持原權限，新增的三個選項需在 Web 明確同意。若超出原 OAuth 範圍，從 Muse 重新授權。只讀取和先審核方案預設都不勾選這三項。
+
+| Web 權限 | 必要條件 | Muse 可做的事 |
+| --- | --- | --- |
+| 查看票券清單 `itinerary:attachments:read` | `itinerary:read` | `get_itinerary` 加 `includeAttachments: true`，各活動回傳 `attachments`。每筆含 `id`、安全代稱 `fileName`、`contentType`、`size`（位元組）、`uploadedAt`（舊資料可能為 `null`）。不提供檔案、網址、儲存路徑、原始檔名或上傳者。 |
+| 提議移除票券 `itinerary:attachments:remove` | 管理員、票券清單和 `itinerary:edit` | 限 `propose_itinerary_edits` 的 `update`。指定 `removeAttachmentIds` 移除選定的票券，另給 `uploadIds` 就能同時換票。換票另需 `itinerary:attach`。 |
+| 填寫確認碼 `itinerary:confirmation:write` | 管理員、`itinerary:draft` | 追加、批次追加、進階新增和修改活動可填 `confirmationCode`，是否直接寫入仍由行程權限決定。`get_itinerary` 加 `includeConfirmationStatus: true` 只回傳 `hasConfirmationCode`。 |
+
+### 核對掛載與更換票券
+
+1. 用同一連線讀取目標活動的票券清單和日期、活動版本。[附件 ID](../../src/lib/mcp/itineraryTickets.ts)綁定連線、旅行、活動與檔案。原有票券無需回填。若無法辨識舊票，請本人在 Web 預覽核對，避免依檔名猜測。
+2. 要加票先[準備上傳](#p14-收據與附件上傳)。單獨傳 `uploadIds` 只會追加，省略會保留，空陣列無效。換票在同一個 `update` 同時指定新上傳 ID 及舊附件 ID，移除後再計算每活動 10 份的上限。
+3. 移除與換票一定要送出草稿，即使已有直接寫入權限也要在 Web 核對新舊票並勾選確認。重複、跨活動或過時的 ID 不會移除票券。版本衝突時不套用，交易失敗保留原票。只在最後一個引用移除後才排入清理。整個活動的刪除仍沿用 `itinerary:delete`。
+4. 上傳成功後仍須確認掛載。有清單權限時，直接寫入結果或 `get_draft_status` 的 `ticketReceipts` 會列出已套用的 `uploadId`、`activityId` 和 `attachmentId`。這是當次寫入的回執，最新狀態請再讀清單。
+
+確認碼限 1–200 字的單行文字，省略保留原值，不接受空字串清除。草稿中的確認碼加密保存，本人可在審核時修正。明確標記的 `PNR：代碼` 寫在標題或備註會收到 `CONFIRMATION_CODE_IN_TEXT`。缺少授權時請留給本人填寫。既有備註不自動搬移，分享前仍須[核對匯出內容](../../../../docs/design/ITINERARY_PRESENTATION.md#web-行程匯出)。
+
+[隔離測試](../../src/__tests__/mcpWorkflows.integration.test.ts)涵蓋權限降級、重送、並行確認、交易回滾、共享票券與舊資料。物件儲存用測試替身，實際 Muse 連線與檔案服務另驗。
 
 ## P27 今日行程、預算與旅程回顧
 
@@ -156,7 +178,7 @@ P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，�
 
 ## P21 功能與權限盤點
 
-已逐項核對 [MCP 工具定義](../../src/lib/mcp/tools.ts)（48 項工具）、[OAuth 權限清單](../../src/lib/mcp/access.ts)（32 項可選權限與 `trips:read`）、[Web 權限編輯器](../../src/lib/mcp/permissions.ts)（10 項功能與 6 項進階／刪除／附件選項）、OAuth 同意頁與繁中／簡中／英／日四語系文案。每項可選權限皆有標籤及控制項，有前置條件的權限須一併授予所需權限。建立旅行屬帳號層級授權，不要求使用者已是其他旅行的管理員。既有旅行的管理操作則逐趟檢查本人角色。
+已逐項核對 [MCP 工具定義](../../src/lib/mcp/tools.ts)（48 項工具）、[OAuth 權限清單](../../src/lib/mcp/access.ts)（35 項可選權限與 `trips:read`）、[Web 權限編輯器](../../src/lib/mcp/permissions.ts)（10 項功能與 9 項額外選項）、OAuth 同意頁與繁中／簡中／英／日四語系文案。每項可選權限皆有標籤及控制項，有前置條件的權限須一併授予所需權限。建立旅行屬帳號層級授權，不要求使用者已是其他旅行的管理員。既有旅行的管理操作則逐趟檢查本人角色。
 
 [權限盤點測試](../../src/__tests__/mcpPermissionAudit.test.ts)逐一比對[工具契約](#工具契約)的工具名稱與程式註記，並透過 OAuth 和 MCP 路由驗證一般成員、舊連線、重新授權、降權與撤銷。[設定頁測試](../../src/__tests__/mcpConsent.test.tsx)驗證新增權限時保留既有勾選。舊連線不自動取得新權限。降權後，同一權杖只能使用保留的權限，失去必要權限的草稿無法查詢或套用。撤銷後整條連線失效。
 
@@ -169,7 +191,7 @@ P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，�
 | 帳號與安全 | 註冊／登入、密碼變更、重設密碼、變更 Email、頭像、通知偏好、語系、連線管理與復原 | 本人帳號憑證、OAuth 同意頁、權限調整、草稿審核及操作紀錄復原限站內登入 |
 | 旅行生命週期 | 封存／解除封存、刪除旅行、自訂匯率與常用幣別、公開分享與加入邀請碼 | 封存狀態僅供本人讀取，MCP 可讀寫名稱、說明、起訖日與目的地 |
 | 成員與好友 | 邀請／移除真人成員、轉為真人成員、認領虛擬成員、調整成員／admin 角色、好友列表 | MCP 僅支援讀取成員名單，以及管理員建立或改名虛擬成員 |
-| 行程隱私與匯出 | 讀取活動備註、讀寫訂位碼、活動刪除選取預覽、日說明編輯、行程 CSV／PDF 匯出 | MCP 進階編輯可寫入活動備註，無法讀取原備註，也無法讀取或修改訂位碼 |
+| 行程隱私與匯出 | 讀取活動備註與訂位碼、下載票券、活動刪除選取預覽、日說明編輯、行程 CSV／PDF 匯出 | MCP 進階編輯可寫入活動備註。[另行授權](#p28-行程票券與訂位確認碼)可填寫訂位碼、查看票券清單及提議換票 |
 | 支出隱私與分析 | 支出留言、自訂標籤讀取與編輯、既有收據預覽與個別刪除、支出 CSV 匯出、離線記帳 | MCP 可附加新收據，無法單獨下載或刪除既有收據。刪除整筆支出會一併移除留言與收據連結，僅清理不再被引用的附件 |
 | 預算與還款細節 | 清空或歸零個人預算、撤銷已登記還款、讀取還款備註、傳送提醒還款通知 | `propose_my_budget`／`set_my_budget` 只調整正數金額；結算查詢排除還款備註 |
 | 清單、隨手記與社群 | 刪除清單或清單項目、刪除隨手記、隨手記照片附件及轉為行程、統計圖表、地圖、成就、相簿、年度回顧、站內通知 | 隨手記讀取排除照片附件且保留不變；相簿、地圖與統計分析留待站內瀏覽與匯出 |
@@ -202,7 +224,7 @@ P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，�
 
 本人從 Web「我的 → 連接與管理 Meta Muse → 操作紀錄」復原已套用的變更，包含審核後套用與直接寫入。沿用 [P15](#p15-操作紀錄明細與復原) 的復原流程，無須增加環境變數、資料庫遷移或 MCP 工具。
 
-- **行程**可按日復原時間調整、當日標題和同日活動的文字及時間。純文字地點取代地圖標記時，復原會帶回原座標。備註和標記僅顯示變更提示。含新增、刪除、跨日移動、排序或附件上傳的批次編輯整批不提供復原。
+- **行程**可按日復原時間調整、當日標題和同日活動的文字及時間。純文字地點取代地圖標記時，復原會帶回原座標。備註和標記僅顯示變更提示。含新增、刪除、跨日移動、排序、確認碼或附件變更的批次編輯整批不提供復原。
 - **支出**可復原原有支出的基本資料、金額、匯率、付款人及逐人分攤。[支出維護服務](../../src/lib/expenseMaintenance.ts)在同一筆交易保存修改前資料和寫入後版本。復原保留收據、標籤和行程日關聯，並更新結算頁快取。
 - [復原交易](../../src/lib/mcp/activityDetail.ts)重查授權與角色，核對行程日期、當日及活動版本，或支出與成員名單版本。資料已變更、權限失效或原資料不完整時停止復原。行程按日記錄復原時間，重送不重複套用。
 
@@ -239,7 +261,7 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
   3. 傳入 `uploadIds` 關聯至對應工具：
      - 新增支出：`propose_expense`／`create_expense`（需 `expenses:attach`）。
      - 既有支出補附收據：`propose_expense_receipts`／`attach_expense_receipts`（需 `expenses:edit` + `expenses:attach`，直接寫入另需 `expenses:write`）。
-     - 行程活動附件：`propose_itinerary`／`update_itinerary`（`append`）及 `propose_itinerary_edits`／`edit_itinerary`（`add`／`update`，保留既有附件與訂位碼），需管理員與 `itinerary:attach`。
+     - 行程活動附件：`propose_itinerary`／`update_itinerary`（`append`）及 `propose_itinerary_edits`／`edit_itinerary`（`add`／`update`）需管理員與 `itinerary:attach`。預設追加，見[票券核對與更換](#核對掛載與更換票券)。
 - **驗證與清理**：建立草稿或直接寫入前，後端以 `headObject` 核對 R2 存在、大小與 MIME 型別，並以 Range 讀取前 16 bytes 驗證檔頭 magic bytes，防偽裝檔案。跨旅行、跨連線、跨用途（`receipt` 不可用於 `itinerary`）或重複使用票券均拒絕。草稿建立與票券保留在同一筆交易完成，相同請求並行重送只保留一份草稿。Web 審核頁只為待審核的附件簽發短效預覽連結。確認寫入與票券 `committed` 同交易提交，捨棄、衝突或由 [trip-cleanup](../../src/app/api/cron/trip-cleanup/route.ts) 掃到過期票券時自動轉入 `blobcleanupjobs` 清理未引用物件。票券進入終態後才開始計算 31 天的 TTL，避免漏清理。部署前套用[上傳票券索引](../../migrations/20261214020000-mcp-attachment-uploads.js)。
 
 ## P13 建立旅行與編輯基本資料
@@ -298,7 +320,7 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 
 | 工具 | 行為 |
 | --- | --- |
-| `propose_itinerary_edits`、`edit_itinerary` | `itinerary:read`、`itinerary:draft`、`itinerary:edit`（限管理員，直接寫入另需 `itinerary:write`，刪除另需 `itinerary:delete`，含 `uploadIds` 另需 `itinerary:attach`） | 批次編輯多日標題、活動（含唯寫備註）、跨日移動、排序、附加票券及刪除活動 |
+| `propose_itinerary_edits`、`edit_itinerary` | `itinerary:read`、`itinerary:draft`、`itinerary:edit`（限管理員，直接寫入另需 `itinerary:write`，刪除另需 `itinerary:delete`，含 `uploadIds` 另需 `itinerary:attach`） | 批次編輯多日標題、活動（含唯寫備註）、跨日移動、排序、附加票券及刪除活動。[訂位碼與票券管理](#p28-行程票券與訂位確認碼)另需授權 |
 | `edit_itinerary` | 依明確指示立即套用整批，成功回傳 `applied`。若偵測到新增的時間重疊，改送草稿或調整時間。 |
 
 先從 `list_trips` 確認該趟的角色與權限，再從 `get_itinerary` 取得日期、行程日及活動的 ID 與版本。以下範例將午餐移到隔天、改名並新增咖啡行程。實際呼叫須用查到的 ID 與版本，以及新的請求 UUID。
@@ -334,8 +356,8 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 ```
 
 - 每個日期只列一次。移動要同時列出來源及目的日期，目的日已存在時也要提供版本。新增日期需 `expectedDay: null` 和 `dayTitle`。最多 14 個日期、120 個操作，每日結果最多 15 個活動，整份 MCP 請求仍限 16 KiB。
-- `update` 只更新提供的欄位，包含 `title`、`type`、`locationName`、`note`、`time`、`endTime`、`endDayOffset`。地點文字會取代地圖定位。備註為整欄取代，助理讀不到原備註、訂位碼或附件。跨日移動保留活動 ID、票券與未更動的欄位。來源日即使變空也會保留。
-- `delete` 僅接受 `kind`、`activityId`、`expectedActivityRevision`。刪除不影響帳務，不再被引用的附件交由既有清理工作處理。禁止整日刪除、變更訂位碼及替換附件。
+- `update` 只更新提供的欄位，包含 `title`、`type`、`locationName`、`note`、`time`、`endTime`、`endDayOffset` 和 `travelTime`。另行授權後可填 `confirmationCode`、用 `uploadIds` 追加票券或在草稿指定 `removeAttachmentIds`。地點文字會取代地圖定位。備註為整欄取代，助理讀不到原備註、訂位碼或票券內容。跨日移動保留活動 ID、票券與未更動的欄位。來源日即使變空也會保留。
+- `delete` 僅接受 `kind`、`activityId`、`expectedActivityRevision`。刪除不影響帳務，不再被引用的附件交由既有清理工作處理。禁止整日刪除。單獨移除或更換票券請用[審核流程](#核對掛載與更換票券)。
 - `order` 填入當天移動和刪除後所有活動 ID，不能缺漏或重複。該日如有新增活動，先寫入再重讀 ID。兩端按開始時間顯示，僅同時刻或未排時間的活動可調換順序，其他情況須改時間。
 - [批次檢查](../../src/lib/mcp/itineraryEdits.ts)以最終行程檢查容量與跨日重疊。[寫入](../../src/lib/mcp/itineraryEditWrite.ts)在同一筆管理員交易內完成，任何日期或版本衝突都不套用。使用原工具、相同內容與 `requestId` 重試。草稿可用 `get_draft_status` 查各日一致的結果。原本的 `propose_itinerary` 仍逐日審核，`update_itinerary` 仍限單日。
 
@@ -478,7 +500,7 @@ trips:read members:read expenses:read expenses:draft settlement:read repayment:d
 }
 ```
 
-每個日期只能選一種操作。`append` 可新增多個活動，已有行程時須提供 `expectedDay` 的 ID 與版本並省略 `dayTitle`。`reschedule` 僅可調整一個活動在原日期的起迄時間。結束時鐘早於開始時必須明確指定相差日數，系統不推測隔日。不支援移動開始日期、刪除、整日覆蓋或傳入備註與訂位碼。追加活動可依 [P14](#p14-收據與附件上傳) 傳入附件票券。
+每個日期只能選一種操作。`append` 可新增多個活動，已有行程時須提供 `expectedDay` 的 ID 與版本並省略 `dayTitle`。`reschedule` 僅可調整一個活動在原日期的起迄時間。結束時鐘早於開始時必須明確指定相差日數，系統不推測隔日。不支援移動開始日期、刪除、整日覆蓋或傳入備註。追加活動可依[票券與確認碼權限](#p28-行程票券與訂位確認碼)提供 `uploadIds` 及 `confirmationCode`。
 
 ## P3 個人預算草稿
 
@@ -592,11 +614,11 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `get_trip_settings` | `trip-settings:read`（限管理員） | 讀取旅行名稱、說明、起訖日期、目的地座標、基準幣別與版本 |
 | `propose_trip_create`、`create_trip` | `trip-create:draft`（直接寫入需 `trip-create:write`，僅全旅行授權） | 建立新旅行草稿或直接建立，由本人擔任管理員 |
 | `propose_trip_update`、`update_trip` | `trip-settings:read`、`trip-settings:draft`（直接寫入需 `trip-settings:write`，限管理員） | 提案或直接修改旅行名稱、說明、起訖日期與目的地座標 |
-| `get_itinerary` | `itinerary:read` | 指定旅行與日期範圍讀取日和活動 ID、標題、時間、跨日、[交通預留](#活動前的交通預留)、地點名稱與版本，排除日說明、備註、訂位碼與票券。可指定當地日期與時刻查[今日行程](#p27-今日行程預算與旅程回顧) |
-| `propose_itinerary` | `itinerary:read`、`itinerary:draft`（限管理員，含 `uploadIds` 另需 `itinerary:attach`） | 1–14 天，每日可追加活動或調整一個活動在原日的時間，逐日審核 |
+| `get_itinerary` | `itinerary:read` | 指定旅行與日期範圍讀取日和活動 ID、標題、時間、跨日、[交通預留](#活動前的交通預留)、地點名稱與版本，排除日說明、備註、訂位碼原文與票券檔案。另行授權後可選[票券清單與確認碼狀態](#p28-行程票券與訂位確認碼)。可指定當地日期與時刻查[今日行程](#p27-今日行程預算與旅程回顧) |
+| `propose_itinerary` | `itinerary:read`、`itinerary:draft`（限管理員，含 `uploadIds` 另需 `itinerary:attach`） | 1–14 天，每日可追加活動或調整一個活動在原日的時間，逐日審核。追加活動可另行授權[填寫確認碼](#p28-行程票券與訂位確認碼) |
 | `update_itinerary` | 同上，另需 `itinerary:write` | 直接寫入，限 1 天，追加活動或調整一個活動在原日的時間 |
-| `propose_itinerary_batch`、`append_itinerary_batch` | `itinerary:read`、`itinerary:draft`（限管理員，直接寫入另需 `itinerary:write`，含 `uploadIds` 另需 `itinerary:attach`） | 1–10 天，僅追加活動，每個日期使用獨立的 `requestId`，可逐日重試 |
-| `propose_itinerary_edits`、`edit_itinerary` | 同上，另需 `itinerary:edit`（含刪除活動另需 `itinerary:delete`；限管理員） | 批次編輯多日標題、活動（含唯寫備註）、跨日移動、排序、附件及刪除 |
+| `propose_itinerary_batch`、`append_itinerary_batch` | `itinerary:read`、`itinerary:draft`（限管理員，直接寫入另需 `itinerary:write`，含 `uploadIds` 另需 `itinerary:attach`） | 1–10 天，僅追加活動，每個日期使用獨立的 `requestId`，可逐日重試。填寫 `confirmationCode` 另需 `itinerary:confirmation:write` |
+| `propose_itinerary_edits`、`edit_itinerary` | 同上，另需 `itinerary:edit`（含刪除活動另需 `itinerary:delete`；限管理員） | 批次編輯多日標題、活動（含唯寫備註）、跨日移動、排序、附件及刪除。[確認碼和換票](#p28-行程票券與訂位確認碼)另需授權，換票僅限提案 |
 | `get_my_budget` | `budget:read` | [readBudget](../../src/lib/budgetRead.ts) 的本人總額、分類、分攤進度、剩餘、幣別與版本。未設定與零分開，傳 `today` 查今天的分攤與預算進度 |
 | `propose_my_budget`、`set_my_budget` | `budget:read`、`budget:draft`（直接寫入需 `budget:write`） | 調整本人正數總額或分類預算，採帳本幣別與既有到分規則 |
 | `list_members` | `members:read` | 列出成員 ID、顯示名稱、是否虛擬、本人標記、名單版本與基準幣別 |
@@ -613,7 +635,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `propose_checklist`、`create_checklist`、`propose_checklist_update`、`update_checklist` | `checklists:read`、`checklists:draft`（直接寫入另需 `checklists:write`） | 新增清單、增修項目與指派待辦，打包項目僅能變更本人勾選 |
 | `list_notes` | `notes:read` | 分頁讀取共享隨手記及版本，排除照片附件 |
 | `propose_note`、`create_note`、`propose_note_update`、`update_note` | `notes:read`、`notes:draft`（直接寫入另需 `notes:write`） | 新增或修改文字及置頂狀態，保留照片附件與轉行程狀態 |
-| `get_draft_status` | 有任一有效的 `:draft` 權限就會列出工具。查詢時須具備該草稿所屬功能的 `:draft`、活動關聯所需的行程讀取、所需進階編輯、刪除或附件權限及對應角色 | 僅限本人同一助理連線。建立旅行只需草稿 ID，其餘須指定旅行與草稿 ID。只回傳狀態，不含審核時改寫的內容 |
+| `get_draft_status` | 有任一有效的 `:draft` 權限就會列出工具。查詢時須具備該草稿所屬功能的 `:draft`、活動關聯所需的行程讀取、所需進階編輯、刪除或附件權限及對應角色 | 僅限本人同一助理連線。建立旅行只需草稿 ID，其餘須指定旅行與草稿 ID。回傳狀態及符合權限的[票券回執](#核對掛載與更換票券)，不含審核時改寫的內容 |
 
 上表合計 **48 項工具**：**18** 項提案工具（`readOnlyHint: false`、`destructiveHint: false`、`idempotentHint: true`）、**18** 項直接寫入工具（`readOnlyHint: false`、`destructiveHint: true`、`idempotentHint: true`）、**1** 項附件上傳工具（`readOnlyHint: false`、`destructiveHint: false`）與 **11** 項唯讀工具（`readOnlyHint: true`）。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 

@@ -148,9 +148,14 @@ it('rejects hidden fields, deletions, duplicate dates, unversioned edits and emp
     [{ ...append, dayTitle: undefined }],
     [{ ...reschedule, expectedActivityRevision: undefined }],
     [{ ...reschedule, note: 'private' }],
-    ...['attachments', 'confirmationCode', 'note', 'confirmed', 'location'].map((key) => [
-      { ...append, activities: [{ ...append.activities[0], [key]: 'private' }] },
-    ]),
+    ...[
+      'attachments',
+      'hasConfirmationCode',
+      'removeAttachmentIds',
+      'note',
+      'confirmed',
+      'location',
+    ].map((key) => [{ ...append, activities: [{ ...append.activities[0], [key]: 'private' }] }]),
   ]) {
     expect(itineraryProposalSchema.safeParse({ ...proposal, days }).success).toBe(false);
   }
@@ -533,7 +538,11 @@ it('checks final overnight conflicts, duplicate targets, private fields, missing
     [batch({ ...firstRef, changes: [move] }), 'INVALID_ARGUMENTS'],
     [batch({ ...firstRef, changes: [move, remove] }, secondRef), 'INVALID_ARGUMENTS'],
     [
-      batch({ ...firstRef, changes: [{ ...move, confirmationCode: 'bad' }] }, secondRef),
+      batch({ ...firstRef, changes: [{ ...move, confirmationCode: 'private' }] }, secondRef),
+      'NOT_FOUND',
+    ],
+    [
+      batch({ ...firstRef, changes: [{ ...move, confirmationCode: ' ' }] }, secondRef),
       'INVALID_ARGUMENTS',
     ],
     [

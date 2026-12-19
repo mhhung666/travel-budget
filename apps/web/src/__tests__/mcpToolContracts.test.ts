@@ -88,3 +88,30 @@ it('keeps each optional local-day view on its existing read tool', () => {
   expect(find('get_my_budget').description).toContain('pace.todaySpent');
   expect(find('get_settlement').description).toContain('recordedPaymentCount');
 });
+
+it('advertises write-only confirmation codes, append semantics and only reviewed ticket removal', () => {
+  expect(find('get_itinerary').inputSchema.properties).toMatchObject({
+    includeAttachments: { type: 'boolean' },
+    includeConfirmationStatus: { type: 'boolean' },
+  });
+  expect(find('get_itinerary').description).toContain('itinerary:attachments:read');
+  for (const name of [
+    'propose_itinerary',
+    'update_itinerary',
+    'propose_itinerary_batch',
+    'append_itinerary_batch',
+    'propose_itinerary_edits',
+    'edit_itinerary',
+  ]) {
+    const { inputSchema, description } = find(name);
+    const schema = JSON.stringify(inputSchema);
+    expect(schema).toContain('"confirmationCode"');
+    expect(schema).toContain('"uploadIds"');
+    expect(description).toContain('PNR');
+    expect(description).toContain('itinerary:confirmation:write');
+    expect(description).toContain('append tickets');
+    expect(schema.includes('"removeAttachmentIds"')).toBe(name === 'propose_itinerary_edits');
+  }
+  expect(find('propose_itinerary_edits').description).toContain('itinerary:attachments:remove');
+  expect(find('edit_itinerary').description).toContain('propose_itinerary_edits');
+});

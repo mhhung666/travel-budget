@@ -84,7 +84,11 @@ export function ConsentForm({
                         }
                       />
                       <span
-                        className={s.endsWith(':delete') ? 'font-medium text-warning' : undefined}
+                        className={
+                          s.endsWith(':delete') || s.endsWith(':remove')
+                            ? 'font-medium text-warning'
+                            : undefined
+                        }
                       >
                         {t(scopeLabels[s])}
                       </span>

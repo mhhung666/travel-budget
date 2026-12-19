@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
-import { notFound, redirect } from 'next/navigation';
+import { notFound, redirect, RedirectType } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { AssistantTime } from '@/components/settings/AssistantTime';
@@ -17,12 +17,19 @@ import { DayReview, type Feedback } from './DayReview';
 export const dynamic = 'force-dynamic';
 export const metadata = { referrer: 'same-origin', robots: { index: false, follow: false } };
 
-export default async function ItineraryReviewPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ItineraryReviewPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string | string[] }>;
+}) {
   const { id } = await params;
   if (!itineraryDraftId.safeParse(id).success) notFound();
+  const path = ROUTES.ITINERARY_DRAFT(id);
+  const reviewUrl = (await searchParams).from === 'trip' ? path + '?from=trip' : path;
   const session = await getSession();
-  if (!session)
-    redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.ITINERARY_DRAFT(id)));
+  if (!session) redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(reviewUrl));
   const t = await getTranslations('assistants');
   const db = (await dbConnect()).connection.db!;
   const review = await itineraryReview(db, session.userId, id);
@@ -38,6 +45,7 @@ export default async function ItineraryReviewPage({ params }: { params: Promise<
       </main>
     );
   const { tripId, operationId } = review;
+  const singleDecision = review.days.length === 1;
   return (
     <main className="mx-auto max-w-2xl px-4 py-6 sm:py-10">
       <DraftBackLink tripId={review.tripId} />
@@ -85,7 +93,10 @@ export default async function ItineraryReviewPage({ params }: { params: Promise<
           }
           revalidatePath(ROUTES.TRIP_DETAIL(identity.tripId));
           revalidatePath(ROUTES.SETTINGS_ASSISTANTS);
-          revalidatePath(ROUTES.ITINERARY_DRAFT(identity.id));
+          revalidatePath(path);
+          // Show the saved result without leaving the submitted form pending.
+          // Multi-day reviews stay in place to preserve the other unsaved edits.
+          if (singleDecision) redirect(reviewUrl, RedirectType.replace);
           return null;
         }
         return (

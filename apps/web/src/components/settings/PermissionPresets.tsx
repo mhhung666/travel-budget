@@ -143,7 +143,11 @@ export function PermissionPresets({
                   }
                 />
                 <span
-                  className={scope.endsWith(':delete') ? 'font-medium text-warning' : undefined}
+                  className={
+                    scope.endsWith(':delete') || scope.endsWith(':remove')
+                      ? 'font-medium text-warning'
+                      : undefined
+                  }
                 >
                   {labels(scopeLabels[scope])}
                 </span>

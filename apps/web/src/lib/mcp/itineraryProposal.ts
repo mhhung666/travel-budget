@@ -15,6 +15,19 @@ import { dayDiff, dayNumberForDate, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itine
 import type { LeanDay } from '@/lib/itineraryRead';
 import { uploadIdListSchema } from './attachmentSchemas';
 
+export const confirmationCodeSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(limits.confirmationCodeCharacters)
+  .refine((value) => !/[\r\n\0]/.test(value))
+  .describe(
+    'Write-only booking reference / PNR. Requires itinerary:confirmation:write. Never put a code in a title or note. Omit to preserve a saved code.'
+  );
+export const ticketUploads = uploadIdListSchema.describe(
+  'Append new ticket uploads from prepare_attachment_upload (itinerary:attach). Omit to keep existing files. Empty lists cannot clear tickets. Maximum 10 tickets after changes.'
+);
+
 export const revision = z
   .number()
   .int()
@@ -32,7 +45,8 @@ const appendActivity = z
     type: z.enum(ITINERARY_APPEND_ACTIVITY_TYPES),
     travelTime: travelTimeSchema.optional(),
     locationName: z.string().trim().min(1).max(limits.locationNameCharacters).optional(),
-    uploadIds: uploadIdListSchema.optional(),
+    confirmationCode: confirmationCodeSchema.optional(),
+    uploadIds: ticketUploads.optional(),
   })
   .strict();
 export const appendDaySchema = z.strictObject({
@@ -224,7 +238,15 @@ export function editDay(day: DayProposal, form: FormData) {
     const t = times(i);
     const location = field('location', i);
     if (!t || location === null) return null;
-    return { ...item, ...t, title: field('title', i), locationName: location || undefined };
+    return {
+      ...item,
+      ...t,
+      title: field('title', i),
+      locationName: location || undefined,
+      ...(item.confirmationCode !== undefined && {
+        confirmationCode: field('confirmationCode', i),
+      }),
+    };
   });
   return operation.safeParse({
     ...day,

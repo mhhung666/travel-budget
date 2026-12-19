@@ -56,7 +56,12 @@ const tripId = id(),
   revision = 'a'.repeat(64),
   settlementRevision = 'b'.repeat(64);
 const previousScopes = tripScopes.filter(
-  (s) => !s.startsWith('trip-') && !s.startsWith('checklists:') && !s.startsWith('notes:')
+  (s) =>
+    !s.startsWith('trip-') &&
+    !s.startsWith('checklists:') &&
+    !s.startsWith('notes:') &&
+    !s.startsWith('itinerary:attachments:') &&
+    s !== 'itinerary:confirmation:write'
 );
 const grant: OAuthGrant = {
   actorId,

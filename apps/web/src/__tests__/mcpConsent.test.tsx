@@ -7,6 +7,7 @@ import { MemberReviewForm } from '@/app/(app)/settings/assistants/members/[id]/M
 import { ExpenseChangeForm } from '@/app/(app)/settings/assistants/ledger/[id]/ExpenseChangeForm';
 import { LedgerReviewForm } from '@/app/(app)/settings/assistants/ledger/[id]/LedgerReviewForm';
 import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
+import ItineraryPage from '@/app/(app)/settings/assistants/itinerary/[id]/page';
 import { BatchReview } from '@/app/(app)/settings/assistants/itinerary/[id]/BatchReview';
 import { DayReview } from '@/app/(app)/settings/assistants/itinerary/[id]/DayReview';
 import ReviewPage from '@/app/(app)/settings/assistants/budget/[id]/page';
@@ -28,6 +29,8 @@ const mock = vi.hoisted(() => ({
   editPermissions: vi.fn(),
   pending: vi.fn(),
   pendingItineraries: vi.fn(),
+  itineraryReview: vi.fn(),
+  decideItinerary: vi.fn(),
   review: vi.fn(),
   decideBudget: vi.fn(),
   tripReview: vi.fn(),
@@ -52,6 +55,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: vi.fn(), refresh: mock.refresh }),
   useSearchParams: () => new URLSearchParams(window.location.search),
   redirect: mock.redirect,
+  RedirectType: { replace: 'replace' },
   notFound: () => {
     throw new Error('not found');
   },
@@ -88,6 +92,8 @@ vi.mock('@/lib/mcp/budgetDrafts', async (importOriginal) => ({
 vi.mock('@/lib/mcp/itineraryDrafts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/mcp/itineraryDrafts')>()),
   pendingItineraries: mock.pendingItineraries,
+  itineraryReview: mock.itineraryReview,
+  decideItinerary: mock.decideItinerary,
 }));
 vi.mock('@/lib/mcp/activity', async (original) => ({
   ...(await original<typeof import('@/lib/mcp/activity')>()),
@@ -1691,4 +1697,150 @@ it('shows the unavailable connection notice when APP_URL is unset', async () => 
   render(await Assistants());
   expect(screen.getByText('connectUnavailable')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'copy' })).toBeNull();
+});
+
+it('keeps reads and booking code writes opt-in and cascades ticket permissions independently of activity deletion', () => {
+  render(
+    <ConsentForm
+      requested={[
+        'trips:read',
+        'itinerary:read',
+        'itinerary:draft',
+        'itinerary:write',
+        'itinerary:edit',
+        'itinerary:delete',
+        'itinerary:attach',
+        'itinerary:attachments:read',
+        'itinerary:attachments:remove',
+        'itinerary:confirmation:write',
+      ]}
+      decide={vi.fn()}
+    />
+  );
+  const feature = screen.getByLabelText('features.itinerary');
+  fireEvent.change(feature, { target: { value: 'read' } });
+  const read = screen.getByLabelText('readTickets');
+  expect(read).not.toBeChecked();
+  expect(read).toHaveAttribute('name', 'ack:itinerary:attachments:read');
+  expect(screen.queryByLabelText('removeTickets')).toBeNull();
+  expect(screen.queryByLabelText('writeConfirmation')).toBeNull();
+  fireEvent.click(read);
+  fireEvent.change(feature, { target: { value: 'draft' } });
+  expect(screen.getByLabelText('writeConfirmation')).not.toBeChecked();
+  expect(screen.queryByLabelText('removeTickets')).toBeNull();
+  fireEvent.click(screen.getByLabelText('editActivities'));
+  fireEvent.click(screen.getByLabelText('removeTickets'));
+  expect(screen.getByLabelText('removeTickets')).toBeChecked();
+  expect(screen.getByLabelText('deleteActivities')).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText('readTickets'));
+  expect(screen.queryByLabelText('removeTickets')).toBeNull();
+  expect(screen.getByLabelText('editActivities')).toBeChecked();
+  fireEvent.click(screen.getByLabelText('readTickets'));
+  expect(screen.getByLabelText('removeTickets')).not.toBeChecked();
+});
+
+it.each([
+  ['trip', '?from=trip'],
+  ['https://other.example', ''],
+])('opens the saved batch result only after a valid decision from %s', async (from, suffix) => {
+  const id = 'i_' + 'a'.repeat(43);
+  const path = '/settings/assistants/itinerary/' + id;
+  const date = '2027-01-12';
+  mock.itineraryReview.mockResolvedValueOnce({
+    tripId: '1',
+    tripName: 'Ski',
+    clientName: 'Muse',
+    operationId: 'op',
+    expiresAt: new Date(Date.now() + 60000),
+    days: [
+      {
+        date,
+        status: 'pending',
+        overlap: false,
+        proposal: { kind: 'batch', labels: [], edits: [{ date, dayTitle: 'Flight', changes: [] }] },
+      },
+    ],
+  });
+  mock.decideItinerary.mockResolvedValueOnce('invalid').mockResolvedValueOnce('applied');
+  render(
+    await ItineraryPage({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({ from }),
+    })
+  );
+  const submit = screen.getByRole('button', { name: 'applyBatch' });
+  fireEvent.click(submit);
+  expect(await screen.findByRole('alert')).toHaveTextContent('invalidDay');
+  expect(mock.redirect).not.toHaveBeenCalled();
+  expect(mock.revalidate).not.toHaveBeenCalled();
+  mock.redirect.mockReturnValueOnce(undefined as never);
+  fireEvent.click(submit);
+  await waitFor(() => expect(mock.redirect).toHaveBeenCalledWith(path + suffix, 'replace'));
+  expect(mock.revalidate).toHaveBeenCalledWith(path);
+  expect(mock.decideItinerary).toHaveBeenLastCalledWith(
+    {},
+    { actorId: 'owner', tripId: '1', id, operationId: 'op', date },
+    expect.any(FormData)
+  );
+});
+
+it('distinguishes old and new tickets and requires an explicit review with editable PNR', async () => {
+  const decide = vi.fn(async (_prev: unknown, _form: FormData) => null);
+  const id = 'a'.repeat(24);
+  const old = {
+    uploadId: 't_' + 'a'.repeat(43),
+    fileName: 'ticket-original.pdf',
+    url: 'https://example.test/old',
+    size: 123,
+    contentType: 'application/pdf',
+  };
+  const uploaded = {
+    ...old,
+    uploadId: 'u_' + 'b'.repeat(43),
+    fileName: 'updated.pdf',
+    url: 'https://example.test/new',
+  };
+  const edits = [
+    {
+      date: '2027-01-12',
+      expectedDay: { id, revision: 2 },
+      changes: [
+        {
+          kind: 'update' as const,
+          activityId: id,
+          expectedActivityRevision: 1,
+          removeAttachmentIds: [old.uploadId],
+          uploadIds: [uploaded.uploadId],
+          confirmationCode: 'OLD456',
+        },
+      ],
+    },
+  ];
+  const props = { edits, decide, overlap: false, labels: [{ id, title: 'Flight', time: '07:30' }] };
+  const { rerender } = render(<BatchReview {...props} attachments={[uploaded]} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('ticketChanged');
+  expect(screen.getByRole('button', { name: 'applyBatch' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'discardBatch' })).toBeEnabled();
+  rerender(<BatchReview {...props} attachments={[uploaded, old]} />);
+  expect(screen.getByText(old.fileName).closest('section')).toHaveTextContent('removingTickets');
+  expect(screen.getByText(uploaded.fileName).closest('section')).toHaveTextContent('addingTickets');
+  const input = screen.getByLabelText('activities.confirmationCodePlaceholder');
+  expect(input).toHaveValue('OLD456');
+  expect(input).toHaveAttribute('autocomplete', 'off');
+  fireEvent.change(input, { target: { value: 'NEW123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'applyBatch' }));
+  expect(decide).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'applyBatch' })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('acceptTicketRemoval'));
+  expect(screen.getByRole('button', { name: 'applyBatch' })).toBeEnabled();
+  fireEvent.click(screen.getByLabelText('acceptTicketRemoval'));
+  expect(screen.getByRole('button', { name: 'applyBatch' })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('acceptTicketRemoval'));
+  fireEvent.click(screen.getByRole('button', { name: 'applyBatch' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+  expect(Object.fromEntries(decide.mock.calls[0][1])).toEqual({
+    'confirmationCode:0:0': 'NEW123',
+    decision: 'apply',
+    acceptTicketRemoval: 'on',
+  });
 });

@@ -201,6 +201,15 @@ export default async function Assistants() {
                             (f.name === 'expenses' &&
                               grant.allTripScopes!.includes('expenses:attach'))) &&
                             ' · ' + t('permissions.attachments')}
+                          {f.name === 'itinerary' &&
+                            grant.allTripScopes!.includes('itinerary:attachments:read') &&
+                            ' · ' + t('permissions.ticketList')}
+                          {f.name === 'itinerary' &&
+                            grant.allTripScopes!.includes('itinerary:attachments:remove') &&
+                            ' · ' + t('permissions.ticketRemoval')}
+                          {f.name === 'itinerary' &&
+                            grant.allTripScopes!.includes('itinerary:confirmation:write') &&
+                            ' · ' + t('permissions.confirmation')}
                           {f.name === 'expenses' &&
                             grant.allTripScopes!.includes('expenses:draft') &&
                             grant.allTripScopes!.includes('expenses:read') &&

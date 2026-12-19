@@ -31,6 +31,14 @@ vi.mock('@/lib/expenseDeliveryRuntime', () => ({
   prepareExpenseBackgroundWrite: async () => false,
   runExpenseBackgroundDelivery: vi.fn(),
 }));
+// Keep MongoDB writes, attachment reservation, reference checks and cleanup real.
+// Never contact object storage from the replica-set suite.
+vi.mock('@/lib/storage', () => ({
+  presignPut: async () => 'https://storage.invalid/test-put',
+  presignGet: async (_bucket: string, key: string) => 'https://storage.invalid/test-preview/' + key,
+  headObject: async () => ({ contentType: 'application/pdf', size: 128 }),
+  getObjectHeadBytes: async () => Buffer.from('%PDF-1.7\n'),
+}));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 const uri = process.env.MONGODB_MEMBER_TEST_URI;
@@ -73,6 +81,9 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       'notifications',
       'checklists',
       'notes',
+      'blobcleanupjobs',
+      'mcpattachmentuploads',
+      'mcpitinerarydrafts',
     ])
       await db.createCollection(name);
   });
@@ -506,6 +517,494 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     if (!web.success) throw new Error(web.error);
     return web.data;
   }
+
+  const ticketList = z.object({
+    days: z.array(
+      z.object({
+        id: z.string(),
+        revision: z.number(),
+        activities: z.array(
+          z.object({
+            id: z.string(),
+            revision: z.number(),
+            attachments: z.array(
+              z
+                .object({
+                  id: z.string().regex(/^t_[\w-]{43}$/),
+                  fileName: z.string(),
+                  contentType: z.string(),
+                  size: z.number(),
+                  uploadedAt: z.string().nullable(),
+                })
+                .strict()
+            ),
+          })
+        ),
+      })
+    ),
+  });
+  const readTickets = async (actor = alice) =>
+    ticketList.parse(await invoke(actor, 'get_itinerary', { includeAttachments: true })).days[0];
+  async function uploadTicket() {
+    return z.object({ uploadId: z.string() }).parse(
+      await invoke(alice, 'prepare_attachment_upload', {
+        requestId: randomUUID(),
+        target: 'itinerary',
+        contentType: 'application/pdf',
+        size: 128,
+        fileName: 'private-booking-Q2XZ91.pdf',
+      })
+    ).uploadId;
+  }
+  function ticketAppend(extra: object) {
+    return {
+      ...dates,
+      requestId: randomUUID(),
+      days: [
+        {
+          kind: 'append',
+          date: start,
+          expectedDay: null,
+          dayTitle: 'Departure',
+          activities: [
+            { title: 'Flight', type: 'flight', ...extra },
+            { title: 'Train', type: 'ground_transport' },
+          ],
+        },
+      ],
+    };
+  }
+  function ticketChange(day: z.infer<typeof ticketList>['days'][number], extra: object, index = 0) {
+    const a = day.activities[index];
+    return {
+      ...dates,
+      requestId: randomUUID(),
+      edits: [
+        {
+          date: start,
+          expectedDay: { id: day.id, revision: day.revision },
+          changes: [
+            { kind: 'update', activityId: a.id, expectedActivityRevision: a.revision, ...extra },
+          ],
+        },
+      ],
+    };
+  }
+  async function ticketReview(input: object) {
+    const proposed = await invoke(alice, 'propose_itinerary_edits', input);
+    expect(proposed).toMatchObject({ status: 'pending' });
+    const id = z.object({ draftId: z.string() }).parse(proposed).draftId;
+    const review = await itineraryReview(db, alice.actorId, id);
+    const ref = {
+      actorId: alice.actorId,
+      tripId,
+      id,
+      operationId: review!.operationId,
+      date: start,
+    };
+    const form = new FormData();
+    form.set('decision', 'apply');
+    const decide = () => decideItinerary(db, ref, form);
+    return {
+      review,
+      ref,
+      form,
+      decide,
+      status: () => invoke(alice, 'get_draft_status', { draftId: id }),
+    };
+  }
+
+  it('binds an applied upload to its activity and protects codes, filenames and ticket handles across grants', async () => {
+    const uploadId = await uploadTicket();
+    const request = ticketAppend({ confirmationCode: 'Q2XZ91', uploadIds: [uploadId] });
+    const submit = () => invoke(alice, 'update_itinerary', request);
+    const response = await submit();
+    expect(response).toMatchObject({ status: 'applied' });
+    expect(await submit()).toEqual(response);
+    const day = await readTickets();
+    const flight = day.activities[0];
+    const [file] = flight.attachments;
+    expect(file).toMatchObject({
+      fileName: expect.stringMatching(/^ticket-[\w-]{8}\.pdf$/),
+      contentType: 'application/pdf',
+      size: 128,
+      uploadedAt: expect.any(String),
+    });
+    expect(day.activities[1].attachments).toEqual([]);
+    expect(response).toMatchObject({
+      ticketReceipts: [{ uploadId, activityId: flight.id, attachmentId: file.id }],
+    });
+    const plain = await invoke(alice, 'get_itinerary');
+    expect(JSON.stringify(plain)).not.toMatch(
+      /attachments|ConfirmationCode|confirmationCode|Q2XZ91/
+    );
+    const detailed = await invoke(alice, 'get_itinerary', {
+      includeAttachments: true,
+      includeConfirmationStatus: true,
+    });
+    expect(detailed).toMatchObject({
+      days: [{ activities: [{ hasConfirmationCode: true }, { hasConfirmationCode: false }] }],
+    });
+    expect(JSON.stringify([response, detailed, await history(alice)])).not.toMatch(
+      /Q2XZ91|private-booking|itinerary\/|storage\.invalid|uploadedBy/
+    );
+    expect((await webDays())[0].activities[0].confirmation_code).toBe('Q2XZ91');
+    const stored = await db.collection('mcpitinerarydrafts').findOne({ tripId });
+    expect(JSON.stringify(stored?.proposal)).not.toContain('Q2XZ91');
+    expect((await readTickets(bob)).activities[0].attachments[0].id).not.toBe(file.id);
+    expect(await invoke(bob, 'get_itinerary', { includeConfirmationStatus: true })).toMatchObject({
+      error: 'NOT_FOUND',
+    });
+    const withoutTickets: OAuthGrant = {
+      ...alice,
+      trips: [
+        {
+          tripId,
+          scopes: alice.trips[0].scopes.filter((s) => !s.startsWith('itinerary:attachments:')),
+        },
+      ],
+    };
+    expect(
+      await invoke(withoutTickets, 'get_itinerary', { includeAttachments: true })
+    ).toMatchObject({ error: 'NOT_FOUND' });
+    expect(await invoke(withoutTickets, 'update_itinerary', request)).toEqual({
+      status: 'applied',
+      tripId,
+      requestId: request.requestId,
+    });
+    expect(
+      await invoke(
+        alice,
+        'edit_itinerary',
+        ticketChange(day, { note: '訂位代碼 PNR：Q2XZ91，座位 12A' })
+      )
+    ).toMatchObject({ error: 'CONFIRMATION_CODE_IN_TEXT' });
+    expect(
+      await invoke(alice, 'edit_itinerary', ticketChange(day, { note: 'Seat 12A' }))
+    ).toMatchObject({ status: 'applied' });
+    expect((await webDays())[0].activities[0].confirmation_code).toBe('Q2XZ91');
+    expect((await readTickets()).activities[0].attachments).toEqual([file]);
+  });
+
+  it('requires review to replace selected tickets, rolls back the entire change and replays the same receipt', async () => {
+    const old = await uploadTicket();
+    expect(
+      await invoke(
+        alice,
+        'update_itinerary',
+        ticketAppend({ uploadIds: [old], confirmationCode: 'BOOK01' })
+      )
+    ).toMatchObject({ status: 'applied' });
+    const day = await readTickets();
+    const [flight] = day.activities;
+    const [file] = flight.attachments;
+    const newId = await uploadTicket();
+    const replacement = {
+      removeAttachmentIds: [file.id],
+      uploadIds: [newId],
+      confirmationCode: 'BOOK02',
+    };
+    const request = ticketChange(day, replacement);
+    expect(await invoke(alice, 'edit_itinerary', request)).toMatchObject({
+      error: 'REVIEW_REQUIRED',
+    });
+    expect(
+      await invoke(alice, 'propose_itinerary_edits', ticketChange(day, replacement, 1))
+    ).toMatchObject({ error: 'RESOURCE_CHANGED' });
+    const foreign = (await readTickets(bob)).activities[0].attachments[0].id;
+    expect(
+      await invoke(
+        alice,
+        'propose_itinerary_edits',
+        ticketChange(day, { removeAttachmentIds: [foreign] })
+      )
+    ).toMatchObject({ error: 'RESOURCE_CHANGED' });
+    for (const ids of [[], [file.id, file.id], [old], ['https://storage.invalid/x']]) {
+      expect(
+        await invoke(
+          alice,
+          'propose_itinerary_edits',
+          ticketChange(day, { removeAttachmentIds: ids })
+        )
+      ).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+    }
+    const { review, ref, decide, form, status } = await ticketReview(request);
+    expect(review?.attachments.map((a) => a.uploadId).sort()).toEqual([file.id, newId].sort());
+    expect(review?.attachments.every((a) => a.url.startsWith('https://storage.invalid/'))).toBe(
+      true
+    );
+    expect(review?.days[0].proposal).toMatchObject({
+      edits: [{ changes: [{ confirmationCode: 'BOOK02' }] }],
+    });
+    expect(await itineraryReview(db, bob.actorId, ref.id)).toBeNull();
+    expect(await status()).not.toHaveProperty('ticketReceipts');
+    form.set('confirmationCode:0:0', 'BOOK03');
+    expect(await decide()).toBe('invalid');
+    form.set('acceptTicketRemoval', 'on');
+    form.append('acceptTicketRemoval', 'on');
+    expect(await decide()).toBe('invalid');
+    form.set('acceptTicketRemoval', 'on');
+    const original = mongo.Collection.prototype.updateOne;
+    const fault = vi.spyOn(mongo.Collection.prototype, 'updateOne').mockImplementation(function (
+      this: mongo.Collection,
+      ...args
+    ) {
+      if (this.collectionName === 'mcpitinerarydrafts')
+        throw new Error('Injected ticket receipt failure');
+      return original.apply(this, args);
+    });
+    try {
+      await expect(decide()).rejects.toThrow('Injected ticket receipt failure');
+    } finally {
+      fault.mockRestore();
+    }
+    const jobs = () => db.collection('blobcleanupjobs').countDocuments({ trip });
+    expect(await jobs()).toBe(0);
+    expect(await readTickets()).toEqual(day);
+    expect((await webDays())[0].activities[0].confirmation_code).toBe('BOOK01');
+    expect(await status()).toMatchObject({ status: 'pending' });
+    expect(await Promise.all([decide(), decide()])).toEqual(['applied', 'applied']);
+    expect(await jobs()).toBe(1);
+    const applied = await readTickets();
+    expect(applied.activities[0].attachments).toHaveLength(1);
+    const attachmentId = applied.activities[0].attachments[0].id;
+    expect(attachmentId).not.toBe(file.id);
+    expect(applied.activities[0].revision).toBe(flight.revision + 1);
+    expect((await webDays())[0].activities[0].confirmation_code).toBe('BOOK03');
+    const result = await status();
+    expect(result).toMatchObject({
+      status: 'applied',
+      ticketReceipts: [{ uploadId: newId, activityId: flight.id, attachmentId }],
+    });
+    expect(await invoke(alice, 'propose_itinerary_edits', request)).toMatchObject(result);
+    expect((await itineraryReview(db, alice.actorId, ref.id))?.attachments).toEqual([]);
+    expect(JSON.stringify([result, await history(alice)])).not.toMatch(
+      /BOOK0|Q2XZ91|storage\.invalid|itinerary\/[0-9a-f]{24}\//
+    );
+    const record = await db
+      .collection('mcpitinerarydrafts')
+      .findOne({ operationId: ref.operationId });
+    expect(record?.auditByDate[start].changes.map((c: { field: string }) => c.field)).toEqual(
+      expect.arrayContaining(['ticketsChanged', 'confirmationChanged'])
+    );
+    expect(record?.auditByDate[start].undo).toBeUndefined();
+    expect(JSON.stringify(record?.auditByDate)).not.toMatch(
+      /BOOK0|Q2XZ91|storage\.invalid|itinerary\/[0-9a-f]{24}\//
+    );
+    expect(
+      await invoke(
+        alice,
+        'propose_itinerary_edits',
+        ticketChange(applied, { removeAttachmentIds: [file.id] })
+      )
+    ).toMatchObject({ error: 'RESOURCE_CHANGED' });
+  });
+
+  it('counts tickets after removals, retains shared legacy blobs and never changes unrelated activities', async () => {
+    expect(await invoke(alice, 'update_itinerary', ticketAppend({}))).toMatchObject({
+      status: 'applied',
+    });
+    const files = Array.from({ length: 10 }, (_, i) => ({
+      key: 'itinerary/' + tripId + '/legacy-' + i + '.pdf',
+      contentType: 'application/pdf',
+      size: 128,
+      uploadedBy: new mongo.ObjectId(alice.actorId),
+      uploadedAt: new Date(),
+    }));
+    await db
+      .collection('itinerarydays')
+      .updateOne(
+        { trip },
+        { $set: { 'activities.0.attachments': files, 'activities.1.attachments': [files[0]] } }
+      );
+    const day = await readTickets();
+    const [flight, train] = day.activities;
+    expect(flight.attachments).toHaveLength(10);
+    const old = flight.attachments[0];
+    expect(train.attachments[0].id).not.toBe(old.id);
+    const uploadId = await uploadTicket();
+    expect(
+      await invoke(alice, 'propose_itinerary_edits', ticketChange(day, { uploadIds: [uploadId] }))
+    ).toMatchObject({ error: 'ATTACHMENT_LIMIT' });
+    expect(
+      await invoke(alice, 'edit_itinerary', ticketChange(day, { uploadIds: [] }))
+    ).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+    const { decide, form } = await ticketReview(
+      ticketChange(day, { removeAttachmentIds: [old.id], uploadIds: [uploadId] })
+    );
+    form.set('acceptTicketRemoval', 'on');
+    expect(await decide()).toBe('applied');
+    const next = await readTickets();
+    expect(next.activities[0].attachments).toHaveLength(10);
+    expect(next.activities[0].attachments.slice(0, -1)).toEqual(flight.attachments.slice(1));
+    expect(next.activities[1]).toEqual(train);
+    expect(await db.collection('blobcleanupjobs').countDocuments({ trip })).toBe(0);
+    const last = await ticketReview(
+      ticketChange(next, { removeAttachmentIds: [train.attachments[0].id] }, 1)
+    );
+    last.form.set('acceptTicketRemoval', 'on');
+    expect(await last.decide()).toBe('applied');
+    expect((await readTickets()).activities[1].attachments).toEqual([]);
+    expect(await db.collection('blobcleanupjobs').findOne({ trip })).toMatchObject({
+      _id: files[0].key,
+    });
+  });
+
+  it('rechecks live ticket access and activity revisions on review, status and retries', async () => {
+    const uploadId = await uploadTicket();
+    const first = ticketAppend({ uploadIds: [uploadId] });
+    expect(await invoke(alice, 'update_itinerary', first)).toHaveProperty('ticketReceipts');
+    const day = await readTickets();
+    const removal = ticketChange(day, {
+      removeAttachmentIds: [day.activities[0].attachments[0].id],
+    });
+    const { ref, form, decide, status } = await ticketReview(removal);
+    form.set('acceptTicketRemoval', 'on');
+    const current = alice.trips[0].scopes;
+    const setScopes = (scopes: typeof current) =>
+      db.collection<{ _id: string }>('mcpoauthgrants').updateOne({ _id: alice.grantId }, {
+        $set: { allTripScopes: scopes, scope: ['trips:read', ...scopes].join(' ') },
+      } as mongo.Document);
+    await setScopes(current.filter((s) => !s.startsWith('itinerary:attachments:')));
+    expect(await invoke(alice, 'get_itinerary', { includeAttachments: true })).toMatchObject({
+      error: 'NOT_FOUND',
+    });
+    expect(await invoke(alice, 'update_itinerary', first)).not.toHaveProperty('ticketReceipts');
+    expect(await status()).toMatchObject({ error: 'NOT_FOUND' });
+    expect(await itineraryReview(db, alice.actorId, ref.id)).toBeNull();
+    await expect(decide()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await setScopes(current);
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { 'members.0.role': 'member' } });
+    expect(await itineraryReview(db, alice.actorId, ref.id)).toBeNull();
+    await expect(decide()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { 'members.0.role': 'admin' } });
+    expect(
+      await invoke(alice, 'edit_itinerary', ticketChange(day, { title: 'Revised flight' }))
+    ).toMatchObject({ status: 'applied' });
+    expect((await itineraryReview(db, alice.actorId, ref.id))?.attachments).toEqual([]);
+    expect(await decide()).toBe('conflict');
+    expect((await readTickets()).activities[0].attachments).toEqual(day.activities[0].attachments);
+    expect(await db.collection('blobcleanupjobs').countDocuments({ trip })).toBe(0);
+  });
+
+  it('lets only the owner correct a proposed PNR and keeps the reviewed value out of MCP retries', async () => {
+    const input = ticketAppend({ confirmationCode: 'TEST01' });
+    const submit = () => invoke(alice, 'propose_itinerary', input);
+    const proposed = await submit();
+    const id = z.object({ draftId: z.string() }).parse(proposed).draftId;
+    expect(await itineraryReview(db, bob.actorId, id)).toBeNull();
+    const review = await itineraryReview(db, alice.actorId, id);
+    expect(review?.days[0].proposal).toMatchObject({
+      kind: 'append',
+      activities: [{ confirmationCode: 'TEST01' }, { title: 'Train' }],
+    });
+    const ref = {
+      actorId: alice.actorId,
+      tripId,
+      id,
+      operationId: review!.operationId,
+      date: start,
+    };
+    const form = new FormData();
+    form.set('decision', 'apply');
+    form.set('dayTitle:0', 'Departure');
+    for (const [i, name] of ['Flight', 'Train'].entries()) {
+      form.set('title:' + i, name);
+      for (const field of ['location', 'time', 'endTime', 'endDate']) form.set(field + ':' + i, '');
+    }
+    const decide = () => decideItinerary(db, ref, form);
+    expect(await decide()).toBe('invalid');
+    form.append('confirmationCode:0', 'TEST02');
+    form.append('confirmationCode:0', 'TEST03');
+    expect(await decide()).toBe('invalid');
+    expect(await webDays()).toHaveLength(0);
+    form.set('confirmationCode:0', 'TEST02');
+    form.set('confirmationCode:1', 'TEST03');
+    expect(await decide()).toBe('applied');
+    const { activities } = (await webDays())[0];
+    expect(activities[0].confirmation_code).toBe('TEST02');
+    expect(activities[1].confirmation_code).toBeFalsy();
+    const replay = await submit();
+    expect(replay).toMatchObject({ draftId: id, status: 'applied' });
+    const changed = ticketAppend({ confirmationCode: 'TEST02' });
+    expect(
+      await invoke(alice, 'propose_itinerary', { ...changed, requestId: input.requestId })
+    ).toMatchObject({ error: 'REQUEST_ID_REUSED' });
+    const stored = await db.collection('mcpitinerarydrafts').findOne({ tripId });
+    expect(JSON.stringify([stored, proposed, replay, await history(alice)])).not.toMatch(
+      /TEST0[123]/
+    );
+  });
+
+  it('appends to an existing ticket list exactly once and discards a proposed removal without touching files', async () => {
+    const original = await uploadTicket();
+    await invoke(alice, 'update_itinerary', ticketAppend({ uploadIds: [original] }));
+    const day = await readTickets();
+    const first = day.activities[0].attachments[0];
+    const added = await uploadTicket();
+    const append = ticketChange(day, { uploadIds: [added] });
+    const result = await invoke(alice, 'edit_itinerary', append);
+    expect(await invoke(alice, 'edit_itinerary', append)).toEqual(result);
+    const next = await readTickets();
+    const files = next.activities[0].attachments;
+    expect(files).toHaveLength(2);
+    expect(files[0]).toEqual(first);
+    expect(result).toMatchObject({
+      status: 'applied',
+      ticketReceipts: [{ uploadId: added, attachmentId: files[1].id }],
+    });
+    const { form, decide, status } = await ticketReview(
+      ticketChange(next, { removeAttachmentIds: [first.id] })
+    );
+    form.set('decision', 'discard');
+    expect(await decide()).toBe('discarded');
+    expect(await status()).toMatchObject({ status: 'discarded' });
+    expect(await readTickets()).toEqual(next);
+    expect(await db.collection('blobcleanupjobs').countDocuments({ trip })).toBe(0);
+  });
+
+  it('returns a ticket receipt only on the committed batch day, including on retry', async () => {
+    const uploadId = await uploadTicket();
+    const valid = {
+      date: start,
+      requestId: randomUUID(),
+      expectedDay: null,
+      dayTitle: 'Flight',
+      activities: [
+        { title: 'Flight', type: 'flight', confirmationCode: 'PNR602', uploadIds: [uploadId] },
+      ],
+    };
+    const misplaced = {
+      date: end,
+      requestId: randomUUID(),
+      expectedDay: null,
+      dayTitle: 'Return',
+      activities: [{ title: 'Flight · PNR: ABC601', type: 'flight' }],
+    };
+    const batch = () =>
+      invoke(alice, 'append_itinerary_batch', { ...dates, days: [valid, misplaced] });
+    const result = await batch();
+    const {
+      activities: [flight],
+    } = await readTickets();
+    expect(result).toMatchObject({
+      status: 'partial',
+      results: [
+        {
+          status: 'applied',
+          ticketReceipts: [
+            { uploadId, activityId: flight.id, attachmentId: flight.attachments[0].id },
+          ],
+        },
+        { status: 'failed', error: 'CONFIRMATION_CODE_IN_TEXT' },
+      ],
+    });
+    expect(await batch()).toEqual(result);
+    expect(JSON.stringify(result)).not.toMatch(/PNR602|ABC601/);
+    const days = await webDays();
+    expect(days).toHaveLength(1);
+    expect(days[0].activities[0].confirmation_code).toBe('PNR602');
+  });
 
   it('recovers a partial overnight batch, then restores one reschedule for both readers', async () => {
     const input = itineraryBatch();

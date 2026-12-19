@@ -34,6 +34,8 @@ export type ActivityChange = {
     | 'currency'
     | 'activity'
     | 'noteChanged'
+    | 'confirmationChanged'
+    | 'ticketsChanged'
     | 'pinRemoved'
     | 'payerChanged'
     | 'dayTitle'
@@ -202,7 +204,7 @@ export function dayChanges(
   const changes: ActivityChange[] = [];
   if (day.kind === 'append') {
     if (day.dayTitle) changes.push({ field: 'dayTitle', before: null, after: day.dayTitle });
-    for (const a of day.activities)
+    for (const a of day.activities) {
       changes.push({
         field: 'activity',
         before: null,
@@ -210,6 +212,15 @@ export function dayChanges(
         afterType: a.type,
         ...(a.travelTime && { afterTravelTime: a.travelTime }),
       });
+      if (a.confirmationCode)
+        changes.push({
+          field: 'confirmationChanged',
+          summaryOnly: true,
+          label: a.title,
+          before: null,
+          after: null,
+        });
+    }
     return auditChanges(changes);
   }
   if (original) {
@@ -259,6 +270,38 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
       ...(next.get(id)?.travelTime && { afterTravelTime: next.get(id)?.travelTime }),
     });
   }
+  // Replacing one ticket with another may leave the attachment count unchanged.
+  // The history shows what changed without including booking codes or file handles.
+  for (const change of day.edit.changes) {
+    if (change.kind === 'delete') continue;
+    const source =
+      change.kind === 'update'
+        ? prior.find((a) => a._id.toString() === change.activityId)
+        : undefined;
+    const label = change.title ?? source?.title;
+    if (
+      change.confirmationCode !== undefined &&
+      change.confirmationCode !== source?.confirmationCode
+    )
+      changes.push({
+        field: 'confirmationChanged',
+        summaryOnly: true,
+        label,
+        before: null,
+        after: null,
+      });
+    if (
+      change.kind === 'update' &&
+      (change.removeAttachmentIds?.length || change.uploadIds?.length)
+    )
+      changes.push({
+        field: 'ticketsChanged',
+        summaryOnly: true,
+        label,
+        before: null,
+        after: null,
+      });
+  }
   // A note edit or clearing a pin can leave all displayed activity text unchanged.
   // Record the event without exposing either private value in the history response.
   const afterById = new Map(day.activities.map((a) => [a._id.toString(), a]));
@@ -289,7 +332,14 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
     !day.edit.order &&
     prior.length === day.activities.length &&
     prior.every((a, i) => a._id.toString() === day.activities[i]._id.toString()) &&
-    day.edit.changes.every((c) => c.kind === 'update' && !c.toDate && !c.uploadIds?.length);
+    day.edit.changes.every(
+      (c) =>
+        c.kind === 'update' &&
+        !c.toDate &&
+        !c.uploadIds?.length &&
+        !c.removeAttachmentIds?.length &&
+        c.confirmationCode === undefined
+    );
   if (!canUndoDay) return auditChanges(changes);
 
   const sourceById = new Map(prior.map((a) => [a._id.toString(), a]));
