@@ -1,6 +1,7 @@
 import {
   activityLinkSchema,
   itineraryEndDayOffsetSchema,
+  ticketInputSchema,
   travelTimeSchema,
 } from '@travel-budget/contracts';
 import { newPasswordSchema } from '@travel-budget/contracts';
@@ -326,6 +327,7 @@ export const activitySchema = z.object({
   location_name: z.string().trim().max(300, '地點文字過長').default(''),
   note: z.string().default(''),
   confirmation_code: z.string().default(''),
+  ticket_details: ticketInputSchema.nullable().optional(),
   // 票券附件（重用收據的 attachmentInputSchema：只帶 key，size/type 由 action 以 headObject 驗證）。
   attachments: z.array(attachmentInputSchema).max(10, '附件數量過多').optional(),
 });

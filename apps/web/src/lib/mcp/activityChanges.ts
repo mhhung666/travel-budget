@@ -292,7 +292,7 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
       });
     if (
       change.kind === 'update' &&
-      (change.removeAttachmentIds?.length || change.uploadIds?.length)
+      (change.removeAttachmentIds?.length || change.uploadIds?.length || change.ticketDetails)
     )
       changes.push({
         field: 'ticketsChanged',

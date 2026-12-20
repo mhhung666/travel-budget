@@ -35,6 +35,8 @@ export interface Activity {
   note: string;
   /** 訂位/票券確認碼；公開分享頁不會帶出此欄位（為空字串）。 */
   confirmation_code: string;
+  /** Member-only. Omitted on public shares and from exports. */
+  ticket_details?: import('@travel-budget/contracts').TicketDetails;
   /**
    * 票券附件（訂房單 / 機票…）。同收據：存於 R2 私有 bucket，這裡只帶 key + 中繼資料；
    * 要檢視時呼叫 getItineraryAttachmentUrl 取短效簽名 URL。公開分享頁不會帶出（為空陣列）。

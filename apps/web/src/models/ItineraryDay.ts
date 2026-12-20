@@ -1,4 +1,8 @@
-import { MAX_ITINERARY_END_DAY_OFFSET, TRAVEL_MODES } from '@travel-budget/contracts';
+import {
+  MAX_ITINERARY_END_DAY_OFFSET,
+  TRAVEL_MODES,
+  ticketDetailsSchema,
+} from '@travel-budget/contracts';
 import mongoose, { Schema, type InferSchemaType, type Model } from 'mongoose';
 
 /** 當日活動的類型。`transport` 僅保留給舊資料，新活動拆成航班與地面交通。 */
@@ -67,6 +71,12 @@ const ActivitySchema = new Schema({
   note: { type: String, default: '' },
   // 訂位/票券確認碼（航班 PNR、訂房代號…）；屬敏感資訊，公開分享路由不回傳。
   confirmationCode: { type: String, default: '' },
+  // An optional, strictly validated value. No backfill for pre-existing bookings.
+  ticketDetails: {
+    type: Schema.Types.Mixed,
+    default: undefined,
+    validate: (value: unknown) => ticketDetailsSchema.safeParse(value).success,
+  },
   // 票券附件（內嵌）；舊資料無此欄位時為空陣列。
   attachments: { type: [ActivityAttachmentSchema], default: [] },
 });

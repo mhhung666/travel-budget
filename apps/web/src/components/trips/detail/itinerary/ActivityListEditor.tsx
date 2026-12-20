@@ -1,6 +1,7 @@
 'use client';
 
 import { parseTravelTime, TRAVEL_MODES, type TravelTime } from '@travel-budget/contracts';
+import { TicketFieldsEditor } from '@/components/trips/TicketFields';
 import ActivityTimeFields from './ActivityTimeFields';
 import { Plus, Trash2, ArrowDownUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -189,6 +190,7 @@ export function ActivityCard({
         />
       </div>
 
+      <TicketFieldsEditor activity={activity} onChange={onChange} />
       <div className="space-y-1.5">
         <Label className="text-xs text-muted-foreground">{t('tickets')}</Label>
         <TicketUploader

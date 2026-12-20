@@ -36,6 +36,7 @@ export type WalletSnapshot = {
   status: 'loading' | 'ready' | 'offline' | 'denied' | 'failed';
   items: Ticket[];
   copies: ReadonlyMap<string, Copy>;
+  canSuggest?: boolean;
   busy?: string;
   issue?: 'storage' | 'file' | 'changed';
   preview?: { file: FileInfo; bytes: Uint8Array; activityId: string };
@@ -139,15 +140,15 @@ export class TicketSession {
   private async bookings(signal: AbortSignal) {
     const list = ticketWalletSchema.parse(await this.source.list(signal));
     if (list.tripId !== this.source.tripId) throw new TicketDenied();
-    return list.items;
+    return list;
   }
   async refresh(online: boolean) {
     const signal = this.begin();
     this.publish(empty());
-    let items: Ticket[] | undefined;
+    let list: TicketWallet | undefined;
     if (online) {
       try {
-        items = await this.bookings(signal);
+        list = await this.bookings(signal);
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof TicketDenied) return this.deny(signal);
@@ -158,6 +159,7 @@ export class TicketSession {
       }
     }
     if (signal.aborted) return;
+    const items = list?.items;
     let copies = new Map<string, Copy>();
     let issue: WalletSnapshot['issue'];
     try {
@@ -170,6 +172,7 @@ export class TicketSession {
         items: items ?? [...copies.values()].map((copy) => copy.ticket),
         copies,
         status: items ? 'ready' : 'offline',
+        canSuggest: list?.canSuggest,
         issue,
       });
   }
@@ -258,7 +261,7 @@ export class TicketSession {
         if (signal.aborted) throw new Error('STALE');
       }
       issue = 'changed';
-      const latest = (await this.bookings(signal)).find((row) => row.activityId === id);
+      const latest = (await this.bookings(signal)).items.find((row) => row.activityId === id);
       if (signal.aborted || !latest || !sameTicket(ticket, latest)) throw new Error('STALE');
       issue = 'storage';
       await this.store.put(key, encoder.encode(JSON.stringify(ticket)));

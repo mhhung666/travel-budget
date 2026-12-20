@@ -44,6 +44,7 @@ export interface ActivityPayload {
   location_name: string;
   note: string;
   confirmation_code: string;
+  ticket_details?: import('@travel-budget/contracts').TicketInput | null;
   /** 票券附件（只帶 key + 中繼資料；server 端以 headObject 驗證）。 */
   attachments?: ExpenseAttachment[];
 }

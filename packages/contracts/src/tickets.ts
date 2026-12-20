@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema, dateSchema } from './primitives.ts';
 import { itineraryActivitySchema } from './itinerary.ts';
+import { ticketDetailsSchema } from './ticketDetails.ts';
 import { receiptAttachmentSchema, receiptViewV2Schema } from './receipts.ts';
 
 // Member only. Neither storage keys nor signed URLs belong to the list or offline copy.
@@ -10,9 +11,17 @@ export const ticketSchema = itineraryActivitySchema
     activityId: idSchema,
     dayNumber: z.number().int().positive(),
     date: dateSchema.nullable(),
+    endTime: itineraryActivitySchema.shape.endTime.optional(),
+    endDayOffset: itineraryActivitySchema.shape.endDayOffset,
+    locationName: z.string().optional(),
+    ticketDetails: ticketDetailsSchema.optional(),
     files: z.array(receiptAttachmentSchema).max(10),
   });
-export const ticketWalletSchema = z.object({ tripId: idSchema, items: z.array(ticketSchema) });
+export const ticketWalletSchema = z.object({
+  tripId: idSchema,
+  canSuggest: z.literal(true).optional(),
+  items: z.array(ticketSchema),
+});
 export const ticketViewSchema = receiptViewV2Schema
   .omit({ ledger: true })
   .extend({ activityId: idSchema });
@@ -40,6 +49,10 @@ export function sameTicket(a: Ticket, b: Ticket) {
     a.title === b.title &&
     a.type === b.type &&
     a.time === b.time &&
+    (a.endTime ?? null) === (b.endTime ?? null) &&
+    (a.endDayOffset ?? null) === (b.endDayOffset ?? null) &&
+    (a.locationName ?? '') === (b.locationName ?? '') &&
+    JSON.stringify(a.ticketDetails) === JSON.stringify(b.ticketDetails) &&
     a.date === b.date &&
     a.dayNumber === b.dayNumber &&
     a.confirmationCode === b.confirmationCode &&

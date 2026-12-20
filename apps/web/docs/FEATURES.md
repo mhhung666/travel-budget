@@ -46,7 +46,7 @@
 
 [一日時間軸](../../../docs/design/ITINERARY_PRESENTATION.md#一日時間軸與交通時間)標出下一站與預留的交通時間，顯示建議出發、緩衝與衝突。
 
-[票券夾](../../../docs/design/ITINERARY_PRESENTATION.md#票券夾)依使用日整理訂位代碼與附件，可放大出示並在私人裝置加密保存七天。離線行程一般快取不含代碼與票券附件。
+[票券夾](../../../docs/design/ITINERARY_PRESENTATION.md#票券夾)依使用日整理訂位，原票可放大出示並在私人裝置加密保存七天。管理員可在活動中維護[機票、飯店與租車明細](../../../docs/design/ITINERARY_PRESENTATION.md#p29-分類票券與-p30-資料補充)，或請 [Muse 補資料](plans/EXTERNAL_AI.md#p30-票券資料補充)後逐欄審核。一般離線行程快取不含代碼、明細與票券附件。
 
 1. 建立旅程並加入真人或虛擬成員。
 2. 設定常用幣別、自己的旅程預算與每日行程。

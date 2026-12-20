@@ -1,5 +1,6 @@
 'use client';
 
+import { TicketSummary } from './TicketSummary';
 import { openTicketPdf } from '@/lib/ticketPdf';
 import { useCallback, useEffect, useState, useSyncExternalStore, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -15,7 +16,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { sortTickets, type Ticket } from '@travel-budget/contracts';
-import { TicketSession, type WalletSnapshot } from '@travel-budget/companion';
+import { ticketCodeKey, TicketSession, type WalletSnapshot } from '@travel-budget/companion';
 import { webTickets } from '@/lib/ticketStorage';
 import { webSource } from '@/lib/ticketSource';
 import { localDateKey } from '@/lib/tripStatus';
@@ -144,7 +145,8 @@ function Wallet({ trip, scope, initial }: Props & { scope: string }) {
           <Booking
             key={current.activityId}
             ticket={current}
-            when={when(current)}
+            tripId={trip.id}
+            dayLabel={current.date ?? t('day', { day: current.dayNumber })}
             state={state}
             session={session}
           />
@@ -185,12 +187,14 @@ function Wallet({ trip, scope, initial }: Props & { scope: string }) {
 
 function Booking({
   ticket,
-  when,
+  dayLabel,
+  tripId,
   state,
   session,
 }: {
   ticket: Ticket;
-  when: string;
+  dayLabel: string;
+  tripId: string;
   state: WalletSnapshot;
   session: TicketSession;
 }) {
@@ -201,23 +205,28 @@ function Booking({
   const copy = state.copies.get(id);
   const busy = !!state.busy;
   const code = ticket.confirmationCode;
+  const d = useTranslations('ticketDetails');
   return (
     <article className="min-w-0 overflow-hidden rounded-xl border bg-card">
-      <header className="bg-[#095247] px-4 py-4 text-white">
-        <div className="text-sm tabular-nums text-[#c1f2db]">{when}</div>
-        <h3 className="mt-1 text-xl font-semibold">{ticket.title}</h3>
-      </header>
-      <div className="grid min-w-0 gap-3 px-4 py-4">
+      <TicketSummary
+        ticket={ticket}
+        dayLabel={dayLabel}
+        tripId={tripId}
+        canSuggest={state.canSuggest}
+      />
+      <div className="grid min-w-0 gap-3 border-t border-dashed p-4 sm:px-5">
         {code.trim() && (
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">{t('code')}</p>
-            <p className="select-all whitespace-pre-wrap font-mono text-2xl font-semibold">
-              {code}
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">{t(ticketCodeKey(ticket))}</p>
+              <p className="select-all whitespace-pre-wrap font-mono text-2xl font-semibold tracking-wide">
+                {code}
+              </p>
+            </div>
             <Button
               variant="ghost"
               type="button"
-              className="min-h-11 px-0 text-primary"
+              className="min-h-11 bg-primary/10 text-primary"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(code);
@@ -232,29 +241,50 @@ function Booking({
             </Button>
           </div>
         )}
-        {ticket.files.map((file, i) => {
-          const pdf = file.contentType === 'application/pdf';
-          const Icon = pdf ? FileText : ImageIcon;
-          return (
-            <Button
-              variant="outline"
-              className="h-auto min-h-12 min-w-0 flex-wrap justify-between gap-1 whitespace-normal"
-              key={file.id}
-              disabled={busy}
-              onClick={() => void session.preview(id, file.id)}
-            >
-              <span className="inline-flex items-center gap-2">
-                <Icon className="size-4" aria-hidden />
-                {t(pdf ? 'pdf' : 'image', { index: i + 1 })}
-              </span>
-              <span className="text-primary">{t('full')}</span>
-            </Button>
-          );
-        })}
+        {ticket.files.length === 1 ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={busy}
+            onClick={() => void session.preview(id, ticket.files[0].id)}
+          >
+            <TicketIcon aria-hidden className="size-4" />
+            {d('show')}
+          </Button>
+        ) : (
+          ticket.files.length > 1 && (
+            <details className="min-w-0 rounded-lg border px-3">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+                {d('show')} · {ticket.files.length}
+              </summary>
+              <div className="grid min-w-0 gap-2 pb-3">
+                {ticket.files.map((file, i) => {
+                  const pdf = file.contentType === 'application/pdf';
+                  const Icon = pdf ? FileText : ImageIcon;
+                  return (
+                    <Button
+                      variant="outline"
+                      className="h-auto min-h-12 min-w-0 flex-wrap justify-between gap-1 whitespace-normal"
+                      key={file.id}
+                      disabled={busy}
+                      onClick={() => void session.preview(id, file.id)}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Icon className="size-4" aria-hidden />
+                        {t('voucher', { index: i + 1 })} ·{' '}
+                        {file.contentType.split('/')[1].toUpperCase()}
+                      </span>
+                      <span className="text-primary">{t('full')}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </details>
+          )
+        )}
         {busy && <p role="status">{t('working')}</p>}
-      </div>
-      <div className="border-t border-dashed px-4 py-4">
-        <p className="mb-2 text-xs leading-relaxed text-muted-foreground">
+        <p className="order-last text-xs leading-relaxed text-muted-foreground">
           {copy
             ? t('until', {
                 date: new Date(copy.expires).toLocaleString(locale === 'jp' ? 'ja' : locale),

@@ -48,6 +48,7 @@ export function createQueryPersister(cacheScope: string) {
     serialize: (client) =>
       JSON.stringify(client, (key, value) => {
         if (key === 'confirmation_code') return '';
+        if (key === 'ticket_details' || key === 'ticketDetails') return undefined;
         if (
           key === 'attachments' &&
           Array.isArray(value) &&

@@ -20,7 +20,7 @@ import * as grants from '@/lib/mcp/oauth/grants';
 import { callTool } from '@/lib/mcp/tools';
 import { mobileBudget } from '@/lib/mobile/budget';
 import { mobileExpense } from '@/lib/mobile/expenses';
-import { mobileItinerary } from '@/lib/mobile/itinerary';
+import { mobileItinerary, mobileTickets } from '@/lib/mobile/itinerary';
 import { mobileSettlement } from '@/lib/mobile/settlement';
 import { ItineraryDay } from '@/models';
 
@@ -613,6 +613,109 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       status: () => invoke(alice, 'get_draft_status', { draftId: id }),
     };
   }
+
+  const source = { url: 'https://air.example/status', checkedAt: '2026-01-01T10:00:00+08:00' };
+  const suggestion = {
+    kind: 'flight',
+    fields: { flightNumber: 'CX489', gate: 'B4', to: 'HKG' },
+    source,
+  };
+  it('applies only reviewed ticket fields and keeps the code, files and private fields out of MCP replies', async () => {
+    const uploadId = await uploadTicket();
+    await invoke(
+      alice,
+      'update_itinerary',
+      ticketAppend({ confirmationCode: 'Q2XZ91', uploadIds: [uploadId] })
+    );
+    const day = await readTickets();
+    const input = ticketChange(day, { ticketDetails: suggestion });
+    expect(await invoke(alice, 'edit_itinerary', input)).toMatchObject({
+      error: 'REVIEW_REQUIRED',
+    });
+    const { review, form, decide, status } = await ticketReview(input);
+    expect(review?.days[0].proposal).toMatchObject({
+      edits: [{ changes: [{ ticketDetails: suggestion }] }],
+    });
+    expect(await decide()).toBe('invalid');
+    form.set('takeTicket:0:0:flightNumber', 'on');
+    form.set('ticketValue:0:0:flightNumber', 'not a number');
+    expect(await decide()).toBe('invalid');
+    form.set('ticketValue:0:0:flightNumber', 'CX489');
+    form.set('takeTicket:0:0:gate', 'on');
+    form.set('ticketValue:0:0:gate', 'B5');
+    form.set('takeTicket:0:0:seat', 'on');
+    form.set('ticketValue:0:0:seat', '12A');
+    form.set('ticketValue:0:0:to', 'HKG');
+    expect((await webDays())[0].activities[0].ticket_details).toBeUndefined();
+    expect(await decide()).toBe('applied');
+    expect(await decide()).toBe('applied');
+    const details = {
+      kind: 'flight',
+      fields: { flightNumber: 'CX489', gate: 'B5' },
+      sources: [{ ...source, date: start, fields: ['flightNumber'] }],
+    };
+    const saved = (await webDays())[0].activities[0];
+    expect(saved.confirmation_code).toBe('Q2XZ91');
+    expect(saved.ticket_details).toEqual(details);
+    const after = await readTickets();
+    expect(after.activities[0].attachments).toEqual(day.activities[0].attachments);
+    expect(after.activities[0].revision).toBe(day.activities[0].revision + 1);
+    const list = await withLedgerV2(() => mobileTickets(alice.actorId, tripId));
+    expect(list).toMatchObject({ canSuggest: true, items: [{ ticketDetails: details }] });
+    const next = await ticketReview(
+      ticketChange(after, { ticketDetails: { ...suggestion, fields: { gate: 'NEW' } } })
+    );
+    expect(JSON.stringify(next.review?.days)).toContain('B5');
+    expect(JSON.stringify(next.review?.days)).not.toMatch(/CX489|Q2XZ91/);
+    const result = await status();
+    expect(result).toMatchObject({ status: 'applied' });
+    expect(await invoke(alice, 'propose_itinerary_edits', input)).toMatchObject(result);
+    expect(
+      JSON.stringify([await invoke(alice, 'get_itinerary'), result, await history(alice)])
+    ).not.toMatch(/ticketDetails|ticketFields|CX489|air\.example|Q2XZ91|B5/);
+  });
+
+  it('rejects booking terms, labelled PNRs and unsafe or future lookup metadata', async () => {
+    await invoke(alice, 'update_itinerary', ticketAppend({}));
+    const day = await readTickets();
+    const propose = (patch: object) =>
+      invoke(
+        alice,
+        'propose_itinerary_edits',
+        ticketChange(day, { ticketDetails: { ...suggestion, ...patch } })
+      );
+    for (const patch of [
+      { fields: { seat: '12A' } },
+      { fields: { room: 'Twin' } },
+      { fields: {} },
+      { source: { ...source, url: 'https://air.example/status?pnr=ABC123' } },
+      { source: { ...source, checkedAt: '2099-01-01T10:00:00Z' } },
+    ])
+      expect(await propose(patch)).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+    expect(await propose({ fields: { gate: 'PNR: Q2XZ91' } })).toMatchObject({
+      error: 'CONFIRMATION_CODE_IN_TEXT',
+    });
+    expect(await readTickets()).toEqual(day);
+  });
+
+  it('does not apply stale ticket fields after admin removal or a concurrent itinerary edit', async () => {
+    await invoke(alice, 'update_itinerary', ticketAppend({}));
+    const day = await readTickets();
+    const { form, decide, ref } = await ticketReview(
+      ticketChange(day, { ticketDetails: suggestion })
+    );
+    form.set('takeTicket:0:0:gate', 'on');
+    form.set('ticketValue:0:0:gate', 'B4');
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { 'members.0.role': 'member' } });
+    expect(await itineraryReview(db, alice.actorId, ref.id)).toBeNull();
+    await expect(decide()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { 'members.0.role': 'admin' } });
+    expect(
+      await invoke(alice, 'edit_itinerary', ticketChange(day, { title: 'Rebooked' }))
+    ).toMatchObject({ status: 'applied' });
+    expect(await decide()).toBe('conflict');
+    expect((await webDays())[0].activities[0].ticket_details).toBeUndefined();
+  });
 
   it('binds an applied upload to its activity and protects codes, filenames and ticket handles across grants', async () => {
     const uploadId = await uploadTicket();

@@ -4,40 +4,17 @@
  * 故啟發式取「常見寫法命中」而非完備解析。
  */
 
+import { parseAirports, parseFlightNo } from '@travel-budget/companion';
 import { HOTEL_BRANDS } from '@/constants/hotelBrands';
 import { dateForDayNumber, toDateOnly } from '@/lib/itineraryDayTarget';
+
+export { parseAirports, parseFlightNo };
 
 /** 行程活動類型 → 帶入的成就種類；只有明確的航班與住宿提供帶入。 */
 export function activityImportKind(type: string): 'flight' | 'stay' | null {
   if (type === 'flight') return 'flight';
   if (type === 'accommodation') return 'stay';
   return null;
-}
-
-/**
- * 從活動標題/備註猜航班號：兩碼 IATA 前綴（至少含一個字母）＋ 1–4 位數字，
- * 容忍空格與連字號（"BR182" / "br-182" / "BR 182"）。猜不到回 null。
- */
-export function parseFlightNo(text: string): { airline: string; flightNo: string } | null {
-  const m = text
-    .toUpperCase()
-    .match(/(?:^|[^A-Z0-9])([A-Z][A-Z0-9]|[0-9][A-Z])\s?-?\s?(\d{1,4})(?![0-9])/);
-  if (!m) return null;
-  return { airline: m[1], flightNo: `${m[1]}${m[2]}` };
-}
-
-/**
- * 從活動標題/備註猜出發/抵達機場：一組大寫 IATA 三碼、中間夾方向記號
- * （箭頭 / 連字號 / 斜線 / ✈ / "to" / 往至到飛去）。例："TPE→NRT"、"TPE - NRT"、"TPE to NRT"。
- * 機場代碼慣以大寫書寫，故**只認大寫**以免把 "the-end" 這類小寫字誤判成代碼。
- * 不驗證目錄（純函式）；猜錯或不在目錄由對話框的機場選擇器呈現/改掉。猜不到回 null。
- */
-export function parseAirports(text: string): { from: string; to: string } | null {
-  const m = text.match(
-    /\b([A-Z]{3})\s*(?:→|➡|⇒|⟶|►|»|-|–|—|~|\/|✈️?|to|TO|往|至|到|飛|去)\s*([A-Z]{3})\b/
-  );
-  if (!m) return null;
-  return { from: m[1], to: m[2] };
 }
 
 /**

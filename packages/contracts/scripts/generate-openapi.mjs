@@ -1051,7 +1051,7 @@ paths['/v2/trips/{id}/itinerary/tickets'] = {
     ...operation('ticketWallet', 'TicketWallet'),
     parameters: [tripIdParam],
     description:
-      'Current members only. Bookings with a code or attached ticket, no keys or URLs. Private no-store.',
+      'Current members only. Bookings with a code, structured details or attachments. Optional source pages are public references. No file keys or signed URLs. Private no-store.',
   },
 };
 paths['/v2/trips/{id}/itinerary/tickets/{activityId}/{attachmentId}'] = {

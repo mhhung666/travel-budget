@@ -28,7 +28,7 @@ export function selectExportDays(
   return chosen.map((day) => ({
     ...day,
     content: options.includeNotes ? day.content : '',
-    activities: (day.activities ?? []).map((activity) => ({
+    activities: (day.activities ?? []).map(({ ticket_details: _details, ...activity }) => ({
       ...activity,
       note: options.includeActivityNotes ? activity.note : '',
       confirmation_code: isMember && options.includeConfirmation ? activity.confirmation_code : '',

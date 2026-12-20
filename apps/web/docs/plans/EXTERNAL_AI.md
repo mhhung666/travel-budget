@@ -1,11 +1,12 @@
 # 外部 AI 助理串接 Travel Budget
 
-目前支援 **Meta Muse**。在 Web 管理連線、權限與草稿，原生 App 重新讀取即可看到已寫入的資料。開發已收尾，後續依 [Web／Mobile 路線](../../../mobile/docs/ROADMAP.md#目前優先)安排。
+目前支援 **Meta Muse**。在 Web 管理連線、權限與草稿，原生 App 重新讀取即可看到已寫入的資料。後續依 [Web／Mobile 路線](../../../mobile/docs/ROADMAP.md#目前優先)安排。
 
 | 要做的事 | 查閱位置 |
 | --- | --- |
 | 連接 Muse 或調整權限 | [首次連接與方案](#功能權限快速設定) · [更新原連線](#p12-既有連線的權限調整) · [授權與撤銷](#授權與撤銷) |
 | 審核草稿 | [旅行內提示與有效期限](#待審草稿與到期時間) |
+| 補齊機票、飯店與租車資料 | [查詢來源與逐欄審核](#p30-票券資料補充) |
 | 查工具與限制 | [工具契約](#工具契約) · [保留在 Web 的功能](#保留在-web-的功能清單) · [操作紀錄與復原](#p15-操作紀錄明細與復原) |
 | 設定或排查連線 | [OAuth 設定](#p211-oauth-用戶端設定) · [隔離環境](#隔離環境設定) · [呼叫診斷](#oauth-與工具呼叫診斷) |
 | 核對驗收結果 | [Muse 實測](#p22-統一驗收) · [本機回歸](#本機自動驗證) · [隔離資料庫](#隔離資料庫驗收) |
@@ -120,6 +121,34 @@ Web 支援限定 Muse 的 [OAuth 動態用戶端註冊（DCR）](https://www.rfc
 ## Web 內建 AI 匯入退場計畫
 
 P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，未授權的 MCP 請求回 401。手動輸入、收據草稿恢復、歷史活動及 MCP 審核與寫入回歸通過。[轉換指南](../AI.md)列出三種替代流程、既有資料與歷史紀錄。[Muse 端到端驗收](#muse-連線與跨功能待驗收)仍待完成。
+
+## P30 票券資料補充
+
+搭配 [P29 分類票券](../../../../docs/design/ITINERARY_PRESENTATION.md#p29-分類票券與-p30-資料補充)。在 Muse 可直接說「請核對這趟旅行的航班、飯店及租車資料，查官方來源，逐筆提出票券明細草稿」。也可從單張票複製指令。查找能力由 Muse 提供，Travel Budget 只處理授權行程和草稿，沒有背景查詢服務。
+
+1. 管理員授權行程讀取、草稿和進階編輯。以 `get_itinerary` 取得日期、活動 ID 與版本。辨識不出班次、分店或租車公司時先問本人。查詢公開網站只用必要的日期、班號、地點或業者名稱。不要把內部 ID、訂位碼、姓名或私人檔案傳給搜尋服務。
+2. 查到官方資料後，以 `propose_itinerary_edits` 的 `update.ticketDetails` 提出同一來源的已核實欄位。提供票種、欄位、公開 HTTPS 網頁與帶時區的查詢時間。來源限不含帳密、查詢字串與片段的公開 HTTPS 頁面。沒有來源時略過。房型、座位、保險等個別訂單條件留給本人填寫。確認碼和附件維持 [P28 獨立權限](#p28-行程票券與訂位確認碼)，不透過明細傳送。
+3. 在 Web 打開審核網址，逐欄核對舊值、建議、出處和時間。可改值或取消勾選。只合併採用的欄位，保留其他明細、訂位碼與原票。提供者網站的敘述不會成為可執行指令，也不觸發後端取網頁。手動修改後的值不再標作該來源的查詢結果。
+4. 明細僅允許提案，即使已有直接寫入權限也無法用 `edit_itinerary` 跳過審核。正式寫入在交易內重驗連線、角色、旅行日期、行程日及活動版本。任一衝突須重讀再提案。同一請求原樣重送沿用原草稿。
+
+[欄位契約](../../../../packages/contracts/src/ticketDetails.ts)區分公開資料與訂單條件。起降時間用當地 `HH:mm`，預計異動用當地 `YYYY-MM-DDTHH:mm`，航程以分鐘數字字串表示。不同來源可分次提案，每次先重新讀取版本。
+
+本機已用隔離資料庫和測試授權驗證 HTTP 提案、Web 勾選與修正、套用後票券夾重讀，以及拒絕直接寫入。正式 Muse 連線及外部查詢尚未實測。
+
+單筆 `changes[]` 示意。外層日期與版本沿用[批次編輯契約](#p10-行程批次編輯與刪除)。範例網址及資料只供測試。
+
+```json
+{
+  "kind": "update",
+  "activityId": "0123456789abcdef01234567",
+  "expectedActivityRevision": 3,
+  "ticketDetails": {
+    "kind": "flight",
+    "fields": { "flightNumber": "CX489", "from": "TPE", "to": "HKG", "gate": "B4" },
+    "source": { "url": "https://airline.example/flights/CX489", "checkedAt": "2026-12-20T09:29:00+08:00" }
+  }
+}
+```
 
 ## P28 行程票券與訂位確認碼
 
@@ -361,7 +390,7 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 ```
 
 - 每個日期只列一次。移動要同時列出來源及目的日期，目的日已存在時也要提供版本。新增日期需 `expectedDay: null` 和 `dayTitle`。最多 14 個日期、120 個操作，每日結果最多 15 個活動，整份 MCP 請求仍限 16 KiB。
-- `update` 只更新提供的欄位，包含 `title`、`type`、`locationName`、`note`、`time`、`endTime`、`endDayOffset` 和 `travelTime`。另行授權後可填 `confirmationCode`、用 `uploadIds` 追加票券或在草稿指定 `removeAttachmentIds`。地點文字會取代地圖定位。備註為整欄取代，助理讀不到原備註、訂位碼或票券內容。跨日移動保留活動 ID、票券與未更動的欄位。來源日即使變空也會保留。
+- `update` 只更新提供的欄位，包含 `title`、`type`、`locationName`、`note`、`time`、`endTime`、`endDayOffset` 和 `travelTime`。另行授權後可填 `confirmationCode`、用 `uploadIds` 追加票券或在草稿指定 `removeAttachmentIds`。[分類票券明細](#p30-票券資料補充)限用 `propose_itinerary_edits` 的 `update.ticketDetails`，不可直接寫入。地點文字會取代地圖定位。備註為整欄取代，助理讀不到原備註、訂位碼或票券內容。跨日移動保留活動 ID、票券與未更動的欄位。來源日即使變空也會保留。
 - `delete` 僅接受 `kind`、`activityId`、`expectedActivityRevision`。刪除不影響帳務，不再被引用的附件交由既有清理工作處理。禁止整日刪除。單獨移除或更換票券請用[審核流程](#核對掛載與更換票券)。
 - `order` 填入當天移動和刪除後所有活動 ID，不能缺漏或重複。該日如有新增活動，先寫入再重讀 ID。兩端按開始時間顯示，僅同時刻或未排時間的活動可調換順序，其他情況須改時間。
 - [批次檢查](../../src/lib/mcp/itineraryEdits.ts)以最終行程檢查容量與跨日重疊。[寫入](../../src/lib/mcp/itineraryEditWrite.ts)在同一筆管理員交易內完成，任何日期或版本衝突都不套用。使用原工具、相同內容與 `requestId` 重試。草稿可用 `get_draft_status` 查各日一致的結果。原本的 `propose_itinerary` 仍逐日審核，`update_itinerary` 仍限單日。

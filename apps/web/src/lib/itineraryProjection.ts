@@ -36,7 +36,7 @@ export function projectMobileItinerary(
           locationName: activity.location_name ?? '',
           note: activity.note,
           confirmationCode: activity.confirmation_code,
-          ...(activity.attachments.length ? { hasTicket: true } : {}),
+          ...(activity.attachments.length || activity.ticket_details ? { hasTicket: true } : {}),
         })),
       };
     }),

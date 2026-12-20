@@ -1,4 +1,10 @@
-import { parseTravelTime, type TravelTime } from '@travel-budget/contracts';
+import {
+  parseTravelTime,
+  ticketInputSchema,
+  type TicketKind,
+  type TicketFields,
+  type TravelTime,
+} from '@travel-budget/contracts';
 import type { Activity, ActivityType, ExpenseAttachment } from '@/types';
 import type { ActivityPayload } from '@/hooks/queries/useItineraryMutations';
 import type { LocationOption } from '@/components/location/LocationAutocomplete';
@@ -19,6 +25,7 @@ export interface ActivityDraft {
   locationName: string;
   note: string;
   confirmationCode: string;
+  ticketDetails?: { kind: TicketKind; fields: TicketFields } | null;
   /** 票券附件（已上傳至 R2，含 key + 中繼資料）。 */
   attachments: ExpenseAttachment[];
 }
@@ -72,6 +79,9 @@ export function dayActivitiesToDrafts(activities: Activity[]): ActivityDraft[] {
     locationName: a.location_name ?? '',
     note: a.note ?? '',
     confirmationCode: a.confirmation_code ?? '',
+    ...(a.ticket_details && {
+      ticketDetails: { kind: a.ticket_details.kind, fields: a.ticket_details.fields },
+    }),
     attachments: a.attachments ?? [],
   }));
 }
@@ -94,6 +104,9 @@ export function draftsToPayload(drafts: ActivityDraft[]): ActivityPayload[] {
       location_name: d.locationName.trim(),
       note: d.note.trim(),
       confirmation_code: d.confirmationCode.trim(),
+      ...(d.ticketDetails !== undefined && {
+        ticket_details: d.ticketDetails === null ? null : ticketInputSchema.parse(d.ticketDetails),
+      }),
       attachments: d.attachments,
     }));
 }

@@ -8,6 +8,7 @@ import {
   editScopes,
   editUploadIds,
   ticketRemovalIds,
+  hasTicketSuggestions,
   itineraryEditsSchema,
   planEdits,
   reviewedEdits,
@@ -145,7 +146,12 @@ function datesOf(parent: mongo.Document): DayDates {
 function datesMatch(p: ItineraryProposal, dates: DayDates) {
   return p.expectedStartDate === dates.startDate && p.expectedEndDate === dates.endDate;
 }
-async function calendar(db: mongo.Db, trip: mongo.ObjectId, options: mongo.FindOptions) {
+async function calendar(
+  db: mongo.Db,
+  trip: mongo.ObjectId,
+  options: mongo.FindOptions,
+  includeTickets = false
+) {
   return db
     .collection<EditSource & { _id: mongo.ObjectId; trip: mongo.ObjectId }>('itinerarydays')
     .find(
@@ -167,6 +173,7 @@ async function calendar(db: mongo.Db, trip: mongo.ObjectId, options: mongo.FindO
           'activities.travelTime.mode': 1,
           'activities.travelTime.minutes': 1,
           'activities.attachments.key': 1,
+          ...(includeTickets && { 'activities.ticketDetails': 1 }),
         },
       }
     )
@@ -221,12 +228,27 @@ function previewEdits(
     updateId: randomUUID(),
     status: 'pending',
     overlap: day.overlap,
-    labels: (day.source?.activities ?? []).map((a) => ({
-      id: a._id.toString(),
-      title: a.title,
-      time: a.time ?? null,
-      ...(a.travelTime && { travelTime: a.travelTime }),
-    })),
+    labels: (day.source?.activities ?? []).map((a) => {
+      const id = a._id.toString();
+      const change = day.edit.changes.find((c) => c.kind === 'update' && c.activityId === id);
+      const offered = change?.kind === 'update' && change.ticketDetails;
+      // Preserve only proposed fields for comparison, never the rest of a booking.
+      const ticketFields =
+        offered &&
+        a.ticketDetails &&
+        Object.fromEntries(
+          Object.entries(a.ticketDetails.fields).filter(([key]) =>
+            Object.hasOwn(offered.fields, key)
+          )
+        );
+      return {
+        id,
+        title: a.title,
+        time: a.time ?? null,
+        ...(a.travelTime && { travelTime: a.travelTime }),
+        ...(ticketFields && { ticketFields }),
+      };
+    }),
   }));
   return { rows };
 }
@@ -247,8 +269,20 @@ export async function itineraryDraftTool(
         : itineraryStatusSchema.safeParse(args);
   if (!parsed.success) return { error: 'INVALID_ARGUMENTS' };
   const input = parsed.data;
-  if (direct && 'edits' in input && ticketRemovalIds(input).length)
+  if (direct && 'edits' in input && (ticketRemovalIds(input).length || hasTicketSuggestions(input)))
     return { error: 'REVIEW_REQUIRED' };
+  if (
+    'edits' in input &&
+    input.edits.some((day) =>
+      day.changes.some(
+        (item) =>
+          item.kind === 'update' &&
+          item.ticketDetails &&
+          Date.parse(item.ticketDetails.source.checkedAt) > Date.now() + 60_000
+      )
+    )
+  )
+    return { error: 'INVALID_ARGUMENTS' };
   if (!('draftId' in input) && hasMisplacedCode(input))
     return { error: 'CONFIRMATION_CODE_IN_TEXT' };
   const tripId = input.tripId.toLowerCase();
@@ -344,7 +378,12 @@ export async function itineraryDraftTool(
     return { error: 'RATE_LIMITED' };
   const { readItineraryAdmin } = await import('@/lib/itineraryWrite');
   const preview = await readItineraryAdmin(db, actorId, tripId, async (_, parent, options) => {
-    const days = await calendar(db, parent._id, options());
+    const days = await calendar(
+      db,
+      parent._id,
+      options(),
+      'edits' in proposal && hasTicketSuggestions(proposal)
+    );
     return 'edits' in proposal
       ? previewEdits(proposal, datesOf(parent), days, grantId)
       : inspectProposal(proposal, datesOf(parent), days, previewDays);
@@ -543,8 +582,9 @@ export async function decideItinerary(
               form.get('acceptTicketRemoval') !== 'on')
           )
             return 'invalid';
+          if (!form && hasTicketSuggestions(draft.proposal)) return 'invalid';
           const input = form ? reviewedEdits(draft.proposal, form) : draft.proposal;
-          if (!input) return 'invalid';
+          if (!input || hasMisplacedCode(input)) return 'invalid';
           const parent = await db.collection('trips').findOne({ _id: trip }, options());
           if (!parent) throw new TripWriteError('FORBIDDEN');
           const ids = input.edits.flatMap((e) =>
@@ -563,7 +603,8 @@ export async function decideItinerary(
             datesOf(parent),
             days,
             { actorId, byId: byUploadId },
-            draft.grantId
+            draft.grantId,
+            draft.proposal
           );
           if ('error' in plan) next = 'conflict';
           else if (plan.days.some((d) => d.source && !byId.has(d.source._id.toString())))
@@ -592,6 +633,7 @@ export async function decideItinerary(
                     !c.toDate &&
                     !c.uploadIds?.length &&
                     !c.removeAttachmentIds?.length &&
+                    !c.ticketDetails &&
                     c.confirmationCode === undefined
                 )
             );

@@ -37,6 +37,7 @@ import {
 import type { ActionResult } from '@/actions/types';
 import type { ItineraryDay as ItineraryDayDto, Location } from '@/types';
 import { logger } from '@/lib/logger';
+import { manualTicket } from './ticketDetails';
 import { resolveItineraryAttachments, type AttachmentDoc } from '@/lib/itineraryAttachments';
 
 import type { ItineraryWriteContext } from './itineraryDayUpdate';
@@ -76,7 +77,12 @@ async function buildActivitiesStorage(
     // Omission is an older client; only an explicit null clears a saved reserve.
     const travelTime =
       a.travel_time === undefined && a.id ? existingById.get(a.id)?.travelTime : a.travel_time;
+    const details = manualTicket(
+      a.id ? existingById.get(a.id)?.ticketDetails : undefined,
+      a.ticket_details
+    );
     storage.push({
+      ...(details ? { ticketDetails: details } : {}),
       ...(travelTime ? { travelTime } : {}),
       ...(a.id ? { _id: a.id } : {}),
       time: a.time ?? null,
@@ -220,7 +226,7 @@ export async function updateItineraryDayForActor(
     const validated = parsed.data;
     const currentDayQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
       .select(
-        'activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime updatedAt revision dayNumber'
+        'activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision dayNumber'
       )
       .lean<{
         activities?: LeanActivity[];
@@ -433,7 +439,7 @@ export async function mutateItineraryActivityForActor(
     const data = parsed.data;
     const currentQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
       .select(
-        'activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime updatedAt revision'
+        'activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision'
       )
       .lean<{ activities?: LeanActivity[]; updatedAt: Date; revision: number } | null>();
     const current = await (context ? currentQuery.setOptions(context.options()) : currentQuery);

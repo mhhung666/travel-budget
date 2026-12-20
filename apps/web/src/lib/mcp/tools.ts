@@ -376,14 +376,14 @@ const tools = {
     scope: 'itinerary:edit',
     schema: itineraryEditsSchema,
     description:
-      'Propose one atomic batch of itinerary edits. Show reviewUrl for Web confirmation. To remove tickets use update.removeAttachmentIds from get_itinerary(includeAttachments=true) with itinerary:attachments:read and itinerary:attachments:remove. For replacement include uploadIds on that same update. Removal always requires review. ' +
+      'Propose one atomic batch of itinerary edits. Show reviewUrl for Web confirmation. To enrich a booking, use update.ticketDetails with verified public fields from an official HTTPS source and checkedAt. Look up by flight/date or property/branch, never send IDs, codes or private data to search. Skip unknown facts, ask about ambiguous matches. Keep scheduled times and booking terms. To remove tickets use update.removeAttachmentIds from get_itinerary(includeAttachments=true) with itinerary:attachments:read and itinerary:attachments:remove. For replacement include uploadIds on that same update. Removal always requires review. ' +
       editInstructions,
   },
   edit_itinerary: {
     scope: 'itinerary:write',
     schema: directItineraryEditsSchema,
     description:
-      'Immediately apply all edits together without Web review, only on explicit user instructions. Use propose_itinerary_edits for removing or replacing tickets or if times overlap. ' +
+      'Immediately apply all edits together without Web review, only on explicit user instructions. Use propose_itinerary_edits for ticketDetails, removing or replacing tickets, or if times overlap. ' +
       editInstructions,
   },
   propose_expenses: {
@@ -539,7 +539,8 @@ export function listTools(grant: ReadGrant) {
 }
 
 const toolErrorMessages: Record<string, string> = {
-  REVIEW_REQUIRED: 'Remove or replace tickets with propose_itinerary_edits and Web confirmation.',
+  REVIEW_REQUIRED:
+    'Use propose_itinerary_edits and Web confirmation for ticket details, removals or replacements.',
   CONFIRMATION_CODE_IN_TEXT:
     'Send PNR or booking codes only as confirmationCode with itinerary:confirmation:write. Otherwise omit the code.',
   NOT_FOUND: 'Resource not found or not available to this connection.',

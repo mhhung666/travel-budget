@@ -3,7 +3,7 @@ import { AppState, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useIsFocused } from 'expo-router';
 import { idSchema, sortTickets, type Ticket } from '@travel-budget/contracts';
-import { TicketSession, type WalletSnapshot } from '@travel-budget/companion';
+import { ticketCodeKey, TicketSession, type WalletSnapshot } from '@travel-budget/companion';
 import { deviceTickets } from '@/storage/tickets';
 import { ticketSource } from '@/api/ticketSource';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -18,7 +18,9 @@ import { useDisplayFormat } from '@/i18n/useDisplayFormat';
 import { localDate } from '@/i18n/format';
 import { ticketWalletMessages } from '@/i18n/ticketWalletMessages';
 import { formatIcuMessage } from '@/i18n/icu';
-import { spacing, radius, typography } from '@/theme/tokens';
+import { ticketDetailsMessages } from '@/i18n/ticketDetailsMessages';
+import { TicketSummary } from './TicketSummary';
+import { spacing, sizing, typography } from '@/theme/tokens';
 import { TicketPreview } from './TicketPreview';
 
 export function TicketsScreen({ tripId, initial }: { tripId: string; initial?: string }) {
@@ -131,7 +133,8 @@ function Wallet({
           <Booking
             key={current.activityId}
             ticket={current}
-            when={when(current)}
+            tripId={tripId}
+            dayLabel={current.date ?? formatIcuMessage(locale, t.day, { day: current.dayNumber })}
             state={state}
             session={session}
           />
@@ -160,12 +163,14 @@ function Wallet({
 
 function Booking({
   ticket,
-  when,
+  dayLabel,
+  tripId,
   state,
   session,
 }: {
   ticket: Ticket;
-  when: string;
+  dayLabel: string;
+  tripId: string;
   state: WalletSnapshot;
   session: TicketSession;
 }) {
@@ -173,28 +178,26 @@ function Booking({
   const p = usePalette();
   const t = ticketWalletMessages[locale];
   const [copied, setCopied] = useState<'copy' | 'copied' | 'copyFailed'>('copy');
+  const d = ticketDetailsMessages[locale];
+  const [filesOpen, setFilesOpen] = useState(false);
   const id = ticket.activityId;
   const copy = state.copies.get(id);
   const busy = !!state.busy;
   const code = ticket.confirmationCode;
   return (
     <Card>
+      <TicketSummary
+        ticket={ticket}
+        dayLabel={dayLabel}
+        tripId={tripId}
+        canSuggest={state.canSuggest}
+      />
       <View
-        style={{
-          padding: spacing.medium,
-          gap: spacing.small,
-          backgroundColor: p.ticket,
-          borderRadius: radius.card,
-        }}
-      >
-        <Text style={[typography.meta, { color: p.onTicket }]}>{when}</Text>
-        <Text style={[typography.section, { color: p.onTicket, fontWeight: 'bold' }]}>
-          {ticket.title}
-        </Text>
-      </View>
+        style={{ borderTopWidth: sizing.border, borderColor: p.border, borderStyle: 'dashed' }}
+      />
       {!!code.trim() && (
         <View style={{ gap: spacing.small }}>
-          <Copy>{t.code}</Copy>
+          <Copy>{t[ticketCodeKey(ticket)]}</Copy>
           <Text
             selectable
             testID="booking-code"
@@ -219,23 +222,45 @@ function Booking({
           />
         </View>
       )}
-      {ticket.files.map((file, i) => (
+      {ticket.files.length === 1 ? (
         <Action
-          key={file.id}
           variant="secondary"
           icon="ticket"
           disabled={busy}
-          label={
-            formatIcuMessage(locale, file.contentType === 'application/pdf' ? t.pdf : t.image, {
-              index: i + 1,
-            }) +
-            ' · ' +
-            t.full
-          }
-          onPress={() => void session.preview(id, file.id)}
-          testID={'ticket-file-' + i}
+          label={d.show}
+          onPress={() => void session.preview(id, ticket.files[0].id)}
+          testID="ticket-file-0"
         />
-      ))}
+      ) : (
+        ticket.files.length > 1 && (
+          <Action
+            variant="secondary"
+            icon="ticket"
+            disabled={busy}
+            label={d.show + ' · ' + ticket.files.length}
+            onPress={() => setFilesOpen(!filesOpen)}
+            expanded={filesOpen}
+            testID="ticket-files"
+          />
+        )
+      )}
+      {filesOpen &&
+        ticket.files.length > 1 &&
+        ticket.files.map((file, i) => (
+          <Action
+            key={file.id}
+            variant="secondary"
+            icon="ticket"
+            disabled={busy}
+            label={
+              formatIcuMessage(locale, t.voucher, { index: i + 1 }) +
+              ' · ' +
+              file.contentType.split('/')[1].toUpperCase()
+            }
+            onPress={() => void session.preview(id, file.id)}
+            testID={'ticket-file-' + i}
+          />
+        ))}
       {busy && <Notice role="status">{t.working}</Notice>}
       <Copy>
         {copy ? formatIcuMessage(locale, t.until, { date: instant(copy.expires) }) : t.privacy}

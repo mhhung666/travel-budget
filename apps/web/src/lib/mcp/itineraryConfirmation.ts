@@ -23,9 +23,12 @@ export function hasMisplacedCode(input: Proposal) {
   return (
     titles.some((t) => t && label.test(t)) ||
     activities(input).some((a) =>
-      [a.title, a.locationName, 'note' in a ? a.note : undefined].some(
-        (text) => text && label.test(text)
-      )
+      [
+        a.title,
+        a.locationName,
+        'note' in a ? a.note : undefined,
+        ...('ticketDetails' in a && a.ticketDetails ? Object.values(a.ticketDetails.fields) : []),
+      ].some((text) => text && label.test(text))
     )
   );
 }

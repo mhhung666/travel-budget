@@ -1,6 +1,7 @@
 'use client';
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { TicketReview } from './TicketReview';
 import { TravelTimeReview } from './TravelTimeReview';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -131,6 +132,14 @@ export function BatchReview({
                   )}
                 {item.note !== undefined &&
                   field('note' + suffix, t('replaceNote'), item.note, 5000)}
+                {item.kind === 'update' && item.ticketDetails && (
+                  <TicketReview
+                    suggestion={item.ticketDetails}
+                    previous={labels.find((a) => a.id === item.activityId)?.ticketFields}
+                    suffix={suffix}
+                    pending={pending}
+                  />
+                )}
                 <TravelTimeReview
                   previous={
                     item.kind === 'update'

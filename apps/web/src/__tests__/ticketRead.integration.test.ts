@@ -93,6 +93,47 @@ describe.skipIf(!uri || !allowed)('private ticket wallet in isolated MongoDB', (
     expect(mock.sign).not.toHaveBeenCalled();
     expect(mock.head).not.toHaveBeenCalled();
   });
+  it('includes details-only bookings on both platforms and enables the Muse shortcut for admins only', async () => {
+    const db = mongoose.connection.db!;
+    const details = {
+      kind: 'car',
+      fields: { pickup: 'Terminal 1', dropoff: 'Central', vehicle: 'Compact' },
+    };
+    await db.collection('itinerarydays').updateOne(
+      { trip },
+      {
+        $set: {
+          'activities.2.ticketDetails': details,
+          'activities.2.endDayOffset': 2,
+          'activities.2.endTime': '09:20',
+          'activities.2.location': { name: 'Station', lat: 12, lon: 15 },
+        },
+      }
+    );
+    const list = await withLedgerV2(() => mobileTickets(user, group));
+    expect(list).not.toHaveProperty('canSuggest');
+    expect(list).toMatchObject({
+      items: [
+        {},
+        {},
+        {
+          ticketDetails: details,
+          endTime: '09:20',
+          endDayOffset: 2,
+          locationName: 'Station',
+          files: [],
+        },
+      ],
+    });
+    expect(JSON.stringify(list)).not.toContain('"lat"');
+    expect(await getTicketWallet('tripsabc')).toEqual({ success: true, data: list });
+    await db.collection('trips').updateOne({ _id: trip }, { $set: { 'members.0.role': 'admin' } });
+    expect(await getTicketWallet('tripsabc')).toEqual({
+      success: true,
+      data: { ...list, canSuggest: true },
+    });
+    expect(mock.sign).not.toHaveBeenCalled();
+  });
   it('enforces membership, native IDs and activity binding', async () => {
     mock.userId = String(stranger);
     expect(await getTicketWallet('tripsabc')).toMatchObject({ success: false, code: 'NOT_FOUND' });

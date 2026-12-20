@@ -21,6 +21,7 @@ export type LeanActivity = {
   locationName?: string;
   note?: string;
   confirmationCode?: string;
+  ticketDetails?: ActivityDto['ticket_details'];
   attachments?: LeanAttachment[];
 };
 
@@ -71,6 +72,7 @@ export function toDayDto(d: LeanDay, privateFields = true): ItineraryDayDto {
     activities: (d.activities ?? []).map((a) => {
       const dto = toActivityDto(a);
       if (!privateFields) return { ...dto, confirmation_code: '', attachments: [] };
+      if (a.ticketDetails) dto.ticket_details = a.ticketDetails;
       if (a.travelTime)
         dto.travel_time = { mode: a.travelTime.mode, minutes: a.travelTime.minutes };
       return dto;

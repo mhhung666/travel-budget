@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### 2026-12-20 Web 與 Mobile 分類票券
+
+- [票券夾](design/ITINERARY_PRESENTATION.md#p29-分類票券與-p30-資料補充)依機票、飯店和租車顯示時間與地點。圖片及 PDF 收進出示入口，明細可隨票券加密離線保存。
+- 管理員可在 Web 填寫明細，或請 [Muse 查詢公開資料](../apps/web/docs/plans/EXTERNAL_AI.md#p30-票券資料補充)後逐欄確認。航班狀態以查詢時間為準，沒有背景追蹤。
+
 ### 2026-12-19 Web 助理票券與確認碼
 
 - [Muse 行程工具](../apps/web/docs/plans/EXTERNAL_AI.md#p28-行程票券與訂位確認碼)可另行授權填寫確認碼、查看票券清單及核對上傳回執。既有連線不會自動取得新權限，助理讀不到確認碼原文或票券檔案。

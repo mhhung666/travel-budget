@@ -21,6 +21,11 @@ type Day = {
     title: string;
     time?: string | null;
     type: string;
+    ticketDetails?: unknown;
+    endTime?: string | null;
+    endDayOffset?: number | null;
+    locationName?: string;
+    location?: { name?: string } | null;
     attachments?: { key: string; contentType: string; size: number }[];
   }[];
 };
@@ -39,9 +44,16 @@ async function read(db: mongo.Db, actor: string, trip: string, activityId?: stri
       actor,
       async (_, options) => {
         const tripId = new mongo.ObjectId(trip);
-        const parent = await db
-          .collection('trips')
-          .findOne({ _id: tripId }, { ...options(), projection: { startDate: 1 } });
+        const parent = await db.collection('trips').findOne(
+          { _id: tripId },
+          {
+            ...options(),
+            projection: {
+              startDate: 1,
+              members: { $elemMatch: { user: new mongo.ObjectId(actor), role: 'admin' } },
+            },
+          }
+        );
         const start = toDateOnly(parent?.startDate);
         const target = activityId ? new mongo.ObjectId(activityId) : null;
         const days = await db
@@ -56,6 +68,11 @@ async function read(db: mongo.Db, actor: string, trip: string, activityId?: stri
                 'activities.title': 1,
                 'activities.type': 1,
                 'activities.time': 1,
+                'activities.endTime': 1,
+                'activities.endDayOffset': 1,
+                'activities.location.name': 1,
+                'activities.locationName': 1,
+                'activities.ticketDetails': 1,
                 'activities.confirmationCode': 1,
                 'activities.attachments': 1,
               },
@@ -63,14 +80,14 @@ async function read(db: mongo.Db, actor: string, trip: string, activityId?: stri
           )
           .sort({ dayNumber: 1 })
           .toArray();
-        return days.flatMap((day) =>
+        const entries = days.flatMap((day) =>
           (day.activities ?? []).flatMap((a) => {
             if (target && !target.equals(a._id)) return [];
             const confirmationCode = a.confirmationCode ?? '';
             const attachments = a.attachments ?? [];
             if (!Array.isArray(attachments) || typeof confirmationCode !== 'string')
               throw new ReceiptReadError('ATTACHMENT_DATA_INVALID');
-            if (!confirmationCode.trim() && !attachments.length) return [];
+            if (!confirmationCode.trim() && !attachments.length && !a.ticketDetails) return [];
             const files = attachments.map((file) => {
               if (
                 typeof file?.key !== 'string' ||
@@ -93,6 +110,10 @@ async function read(db: mongo.Db, actor: string, trip: string, activityId?: stri
               title: a.title,
               type: a.type,
               time: a.time ?? null,
+              endTime: a.endTime ?? null,
+              endDayOffset: a.endDayOffset ?? null,
+              locationName: a.location?.name || a.locationName || '',
+              ticketDetails: a.ticketDetails,
               confirmationCode,
               dayNumber: day.dayNumber,
               date: start ? dateForDayNumber(start, day.dayNumber) : null,
@@ -102,6 +123,7 @@ async function read(db: mongo.Db, actor: string, trip: string, activityId?: stri
             return [{ ticket: parsed.data, files }];
           })
         );
+        return { entries, canSuggest: !!parent?.members?.length };
       },
       true
     );
@@ -112,8 +134,9 @@ async function read(db: mongo.Db, actor: string, trip: string, activityId?: stri
 }
 
 export async function ticketWallet(db: mongo.Db, actor: string, trip: string) {
-  const entries = await read(db, actor, trip);
+  const { entries, canSuggest } = await read(db, actor, trip);
   return ticketWalletSchema.parse({
+    ...(canSuggest ? { canSuggest: true } : {}),
     tripId: trip.toLowerCase(),
     items: entries.map((entry) => entry.ticket),
   });
@@ -128,7 +151,7 @@ export async function ticketView(
 ) {
   if (!receiptAttachmentIdSchema.safeParse(id).success) throw new ReceiptReadError('NOT_FOUND');
   const resolve = async () => {
-    const entries = await read(db, actor, trip, activityId);
+    const { entries } = await read(db, actor, trip, activityId);
     const file = entries.length === 1 ? entries[0].files.find((file) => file.id === id) : undefined;
     if (!file) throw new ReceiptReadError('NOT_FOUND');
     return file;

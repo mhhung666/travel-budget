@@ -6,6 +6,8 @@ import {
   idSchema,
   itineraryActivityInput,
   travelTimeSchema,
+  ticketSuggestionSchema,
+  type TicketFields,
   type TravelTime,
 } from '@travel-budget/contracts';
 import { ITINERARY_WRITE_LIMITS as limits } from '@/lib/itineraryLimits';
@@ -26,6 +28,7 @@ import {
   type DayDates,
 } from './itineraryProposal';
 
+import { mergeTicketSuggestion } from '../ticketDetails';
 import { ticketId } from './itineraryTickets';
 
 const id = idSchema.toLowerCase();
@@ -75,7 +78,14 @@ const removeAttachmentIds = z
   );
 const change = z.discriminatedUnion('kind', [
   add,
-  update.extend({ removeAttachmentIds: removeAttachmentIds.optional() }),
+  update.extend({
+    removeAttachmentIds: removeAttachmentIds.optional(),
+    ticketDetails: ticketSuggestionSchema
+      .describe(
+        'Propose verified public flight, hotel or car rental facts for this activity. One official source per suggestion. Never include booking codes, personal terms, files or guesses. Requires Web review.'
+      )
+      .optional(),
+  }),
   deletion,
 ]);
 const directChange = z.discriminatedUnion('kind', [add, update, deletion]);
@@ -124,7 +134,17 @@ export const directItineraryEditsSchema = itineraryEditsSchema.safeExtend({
 });
 export type ItineraryEdits = z.infer<typeof itineraryEditsSchema>;
 export type EditDay = ItineraryEdits['edits'][number];
-export type EditLabel = { id: string; title: string; time: string | null; travelTime?: TravelTime };
+export type EditLabel = {
+  id: string;
+  title: string;
+  time: string | null;
+  travelTime?: TravelTime;
+  ticketFields?: TicketFields;
+};
+
+export function hasTicketSuggestions(input: ItineraryEdits) {
+  return input.edits.some((d) => d.changes.some((c) => c.kind === 'update' && c.ticketDetails));
+}
 
 export function editUploadIds(input: ItineraryEdits): string[] {
   return input.edits.flatMap((day) =>
@@ -161,13 +181,42 @@ export function reviewedEdits(input: ItineraryEdits, form: FormData) {
   const field = (key: string) => (form.getAll(key).length === 1 ? form.get(key) : null);
   for (const [i, day] of result.edits.entries()) {
     if (day.dayTitle !== undefined) Object.assign(day, { dayTitle: field('dayTitle:' + i) });
+    const skipped = new Set<string>();
     for (const [j, item] of day.changes.entries()) {
       if (item.kind === 'delete') continue;
+      if (item.kind === 'update' && item.ticketDetails) {
+        // The browser can opt out or correct an offered value. It cannot add
+        // keys, swap a source, change the booking kind, or choose new targets.
+        const values: Record<string, string> = {};
+        for (const key of Object.keys(item.ticketDetails.fields)) {
+          const suffix = ':' + i + ':' + j + ':' + key;
+          if (!form.has('takeTicket' + suffix)) continue;
+          const value = field('ticketValue' + suffix);
+          if (field('takeTicket' + suffix) !== 'on' || typeof value !== 'string') return;
+          values[key] = value;
+        }
+        if (Object.keys(values).length) Object.assign(item.ticketDetails, { fields: values });
+        else {
+          delete item.ticketDetails;
+          if (
+            Object.keys(item).every((k) =>
+              ['kind', 'activityId', 'expectedActivityRevision'].includes(k)
+            )
+          )
+            skipped.add(item.activityId);
+        }
+      }
       for (const key of ['title', 'locationName', 'note', 'confirmationCode'] as const) {
         if (item[key] !== undefined) Object.assign(item, { [key]: field(key + ':' + i + ':' + j) });
       }
     }
+    day.changes = day.changes.filter((c) => c.kind !== 'update' || !skipped.has(c.activityId));
   }
+  if (
+    hasTicketSuggestions(input) &&
+    !result.edits.some((day) => day.changes.length || day.dayTitle || day.order)
+  )
+    return;
   return itineraryEditsSchema.safeParse(result).data;
 }
 
@@ -191,7 +240,8 @@ export function planEdits(
   dates: DayDates,
   calendar: EditSource[],
   resolvedUploads?: { actorId: string; byId: Map<string, StoredDraftAttachment> },
-  grantId?: string
+  grantId?: string,
+  original?: ItineraryEdits
 ) {
   if (input.expectedStartDate !== dates.startDate || input.expectedEndDate !== dates.endDate)
     return { error: 'TRIP_DATES_CHANGED' } as const;
@@ -277,6 +327,7 @@ export function planEdits(
         travelTime,
         uploadIds,
         removeAttachmentIds,
+        ticketDetails,
         ...patch
       } = item;
       const destination = toDate ? byDate.get(toDate) : day;
@@ -285,6 +336,7 @@ export function planEdits(
         (toDate && destination === day) ||
         (!toDate &&
           travelTime === undefined &&
+          !ticketDetails &&
           !Object.keys(patch).length &&
           !uploadIds?.length &&
           !removeAttachmentIds?.length)
@@ -309,9 +361,23 @@ export function planEdits(
         return { error: 'ATTACHMENT_LIMIT' } as const;
       const addedDocs = resolveAttachmentDocs(uploadIds);
       if (addedDocs.some((d) => d === null)) return invalid;
+      let details;
+      if (ticketDetails) {
+        const offered = original?.edits
+          .find((d) => d.date === day.edit.date)
+          ?.changes.find((c) => c.kind === 'update' && c.activityId === item.activityId);
+        details = mergeTicketSuggestion(
+          source.ticketDetails,
+          ticketDetails,
+          destination.edit.date,
+          offered?.kind === 'update' ? offered.ticketDetails : undefined
+        );
+        if (!details) return invalid;
+      }
       const activity = {
         ...source,
         ...patch,
+        ...(details ? { ticketDetails: details } : {}),
         ...(uploadIds?.length || removeAttachmentIds?.length
           ? {
               attachments: [

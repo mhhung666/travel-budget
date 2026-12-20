@@ -13,7 +13,8 @@ export function journeyDays(days: ItineraryDay[]) {
       travelTime: activity.travel_time,
       endTime: activity.end_time,
       endDayOffset: activity.end_day_offset,
-      hasTicket: activity.attachments.length ? (true as const) : undefined,
+      hasTicket:
+        activity.attachments.length || activity.ticket_details ? (true as const) : undefined,
       confirmationCode: activity.confirmation_code,
       attachments: activity.attachments,
     })),

@@ -13,6 +13,7 @@ import {
 } from '@travel-budget/contracts';
 import { activitySchema } from '@/lib/validation';
 import { toDayDto, type LeanDay } from '@/lib/itineraryRead';
+import { selectExportDays } from '@/lib/exporters/itineraryDays';
 import { projectMobileItinerary } from '@/lib/itineraryProjection';
 const fixtures = JSON.parse(
   readFileSync(
@@ -122,6 +123,7 @@ it('member/public/native projections preserve explicit dates and never infer unk
       ...activity,
       endDayOffset: offset,
       travelTime: { mode: 'walk' as const, minutes: 17 },
+      ticketDetails: { kind: 'flight', fields: { seat: 'PRIVATE-SEAT' } },
       attachments: [
         {
           key: 'private-ticket',
@@ -137,12 +139,26 @@ it('member/public/native projections preserve explicit dates and never infer unk
   expect(member.activities.map((a) => a.end_day_offset)).toEqual([0, 1, -1, null, null]);
   const publicDay = toDayDto(raw, false);
   expect(publicDay.activities[0]).not.toHaveProperty('travel_time');
+  expect(publicDay.activities[0]).not.toHaveProperty('ticket_details');
+  expect(member.activities[0].ticket_details?.fields).toEqual({ seat: 'PRIVATE-SEAT' });
+  const exported = selectExportDays(
+    [member],
+    { dayIds: [id], includeNotes: true, includeActivityNotes: true, includeConfirmation: true },
+    true
+  );
+  expect(exported[0].activities[0].confirmation_code).toBe('PRIVATE');
+  expect(JSON.stringify(exported)).not.toMatch(/PRIVATE-SEAT|ticket_details|private-ticket/);
   expect(member.activities[0].travel_time).toEqual({ mode: 'walk', minutes: 17 });
   expect(publicDay.activities.map((a) => a.end_day_offset)).toEqual([0, 1, -1, null, null]);
   expect(JSON.stringify(publicDay)).not.toMatch(/PRIVATE|private-ticket/);
   const mobile = projectMobileItinerary(id, { startDate: new Date('2026-01-12') }, [member]);
   expect(mobile.days[0].activities.map((a) => a.endDayOffset)).toEqual([0, 1, -1, null, null]);
-  expect(JSON.stringify(mobile)).not.toContain('private-ticket');
+  expect(JSON.stringify(mobile)).not.toMatch(/private-ticket|PRIVATE-SEAT|ticketDetails/);
+  const onlyDetails = { ...member.activities[0], confirmation_code: '', attachments: [] };
+  expect(
+    projectMobileItinerary(id, {}, [{ ...member, activities: [onlyDetails] }]).days[0].activities[0]
+      .hasTicket
+  ).toBe(true);
 });
 describe('migration', () => {
   it('backfills only missing values to null and is idempotent/reversible without guessing clocks', async () => {

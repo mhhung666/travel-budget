@@ -110,6 +110,9 @@ it('advertises write-only confirmation codes, append semantics and only reviewed
     expect(description).toContain('PNR');
     expect(description).toContain('itinerary:confirmation:write');
     expect(description).toContain('append tickets');
+    expect(schema.includes('"ticketDetails"')).toBe(name === 'propose_itinerary_edits');
+    expect(schema.includes('"estimatedDeparture"')).toBe(name === 'propose_itinerary_edits');
+    expect(schema).not.toContain('"seat"');
     expect(schema.includes('"removeAttachmentIds"')).toBe(name === 'propose_itinerary_edits');
   }
   expect(find('propose_itinerary_edits').description).toContain('itinerary:attachments:remove');

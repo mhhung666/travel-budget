@@ -996,6 +996,62 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       expect(ctx.days[0].activities).toHaveLength(1);
     }
   );
+  it('preserves ticket details through older native edits and Web reordering until explicitly cleared', async () => {
+    const day = await addDay();
+    const a = await addActivity(day.dayId);
+    const b = await addActivity(day.dayId);
+    const web = {
+      title: 'Rent',
+      type: 'ground_transport' as const,
+      time: '09:00',
+      end_time: '10:00',
+      location: null,
+      location_name: '',
+      note: '',
+      confirmation_code: 'PRIVATE-PNR',
+    };
+    const details = { kind: 'car' as const, fields: { pickup: 'Terminal 1', vehicle: 'Compact' } };
+    const edit = (revision: number, value: typeof details | null) =>
+      mutateItineraryActivity(trip.toString(), day.dayId, {
+        operation: 'update',
+        activity_id: a.activityId!,
+        expected_activity_revision: revision,
+        activity: { ...web, ticket_details: value },
+      });
+    const stored = async () =>
+      (await mongoose.connection.db!.collection('itinerarydays').findOne({ trip }))!.activities;
+    expect((await edit(0, details)).success).toBe(true);
+    const before = await context();
+    expect(JSON.stringify(before)).not.toContain('Compact');
+    expect(
+      await write({
+        operation: 'activity.update',
+        client_request_id: randomUUID(),
+        dayId: day.dayId,
+        activityId: a.activityId,
+        expected_activity_revision: 1,
+        activity,
+      })
+    ).toMatchObject({ status: 'committed' });
+    const loaded = await context();
+    expect(
+      (
+        await updateItineraryDay(trip.toString(), day.dayId, {
+          expected_revision: loaded.days[0].revision,
+          activities: [
+            { ...web, id: b.activityId! },
+            { ...web, id: a.activityId! },
+          ],
+        })
+      ).success
+    ).toBe(true);
+    const rows = await stored();
+    expect(rows[0].ticketDetails).toBeUndefined();
+    expect(rows[1].ticketDetails).toEqual(details);
+    expect((await edit(rows[1].revision, null)).success).toBe(true);
+    expect((await stored())[1].ticketDetails).toBeUndefined();
+    expect((await stored())[1].confirmationCode).toBe('PRIVATE-PNR');
+  });
   it('keeps travel estimates by activity ID through legacy writes, rejects changed retries and allows explicit removal', async () => {
     const day = await addDay();
     const a = await addActivity(day.dayId);

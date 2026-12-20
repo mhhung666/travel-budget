@@ -14,6 +14,7 @@ export type IconName =
   | 'bell'
   | 'plane'
   | 'bed'
+  | 'car'
   | 'train'
   | 'utensils'
   | 'shopping-bag'
@@ -110,6 +111,7 @@ const travelNames = {
 
 // Keep action symbols distinct from category glyphs (notably “other”).
 const actions = {
+  car: 'M4 10l2.3-6h11.4l2.3 6m-16 0h16l2 3v5H2v-5l2-3Zm1 8v2m14-2v2M5 14h2m10 0h2',
   postcard:
     'M4 4.5h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM12.5 8v8m3-8.5h3v3h-3zM4 16l3.5-5 3 4m5-1h3m-3 2.5h2',
   layers: 'M2 8L12 3l10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',

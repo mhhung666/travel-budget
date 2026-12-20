@@ -176,3 +176,36 @@ test('today, tomorrow, most recent old ticket, then undated; stable ties and unt
   assert.equal(ticketFileMatches(file, png), true);
   assert.equal(ticketFileMatches({ ...file, size: 5 }, pdf), false);
 });
+
+test('a saved details-only card loses online controls offline and is invalidated by a changed booking', async () => {
+  const { source, store, session, records } = setup();
+  const stay: Ticket = {
+    ...booking,
+    confirmationCode: '',
+    files: [],
+    endDayOffset: 2,
+    ticketDetails: { kind: 'hotel', fields: { hotelName: 'Harbour', room: 'Twin' } },
+  };
+  source.list = async () => ({ tripId, canSuggest: true, items: [stay] });
+  await session.refresh(true);
+  assert.equal(session.snapshot().canSuggest, true);
+  await session.save(id);
+  assert.equal(records.size, 1);
+  const offline = new TicketSession(source, store);
+  await offline.refresh(false);
+  assert.deepEqual(offline.snapshot().items, [stay]);
+  assert.equal(offline.snapshot().canSuggest, undefined);
+  source.list = async () => ({
+    tripId,
+    items: [
+      {
+        ...stay,
+        ticketDetails: { kind: 'hotel', fields: { hotelName: 'Harbour', room: 'Double' } },
+      },
+    ],
+  });
+  await offline.refresh(true);
+  assert.equal(records.size, 0);
+  assert.equal(offline.snapshot().copies.size, 0);
+  assert.equal(offline.snapshot().canSuggest, undefined);
+});

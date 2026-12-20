@@ -127,13 +127,17 @@ describe('QueryProvider offline startup', () => {
           {
             title: 'Airport',
             confirmation_code: 'TEST-CODE',
+            ticket_details: { kind: 'flight', fields: { seat: 'TEST-SEAT' } },
+            ticketDetails: { kind: 'hotel', fields: { room: 'TEST-ROOM' } },
             attachments: [{ key: 'itinerary/trip/private.pdf' }],
           },
         ],
       };
       client.setQueryData(key, [day]);
       await waitFor(() => expect(storage.get(persistKey)).toContain('Airport'), { timeout: 3000 });
-      expect(storage.get(persistKey)).not.toMatch(/TEST-CODE|private\.pdf/);
+      expect(storage.get(persistKey)).not.toMatch(
+        /TEST-CODE|private\.pdf|TEST-SEAT|TEST-ROOM|ticketDetails|ticket_details/
+      );
       expect(client.getQueryData(key)).toEqual([day]);
     } finally {
       mounted.unmount();

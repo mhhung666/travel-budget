@@ -57,7 +57,7 @@
 
 [一日時間軸](../../../docs/design/ITINERARY_PRESENTATION.md#一日時間軸與交通時間)標出下一站與預留的交通時間，顯示建議出發、緩衝與衝突。
 
-[票券夾](../../../docs/design/ITINERARY_PRESENTATION.md#票券夾)依使用日整理訂位代碼與附件，可放大出示並在私人裝置加密保存七天。PDF 需自建原生包，Expo Go 可驗代碼與圖片。
+[票券夾](../../../docs/design/ITINERARY_PRESENTATION.md#票券夾)依使用日整理訂位代碼與附件，可放大出示並在私人裝置加密保存七天。PDF 需自建原生包，Expo Go 可驗代碼與圖片。機票、飯店和租車的[卡片與補資料流程](../../../docs/design/ITINERARY_PRESENTATION.md#p29-分類票券與-p30-資料補充)共用 Web 規格，管理員在 Web 維護明細和審核提案。
 
 成員可在活動列[記一筆](../../../docs/design/README.md#從活動記帳)，查看日合計、活動總額與我的分攤，展開逐筆明細，從支出回到活動所在日並定位標題。大字級下，時間、標題、記帳與金額各自換行。需連線才能從活動發起記帳。[跨平台驗收](LOCAL_ACCEPTANCE.md#p5-跨平台流程)
 
