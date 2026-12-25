@@ -961,6 +961,7 @@
       "title": "Create New Trip",
       "formDescription": "Fill in the details to create a new trip budget",
       "name": "Trip Name",
+      "nameRequired": "Enter a trip name.",
       "namePlaceholder": "e.g., Japan Kansai Trip",
       "moreDetails": "Add details and dates (optional)",
       "moreDetailsWithFriends": "Add details, dates, and companions (optional)",
@@ -1037,6 +1038,20 @@
     "noActiveTrips": "No unarchived trips right now",
     "noDateGroup": "Dates not set",
     "ongoingBadge": "On trip · Day {day}",
+    "searchPlaceholder": "Search trips",
+    "searchTrips": "Search trips or places",
+    "sortAndFilter": "Sort & filter",
+    "sortTrips": "Sort by",
+    "tripPhase": "Trip status",
+    "allPhases": "Any status",
+    "order": {
+      "default": "Default order",
+      "earliest": "Earliest departure",
+      "latest": "Latest departure"
+    },
+    "matches": "{count, plural, one {# trip found} other {# trips found}}",
+    "noMatchingTrips": "No matching trips",
+    "resetTripView": "Reset",
     "currentGroup": "On trip & upcoming",
     "card": {
       "balanceLabel": "Outstanding balance",

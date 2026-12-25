@@ -1,5 +1,5 @@
 import type { TripWithMembers } from '@/types';
-import { getTripCardStatus } from './tripStatus';
+import { getTripCardStatus, getTripListPhase } from './tripStatus';
 
 /** Stable across equal dates and database return order. */
 export function compareTripIdentity(a: TripWithMembers, b: TripWithMembers): number {
@@ -23,4 +23,43 @@ export function rankTripList(trips: TripWithMembers[], now: Date): TripWithMembe
       return (b.start_date ?? '').localeCompare(a.start_date ?? '') || compareTripIdentity(a, b);
     })
     .map(({ trip }) => trip);
+}
+
+export type TripView = {
+  search: string;
+  phase: 'all' | ReturnType<typeof getTripListPhase>;
+  sort: 'default' | 'earliest' | 'latest';
+};
+export const defaultTripView: TripView = { search: '', phase: 'all', sort: 'default' };
+
+export function matchesTripView(trips: TripWithMembers[], view: TripView, now = new Date()) {
+  const normalize = (text: string) => text.normalize('NFKC').toLowerCase().trim();
+  const query = normalize(view.search);
+  if (!query && view.phase === 'all') return trips;
+  return trips.filter((trip) => {
+    if (view.phase !== 'all' && getTripListPhase(trip, now) !== view.phase) return false;
+    if (!query) return true;
+    const place = trip.destination_location;
+    return [
+      trip.name,
+      place?.name,
+      place?.country,
+      place?.display_name,
+      ...Object.values(place?.names ?? {}),
+    ].some((text) => text && normalize(text).includes(query));
+  });
+}
+
+/** Explicit calendar order belongs to this list only. Keep undated trips last in either direction. */
+export function sortTripsByDeparture(
+  trips: TripWithMembers[],
+  sort: Exclude<TripView['sort'], 'default'>
+) {
+  return [...trips].sort((a, b) => {
+    if (!!a.start_date !== !!b.start_date) return a.start_date ? -1 : 1;
+    const byDay = (a.start_date ?? '')
+      .slice(0, 10)
+      .localeCompare((b.start_date ?? '').slice(0, 10));
+    return (sort === 'earliest' ? byDay : -byDay) || compareTripIdentity(a, b);
+  });
 }

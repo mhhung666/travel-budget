@@ -48,7 +48,7 @@ export function AssistantReviewInbox({
         prefetch={false}
         className="flex min-h-11 items-center gap-2 rounded-lg bg-background px-3 py-2 text-sm hover:underline focus-visible:outline-2 focus-visible:outline-primary"
       >
-        <div className="min-w-0 flex-1 wrap-anywhere">
+        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
           <p className="font-semibold text-primary">{t(draft.label)}</p>
           {draft.trip && <p className="mt-0.5 font-medium">{draft.trip}</p>}
           {connection && <p className="text-xs text-muted-foreground">{connection}</p>}

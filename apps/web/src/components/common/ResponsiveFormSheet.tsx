@@ -18,6 +18,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import { ScrollEndHint } from './ScrollEndHint';
 
 export interface ResponsiveFormSheetProps {
   open: boolean;
@@ -82,6 +83,7 @@ export function ResponsiveFormSheet({
         }}
       >
         {children}
+        {footer && !showingSubview && <ScrollEndHint />}
       </div>
       {subview && (
         <div className="min-h-0 flex-1 overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">

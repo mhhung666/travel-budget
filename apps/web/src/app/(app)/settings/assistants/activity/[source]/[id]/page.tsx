@@ -151,7 +151,7 @@ export default async function Activity({ params, searchParams }: Props) {
                       : value;
               return (
                 <div key={i} className="px-4 py-4">
-                  <h2 className="wrap-anywhere text-sm font-medium">
+                  <h2 className="[overflow-wrap:anywhere] text-sm font-medium">
                     {t('activity.fields.' + field)}
                     {label
                       ? ' · ' + (field === 'categoryBudget' ? categoryName(label) : label)
@@ -165,7 +165,7 @@ export default async function Activity({ params, searchParams }: Props) {
                         <dt className="text-xs text-muted-foreground sm:sr-only">
                           {t('activity.before')}
                         </dt>
-                        <dd className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+                        <dd className="whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground">
                           {render(before)}
                           {beforeType && ' · ' + activityType(beforeType)}
                           {beforeTravelTime && estimate(beforeTravelTime)}
@@ -179,7 +179,7 @@ export default async function Activity({ params, searchParams }: Props) {
                         <dt className="text-xs text-muted-foreground sm:sr-only">
                           {t('activity.after')}
                         </dt>
-                        <dd className="font-medium whitespace-pre-wrap wrap-anywhere">
+                        <dd className="font-medium whitespace-pre-wrap [overflow-wrap:anywhere]">
                           {render(after)}
                           {afterType && ' · ' + activityType(afterType)}
                           {afterTravelTime && estimate(afterTravelTime)}

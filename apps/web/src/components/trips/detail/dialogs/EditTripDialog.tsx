@@ -6,13 +6,8 @@ import { Loader2 } from 'lucide-react';
 import LocationAutocomplete, { LocationOption } from '@/components/location/LocationAutocomplete';
 import { Trip } from '@/types';
 
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { ResponsiveFormSheet } from '@/components/common/ResponsiveFormSheet';
+import { TripNameField } from '@/components/trips/TripNameField';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -91,15 +86,20 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
     }
   }, [open, trip]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!trip) return;
+    if (!trip || isSaving) return;
+    if (!form.name.trim()) {
+      e.currentTarget.reportValidity();
+      return;
+    }
     setIsSaving(true);
     setError('');
 
     try {
       await onSubmit({
         ...form,
+        name: form.name.trim(),
         destination_location: destinationLocation,
       });
     } catch (err: unknown) {
@@ -110,13 +110,38 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
   };
 
   return (
-    <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle>{tTrip('editTrip')}</DialogTitle>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-4 py-4">
+    <ResponsiveFormSheet
+      open={open}
+      onOpenChange={(val) => {
+        if (!val && !isSaving) onClose();
+      }}
+      title={tTrip('editTrip')}
+      desktopClassName="sm:max-w-[500px]"
+      footer={
+        <>
+          <Button
+            className="max-md:hidden"
+            type="button"
+            variant="outline"
+            disabled={isSaving}
+            onClick={onClose}
+          >
+            {tCommon('cancel')}
+          </Button>
+          <Button
+            className="max-md:h-12 max-md:w-full max-md:text-base"
+            form="edit-trip-form"
+            type="submit"
+            disabled={isSaving}
+          >
+            {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {tTrip('saveEdit')}
+          </Button>
+        </>
+      }
+    >
+      <form id="edit-trip-form" onSubmit={handleSubmit}>
+        <fieldset disabled={isSaving} className="min-w-0 space-y-4">
           {error && (
             <Alert variant="destructive">
               <AlertTitle>{tCommon('errorTitle')}</AlertTitle>
@@ -124,20 +149,12 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
             </Alert>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="name">{tTrips('create.name')}</Label>
-            <Input
-              id="name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              required
-            />
-          </div>
-
+          <TripNameField value={form.name} onChange={(name) => setForm({ ...form, name })} />
           <div className="space-y-2">
             <Label htmlFor="description">{tTrips('create.description')}</Label>
             <Textarea
               id="description"
+              maxLength={2000}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               rows={3}
@@ -145,6 +162,7 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
           </div>
 
           <LocationAutocomplete
+            disabled={isSaving}
             value={destinationLocation}
             onChange={setDestinationLocation}
             label={tTrips('create.destination')}
@@ -184,18 +202,8 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
                   })}
             </p>
           )}
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {tCommon('cancel')}
-            </Button>
-            <Button type="submit" disabled={isSaving || !form.name.trim()}>
-              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {tTrip('saveEdit')}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </fieldset>
+      </form>
+    </ResponsiveFormSheet>
   );
 }

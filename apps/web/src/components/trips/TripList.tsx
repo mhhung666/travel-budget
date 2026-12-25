@@ -4,12 +4,13 @@ import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import type { TripWithMembers } from '@/types';
 import { getTripCardStatus } from '@/lib/tripStatus';
-import { rankTripList } from '@/lib/tripListOrder';
+import { rankTripList, sortTripsByDeparture, type TripView } from '@/lib/tripListOrder';
 import TripCard from './TripCard';
 
 interface TripListProps {
   estimates?: ReadonlyMap<string, { currency: string; amount: number }>;
   trips: TripWithMembers[];
+  sort?: TripView['sort'];
   onCopyCode: (code: string) => void;
   onToggleArchive?: (trip: TripWithMembers) => void;
   onQuickExpense?: (trip: TripWithMembers) => void;
@@ -19,6 +20,7 @@ interface TripListProps {
 export default function TripList({
   estimates,
   trips,
+  sort = 'default',
   onCopyCode,
   onToggleArchive,
   onQuickExpense,
@@ -26,45 +28,32 @@ export default function TripList({
 }: TripListProps) {
   const t = useTranslations('trips');
 
-  // 依年份分組（年份取自 start_date）。trips 已按 start_date 新到舊排序、無日期者墊底，
-  // 故順序掃描即可得到 2026 → 2025 → … → 未排定 的分組。
-  // 旅行中與即將出發的旅行（UX #6）抽出置頂：旅行中在前，即將出發依出發日由近到遠。
+  // Manual order is chronological across phases. The default still prioritizes
+  // ongoing and upcoming trips without changing the global quick-add ranking.
   const groups = useMemo(() => {
-    const current: { trip: TripWithMembers; rank: number }[] = [];
-    const rest: TripWithMembers[] = [];
     const now = new Date();
-    for (const trip of rankTripList(trips, now)) {
-      const status = getTripCardStatus(trip, now);
-      if (status.kind === 'ongoing') current.push({ trip, rank: -1 });
-      else if (status.kind === 'upcoming') current.push({ trip, rank: status.daysUntil });
-      else rest.push(trip);
-    }
-    current.sort((a, b) => a.rank - b.rank);
-
+    const ordered =
+      sort === 'default' ? rankTripList(trips, now) : sortTripsByDeparture(trips, sort);
     const result: { key: string; label: string; trips: TripWithMembers[] }[] = [];
-    if (current.length > 0) {
-      result.push({
-        key: 'current',
-        label: t('currentGroup'),
-        trips: current.map((entry) => entry.trip),
-      });
-    }
-    for (const trip of rest) {
-      const year = trip.start_date?.slice(0, 4) ?? null;
-      const key = year === null ? 'no-date' : String(year);
+    for (const trip of ordered) {
+      const status = getTripCardStatus(trip, now);
+      const current =
+        sort === 'default' && (status.kind === 'ongoing' || status.kind === 'upcoming');
+      const year = trip.start_date?.slice(0, 4);
+      const key = current ? 'current' : year || 'no-date';
       const last = result[result.length - 1];
       if (last && last.key === key) {
         last.trips.push(trip);
       } else {
         result.push({
           key,
-          label: year === null ? t('noDateGroup') : String(year),
+          label: current ? t('currentGroup') : year || t('noDateGroup'),
           trips: [trip],
         });
       }
     }
     return result;
-  }, [trips, t]);
+  }, [trips, sort, t]);
 
   if (!trips || trips.length === 0) {
     return null;

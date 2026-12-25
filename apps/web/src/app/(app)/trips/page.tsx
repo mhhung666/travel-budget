@@ -16,6 +16,8 @@ import {
 import type { ActivityExpenseDefaults } from '@travel-budget/contracts';
 import { JourneySpotlight } from '@/components/trips/JourneySpotlight';
 import TripList from '@/components/trips/TripList';
+import { TripListControls } from '@/components/trips/TripListControls';
+import { defaultTripView, matchesTripView } from '@/lib/tripListOrder';
 import EmptyTripsState from '@/components/trips/EmptyTripsState';
 import { TripsPageSkeleton } from '@/components/skeletons';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
@@ -62,6 +64,9 @@ export default function TripsPage() {
 
   const online = useOnlineStatus();
   const [tab, setTab] = useState('active');
+  const activeView = useState(defaultTripView);
+  const archiveView = useState(defaultTripView);
+  const [view, setView] = tab === 'active' ? activeView : archiveView;
   const [archiveTarget, setArchiveTarget] = useState<TripWithMembers | null>(null);
   const [archiveError, setArchiveError] = useState(false);
   const [archiveSending, setArchiveSending] = useState(false);
@@ -96,6 +101,10 @@ export default function TripsPage() {
     [trips]
   );
 
+  const visible = useMemo(
+    () => matchesTripView(tab === 'active' ? activeTrips : archivedTrips, view),
+    [activeTrips, archivedTrips, tab, view]
+  );
   const reloadTrips = () => queryClient.invalidateQueries({ queryKey: tripKeys.list });
 
   const denied =
@@ -179,6 +188,32 @@ export default function TripsPage() {
 
   if (tripsQuery.data === undefined || denied) return feedback;
 
+  const list = (
+    <>
+      <TripListControls key={tab} value={view} count={visible.length} onChange={setView} />
+      {tab === 'active' &&
+        !view.search.trim() &&
+        view.phase === 'all' &&
+        view.sort === 'default' && (
+          <JourneySpotlight
+            trips={activeTrips}
+            version={tripsQuery.dataUpdatedAt}
+            online={online && !tripsQuery.isError}
+            onRecord={openQuickExpense}
+          />
+        )}
+      <TripList
+        estimates={estimates}
+        trips={visible}
+        sort={view.sort}
+        onCopyCode={copyHashCode}
+        onToggleArchive={requestArchive}
+        disabled={!online || archiveSending}
+        onQuickExpense={tab === 'active' ? openQuickExpense : undefined}
+      />
+    </>
+  );
+
   return (
     <div className="container mx-auto max-w-6xl px-4 pb-6 pt-3 md:pt-5">
       {feedback}
@@ -192,7 +227,7 @@ export default function TripsPage() {
         </h1>
         {trips.length > 0 && <TripListClock />}
         {trips.length > 0 && (
-          <div className="min-w-0">
+          <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
             <Button
               onClick={() => setShowCreateModal(true)}
               disabled={!online}
@@ -202,10 +237,6 @@ export default function TripsPage() {
               <Plus size={16} />
               {t('createTrip')}
             </Button>
-          </div>
-        )}
-        {trips.length > 0 && (
-          <div className="min-w-0">
             <Button
               onClick={() => setShowJoinModal(true)}
               disabled={!online}
@@ -219,14 +250,6 @@ export default function TripsPage() {
         )}
       </div>
 
-      {tab === 'active' && activeTrips.length > 0 && (
-        <JourneySpotlight
-          trips={activeTrips}
-          version={tripsQuery.dataUpdatedAt}
-          online={online && !tripsQuery.isError}
-          onRecord={openQuickExpense}
-        />
-      )}
       {trips.length === 0 && tab !== 'archived' ? (
         <EmptyTripsState
           onCreate={() => setShowCreateModal(true)}
@@ -234,15 +257,7 @@ export default function TripsPage() {
           disabled={!online}
         />
       ) : archivedTrips.length === 0 && tab !== 'archived' ? (
-        // 沒有任何封存時維持單一列表，不顯示分頁籤
-        <TripList
-          estimates={estimates}
-          trips={activeTrips}
-          onCopyCode={copyHashCode}
-          onToggleArchive={requestArchive}
-          disabled={!online || archiveSending}
-          onQuickExpense={openQuickExpense}
-        />
+        list
       ) : (
         <Tabs
           value={tab}
@@ -250,7 +265,7 @@ export default function TripsPage() {
             if (!sending.current) setTab(value);
           }}
         >
-          <TabsList className="mb-6 flex h-auto justify-start gap-2 rounded-none border-b bg-transparent p-0">
+          <TabsList className="mb-3 flex h-auto justify-start gap-2 rounded-none border-b bg-transparent p-0">
             <TabsTrigger
               ref={activeTab}
               value="active"
@@ -284,28 +299,16 @@ export default function TripsPage() {
                 </Button>
               </div>
             ) : (
-              <TripList
-                estimates={estimates}
-                trips={activeTrips}
-                onCopyCode={copyHashCode}
-                onToggleArchive={requestArchive}
-                disabled={!online || archiveSending}
-                onQuickExpense={openQuickExpense}
-              />
+              list
             )}
           </TabsContent>
 
           <TabsContent value="archived">
-            {archivedTrips.length === 0 && (
+            {archivedTrips.length === 0 ? (
               <p className="py-12 text-center text-muted-foreground">{t('noArchivedTrips')}</p>
+            ) : (
+              list
             )}
-            <TripList
-              estimates={estimates}
-              trips={archivedTrips}
-              onCopyCode={copyHashCode}
-              onToggleArchive={requestArchive}
-              disabled={!online || archiveSending}
-            />
           </TabsContent>
         </Tabs>
       )}

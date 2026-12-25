@@ -200,3 +200,61 @@ it('disables online-only header/archive controls offline', async () => {
   expect(screen.getByRole('menuitem', { name: 'archive' })).toHaveAttribute('data-disabled');
   expect(h.archive).not.toHaveBeenCalled();
 });
+
+it('keeps search, date order and phase local to each tab and preserves the quick expense target', async () => {
+  const first = {
+    ...trip('b'),
+    name: 'Tokyo',
+    start_date: '2020-01-03',
+    end_date: '2020-01-03',
+    destination_location: {
+      name: 'Tokyo',
+      names: { zh: '東京' },
+      display_name: 'Tokyo, Japan',
+      lat: 35,
+      lon: 140,
+    },
+  };
+  const latest = { ...trip('c'), name: 'Osaka', start_date: '2024-01-01', end_date: '2024-01-01' };
+  const undated = { ...trip('d'), name: 'TBD', start_date: null, end_date: null };
+  rows = [undated, latest, first, { ...trip('e', true), name: 'Old trip' }];
+  client.setQueryData(tripKeys.list, rows);
+  mount();
+  const user = userEvent.setup();
+  const search = () => screen.getByRole('searchbox', { name: 'searchTrips' });
+  const cards = () =>
+    Array.from(
+      document.querySelectorAll<HTMLElement>('[data-trip-card]'),
+      (card) => card.dataset.tripCard
+    );
+  await user.click(screen.getByRole('button', { name: 'sortAndFilter' }));
+  await user.selectOptions(screen.getByLabelText('sortTrips'), 'earliest');
+  expect(cards()).toEqual(['b', 'c', 'd']);
+  await user.selectOptions(screen.getByLabelText('sortTrips'), 'latest');
+  expect(cards()).toEqual(['c', 'b', 'd']);
+  await user.selectOptions(screen.getByLabelText('tripPhase'), 'unscheduled');
+  expect(cards()).toEqual(['d']);
+  await user.selectOptions(screen.getByLabelText('tripPhase'), 'all');
+  await user.type(search(), '東京');
+  expect(cards()).toEqual(['b']);
+  await user.click(screen.getByRole('button', { name: 'card.quickExpense' }));
+  expect(screen.getByText('expense-for-codeb')).toBeVisible();
+  await user.click(screen.getByRole('tab', { name: 'tabArchived (1)' }));
+  expect(search()).toHaveValue('');
+  await user.type(search(), 'old');
+  expect(cards()).toEqual(['e']);
+  expect(screen.queryByRole('button', { name: 'card.quickExpense' })).toBeNull();
+  await user.click(screen.getByRole('tab', { name: 'tabActive (3)' }));
+  expect(search()).toHaveValue('東京');
+  expect(cards()).toEqual(['b']);
+  await user.clear(search());
+  await user.type(search(), ' ＯＳＡＫＡ ');
+  expect(cards()).toEqual(['c']);
+  await user.type(search(), 'no match');
+  expect(screen.getByText(/noMatchingTrips/)).toBeVisible();
+  expect(cards()).toEqual([]);
+  await user.click(screen.getByRole('button', { name: 'resetTripView' }));
+  expect(cards()).toEqual(['c', 'b', 'd']);
+  expect(client.getQueryData(tripKeys.list)).toEqual([undated, latest, first, rows[3]]);
+  expect(h.read).not.toHaveBeenCalled();
+});

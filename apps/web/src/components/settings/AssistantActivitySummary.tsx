@@ -14,7 +14,7 @@ export function AssistantActivitySummary({ summary }: { summary?: ActivitySummar
       ' ' +
       new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 2 }).format(amount);
   return (
-    <p className="mt-1 line-clamp-2 text-sm font-medium wrap-anywhere tabular-nums">
+    <p className="mt-1 line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] tabular-nums">
       {[money, title].filter(Boolean).join(' · ') || t('changeCount', { count })}
     </p>
   );

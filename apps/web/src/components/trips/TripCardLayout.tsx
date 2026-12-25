@@ -35,12 +35,12 @@ export function TripCardLayout({
 }) {
   return (
     <div className="pointer-events-none flex h-full flex-col">
-      <div className="space-y-3 p-4">
+      <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex min-h-12 items-start gap-2">
           <div className="min-w-0 flex-1 pt-2">{title}</div>
           <div className="pointer-events-auto relative z-10 shrink-0">{more}</div>
         </div>
-        <div className="space-y-1 text-sm text-muted-foreground">
+        <div className="mb-auto space-y-1 text-sm text-muted-foreground">
           <div>{status}</div>
           <div>{dates}</div>
           <div>{members}</div>
@@ -63,7 +63,7 @@ export function TripCardLayout({
 export function TripCardSummary({
   left,
   right,
-  characters = 9,
+  characters = 7,
 }: {
   left: ReactNode;
   right: ReactNode;
@@ -89,9 +89,9 @@ export function TripCardSummary({
       ref={ref}
       data-trip-summary
       data-stacked={stacked}
-      className="trip-card-summary relative grid gap-3 text-xl tabular-nums"
+      className="trip-card-summary relative grid gap-3 text-right text-xl tabular-nums [&_dd]:[overflow-wrap:anywhere]"
       style={{
-        gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${Math.max(9, characters + 1)}ch + 12px)), 1fr))`,
+        gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${Math.max(8, characters + 1)}ch + 12px)), 1fr))`,
       }}
     >
       <div className="min-w-0 space-y-1">{left}</div>
@@ -102,7 +102,7 @@ export function TripCardSummary({
 
 export function TripCardSkeleton({ archived = false }: { archived?: boolean }) {
   const line = (width: string, height = 'h-5') => (
-    <Skeleton className={`${height} ${width} max-w-full animate-none`} />
+    <Skeleton className={`${height} ${width} max-w-full animate-none [dl_&]:ml-auto`} />
   );
   return (
     <TripCardFrame aria-hidden="true" data-trip-card-skeleton>

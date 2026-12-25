@@ -20,7 +20,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { TripNameField } from './TripNameField';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
@@ -110,7 +110,9 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     !confirmation.frozen && !!capabilities.data && !codes.includes(baseCurrency);
   const readOnlyCurrency =
     !pickerOpen && codes.length === 1 && codes[0] === 'TWD' && baseCurrency === 'TWD';
-  const canChoose = !!capabilities.data && codes.length > 0;
+  // Retain the last known candidates for inspection after a failed refresh.
+  // During a refresh stale choices cannot be selected or submitted.
+  const canChoose = online && capabilities.fetchStatus === 'idle' && codes.length > 0;
   const capabilityReady = online && capabilities.isSuccess && capabilities.fetchStatus === 'idle';
   const account = useCurrentUser(open && online && !confirmation.frozen);
   const suggested = account.data?.preferred_currency;
@@ -125,7 +127,8 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     setPickerOpen(false);
   };
   const changeCurrency = (code: string) => {
-    if (!inFlight.current && !confirmation.frozen && codes.includes(code)) setBaseCurrency(code);
+    if (!inFlight.current && !confirmation.frozen && canChoose && codes.includes(code))
+      setBaseCurrency(code);
   };
 
   const [formData, setFormData] = useState({
@@ -267,8 +270,12 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     }
   }, [open, submitting, confirmation.recovering, isConfirmationCurrent, record, finish]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!formData.name.trim()) {
+      e.currentTarget.reportValidity();
+      return;
+    }
     if (
       inFlight.current ||
       !canSubmit ||
@@ -289,6 +296,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
           client_request_id: uuid,
           base_currency: baseCurrency,
           ...formData,
+          name: formData.name.trim(),
           start_date: formData.start_date || null,
           end_date: formData.end_date || null,
         },
@@ -358,7 +366,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                   codes={codes}
                   value={baseCurrency}
                   title={tCreation('title')}
-                  disabled={locked}
+                  disabled={locked || !canChoose}
                   autoFocusSearch={false}
                   enterSelection="navigated"
                   layout="sheet"
@@ -476,21 +484,12 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                 </Alert>
               )}
 
-              <div className="space-y-2">
-                <Label htmlFor="name">{t('create.name')}</Label>
-                <Input
-                  id="name"
-                  maxLength={100}
-                  value={formData.name}
-                  placeholder={t('create.namePlaceholder')}
-                  onChange={(e) => {
-                    if (!inFlight.current && !confirmation.frozen)
-                      setFormData({ ...formData, name: e.target.value });
-                  }}
-                  required
-                />
-              </div>
-
+              <TripNameField
+                value={formData.name}
+                onChange={(name) => {
+                  if (!inFlight.current && !confirmation.frozen) setFormData({ ...formData, name });
+                }}
+              />
               <div className="space-y-2">
                 <Label htmlFor="trip-base" id="trip-base-label">
                   {tLedger('baseCurrency')}
@@ -524,7 +523,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                     value={baseCurrency}
                     onSelect={changeCurrency}
                     title={tCreation('title')}
-                    disabled={locked}
+                    disabled={locked || !canChoose}
                     trigger={currencyTrigger}
                     onCloseAutoFocus={(event) => {
                       event.preventDefault();
@@ -613,7 +612,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                   <Button
                     type="button"
                     variant="ghost"
-                    className="w-full justify-between px-2 text-muted-foreground"
+                    className="h-auto min-h-12 w-full justify-between px-2 whitespace-normal text-muted-foreground"
                   >
                     <span>
                       {friends.length > 0
@@ -675,33 +674,29 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                   {friends.length > 0 && (
                     <div className="space-y-2">
                       <Label>{t('create.inviteFriends')}</Label>
-                      <ScrollArea className="max-h-40 rounded-md border">
-                        <div className="space-y-1 p-2">
-                          {friends.map((f) => (
-                            <label
-                              key={f.user.id}
-                              className="flex cursor-pointer items-center gap-3 rounded-md p-2 transition-colors hover:bg-accent"
-                            >
-                              <Checkbox
-                                checked={selectedFriends.has(f.user.id)}
-                                onCheckedChange={() => toggleFriend(f.user.id)}
-                              />
-                              <Avatar className="h-8 w-8">
-                                <AvatarImage
-                                  src={f.user.avatar_url ?? ''}
-                                  alt={f.user.display_name}
-                                />
-                                <AvatarFallback className="bg-primary text-xs font-medium text-primary-foreground">
-                                  {f.user.display_name.charAt(0).toUpperCase()}
-                                </AvatarFallback>
-                              </Avatar>
-                              <span className="min-w-0 flex-1 truncate text-sm">
-                                {f.user.display_name}
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      </ScrollArea>
+                      <div className="space-y-1 rounded-lg border p-2">
+                        {friends.map((f) => (
+                          <label
+                            key={f.user.id}
+                            className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md p-2 transition-colors hover:bg-accent has-[[data-state=checked]]:bg-primary/10"
+                          >
+                            <Checkbox
+                              className="size-6 rounded-md"
+                              checked={selectedFriends.has(f.user.id)}
+                              onCheckedChange={() => toggleFriend(f.user.id)}
+                            />
+                            <Avatar aria-hidden className="h-8 w-8">
+                              <AvatarImage src={f.user.avatar_url ?? ''} alt="" />
+                              <AvatarFallback className="bg-primary text-xs font-medium text-primary-foreground">
+                                {f.user.display_name.charAt(0).toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
+                              {f.user.display_name}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </CollapsibleContent>

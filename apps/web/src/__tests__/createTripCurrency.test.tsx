@@ -5,6 +5,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CreateTripDialog from '@/components/trips/CreateTripDialog';
+import EditTripDialog from '@/components/trips/detail/dialogs/EditTripDialog';
+import type { Trip } from '@/types';
 import { expectNoSeriousAxeViolations } from '@/test/axe';
 import zh from '@/i18n/messages/zh.json';
 import cn from '@/i18n/messages/zh-CN.json';
@@ -153,6 +155,58 @@ it('only uses the preferred currency when explicitly requested, without creating
   expect(h.confirm.mock.calls[0][1].body).toMatchObject({ name: 'Trip', base_currency: 'USD' });
 });
 
+it.each(['', '　  '])(
+  'focuses and describes a missing name before queuing a trip (%j)',
+  async (value) => {
+    mount();
+    await ready();
+    const user = userEvent.setup();
+    if (value) await user.type(name(), value);
+    await user.click(create());
+    expect(name()).toHaveFocus();
+    expect(name()).toHaveAttribute('aria-invalid', 'true');
+    expect(name()).toHaveAccessibleDescription(en.trips.create.nameRequired);
+    expect(h.confirm).not.toHaveBeenCalled();
+    await user.type(name(), '  Kyoto  ');
+    expect(name()).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(en.trips.create.nameRequired)).toBeNull();
+    await user.click(create());
+    await waitFor(() => expect(h.confirm).toHaveBeenCalledOnce());
+    expect(h.confirm.mock.calls[0][1].body.name).toBe('Kyoto');
+  }
+);
+
+it('lets an editor correct blank names with the same inline error and preserves date-only values', async () => {
+  const submit = vi.fn().mockResolvedValue(undefined);
+  const trip = {
+    id: 'id',
+    name: 'Osaka',
+    start_date: '2026-12-31',
+    end_date: '2027-01-02',
+  } as Trip;
+  render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Taipei">
+      <EditTripDialog open onClose={vi.fn()} onSubmit={submit} trip={trip} />
+    </NextIntlClientProvider>
+  );
+  const user = userEvent.setup();
+  await user.clear(name());
+  const save = screen.getByRole('button', { name: en.trip.saveEdit });
+  await user.click(save);
+  expect(submit).not.toHaveBeenCalled();
+  expect(name()).toHaveFocus();
+  expect(name()).toHaveAccessibleDescription(en.trips.create.nameRequired);
+  await user.type(name(), ' Osaka winter ');
+  await user.click(save);
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: 'Osaka winter',
+      start_date: trip.start_date,
+      end_date: trip.end_date,
+    })
+  );
+});
+
 it('keeps TWD and editable name while loading, and guards both button and form submission', async () => {
   const pending = deferred<ReturnType<typeof success>>();
   h.read.mockReturnValue(pending.promise);
@@ -269,6 +323,7 @@ it('background refresh preserves selected currency and input, blocks submission 
   });
   await waitFor(() => expect(create()).toBeDisabled());
   expect(field()).toHaveTextContent('USD');
+  expect(field()).toBeDisabled();
   expect(name()).toHaveFocus();
   fireEvent.submit(form());
   expect(h.confirm).not.toHaveBeenCalled();
