@@ -48,12 +48,14 @@ export default function ChecklistsPage() {
   const guard = async (p: Promise<unknown>) => {
     try {
       await p;
-    } catch (err: unknown) {
+      return true;
+    } catch {
       toast({
         title: tCommon('errorTitle'),
-        description: err instanceof Error ? err.message : String(err),
+        description: t('changeFailed'),
         variant: 'destructive',
       });
+      return false;
     }
   };
 

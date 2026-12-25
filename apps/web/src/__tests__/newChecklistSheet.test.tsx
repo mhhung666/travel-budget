@@ -100,3 +100,37 @@ it('lets a shopper tap the item label without mixing it up with logging a paymen
   await user.click(screen.getByText('Rail pass'));
   expect(onToggle).toHaveBeenCalledTimes(1);
 });
+
+it('does not offer a temporary checklist item for updates before the server confirms it', async () => {
+  const onToggle = vi.fn();
+  const user = userEvent.setup();
+  const row = (id: string) => (
+    <ChecklistItemRow
+      item={{
+        id,
+        text: 'Station ticket',
+        done: false,
+        done_by: [],
+        assignee_id: null,
+        assignee_name: null,
+      }}
+      kind="packing"
+      members={[]}
+      checked={false}
+      canEdit
+      onToggle={onToggle}
+      onAssign={vi.fn()}
+      onRemove={vi.fn()}
+    />
+  );
+  const view = render(row('optimistic-01'));
+  expect(screen.getByRole('status')).toHaveTextContent('pendingSave');
+  expect(screen.getByRole('checkbox')).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'itemActions' })).toBeDisabled();
+  await user.click(screen.getByText('Station ticket'));
+  expect(onToggle).not.toHaveBeenCalled();
+  view.rerender(row('confirmed'));
+  expect(screen.queryByRole('status')).toBeNull();
+  await user.click(screen.getByText('Station ticket'));
+  expect(onToggle).toHaveBeenCalledExactlyOnceWith(true);
+});

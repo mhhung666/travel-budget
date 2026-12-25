@@ -102,6 +102,45 @@ describe('form input recovery', () => {
     expect(input).toHaveValue('中文選字');
   });
 
+  it.each(['', '下一筆'])(
+    'restores a failed checklist entry without overwriting %s',
+    async (next) => {
+      let done!: (success: boolean) => void;
+      const pending = new Promise<boolean>((resolve) => {
+        done = resolve;
+      });
+      render(
+        <ChecklistCard
+          checklist={{
+            id: 'list',
+            trip_id: 'trip',
+            title: 'List',
+            kind: 'todo',
+            items: [],
+            created_at: '',
+            updated_at: '',
+          }}
+          members={[]}
+          currentUserId="me"
+          canEdit
+          onAddItem={() => pending}
+          onToggleItem={vi.fn()}
+          onAssignItem={vi.fn()}
+          onRemoveItem={vi.fn()}
+          onRename={vi.fn()}
+          onDelete={vi.fn()}
+        />
+      );
+      const input = screen.getByRole('textbox', { name: 'itemPlaceholder' });
+      fireEvent.change(input, { target: { value: '護照' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(input).toHaveValue('');
+      if (next) fireEvent.change(input, { target: { value: next } });
+      await act(async () => done(false));
+      expect(input).toHaveValue(next || '護照');
+    }
+  );
+
   it('does not commit a tag or checklist item during composition', () => {
     const tags = vi.fn();
     const add = vi.fn();

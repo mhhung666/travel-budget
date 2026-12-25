@@ -1912,6 +1912,8 @@
         "items": ["常备药", "护照复印件", "证件照", "保险证明"]
       }
     },
+    "pendingSave": "等待保存确认…",
+    "changeFailed": "无法确认清单是否已更新。请刷新清单后重试。",
     "itemActions": "项目操作",
     "assignTo": "指派给",
     "kinds": {

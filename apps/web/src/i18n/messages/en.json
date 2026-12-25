@@ -1923,6 +1923,8 @@
         "items": ["Medications", "Passport copy", "ID photos", "Insurance proof"]
       }
     },
+    "pendingSave": "Waiting for confirmation…",
+    "changeFailed": "Could not confirm the change. Refresh the list before trying again.",
     "itemActions": "Item actions",
     "assignTo": "Assign to",
     "kinds": {

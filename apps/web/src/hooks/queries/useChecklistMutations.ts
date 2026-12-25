@@ -43,11 +43,24 @@ interface ChecklistMutationContext {
 
 const optimisticId = () => `optimistic-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-/**
- * Checklist mutations update the local cache immediately. Errors restore the
- * snapshot; successful responses reconcile only the affected list or item so
- * a broad refetch cannot overwrite another optimistic edit.
- */
+// A background read can have replaced the pending row with either an older
+// list or the already-committed row before this response arrives.
+function confirmAdded<T extends { id: string }>(rows: T[], pendingId: string, saved: T) {
+  if (rows.some((row) => row.id === saved.id)) return rows.filter((row) => row.id !== pendingId);
+  const index = rows.findIndex((row) => row.id === pendingId);
+  if (index < 0) return [...rows, saved];
+  return rows.map((row, i) => (i === index ? saved : row));
+}
+
+// Never roll a whole trip back to an earlier snapshot. Another item may
+// already have its real ID or another member's progress by the time this fails.
+function restoreRemoved<T extends { id: string }>(current: T[], before: T[], id: string) {
+  const at = before.findIndex((row) => row.id === id);
+  if (at < 0 || current.some((row) => row.id === id)) return current;
+  return [...current.slice(0, at), before[at], ...current.slice(at)];
+}
+
+/** Reconcile only the list or item touched by this particular mutation. */
 export function useChecklistMutations(tripId: string) {
   const queryClient = useQueryClient();
   const checklistsKey = tripKeys.checklists(tripId);
@@ -58,15 +71,20 @@ export function useChecklistMutations(tripId: string) {
     return { previous: queryClient.getQueryData<Checklist[]>(checklistsKey) };
   };
 
-  const rollback = (_error: unknown, _variables: unknown, context?: ChecklistMutationContext) => {
-    if (context?.previous !== undefined) {
-      queryClient.setQueryData(checklistsKey, context.previous);
-    }
+  const discardNewList = (
+    _error: unknown,
+    _variables: unknown,
+    context?: { optimisticId: string }
+  ) => {
+    if (!context) return;
+    queryClient.setQueryData<Checklist[]>(checklistsKey, (old) =>
+      old?.filter((list) => list.id !== context.optimisticId)
+    );
   };
 
   const patchChecklist = (checklistId: string, updater: (checklist: Checklist) => Checklist) => {
-    queryClient.setQueryData<Checklist[]>(checklistsKey, (old = []) =>
-      old.map((checklist) => (checklist.id === checklistId ? updater(checklist) : checklist))
+    queryClient.setQueryData<Checklist[]>(checklistsKey, (old) =>
+      old?.map((checklist) => (checklist.id === checklistId ? updater(checklist) : checklist))
     );
   };
 
@@ -90,10 +108,11 @@ export function useChecklistMutations(tripId: string) {
       ]);
       return { ...context, optimisticId: id };
     },
-    onError: rollback,
+    onError: discardNewList,
     onSuccess: (created, _title, context) => {
-      queryClient.setQueryData<Checklist[]>(checklistsKey, (old = []) =>
-        old.map((checklist) => (checklist.id === context.optimisticId ? created : checklist))
+      queryClient.setQueryData<Checklist[]>(
+        checklistsKey,
+        (old) => old && confirmAdded(old, context.optimisticId, created)
       );
     },
   });
@@ -126,10 +145,11 @@ export function useChecklistMutations(tripId: string) {
       ]);
       return { ...context, optimisticId: id };
     },
-    onError: rollback,
+    onError: discardNewList,
     onSuccess: (created, _variables, context) => {
-      queryClient.setQueryData<Checklist[]>(checklistsKey, (old = []) =>
-        old.map((checklist) => (checklist.id === context.optimisticId ? created : checklist))
+      queryClient.setQueryData<Checklist[]>(
+        checklistsKey,
+        (old) => old && confirmAdded(old, context.optimisticId, created)
       );
     },
   });
@@ -142,11 +162,17 @@ export function useChecklistMutations(tripId: string) {
       patchChecklist(checklistId, (checklist) => ({ ...checklist, title }));
       return context;
     },
-    onError: rollback,
-    onSuccess: (updated, { checklistId }) => {
+    onError: (_error, { checklistId, title }, context) => {
+      const before = context?.previous?.find((list) => list.id === checklistId);
+      if (!before) return;
+      patchChecklist(checklistId, (list) =>
+        list.title === title ? { ...list, title: before.title } : list
+      );
+    },
+    onSuccess: (updated, { checklistId, title }) => {
       patchChecklist(checklistId, (checklist) => ({
         ...checklist,
-        title: updated.title,
+        title: checklist.title === title ? updated.title : checklist.title,
         updated_at: updated.updated_at,
       }));
     },
@@ -161,7 +187,12 @@ export function useChecklistMutations(tripId: string) {
       );
       return context;
     },
-    onError: rollback,
+    onError: (_error, id, context) => {
+      queryClient.setQueryData<Checklist[]>(
+        checklistsKey,
+        (current) => current && restoreRemoved(current, context?.previous ?? [], id)
+      );
+    },
   });
 
   const addItem = useMutation({
@@ -186,20 +217,25 @@ export function useChecklistMutations(tripId: string) {
       }));
       return { ...context, optimisticId: id };
     },
-    onError: rollback,
+    onError: (_error, { checklistId }, context) => {
+      if (!context) return;
+      patchChecklist(checklistId, (list) => ({
+        ...list,
+        items: list.items.filter((item) => item.id !== context.optimisticId),
+      }));
+    },
     onSuccess: (updated, { checklistId }, context) => {
-      const previousItems =
-        context.previous?.find((checklist) => checklist.id === checklistId)?.items ?? [];
-      const serverItem = updated.items.find(
-        (item) => !previousItems.some((previousItem) => previousItem.id === item.id)
-      );
-      if (!serverItem) return;
-      patchChecklist(checklistId, (checklist) => ({
-        ...checklist,
-        updated_at: updated.updated_at,
-        items: checklist.items.map((item) =>
-          item.id === context.optimisticId ? serverItem : item
-        ),
+      // addChecklistItem returns the transaction's own read after a single
+      // $push. The first unfamiliar ID can belong to another, concurrent add.
+      const serverItem = updated.items.at(-1);
+      if (!serverItem) {
+        void queryClient.invalidateQueries({ queryKey: checklistsKey });
+        return;
+      }
+      patchChecklist(checklistId, (list) => ({
+        ...list,
+        updated_at: updated.updated_at > list.updated_at ? updated.updated_at : list.updated_at,
+        items: confirmAdded(list.items, context.optimisticId, serverItem),
       }));
     },
   });
@@ -243,7 +279,16 @@ export function useChecklistMutations(tripId: string) {
       }));
       return context;
     },
-    onError: rollback,
+    onError: (_error, { checklistId, itemId }, context) => {
+      const before = context?.previous
+        ?.find((list) => list.id === checklistId)
+        ?.items.find((item) => item.id === itemId);
+      if (!before) return;
+      patchChecklist(checklistId, (list) => ({
+        ...list,
+        items: list.items.map((item) => (item.id === itemId ? before : item)),
+      }));
+    },
     onSuccess: (updated, { checklistId, itemId }) => {
       const serverItem = updated.items.find((item) => item.id === itemId);
       if (!serverItem) return;
@@ -266,7 +311,14 @@ export function useChecklistMutations(tripId: string) {
       }));
       return context;
     },
-    onError: rollback,
+    onError: (_error, { checklistId, itemId }, context) => {
+      const before = context?.previous?.find((list) => list.id === checklistId);
+      if (!before) return;
+      patchChecklist(checklistId, (list) => ({
+        ...list,
+        items: restoreRemoved(list.items, before.items, itemId),
+      }));
+    },
     onSuccess: (updated, { checklistId }) => {
       patchChecklist(checklistId, (checklist) => ({
         ...checklist,

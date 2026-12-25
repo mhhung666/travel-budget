@@ -54,6 +54,9 @@ export default function ChecklistItemRow({
 
   const initial = (item.assignee_name || '?').charAt(0).toUpperCase();
   const showAssign = kind === 'todo';
+  // Until addChecklistItem returns, there is no server ID to check or delete.
+  const pending = item.id.startsWith('optimistic-');
+  const locked = !canEdit || busy || pending;
   const packedCount = item.done_by.length;
   // 購物清單勾選（買到了）後浮出「記一筆」——把清單接上記帳。
   const showLogExpense = kind === 'shopping' && checked && !!onLogExpense;
@@ -63,12 +66,12 @@ export default function ChecklistItemRow({
       <label
         className={cn(
           'flex min-h-11 min-w-0 flex-[1_1_7rem] items-center gap-2 [overflow-wrap:anywhere]',
-          canEdit && !busy && 'cursor-pointer'
+          !locked && 'cursor-pointer'
         )}
       >
         <Checkbox
           checked={checked}
-          disabled={!canEdit || busy}
+          disabled={locked}
           onCheckedChange={(v) => onToggle(v === true)}
           aria-label={item.text}
         />
@@ -78,6 +81,11 @@ export default function ChecklistItemRow({
           {item.text}
         </span>
       </label>
+      {pending && canEdit && (
+        <span role="status" className="text-xs text-muted-foreground">
+          {t('pendingSave')}
+        </span>
+      )}
 
       {/* shopping：勾選後浮出「記一筆」，帶品名開支出表單 */}
       {showLogExpense && (
@@ -87,7 +95,7 @@ export default function ChecklistItemRow({
           className="h-auto min-h-11 min-w-11 max-w-full gap-1 whitespace-normal px-2 text-xs text-primary hover:text-primary"
           aria-label={t('logExpense')}
           onClick={onLogExpense}
-          disabled={busy}
+          disabled={busy || pending}
         >
           <DollarSign className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">{t('logExpense')}</span>
@@ -121,7 +129,7 @@ export default function ChecklistItemRow({
               variant="ghost"
               size="icon"
               className="h-7 w-7 shrink-0 text-muted-foreground"
-              disabled={busy}
+              disabled={busy || pending}
               aria-label={t('itemActions')}
             >
               <MoreVertical className="h-4 w-4" />

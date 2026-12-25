@@ -148,6 +148,8 @@ describe('QueryProvider offline startup', () => {
     const key = tripKeys.itinerary('trip');
     const beforeDelete = [{ id: 'day', activities: [{ id: 'removed' }] }];
     snapshot.setQueryData(key, beforeDelete);
+    const list = [{ id: 'daily', items: [{ id: 'optimistic-unconfirmed' }] }];
+    snapshot.setQueryData(tripKeys.checklists('trip'), list);
     const linked = [{ id: 'expense', activity_id: 'removed' }];
     snapshot.setQueryData(tripKeys.expenses('trip'), linked);
     snapshot.setQueryData(tripKeys.activityExpenses('trip'), { groups: [] });
@@ -162,6 +164,10 @@ describe('QueryProvider offline startup', () => {
     );
     const restored = await createQueryPersister(scope).restoreClient();
     const queries = restored?.clientState.queries;
+    expect(queries?.find((q) => q.queryKey[2] === 'checklists')?.state).toMatchObject({
+      data: list,
+      isInvalidated: true,
+    });
     expect(queries?.find((q) => q.queryKey[2] === 'itinerary')?.state).toMatchObject({
       data: beforeDelete,
       isInvalidated: true,

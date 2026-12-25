@@ -1912,6 +1912,8 @@
         "items": ["常備藥", "護照影本", "證件照", "保險證明"]
       }
     },
+    "pendingSave": "等待儲存確認…",
+    "changeFailed": "無法確認清單是否已更新。請重新整理清單，再試一次。",
     "itemActions": "項目操作",
     "assignTo": "指派給",
     "kinds": {

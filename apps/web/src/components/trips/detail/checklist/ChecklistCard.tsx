@@ -17,7 +17,7 @@ interface ChecklistCardProps {
   canEdit: boolean;
   busy?: boolean;
   pendingItemIds?: ReadonlySet<string>;
-  onAddItem: (text: string) => void;
+  onAddItem: (text: string) => void | Promise<boolean>;
   onToggleItem: (itemId: string, done: boolean) => void;
   onAssignItem: (itemId: string, assigneeId: string | null) => void;
   onRemoveItem: (itemId: string) => void;
@@ -71,11 +71,13 @@ export default function ChecklistCard({
     (a, b) => Number(isItemDone(a)) - Number(isItemDone(b))
   );
 
-  const submitItem = () => {
+  const submitItem = async () => {
     const text = newItem.trim();
     if (!text || busy) return;
-    onAddItem(text);
+    const saving = onAddItem(text);
     setNewItem('');
+    // Preserve anything typed for the next entry while this one was being sent.
+    if ((await saving) === false) setNewItem((current) => current || text);
   };
 
   const saveTitle = () => {
@@ -169,6 +171,11 @@ export default function ChecklistCard({
             )}
           </div>
         </div>
+        {busy && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {t('pendingSave')}
+          </p>
+        )}
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div
             className="h-full rounded-full bg-primary transition-all"
