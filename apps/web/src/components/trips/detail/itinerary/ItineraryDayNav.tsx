@@ -150,7 +150,8 @@ export default function ItineraryDayNav({
               aria-current={active ? 'location' : undefined}
               onClick={() => jumpTo(day.day_number)}
               className={cn(
-                'flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium tabular-nums transition-colors',
+                // Foreground and background swap brightness. A crossfade makes the day unreadable.
+                'flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium tabular-nums transition-none',
                 active
                   ? 'border-primary bg-primary text-primary-foreground'
                   : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',

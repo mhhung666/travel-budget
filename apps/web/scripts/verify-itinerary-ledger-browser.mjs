@@ -333,6 +333,15 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await details.press('Enter');
   const preview = page.getByRole('dialog', { name: activityDetails, exact: true });
   await preview.getByText('TK999', { exact: true }).waitFor();
+  await eventually(
+    () => preview.evaluate((el) => el.contains(document.activeElement)),
+    'Activity details did not receive focus'
+  );
+  // Focus can scroll the page. Let the sticky day indicator update before
+  // axe samples the text and background in separate passes.
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  );
   await check('details');
   await page.keyboard.press('Escape');
   await eventually(
