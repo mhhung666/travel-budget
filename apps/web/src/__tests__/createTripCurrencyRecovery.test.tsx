@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { tripKeys } from '@/hooks/queries/keys';
 import { NextIntlClientProvider } from 'next-intl';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -353,6 +353,13 @@ it('failed rejection persistence remains pending and lookup denial cannot unlock
 it('closing an unknown result never discards it, and global recovery updates the same form confirmation', async () => {
   const entry = await loseResponse();
   await userEvent.setup().click(screen.getByRole('button', { name: en.common.close }));
+  const read = vi.fn(async () => [{ id: tripId }]);
+  const stop = new QueryObserver(client, {
+    queryKey: tripKeys.list,
+    queryFn: read,
+    initialData: [],
+    staleTime: 30_000,
+  }).subscribe(() => {});
   expect((await readConfirmedWebWrites(client))[entry.request.body.client_request_id].status).toBe(
     'pending'
   );
@@ -360,6 +367,8 @@ it('closing an unknown result never discards it, and global recovery updates the
   await userEvent.setup().click(screen.getByRole('button', { name: en.ledger.recover }));
   await waitFor(() => expect(screen.queryByRole('button', { name: en.ledger.recover })).toBeNull());
   expect(h.success).not.toHaveBeenCalled();
+  expect(read).toHaveBeenCalledOnce();
+  stop();
   await userEvent.setup().click(screen.getByRole('button', { name: 'Open create' }));
   await waitFor(() => expect(h.success).toHaveBeenCalledOnce());
   expect(h.write).toHaveBeenCalledOnce();
@@ -482,6 +491,36 @@ it('shows progress instead of offering to recover a normal in-flight creation', 
   expect(name()).toHaveValue('');
   expect(screen.queryByRole('alert')).toBeNull();
   expect(h.write).toHaveBeenCalledOnce();
+});
+
+it('opens the created trip without a competing list request and refreshes the roster on return', async () => {
+  h.friends = [
+    { user: { id: '65a000000000000000000003', display_name: 'Alice', avatar_url: null } },
+  ];
+  const refreshed = [{ id: tripId, member_count: 2 }];
+  const read = vi.fn(async () => refreshed);
+  const list = new QueryObserver(client, {
+    queryKey: tripKeys.list,
+    queryFn: read,
+    initialData: [],
+    staleTime: 30_000,
+  });
+  const leave = list.subscribe(() => {});
+  mount();
+  await ready();
+  const user = userEvent.setup();
+  await user.type(name(), 'With Alice');
+  await user.click(screen.getByRole('button', { name: en.trips.create.moreDetailsWithFriends }));
+  await user.click(screen.getByRole('checkbox'));
+  await user.click(create());
+  await waitFor(() => expect(h.success).toHaveBeenCalledExactlyOnceWith({ id: tripId }));
+  expect(h.add).toHaveBeenCalledOnce();
+  expect(read).not.toHaveBeenCalled();
+  leave();
+  const stop = list.subscribe(() => {});
+  await waitFor(() => expect(list.getCurrentResult().data).toEqual(refreshed));
+  expect(read).toHaveBeenCalledOnce();
+  stop();
 });
 
 it('an optional companion delivery failure cannot turn a durably created trip into a failed confirmation', async () => {

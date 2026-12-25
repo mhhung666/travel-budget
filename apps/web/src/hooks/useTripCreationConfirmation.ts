@@ -81,7 +81,7 @@ export function useTripCreationConfirmation(open: boolean) {
     setRecovering(true);
     setFailure('');
     try {
-      await resumeConfirmedWebWrite(client, record);
+      await resumeConfirmedWebWrite(client, record, { openingTrip: true });
     } catch (error) {
       if (owner() && mounted.current)
         setFailure(error instanceof Error ? error.message : String(error));

@@ -11,7 +11,6 @@ import { ChevronDown, Loader2 } from 'lucide-react';
 import LocationAutocomplete, { LocationOption } from '@/components/location/LocationAutocomplete';
 import { addFriendsToTrip, getLedgerCapabilities } from '@/actions';
 import { useCurrentUser, useFriends } from '@/hooks/queries';
-import { tripKeys } from '@/hooks/queries/keys';
 import type { Trip } from '@/types';
 
 import { ResponsiveFormSheet } from '@/components/common';
@@ -247,7 +246,6 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
         } catch {
           /* Existing travel remains successful; members can be added from its settings. */
         }
-        if (owner()) void client.invalidateQueries({ queryKey: tripKeys.list });
       }
       if (!mounted.current || !owner()) return;
       trackProductEvent('activation_step', { step: 'trip_created' });

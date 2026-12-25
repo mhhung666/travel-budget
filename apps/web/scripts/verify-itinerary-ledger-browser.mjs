@@ -27,8 +27,15 @@ export async function verifyItineraryLedgerBrowser({
     email: `itinerary-${companion}@example.invalid`,
     displayName: '阿明',
   });
+  await db.collection('friendships').insertOne({
+    requester: userId,
+    recipient: companion,
+    status: 'accepted',
+    pairKey: [userId, companion].sort().join(':'),
+    createdAt: new Date(),
+  });
   const fixture = await seedItineraryLedger(db, userId, companion, date);
-  const run = async (tab, locale, theme, width, height, size) => {
+  const run = async (tab, locale, theme, width, height, size, touch) => {
     const messages = JSON.parse(
       await readFile(new URL(`../src/i18n/messages/${locale}.json`, import.meta.url), 'utf8')
     );
@@ -41,6 +48,8 @@ export async function verifyItineraryLedgerBrowser({
       size
     );
     const check = async (stage) => {
+      // A streamed route can paint its cached rows before its title arrives.
+      await tab.waitForFunction(() => document.title.trim().length > 0);
       await tab.evaluate(async () => {
         await document.fonts.ready;
         // Both the activity anchor and its dialog can scroll on focus. Let
@@ -74,6 +83,7 @@ export async function verifyItineraryLedgerBrowser({
       assert.deepEqual(violations, [], `${stage} accessibility: ${JSON.stringify(violations)}`);
     };
     await walkTrip(tab, fixture, messages, eventually, check);
+    if (touch) await checkTripCreation(tab, db, origin, messages, companion);
   };
 
   // Use clean browser storage for every case. Drafts and cached trip data from
@@ -98,7 +108,7 @@ export async function verifyItineraryLedgerBrowser({
       );
       const tab = await context.newPage();
       tab.on('pageerror', (e) => errors.push(e.message));
-      await run(tab, locale, theme, width, height, size);
+      await run(tab, locale, theme, width, height, size, touch);
       assert.deepEqual(errors, []);
     } catch (error) {
       throw new Error(`${locale} ${theme} ${width}px ${size}%: ${error.message}`, {
@@ -117,9 +127,6 @@ export async function verifyItineraryLedgerBrowser({
   pass('P5 keyboard navigation, 200% text, split amounts, focus and settlement on one trip');
   if (!matrix) return;
 
-  await runIsolated('zh', 'dark', 390, 844, 100, true);
-  pass('Touch viewport keeps the sticky header visible when scrolling to an activity');
-
   for (const locale of ['zh', 'zh-CN', 'en', 'jp']) {
     for (const theme of ['light', 'dark']) {
       for (const [width, height] of [
@@ -135,6 +142,52 @@ export async function verifyItineraryLedgerBrowser({
       pass(`P5 ${locale} ${theme} keyboard, responsive layout and axe (4 widths × 2 sizes)`);
     }
   }
+  await runIsolated('zh', 'dark', 390, 844, 100, true);
+  pass('Touch viewport, creation with a friend, activity times and double submit');
+}
+
+async function checkTripCreation(page, db, origin, messages, companion) {
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const title = 'Travel with a friend ' + companion.toHexString().slice(-6);
+  await page.goto(origin + '/trips');
+  await button(messages.trips.createTrip).click();
+  await dialog.locator('#name').fill(title);
+  await button(messages.trips.create.moreDetails)
+    .or(button(messages.trips.create.moreDetailsWithFriends))
+    .click();
+  await dialog.getByRole('checkbox', { name: '阿明' }).check();
+  await button(messages.common.create).click();
+  await page.waitForURL(/\/trips\/[a-f0-9]{24}$/);
+  // Verify the itinerary is still interactive after the outgoing list unmounts.
+  await button(messages.itinerary.addDay).click();
+  const trip = await db.collection('trips').findOne({ name: title });
+  assert.equal(new URL(page.url()).pathname, '/trips/' + trip._id);
+  assert(trip.members.some((member) => companion.equals(member.user)));
+  await page.locator('#day-title').fill('Arrival');
+  await page.locator('button[form="itinerary-day-form"]').click();
+  await page.locator('button[id^="itinerary-add-activity-"]').click();
+  const name = 'Afternoon walk';
+  await dialog.locator('input[id$="-title"]').fill(name);
+  const times = dialog.locator('input[type="time"]');
+  await times.first().fill('13:45');
+  await times.last().fill('15:30');
+  await checkPairedFields(times.first());
+  await button(messages.common.save).evaluate((submit) => {
+    submit.click();
+    submit.click();
+  });
+  await dialog.waitFor({ state: 'hidden' });
+  await page.locator('.itinerary-activity').getByText(name, { exact: true }).waitFor();
+  const day = await db.collection('itinerarydays').findOne({ trip: trip._id });
+  assert.deepEqual(
+    day.activities.map((item) => item.title),
+    [name]
+  );
+  assert.equal(await db.collection('trips').countDocuments({ name: title }), 1);
+  await page.goBack();
+  const card = page.locator(`[data-trip-card="${trip._id}"]`);
+  await card.getByText(`2 ${messages.trips.members}`, { exact: true }).waitFor();
 }
 
 async function checkOfflineBooking(browser, origin, session, { hashCode }, now, eventually) {
