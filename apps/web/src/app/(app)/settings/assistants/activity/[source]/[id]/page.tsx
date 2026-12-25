@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { getFormatter, getTranslations } from 'next-intl/server';
-import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
-import { expenseCategories } from '@travel-budget/contracts';
+import { getTranslations } from 'next-intl/server';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { AssistantActivityChanges } from '@/components/settings/AssistantActivityChanges';
 import { AssistantTime } from '@/components/settings/AssistantTime';
 import { ROUTES } from '@/constants/routes';
 import { getSession } from '@/lib/auth';
@@ -32,12 +32,6 @@ export default async function Activity({ params, searchParams }: Props) {
   const db = (await dbConnect()).connection.db!;
   const detail = await activityDetail(db, actorId, target);
   const t = await getTranslations('assistants');
-  const activityType = await getTranslations('itinerary.activities.types');
-  const travel = await getTranslations('travelTime');
-  const estimate = (duration: import('@travel-budget/contracts').TravelTime) =>
-    ' · ' + travel(duration.mode) + ' ' + travel('minutes', { minutes: duration.minutes });
-  const category = await getTranslations('category');
-  const format = await getFormatter();
   const back = (
     <Link
       href={ROUTES.ASSISTANT_HISTORY}
@@ -100,8 +94,6 @@ export default async function Activity({ params, searchParams }: Props) {
       revalidatePath(url);
     return 'restored';
   }
-  const categoryName = (label: string) =>
-    expenseCategories.some((c) => c === label) ? category(label) : label;
   return (
     <main className="mx-auto max-w-xl px-4 py-6 [overflow-wrap:anywhere] sm:py-10">
       {back}
@@ -115,86 +107,7 @@ export default async function Activity({ params, searchParams }: Props) {
         {t(detail.direct ? 'activity.direct' : 'activity.reviewed')} ·{' '}
         <AssistantTime value={detail.decidedAt.toISOString()} />
       </p>
-      {detail.changes.length ? (
-        <section className="mt-5 divide-y overflow-hidden rounded-2xl border bg-card">
-          <div
-            aria-hidden
-            className="hidden grid-cols-2 gap-8 bg-muted/60 px-4 py-3 text-sm font-medium sm:grid"
-          >
-            <span>{t('activity.before')}</span>
-            <span>{t('activity.after')}</span>
-          </div>
-          {detail.changes.map(
-            (
-              {
-                field,
-                before,
-                after,
-                label,
-                unit,
-                beforeType,
-                afterType,
-                beforeTravelTime,
-                afterTravelTime,
-                summaryOnly,
-              },
-              i
-            ) => {
-              const render = (value: string | number | null) =>
-                value === null || value === ''
-                  ? '—'
-                  : typeof value === 'number'
-                    ? (unit ? unit + ' ' : '') +
-                      format.number(value, { maximumFractionDigits: field === 'rate' ? 12 : 2 })
-                    : field === 'category'
-                      ? categoryName(value)
-                      : value;
-              return (
-                <div key={i} className="px-4 py-4">
-                  <h2 className="[overflow-wrap:anywhere] text-sm font-medium">
-                    {t('activity.fields.' + field)}
-                    {label
-                      ? ' · ' + (field === 'categoryBudget' ? categoryName(label) : label)
-                      : ''}
-                  </h2>
-                  {!summaryOnly && (
-                    <dl className="mt-2 grid gap-2 text-sm tabular-nums sm:grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)] sm:items-center">
-                      <div
-                        className={before == null || before === '' ? 'hidden sm:block' : undefined}
-                      >
-                        <dt className="text-xs text-muted-foreground sm:sr-only">
-                          {t('activity.before')}
-                        </dt>
-                        <dd className="whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground">
-                          {render(before)}
-                          {beforeType && ' · ' + activityType(beforeType)}
-                          {beforeTravelTime && estimate(beforeTravelTime)}
-                        </dd>
-                      </div>
-                      <ArrowRight
-                        aria-hidden
-                        className="hidden size-4 text-muted-foreground sm:block"
-                      />
-                      <div>
-                        <dt className="text-xs text-muted-foreground sm:sr-only">
-                          {t('activity.after')}
-                        </dt>
-                        <dd className="font-medium whitespace-pre-wrap [overflow-wrap:anywhere]">
-                          {render(after)}
-                          {afterType && ' · ' + activityType(afterType)}
-                          {afterTravelTime && estimate(afterTravelTime)}
-                        </dd>
-                      </div>
-                    </dl>
-                  )}
-                </div>
-              );
-            }
-          )}
-        </section>
-      ) : (
-        <p className="mt-5 rounded-xl bg-muted p-4 text-sm">{t('activity.noDetails')}</p>
-      )}
+      <AssistantActivityChanges changes={detail.changes} source={source} />
       {detail.restoredAt ? (
         <p role="status" className="mt-5 flex items-center gap-2 text-sm font-medium">
           <CheckCircle2 className="size-4" />

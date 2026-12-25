@@ -48,8 +48,13 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('next-intl', () => ({
   useLocale: () => 'zh',
-  useTranslations: (namespace: string) => (key: string, values?: { name?: string }) =>
-    namespace === 'assistants.transition' && values?.name ? key + ' ' + values.name : key,
+  useFormatter: () => ({ number: (n: number) => String(n) }),
+  useTranslations: (namespace: string) =>
+    Object.assign(
+      (key: string, values?: { name?: string }) =>
+        namespace === 'assistants.transition' && values?.name ? key + ' ' + values.name : key,
+      { has: () => true }
+    ),
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: vi.fn(), refresh: mock.refresh }),
