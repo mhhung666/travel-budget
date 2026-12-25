@@ -17,6 +17,7 @@ import { ExpenseFormSheet } from '@/components/trips/DeferredDialogs';
 import { useTripDetailPage } from '@/hooks/useTripDetailPage';
 
 import { ConfirmDialog, ErrorState } from '@/components/common';
+import { ROUTES } from '@/constants/routes';
 import { TripDetailSkeleton } from '@/components/skeletons';
 
 /**
@@ -90,17 +91,15 @@ function ExpensePageContent() {
 
   if (query.data === undefined) return <QueryStatus query={query} />;
 
-  if (error) {
+  if (error || !trip) {
     return (
       <ErrorState
         message={error}
-        onBack={() => router.push('/trips')}
+        onBack={() => router.push(ROUTES.TRIPS)}
         backText={tTrips('detail.backToTrips')}
       />
     );
   }
-
-  if (!trip) return null;
 
   return (
     <div className="container mx-auto max-w-3xl py-4 px-4 sm:px-6">

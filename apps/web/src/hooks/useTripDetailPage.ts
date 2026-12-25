@@ -1,5 +1,5 @@
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { combineReadStates } from '@/lib/queryReadState';
+import { combineReadStates, needsInitialPlaceholder } from '@/lib/queryReadState';
 import { useCallback, useMemo, useState } from 'react';
 import { onlineManager } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -38,7 +38,7 @@ export function useTripDetailPage(tripId: string, fromActivity = false) {
 
   // --- Data ---
   const tripQuery = useTrip(tripId);
-  const { data: trip, isLoading: tripLoading, isError } = tripQuery;
+  const { data: trip } = tripQuery;
   const expensesQuery = useExpenses(tripId, true, fromActivity);
   const { data: expenses = [] } = expensesQuery;
   // 行程日供支出表單「關聯行程日」下拉與支出卡的 Day 標籤使用（React Query 快取，與行程頁共用）。
@@ -52,8 +52,8 @@ export function useTripDetailPage(tripId: string, fromActivity = false) {
 
   const expenseMutations = useExpenseMutations(tripId);
 
-  const loading = tripLoading;
-  const error = isError && !trip ? tError('loadTripFailed') : '';
+  const loading = needsInitialPlaceholder(query, online);
+  const error = !trip && query.data !== undefined ? tError('loadTripFailed') : '';
 
   // --- Dialog state ---
   const editExpenseDialog = useDialog<Expense>();

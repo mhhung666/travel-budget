@@ -361,7 +361,9 @@ export function ReceiptUploader({
   tripId,
   value,
   onChange,
+  onUploadingChange,
 }: {
+  onUploadingChange?: (busy: boolean) => void;
   tripId: string;
   value: ExpenseAttachment[];
   onChange: (next: ExpenseAttachment[]) => void;
@@ -373,6 +375,7 @@ export function ReceiptUploader({
       onChange={onChange}
       getUrl={getReceiptUrl}
       createUploadUrl={createReceiptUploadUrl}
+      onUploadingChange={onUploadingChange}
     />
   );
 }

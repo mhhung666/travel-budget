@@ -39,14 +39,18 @@ export function PayerDateFields({
         <Label className="text-xs text-muted-foreground">{tExpense('form.payer')}</Label>
         <Select value={payerId.toString()} onValueChange={onPayerChange}>
           <SelectTrigger
-            className="h-auto whitespace-normal [&>span]:line-clamp-none [&>span]:break-words"
+            className="h-auto whitespace-normal text-left [&>span]:line-clamp-none [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]"
             aria-label={tExpense('form.payer')}
           >
             <SelectValue placeholder={tExpense('form.payerPlaceholder')} />
           </SelectTrigger>
           <SelectContent>
             {members.map((member) => (
-              <SelectItem key={member.id} value={member.id.toString()}>
+              <SelectItem
+                className="min-h-11 whitespace-normal [overflow-wrap:anywhere]"
+                key={member.id}
+                value={member.id.toString()}
+              >
                 {member.id === currentUserId
                   ? tExpense('form.payerSelf', { name: member.display_name })
                   : member.display_name}

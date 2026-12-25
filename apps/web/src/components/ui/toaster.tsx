@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useToast } from '@/hooks/use-toast';
 import {
   Toast,
@@ -12,13 +13,16 @@ import {
 
 export function Toaster() {
   const { toasts } = useToast();
+  const t = useTranslations('notifications');
 
   return (
-    <ToastProvider>
+    <ToastProvider label={t('title')}>
       {toasts.map(function ({ id, title, description, action, ...props }) {
         return (
+          // Radix announces a toast on mount. When an in-flight status resolves,
+          // announce the result too, with a full reading interval.
           <Toast
-            key={id}
+            key={`${id}-${props.variant ?? 'default'}`}
             duration={action ? 8000 : props.variant === 'destructive' ? 6500 : 2600}
             {...props}
           >

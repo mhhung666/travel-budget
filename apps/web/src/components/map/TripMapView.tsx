@@ -1,12 +1,14 @@
 'use client';
 import { Map as MapIcon, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { QueryStatus } from '@/components/common/QueryStatus';
-import { combineReadStates, type ReadState } from '@/lib/queryReadState';
+import { MapSkeleton, MapCanvasSkeleton } from './MapSkeleton';
+import { needsInitialPlaceholder, combineReadStates, type ReadState } from '@/lib/queryReadState';
 
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
-import { Loader2, ArrowLeftRight, Camera, Plane, Plus, Flame, Globe2, Images } from 'lucide-react';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { ArrowLeftRight, Camera, Plane, Plus, Flame, Globe2, Images } from 'lucide-react';
 import { pickLocalizedName } from '@/lib/utils';
 import { mapYears, mapInYear } from '@/lib/mapYears';
 import { dateFromLocalDateKey, isPlannedTrip, localDateKey } from '@/lib/tripStatus';
@@ -35,11 +37,7 @@ import { groupFlightRoutes } from './flights';
 // Leaflet 依賴 window，必須關閉 SSR。
 const TripMapCanvas = dynamic(() => import('./TripMapCanvas'), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-full w-full items-center justify-center rounded-lg bg-muted">
-      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-    </div>
-  ),
+  loading: () => <MapCanvasSkeleton />,
 });
 
 // Keep the year and layer controls available even if the active layer cannot load.
@@ -52,15 +50,12 @@ function MapLayout({
   query: ReadState;
   children: React.ReactNode;
 }) {
+  const online = useOnlineStatus();
   return (
     <div className="container mx-auto px-3 pt-2 pb-8 sm:px-5 sm:pt-4 lg:flex lg:h-[calc(100dvh-6rem)] lg:min-h-[480px] lg:flex-col lg:overflow-hidden lg:pb-4">
       {toolbar}
       <QueryStatus query={query}>{children}</QueryStatus>
-      {query.data === undefined && !query.isError && !query.isPaused && (
-        <div className="grid min-h-60 place-items-center">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
-        </div>
-      )}
+      {needsInitialPlaceholder(query, online) && <MapSkeleton showToolbar={false} />}
     </div>
   );
 }
@@ -316,13 +311,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   const activeMeta = isOverview ? null : modeMeta[mode];
   const ActiveModeIcon = activeMeta?.icon;
 
-  if (loading) {
-    return (
-      <div className="container mx-auto flex min-h-[60vh] items-center justify-center px-4">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
+  if (loading) return <MapSkeleton />;
 
   if (error) {
     return <div className="container mx-auto px-4 py-10 text-center text-destructive">{error}</div>;

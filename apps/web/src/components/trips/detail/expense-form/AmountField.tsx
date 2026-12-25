@@ -10,7 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useRef } from 'react';
+import { useId, useRef, useState } from 'react';
+import { Info } from 'lucide-react';
 import {
   entryAmount,
   entryOperators,
@@ -25,7 +26,7 @@ interface AmountFieldProps {
   currency: string;
   onAmountChange: (value: string) => void;
   onCurrencyChange: (currency: string) => void;
-  /** 幣別選項（旅程常用幣別排前）；未傳則用預設順序。 */
+  /** 依旅程設定限制幣別。僅有一種時說明如何增選。 */
   currencyOptions?: string[];
 }
 
@@ -41,6 +42,8 @@ export function AmountField({
   currencyOptions,
 }: AmountFieldProps) {
   const t = useTranslations('expense.form');
+  const hintId = useId();
+  const [showHint, setShowHint] = useState(false);
   const calc = useTranslations('journeyEntry');
   const field = useRef<HTMLInputElement>(null);
   const formula = hasCalculation(amount);
@@ -87,22 +90,41 @@ export function AmountField({
           className="h-16 min-w-0 flex-[1_1_7rem] border-none bg-transparent px-0 text-4xl md:text-4xl font-bold tabular-nums shadow-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           autoFocus
         />
-        <Select value={currency} onValueChange={onCurrencyChange}>
-          <SelectTrigger
-            aria-label={t('currency')}
-            className="ml-auto h-auto w-auto max-w-full shrink-0 gap-1 border-none bg-transparent px-2 text-lg font-medium"
+        {options.length === 1 ? (
+          <button
+            type="button"
+            aria-expanded={showHint}
+            aria-controls={hintId}
+            className="ml-auto flex min-h-11 items-center gap-1 rounded-lg px-2 text-lg font-medium hover:bg-background focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setShowHint(!showHint)}
           >
-            <SelectValue placeholder={t('currency')} />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((code) => (
-              <SelectItem key={code} value={code}>
-                {code}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <span className="sr-only">{t('currency')} </span>
+            {currency}
+            <Info aria-hidden className="size-4 text-muted-foreground" />
+          </button>
+        ) : (
+          <Select value={currency} onValueChange={onCurrencyChange}>
+            <SelectTrigger
+              aria-label={t('currency')}
+              className="ml-auto h-auto w-auto max-w-full shrink-0 gap-2 bg-background px-3 text-lg font-medium"
+            >
+              <SelectValue placeholder={t('currency')} />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((code) => (
+                <SelectItem key={code} value={code} className="min-h-11">
+                  {code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
+      {options.length === 1 && (
+        <p hidden={!showHint} id={hintId} className="mb-2 text-sm text-muted-foreground">
+          {t('singleCurrencyHint')}
+        </p>
+      )}
       <div className="grid grid-cols-5 border-t py-0.5 text-xl tabular-nums">
         {Object.entries(entryOperators).map(([key, op]) => (
           <button

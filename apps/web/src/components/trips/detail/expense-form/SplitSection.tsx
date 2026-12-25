@@ -1,6 +1,7 @@
 'use client';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
+import { useId } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { Member } from '@/types';
 import type { SplitComputation, SplitMode } from '@/lib/expenseSplit';
@@ -48,13 +49,15 @@ export function SplitSection({
   const tExpense = useTranslations('expense');
   const tCommon = useTranslations('common');
   const locale = useLocale();
+  const hintId = useId();
+  const autoRemainder = splitMode === 'percent' || splitMode === 'amount';
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          {tExpense('form.splitWith')}
-        </Label>
+        <span className="text-sm font-semibold text-muted-foreground">
+          {tExpense('form.splitMethod')}
+        </span>
         <Button
           type="button"
           variant="ghost"
@@ -69,6 +72,7 @@ export function SplitSection({
       {/* Split mode selector */}
       <ToggleGroup
         type="single"
+        aria-label={tExpense('form.splitMethod')}
         value={splitMode}
         onValueChange={onModeChange}
         className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(4rem,20%)),1fr))] gap-1"
@@ -77,12 +81,17 @@ export function SplitSection({
           <ToggleGroupItem
             key={m}
             value={m}
-            className="h-auto min-h-11 whitespace-normal text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+            className="h-auto min-h-11 whitespace-normal px-1 text-sm [overflow-wrap:anywhere] data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
           >
             {tExpense(`split.${m}`)}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      {autoRemainder && (
+        <p id={hintId} className="text-sm text-muted-foreground">
+          {tExpense('split.autoRemainder')}
+        </p>
+      )}
 
       <div className="space-y-2">
         {members.map((member) => {
@@ -99,51 +108,54 @@ export function SplitSection({
             <div
               key={member.id}
               className={cn(
-                'flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg border p-2 transition-all',
+                'grid min-h-11 grid-cols-[minmax(0,1fr)_fit-content(52%)] items-center gap-x-2 rounded-lg border px-2 transition-colors [overflow-wrap:anywhere]',
                 state.selected
                   ? 'border-primary/20 bg-primary/5'
                   : 'border-border bg-transparent text-muted-foreground'
               )}
             >
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <div className="flex min-w-0 items-center gap-3">
                 <Checkbox
                   checked={state.selected}
                   onCheckedChange={() => onToggle(member.id)}
                   id={`split-${member.id}`}
                   // 未選時用淡色邊框，別留 primary(綠)邊——深色主題下綠邊會被誤讀成「已選」
-                  className="data-[state=unchecked]:border-muted-foreground"
+                  className="relative size-5 before:absolute before:-inset-3 data-[state=unchecked]:border-muted-foreground"
                 />
-                <Label htmlFor={`split-${member.id}`} className="cursor-pointer font-medium">
+                <Label
+                  htmlFor={`split-${member.id}`}
+                  className="flex min-h-11 min-w-0 grow cursor-pointer items-center py-1 font-medium"
+                >
                   {member.display_name}
                 </Label>
               </div>
 
               {state.selected ? (
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  {/* converted ledger share */}
-                  <span className="text-xs tabular-nums text-foreground">
+                <>
+                  <span className="min-w-0 text-right text-sm tabular-nums text-foreground">
                     {formatCurrency(twdShare, baseCurrency, locale)}
                   </span>
                   {splitMode !== 'equal' && (
-                    <div className="flex max-w-full flex-wrap items-center gap-1">
+                    <div className="col-span-full mb-2 flex min-w-0 items-center gap-2">
                       <Input
                         aria-label={`${member.display_name} · ${unit}`}
                         inputMode="decimal"
-                        placeholder={splitMode === 'shares' ? '1' : '0'}
+                        aria-describedby={autoRemainder ? hintId : undefined}
+                        placeholder={splitMode === 'shares' ? '1' : tExpense('split.auto')}
                         value={state.value}
                         onChange={(e) => onValueChange(member.id, e.target.value)}
                         type="number"
                         min="0"
                         // 預設 step=1 會讓瀏覽器擋下 12.50 這類小數金額，表單無法送出。
                         step="any"
-                        className="h-11 w-20 max-w-full bg-background pr-1 text-right shadow-sm focus-visible:ring-1"
+                        className="h-11 min-w-0 flex-1 bg-background pr-2 text-right shadow-sm focus-visible:ring-1"
                       />
-                      <span className="w-8 text-xs text-foreground">{unit}</span>
+                      <span className="max-w-[40%] text-sm text-foreground">{unit}</span>
                     </div>
                   )}
-                </div>
+                </>
               ) : (
-                <span className="pr-2 text-xs text-muted-foreground">--</span>
+                <span className="pr-2 text-right text-sm text-muted-foreground">—</span>
               )}
             </div>
           );

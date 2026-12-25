@@ -3,7 +3,9 @@ import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
 import { useState } from 'react';
 import { CalendarDays, ChevronDown, CloudOff, Edit2, Loader2, Trash2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { intlLocale } from '@/lib/relativeTime';
+import { dateFromLocalDateKey } from '@/lib/tripStatus';
+import { useLocale, useTranslations } from 'next-intl';
 import { CategoryIcon } from '@/components/TravelIcon';
 import { formatCurrency } from '@/constants/currencies';
 import type { Expense } from '@/types';
@@ -49,7 +51,7 @@ interface ExpenseListItemProps {
 
 /**
  * 統一的支出列表項（取代舊 TripExpenses 內嵌大卡片）：
- * 收合時是單行摘要（分類 icon＋描述＋付款人／金額），整列可點（≥44px 觸控目標）；
+ * 收合時顯示兩行內的摘要，展開可看完整文字（分類 icon＋描述＋付款人／金額），整列可點（≥44px 觸控目標）；
  * 展開才載入分帳、標籤、收據與留言，行動端列表因此可一眼掃過「今天花了什麼」。
  */
 export default function ExpenseListItem({
@@ -65,6 +67,7 @@ export default function ExpenseListItem({
   onEdit,
   onDelete,
 }: ExpenseListItemProps) {
+  const locale = useLocale();
   const contextBase = useLedgerCurrency();
   const baseCurrency = expense.ledger?.baseCurrency ?? contextBase;
   const tExpense = useTranslations('expense');
@@ -80,7 +83,10 @@ export default function ExpenseListItem({
         type="button"
         aria-expanded={expanded}
         onClick={onToggle}
-        className="flex min-h-[3.5rem] w-full items-center gap-3 px-3 py-2.5 text-left"
+        className={cn(
+          'grid min-h-[3.5rem] w-full grid-cols-[2.25rem_minmax(0,1fr)_fit-content(43%)_1rem] items-center gap-2 px-3 py-2.5 text-left [overflow-wrap:anywhere]',
+          expanded && 'max-sm:grid-cols-[2.25rem_minmax(0,1fr)_1rem] max-sm:items-start'
+        )}
       >
         <span
           aria-hidden
@@ -90,22 +96,31 @@ export default function ExpenseListItem({
         </span>
 
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{expense.description}</span>
+          <span className={cn('block font-medium', !expanded && 'line-clamp-2')}>
+            {expense.description}
+          </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="truncate">
+            <span className={expanded ? 'min-w-0' : 'truncate'}>
               {expense.payer_name} {tExpense('paidBy')}
             </span>
             {pending && <PendingExpense />}
           </span>
         </span>
 
-        <span className="shrink-0 text-right">
+        <span
+          className={cn(
+            'min-w-0 text-right',
+            expanded &&
+              'max-sm:col-start-2 max-sm:row-start-2 max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2'
+          )}
+        >
           <span className="block font-semibold tabular-nums text-primary">
-            {formatCurrency(expense.amount, baseCurrency)}
+            {formatCurrency(expense.amount, baseCurrency, locale)}
           </span>
           {expense.currency !== baseCurrency && (
             <span className="block text-xs tabular-nums text-muted-foreground">
-              {Number(expense.original_amount).toLocaleString()} {expense.currency}
+              {Number(expense.original_amount).toLocaleString(intlLocale(locale))}{' '}
+              {expense.currency}
             </span>
           )}
         </span>
@@ -114,16 +129,20 @@ export default function ExpenseListItem({
           aria-hidden
           className={cn(
             'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
-            expanded && 'rotate-180'
+            expanded && 'rotate-180 max-sm:col-start-3 max-sm:row-start-1 max-sm:mt-1'
           )}
         />
       </button>
 
       {expanded && (
-        <div className="space-y-3 border-t px-3 pb-3 pt-3">
+        <div className="space-y-3 border-t px-3 pb-3 pt-3 [overflow-wrap:anywhere]">
           {/* 日期／匯率／Day／標籤 */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <span>{new Date(expense.date).toLocaleDateString()}</span>
+            <span>
+              {dateFromLocalDateKey(expense.date.slice(0, 10))?.toLocaleDateString(
+                intlLocale(locale)
+              ) ?? expense.date}
+            </span>
             {expense.currency !== baseCurrency && (
               <span>
                 · {tExpense('rate')} {expense.exchange_rate}
@@ -140,7 +159,11 @@ export default function ExpenseListItem({
               </Badge>
             ))}
             {expense.tags.map((tag) => (
-              <Badge key={tag} variant="outline" className="font-normal">
+              <Badge
+                key={tag}
+                variant="outline"
+                className="max-w-full whitespace-normal font-normal"
+              >
                 {tag}
               </Badge>
             ))}
@@ -153,9 +176,13 @@ export default function ExpenseListItem({
             </p>
             <div className="flex flex-wrap gap-1.5">
               {expense.splits.map((split) => (
-                <Badge key={split.user_id} variant="outline" className="font-normal">
+                <Badge
+                  key={split.user_id}
+                  variant="outline"
+                  className="max-w-full whitespace-normal font-normal"
+                >
                   {split.display_name}:{' '}
-                  {formatCurrency(roundMoney(split.share_amount), baseCurrency)}
+                  {formatCurrency(roundMoney(split.share_amount), baseCurrency, locale)}
                 </Badge>
               ))}
             </div>
@@ -172,14 +199,14 @@ export default function ExpenseListItem({
 
           {/* 留言＋操作（optimistic 尚無 server id，等建立完成才可操作） */}
           {!pending && (
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <ExpenseCommentsToggle
                 count={commentCount}
                 open={commentsOpen}
                 onToggle={() => setCommentsOpen((v) => !v)}
               />
               {isCurrentUserMember && (
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -192,7 +219,7 @@ export default function ExpenseListItem({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-11 gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive md:h-9"
+                    className="h-11 gap-1.5 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                     onClick={() => onDelete(expense.id)}
                   >
                     <Trash2 className="h-4 w-4" />

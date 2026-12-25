@@ -289,8 +289,7 @@ export function useExpenseForm({
         // 既有支出：非均分才展開分帳；有填過更多設定的內容才展開，避免編輯時表單又拉長。
         setShowSplit(inferredMode !== 'equal');
         setShowAdvanced(
-          expense.currency !== baseCurrency ||
-            (expense.tags?.length ?? 0) > 0 ||
+          (expense.tags?.length ?? 0) > 0 ||
             (expense.itinerary_day_ids?.length ?? 0) > 0 ||
             (expense.attachments?.length ?? 0) > 0
         );

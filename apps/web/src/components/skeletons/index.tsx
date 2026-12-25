@@ -16,7 +16,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 /** A single expense-row placeholder. */
 function ExpenseRowSkeleton() {
   return (
-    <div className="flex items-center justify-between gap-4 py-3 border-b last:border-0">
+    <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-3">
       <div className="flex items-center gap-3 min-w-0 flex-1">
         <Skeleton className="h-10 w-10 rounded-full shrink-0" />
         <div className="space-y-2 min-w-0 flex-1">
@@ -58,34 +58,27 @@ export function TripsPageSkeleton({ archived = false }: { archived?: boolean }) 
   );
 }
 
-/** 支出分頁（行程空間預設落點）：行程資訊卡 + 工具列 + 支出列表。殼（頁首/分頁列/摘要條）由 layout 供應。 */
+// The trip shell already supplies the title, tabs and budget.
 export function TripDetailSkeleton() {
+  const common = useTranslations('common');
   return (
-    <div className="container mx-auto max-w-3xl py-4 px-4 sm:px-6">
-      {/* Trip info card */}
-      <Card className="mb-6">
-        <CardHeader className="space-y-3">
-          <Skeleton className="h-6 w-3/4" />
-          <Skeleton className="h-4 w-1/2" />
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-2/3" />
-        </CardContent>
-      </Card>
-
-      {/* Toolbar */}
-      <div className="mb-4 flex items-center gap-2">
-        <Skeleton className="h-10 flex-1" />
-        <Skeleton className="h-10 w-24" />
-      </div>
-
-      {/* Expense rows */}
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-32" />
-        {Array.from({ length: 5 }).map((_, i) => (
-          <ExpenseRowSkeleton key={i} />
-        ))}
+    <div
+      className="container mx-auto max-w-3xl px-4 py-4 sm:px-6"
+      role="status"
+      aria-label={common('loading')}
+    >
+      <div aria-hidden="true">
+        <div className="mb-5 flex items-center gap-2">
+          <Skeleton className="h-11 min-w-0 flex-1" />
+          <Skeleton className="size-11" />
+          <Skeleton className="size-11" />
+        </div>
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-32" />
+          {Array.from({ length: 5 }, (_, index) => (
+            <ExpenseRowSkeleton key={index} />
+          ))}
+        </div>
       </div>
     </div>
   );

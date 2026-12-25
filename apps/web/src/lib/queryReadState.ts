@@ -9,6 +9,15 @@ export interface ReadState {
   refetch: () => unknown;
 }
 
+// An enabled read can be pending and idle while IndexedDB is being restored.
+// Keep the first-load skeleton until all required data arrives. Let offline,
+// paused and failed reads render their own explanation and retry controls.
+export function needsInitialPlaceholder(query: ReadState, online: boolean) {
+  return (
+    online && query.data === undefined && !query.isPaused && (!query.isError || !!query.isFetching)
+  );
+}
+
 export function combineReadStates(queries: ReadState[]) {
   return {
     data: queries.every((query) => query.data !== undefined) ? true : undefined,

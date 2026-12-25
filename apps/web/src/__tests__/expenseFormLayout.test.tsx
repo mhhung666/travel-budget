@@ -662,3 +662,44 @@ it('finds the original by ID across days and keeps accounting fields when choosi
     itinerary_day_ids: ['a'.repeat(24)],
   });
 });
+
+it('explains the single trip currency and what empty percentage shares mean', async () => {
+  const user = userEvent.setup();
+  renderForm();
+  expect(screen.queryByRole('combobox', { name: 'currency' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: /currency.*TWD/ }));
+  expect(screen.getByText('singleCurrencyHint')).toBeVisible();
+  await user.type(screen.getByLabelText('amount'), '240');
+  const toggle = screen.getByRole('button', { name: /form\.splitWith/ });
+  await user.click(toggle);
+  expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBeVisible();
+  await user.click(screen.getByText('split.percent'));
+  expect(screen.getByLabelText('Ben · %')).toHaveAccessibleDescription('split.autoRemainder');
+  await user.type(screen.getByLabelText('Amy · %'), '37.5');
+  expect(screen.getByText('NT$90')).toBeVisible();
+  expect(screen.getByText('NT$150')).toBeVisible();
+});
+
+it('keeps the rate editable beside the amount and removes the reference date for manual edits', async () => {
+  const user = userEvent.setup();
+  renderForm({
+    currencySettings: {
+      default_currency: 'JPY',
+      currencies: [
+        { code: 'JPY', rate: null },
+        { code: 'TWD', rate: null },
+      ],
+    },
+  });
+  expect(screen.getByRole('combobox', { name: 'currency' })).toBeVisible();
+  const rate = screen.getByLabelText('form.exchangeRate');
+  await waitFor(() => expect(rate).toHaveValue(0.2156789012345));
+  expect(screen.getByText('form.referenceRateDate')).toBeVisible();
+  expect(screen.queryByText('form.tags')).toBeNull();
+  await user.clear(rate);
+  await user.type(rate, '0.215');
+  expect(rate).toHaveFocus();
+  expect(rate).toHaveValue(0.215);
+  expect(screen.queryByText('form.referenceRateDate')).toBeNull();
+  expect(screen.queryByText('form.tags')).toBeNull();
+});

@@ -8,7 +8,7 @@ import { useLedgerCurrency, TripLedgerProvider } from '@/components/trips/space/
 
 import { ArrowLeftRight, ChevronDown, ChevronUp, DollarSign, Loader2 } from 'lucide-react';
 import { expenseDraftKey } from '@/lib/expenseDraftStorage';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatCurrency } from '@/constants/currencies';
 import { getPinnedRate, getTripExpenseCurrencies } from '@/lib/tripCurrency';
@@ -25,7 +25,7 @@ import { Label } from '@/components/ui/label';
 import { AmountField } from './AmountField';
 import { CategoryPicker } from './CategoryPicker';
 import { SplitSection } from './SplitSection';
-import { AdvancedFields } from './AdvancedFields';
+import { AdvancedFields, ExchangeRateField } from './AdvancedFields';
 import { PayerDateFields } from './PayerDateFields';
 import { useExpenseForm, type ExpenseFormData } from './useExpenseForm';
 
@@ -74,7 +74,7 @@ interface PendingLeave {
  * 欄位按輸入頻率排序（docs/archive/history/UX_IMPROVEMENTS.md）：
  * 旅行名稱（可切換）→ 金額（大字、自動聚焦）＋幣別 → 描述 → 分類
  * → 直接可改的付款人／日期／分帳摘要（點開即改分帳）
- * →「更多設定」折疊區（行程日／標籤／匯率／收據）。
+ * →「更多設定」折疊區（行程日／標籤／收據）。
  * 預設值＝我付款、今天、全員均分，理想流程三步完成。
  * 行動端為全螢幕 Sheet、桌機為 Dialog（ResponsiveFormSheet 雙形態）。
  */
@@ -133,11 +133,14 @@ export default function ExpenseFormSheet({
     () => false
   );
   const formRef = useRef<HTMLFormElement>(null);
+  const splitSection = useRef<HTMLDivElement>(null);
+  const splitId = useId();
   const sending = useRef(false);
   const focusAmount = () =>
     formRef.current?.querySelector<HTMLInputElement>('#expense-amount')?.focus();
   const [queued, setQueued] = useState<{ title: string; detail: string }>();
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
   // 內容留不住時才擋下離開：編輯既有支出（不落地草稿），或草稿寫入失敗。
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
 
@@ -255,7 +258,7 @@ export default function ExpenseFormSheet({
   const source = sourceDay?.activities.find((activity) => activity.id === activityLink?.activityId);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (sending.current) return;
+    if (sending.current || uploadingReceipt) return;
     const again =
       draftEnabled && (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'another';
     setError('');
@@ -337,7 +340,12 @@ export default function ExpenseFormSheet({
     const rates = await fetchExchangeRates();
     const live = rates?.[form.currency];
     if (live) {
-      setForm((prev) => ({ ...prev, exchange_rate: live.toString() }));
+      // A refresh may finish after a switch to another currency or a manual edit.
+      setForm((prev) =>
+        prev.currency === form.currency && prev.exchange_rate === form.exchange_rate
+          ? { ...prev, exchange_rate: live.toString() }
+          : prev
+      );
     }
   };
 
@@ -383,6 +391,7 @@ export default function ExpenseFormSheet({
   const submitDisabled =
     (activityLink && !source) ||
     submitting ||
+    uploadingReceipt ||
     (!preserveMoney &&
       (!isValidSplit || !hasValidAmount || !hasValidExchangeRate || !form.original_amount));
   const online = useOnlineStatus();
@@ -404,8 +413,6 @@ export default function ExpenseFormSheet({
   };
   const submitLabel = mode === 'add' ? tExpense('add') : tCommon('save');
   // 外幣缺匯率時強制展開「更多設定」，讓匯率欄位與錯誤訊息不被藏起來。
-  const rateMissing = form.currency !== baseCurrency && !hasValidExchangeRate && !loadingRates;
-  const advancedOpen = showAdvanced || rateMissing;
   const formTitle = mode === 'add' ? tExpense('add') : tExpense('edit');
 
   return (
@@ -445,7 +452,7 @@ export default function ExpenseFormSheet({
                 className="h-auto min-h-12 min-w-0 whitespace-normal max-md:min-h-[48px] max-md:flex-[1_1_8rem] max-md:px-2 max-md:py-2 max-md:text-base"
               >
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {submitLabel}
+                {uploadingReceipt ? tExpense('receipts.uploadingReceipt') : submitLabel}
               </Button>
               {draftEnabled && (
                 <Button
@@ -619,6 +626,21 @@ export default function ExpenseFormSheet({
                 baseCurrency
               )}
             />
+            <ExchangeRateField
+              currency={form.currency}
+              exchangeRate={form.exchange_rate}
+              onExchangeRateChange={(exchange_rate) =>
+                setForm((prev) => ({ ...prev, exchange_rate }))
+              }
+              loadingRates={loadingRates}
+              ratesError={ratesError}
+              rateDate={
+                Number(form.exchange_rate) === exchangeRates[form.currency]
+                  ? rateDates[form.currency]
+                  : undefined
+              }
+              onRefreshRates={handleRefreshRates}
+            />
             {remaining !== null && share !== undefined && (
               <p
                 role="status"
@@ -647,15 +669,18 @@ export default function ExpenseFormSheet({
             )}
 
             {/* 2. 描述 */}
-            <Input
-              id="expense-description"
-              aria-label={tExpense('form.description')}
-              placeholder={tExpense('form.descriptionPlaceholder')}
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              required
-            />
-
+            <div className="space-y-1">
+              <Label htmlFor="expense-description" className="text-sm text-muted-foreground">
+                {tExpense('form.description')}
+              </Label>
+              <Input
+                id="expense-description"
+                placeholder={tExpense('form.descriptionPlaceholder')}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                required
+              />
+            </div>
             {draftEnabled && !activityLink && (
               <ExpenseShortcuts
                 key={currentUser?.id}
@@ -681,12 +706,19 @@ export default function ExpenseFormSheet({
               currentUserId={currentUser?.id}
             />
 
-            <div className="space-y-3">
+            <div ref={splitSection} className="scroll-mt-2 space-y-2">
               <Button
                 type="button"
                 variant="ghost"
                 className="h-auto min-h-11 w-full justify-between whitespace-normal [overflow-wrap:anywhere] rounded-lg border px-3 py-2 text-left font-normal hover:bg-muted/60"
-                onClick={() => setShowSplit(!showSplit)}
+                onClick={() => {
+                  setShowSplit(!showSplit);
+                  if (!showSplit)
+                    requestAnimationFrame(() =>
+                      splitSection.current?.scrollIntoView?.({ block: 'start', inline: 'nearest' })
+                    );
+                }}
+                aria-controls={showSplit ? splitId : undefined}
                 aria-expanded={showSplit}
               >
                 <span className="flex min-w-0 flex-col items-start">
@@ -703,7 +735,10 @@ export default function ExpenseFormSheet({
               </Button>
 
               {showSplit && (
-                <div className="rounded-lg bg-muted/30 p-3 animate-in fade-in slide-in-from-top-2">
+                <div
+                  id={splitId}
+                  className="rounded-lg bg-muted/30 p-2 motion-safe:animate-in motion-safe:fade-in"
+                >
                   <SplitSection
                     members={members}
                     splitMode={splitMode}
@@ -722,49 +757,45 @@ export default function ExpenseFormSheet({
               )}
             </div>
 
-            {/* 5. 更多設定（折疊）：行程日／標籤／匯率／收據 */}
+            {/* 5. 更多設定（折疊）：行程日／標籤／收據 */}
             <Button
               type="button"
               variant="ghost"
               className="h-auto min-h-11 w-full justify-between whitespace-normal [overflow-wrap:anywhere] rounded-lg border bg-muted/30 px-3 py-2 text-left font-normal text-muted-foreground hover:bg-muted/60"
-              onClick={() => setShowAdvanced(!advancedOpen)}
-              aria-expanded={advancedOpen}
-              disabled={rateMissing}
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              aria-expanded={showAdvanced}
+              disabled={uploadingReceipt}
             >
               <span className="flex min-w-0 flex-col items-start">
                 <span className="font-medium text-foreground">{tExpense('form.moreSettings')}</span>
                 <span className="text-xs">{tExpense('form.moreSettingsHint')}</span>
               </span>
-              {advancedOpen ? (
+              {showAdvanced ? (
                 <ChevronUp className="h-4 w-4" />
               ) : (
                 <ChevronDown className="h-4 w-4" />
               )}
             </Button>
 
-            {advancedOpen && (
+            {showAdvanced && (
               <div className="space-y-4 rounded-lg bg-muted/30 p-4 animate-in fade-in slide-in-from-top-2">
                 <AdvancedFields
-                  currency={form.currency}
-                  exchangeRate={form.exchange_rate}
-                  onExchangeRateChange={(exchange_rate) =>
-                    setForm((prev) => ({ ...prev, exchange_rate }))
-                  }
                   itineraryDays={itineraryDays}
                   itineraryDayIds={itineraryDayIds}
                   onItineraryDayToggle={handleItineraryDayToggle}
                   tags={tags}
                   onTagsChange={setTags}
                   existingTags={existingTags}
-                  loadingRates={loadingRates}
-                  ratesError={ratesError}
-                  rateDate={rateDates[form.currency]}
-                  onRefreshRates={handleRefreshRates}
                 />
 
                 <div className="space-y-2">
                   <Label>{tExpense('receipts.label')}</Label>
-                  <ReceiptUploader tripId={tripId} value={attachments} onChange={setAttachments} />
+                  <ReceiptUploader
+                    onUploadingChange={setUploadingReceipt}
+                    tripId={tripId}
+                    value={attachments}
+                    onChange={setAttachments}
+                  />
                 </div>
               </div>
             )}

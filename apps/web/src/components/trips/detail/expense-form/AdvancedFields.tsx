@@ -13,38 +13,23 @@ import { TagInput } from '@/components/ui/tag-input';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface AdvancedFieldsProps {
-  currency: string;
-  exchangeRate: string;
-  onExchangeRateChange: (rate: string) => void;
   itineraryDays: ItineraryDay[];
   itineraryDayIds: string[];
   onItineraryDayToggle: (dayId: string) => void;
   tags: string[];
   onTagsChange: (tags: string[]) => void;
   existingTags: string[];
-  loadingRates: boolean;
-  ratesError: string;
-  rateDate?: string;
-  onRefreshRates: () => void;
 }
 
-/** 「更多設定」欄位：關聯行程日／標籤／匯率（收據由外層組進同一折疊區）。 */
+/** 「更多設定」欄位：關聯行程日／標籤（收據由外層組進同一折疊區）。 */
 export function AdvancedFields({
-  currency,
-  exchangeRate,
-  onExchangeRateChange,
   itineraryDays,
   itineraryDayIds,
   onItineraryDayToggle,
   tags,
   onTagsChange,
   existingTags,
-  loadingRates,
-  ratesError,
-  rateDate,
-  onRefreshRates,
 }: AdvancedFieldsProps) {
-  const baseCurrency = useLedgerCurrency();
   const tExpense = useTranslations('expense');
   const tItinerary = useTranslations('itinerary');
 
@@ -59,11 +44,15 @@ export function AdvancedFields({
               return (
                 <div key={day.id} className="flex items-center gap-2">
                   <Checkbox
+                    className="relative size-5 before:absolute before:-inset-3"
                     id={`itinerary-day-${day.id}`}
                     checked={checked}
                     onCheckedChange={() => onItineraryDayToggle(day.id)}
                   />
-                  <Label htmlFor={`itinerary-day-${day.id}`} className="cursor-pointer font-normal">
+                  <Label
+                    htmlFor={`itinerary-day-${day.id}`}
+                    className="flex min-h-11 min-w-0 grow cursor-pointer items-center font-normal [overflow-wrap:anywhere]"
+                  >
                     {tItinerary('dayLabel', { dayNumber: day.day_number })} · {day.title}
                   </Label>
                 </div>
@@ -87,61 +76,87 @@ export function AdvancedFields({
           placeholder={tExpense('form.tagsPlaceholder')}
         />
       </div>
-
-      {currency !== baseCurrency && (
-        <div className="space-y-2">
-          <Label htmlFor="expense-exchange-rate">{tExpense('form.exchangeRate')}</Label>
-          <div className="flex gap-2">
-            <Input
-              id="expense-exchange-rate"
-              type="number"
-              value={exchangeRate}
-              onChange={(e) => onExchangeRateChange(e.target.value)}
-              min="0"
-              step="any"
-            />
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    onClick={onRefreshRates}
-                    disabled={loadingRates}
-                    className="h-11 w-11 shrink-0"
-                    aria-label={tExpense('form.refreshRate')}
-                  >
-                    {loadingRates ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <RefreshCw className="h-4 w-4" />
-                    )}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>{tExpense('form.refreshRate')}</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </div>
-          {Number(exchangeRate) > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {tExpense('form.rateEquation', {
-                baseCurrency,
-                currency,
-                rate: String(Number(exchangeRate)),
-              })}
-            </p>
-          )}
-          {rateDate && (
-            <p className="text-xs text-muted-foreground">
-              {tExpense('form.referenceRateDate', { date: rateDate })}
-            </p>
-          )}
-          {ratesError && <p className="text-xs text-destructive">{ratesError}</p>}
-        </div>
-      )}
     </>
+  );
+}
+
+// Keep the conversion field beside the amount, including when a rate is
+// missing. A partially typed manual rate must not collapse its own input.
+export function ExchangeRateField({
+  currency,
+  exchangeRate,
+  onExchangeRateChange,
+  loadingRates,
+  ratesError,
+  rateDate,
+  onRefreshRates,
+}: {
+  currency: string;
+  exchangeRate: string;
+  onExchangeRateChange: (rate: string) => void;
+  loadingRates: boolean;
+  ratesError: string;
+  rateDate?: string;
+  onRefreshRates: () => void;
+}) {
+  const tExpense = useTranslations('expense');
+  const baseCurrency = useLedgerCurrency();
+  if (currency === baseCurrency) return null;
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="expense-exchange-rate">{tExpense('form.exchangeRate')}</Label>
+      <div className="flex gap-2">
+        <Input
+          id="expense-exchange-rate"
+          type="number"
+          inputMode="decimal"
+          aria-describedby="expense-rate-equation"
+          value={exchangeRate}
+          onChange={(e) => onExchangeRateChange(e.target.value)}
+          min="0"
+          step="any"
+        />
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={onRefreshRates}
+                disabled={loadingRates}
+                className="h-11 w-11 shrink-0"
+                aria-label={tExpense('form.refreshRate')}
+              >
+                {loadingRates ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{tExpense('form.refreshRate')}</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </div>
+      <p
+        id="expense-rate-equation"
+        className="text-sm text-muted-foreground [overflow-wrap:anywhere]"
+      >
+        {tExpense('form.rateEquation', {
+          baseCurrency,
+          currency,
+          rate: Number(exchangeRate) > 0 ? String(Number(exchangeRate)) : '…',
+        })}
+      </p>
+      {rateDate && (
+        <p className="text-xs text-muted-foreground">
+          {tExpense('form.referenceRateDate', { date: rateDate })}
+        </p>
+      )}
+      {ratesError && <p className="text-sm text-destructive-text">{ratesError}</p>}
+    </div>
   );
 }

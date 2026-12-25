@@ -2,10 +2,12 @@
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
-import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { memo, useId, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { Plus, ReceiptText, Search, SearchX, SlidersHorizontal, X } from 'lucide-react';
 import { EmptyState } from '@/components/common';
-import { useTranslations } from 'next-intl';
+import { intlLocale } from '@/lib/relativeTime';
+import { dateFromLocalDateKey } from '@/lib/tripStatus';
+import { useLocale, useTranslations } from 'next-intl';
 import { CategoryIcon } from '@/components/TravelIcon';
 import { CATEGORY_CODES } from '@/constants/categories';
 import { formatCurrency } from '@/constants/currencies';
@@ -67,7 +69,7 @@ interface ExpenseDayGroup {
 /**
  * 支出分頁的內容：工具列（搜尋／篩選／匯出／新增）+ 依日期分組的支出列表。
  * 旅途中的心智模型是「今天花了什麼」，故以日期為段落、每段顯示當日小計；
- * 每筆為單行摘要，點擊展開詳情（ExpenseListItem）。不再包 Card／Collapsible —
+ * 每筆為精簡摘要，點擊展開詳情（ExpenseListItem）。不再包 Card／Collapsible —
  * 這就是頁面的主內容。
  */
 export default function TripExpenses({
@@ -91,6 +93,7 @@ export default function TripExpenses({
   const tExport = useTranslations('export');
   const tCategory = useTranslations('category');
 
+  const noExportHint = useId();
   const [showFilters, setShowFilters] = useState(false);
   // 本 trip 內出現過的所有標籤（供標籤篩選下拉）。
   const allTags = useMemo(() => [...new Set(expenses.flatMap((e) => e.tags))].sort(), [expenses]);
@@ -160,7 +163,7 @@ export default function TripExpenses({
       {/* Toolbar: search + filter toggle + export + add（行動端的新增走空間 FAB） */}
       <div className="mb-4 space-y-3">
         <div className="flex items-center gap-2">
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Label htmlFor="expense-search" className="sr-only">
               {tExpense('search')}
@@ -189,6 +192,7 @@ export default function TripExpenses({
               variant={showFilters ? 'secondary' : 'outline'}
               onClick={() => setShowFilters((v) => !v)}
               className="gap-2 px-3 sm:px-4"
+              aria-expanded={showFilters}
               aria-label={tExpense('filters')}
             >
               <SlidersHorizontal className="h-4 w-4" />
@@ -203,6 +207,7 @@ export default function TripExpenses({
               build={buildExport}
               fileBaseName={`${tripName ?? 'trip'}-${tExport('expense.heading')}`}
               disabled={isSearchPending || !filtered.length}
+              describedBy={!isSearchPending && !filtered.length ? noExportHint : undefined}
               scopeLabel={
                 activeCount ? tExport('expense.filtered', { count: matchCount }) : undefined
               }
@@ -222,6 +227,12 @@ export default function TripExpenses({
             )}
           </div>
         </div>
+
+        {!isSearchPending && !filtered.length && (
+          <p id={noExportHint} className="text-sm text-muted-foreground">
+            {tExpense('noExportResults')}
+          </p>
+        )}
 
         {/* Advanced filter panel */}
         {showFilters && (
@@ -401,6 +412,7 @@ const ExpenseResults = memo(function ExpenseResults({
   | 'onDelete'
 > & { hasExpenses: boolean; filtered: Expense[]; itineraryDays: ItineraryDay[] }) {
   const baseCurrency = useLedgerCurrency();
+  const locale = useLocale();
   const tExpense = useTranslations('expense');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -433,18 +445,18 @@ const ExpenseResults = memo(function ExpenseResults({
   const groups = useMemo<ExpenseDayGroup[]>(() => {
     const byDay = new Map<string, ExpenseDayGroup>();
     for (const expense of visible) {
-      const day = new Date(expense.date);
-      const key = day.toDateString();
+      const key = expense.date.slice(0, 10);
       let group = byDay.get(key);
       if (!group) {
         group = {
           key,
-          label: day.toLocaleDateString(undefined, {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-            weekday: 'short',
-          }),
+          label:
+            dateFromLocalDateKey(key)?.toLocaleDateString(intlLocale(locale), {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+              weekday: 'short',
+            }) ?? key,
           total: 0,
           expenses: [],
         };
@@ -454,7 +466,7 @@ const ExpenseResults = memo(function ExpenseResults({
       group.expenses.push(expense);
     }
     return [...byDay.values()];
-  }, [visible]);
+  }, [visible, locale]);
 
   return (
     <>
@@ -500,10 +512,10 @@ const ExpenseResults = memo(function ExpenseResults({
           <div className="space-y-5">
             {groups.map((group) => (
               <div key={group.key} className="space-y-2">
-                <div className="flex items-baseline justify-between px-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-1 [overflow-wrap:anywhere]">
                   <h3 className="text-sm font-medium text-muted-foreground">{group.label}</h3>
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {formatCurrency(roundMoney(group.total), baseCurrency)}
+                  <span className="ml-auto text-right text-sm tabular-nums text-muted-foreground">
+                    {formatCurrency(roundMoney(group.total), baseCurrency, locale)}
                   </span>
                 </div>
                 <div className="space-y-2">

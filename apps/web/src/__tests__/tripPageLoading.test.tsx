@@ -1,0 +1,129 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import ExpensePage from '@/app/(app)/trips/[id]/expenses/page';
+import MapPage from '@/app/(app)/map/page';
+import type { Expense } from '@/types';
+
+const reads = vi.hoisted(() => ({ trip: vi.fn(), rows: vi.fn(), retry: vi.fn(), online: true }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ id: 'local' }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => reads.online }));
+vi.mock('@/hooks/queries', () => ({
+  useTrips: reads.rows,
+  useTrip: reads.trip,
+  useExpenses: reads.rows,
+  useItinerary: () => ({ data: [] }),
+  useTripMembership: () => ({ members: [], isMember: false, query: { data: true } }),
+  useExpenseMutations: () => ({ remove: { isPending: false } }),
+  useCommentCounts: () => ({ data: {} }),
+}));
+vi.mock('@/components/common', async () => ({
+  ConfirmDialog: () => null,
+  EmptyState: ({ title }: { title: string }) => <p>{title}</p>,
+  ...(await import('@/components/common/ErrorState')),
+}));
+vi.mock('@/components/trips/space/TripSpaceContext', () => ({
+  useTripSpaceActions: () => ({ openAddExpense: vi.fn() }),
+}));
+vi.mock('@/components/trips/DeferredDialogs', () => ({ ExpenseFormSheet: () => null }));
+vi.mock('@/components/trips/detail', async () => ({
+  TripExpenses: (await import('@/components/trips/detail/TripExpenses')).default,
+}));
+vi.mock('@/components/trips/detail/ReceiptAttachments', () => ({ ReceiptThumb: () => null }));
+vi.mock('@/components/expenses', () => ({
+  ExpenseComments: () => null,
+  ExpenseCommentsToggle: () => null,
+}));
+vi.mock('@/components/export', () => ({ ExportMenu: () => null }));
+vi.mock('@/components/map', async () => {
+  const { MapSkeleton } = await import('@/components/map/MapSkeleton');
+  return {
+    TripMapView: ({ loading }: { loading: boolean }) =>
+      loading ? <MapSkeleton /> : <div>map-ready</div>,
+  };
+});
+const expense: Expense = {
+  id: 'e',
+  trip_id: 'local',
+  payer_id: 'u',
+  payer_name: 'Traveler',
+  amount: 240,
+  original_amount: 1200,
+  currency: 'JPY',
+  exchange_rate: 0.2,
+  description: 'A long title for a train ticket',
+  category: 'tickets',
+  date: '2028-02-29',
+  created_at: '2028-02-29',
+  splits: [],
+  attachments: [],
+  itinerary_day_ids: [],
+  tags: [],
+};
+
+beforeEach(() => {
+  reads.online = true;
+  reads.trip.mockReturnValue({ data: { name: 'Local' }, refetch: vi.fn() });
+  reads.rows.mockReturnValue({
+    data: undefined,
+    isPending: true,
+    isFetching: false,
+    refetch: reads.retry,
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it.each([
+  ['expense', ExpensePage],
+  ['map', MapPage],
+] as const)('keeps the %s skeleton through restore and shows retry on failure', (_, Page) => {
+  const view = render(<Page />);
+  expect(screen.getByRole('status', { name: 'loading' })).toBeVisible();
+  reads.rows.mockReturnValue({
+    data: undefined,
+    isFetching: true,
+    isLoading: true,
+    refetch: reads.retry,
+  });
+  view.rerender(<Page />);
+  expect(screen.getByRole('status', { name: 'loading' })).toBeVisible();
+  expect(screen.queryByText('noExpenses')).toBeNull();
+  reads.rows.mockReturnValue({ data: undefined, isError: true, refetch: reads.retry });
+  view.rerender(<Page />);
+  expect(screen.queryByRole('status', { name: 'loading' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+  expect(reads.retry).toHaveBeenCalledOnce();
+  reads.rows.mockReturnValue({ data: undefined, isPaused: true, refetch: reads.retry });
+  view.rerender(<Page />);
+  expect(screen.getByText('queryPaused')).toBeVisible();
+  reads.online = false;
+  view.rerender(<Page />);
+  expect(screen.getByText('queryOfflineMissing')).toBeVisible();
+  expect(screen.queryByRole('status', { name: 'loading' })).toBeNull();
+});
+
+it('keeps a cached list expanded during background reads and uses the same calendar day as the filter', () => {
+  reads.rows.mockReturnValue({ data: [expense], refetch: reads.retry });
+  const view = render(<ExpensePage />);
+  const title = screen.getByText(expense.description);
+  expect(title).toHaveClass('line-clamp-2');
+  fireEvent.click(title);
+  expect(title).not.toHaveClass('line-clamp-2');
+  expect(screen.getByText('2028/2/29')).toBeVisible();
+  expect(screen.getByText(/2028年2月29日/)).toBeVisible();
+  expect(screen.getByText('1,200 JPY')).toBeVisible();
+  reads.rows.mockReturnValue({ data: [expense], isFetching: true, refetch: reads.retry });
+  view.rerender(<ExpensePage />);
+  expect(screen.queryByRole('status', { name: 'loading' })).toBeNull();
+  expect(screen.getByText(expense.description)).not.toHaveClass('line-clamp-2');
+  reads.rows.mockReturnValue({ data: [], refetch: reads.retry });
+  view.rerender(<ExpensePage />);
+  expect(screen.getByText('noExpenses')).toBeVisible();
+  expect(screen.getByText('noExportResults')).toBeVisible();
+});
