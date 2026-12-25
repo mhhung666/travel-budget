@@ -105,7 +105,6 @@ export default function TripsPage() {
     () => matchesTripView(tab === 'active' ? activeTrips : archivedTrips, view),
     [activeTrips, archivedTrips, tab, view]
   );
-  const reloadTrips = () => queryClient.invalidateQueries({ queryKey: tripKeys.list });
 
   const denied =
     tripsQuery.error instanceof ActionQueryError &&
@@ -374,10 +373,7 @@ export default function TripsPage() {
       <CreateTripDialog
         open={showCreateModal}
         onClose={() => setShowCreateModal(false)}
-        onSuccess={(trip) => {
-          reloadTrips();
-          router.push(ROUTES.TRIP_DETAIL(trip.id));
-        }}
+        onSuccess={(trip) => router.push(ROUTES.TRIP_DETAIL(trip.id))}
       />
 
       {/* Join Trip Dialog */}
@@ -389,7 +385,7 @@ export default function TripsPage() {
             description: t('join.success'),
             variant: 'success',
           });
-          reloadTrips();
+          void queryClient.invalidateQueries({ queryKey: tripKeys.list });
 
           queryClient.invalidateQueries({ queryKey: tripKeys.all(trip.id) });
           router.push(ROUTES.TRIP_DETAIL(trip.id));

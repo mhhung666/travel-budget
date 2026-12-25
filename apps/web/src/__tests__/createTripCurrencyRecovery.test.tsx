@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { tripKeys } from '@/hooks/queries/keys';
 import { NextIntlClientProvider } from 'next-intl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -456,6 +457,9 @@ it('an empty query mirror does not discard the known UUID or permit a replacemen
 it('shows progress instead of offering to recover a normal in-flight creation', async () => {
   const sending = deferred<unknown>();
   h.write.mockReturnValueOnce(sending.promise);
+  client.setQueryData(tripKeys.list, []);
+  client.setQueryData(tripKeys.visitedPlaces, []);
+  client.setQueryData(tripKeys.itinerary('another-trip'), []);
   mount();
   await ready();
   const user = userEvent.setup();
@@ -469,6 +473,15 @@ it('shows progress instead of offering to recover a normal in-flight creation', 
   expect(screen.queryByText(en.ledger.recover)).toBeNull();
   await act(async () => sending.resolve({ success: true, data: { id: tripId } }));
   await waitFor(() => expect(h.success).toHaveBeenCalledOnce());
+  expect(client.getQueryState(tripKeys.list)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(tripKeys.visitedPlaces)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(tripKeys.itinerary('another-trip'))?.isInvalidated).toBe(false);
+  expect(h.read).toHaveBeenCalledOnce();
+  await user.click(screen.getByRole('button', { name: 'Open create' }));
+  await ready();
+  expect(name()).toHaveValue('');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(h.write).toHaveBeenCalledOnce();
 });
 
 it('an optional companion delivery failure cannot turn a durably created trip into a failed confirmation', async () => {
@@ -491,6 +504,9 @@ it('an optional companion delivery failure cannot turn a durably created trip in
   await waitFor(() =>
     expect(screen.getByText(en.currencyPicker.creation.openingCreated)).toBeVisible()
   );
+  expect(name()).toHaveValue('Created already');
+  expect(name()).toBeDisabled();
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(h.success).not.toHaveBeenCalled();
   await act(async () => reject(new TypeError('Companion response lost')));
   await waitFor(() => expect(h.success).toHaveBeenCalledExactlyOnceWith({ id: tripId }));

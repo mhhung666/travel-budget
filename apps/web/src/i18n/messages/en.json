@@ -2933,8 +2933,7 @@
       "offline": "Connect to confirm available currencies and create a trip.",
       "notAllowed": "You cannot currently create a trip in {currency}. Please choose again.",
       "creating": "Creating…",
-      "readingConfirmation": "Reading confirmed trip creation…",
-      "preparationFailed": "Unable to save or confirm trip creation. Your input is kept. Please retry.",
+      "preparationFailed": "Could not create this trip. Your details are still here. Please try again.",
       "scopeLost": "The account changed or the session expired. Please reopen trip creation.",
       "openingCreated": "The trip is created. Opening…"
     }

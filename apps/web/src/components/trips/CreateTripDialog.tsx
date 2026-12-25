@@ -11,6 +11,7 @@ import { ChevronDown, Loader2 } from 'lucide-react';
 import LocationAutocomplete, { LocationOption } from '@/components/location/LocationAutocomplete';
 import { addFriendsToTrip, getLedgerCapabilities } from '@/actions';
 import { useCurrentUser, useFriends } from '@/hooks/queries';
+import { tripKeys } from '@/hooks/queries/keys';
 import type { Trip } from '@/types';
 
 import { ResponsiveFormSheet } from '@/components/common';
@@ -72,6 +73,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     };
   }, []);
   const handled = useRef(new Set<string>());
+  const [created, setCreated] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [restored, setRestored] = useState<{ id: string; isCurrent: () => boolean } | null>(null);
   const isDesktop = useMediaQuery('(min-width: 768px)');
@@ -118,6 +120,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
   const suggested = account.data?.preferred_currency;
   const canSubmit =
     open &&
+    !created &&
     online &&
     confirmation.ready &&
     !confirmation.frozen &&
@@ -200,11 +203,13 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
 
   const { acknowledge, current: isConfirmationCurrent } = confirmation;
   const record = confirmation.record;
-  if (restored && !restored.isCurrent()) {
+  // Keep submitted values throughout the exit animation. A new opening starts
+  // fresh, while a scope change always clears the previous account's draft.
+  if ((open && created) || (restored && !restored.isCurrent())) {
+    setCreated(false);
     setRestored(null);
     setSubmittedId(null);
     resetForm();
-    setError('');
   }
   if (
     record?.request.operation === 'trip.create' &&
@@ -242,16 +247,16 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
         } catch {
           /* Existing travel remains successful; members can be added from its settings. */
         }
+        if (owner()) void client.invalidateQueries({ queryKey: tripKeys.list });
       }
       if (!mounted.current || !owner()) return;
       trackProductEvent('activation_step', { step: 'trip_created' });
       acknowledge();
-      resetForm();
+      setCreated(true);
       onClose();
-      const createdTrip = { id };
-      onSuccess(createdTrip);
+      onSuccess({ id });
     },
-    [client, onClose, onSuccess, selectedFriends, acknowledge, resetForm]
+    [client, onClose, onSuccess, selectedFriends, acknowledge]
   );
   useEffect(() => {
     if (
@@ -311,7 +316,8 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
       inFlight.current = false;
     }
   };
-  const locked = submitting || confirmation.frozen;
+  const opening = created || record?.status === 'done';
+  const locked = !open || opening || submitting || confirmation.frozen;
   const shownError = confirmation.error || error;
   const translatedError = ledgerErrorMessage(shownError, tLedger);
 
@@ -395,10 +401,16 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
             type="submit"
             form={FORM_ID}
             disabled={locked || !canSubmit}
-            className="max-md:h-12 max-md:w-full max-md:text-base"
+            className="h-auto min-h-12 whitespace-normal max-md:w-full max-md:text-base"
           >
-            {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {submitting ? tCreation('creating') : tCommon('create')}
+            {(submitting || opening) && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
+            <span aria-live="polite">
+              {opening
+                ? tCreation('openingCreated')
+                : submitting
+                  ? tCreation('creating')
+                  : tCommon('create')}
+            </span>
           </Button>
         </>
       }
@@ -407,20 +419,15 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
         <p role="alert">{tCreation('scopeLost')}</p>
       ) : (
         <>
-          {(record?.status === 'done' || (!submitting && !confirmation.recovering)) &&
-            (confirmation.frozen || confirmation.query.isError || !confirmation.ready) && (
+          {open &&
+            !opening &&
+            !submitting &&
+            !confirmation.recovering &&
+            (confirmation.frozen || confirmation.query.isError) && (
               <Alert>
                 <AlertDescription className="space-y-2">
-                  <p>
-                    {record?.status === 'done'
-                      ? tCreation('openingCreated')
-                      : confirmation.frozen
-                        ? tLedger('writeUnknown')
-                        : confirmation.query.isError
-                          ? tLedger('storageInvalid')
-                          : tCreation('readingConfirmation')}
-                  </p>
-                  {confirmation.frozen && record?.status !== 'done' && (
+                  <p>{confirmation.frozen ? tLedger('writeUnknown') : tLedger('storageInvalid')}</p>
+                  {confirmation.frozen && (
                     <Button
                       type="button"
                       variant="outline"

@@ -257,6 +257,17 @@ async function unwrap<T>(client: QueryClient, p: Promise<ActionResult<T>>) {
   }
   return r.data;
 }
+function refreshAfterCommit(client: QueryClient, request: ConfirmedWebWrite) {
+  if (request.operation === 'trip.create') {
+    // The journal already contains the receipt. Refetching unrelated trips,
+    // currencies and user settings here delays opening the new itinerary.
+    void client.invalidateQueries({ queryKey: tripKeys.list });
+    void client.invalidateQueries({ queryKey: tripKeys.visitedPlaces });
+    return;
+  }
+  void client.invalidateQueries();
+}
+
 export async function resumeConfirmedWebWrite(
   client: QueryClient,
   entry: ConfirmedWebEntry,
@@ -374,7 +385,7 @@ export async function resumeConfirmedWebWrite(
           : receipt.result;
       await writeEntry(client, { ...entry, status: 'done', result });
       await releaseWebTripWrite(client, request.body.client_request_id).catch(() => undefined);
-      void client.invalidateQueries();
+      refreshAfterCommit(client, request);
       return result;
     }
   }
@@ -436,7 +447,7 @@ export async function resumeConfirmedWebWrite(
   if (!b.active) throw new Error('UNAUTHORIZED');
   await writeEntry(client, { ...entry, status: 'done', result });
   await releaseWebTripWrite(client, request.body.client_request_id).catch(() => undefined);
-  void client.invalidateQueries();
+  refreshAfterCommit(client, request);
   return result;
 }
 function validateRequest(request: ConfirmedWebWrite) {
