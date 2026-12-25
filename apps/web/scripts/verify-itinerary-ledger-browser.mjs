@@ -41,7 +41,16 @@ export async function verifyItineraryLedgerBrowser({
       size
     );
     const check = async (stage) => {
-      await tab.evaluate(() => document.fonts.ready);
+      await tab.evaluate(async () => {
+        await document.fonts.ready;
+        // Both the activity anchor and its dialog can scroll on focus. Let
+        // the scroll listener and the sticky day indicator finish updating.
+        if (document.querySelector('.itinerary-day-nav')) {
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          );
+        }
+      });
       const root = tab.locator('html');
       assert.equal(await root.getAttribute('lang'), { zh: 'zh-Hant', jp: 'ja' }[locale] ?? locale);
       assert.equal(await root.evaluate((el) => el.classList.contains('dark')), theme === 'dark');
@@ -74,8 +83,8 @@ export async function verifyItineraryLedgerBrowser({
     (cookie) => cookie.name === 'session'
   );
   assert(session);
-  async function runIsolated(locale, theme, width, height, size) {
-    const context = await browser.newContext();
+  async function runIsolated(locale, theme, width, height, size, touch = false) {
+    const context = await browser.newContext({ isMobile: touch, hasTouch: touch });
     const errors = [];
     try {
       await context.addCookies([session, { name: 'NEXT_LOCALE', value: locale, url: origin }]);
@@ -107,6 +116,9 @@ export async function verifyItineraryLedgerBrowser({
   await runIsolated('en', 'light', 320, 568, 200);
   pass('P5 keyboard navigation, 200% text, split amounts, focus and settlement on one trip');
   if (!matrix) return;
+
+  await runIsolated('zh', 'dark', 390, 844, 100, true);
+  pass('Touch viewport keeps the sticky header visible when scrolling to an activity');
 
   for (const locale of ['zh', 'zh-CN', 'en', 'jp']) {
     for (const theme of ['light', 'dark']) {
@@ -326,6 +338,26 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   const row = page.locator(`#${target}`);
   assert.match(await row.locator('summary').first().innerText(), /42[\s\S]*21/);
   await check('activity');
+  assert(
+    await page
+      .locator('button[data-day] > span')
+      .evaluateAll(
+        (labels) =>
+          labels.length > 0 &&
+          labels.every(
+            (label) => getComputedStyle(label).color === getComputedStyle(label.parentElement).color
+          )
+      ),
+    'Day labels must switch colors with the selected day'
+  );
+  assert(
+    await page.locator('.trip-space-header').evaluate((header) => {
+      if (getComputedStyle(header).position !== 'sticky') return true;
+      const rect = header.getBoundingClientRect();
+      return rect.top >= -1 && rect.right <= (window.visualViewport?.width ?? innerWidth) + 1;
+    }),
+    'A sticky header is clipped after scrolling to an activity'
+  );
   const action = (label) =>
     row.getByRole('button', { name: label.replace('{title}', '東京晴空塔'), exact: true });
   const { viewActivity, activityDetails, recordFor } = messages.itinerary.activities;
@@ -336,11 +368,6 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await eventually(
     () => preview.evaluate((el) => el.contains(document.activeElement)),
     'Activity details did not receive focus'
-  );
-  // Focus can scroll the page. Let the sticky day indicator update before
-  // axe samples the text and background in separate passes.
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   );
   await check('details');
   await page.keyboard.press('Escape');
