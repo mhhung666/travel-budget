@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   QueryClient,
   QueryClientProvider,
+  QueryObserver,
   onlineManager,
   dehydrate,
   hydrate,
@@ -14,7 +15,8 @@ import { registerOfflineMutationDefaults } from '@/lib/offlineMutations';
 import { buildOptimisticExpense } from '@/lib/optimisticExpense';
 
 const createLedgerExpense = vi.hoisted(() => vi.fn());
-vi.mock('@/actions', () => ({ createLedgerExpense }));
+const getTrips = vi.hoisted(() => vi.fn());
+vi.mock('@/actions', () => ({ createLedgerExpense, getTrips }));
 vi.mock('@/lib/productEvents', () => ({ trackProductEvent: vi.fn() }));
 import { useExpenseMutations } from '@/hooks/queries/useExpenseMutations';
 const vars = {
@@ -84,10 +86,71 @@ describe('expense optimistic and offline acceptance', () => {
       reply(
         online ? { success: true, data: saved } : { success: false, error: 'VALIDATION_ERROR' }
       );
-      await expect(savedLocally.settled).resolves.toBe(online);
+      await expect(savedLocally.settled).resolves.toBe(online ? 'saved' : 'rejected');
       expect(client.getQueryData(key)).toEqual(online ? [saved] : []);
     }
   );
+  it.each([true, false])(
+    'waits for visible trip totals without keeping a second pending row (read succeeds=%s)',
+    async (success) => {
+      const card = { id: 'trip', my_spent: 0, ledger: { baseCurrency: 'TWD', moneyScale: 2 } };
+      client.setQueryData(tripKeys.list, [card]);
+      const observer = new QueryObserver(client, { queryKey: tripKeys.list, staleTime: Infinity });
+      const release = observer.subscribe(() => {});
+      let reply!: (value: unknown) => void;
+      getTrips.mockReturnValueOnce(new Promise((resolve) => (reply = resolve)));
+      createLedgerExpense.mockResolvedValueOnce({ success: true, data: saved });
+      const { result } = renderHook(() => useExpenseMutations('trip'), { wrapper });
+      try {
+        const submission = await result.current.create.enqueue(vars);
+        const notice = vi.fn();
+        void submission.settled.then(notice);
+        await waitFor(() => expect(getTrips).toHaveBeenCalledOnce());
+        expect(client.isMutating()).toBe(0);
+        expect(client.getQueryData(key)).toEqual([saved]);
+        expect(notice).not.toHaveBeenCalled();
+        reply(
+          success ? { success, data: [{ ...card, my_spent: 100 }] } : { success, error: 'timeout' }
+        );
+        await expect(submission.settled).resolves.toBe(success ? 'saved' : 'refreshFailed');
+        expect(client.getQueryData(tripKeys.list)).toEqual([
+          { ...card, my_spent: success ? 100 : 0 },
+        ]);
+        expect(createLedgerExpense).toHaveBeenCalledOnce();
+        expect(client.getQueryData(key)).toEqual([saved]);
+      } finally {
+        release();
+      }
+    }
+  );
+  it('waits for an active alternate route without copying a private expense across routes', async () => {
+    const other = tripKeys.expenses('code123');
+    client.setQueryData(tripKeys.shell('trip'), { id: 'trip', hash_code: 'code123' });
+    client.setQueryData(other, []);
+    let finish!: (rows: Expense[]) => void;
+    const read = vi.fn(() => new Promise<Expense[]>((resolve) => (finish = resolve)));
+    const observer = new QueryObserver(client, {
+      queryKey: other,
+      queryFn: read,
+      staleTime: Infinity,
+    });
+    const release = observer.subscribe(() => {});
+    createLedgerExpense.mockResolvedValueOnce({ success: true, data: saved });
+    const { result } = renderHook(() => useExpenseMutations('trip'), { wrapper });
+    try {
+      const submission = await result.current.create.enqueue(vars);
+      const notice = vi.fn();
+      void submission.settled.then(notice);
+      await waitFor(() => expect(read).toHaveBeenCalledOnce());
+      expect(client.getQueryData(other)).toEqual([]);
+      expect(notice).not.toHaveBeenCalled();
+      finish([saved]);
+      await expect(submission.settled).resolves.toBe('saved');
+      expect(client.getQueryData(other)).toEqual([saved]);
+    } finally {
+      release();
+    }
+  });
   it('shows an immediate placeholder and reconciles to the committed DTO', async () => {
     let resolve!: (value: unknown) => void;
     createLedgerExpense.mockReturnValue(
@@ -106,6 +169,40 @@ describe('expense optimistic and offline acceptance', () => {
     });
     await waitFor(() => expect(result.current.create.isSuccess).toBe(true));
     expect(client.getQueryData(key)).toEqual([saved]);
+  });
+  it('does not replace the second projection with the first server total during quick entry', async () => {
+    const shellKey = tripKeys.shell('trip');
+    const base = { id: 'trip', expense_count: 0, total_spent: 0, today_spent: 0 };
+    client.setQueryData(shellKey, base);
+    client.setQueryData(tripKeys.currentUser, { id: 'user' });
+    const read = vi.fn(async () => ({ ...base, total_spent: 200, expense_count: 2 }));
+    const observer = new QueryObserver(client, {
+      queryKey: shellKey,
+      queryFn: read,
+      staleTime: Infinity,
+    });
+    const release = observer.subscribe(() => {});
+    const replies: ((value: unknown) => void)[] = [];
+    createLedgerExpense.mockImplementation(() => new Promise((resolve) => replies.push(resolve)));
+    const { result } = renderHook(() => useExpenseMutations('trip'), { wrapper });
+    try {
+      const first = await result.current.create.enqueue(vars);
+      const second = await result.current.create.enqueue(vars);
+      await waitFor(() => expect(replies).toHaveLength(2));
+      replies[0]({ success: true, data: saved });
+      await waitFor(() => expect(client.isMutating()).toBe(1));
+      expect(read).not.toHaveBeenCalled();
+      expect(client.getQueryData(shellKey)).toMatchObject({ total_spent: 200 });
+      replies[1]({ success: true, data: { ...saved, id: 'second' } });
+      await expect(Promise.all([first.settled, second.settled])).resolves.toEqual([
+        'saved',
+        'saved',
+      ]);
+      expect(read).toHaveBeenCalledOnce();
+      expect(client.getQueryData(shellKey)).toMatchObject({ total_spent: 200 });
+    } finally {
+      release();
+    }
   });
   it.each(['transport', 'server'])(
     'retries an ambiguous %s failure using one request key',

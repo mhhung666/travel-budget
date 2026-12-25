@@ -65,6 +65,39 @@ beforeEach(() => {
   h.write.mockResolvedValue({ success: true, data: { tripId, paymentId: 'payment' } });
 });
 describe('confirmed Web ledger journal', () => {
+  it('lets the expense editor refresh once but refreshes independently during recovery', async () => {
+    const c = client();
+    const refresh = vi.spyOn(c, 'invalidateQueries');
+    const deletion = (): ConfirmedWebWrite => ({
+      operation: 'expense.delete',
+      tripId,
+      expenseId: '0123456789abcdef01234568',
+      body: {
+        client_request_id: crypto.randomUUID(),
+        base_currency: 'USD',
+        expected_revision: 'a'.repeat(64),
+      },
+    });
+    await confirmWebWrite(c, deletion());
+    expect(refresh).not.toHaveBeenCalled();
+    const pending = deletion();
+    h.write.mockRejectedValueOnce(new TypeError('lost response'));
+    await expect(confirmWebWrite(c, pending)).rejects.toThrow('lost response');
+    h.lookup.mockResolvedValueOnce({
+      success: true,
+      data: {
+        status: 'committed',
+        operation: pending.operation,
+        result: { tripId, expenseId: '0123456789abcdef01234568' },
+        ledger: { baseCurrency: 'USD', moneyScale: 2 },
+      },
+    });
+    await resumeConfirmedWebWrite(
+      c,
+      (await readConfirmedWebWrites(c))[pending.body.client_request_id]
+    );
+    expect(refresh).toHaveBeenCalledOnce();
+  });
   it('cannot send when durable saving fails', async () => {
     h.save.mockRejectedValueOnce(new Error('quota'));
     await expect(confirmWebWrite(client(), request())).rejects.toThrow('quota');

@@ -2567,6 +2567,7 @@
     "savingShort": "保存中",
     "savingExpense": "支出を保存中…",
     "savedExpense": "支出を保存しました",
+    "expenseRefreshFailed": "変更は保存されました。最新の金額を表示するには再読み込みしてください。再送信は不要です。",
     "expenseNeedsReview": "支出を記録できませんでした。保存した内容をご確認ください。",
     "checkingExpenses": "支出{count}件を確認中です。再入力せずにお待ちください。",
     "queuedTitle": "支出をこの端末に保存しました",

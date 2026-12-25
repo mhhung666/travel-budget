@@ -19,6 +19,7 @@ import {
   executeExpenseCreate,
   expenseCreateRetryOptions,
   invalidateExpenseDerived,
+  refreshAfterExpenseCreates,
   type CreateExpenseVars,
   type ExpenseCreateContext,
   reconcileExpenseCreate,
@@ -27,10 +28,12 @@ import { tripKeys } from './keys';
 import { trackProductEvent } from '@/lib/productEvents';
 import { addExpenseShellProjection, expenseShellDelta } from '@/lib/expenseShellProjection';
 
+export type ExpenseOutcome = 'saved' | 'refreshFailed' | 'rejected';
+
 export type ExpenseSubmission = {
   wasOffline: boolean;
-  /** Resolves only after the original server request has a durable outcome. */
-  settled: Promise<boolean>;
+  /** A committed expense is never a rejected draft, even when a read fails. */
+  settled: Promise<ExpenseOutcome>;
 };
 
 // Forms sharing a client must capture, persist and apply each local projection in order.
@@ -73,7 +76,11 @@ export function useExpenseMutations(tripId: string) {
   const acknowledgements = useRef(
     new WeakMap<
       CreateExpenseVars,
-      { resolve: (wasOffline: boolean) => void; reject: (error: unknown) => void }
+      {
+        resolve: (wasOffline: boolean) => void;
+        reject: (error: unknown) => void;
+        refreshed?: Promise<boolean>;
+      }
     >()
   );
   const invalidate = () => invalidateExpenseDerived(queryClient, tripId);
@@ -156,7 +163,13 @@ export function useExpenseMutations(tripId: string) {
         trackProductEvent('offline_expense', { state: 'synced' });
       }
     },
-    onSettled: (_data, _err, vars) => invalidateExpenseDerived(queryClient, vars.tripId),
+    onSettled: (_data, _err, vars) => {
+      // Keep reads out of the mutation lifecycle. Otherwise useExpenses would
+      // keep rendering a pending copy beside the committed row while we refresh.
+      const refreshed = refreshAfterExpenseCreates(queryClient, vars);
+      const acknowledgement = acknowledgements.current.get(vars);
+      if (acknowledgement) acknowledgement.refreshed = refreshed;
+    },
   });
 
   const update = useMutation({
@@ -171,8 +184,7 @@ export function useExpenseMutations(tripId: string) {
           client_request_id: input.client_request_id ?? crypto.randomUUID(),
           expected_revision: input.expected_revision!,
         },
-      }),
-    onSuccess: invalidate,
+      }).then(invalidate),
   });
 
   const remove = useMutation({
@@ -186,8 +198,7 @@ export function useExpenseMutations(tripId: string) {
           base_currency: expense.ledger!.baseCurrency,
           expected_revision: expense.revision!,
         },
-      }),
-    onSuccess: invalidate,
+      }).then(invalidate),
   });
 
   // Allocate per submission, without mutating a caller's reusable form data.
@@ -206,9 +217,10 @@ export function useExpenseMutations(tripId: string) {
         const local = new Promise<boolean>((resolve, reject) => {
           acknowledgements.current.set(request, { resolve, reject });
         });
-        const settled = create.mutateAsync(request).then(
-          () => true,
-          () => false
+        const settled: Promise<ExpenseOutcome> = create.mutateAsync(request).then(
+          async () =>
+            (await acknowledgements.current.get(request)?.refreshed) ? 'saved' : 'refreshFailed',
+          () => 'rejected'
         );
         return { wasOffline: await local, settled };
       },

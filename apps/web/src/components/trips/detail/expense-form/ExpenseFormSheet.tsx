@@ -2,13 +2,13 @@
 import { budgetAfterEntry } from '@travel-budget/companion';
 import { ExpenseShortcuts } from './ExpenseShortcuts';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import type { ExpenseSubmission } from '@/hooks/queries/useExpenseMutations';
+import type { ExpenseOutcome, ExpenseSubmission } from '@/hooks/queries/useExpenseMutations';
 import { ledgerErrorMessage } from '@/lib/ledgerErrorMessage';
 import { useLedgerCurrency, TripLedgerProvider } from '@/components/trips/space/LedgerCurrency';
 
 import { ArrowLeftRight, ChevronDown, ChevronUp, DollarSign, Loader2 } from 'lucide-react';
 import { expenseDraftKey } from '@/lib/expenseDraftStorage';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatCurrency } from '@/constants/currencies';
 import { getPinnedRate, getTripExpenseCurrencies } from '@/lib/tripCurrency';
@@ -106,21 +106,7 @@ export default function ExpenseFormSheet({
   const tOffline = useTranslations('offline');
   const tLedger = useTranslations('ledger');
   const locale = useLocale();
-  const { toast, toasts } = useToast();
-  // A previous save notice can cover the next sheet's header or submit button.
-  useEffect(() => {
-    if (!open) return;
-    for (const notice of toasts ?? []) {
-      if (
-        notice.open &&
-        (notice.title === tOffline('queuedTitle') ||
-          notice.title === tOffline('savingExpense') ||
-          notice.title === tOffline('savedExpense') ||
-          notice.title === tExpense('form.draft.saved'))
-      )
-        notice.onOpenChange?.(false);
-    }
-  }, [open, toasts, tOffline, tExpense]);
+  const { toast } = useToast();
   const hasLegacyDraft = useSyncExternalStore(
     subscribeStorage,
     () => {
@@ -223,6 +209,7 @@ export default function ExpenseFormSheet({
     if (draftEnabled) {
       if (persistDraft()) {
         toast({
+          type: 'background',
           title: tExpense('form.draft.saved'),
           description: tExpense('form.draft.savedHint'),
         });
@@ -277,17 +264,23 @@ export default function ExpenseFormSheet({
       const submission = await onSubmit(data);
       const offline = submission?.wasOffline ?? !online;
       const title = tOffline(offline ? 'queuedTitle' : 'savingExpense');
-      const resultTitle = (saved: boolean) =>
-        tOffline(saved ? 'savedExpense' : 'expenseNeedsReview');
+      const resultTitle = (outcome: ExpenseOutcome) =>
+        tOffline(
+          {
+            saved: 'savedExpense',
+            refreshFailed: 'expenseRefreshFailed',
+            rejected: 'expenseNeedsReview',
+          }[outcome]
+        );
       if (again) {
         const item = {
           title,
           detail: `${data.description} · ${data.currency} ${data.original_amount}`,
         };
         setQueued(item);
-        void submission?.settled.then((saved) =>
+        void submission?.settled.then((outcome) =>
           setQueued((current) =>
-            current === item ? { ...item, title: resultTitle(saved) } : current
+            current === item ? { ...item, title: resultTitle(outcome) } : current
           )
         );
         startAnother();
@@ -301,16 +294,20 @@ export default function ExpenseFormSheet({
         if (draftEnabled) {
           onClose();
           const notice = toast({
+            type: 'background',
             title,
+            duration: offline ? 2600 : 8000,
             description: offline ? tOffline('queuedMessage') : undefined,
           });
           // Update only this still-visible message. Never reopen a dismissed
           // notice or cover the user's next action when a retry finishes later.
-          void submission?.settled.then((saved) =>
+          void submission?.settled.then((outcome) =>
             notice.update({
-              title: resultTitle(saved),
+              title: resultTitle(outcome),
               description: undefined,
-              variant: saved ? 'success' : 'destructive',
+              type: outcome === 'saved' ? 'background' : 'foreground',
+              variant: outcome === 'saved' ? 'success' : 'destructive',
+              duration: outcome === 'saved' ? 2600 : 6500,
             })
           );
         }

@@ -1,6 +1,7 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useToast } from '@/hooks/use-toast';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   Dialog,
@@ -20,6 +21,24 @@ import {
 import { cn } from '@/lib/utils';
 import { ChevronDown } from 'lucide-react';
 import { ScrollEndHint, useScrollEndHint } from './ScrollEndHint';
+
+// Retire passive save messages when the user starts another form. Keep errors
+// and notices that need an action, regardless of the active language.
+function DismissSaveNotices() {
+  const { toasts } = useToast();
+  useEffect(() => {
+    for (const notice of toasts ?? []) {
+      if (
+        notice.open &&
+        notice.type === 'background' &&
+        notice.variant !== 'destructive' &&
+        !notice.action
+      )
+        notice.onOpenChange?.(false);
+    }
+  }, [toasts]);
+  return null;
+}
 
 export interface ResponsiveFormSheetProps {
   open: boolean;
@@ -68,6 +87,7 @@ export function ResponsiveFormSheet({
   }, [showingSubview, isDesktop, open]);
   const content = (
     <>
+      {open && <DismissSaveNotices />}
       <div
         ref={body}
         hidden={showingSubview}

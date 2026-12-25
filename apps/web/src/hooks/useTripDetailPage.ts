@@ -91,7 +91,7 @@ export function useTripDetailPage(tripId: string, fromActivity = false) {
       return;
     }
 
-    await expenseMutations.update.mutateAsync({
+    const refreshed = await expenseMutations.update.mutateAsync({
       expenseId: editingExpense.id,
       input: {
         base_currency: trip!.ledger!.baseCurrency,
@@ -133,7 +133,8 @@ export function useTripDetailPage(tripId: string, fromActivity = false) {
     });
     editExpenseDialog.closeDialog();
     toast({
-      title: tExpense('success.updated'),
+      title: refreshed ? tExpense('success.updated') : tOffline('expenseRefreshFailed'),
+      variant: refreshed ? 'success' : 'destructive',
     });
   };
 
@@ -161,15 +162,16 @@ export function useTripDetailPage(tripId: string, fromActivity = false) {
     }
 
     try {
-      await expenseMutations.remove.mutateAsync(deletingExpense);
+      const refreshed = await expenseMutations.remove.mutateAsync(deletingExpense);
       trackProductEvent('expense_correction', {
         action: 'deleted',
         timing: getCorrectionTiming(deletingExpense.created_at),
       });
       deleteExpenseDialog.closeDialog();
       toast({
-        title: tCommon('deleted'),
-        description: tExpense('success.deleted'),
+        title: refreshed ? tCommon('deleted') : tOffline('expenseRefreshFailed'),
+        description: refreshed ? tExpense('success.deleted') : undefined,
+        variant: refreshed ? 'success' : 'destructive',
       });
     } catch (err: unknown) {
       toastError(err);

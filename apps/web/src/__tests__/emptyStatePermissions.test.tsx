@@ -257,7 +257,7 @@ it('locks an activity during save, preserves a rejected draft and announces a re
   await act(async () => finish());
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(dialogsAtSuccess).toEqual([null]);
-  expect(state.toast).toHaveBeenCalledWith({ title: 'addedToDay' });
+  expect(state.toast).toHaveBeenCalledWith({ title: 'addedToDay', type: 'background' });
 });
 
 it.each(['Escape', 'cancel', 'confirm'])(

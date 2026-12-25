@@ -2567,6 +2567,7 @@
     "savingShort": "保存中",
     "savingExpense": "正在保存支出…",
     "savedExpense": "支出已保存",
+    "expenseRefreshFailed": "更改已保存，但金额尚未更新。请刷新页面，无需再次提交。",
     "expenseNeedsReview": "支出未入账，请查看保留的内容。",
     "checkingExpenses": "正在确认 {count} 笔支出，请勿重复添加。",
     "queuedTitle": "支出已存到此设备",

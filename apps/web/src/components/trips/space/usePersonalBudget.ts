@@ -12,7 +12,10 @@ export function usePersonalBudget(trip: TripShell | TripWithMembers | undefined,
   const online = useOnlineStatus();
   const fromList = trip && 'my_spent' in trip;
   const spent = fromList ? trip.my_spent : trip?.total_spent;
-  const active = !!trip?.ledger && (fromList || !!trip.role) && online;
+  // A projected total has no matching server estimate yet. Let the write go
+  // first and request the estimate when the confirmed shell replaces it.
+  const active =
+    !!trip?.ledger && (fromList || !!trip.role) && online && !('expenseProjection' in trip);
   const account = useCurrentUser(active, { refreshPreference: true });
   const { id, preferred_currency: preferredCurrency } = account.data ?? {};
   const { day, offsetMinutes } = useLocalDay(active);

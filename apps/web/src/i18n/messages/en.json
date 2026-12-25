@@ -2578,6 +2578,7 @@
     "savingShort": "Saving",
     "savingExpense": "Saving expense…",
     "savedExpense": "Expense saved",
+    "expenseRefreshFailed": "Changes saved. Refresh to see the latest amounts. No need to submit again.",
     "expenseNeedsReview": "Expense was not recorded. Review your saved entry.",
     "checkingExpenses": "Checking {count} submitted expenses. Please don’t add them again.",
     "queuedTitle": "Expense saved on this device",

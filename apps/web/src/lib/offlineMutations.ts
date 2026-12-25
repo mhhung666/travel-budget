@@ -1,4 +1,4 @@
-import { invalidateOtherTripRoute, refreshTripList } from '@/hooks/queries/tripListCache';
+import { otherTripRoute, refreshTripList } from '@/hooks/queries/tripListCache';
 import { claimWebTripWrite } from './webWriteCoordination';
 import { saveWebCooldown, assertWebCooldown } from './confirmedWebWrites';
 import { replaceEqualDeep, type QueryClient } from '@tanstack/react-query';
@@ -175,17 +175,71 @@ export const expenseCreateRetryOptions = {
   retryDelay: (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000),
 };
 
-/** Invalidate every trip query derived from expenses (balances + stats + feed + trips-list summary). */
-export function invalidateExpenseDerived(queryClient: QueryClient, tripId: string): void {
-  invalidateOtherTripRoute(queryClient, tripId);
-  queryClient.invalidateQueries({ queryKey: tripKeys.expenses(tripId) });
-  queryClient.invalidateQueries({ queryKey: tripKeys.activityExpenses(tripId) });
-  queryClient.invalidateQueries({ queryKey: tripKeys.expenseTags(tripId) });
-  queryClient.invalidateQueries({ queryKey: tripKeys.shell(tripId) });
-  queryClient.invalidateQueries({ queryKey: tripKeys.settlement(tripId) });
-  queryClient.invalidateQueries({ queryKey: tripKeys.stats(tripId) });
-  queryClient.invalidateQueries({ queryKey: tripKeys.activity(tripId) });
-  refreshTripList(queryClient);
+const pendingRefreshes = new WeakMap<QueryClient, Map<string, Promise<boolean>>>();
+
+/** Consecutive entries share a single read after the last write. An earlier
+ * server snapshot would otherwise erase a later optimistic contribution.
+ * Never await this from onSettled: the mutation is still pending there. */
+export function refreshAfterExpenseCreates(client: QueryClient, vars: CreateExpenseVars) {
+  const cache = client.getMutationCache();
+  if (!cache.getAll().some((mutation) => mutation.state.variables === vars))
+    return Promise.resolve(false);
+  const { tripId } = vars;
+  const other = otherTripRoute(client, tripId);
+  const key = other ? [tripId, other].sort().join(':') : tripId;
+  const pending = pendingRefreshes.get(client) ?? new Map<string, Promise<boolean>>();
+  pendingRefreshes.set(client, pending);
+  const current = pending.get(key);
+  if (current) return current;
+
+  const refreshed = new Promise<boolean>((resolve) => {
+    const unsubscribe = cache.subscribe((event) => {
+      if (event.type !== 'updated' && event.type !== 'removed') return;
+      const writing = client.isMutating({
+        mutationKey: expenseCreateMutationKey,
+        predicate: (mutation) => {
+          const id = (mutation.state.variables as CreateExpenseVars | undefined)?.tripId;
+          return id === tripId || (other !== undefined && id === other);
+        },
+      });
+      if (writing) return;
+      unsubscribe();
+      pending.delete(key);
+      // Clearing the session removes pending mutations. Do not start new reads.
+      resolve(event.type === 'removed' ? false : invalidateExpenseDerived(client, tripId));
+    });
+  });
+  pending.set(key, refreshed);
+  return refreshed;
+}
+
+/** Refresh the totals on the current screen. A failed read after a successful
+ * write must never mark the journal entry as failed or trigger a second send. */
+export async function invalidateExpenseDerived(client: QueryClient, tripId: string) {
+  const other = otherTripRoute(client, tripId);
+  const routes = other ? [tripId, other] : [tripId];
+  const totals = routes.flatMap((id) => [
+    tripKeys.expenses(id),
+    tripKeys.shell(id),
+    tripKeys.settlement(id),
+    tripKeys.stats(id),
+    tripKeys.activityExpenses(id),
+  ]);
+  const refresh = Promise.all([
+    ...totals.map((queryKey) => client.invalidateQueries({ queryKey })),
+    refreshTripList(client),
+  ]);
+  for (const id of routes) {
+    void client.invalidateQueries({ queryKey: tripKeys.expenseTags(id) });
+    void client.invalidateQueries({ queryKey: tripKeys.activity(id) });
+  }
+  await refresh;
+  // TanStack keeps the previous data on read errors. Check the state instead of
+  // assuming that the completion of invalidateQueries implies fresh amounts.
+  return [tripKeys.list, ...totals].every((queryKey) => {
+    const query = client.getQueryCache().find({ queryKey });
+    return !query?.isActive() || (query.state.status === 'success' && !query.state.isInvalidated);
+  });
 }
 
 /**
@@ -208,7 +262,7 @@ export function registerOfflineMutationDefaults(queryClient: QueryClient): void 
       trackProductEvent('offline_expense', { state: 'failed' });
     },
     onSettled: (_data, _error, vars) => {
-      if (vars) invalidateExpenseDerived(queryClient, vars.tripId);
+      if (vars) void refreshAfterExpenseCreates(queryClient, vars);
     },
   });
 }

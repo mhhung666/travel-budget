@@ -2567,6 +2567,7 @@
     "savingShort": "儲存中",
     "savingExpense": "正在儲存支出…",
     "savedExpense": "支出已儲存",
+    "expenseRefreshFailed": "變更已儲存，但金額尚未更新。請重新整理，無需再送出。",
     "expenseNeedsReview": "支出未入帳，請查看保留的內容。",
     "checkingExpenses": "正在確認 {count} 筆支出，請勿重複新增。",
     "queuedTitle": "支出已存到這台裝置",

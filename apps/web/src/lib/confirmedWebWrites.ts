@@ -447,7 +447,12 @@ export async function resumeConfirmedWebWrite(
   if (!b.active) throw new Error('UNAUTHORIZED');
   await writeEntry(client, { ...entry, status: 'done', result });
   await releaseWebTripWrite(client, request.body.client_request_id).catch(() => undefined);
-  refreshAfterCommit(client, request);
+  // The expense editor awaits its own targeted refresh before showing success.
+  // Recovery has no mounted editor, so still refresh on receipt lookup or replay.
+  const editorWillRefresh =
+    options.skipInitialLookup &&
+    (request.operation === 'expense.update' || request.operation === 'expense.delete');
+  if (!editorWillRefresh) refreshAfterCommit(client, request);
   return result;
 }
 function validateRequest(request: ConfirmedWebWrite) {

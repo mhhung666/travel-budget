@@ -105,6 +105,9 @@ it('only supplements a matching online member shell and drops stale data on edit
   try {
     expect(result.current).toBeNull();
     expect(h.get).not.toHaveBeenCalled();
+    const pending = { ...shell, expenseProjection: { base: shell, contributions: {} } };
+    rerender({ trip: pending, version: 2 });
+    expect(h.get).not.toHaveBeenCalled();
     rerender({ trip: shell, version: 2 });
     await waitFor(() => expect(result.current?.display?.spent).toBe(3.13));
     expect(h.get).toHaveBeenCalledWith(row.tripId, -new Date().getTimezoneOffset());

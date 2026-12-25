@@ -368,7 +368,7 @@ export function useItineraryPageController() {
       : document.getElementById(`itinerary-add-activity-${dayId}`);
     const fallback = document.getElementById(`batch-day-${dayId}`) ?? itineraryContent.current;
     (button instanceof HTMLElement ? button : fallback)?.focus();
-    if (target.notice) toast({ title: target.notice });
+    if (target.notice) toast({ title: target.notice, type: 'background' });
   };
 
   // 單筆活動寫入；保留開啟表單時的活動 snapshot，避免舊草稿覆蓋。
@@ -450,6 +450,7 @@ export function useItineraryPageController() {
       const created = await create.mutateAsync(data);
       const createdDate = dayDateFromTrip(trip?.start_date, created.day_number);
       toast({
+        type: 'background',
         title: createdDate
           ? tItinerary('dayTarget.createdOn', {
               dayNumber: created.day_number,
@@ -468,6 +469,7 @@ export function useItineraryPageController() {
         data: { ...data, expected_revision: editingDay.revision },
       });
       toast({
+        type: 'background',
         title: tItinerary('success.updated', { dayNumber: editingDay.day_number }),
       });
     }
