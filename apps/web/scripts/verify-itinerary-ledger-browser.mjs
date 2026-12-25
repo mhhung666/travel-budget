@@ -159,6 +159,7 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   await dialog.getByRole('checkbox', { name: '阿明' }).check();
   await button(messages.common.create).click();
   await page.waitForURL(/\/trips\/[a-f0-9]{24}$/);
+  assert.equal(await dialog.count(), 0, 'Trip navigation started before the form closed');
   // Verify the itinerary is still interactive after the outgoing list unmounts.
   await button(messages.itinerary.addDay).click();
   const trip = await db.collection('trips').findOne({ name: title });
@@ -186,6 +187,11 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   );
   assert.equal(await db.collection('trips').countDocuments({ name: title }), 1);
   await page.goBack();
+  assert.equal(
+    new URL(page.url()).pathname,
+    '/trips',
+    'Creation replaced the trip list in history'
+  );
   const card = page.locator(`[data-trip-card="${trip._id}"]`);
   await card.getByText(`2 ${messages.trips.members}`, { exact: true }).waitFor();
 

@@ -72,6 +72,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     };
   }, []);
   const handled = useRef(new Set<string>());
+  const openCreatedTrip = useRef<(() => void) | null>(null);
   const [created, setCreated] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [restored, setRestored] = useState<{ id: string; isCurrent: () => boolean } | null>(null);
@@ -231,14 +232,14 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     if (submittedId !== body.client_request_id) setSelectedFriends(new Set());
   }
   const finish = useCallback(
-    async (result: unknown, uuid: string, companions: boolean) => {
+    async (result: unknown, uuid: string, fromSubmit: boolean) => {
       const owner = captureConfirmedWebScope(client);
       if (!mounted.current || !owner() || handled.current.has(uuid)) return;
       const id = result && typeof result === 'object' && 'id' in result ? result.id : undefined;
       if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id))
         throw new Error('LEDGER_DATA_INVALID');
       handled.current.add(uuid);
-      if (companions && selectedFriends.size > 0) {
+      if (fromSubmit && selectedFriends.size > 0) {
         // The trip is already committed. Optional companion delivery cannot turn it into a failure.
         try {
           const added = await addFriendsToTrip(id, { friend_ids: [...selectedFriends] });
@@ -250,9 +251,17 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
       if (!mounted.current || !owner()) return;
       trackProductEvent('activation_step', { step: 'trip_created' });
       acknowledge();
+      // Adding friends revalidates the route. Pushing in that same transition
+      // can replace the list's history entry. Wait for the sheet to unmount.
+      if (fromSubmit) {
+        openCreatedTrip.current = () => {
+          if (mounted.current && owner()) onSuccess({ id });
+        };
+      }
       setCreated(true);
       onClose();
-      onSuccess({ id });
+      // A recovered receipt can close the dialog before its focus scope mounts.
+      if (!fromSubmit) onSuccess({ id });
     },
     [client, onClose, onSuccess, selectedFriends, acknowledge]
   );
@@ -359,7 +368,10 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
         if (pickerOpen) event.preventDefault();
       }}
       onCloseAutoFocus={(event) => {
-        if (pickerOpen) event.preventDefault();
+        const navigate = openCreatedTrip.current;
+        if (pickerOpen || navigate) event.preventDefault();
+        openCreatedTrip.current = null;
+        navigate?.();
       }}
       subview={
         !isDesktop && pickerOpen

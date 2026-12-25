@@ -497,6 +497,10 @@ it('opens the created trip without a competing list request and refreshes the ro
   h.friends = [
     { user: { id: '65a000000000000000000003', display_name: 'Alice', avatar_url: null } },
   ];
+  const sheetAtNavigation = vi.fn();
+  h.success.mockImplementationOnce(() =>
+    sheetAtNavigation(document.querySelector('[role="dialog"]'))
+  );
   const refreshed = [{ id: tripId, member_count: 2 }];
   const read = vi.fn(async () => refreshed);
   const list = new QueryObserver(client, {
@@ -514,6 +518,7 @@ it('opens the created trip without a competing list request and refreshes the ro
   await user.click(screen.getByRole('checkbox'));
   await user.click(create());
   await waitFor(() => expect(h.success).toHaveBeenCalledExactlyOnceWith({ id: tripId }));
+  expect(sheetAtNavigation).toHaveBeenCalledWith(null);
   expect(h.add).toHaveBeenCalledOnce();
   expect(read).not.toHaveBeenCalled();
   leave();
