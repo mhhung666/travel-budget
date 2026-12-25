@@ -641,7 +641,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                   </div>
 
                   {/* 旅遊時間區間 */}
-                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4">
+                  <div className="paired-fields">
                     <div className="min-w-0 space-y-2">
                       <Label htmlFor="start_date">{t('create.startDate')}</Label>
                       <Input
@@ -672,13 +672,13 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                   {/* 從好友挑選一起加入（有好友時才顯示） */}
                   {open && detailsOpen && <QueryStatus query={friendsQuery} />}
                   {friends.length > 0 && (
-                    <div className="space-y-2">
+                    <div className="space-y-2 pb-6">
                       <Label>{t('create.inviteFriends')}</Label>
                       <div className="space-y-1 rounded-lg border p-2">
                         {friends.map((f) => (
                           <label
                             key={f.user.id}
-                            className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md p-2 transition-colors hover:bg-accent has-[[data-state=checked]]:bg-primary/10"
+                            className="flex min-h-12 scroll-my-2 cursor-pointer items-center gap-3 rounded-md p-2 transition-colors hover:bg-accent has-[[data-state=checked]]:bg-primary/10"
                           >
                             <Checkbox
                               className="size-6 rounded-md"

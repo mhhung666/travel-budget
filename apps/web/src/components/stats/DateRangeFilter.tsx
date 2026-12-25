@@ -1,6 +1,6 @@
 'use client';
 
-import { Calendar, ArrowRight, ChevronDown } from 'lucide-react';
+import { Calendar, ChevronDown } from 'lucide-react';
 import type { StatsPreset } from '@/lib/statsPeriod';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -76,7 +76,7 @@ export default function DateRangeFilter({
           )}
           <ChevronDown className="group-open:rotate-180" size={14} aria-hidden />
         </summary>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3 rounded-xl border bg-card p-3">
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-3 rounded-xl border bg-card p-[min(0.75rem,3vw)]">
           <div className="flex flex-wrap gap-1">
             {[currentYear - 2, currentYear - 1, currentYear, currentYear + 1].map((year) => {
               const active =
@@ -94,27 +94,26 @@ export default function DateRangeFilter({
               );
             })}
           </div>
-          <div className="grid min-w-0 flex-auto grid-cols-1 items-center gap-2 sm:max-w-lg sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-            <Input
-              type="date"
-              aria-label={t('startDate')}
-              value={startDate}
-              onChange={(e) => onStartDateChange(e.target.value)}
-              className="min-h-11 min-w-0 text-sm"
-            />
-            <ArrowRight
-              size={14}
-              className="hidden shrink-0 text-muted-foreground sm:block"
-              aria-hidden
-            />
-            <Input
-              type="date"
-              aria-label={t('endDate')}
-              value={endDate}
-              onChange={(e) => onEndDateChange(e.target.value)}
-              min={startDate || undefined}
-              className="min-h-11 min-w-0 text-sm"
-            />
+          <div className="paired-fields flex-auto sm:max-w-lg">
+            <label className="space-y-1.5 text-sm">
+              <span>{t('startDate')}</span>
+              <Input
+                type="date"
+                value={startDate}
+                onChange={(e) => onStartDateChange(e.target.value)}
+                className="min-h-11 min-w-0 text-sm"
+              />
+            </label>
+            <label className="space-y-1.5 text-sm">
+              <span>{t('endDate')}</span>
+              <Input
+                type="date"
+                value={endDate}
+                onChange={(e) => onEndDateChange(e.target.value)}
+                min={startDate || undefined}
+                className="min-h-11 min-w-0 text-sm"
+              />
+            </label>
           </div>
         </div>
       </details>

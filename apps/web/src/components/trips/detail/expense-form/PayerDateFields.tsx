@@ -34,7 +34,7 @@ export function PayerDateFields({
   const tExpense = useTranslations('expense');
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
+    <div className="paired-fields">
       <div className="min-w-0 space-y-1">
         <Label className="text-xs text-muted-foreground">{tExpense('form.payer')}</Label>
         <Select value={payerId.toString()} onValueChange={onPayerChange}>

@@ -78,7 +78,7 @@ export default function ActivityTimeFields({
   };
   return (
     <div className="space-y-3">
-      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="paired-fields">
         {(['time', 'endTime'] as const).map((field) => (
           <div key={field} className="min-w-0 space-y-1">
             <Label htmlFor={`${id}-${field}`}>

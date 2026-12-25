@@ -46,11 +46,15 @@ function BlankChecklist({
         <Label htmlFor={id}>{t('blankListName')}</Label>
         <Input id={id} name="title" placeholder={t('listTitlePlaceholder')} disabled={pending} />
       </div>
-      <fieldset className="min-w-0 space-y-1.5" aria-describedby={id + '-hint'} disabled={pending}>
+      <fieldset
+        className="checklist-kinds min-w-0 space-y-1.5"
+        aria-describedby={id + '-hint'}
+        disabled={pending}
+      >
         <legend className="text-sm font-medium">{t('blankListKind')}</legend>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {(['todo', 'packing', 'shopping'] as const).map((option) => (
-            <label key={option} className="min-w-0 grow">
+            <label key={option} className="min-w-0">
               <input
                 className="peer sr-only"
                 type="radio"
@@ -59,7 +63,7 @@ function BlankChecklist({
                 checked={kind === option}
                 onChange={() => setKind(option)}
               />
-              <span className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border px-2 py-1 text-center text-sm font-medium peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50 [overflow-wrap:anywhere]">
+              <span className="flex h-full min-h-11 cursor-pointer items-center justify-center rounded-xl border px-2 py-1 text-center text-sm font-medium peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50 [overflow-wrap:anywhere]">
                 {kind === option && <Check aria-hidden className="mr-1 size-3.5 shrink-0" />}
                 {t('kinds.' + option)}
               </span>

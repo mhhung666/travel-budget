@@ -229,10 +229,49 @@ async function checkOfflineBooking(browser, origin, session, { hashCode }, now, 
   }
 }
 
+// A sheet can clip a native picker without making the document any wider.
+async function checkPairedFields(input) {
+  await input.waitFor();
+  const result = await input.evaluate((field) => {
+    const group = field.closest('.paired-fields');
+    const bounds = group.getBoundingClientRect();
+    const controls = [...group.querySelectorAll('input, button[role="combobox"]')];
+    const [first, second] = controls.map((el) => el.getBoundingClientRect());
+    return {
+      fits: controls.every((el) => {
+        const rect = el.getBoundingClientRect();
+        return (
+          rect.left >= bounds.left - 1 &&
+          rect.right <= bounds.right + 1 &&
+          el.scrollWidth <= el.clientWidth + 1
+        );
+      }),
+      spaced: second.left - first.right >= 12 || second.top - first.bottom >= 12,
+      visible: bounds.left >= 0 && bounds.right <= window.innerWidth,
+    };
+  });
+  assert.deepEqual(result, { fits: true, spaced: true, visible: true }, String(input));
+}
+
 async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventually, check) {
   const trip = page.locator(`a.trip-card-main[href="/trips/${hashCode}"]`);
   await trip.waitFor();
   await check('trips');
+  const search = page.getByRole('searchbox', { name: messages.trips.searchTrips });
+  const sort = page.getByRole('button', { name: messages.trips.sortAndFilter });
+  const a = await search.boundingBox();
+  const b = await sort.boundingBox();
+  assert(
+    (Math.abs(a.y - b.y) < 1 && Math.abs(a.height - b.height) < 1) || b.y >= a.y + a.height,
+    'Search and sorting controls must align or stack'
+  );
+  await page.getByRole('button', { name: messages.trips.createTrip, exact: true }).press('Enter');
+  await page
+    .getByRole('button', { name: messages.trips.create.moreDetails, exact: true })
+    .press('Enter');
+  await checkPairedFields(page.locator('#start_date'));
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
   assert(
     await page
       .locator('.trip-card button, .trip-card a')
@@ -291,6 +330,14 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
     )
   );
   const dialog = page.getByRole('dialog');
+  await checkPairedFields(dialog.locator('#expense-date'));
+  assert(
+    await dialog.locator('.expense-ticket[aria-pressed="true"]').evaluate((el) => {
+      const { color, backgroundColor } = getComputedStyle(el);
+      return backgroundColor !== 'rgba(0, 0, 0, 0)' && color !== backgroundColor;
+    }),
+    'The selected category needs a solid contrasting background without masking'
+  );
   await dialog
     .getByRole('button', { name: new RegExp(messages.expense.form.splitWith, 'i') })
     .press('Enter');
@@ -339,6 +386,10 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await page.goBack();
   await today.waitFor();
   await page.locator(`a[href="/trips/${hashCode}/expenses"]:visible`).first().press('Enter');
+  const filters = page.getByRole('button', { name: messages.expense.filters, exact: true });
+  await filters.press('Enter');
+  await checkPairedFields(page.locator('#filter-date-to'));
+  await filters.press('Enter');
   await page.locator(`a[href="/trips/${hashCode}/stats"]:visible`).press('Enter');
   const metric = page.getByText(messages.stats.avgPerPersonPerDay, { exact: true });
   await metric.waitFor();

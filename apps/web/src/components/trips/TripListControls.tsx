@@ -25,8 +25,8 @@ export function TripListControls({
     'mt-1 block h-12 w-full rounded-lg border border-input bg-background px-2 text-base text-foreground md:text-sm';
 
   return (
-    <div className="mb-4 space-y-2">
-      <div className="flex items-center gap-2">
+    <div className="trip-list-controls mb-4 space-y-2">
+      <div className="trip-search flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Search
             aria-hidden
@@ -37,7 +37,7 @@ export function TripListControls({
             ref={search}
             aria-label={t('searchTrips')}
             placeholder={t('searchPlaceholder')}
-            className="h-12 rounded-xl pl-9"
+            className="h-full min-h-12 rounded-xl pl-9"
             value={value.search}
             onChange={(e) => onChange({ ...value, search: e.target.value })}
           />

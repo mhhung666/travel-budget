@@ -16,7 +16,8 @@
     --background: 0 0% 100%;
     --travel-gold: #986522;
     --ticket: #09584e;
-    --on-ticket: #fffdf9;
+    --category-selected: #b7f0dc;
+    --on-category-selected: #0e312a;
     --travel-surface: #fffefa;
     /* Inverted receipt panel retains the same ink in both appearance modes. */
     --pass-ink: #073f38;
@@ -66,7 +67,6 @@
     --background: 240 10% 3.9%;
     --travel-gold: #e7bd7e;
     --ticket: #a0e2cc;
-    --on-ticket: #0e312a;
     --travel-surface: #101d1b;
     --foreground: 0 0% 98%;
     --card: 240 10% 3.9%;
@@ -192,6 +192,49 @@
     }
   }
 
+  /* Native editing segments have their own intrinsic width. Use the usable
+     form width (after padding and scrollbars), even in narrow desktop dialogs. */
+  .paired-fields {
+    display: grid;
+    min-inline-size: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+    gap: 1rem;
+  }
+
+  .paired-fields > * {
+    min-inline-size: 0;
+  }
+
+  .trip-list-controls {
+    container: trip-controls / inline-size;
+  }
+
+  @container trip-controls (max-width: 17rem) {
+    .trip-search {
+      flex-direction: column;
+    }
+
+    .trip-search > button {
+      max-width: none;
+    }
+  }
+
+  .checklist-kinds {
+    container: checklist-kinds / inline-size;
+  }
+
+  @container checklist-kinds (max-width: 15rem) {
+    .checklist-kinds > div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @container checklist-kinds (max-width: 20rem) {
+    .checklist-kinds:lang(en) > div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   .expense-categories {
     container: expense-picker / inline-size;
     width: 100%;
@@ -211,23 +254,13 @@
   }
 
   .expense-ticket[aria-pressed='true'] {
-    isolation: isolate;
-    color: var(--on-ticket);
+    color: var(--on-category-selected);
     font-weight: 600;
-  }
-
-  /* Only mask the decorative surface. The label, icon and focus ring must
-     remain readable even when the browser cannot composite multiple masks. */
-  .expense-ticket[aria-pressed='true']::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: var(--ticket);
-    mask:
-      radial-gradient(circle at left, transparent 5px, black 6px) left / 51% 100% no-repeat,
-      radial-gradient(circle at right, transparent 5px, black 6px) right / 51% 100% no-repeat;
+    background-color: var(--category-selected);
+    /* The ticket notches are decorative. The solid selection survives without them. */
+    background-image:
+      radial-gradient(circle at left, hsl(var(--background)) 5px, transparent 6px),
+      radial-gradient(circle at right, hsl(var(--background)) 5px, transparent 6px);
   }
 
   @media (forced-colors: active) {
@@ -241,8 +274,8 @@
   }
 
   .expense-ticket .ticket-check {
-    background: var(--on-ticket);
-    color: var(--ticket);
+    background: var(--on-category-selected);
+    color: var(--category-selected);
   }
 
   @container expense-picker (min-width: 32rem) {

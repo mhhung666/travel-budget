@@ -18,7 +18,8 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { ScrollEndHint } from './ScrollEndHint';
+import { ChevronDown } from 'lucide-react';
+import { ScrollEndHint, useScrollEndHint } from './ScrollEndHint';
 
 export interface ResponsiveFormSheetProps {
   open: boolean;
@@ -60,6 +61,7 @@ export function ResponsiveFormSheet({
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const body = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
+  const { more, sentinel } = useScrollEndHint();
   const showingSubview = !!subview;
   useLayoutEffect(() => {
     if (!showingSubview && body.current) body.current.scrollTop = scrollTop.current;
@@ -72,19 +74,25 @@ export function ResponsiveFormSheet({
         inert={showingSubview || undefined}
         aria-hidden={showingSubview || undefined}
         className={cn(
-          'relative flex-1 overflow-y-auto py-4',
+          'relative min-w-0 flex-1 scroll-pt-4 scroll-pb-12 overflow-y-auto py-4',
           // Leave room for a focused input when large text wraps both action rows.
           // On a short viewport the whole sheet can scroll to reveal the footer.
           footer ? 'min-h-[min(7rem,50dvh)]' : 'min-h-0',
-          isDesktop ? 'px-6' : 'px-4'
+          isDesktop ? 'px-6' : 'px-[min(1rem,5vw)]'
         )}
         onScroll={(event) => {
           if (!showingSubview) scrollTop.current = event.currentTarget.scrollTop;
         }}
       >
         {children}
-        {!showingSubview && <ScrollEndHint />}
+        {!showingSubview && (footer ? sentinel : <ScrollEndHint />)}
       </div>
+      {/* Reserve the top padding of the action bar for the hint. Never dim a focused field. */}
+      {!showingSubview && footer && more && (
+        <div aria-hidden className="pointer-events-none relative flex h-0 shrink-0 justify-center">
+          <ChevronDown className="absolute top-px size-4 text-muted-foreground" />
+        </div>
+      )}
       {subview && (
         <div className="min-h-0 flex-1 overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
           {subview.content}
@@ -113,7 +121,9 @@ export function ResponsiveFormSheet({
           </DialogHeader>
           {content}
           {!showingSubview && footer && (
-            <DialogFooter className="gap-2 border-t px-6 py-4 sm:gap-0">{footer}</DialogFooter>
+            <DialogFooter className="shrink-0 gap-2 border-t px-6 py-4 sm:gap-0">
+              {footer}
+            </DialogFooter>
           )}
         </DialogContent>
       </Dialog>
@@ -143,7 +153,7 @@ export function ResponsiveFormSheet({
         </SheetHeader>
         {content}
         {!showingSubview && footer && (
-          <div className="border-t px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+          <div className="shrink-0 border-t px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4">
             {footer}
           </div>
         )}

@@ -102,7 +102,7 @@ function ExpensePageContent() {
   }
 
   return (
-    <div className="container mx-auto max-w-3xl py-4 px-4 sm:px-6">
+    <div className="container mx-auto max-w-3xl py-4 px-[min(1rem,5vw)] sm:px-6">
       <QueryStatus query={query} />
       <QueryStatus query={formQuery} />
       <TripExpenses

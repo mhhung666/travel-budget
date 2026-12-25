@@ -162,8 +162,8 @@ export default function TripExpenses({
     >
       {/* Toolbar: search + filter toggle + export + add（行動端的新增走空間 FAB） */}
       <div className="mb-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-[1_1_10rem]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Label htmlFor="expense-search" className="sr-only">
               {tExpense('search')}
@@ -186,7 +186,7 @@ export default function TripExpenses({
               </button>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant={showFilters ? 'secondary' : 'outline'}
@@ -236,7 +236,7 @@ export default function TripExpenses({
 
         {/* Advanced filter panel */}
         {showFilters && (
-          <div className="space-y-3 rounded-lg border bg-muted/30 p-3 sm:p-4">
+          <div className="space-y-3 rounded-lg border bg-muted/30 p-[min(0.75rem,3vw)] sm:p-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1.5">
                 <Label htmlFor="filter-category">{tExpense('filterCategory')}</Label>
@@ -323,7 +323,7 @@ export default function TripExpenses({
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="grid flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
+              <div className="paired-fields flex-1">
                 <div className="space-y-1.5">
                   <Label htmlFor="filter-date-from">{tExpense('dateFrom')}</Label>
                   <Input
@@ -345,18 +345,22 @@ export default function TripExpenses({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:flex">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2 sm:flex">
                 <Button
                   type="button"
                   variant="ghost"
                   onClick={clearFilters}
                   disabled={activeCount === 0}
-                  className="gap-2 text-muted-foreground"
+                  className="h-auto gap-2 whitespace-normal text-muted-foreground"
                 >
                   <X className="h-4 w-4" aria-hidden />
                   {tExpense('filterClear')}
                 </Button>
-                <Button type="button" onClick={showResults} className="sm:hidden">
+                <Button
+                  type="button"
+                  onClick={showResults}
+                  className="h-auto whitespace-normal sm:hidden"
+                >
                   {tExpense('viewResults', { count: matchCount })}
                 </Button>
               </div>
