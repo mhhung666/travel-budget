@@ -9428,6 +9428,27 @@
               "type": "string",
               "pattern": "^[a-fA-F0-9]{24}$"
             }
+          },
+          {
+            "name": "ticketKinds",
+            "in": "query",
+            "style": "form",
+            "explode": false,
+            "description": "Comma-separated ticket detail kinds understood by this client. Defaults to flight,hotel,car. Other bookings retain their basic information, code and attachments.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "flight",
+                  "hotel",
+                  "car",
+                  "rail",
+                  "attraction",
+                  "restaurant"
+                ]
+              }
+            }
           }
         ]
       }
@@ -18966,6 +18987,389 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "sources": {
+                          "maxItems": 24,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "maxLength": 400,
+                                "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,63}(?:\\/[^?#\\s\\\\<>\"'\\p{Cc}\\p{Cf}]*)?$",
+                                "description": "Public official HTTPS page without credentials, query or fragment"
+                              },
+                              "checkedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                                "description": "Actual lookup time with a timezone"
+                              },
+                              "fields": {
+                                "minItems": 1,
+                                "maxItems": 24,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32
+                                }
+                              },
+                              "date": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "checkedAt",
+                              "fields",
+                              "date"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "fields"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "rail"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "properties": {
+                            "railOperator": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "railLine": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "trainNumber": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "fromStation": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "toStation": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "railDeparture": {
+                              "type": "string",
+                              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                            },
+                            "railArrival": {
+                              "type": "string",
+                              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                            },
+                            "journeyMinutes": {
+                              "type": "string",
+                              "pattern": "^[1-9]\\d{0,3}$",
+                              "description": "Published train journey time in minutes, as digits"
+                            },
+                            "platform": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$",
+                              "description": "Published boarding platform at the departure station"
+                            },
+                            "carriage": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "seat": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "railClass": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "sources": {
+                          "maxItems": 24,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "maxLength": 400,
+                                "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,63}(?:\\/[^?#\\s\\\\<>\"'\\p{Cc}\\p{Cf}]*)?$",
+                                "description": "Public official HTTPS page without credentials, query or fragment"
+                              },
+                              "checkedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                                "description": "Actual lookup time with a timezone"
+                              },
+                              "fields": {
+                                "minItems": 1,
+                                "maxItems": 24,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32
+                                }
+                              },
+                              "date": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "checkedAt",
+                              "fields",
+                              "date"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "fields"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "attraction"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "properties": {
+                            "attractionName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "address": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "phone": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "openingHours": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "directions": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "lastAdmission": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "entrance": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "admissionRules": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "entrySlot": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "ticketCount": {
+                              "type": "string",
+                              "pattern": "^[1-9]\\d{0,3}$"
+                            },
+                            "ticketType": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "sources": {
+                          "maxItems": 24,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "maxLength": 400,
+                                "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,63}(?:\\/[^?#\\s\\\\<>\"'\\p{Cc}\\p{Cf}]*)?$",
+                                "description": "Public official HTTPS page without credentials, query or fragment"
+                              },
+                              "checkedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                                "description": "Actual lookup time with a timezone"
+                              },
+                              "fields": {
+                                "minItems": 1,
+                                "maxItems": 24,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32
+                                }
+                              },
+                              "date": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "checkedAt",
+                              "fields",
+                              "date"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "fields"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "restaurant"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "properties": {
+                            "restaurantName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "address": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "phone": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "openingHours": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "directions": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "lastOrder": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "diningRules": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "reservationTime": {
+                              "type": "string",
+                              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                            },
+                            "partySize": {
+                              "type": "string",
+                              "pattern": "^[1-9]\\d{0,3}$"
+                            },
+                            "mealPlan": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
+                            },
+                            "seating": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60,
                               "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
                             }
                           },

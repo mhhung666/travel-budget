@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { ticketFieldsFor, type Ticket, type TicketSuggestion } from '@travel-budget/contracts';
+import {
+  ticketFieldsFor,
+  ticketKinds,
+  type Ticket,
+  type TicketSuggestion,
+} from '@travel-budget/contracts';
 import { TicketSummary } from '@/components/trips/TicketSummary';
 import { TicketFieldsEditor } from '@/components/trips/TicketFields';
 import { TicketReview } from '@/app/(app)/settings/assistants/itinerary/[id]/TicketReview';
@@ -183,10 +188,90 @@ it('compares the original and lets reviewers omit or correct individual fields w
     'ticketValue:0:1:gate': 'D7',
   });
 });
+it.each([
+  ['rail', 'railDeparture', 'time', 'carriage', 'text'],
+  ['attraction', 'openingHours', 'text', 'ticketCount', 'text'],
+  ['restaurant', 'lastOrder', 'text', 'reservationTime', 'time'],
+] as const)(
+  'separates public and booked %s fields in the activity editor',
+  (kind, pub, input, term, termInput) => {
+    function Editor() {
+      const [activity, set] = useState(makeEmptyActivity);
+      return (
+        <TicketFieldsEditor
+          activity={activity}
+          onChange={(patch) => set({ ...activity, ...patch })}
+        />
+      );
+    }
+    render(<Editor />);
+    const t = zh.ticketDetails;
+    fireEvent.click(screen.getByText(t.details));
+    const select = screen.getByLabelText(t.kind);
+    expect(screen.getByRole('option', { name: t[kind] })).toHaveValue(kind);
+    fireEvent.change(select, { target: { value: kind } });
+    expect(screen.getByText(t.required)).toBeVisible();
+    const publicInput = screen.getByLabelText(t[('field_' + pub) as keyof typeof t]);
+    const privateInput = screen.getByLabelText(t[('field_' + term) as keyof typeof t]);
+    expect(publicInput).toHaveAttribute('type', input);
+    expect(privateInput).toHaveAttribute('type', termInput);
+    expect(privateInput.closest('fieldset')).toHaveTextContent(t.terms);
+    expect(publicInput.closest('fieldset')).toHaveTextContent(t.publicInfo);
+    if (term === 'ticketCount') {
+      fireEvent.change(privateInput, { target: { value: '0' } });
+      expect(privateInput).toHaveAttribute('aria-invalid', 'true');
+    }
+    fireEvent.change(privateInput, { target: { value: termInput === 'time' ? '19:00' : '2' } });
+    expect(privateInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByText(t.required)).toBeNull();
+  }
+);
+
+it.each([
+  { kind: 'rail', fields: { fromStation: 'Tokyo', seat: 'PRIVATE-ORDER' }, label: 'Tokyo' },
+  {
+    kind: 'attraction',
+    fields: { attractionName: 'Museum', entrySlot: 'PRIVATE-ORDER' },
+    label: 'Museum',
+  },
+  {
+    kind: 'restaurant',
+    fields: { restaurantName: 'Dining', seating: 'PRIVATE-ORDER' },
+    label: 'Dining',
+  },
+] as const)(
+  'uses the correct public lookup prompt without copying $kind booking data',
+  async ({ kind, fields, label }) => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const ticket: Ticket = {
+      ...booking,
+      type: 'other',
+      title: 'Visit',
+      ticketDetails: { kind, fields },
+    };
+    render(<TicketSummary ticket={ticket} tripId={tripId} dayLabel={date} canSuggest />);
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.getByText('PRIVATE-ORDER')).toBeVisible();
+    fireEvent.click(screen.getByText(zh.ticketDetails.muse));
+    fireEvent.click(screen.getByText(zh.ticketDetails.copyPrompt));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    const request = writeText.mock.calls[0][0];
+    expect(request).toContain(zh.ticketDetails[`lookup_${kind}`]);
+    expect(request).not.toContain('PRIVATE');
+    expect(request).not.toContain(label);
+  }
+);
+
 it('has all editable field labels and status keys in all Web locales', () => {
-  for (const { ticketDetails: messages } of [en, zh, cn, jp]) {
+  for (const { ticketDetails: messages, ticketWallet } of [en, zh, cn, jp]) {
     expect(Object.keys(messages).sort()).toEqual(Object.keys(zh.ticketDetails).sort());
-    for (const kind of ['flight', 'hotel', 'car'] as const)
+    for (const label of ['railCode', 'redemptionCode', 'restaurantCode'])
+      expect(ticketWallet).toHaveProperty(label);
+    for (const kind of ticketKinds) {
+      expect(messages).toHaveProperty(kind);
+      expect(messages).toHaveProperty('lookup_' + kind);
       for (const field of ticketFieldsFor(kind)) expect(messages).toHaveProperty('field_' + field);
+    }
   }
 });

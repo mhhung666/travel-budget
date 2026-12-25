@@ -6,7 +6,7 @@ App 只呼叫同一 repository 後端的 `/api/v2`；端點與欄位以 [共用 
 
 ## App 行程閱讀
 
-[票券讀取](../../web/docs/MOBILE_API.md#票券讀取)獨立使用 `ticketWalletSchema` 與 `ticketViewSchema`。分類明細只從票券清單取得。舊伺服器缺少 `ticketDetails` 時仍能出示代碼與原票。連線中收到 `canSuggest: true` 且活動有日期才提供複製 Muse 指令。清單及短效連結不進 React Query 持久層，僅使用者選取的[離線副本](../../../docs/design/ITINERARY_PRESENTATION.md#票券夾)進裝置加密儲存。
+[票券讀取](../../web/docs/MOBILE_API.md#票券讀取)獨立使用 `ticketWalletSchema` 與 `ticketViewSchema`。清單請求用共用契約的 `ticketKinds` 宣告可解析的票種。舊伺服器缺少 `ticketDetails` 時仍能出示代碼與原票。連線中收到 `canSuggest: true` 且活動有日期才提供複製 Muse 指令。清單及短效連結不進 React Query 持久層，僅使用者選取的[離線副本](../../../docs/design/ITINERARY_PRESENTATION.md#票券夾)進裝置加密儲存。
 
 [一日時間軸](../../../docs/design/ITINERARY_PRESENTATION.md#一日時間軸與交通時間)使用活動可選欄位 `travelTime`。編輯支援以 `capabilities.activityTravelTime` 宣告，舊命令省略欄位保留設定。
 

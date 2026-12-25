@@ -9,13 +9,24 @@ import { requireTripMember } from './access';
 import { ticketWallet, ticketView } from '@/lib/ticketRead';
 import { ReceiptReadError } from '@/lib/receiptRead';
 
-export async function mobileTickets(user: string, trip: string, ...file: [] | [string, string]) {
+export async function mobileTickets(
+  user: string,
+  trip: string,
+  ...target: [] | [URL] | [string, string]
+) {
   await requireTripMember(user, trip, { validateChildren: false });
   try {
     const db = mongoose.connection.db!;
-    return file.length
-      ? await ticketView(db, user, trip, file[0], file[1])
-      : await ticketWallet(db, user, trip);
+    if (target.length === 2) return await ticketView(db, user, trip, target[0], target[1]);
+    const wallet = await ticketWallet(db, user, trip);
+    // A single unknown discriminator would make older apps reject the entire wallet.
+    const kinds = new Set(
+      target[0]?.searchParams.get('ticketKinds')?.split(',') ?? ['flight', 'hotel', 'car']
+    );
+    for (const item of wallet.items) {
+      if (item.ticketDetails && !kinds.has(item.ticketDetails.kind)) delete item.ticketDetails;
+    }
+    return wallet;
   } catch (error) {
     if (error instanceof ReceiptReadError)
       throw new ApiError(error.code === 'ATTACHMENT_DATA_INVALID' ? 503 : 404, error.code);

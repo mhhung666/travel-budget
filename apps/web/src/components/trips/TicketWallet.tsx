@@ -15,7 +15,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { sortTickets, type Ticket } from '@travel-budget/contracts';
+import { sortTickets, ticketListTime, type Ticket } from '@travel-budget/contracts';
 import { ticketCodeKey, TicketSession, type WalletSnapshot } from '@travel-budget/companion';
 import { webTickets } from '@/lib/ticketStorage';
 import { webSource } from '@/lib/ticketSource';
@@ -72,6 +72,7 @@ export function TicketWalletButton({ trip, initial, label, compact }: Props) {
 
 function Wallet({ trip, scope, initial }: Props & { scope: string }) {
   const t = useTranslations('ticketWallet');
+  const details = useTranslations('ticketDetails');
   const [session] = useState(
     () => new TicketSession(webSource(trip.id), webTickets(scope, trip.id, trip.hash_code))
   );
@@ -106,7 +107,8 @@ function Wallet({ trip, scope, initial }: Props & { scope: string }) {
   const when = (ticket: Ticket) =>
     [
       ticket.date === today ? t('today') : (ticket.date ?? t('day', { day: ticket.dayNumber })),
-      ticket.time,
+      ticketListTime(ticket),
+      ticket.ticketDetails && details(ticket.ticketDetails.kind),
     ]
       .filter(Boolean)
       .join(' · ');

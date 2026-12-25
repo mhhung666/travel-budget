@@ -15,7 +15,7 @@ function activities(input: Proposal) {
 // seats, or other plain text should be moved, or alter historical notes.
 export function hasMisplacedCode(input: Proposal) {
   const label =
-    /(?:\bPNR\b|booking (?:reference|code)|confirmation (?:number|code)|訂位代碼|訂位編號|確認碼|订位代码|订位编号|确认码|予約番号)\s*[:：=#]\s*[A-Za-z0-9][A-Za-z0-9-]{3,}/i;
+    /(?:\bPNR\b|booking (?:reference|code)|confirmation (?:number|code)|redemption code|訂位代碼|訂位編號|確認碼|兌換碼|订位代码|订位编号|订票代码|确认码|兑换码|予約番号|引換コード)\s*[:：=#]\s*[A-Za-z0-9][A-Za-z0-9-]{3,}/i;
   const titles =
     'edits' in input
       ? input.edits.map((d) => d.dayTitle)

@@ -58,6 +58,29 @@ it('schedules by departure or start, never exports itinerary strings and dedupli
   ]);
   expect(upcoming(items, new Date('2026-05-17T00:00:00'), 30).entries).toEqual([]);
 });
+it('a flight uses only the planned local start, transfer and selected lead, without a check-in buffer', () => {
+  const flight: ItineraryActivity = {
+    ...stop('flight', '10:45', 60),
+    type: 'flight',
+    hasTicket: true,
+  };
+  const schedule = itinerary([flight]);
+  const preview = upcoming(schedule, at('07:00'), 15);
+  expect(preview.entries).toEqual([
+    { start: +at('10:45'), departure: +at('09:45'), alert: +at('09:30') },
+  ]);
+  expect(upcoming(schedule, at('07:00'), null).entries[0].alert).toBeNull();
+  expect(JSON.stringify(preview)).not.toMatch(/flight|PRIVATE|private/);
+});
+it('uses device time even when the same departure is viewed from another time zone', () => {
+  const flight: ItineraryActivity = { ...stop('flight', '10:45', 60), type: 'flight' };
+  const schedule = itinerary([flight]);
+  vi.stubEnv('TZ', 'Asia/Taipei');
+  const taipei = upcoming(schedule, at('07:00'), 15).entries[0].alert!;
+  vi.stubEnv('TZ', 'Asia/Tokyo');
+  const tokyo = upcoming(schedule, at('07:00'), 15).entries[0].alert!;
+  expect(taipei - tokyo).toBe(60 * 60 * 1000);
+});
 it('does not turn yesterday’s transfer into a start alert or schedule a past lead', () => {
   const preview = upcoming(
     itinerary([stop('a', '00:20', 45), stop('b', '01:30', 20)]),

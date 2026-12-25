@@ -376,7 +376,7 @@ const tools = {
     scope: 'itinerary:edit',
     schema: itineraryEditsSchema,
     description:
-      'Propose one atomic batch of itinerary edits. Show reviewUrl for Web confirmation. To enrich a booking, use update.ticketDetails with verified public fields from an official HTTPS source and checkedAt. Look up by flight/date or property/branch, never send IDs, codes or private data to search. Skip unknown facts, ask about ambiguous matches. Keep scheduled times and booking terms. To remove tickets use update.removeAttachmentIds from get_itinerary(includeAttachments=true) with itinerary:attachments:read and itinerary:attachments:remove. For replacement include uploadIds on that same update. Removal always requires review. ' +
+      'Propose one atomic batch of itinerary edits. Show reviewUrl for Web confirmation. To enrich a booking, use update.ticketDetails with verified public fields from an official HTTPS source and checkedAt. Match flights and trains by service date, number and route, or verify the exact property, venue or branch and opening hours for that date. Never send IDs, booking codes or private data to search. Skip unknown facts, ask about ambiguous matches. Keep scheduled times and booking terms. To remove tickets use update.removeAttachmentIds from get_itinerary(includeAttachments=true) with itinerary:attachments:read and itinerary:attachments:remove. For replacement include uploadIds on that same update. Removal always requires review. ' +
       editInstructions,
   },
   edit_itinerary: {

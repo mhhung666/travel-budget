@@ -8,6 +8,8 @@
 
 `GET /api/v2/trips/{id}/itinerary/tickets` 回傳 `TicketWallet`。列出有訂位碼、附件或結構化明細的活動，含日期與檔案摘要。選填的 `endTime`、`endDayOffset`、`locationName` 與 `ticketDetails` 供[分類票券](../../../docs/design/ITINERARY_PRESENTATION.md#p29-分類票券與-p30-資料補充)使用。只有目前管理員收到 `canSuggest: true`，這個顯示提示不代表已授權 Muse。附件 ID 為 key 的 SHA-256。出示時才以 `GET .../tickets/{activityId}/{attachmentId}` 讀取 `TicketView`，含短效 HTTPS URL 和到期毫秒。原生只接受 ObjectId，Web action 另可用分享碼定位旅行。兩者都限成員，不接受公開資料降級。
 
+清單查詢參數 `ticketKinds` 以逗號分隔 App 可解析的票種。目前支援 `flight,hotel,car,rail,attraction,restaurant`。省略時僅回傳前三種的明細，其他票券仍保留活動資訊、代碼與附件。這讓不認識[新票種](../../../docs/design/ITINERARY_PRESENTATION.md#p31-鐵路景點與餐廳)的舊版能繼續讀取整個清單。出示附件的路徑不變。
+
 同一快照核對成員、活動與檔案歸屬，核對私有物件類型和大小，簽發後重讀權限及引用。非成員、錯誤活動或不可用附件回 404，壞資料回 503。禁止快取回應或短效連結。詳見[離線保存界線](../../../docs/design/ITINERARY_PRESENTATION.md#票券夾)。
 
 ## App 行程閱讀

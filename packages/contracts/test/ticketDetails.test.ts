@@ -33,11 +33,43 @@ test('public lookup and private terms use separate, non-empty allowlists for eac
       { company: 'Hire', pickup: 'Airport', dropoff: 'Station' },
       { vehicle: 'Van', insurance: 'CDW', fuel: 'Full' },
     ],
+    [
+      'rail',
+      { trainNumber: '0018', fromStation: 'Tokyo', railDeparture: '23:05', journeyMinutes: '115' },
+      { carriage: '3', seat: '14B', railClass: 'Green' },
+    ],
+    [
+      'attraction',
+      { attractionName: 'Museum', openingHours: '09:00–17:00', entrance: 'East' },
+      { entrySlot: '10:00–10:30', ticketCount: '3', ticketType: 'Adult' },
+    ],
+    [
+      'restaurant',
+      { restaurantName: 'Downtown', lastOrder: '21:30', diningRules: '90 min' },
+      { reservationTime: '19:00', partySize: '2', mealPlan: 'Dinner', seating: 'Window' },
+    ],
   ] as const) {
     const manual = { kind, fields: { ...fields, ...privateTerms } };
     assert.equal(ticketInputSchema.safeParse(manual).success, true);
     assert.equal(ticketInputSchema.safeParse({ ...manual, sources: [] }).success, false);
     assert.equal(ticketSuggestionSchema.safeParse({ kind, fields, source: lookup }).success, true);
+    for (const [field, value] of Object.entries(privateTerms)) {
+      assert.equal(
+        ticketSuggestionSchema.safeParse({
+          kind,
+          fields: { ...fields, [field]: value },
+          source: lookup,
+        }).success,
+        false
+      );
+      assert.equal(
+        ticketDetailsSchema.safeParse({
+          ...manual,
+          sources: [{ ...lookup, date: '2026-12-20', fields: [field] }],
+        }).success,
+        false
+      );
+    }
     for (const bad of [
       manual.fields,
       {},
@@ -51,6 +83,21 @@ test('public lookup and private terms use separate, non-empty allowlists for eac
       );
     assert.equal(ticketSuggestionSchema.safeParse({ kind, fields }).success, false);
   }
+});
+test('rail times, party sizes and ticket quantities are validated without coercion or cross-kind fields', () => {
+  for (const [kind, fields] of [
+    ['rail', { railDeparture: '24:00' }],
+    ['rail', { railArrival: '10:60' }],
+    ['rail', { journeyMinutes: '2:30' }],
+    ['rail', { flightNumber: 'BR200' }],
+    ['attraction', { ticketCount: '0' }],
+    ['attraction', { ticketCount: 2 }],
+    ['attraction', { partySize: '2' }],
+    ['restaurant', { partySize: '2.5' }],
+    ['restaurant', { reservationTime: '7 pm' }],
+    ['restaurant', { ticketType: 'Child' }],
+  ] as const)
+    assert.equal(ticketInputSchema.safeParse({ kind, fields }).success, false);
 });
 test('rejects malformed times, airports, control characters, query strings and non-public links', () => {
   for (const fields of [

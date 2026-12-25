@@ -5,6 +5,7 @@ import {
   flightStatuses,
   isBookingTerm,
   ticketFieldsFor,
+  ticketKinds,
   ticketInputSchema,
   ticketFieldValid,
   type TicketField,
@@ -15,13 +16,31 @@ import { parseAirports, parseFlightNo } from '@travel-budget/companion';
 import { Input } from '@/components/ui/input';
 import type { ActivityDraft } from '@/lib/activityDraft';
 
-const kinds = ['flight', 'hotel', 'car'] as const;
 const selectStyle = 'min-h-11 w-full min-w-0 rounded-md border bg-background px-2 text-base';
+const clockFields: TicketField[] = [
+  'checkIn',
+  'checkOut',
+  'departure',
+  'arrival',
+  'railDeparture',
+  'railArrival',
+  'reservationTime',
+];
+const numericFields: TicketField[] = [
+  'durationMinutes',
+  'journeyMinutes',
+  'partySize',
+  'ticketCount',
+];
 const examples: Partial<Record<TicketField, string>> = {
   flightNumber: 'CX489',
   from: 'TPE',
   to: 'HKG',
   durationMinutes: '135',
+  journeyMinutes: '95',
+  ticketCount: '2',
+  partySize: '4',
+  entrySlot: '14:00–14:30',
 };
 
 export function TicketFieldInput({
@@ -64,7 +83,7 @@ export function TicketFieldInput({
   const type =
     field === 'estimatedDeparture' || field === 'estimatedArrival'
       ? 'datetime-local'
-      : ['checkIn', 'checkOut', 'departure', 'arrival'].includes(field)
+      : clockFields.includes(field)
         ? 'time'
         : 'text';
   return (
@@ -75,7 +94,7 @@ export function TicketFieldInput({
         autoComplete="off"
         maxLength={240}
         placeholder={examples[field]}
-        inputMode={field === 'durationMinutes' ? 'numeric' : undefined}
+        inputMode={numericFields.includes(field) ? 'numeric' : undefined}
         className="h-11 min-w-0 bg-background text-base"
       />
       {invalid && <span className="text-xs text-destructive-text">{t('invalid')}</span>}
@@ -94,7 +113,7 @@ export function TicketFieldsEditor({
   const details = activity.ticketDetails;
   const kind = details?.kind;
   const choose = (next: string) => {
-    const selected = kinds.find((k) => k === next);
+    const selected = ticketKinds.find((k) => k === next);
     if (!selected) return onChange({ ticketDetails: null });
     const fields: TicketFields = {};
     if (selected === 'flight') {
@@ -125,7 +144,7 @@ export function TicketFieldsEditor({
             onChange={(e) => choose(e.target.value)}
           >
             <option value="">{t('none')}</option>
-            {kinds.map((k) => (
+            {ticketKinds.map((k) => (
               <option key={k} value={k}>
                 {t(k)}
               </option>

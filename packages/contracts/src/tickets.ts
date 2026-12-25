@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { idSchema, dateSchema } from './primitives.ts';
 import { itineraryActivitySchema } from './itinerary.ts';
-import { ticketDetailsSchema } from './ticketDetails.ts';
+import { ticketDetailsSchema, type TicketField, type TicketFields } from './ticketDetails.ts';
 import { receiptAttachmentSchema, receiptViewV2Schema } from './receipts.ts';
 
 // Member only. Neither storage keys nor signed URLs belong to the list or offline copy.
@@ -30,15 +30,63 @@ export type TicketWallet = z.infer<typeof ticketWalletSchema>;
 export type TicketView = z.infer<typeof ticketViewSchema>;
 
 export const TICKET_LIFETIME = 7 * 24 * 60 * 60 * 1000;
+const dateBound = new Set<string>([
+  'status',
+  'estimatedDeparture',
+  'estimatedArrival',
+  'gate',
+  'baggageClaim',
+  'railDeparture',
+  'railArrival',
+  'journeyMinutes',
+  'platform',
+  'openingHours',
+  'lastAdmission',
+  'lastOrder',
+]);
+
+export function ticketDetailsForDate({ ticketDetails: details, date }: Ticket) {
+  const fields: TicketFields = { ...details?.fields };
+  const sources = (details?.sources ?? [])
+    .flatMap((source) => {
+      // A timetable, gate or holiday opening time may no longer apply after a move.
+      const visible = source.fields.filter((name) => {
+        if (date === source.date || !dateBound.has(name)) return true;
+        delete fields[name as TicketField];
+        return false;
+      });
+      return visible.length ? [{ ...source, fields: visible }] : [];
+    })
+    .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt));
+  return { fields, sources };
+}
+
+// The wallet follows the booking. The itinerary and the device reminder still
+// follow the activity's own start, which can be an earlier meeting time.
+export function ticketListTime(ticket: Ticket) {
+  const details = ticket.ticketDetails;
+  if (details?.kind === 'restaurant') return details.fields.reservationTime ?? ticket.time;
+  if (details?.kind === 'attraction') return details.fields.entrySlot ?? ticket.time;
+  if (details?.kind === 'rail' && !ticket.time)
+    return ticketDetailsForDate(ticket).fields.railDeparture ?? null;
+  return ticket.time;
+}
+
+function sortTime(ticket: Ticket) {
+  const slot = ticketListTime(ticket);
+  // A free-form admission slot such as "morning" does not imply a clock time.
+  return (
+    slot?.match(/^(?:[01]\d|2[0-3]):[0-5]\d(?=$|\s*[-–—~～至])/)?.[0] ?? ticket.time ?? '99:99'
+  );
+}
+
 export function sortTickets(items: readonly Ticket[], today: string) {
   const rank = (date: string | null) => (!date ? 2 : date < today ? 1 : 0);
   return [...items].sort((a, b) => {
     const group = rank(a.date) - rank(b.date);
     if (group) return group;
     const day = a.dayNumber - b.dayNumber;
-    return (
-      (rank(a.date) === 1 ? -day : day) || (a.time ?? '99:99').localeCompare(b.time ?? '99:99')
-    );
+    return (rank(a.date) === 1 ? -day : day) || sortTime(a).localeCompare(sortTime(b));
   });
 }
 

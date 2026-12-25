@@ -82,7 +82,7 @@ const change = z.discriminatedUnion('kind', [
     removeAttachmentIds: removeAttachmentIds.optional(),
     ticketDetails: ticketSuggestionSchema
       .describe(
-        'Propose verified public flight, hotel or car rental facts for this activity. One official source per suggestion. Never include booking codes, personal terms, files or guesses. Requires Web review.'
+        'Propose verified public flight, hotel, rental car, rail, attraction or restaurant facts for this activity. One official source per suggestion. Never include booking codes, personal terms, files or guesses. Requires Web review.'
       )
       .optional(),
   }),

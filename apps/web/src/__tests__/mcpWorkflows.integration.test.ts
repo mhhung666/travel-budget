@@ -675,6 +675,64 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     ).not.toMatch(/ticketDetails|ticketFields|CX489|air\.example|Q2XZ91|B5/);
   });
 
+  it.each([
+    ['rail', 'ground_transport', 'fromStation', 'North', 'seat', '7A'],
+    ['attraction', 'sightseeing', 'entrance', 'East', 'entrySlot', '14:00–15:00'],
+    ['restaurant', 'food', 'restaurantName', 'Cafe', 'seating', 'Patio'],
+  ])(
+    'reviews public %s facts and preserves the private order on both clients',
+    async (kind, type, key, value, term, booked) => {
+      await invoke(
+        alice,
+        'update_itinerary',
+        ticketAppend({ title: 'Visit', type, confirmationCode: 'Q2XZ91' })
+      );
+      const day = await readTickets();
+      const current = { kind, fields: { [term]: booked } };
+      await db
+        .collection('itinerarydays')
+        .updateOne(
+          { trip, 'activities._id': new mongo.ObjectId(day.activities[0].id) },
+          { $set: { 'activities.$.ticketDetails': current } }
+        );
+      const change = (fields: object) =>
+        ticketChange(day, { ticketDetails: { kind, fields, source } });
+      expect(
+        await invoke(alice, 'propose_itinerary_edits', change({ [term]: booked }))
+      ).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+      const input = change({ [key]: value });
+      expect(await invoke(alice, 'edit_itinerary', input)).toMatchObject({
+        error: 'REVIEW_REQUIRED',
+      });
+      const { form, decide, status } = await ticketReview(input);
+      expect((await webDays())[0].activities[0].ticket_details).toEqual(current);
+      form.set('takeTicket:0:0:' + key, 'on');
+      form.set('ticketValue:0:0:' + key, value);
+      form.set('takeTicket:0:0:' + term, 'on');
+      form.set('ticketValue:0:0:' + term, 'changed');
+      expect(await decide()).toBe('applied');
+      const expected = {
+        kind,
+        fields: { [term]: booked, [key]: value },
+        sources: [{ ...source, date: start, fields: [key] }],
+      };
+      expect((await webDays())[0].activities[0].ticket_details).toEqual(expected);
+      const url = new URL('https://test.example/tickets?ticketKinds=' + kind);
+      expect(await withLedgerV2(() => mobileTickets(alice.actorId, tripId, url))).toMatchObject({
+        items: [{ confirmationCode: 'Q2XZ91', ticketDetails: expected }],
+      });
+      const legacy = await withLedgerV2(() => mobileTickets(alice.actorId, tripId));
+      expect(legacy).toMatchObject({ items: [{ confirmationCode: 'Q2XZ91' }] });
+      expect(JSON.stringify(legacy)).not.toContain('ticketDetails');
+      const replies = JSON.stringify([
+        await invoke(alice, 'get_itinerary'),
+        await status(),
+        await history(alice),
+      ]);
+      expect(replies).not.toMatch(/ticketDetails|ticketFields|air\.example|Q2XZ91/);
+    }
+  );
+
   it('rejects booking terms, labelled PNRs and unsafe or future lookup metadata', async () => {
     await invoke(alice, 'update_itinerary', ticketAppend({}));
     const day = await readTickets();
@@ -695,6 +753,13 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect(await propose({ fields: { gate: 'PNR: Q2XZ91' } })).toMatchObject({
       error: 'CONFIRMATION_CODE_IN_TEXT',
     });
+    for (const label of ['兌換碼', '兑换码', 'Redemption code', '引換コード']) {
+      expect(
+        await propose({ kind: 'attraction', fields: { admissionRules: label + '：ABCD123' } })
+      ).toMatchObject({
+        error: 'CONFIRMATION_CODE_IN_TEXT',
+      });
+    }
     expect(await readTickets()).toEqual(day);
   });
 

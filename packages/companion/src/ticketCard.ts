@@ -1,6 +1,7 @@
 import {
   itineraryActivityTiming,
   ticketFieldsFor,
+  ticketDetailsForDate,
   type Ticket,
   type TicketField,
   type TicketFields,
@@ -43,7 +44,15 @@ export type TicketPoint = {
 };
 
 export type TicketCardText = (key: string, values?: Record<string, string | number>) => string;
-const dynamic = ['status', 'estimatedDeparture', 'estimatedArrival', 'gate', 'baggageClaim'];
+
+function publishedDuration(value: string | undefined, t: TicketCardText) {
+  if (!value) return '';
+  const minutes = Number(value);
+  return minutes < 60
+    ? t('minutes', { minutes })
+    : t('duration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+}
+
 function flightPoint(
   label: string,
   date?: string,
@@ -69,7 +78,20 @@ function flightPoint(
 export function ticketCodeKey(ticket: Ticket) {
   const kind =
     ticket.ticketDetails?.kind ?? (ticket.type === 'accommodation' ? 'hotel' : undefined);
-  return kind === 'hotel' ? 'hotelCode' : kind === 'car' ? 'carCode' : 'code';
+  switch (kind) {
+    case 'hotel':
+      return 'hotelCode';
+    case 'car':
+      return 'carCode';
+    case 'rail':
+      return 'railCode';
+    case 'attraction':
+      return 'redemptionCode';
+    case 'restaurant':
+      return 'restaurantCode';
+    default:
+      return 'code';
+  }
 }
 
 export function ticketCard(ticket: Ticket, t: TicketCardText) {
@@ -93,18 +115,7 @@ export function ticketCard(ticket: Ticket, t: TicketCardText) {
       endTime: ticket.endTime ?? null,
       endDayOffset: offset,
     }).endDate ?? undefined;
-  const fields: TicketFields = { ...details?.fields };
-  const sources = (details?.sources ?? [])
-    .flatMap((source) => {
-      // Do not carry a particular flight's gate or status forward after a date move.
-      const visible = source.fields.filter((name) => {
-        if (kind !== 'flight' || date === source.date || !dynamic.includes(name)) return true;
-        delete fields[name as TicketField];
-        return false;
-      });
-      return visible.length ? [{ ...source, fields: visible }] : [];
-    })
-    .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt));
+  const { fields, sources } = ticketDetailsForDate(ticket);
   const used = new Set<TicketField>();
   function take(name: TicketField) {
     used.add(name);
@@ -119,8 +130,13 @@ export function ticketCard(ticket: Ticket, t: TicketCardText) {
   let hasTo = false;
   let left: TicketPoint | undefined;
   let right: TicketPoint | undefined;
+  let reservation: { label: string; value: string } | undefined;
   const time = ticket.time ?? undefined;
   const finish = ticket.endTime ?? undefined;
+  const schedule = [time, [end && end !== date && end, finish].filter(Boolean).join(' ')]
+    .filter(Boolean)
+    .join(' → ');
+  let headerTime = kind === 'other' ? schedule : '';
   if (kind === 'flight') {
     const inferred =
       (fields.from && fields.from !== route?.from) ||
@@ -162,12 +178,30 @@ export function ticketCard(ticket: Ticket, t: TicketCardText) {
         (Date.parse(estimatedDeparture + 'Z') - Date.parse(start + 'T' + scheduled + 'Z')) / 60000;
       if (minutes > 0) badge = t('delayMinutes', { minutes });
     }
-    const minutes = Number(take('durationMinutes'));
-    if (minutes)
-      middle =
-        minutes < 60
-          ? t('minutes', { minutes })
-          : t('duration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+    middle = publishedDuration(take('durationMinutes'), t);
+  } else if (kind === 'rail') {
+    owner = [take('railOperator'), take('trainNumber')].filter(Boolean).join(' · ');
+    heading = take('railLine') ?? title;
+    const from = take('fromStation');
+    const to = take('toStation');
+    hasFrom = !!from;
+    hasTo = !!to;
+    left = { label: from ?? t('boardAt'), time: time ?? take('railDeparture'), date: start };
+    right = { label: to ?? t('alightAt'), time: finish ?? take('railArrival'), date: end };
+    middle = publishedDuration(take('journeyMinutes'), t);
+  } else if (kind === 'attraction' || kind === 'restaurant') {
+    const dining = kind === 'restaurant';
+    heading = take(dining ? 'restaurantName' : 'attractionName') ?? title;
+    const count = take(dining ? 'partySize' : 'ticketCount');
+    if (count) badge = t(dining ? 'diners' : 'admissions', { count: Number(count) });
+    const slot = dining ? 'reservationTime' : 'entrySlot';
+    const booked = take(slot);
+    if (booked) {
+      reservation = { label: t('field_' + slot), value: booked };
+      if (schedule && schedule !== booked) headerTime = t('activity') + ' ' + schedule;
+    } else if (schedule) {
+      reservation = { label: t('activityTime'), value: schedule };
+    }
   } else if (kind === 'hotel') {
     heading = take('hotelName') ?? title;
     if (start && end && offset && offset > 0) middle = t('nights', { count: offset });
@@ -195,7 +229,10 @@ export function ticketCard(ticket: Ticket, t: TicketCardText) {
     for (const name of ticketFieldsFor(kind)) {
       const value = fields[name];
       if (!value || used.has(name)) continue;
-      if ((name === 'departure' && time === value) || (name === 'arrival' && finish === value))
+      if (
+        (['departure', 'railDeparture'].includes(name) && time === value) ||
+        (['arrival', 'railArrival'].includes(name) && finish === value)
+      )
         continue;
       facts.push({ label: t('field_' + name), value });
     }
@@ -210,17 +247,15 @@ export function ticketCard(ticket: Ticket, t: TicketCardText) {
     facts.push({ label: t('activity'), value: title });
   }
   if (heading === owner) owner = '';
-  const visible = (point?: TicketPoint) => point && !!(point.date || point.time || point.terminal);
+  const transport = kind === 'flight' || kind === 'rail';
+  const visible = (point?: TicketPoint) =>
+    point &&
+    !!(point.time || point.terminal || (point.date && (!transport || point.date !== date)));
   if (!visible(left) && !hasFrom) left = undefined;
   if (!visible(right) && !hasTo) right = undefined;
-  if (middle && !(left && right) && fields.durationMinutes)
-    facts.unshift({ label: t('field_durationMinutes'), value: fields.durationMinutes });
-  const headerTime =
-    kind === 'other'
-      ? [time, [end && end !== date && end, finish].filter(Boolean).join(' ')]
-          .filter(Boolean)
-          .join(' → ')
-      : '';
+  const duration = kind === 'rail' ? 'journeyMinutes' : 'durationMinutes';
+  if (middle && !(left && right) && fields[duration])
+    facts.unshift({ label: t('field_' + duration), value: fields[duration] });
   // A more recent lookup of e.g. a belt number does not refresh the flight status.
   const checkedAt = (sources.find((source) => source.fields.includes('status')) ?? sources[0])
     ?.checkedAt;
@@ -236,6 +271,7 @@ export function ticketCard(ticket: Ticket, t: TicketCardText) {
     checkedAt,
     left,
     right,
+    reservation,
     headerTime,
   };
 }

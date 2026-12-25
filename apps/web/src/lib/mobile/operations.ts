@@ -83,7 +83,7 @@ const operations = {
   'itinerary.editContext': op<'id'>((_, u, p) => mobileItineraryEditContext(u, p.id)),
   'itinerary.write': op<'id'>((r, u, p) => mobileItineraryWrite(r, u, p.id)),
   'itinerary.request': op<'id' | 'uuid'>((_, u, p) => mobileItineraryRequest(u, p.id, p.uuid)),
-  'itinerary.tickets': op<'id'>((_, u, p) => mobileTickets(u, p.id)),
+  'itinerary.tickets': op<'id'>((request, u, p) => mobileTickets(u, p.id, new URL(request.url))),
   'itinerary.ticketView': op<'id' | 'activityId' | 'attachmentId'>((_, u, p) =>
     mobileTickets(u, p.id, p.activityId, p.attachmentId)
   ),

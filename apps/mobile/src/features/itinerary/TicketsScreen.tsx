@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useIsFocused } from 'expo-router';
-import { idSchema, sortTickets, type Ticket } from '@travel-budget/contracts';
+import { idSchema, sortTickets, ticketListTime, type Ticket } from '@travel-budget/contracts';
 import { ticketCodeKey, TicketSession, type WalletSnapshot } from '@travel-budget/companion';
 import { deviceTickets } from '@/storage/tickets';
 import { ticketSource } from '@/api/ticketSource';
@@ -113,7 +113,8 @@ function Wallet({
       ticket.date === today
         ? t.today
         : (ticket.date ?? formatIcuMessage(locale, t.day, { day: ticket.dayNumber })),
-      ticket.time,
+      ticketListTime(ticket),
+      ticket.ticketDetails && ticketDetailsMessages[locale][ticket.ticketDetails.kind],
     ]
       .filter(Boolean)
       .join(' · ');

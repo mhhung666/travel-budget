@@ -11,6 +11,7 @@ const text = z
   .regex(/^[^\p{Cc}\p{Cf}]+$/u);
 const short = text.max(60);
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const quantity = z.string().regex(/^[1-9]\d{0,3}$/);
 const localTime = z.iso
   .datetime({ local: true, precision: -1 })
   .length(16)
@@ -39,10 +40,7 @@ const flight = {
   toTerminal: short,
   departure: clock,
   arrival: clock,
-  durationMinutes: z
-    .string()
-    .regex(/^[1-9]\d{0,3}$/)
-    .describe('Published flight duration in minutes, as digits'),
+  durationMinutes: quantity.describe('Published flight duration in minutes, as digits'),
   status: z.enum(flightStatuses),
   estimatedDeparture: localTime,
   estimatedArrival: localTime,
@@ -71,6 +69,31 @@ const car = {
   dropoffHours: text,
   shuttle: text,
 };
+const rail = {
+  railOperator: short,
+  railLine: short,
+  trainNumber: short,
+  fromStation: short,
+  toStation: short,
+  railDeparture: clock,
+  railArrival: clock,
+  journeyMinutes: quantity.describe('Published train journey time in minutes, as digits'),
+  platform: short.describe('Published boarding platform at the departure station'),
+};
+const venue = { address: text, phone: short, openingHours: text, directions: text };
+const attraction = {
+  attractionName: text,
+  ...venue,
+  lastAdmission: text,
+  entrance: text,
+  admissionRules: text,
+};
+const restaurant = {
+  restaurantName: text,
+  ...venue,
+  lastOrder: text,
+  diningRules: text,
+};
 
 // Only the owner of the booking can supply these terms. Keep them out of the
 // assistant's input schema, even when the user granted direct itinerary writes.
@@ -78,13 +101,20 @@ const terms = {
   flight: { seat: short, cabin: short, baggage: text },
   hotel: { room: text, guests: short, breakfast: short },
   car: { vehicle: text, insurance: text, fuel: text },
+  rail: { carriage: short, seat: short, railClass: short },
+  attraction: { entrySlot: short, ticketCount: quantity, ticketType: short },
+  restaurant: { reservationTime: clock, partySize: quantity, mealPlan: text, seating: short },
 };
 export const ticketFieldSchemas = {
   flight: { ...flight, ...terms.flight },
   hotel: { ...hotel, ...terms.hotel },
   car: { ...car, ...terms.car },
+  rail: { ...rail, ...terms.rail },
+  attraction: { ...attraction, ...terms.attraction },
+  restaurant: { ...restaurant, ...terms.restaurant },
 };
 export type TicketKind = keyof typeof ticketFieldSchemas;
+export const ticketKinds = Object.keys(ticketFieldSchemas) as TicketKind[];
 export type TicketField = {
   [K in TicketKind]: keyof (typeof ticketFieldSchemas)[K];
 }[TicketKind];
@@ -116,7 +146,26 @@ const hotelInput = z.strictObject({
   fields: fields(ticketFieldSchemas.hotel),
 });
 const carInput = z.strictObject({ kind: z.literal('car'), fields: fields(ticketFieldSchemas.car) });
-export const ticketInputSchema = z.discriminatedUnion('kind', [flightInput, hotelInput, carInput]);
+const railInput = z.strictObject({
+  kind: z.literal('rail'),
+  fields: fields(ticketFieldSchemas.rail),
+});
+const attractionInput = z.strictObject({
+  kind: z.literal('attraction'),
+  fields: fields(ticketFieldSchemas.attraction),
+});
+const restaurantInput = z.strictObject({
+  kind: z.literal('restaurant'),
+  fields: fields(ticketFieldSchemas.restaurant),
+});
+export const ticketInputSchema = z.discriminatedUnion('kind', [
+  flightInput,
+  hotelInput,
+  carInput,
+  railInput,
+  attractionInput,
+  restaurantInput,
+]);
 export type TicketInput = z.infer<typeof ticketInputSchema>;
 
 // Plain public references only. Never resolve them on the server or accept a
@@ -138,6 +187,9 @@ export const ticketSuggestionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('flight'), fields: fields(flight), source }),
   z.strictObject({ kind: z.literal('hotel'), fields: fields(hotel), source }),
   z.strictObject({ kind: z.literal('car'), fields: fields(car), source }),
+  z.strictObject({ kind: z.literal('rail'), fields: fields(rail), source }),
+  z.strictObject({ kind: z.literal('attraction'), fields: fields(attraction), source }),
+  z.strictObject({ kind: z.literal('restaurant'), fields: fields(restaurant), source }),
 ]);
 
 const provenance = {
@@ -156,6 +208,9 @@ export const ticketDetailsSchema = z
     flightInput.extend(provenance),
     hotelInput.extend(provenance),
     carInput.extend(provenance),
+    railInput.extend(provenance),
+    attractionInput.extend(provenance),
+    restaurantInput.extend(provenance),
   ])
   .refine((details) => {
     const keys = details.sources?.flatMap((s) => s.fields) ?? [];

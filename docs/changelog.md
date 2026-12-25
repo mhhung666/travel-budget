@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 2026-12-25 Web 與 Mobile 票券夾
+
+- [P31 鐵路、景點與餐廳](design/ITINERARY_PRESENTATION.md#p31-鐵路景點與餐廳)支援分類卡片、手填訂單、Muse 公開資料審核與離線出示。舊版 App 可繼續讀取代碼與附件。
+- [P32 航班追蹤與提醒評估](design/ITINERARY_PRESENTATION.md#p32-航班追蹤與提醒評估)核對出發時間與時區限制。仍採按需查詢，未啟用背景追蹤或異動推播。
+- Mobile 依 Expo 相容性檢查更新同一 SDK 的六項修補版依賴。
+
 ### 2026-12-20 Web 與 Mobile 分類票券
 
 - [票券夾](design/ITINERARY_PRESENTATION.md#p29-分類票券與-p30-資料補充)依機票、飯店和租車顯示時間與地點。圖片及 PDF 收進出示入口，明細可隨票券加密離線保存。

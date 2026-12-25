@@ -1,6 +1,11 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { flightStatuses, ticketFieldsFor, type Ticket } from '@travel-budget/contracts';
+import {
+  flightStatuses,
+  ticketFieldsFor,
+  ticketKinds,
+  type Ticket,
+} from '@travel-budget/contracts';
 import { ticketDetailsMessages } from '@/i18n/ticketDetailsMessages';
 import { colors } from '@/theme/tokens';
 import { TicketSummary } from './TicketSummary';
@@ -101,8 +106,11 @@ it.each(['zh', 'zh-CN', 'en', 'jp'] as const)(
   async (locale) => {
     h.locale = locale;
     const t = ticketDetailsMessages[locale];
-    for (const kind of ['flight', 'hotel', 'car'] as const)
+    for (const kind of ticketKinds) {
+      expect(t[kind]).toBeTruthy();
+      expect(t['lookup_' + kind]).toBeTruthy();
       for (const field of ticketFieldsFor(kind)) expect(t['field_' + field]).toBeTruthy();
+    }
     for (const status of flightStatuses) expect(t['status_' + status]).toBeTruthy();
     const list = render();
     expect(list.map((n) => n.props.children)).toEqual(
@@ -122,6 +130,57 @@ it.each(['zh', 'zh-CN', 'en', 'jp'] as const)(
     expect(request).toContain(ticket.activityId);
     expect(request).toContain('propose_itinerary_edits');
     expect(request).not.toMatch(/SECRET|CX489|TPE|HKG/);
+  }
+);
+it.each([
+  {
+    kind: 'rail',
+    fields: { fromStation: 'West', toStation: 'East', trainNumber: '0918', seat: 'SECRET-SEAT' },
+  },
+  {
+    kind: 'attraction',
+    fields: {
+      attractionName: 'Gallery',
+      entrySlot: '14:00–14:30',
+      ticketCount: '2',
+      ticketType: 'SECRET-TYPE',
+    },
+  },
+  {
+    kind: 'restaurant',
+    fields: {
+      restaurantName: 'Cafe',
+      reservationTime: '19:00',
+      partySize: '1',
+      mealPlan: 'SECRET-MENU',
+    },
+  },
+] as const)(
+  'renders $kind with large text and copies only the right lookup instructions',
+  async (details) => {
+    h.locale = 'en';
+    h.width = 320;
+    h.fontScale = 2;
+    const t = ticketDetailsMessages[h.locale];
+    const item: Ticket = { ...ticket, title: 'Visit', type: 'other', ticketDetails: details };
+    const list = render(true, item);
+    const content = list.map((n) => n.props.children);
+    if (details.kind === 'rail') {
+      expect(content).toEqual(expect.arrayContaining(['West', 'East', '0918', 'SECRET-SEAT']));
+    } else {
+      const dining = details.kind === 'restaurant';
+      expect(content).toEqual(
+        expect.arrayContaining(
+          dining ? ['Cafe', '19:00', 'SECRET-MENU'] : ['Gallery', '14:00–14:30', 'SECRET-TYPE']
+        )
+      );
+      expect(list.some((n) => n.props.label === (dining ? '1 guest' : '2 tickets'))).toBe(true);
+    }
+    list.find((n) => n.props.label === t.muse)!.props.onPress!();
+    await render(true, item).find((n) => n.props.label === t.copyPrompt)!.props.onPress!();
+    const request = h.copy.mock.calls[0][0];
+    expect(request).toContain(t['lookup_' + details.kind]);
+    expect(request).not.toMatch(/SECRET|0918|Gallery|19:00/);
   }
 );
 it('keeps both endpoints at large text sizes and makes sources readable without a network request', () => {

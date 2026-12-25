@@ -10,6 +10,7 @@ import {
 import {
   TICKET_LIFETIME,
   sortTickets,
+  ticketListTime,
   ticketFileMatches,
   type Ticket,
 } from '@travel-budget/contracts';
@@ -175,6 +176,49 @@ test('today, tomorrow, most recent old ticket, then undated; stable ties and unt
   ]);
   assert.equal(ticketFileMatches(file, png), true);
   assert.equal(ticketFileMatches({ ...file, size: 5 }, pdf), false);
+});
+
+test('wallet rows use reservation times and only use a train schedule on its service date', () => {
+  const visit: Ticket = {
+    ...booking,
+    time: '18:45',
+    ticketDetails: { kind: 'attraction', fields: { entrySlot: '17:00–17:30' } },
+  };
+  const dinner: Ticket = {
+    ...booking,
+    time: '16:00',
+    ticketDetails: { kind: 'restaurant', fields: { reservationTime: '18:00' } },
+  };
+  const rail: Ticket = {
+    ...booking,
+    ticketDetails: {
+      kind: 'rail',
+      fields: { railDeparture: '17:45' },
+      sources: [
+        {
+          date: booking.date!,
+          fields: ['railDeparture'],
+          checkedAt: '2026-12-19T11:00:00Z',
+          url: 'https://train.example/line',
+        },
+      ],
+    },
+  };
+  assert.equal(ticketListTime(visit), '17:00–17:30');
+  assert.equal(ticketListTime(dinner), '18:00');
+  assert.equal(ticketListTime(rail), '17:45');
+  assert.equal(ticketListTime({ ...rail, time: '17:40' }), '17:40');
+  assert.equal(ticketListTime({ ...rail, date: '2026-12-21' }), null);
+  const namedSlot: Ticket = {
+    ...visit,
+    ticketDetails: { kind: 'attraction', fields: { entrySlot: 'Evening' } },
+  };
+  assert.deepEqual(sortTickets([dinner, namedSlot, rail, visit], booking.date!), [
+    visit,
+    rail,
+    dinner,
+    namedSlot,
+  ]);
 });
 
 test('a saved details-only card loses online controls offline and is invalidated by a changed booking', async () => {

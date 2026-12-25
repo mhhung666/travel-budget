@@ -1,5 +1,5 @@
 import { TicketDenied, TicketOffline, type TicketSource } from '@travel-budget/companion';
-import { ticketWalletSchema, ticketViewSchema } from '@travel-budget/contracts';
+import { ticketKinds, ticketWalletSchema, ticketViewSchema } from '@travel-budget/contracts';
 import type { DraftCatalog } from '@/features/localDrafts/catalog';
 import type { SessionManager } from './session';
 import { ApiError } from './client';
@@ -45,7 +45,13 @@ export function ticketSource(
     tripId,
     list: (signal) =>
       member(
-        () => manager.requestAs(accountId, path, ticketWalletSchema, { signal, beforeSend: check }),
+        () =>
+          manager.requestAs(
+            accountId,
+            path + '?ticketKinds=' + ticketKinds.join(','),
+            ticketWalletSchema,
+            { signal, beforeSend: check }
+          ),
         true
       ),
     file: (id, file, signal) =>

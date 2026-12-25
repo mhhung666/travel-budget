@@ -10,7 +10,15 @@ import { formatIcuMessage } from '@/i18n/icu';
 import { ticketDetailsMessages } from '@/i18n/ticketDetailsMessages';
 import { sizing, spacing, typography } from '@/theme/tokens';
 
-const icons = { flight: 'plane', hotel: 'bed', car: 'car', other: 'ticket' } as const;
+const icons = {
+  flight: 'plane',
+  hotel: 'bed',
+  car: 'car',
+  rail: 'train',
+  attraction: 'map-pin',
+  restaurant: 'utensils',
+  other: 'ticket',
+} as const;
 
 function Endpoint({
   point,
@@ -155,6 +163,7 @@ export function TicketSummary({
   const { width, fontScale } = useWindowDimensions();
   const stacked = (width - spacing.medium * 4) / fontScale < 270;
   const icon = icons[view.kind];
+  const transport = view.kind === 'flight' || view.kind === 'rail';
   const asOf = (value: string) =>
     formatIcuMessage(locale, t.asOf, { time: instant(Date.parse(value)) });
   const line = { flex: 1, height: sizing.border, backgroundColor: p.border };
@@ -190,6 +199,29 @@ export function TicketSummary({
         </Text>
         {!!view.badge && <Badge label={view.badge} tone={view.warning ? 'danger' : 'info'} />}
       </View>
+      {view.reservation && (
+        <View
+          style={{
+            borderLeftWidth: 2,
+            borderLeftColor: p.ticket,
+            paddingLeft: spacing.compact,
+            gap: spacing.tiny,
+          }}
+        >
+          <Text style={[typography.label, { color: p.ticket, fontWeight: '600' }]}>
+            {view.reservation.label}
+          </Text>
+          <Text
+            selectable
+            style={[
+              typography.section,
+              { color: p.text, fontWeight: '700', fontVariant: ['tabular-nums'] },
+            ]}
+          >
+            {view.reservation.value}
+          </Text>
+        </View>
+      )}
       {!!(view.left || view.right) && (
         <View
           style={{
@@ -202,7 +234,7 @@ export function TicketSummary({
             <Endpoint
               point={view.left}
               stacked={stacked}
-              showDate={view.kind !== 'flight' || view.left.date !== ticket.date}
+              showDate={!transport || view.left.date !== ticket.date}
             />
           )}
           {view.left && view.right && (
@@ -231,7 +263,7 @@ export function TicketSummary({
               point={view.right}
               right
               stacked={stacked}
-              showDate={view.kind !== 'flight' || view.right.date !== ticket.date}
+              showDate={!transport || view.right.date !== ticket.date}
             />
           )}
         </View>

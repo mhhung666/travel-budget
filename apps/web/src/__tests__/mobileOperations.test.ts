@@ -123,7 +123,7 @@ const table: [MobileOperation, keyof typeof mocks.service, unknown[]][] = [
   ['itinerary.editContext', 'mobileItineraryEditContext', [userId, id]],
   ['itinerary.write', 'mobileItineraryWrite', [anyRequest, userId, id]],
   ['itinerary.request', 'mobileItineraryRequest', [userId, id, uuid]],
-  ['itinerary.tickets', 'mobileTickets', [userId, id]],
+  ['itinerary.tickets', 'mobileTickets', [userId, id, anyUrl]],
   ['itinerary.ticketView', 'mobileTickets', [userId, id, ids.activityId, ids.attachmentId]],
   ['trip.itinerary', 'mobileItinerary', [userId, id]],
   ['trip.invitation', 'mobileInvitation', [userId, id]],

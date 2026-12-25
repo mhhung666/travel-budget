@@ -52,6 +52,7 @@ import {
   tripListMetadataSchema,
   landingSchema,
   itinerarySchema,
+  ticketKinds,
   ticketWalletSchema,
   ticketViewSchema,
   itineraryEditContextSchema,
@@ -1049,7 +1050,18 @@ paths['/v2/trips/{id}/itinerary'] = {
 paths['/v2/trips/{id}/itinerary/tickets'] = {
   get: {
     ...operation('ticketWallet', 'TicketWallet'),
-    parameters: [tripIdParam],
+    parameters: [
+      tripIdParam,
+      {
+        name: 'ticketKinds',
+        in: 'query',
+        style: 'form',
+        explode: false,
+        description:
+          'Comma-separated ticket detail kinds understood by this client. Defaults to flight,hotel,car. Other bookings retain their basic information, code and attachments.',
+        schema: { type: 'array', items: { type: 'string', enum: ticketKinds } },
+      },
+    ],
     description:
       'Current members only. Bookings with a code, structured details or attachments. Optional source pages are public references. No file keys or signed URLs. Private no-store.',
   },

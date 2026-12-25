@@ -202,3 +202,165 @@ test('rental stations and a one-way return are explicit, ground transport stays 
     ''
   );
 });
+
+const checked = {
+  url: 'https://rail.example/schedule',
+  date: '2026-12-20',
+  checkedAt: '2026-12-19T10:30:00+08:00',
+};
+test('overnight rail keeps both station names, the actual booking and the published schedule distinct', () => {
+  const train: Ticket = {
+    ...booking,
+    title: 'Night train',
+    type: 'ground_transport',
+    time: '23:45',
+    endTime: '01:30',
+    endDayOffset: 1,
+    ticketDetails: {
+      kind: 'rail',
+      fields: {
+        railOperator: 'Express',
+        railLine: 'Coast',
+        trainNumber: '0023',
+        fromStation: 'North',
+        toStation: 'South',
+        railDeparture: '23:50',
+        railArrival: '01:30',
+        journeyMinutes: '100',
+        platform: '5B',
+        carriage: '2',
+        seat: '1D',
+      },
+      sources: [
+        {
+          ...checked,
+          fields: ['trainNumber', 'railDeparture', 'railArrival', 'journeyMinutes', 'platform'],
+        },
+      ],
+    },
+  };
+  const card = ticketCard(train, t);
+  assert.equal(card.owner, 'Express · 0023');
+  assert.equal(card.heading, 'Coast');
+  assert.equal(ticketCodeKey(train), 'railCode');
+  assert.deepEqual(card.left, { label: 'North', date: '2026-12-20', time: '23:45' });
+  assert.deepEqual(card.right, { label: 'South', date: '2026-12-21', time: '01:30' });
+  assert.equal(card.middle, 'duration 1 40');
+  assert.deepEqual(
+    card.facts.map((f) => f.value),
+    ['23:50', '5B', '2', '1D', 'Night train']
+  );
+  const published = ticketCard({ ...train, time: null, endTime: null, endDayOffset: null }, t);
+  assert.equal(published.left?.time, '23:50');
+  assert.equal(published.right?.time, '01:30');
+  assert.equal(published.right?.date, undefined);
+  const moved = ticketCard({ ...train, date: '2026-12-21', time: null }, t);
+  assert.equal(moved.left?.time, undefined);
+  assert.equal(moved.middle, '');
+  assert.deepEqual(moved.sources[0].fields, ['trainNumber']);
+  assert.deepEqual(
+    moved.facts.map((f) => f.value),
+    ['2', '1D', 'Night train']
+  );
+  assert.equal(ticketCard(train, t).middle, 'duration 1 40');
+});
+test('a private seat alone does not create empty departure or arrival columns', () => {
+  const rail = ticketCard(
+    {
+      ...booking,
+      title: 'Night train',
+      type: 'transport',
+      time: null,
+      endDayOffset: 0,
+      ticketDetails: { kind: 'rail', fields: { seat: '12A' } },
+    },
+    t
+  );
+  assert.equal(rail.left, undefined);
+  assert.equal(rail.right, undefined);
+  assert.deepEqual(rail.facts, [{ label: 'field_seat', value: '12A' }]);
+});
+test('attraction slots and admission counts come from the order, never general hours', () => {
+  const visit: Ticket = {
+    ...booking,
+    type: 'sightseeing',
+    title: 'Museum',
+    time: '14:00',
+    endTime: '17:00',
+    ticketDetails: {
+      kind: 'attraction',
+      fields: {
+        attractionName: 'Art Museum',
+        openingHours: '09:00–18:00',
+        lastAdmission: '16:45',
+        entrance: 'East',
+        entrySlot: '14:10–14:25',
+        ticketCount: '3',
+        ticketType: 'Adult',
+      },
+      sources: [{ ...checked, fields: ['openingHours', 'lastAdmission'] }],
+    },
+  };
+  const card = ticketCard(visit, t);
+  assert.equal(ticketCodeKey(visit), 'redemptionCode');
+  assert.equal(card.heading, 'Art Museum');
+  assert.equal(card.badge, 'admissions 3');
+  assert.equal(card.headerTime, 'activity 14:00 → 17:00');
+  assert.deepEqual(card.reservation, { label: 'field_entrySlot', value: '14:10–14:25' });
+  const moved = ticketCard({ ...visit, date: null }, t);
+  assert.deepEqual(
+    moved.facts.map((f) => f.value),
+    ['East', 'Adult', 'Museum']
+  );
+  assert.equal(moved.checkedAt, undefined);
+  const unscheduled = ticketCard(
+    {
+      ...visit,
+      time: null,
+      endTime: null,
+      ticketDetails: { kind: 'attraction', fields: { openingHours: '09:00–18:00' } },
+    },
+    t
+  );
+  assert.equal(unscheduled.reservation, undefined);
+  assert.equal(unscheduled.badge, '');
+  assert.equal(ticketCard({ ...visit, ticketDetails: undefined }, t).kind, 'other');
+});
+test('restaurant highlights the reserved time and party, keeps branch hours and never infers a reservation', () => {
+  const dinner: Ticket = {
+    ...booking,
+    type: 'food',
+    title: 'Dinner',
+    time: '18:30',
+    ticketDetails: {
+      kind: 'restaurant',
+      fields: {
+        restaurantName: 'Park',
+        reservationTime: '19:00',
+        partySize: '4',
+        seating: 'Window',
+        lastOrder: '21:00',
+      },
+      sources: [{ ...checked, fields: ['lastOrder', 'restaurantName'] }],
+    },
+  };
+  const card = ticketCard(dinner, t);
+  assert.equal(ticketCodeKey(dinner), 'restaurantCode');
+  assert.equal(card.headerTime, 'activity 18:30');
+  assert.equal(card.heading, 'Park');
+  assert.equal(card.badge, 'diners 4');
+  assert.deepEqual(card.reservation, { label: 'field_reservationTime', value: '19:00' });
+  assert.equal(ticketCard({ ...dinner, time: '19:00' }, t).headerTime, '');
+  const moved = ticketCard({ ...dinner, date: '2027-01-01' }, t);
+  assert.deepEqual(
+    moved.facts.map((f) => f.value),
+    ['Window', 'Dinner']
+  );
+  assert.deepEqual(moved.sources[0].fields, ['restaurantName']);
+  const noBookingTime = ticketCard(
+    { ...dinner, ticketDetails: { kind: 'restaurant', fields: { lastOrder: '20:00' } } },
+    t
+  );
+  assert.deepEqual(noBookingTime.reservation, { label: 'activityTime', value: '18:30' });
+  assert.equal(ticketCard({ ...dinner, ticketDetails: undefined }, t).kind, 'other');
+});
