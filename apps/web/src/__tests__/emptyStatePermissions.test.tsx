@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   days: [] as import('@/types').ItineraryDay[],
   createDay: vi.fn(),
   mutateActivity: vi.fn(),
+  toast: vi.fn(),
 }));
 
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
@@ -22,7 +23,7 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'trip' }),
   useSearchParams: () => new URLSearchParams(state.search),
 }));
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: state.toast }) }));
 vi.mock('@/hooks/useEditTrip', () => ({
   useEditTrip: () => ({
     editTripDialog: { open: false, openDialog: vi.fn(), closeDialog: vi.fn() },
@@ -142,6 +143,7 @@ beforeEach(() => {
   state.days = [];
   state.createDay.mockReset();
   state.mutateActivity.mockReset();
+  state.toast.mockReset();
 });
 afterEach(cleanup);
 
@@ -222,8 +224,41 @@ it.each(['Escape', 'close', 'cancel', 'save', 'edit', 'removed'])(
     const target =
       action === 'removed' ? screen.getByRole('heading', { name: 'Day title 2' }) : trigger;
     await waitFor(() => expect(target).toHaveFocus());
+    expect(state.toast).toHaveBeenCalledTimes(action === 'save' ? 1 : 0);
   }
 );
+
+it('locks an activity during save, preserves a rejected draft and announces a retry only after exit', async () => {
+  setupActivityDays();
+  const user = userEvent.setup();
+  let finish!: () => void;
+  state.mutateActivity.mockRejectedValueOnce(new Error('conflict')).mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    })
+  );
+  const dialogsAtSuccess: (HTMLElement | null)[] = [];
+  state.toast.mockImplementation(() => dialogsAtSuccess.push(screen.queryByRole('dialog')));
+  renderPage(ItineraryPage);
+  const trigger = screen.getAllByRole('button', { name: 'add' })[1];
+  await user.click(trigger);
+  const title = await screen.findByPlaceholderText('titlePlaceholder');
+  await user.type(title, 'Walk');
+  const save = screen.getByRole('button', { name: 'save' });
+  await user.click(save);
+  await waitFor(() => expect(save).toBeEnabled());
+  expect(title).toHaveValue('Walk');
+  await user.dblClick(save);
+  await user.keyboard('{Escape}');
+  expect(title).toBeDisabled();
+  expect(save).toBeDisabled();
+  expect(state.mutateActivity).toHaveBeenCalledTimes(2);
+  expect(state.toast).not.toHaveBeenCalled();
+  await act(async () => finish());
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(dialogsAtSuccess).toEqual([null]);
+  expect(state.toast).toHaveBeenCalledWith({ title: 'addedToDay' });
+});
 
 it.each(['Escape', 'cancel', 'confirm'])(
   'returns focus to a usable day control after closing activity deletion with %s',
@@ -242,6 +277,7 @@ it.each(['Escape', 'cancel', 'confirm'])(
     else await user.click(screen.getByRole('button', { name: action }));
     await waitFor(() => expect(action === 'confirm' ? add : menu).toHaveFocus());
     expect(state.mutateActivity).toHaveBeenCalledTimes(action === 'confirm' ? 1 : 0);
+    expect(state.toast).toHaveBeenCalledTimes(action === 'confirm' ? 1 : 0);
   }
 );
 

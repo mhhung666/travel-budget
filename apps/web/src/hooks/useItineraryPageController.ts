@@ -189,8 +189,13 @@ export function useItineraryPageController() {
   const [activityDialog, setActivityDialog] = useState<{
     day: ItineraryDay;
     activity?: Activity;
+    closing?: boolean;
   } | null>(null);
-  const activityReturnFocus = useRef<{ dayId: string; activityId?: string } | null>(null);
+  const activityReturnFocus = useRef<{
+    dayId: string;
+    activityId?: string;
+    notice?: string;
+  } | null>(null);
   const itineraryContent = useRef<HTMLDivElement>(null);
   const [deletingDay, setDeletingDay] = useState<ItineraryDay | null>(null);
   // 待確認刪除的單筆活動；null＝關閉確認框。
@@ -332,13 +337,20 @@ export function useItineraryPageController() {
     setActivityDialog({ day, activity });
   };
 
-  const closeActivityDialog = () => {
-    if (!activityDialog) return;
+  const closeActivityDialog = (result?: 'saved') => {
+    if (!activityDialog || activityDialog.closing) return;
+    const { day, activity } = activityDialog;
     activityReturnFocus.current = {
-      dayId: activityDialog.day.id,
-      activityId: activityDialog.activity?.id,
+      dayId: day.id,
+      activityId: activity?.id,
+      notice:
+        result === 'saved'
+          ? tAct(activity ? 'updatedInDay' : 'addedToDay', { dayNumber: day.day_number })
+          : undefined,
     };
-    setActivityDialog(null);
+    // Radix keeps the editor mounted during exit. Keep the same date, title and
+    // draft until the focus scope unmounts, including with reduced motion.
+    setActivityDialog({ ...activityDialog, closing: true });
   };
 
   const restoreActivityFocus = (event: Event) => {
@@ -347,6 +359,7 @@ export function useItineraryPageController() {
     const target = activityReturnFocus.current;
     if (!target) return;
     activityReturnFocus.current = null;
+    setActivityDialog(null);
     const { dayId, activityId } = target;
     const button = activityId
       ? document
@@ -355,6 +368,7 @@ export function useItineraryPageController() {
       : document.getElementById(`itinerary-add-activity-${dayId}`);
     const fallback = document.getElementById(`batch-day-${dayId}`) ?? itineraryContent.current;
     (button instanceof HTMLElement ? button : fallback)?.focus();
+    if (target.notice) toast({ title: target.notice });
   };
 
   // 單筆活動寫入；保留開啟表單時的活動 snapshot，避免舊草稿覆蓋。
@@ -371,11 +385,6 @@ export function useItineraryPageController() {
             expected_activity_revision: activity.revision,
           }
         : { operation: 'add', activity: payload },
-    });
-    toast({
-      title: activity
-        ? tAct('updatedInDay', { dayNumber: day.day_number })
-        : tAct('addedToDay', { dayNumber: day.day_number }),
     });
   };
 
@@ -397,8 +406,10 @@ export function useItineraryPageController() {
           expected_activity_revision: activity.revision,
         },
       });
-      toast({ title: tAct('removedFromDay', { dayNumber: day.day_number }) });
-      activityReturnFocus.current = { dayId: day.id };
+      activityReturnFocus.current = {
+        dayId: day.id,
+        notice: tAct('removedFromDay', { dayNumber: day.day_number }),
+      };
       setDeletingActivity(null);
     } catch {
       // The mutation reports the translated error; keep the original snapshot.

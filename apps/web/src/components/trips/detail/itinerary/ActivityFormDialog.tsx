@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { parseTravelTime, ticketInputSchema } from '@travel-budget/contracts';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 
 interface ActivityFormDialogProps {
   open: boolean;
-  onClose: () => void;
+  onClose: (result?: 'saved') => void;
   onCloseAutoFocus?: (event: Event) => void;
   /** 送出單一活動 payload；由父層呼叫單筆 mutateItineraryActivity。 */
   onSubmit: (activity: ActivityPayload) => Promise<void>;
@@ -53,13 +53,14 @@ export default function ActivityFormDialog({
 
   const [draft, setDraft] = useState<ActivityDraft>(makeEmptyActivity());
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [validTime, setValidTime] = useState(true);
   // Keep the calendar basis fixed while editing; background refreshes require confirmation.
   const [basis, setBasis] = useState({ date, dayNumber, endDate });
   const [timeRevision, setTimeRevision] = useState(0);
   const datesChanged =
-    basis.date !== date || basis.dayNumber !== dayNumber || basis.endDate !== endDate;
+    open && (basis.date !== date || basis.dayNumber !== dayNumber || basis.endDate !== endDate);
 
   useEffect(() => {
     if (open) {
@@ -79,16 +80,18 @@ export default function ActivityFormDialog({
   const validTravel =
     parseTravelTime(draft.travelMinutes ?? '', draft.travelMode ?? 'other') !== undefined;
   const handleSubmit = async () => {
-    if (loading || uploading || !validTicket) return;
+    if (!open || submitting.current || uploading || !validTicket) return;
     const [payload] = draftsToPayload([draft]); // 沒填標題會被濾掉 → undefined
     if (!payload || !validTime || !validTravel || datesChanged) return;
+    submitting.current = true;
     setLoading(true);
     try {
       await onSubmit(payload);
-      onClose();
+      onClose('saved');
     } catch {
       // 由父層處理錯誤 toast
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
@@ -97,7 +100,7 @@ export default function ActivityFormDialog({
     <ResponsiveFormSheet
       open={open}
       onOpenChange={(val) => {
-        if (!val && !loading) onClose();
+        if (open && !val && !submitting.current) onClose();
       }}
       title={
         activity
@@ -116,8 +119,8 @@ export default function ActivityFormDialog({
             type="button"
             variant="outline"
             className="min-h-11"
-            onClick={onClose}
-            disabled={loading}
+            onClick={() => onClose()}
+            disabled={!open || loading}
           >
             {tCommon('cancel')}
           </Button>
@@ -126,6 +129,7 @@ export default function ActivityFormDialog({
             className="min-h-11"
             onClick={handleSubmit}
             disabled={
+              !open ||
               loading ||
               uploading ||
               !draft.title.trim() ||
@@ -141,7 +145,7 @@ export default function ActivityFormDialog({
         </div>
       }
     >
-      {datesChanged && (
+      {datesChanged && !loading && (
         <div className="mb-3 space-y-2">
           <p role="alert" className="text-sm text-destructive">
             {tTarget('errors.datesChanged')}
@@ -159,18 +163,20 @@ export default function ActivityFormDialog({
           </Button>
         </div>
       )}
-      <ActivityCard
-        key={draft.key}
-        timeRevision={timeRevision}
-        date={basis.date}
-        dayNumber={basis.dayNumber}
-        endDate={basis.endDate}
-        onValidityChange={setValidTime}
-        onUploadingChange={setUploading}
-        tripId={tripId}
-        activity={draft}
-        onChange={(fields) => setDraft((prev) => ({ ...prev, ...fields }))}
-      />
+      <fieldset disabled={!open || loading} className="min-w-0" aria-busy={loading}>
+        <ActivityCard
+          key={draft.key}
+          timeRevision={timeRevision}
+          date={basis.date}
+          dayNumber={basis.dayNumber}
+          endDate={basis.endDate}
+          onValidityChange={setValidTime}
+          onUploadingChange={setUploading}
+          tripId={tripId}
+          activity={draft}
+          onChange={(fields) => setDraft((prev) => ({ ...prev, ...fields }))}
+        />
+      </fieldset>
     </ResponsiveFormSheet>
   );
 }

@@ -104,7 +104,7 @@ export function ItineraryPageDialogs({ controller: c }: { controller: ItineraryP
 
       {/* 卡片捷徑：手機友善的單一活動新增/編輯（不開整天編輯） */}
       <ActivityFormDialog
-        open={!!activityDialog}
+        open={!!activityDialog && !activityDialog.closing}
         onClose={closeActivityDialog}
         onCloseAutoFocus={restoreActivityFocus}
         onFallbackCloseAutoFocus={restoreActivityFocus}
