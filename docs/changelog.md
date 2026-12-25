@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 2026-12-25 Web 手機瀏覽器體驗
+
+- 將 [Muse 窄版評估](../apps/web/docs/plans/WEB_UX.md)整理成六項操作驗收，涵蓋深色可讀性、資料同步、草稿審核與旅行內流程。
+
 ### 2026-12-25 Web 與 Mobile 票券夾
 
 - [P31 鐵路、景點與餐廳](design/ITINERARY_PRESENTATION.md#p31-鐵路景點與餐廳)支援分類卡片、手填訂單、Muse 公開資料審核與離線出示。舊版 App 可繼續讀取代碼與附件。
