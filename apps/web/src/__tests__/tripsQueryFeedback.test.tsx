@@ -81,7 +81,7 @@ describe('trip list query feedback', () => {
     await screen.findByText('empty-trips');
     fireEvent.click(screen.getByRole('button', { name: 'createTrip' }));
     fireEvent.click(await screen.findByRole('button', { name: 'finish creation' }));
-    expect(mocks.push).toHaveBeenCalledWith('/trips/committed-trip');
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/trips/committed-trip');
   });
   it('preserves the cached map on background failure', async () => {
     client.setQueryData(tripKeys.list, []);

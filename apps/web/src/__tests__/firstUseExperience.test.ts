@@ -15,14 +15,8 @@ describe('Phase 2A first-use experience contracts', () => {
     expect(source).toContain("t('joinTrip')");
   });
 
-  it('navigates directly into the newly created trip', () => {
-    const dialog = readSource('components', 'trips', 'CreateTripDialog.tsx');
-    const page = readSource('app', '(app)', 'trips', 'page.tsx');
-
-    expect(dialog).toContain('onSuccess(createdTrip)');
-    expect(page).toContain('ROUTES.TRIP_DETAIL(trip.id)');
-    expect(page).toContain('router.push');
-  });
+  // Creation and navigation are exercised with the real form and page in
+  // createTripCurrency.test.tsx and tripsQueryFeedback.test.tsx.
 
   it('progressively discloses optional trip fields', () => {
     const source = readSource('components', 'trips', 'CreateTripDialog.tsx');

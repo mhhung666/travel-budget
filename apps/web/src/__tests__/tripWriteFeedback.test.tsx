@@ -59,9 +59,13 @@ it('keeps the roster, disabled quick-add list and alternate trip route consisten
   expect(h.getTrips).toHaveBeenCalledOnce();
   const summary = { ...trip, member_count: 2, my_spent: 500, my_balance: 500 };
   h.getTrips.mockResolvedValue({ success: true, data: [summary] });
-  act(() => invalidateExpenseDerived(client, id));
+  await act(async () => {
+    expect(await invalidateExpenseDerived(client, id)).toBe(true);
+  });
   await waitFor(() => expect(client.getQueryData(tripKeys.list)).toEqual([summary]));
-  act(() => invalidateExpenseDerived(client, id));
+  await act(async () => {
+    expect(await invalidateExpenseDerived(client, id)).toBe(true);
+  });
   await waitFor(() => expect(client.isFetching()).toBe(0));
   expect(client.getQueryData(tripKeys.list)).toEqual([summary]);
   client.clear();

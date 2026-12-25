@@ -441,6 +441,29 @@ it('the synchronous connectivity guard blocks an offline click before the online
   expect(h.confirm).not.toHaveBeenCalled();
 });
 
+it('hands off the committed ID once, preserving the trip name until the sheet closes', async () => {
+  const pending = deferred<{ id: string }>();
+  h.desktop = false;
+  h.confirm.mockReturnValueOnce(pending.promise);
+  mount();
+  await ready();
+  const user = userEvent.setup();
+  await user.type(name(), 'Kyoto');
+  await user.click(create());
+  expect(name()).toHaveValue('Kyoto');
+  expect(screen.getByRole('button', { name: en.currencyPicker.creation.creating })).toBeDisabled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(h.success).not.toHaveBeenCalled();
+  const receipt = { id: '65a000000000000000000001' };
+  await act(async () => pending.resolve(receipt));
+  await waitFor(() => expect(h.success).toHaveBeenCalledExactlyOnceWith(receipt));
+  expect(h.close).toHaveBeenCalledOnce();
+  expect(h.close).toHaveBeenCalledBefore(h.success);
+  await user.click(screen.getByRole('button', { name: 'Open create' }));
+  expect(await screen.findByRole('textbox', { name: en.trips.create.name })).toHaveValue('');
+  expect(h.confirm).toHaveBeenCalledOnce();
+});
+
 it('synchronous duplicate submissions capture one body and freeze every input until completion', async () => {
   const pending = deferred<{ id: string }>();
   h.confirm.mockReturnValue(pending.promise);

@@ -43,9 +43,9 @@ beforeEach(() => {
 
 // 首頁卡片的「我的花費／結算狀態」來自 tripKeys.list，改動這些資料後必須重抓。
 describe('trips list summary invalidation', () => {
-  it('expense changes invalidate the trips list', () => {
+  it('expense changes invalidate the trips list', async () => {
     seedList();
-    invalidateExpenseDerived(client, 'trip');
+    expect(await invalidateExpenseDerived(client, 'trip')).toBe(true);
     expect(client.getQueryState(tripKeys.list)?.isInvalidated).toBe(true);
   });
 
