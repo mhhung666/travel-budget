@@ -1,5 +1,9 @@
 {
   "common": {
+    "pickDate": "Choose date",
+    "pickTime": "Choose time",
+    "pickDateTime": "Choose date and time",
+    "pickMonth": "Choose month",
     "queryLoadFailed": "Unable to load data. Please try again.",
     "queryRefreshing": "Updating data…",
     "queryRefreshFailed": "Update failed. Showing the last successfully loaded data.",
@@ -1575,6 +1579,9 @@
     "lastMonth": "Last Month",
     "thisQuarter": "This Quarter",
     "lastQuarter": "Last Quarter",
+    "intervalShort": "Weekly starts at 4 days, monthly at 91 days.",
+    "intervalMonthly": "Monthly is available for 91 days or more.",
+    "intervalLong": "This date range is too long for intervals with more than {limit} bars.",
     "intervalDay": "Daily",
     "intervalWeek": "Weekly",
     "intervalBiweekly": "Biweekly",

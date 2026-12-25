@@ -152,7 +152,7 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
             helperText={tTrips('create.destinationHelp')}
           />
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4">
             <div className="min-w-0 space-y-2">
               <Label htmlFor="start_date">{tTrips('create.startDate')}</Label>
               <Input

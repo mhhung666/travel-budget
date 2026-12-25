@@ -84,6 +84,13 @@ it.each([false, true])(
       });
       expect(screen.getByRole('heading', { name: 'Cached trip' })).toBeInTheDocument();
       expect(!!screen.queryByText(/totalSpent/)).toBe(member);
+      const summary = screen.queryByRole('button', { name: /totalSpent/ });
+      expect(!!summary).toBe(member);
+      if (summary) {
+        expect(summary).toHaveAttribute('aria-haspopup', 'dialog');
+        fireEvent.click(screen.getByText(/totalSpent/));
+        expect(noop).toHaveBeenCalledOnce();
+      }
       expect(screen.queryByText('loading')).not.toBeInTheDocument();
       expect(errors).not.toHaveBeenCalled();
     } finally {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { BarChart3, X } from 'lucide-react';
 import {
   BarChart,
@@ -16,6 +16,7 @@ import {
   aggregateExpensesByInterval,
   availableTimelineIntervals,
   localizeTimeline,
+  MAX_TIMELINE_BUCKETS,
   resolveTimelineInterval,
 } from '@/lib/histogram';
 import type { CategoryStat, TimeInterval, HistogramDataPoint, StatsTimelineData } from '@/types';
@@ -62,15 +63,21 @@ export default function ExpenseHistogram({
   formatCurrency,
   t,
   locale,
-  metric = 'amount',
+  metric: requestedMetric,
   countOnly = false,
-  onMetricChange = () => undefined,
+  onMetricChange,
   interval: requestedInterval,
   onIntervalChange,
   hint,
   selectedPeriod,
   onPeriodSelect,
 }: ExpenseHistogramProps) {
+  // Personal reports are controlled by the dashboard. Trip reports aggregate
+  // the loaded expenses here, with no dashboard to own these controls.
+  const [localMetric, setMetric] = useState<Metric>('amount');
+  const [localInterval, setLocalInterval] = useState<TimeInterval>();
+  const metric = requestedMetric ?? localMetric;
+  const hintId = useId();
   const [effectiveStart, effectiveEnd] = useMemo<[string, string]>(() => {
     if (startDate && endDate) return [startDate, endDate];
     const dates = categoryStats.flatMap((category) =>
@@ -90,8 +97,15 @@ export default function ExpenseHistogram({
   const interval =
     timeline?.interval ??
     (effectiveStart && effectiveEnd
-      ? resolveTimelineInterval(effectiveStart, effectiveEnd, requestedInterval)
+      ? resolveTimelineInterval(effectiveStart, effectiveEnd, requestedInterval ?? localInterval)
       : 'day');
+
+  const intervalHint =
+    !effectiveStart || !effectiveEnd || availableIntervals.length === 3
+      ? null
+      : !availableIntervals.includes('day')
+        ? t('intervalLong', { limit: MAX_TIMELINE_BUCKETS })
+        : t(availableIntervals.includes('week') ? 'intervalMonthly' : 'intervalShort');
 
   const points = useMemo<ChartPoint[]>(() => {
     if (!effectiveStart || !effectiveEnd) return [];
@@ -132,7 +146,7 @@ export default function ExpenseHistogram({
                   key={value}
                   type="button"
                   aria-pressed={metric === value}
-                  onClick={() => onMetricChange(value)}
+                  onClick={() => (onMetricChange ?? setMetric)(value)}
                   className={cn(
                     'min-h-11 rounded-md px-2 text-sm sm:px-3',
                     metric === value && 'bg-background font-medium shadow-sm'
@@ -150,9 +164,12 @@ export default function ExpenseHistogram({
                 type="button"
                 disabled={!availableIntervals.includes(value)}
                 aria-pressed={interval === value}
-                onClick={() => onIntervalChange?.(value)}
+                aria-describedby={
+                  !availableIntervals.includes(value) && intervalHint ? hintId : undefined
+                }
+                onClick={() => (onIntervalChange ?? setLocalInterval)(value)}
                 className={cn(
-                  'min-h-11 rounded-md px-2 text-sm disabled:cursor-not-allowed disabled:opacity-40 sm:px-3',
+                  'min-h-11 rounded-md px-2 text-sm disabled:cursor-not-allowed disabled:text-muted-foreground disabled:bg-muted sm:px-3',
                   interval === value && 'bg-background font-medium shadow-sm'
                 )}
               >
@@ -163,6 +180,11 @@ export default function ExpenseHistogram({
         </div>
       </div>
 
+      {intervalHint && (
+        <p id={hintId} className="-mt-2 mb-3 px-5 text-sm text-muted-foreground">
+          {intervalHint}
+        </p>
+      )}
       <CardContent className="px-2 pb-5 sm:px-5">
         {points.length ? (
           <>
@@ -192,7 +214,7 @@ export default function ExpenseHistogram({
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
                     <XAxis
                       dataKey="period"
-                      tick={{ fontSize: 11 }}
+                      tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
                       angle={-35}
                       textAnchor="end"
                       height={54}
@@ -200,13 +222,21 @@ export default function ExpenseHistogram({
                       axisLine={false}
                     />
                     <YAxis
-                      tick={{ fontSize: 11 }}
+                      tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
                       width={48}
                       tickFormatter={(value) => compactNumber(Number(value), locale)}
                       tickLine={false}
                       axisLine={false}
                     />
                     <Tooltip
+                      contentStyle={{
+                        backgroundColor: 'hsl(var(--popover))',
+                        border: '1px solid hsl(var(--border))',
+                        borderRadius: 'var(--radius)',
+                        color: 'hsl(var(--popover-foreground))',
+                      }}
+                      labelStyle={{ color: 'hsl(var(--popover-foreground))', fontWeight: 600 }}
+                      itemStyle={{ color: 'hsl(var(--popover-foreground))' }}
                       cursor={{ fill: 'hsl(var(--muted) / 0.35)' }}
                       formatter={(value) => [
                         metric === 'amount' ? formatCurrency(Number(value)) : Number(value),
@@ -243,13 +273,28 @@ export default function ExpenseHistogram({
             >
               {points.map((point) => {
                 const selected = selectedKey === `${point.startDate}:${point.endDate}`;
+                const detail = (
+                  <>
+                    <span className="block font-medium">{point.period}</span>
+                    <span className="text-muted-foreground">
+                      {metric === 'amount' ? formatCurrency(point.amount) : point.count}
+                    </span>
+                  </>
+                );
+                const key = `${point.startDate}:${point.endDate}`;
+                if (!onPeriodSelect)
+                  return (
+                    <div key={key} className="shrink-0 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                      {detail}
+                    </div>
+                  );
                 return (
                   <button
                     type="button"
-                    key={`${point.startDate}:${point.endDate}`}
+                    key={key}
                     aria-pressed={selected}
                     onClick={() =>
-                      onPeriodSelect?.(
+                      onPeriodSelect(
                         selected ? null : { startDate: point.startDate, endDate: point.endDate }
                       )
                     }
@@ -258,10 +303,7 @@ export default function ExpenseHistogram({
                       selected && 'border-primary bg-primary/10'
                     )}
                   >
-                    <span className="block font-medium">{point.period}</span>
-                    <span className="text-muted-foreground">
-                      {metric === 'amount' ? formatCurrency(point.amount) : point.count}
-                    </span>
+                    {detail}
                   </button>
                 );
               })}

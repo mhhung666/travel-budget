@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo } from 'react';
-import { ChevronDown, ReceiptText, Ticket } from 'lucide-react';
+import { ChevronDown, ChevronRight, ReceiptText, Ticket } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { budgetPace, todayItinerary, type TodayEntry } from '@travel-budget/contracts';
 import { TravelLeg } from '../TravelLeg';
-import { useBudgetSnapshot } from '../space/TripSpaceContext';
+import { useBudgetSnapshot, useOpenBudget } from '../space/TripSpaceContext';
 import { BudgetPacePanel } from '../space/BudgetPacePanel';
 import { formatCurrency } from '@/constants/currencies';
 import { activityAnchorId } from '@/lib/itineraryContinuations';
@@ -44,6 +44,7 @@ export function TripToday({
   const date = localDateKey(now);
   const budget = useTranslations('budget');
   const snapshot = useBudgetSnapshot();
+  const openBudget = useOpenBudget();
   const time = now.toTimeString().slice(0, 5);
   const view = useMemo(
     () =>
@@ -132,42 +133,57 @@ export function TripToday({
         </p>
       )}
       <div className="rounded-xl border bg-[var(--travel-surface)] px-3">
-        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-x-3 gap-y-2 py-3 text-sm tabular-nums [overflow-wrap:anywhere]">
-          {todaySpent !== undefined && (
+        <div className="relative flex items-center gap-2">
+          <dl className="grid min-w-0 grow grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-x-3 gap-y-2 py-3 text-sm tabular-nums [overflow-wrap:anywhere]">
+            {todaySpent !== undefined && (
+              <div>
+                <dt className="text-xs text-muted-foreground">{t('spent')}</dt>
+                <dd className="font-semibold">{money(todaySpent)}</dd>
+              </div>
+            )}
+            {personal && (
+              <div>
+                <dt className="text-xs text-muted-foreground">{budget('paceToday')}</dt>
+                <dd className="font-semibold">{money(personal.todaySpent)}</dd>
+              </div>
+            )}
             <div>
-              <dt className="text-xs text-muted-foreground">{t('spent')}</dt>
-              <dd className="font-semibold">{money(todaySpent)}</dd>
-            </div>
-          )}
-          {personal && (
-            <div>
-              <dt className="text-xs text-muted-foreground">{budget('paceToday')}</dt>
-              <dd className="font-semibold">{money(personal.todaySpent)}</dd>
-            </div>
-          )}
-          <div>
-            <dt className="text-xs text-muted-foreground">
-              {t(remaining !== null && remaining < 0 ? 'over' : 'remaining')}
-            </dt>
-            <dd
-              className={
-                'font-semibold ' +
-                (remaining !== null && remaining < 0 ? 'text-destructive-text' : '')
-              }
-            >
-              {remaining === null ? t('noBudget') : money(Math.abs(remaining))}
-            </dd>
-          </div>
-          {calendar?.perDay != null && (
-            <div>
-              <dt className="text-xs text-muted-foreground">{budget('paceDaily')}</dt>
-              <dd className="text-base font-bold text-[var(--ticket)]">{money(calendar.perDay)}</dd>
-              <dd className="text-xs text-muted-foreground">
-                {budget('paceDays', { count: calendar.daysLeft })}
+              <dt className="text-xs text-muted-foreground">
+                {t(remaining !== null && remaining < 0 ? 'over' : 'remaining')}
+              </dt>
+              <dd
+                className={
+                  'font-semibold ' +
+                  (remaining !== null && remaining < 0 ? 'text-destructive-text' : '')
+                }
+              >
+                {remaining === null ? t('noBudget') : money(Math.abs(remaining))}
               </dd>
             </div>
+            {calendar?.perDay != null && (
+              <div>
+                <dt className="text-xs text-muted-foreground">{budget('paceDaily')}</dt>
+                <dd className="text-base font-bold text-[var(--ticket)]">
+                  {money(calendar.perDay)}
+                </dd>
+                <dd className="text-xs text-muted-foreground">
+                  {budget('paceDays', { count: calendar.daysLeft })}
+                </dd>
+              </div>
+            )}
+          </dl>
+          {openBudget && (
+            <button
+              type="button"
+              className="text-[var(--ticket)] after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              aria-label={budget('title')}
+              aria-haspopup="dialog"
+              onClick={openBudget}
+            >
+              <ChevronRight aria-hidden className="size-5" />
+            </button>
           )}
-        </dl>
+        </div>
         {personal && <BudgetPacePanel row={personal} compact />}
       </div>
       {view.tickets.length > 0 && (

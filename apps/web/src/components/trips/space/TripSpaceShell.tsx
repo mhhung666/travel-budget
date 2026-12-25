@@ -7,7 +7,7 @@ import { QueryReadDialog } from '@/components/common/QueryReadDialog';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TripLedgerProvider } from './LedgerCurrency';
 import { ExpenseFormSheet, BudgetDialog } from '@/components/trips/DeferredDialogs';
-import { ArrowLeft, History, MoreHorizontal, Settings, Wallet } from 'lucide-react';
+import { ArrowLeft, ChevronRight, History, MoreHorizontal, Settings, Wallet } from 'lucide-react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { ROUTES } from '@/constants/routes';
@@ -184,6 +184,7 @@ export function TripSpaceShell({
   }, []);
 
   const openAddExpense = addExpenseDialog.openDialog;
+  const openBudget = isMember ? budgetDialog.openDialog : undefined;
   // The form and its metadata placeholder are separate, lazily mounted dialogs.
   // Keep one return target across both so Esc can return to the activity button.
   const expenseTrigger = useRef<HTMLElement | null>(null);
@@ -200,6 +201,7 @@ export function TripSpaceShell({
   };
   const contextValue = useMemo(
     () => ({
+      openBudget,
       memberId: isMember ? currentUser?.id : undefined,
       openAddExpense: (prefill?: AddExpensePrefill) => {
         const focused = document.activeElement;
@@ -208,7 +210,7 @@ export function TripSpaceShell({
         openAddExpense(prefill);
       },
     }),
-    [openAddExpense, currentUser?.id, isMember]
+    [openAddExpense, openBudget, currentUser?.id, isMember]
   );
 
   // PWA「記一筆」捷徑（/quick-add → /trips/[id]?add=expense）：成員身分確認後
@@ -377,7 +379,12 @@ export function TripSpaceShell({
                   isCompact && !isFinancialContext && 'hidden md:block'
                 )}
               >
-                <div className="container mx-auto flex min-h-9 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 text-sm [overflow-wrap:anywhere]">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={openBudget}
+                  className="container mx-auto flex min-h-11 w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 text-left text-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [overflow-wrap:anywhere]"
+                >
                   {/* 口徑：每筆支出分攤給本人的金額，不含代墊他人的部分（見結算頁）。 */}
                   <span className="min-w-0 text-muted-foreground" title={tBudget('shareHint')}>
                     {tBudget('totalSpent')}{' '}
@@ -394,32 +401,21 @@ export function TripSpaceShell({
                       </span>
                     )}
                   </span>
-                  {total !== null ? (
-                    <button
-                      type="button"
-                      onClick={() => budgetDialog.openDialog()}
-                      className={cn(
-                        'min-h-11 min-w-0 text-left text-xs tabular-nums hover:underline',
-                        overBudget ? 'font-medium text-destructive-text' : 'text-muted-foreground'
-                      )}
-                    >
-                      {tBudget('myTotal')}{' '}
-                      {formatCurrency(total, trip?.ledger?.baseCurrency ?? 'TWD', locale)} ·{' '}
-                      {overBudget
-                        ? `${tBudget('overBudget')} ${formatCurrency(totalSpent - total, trip?.ledger?.baseCurrency ?? 'TWD', locale)}`
-                        : `${tBudget('remaining')} ${formatCurrency(total - totalSpent, trip?.ledger?.baseCurrency ?? 'TWD', locale)}`}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => budgetDialog.openDialog()}
-                      // 摘要條只有 36px 高：負 margin 讓按鈕框達 44px 而不撐高摘要條
-                      className="-my-1 -mr-3 flex h-11 min-w-11 shrink-0 items-center px-3 text-xs font-medium text-primary hover:underline"
-                    >
-                      {tBudget('empty.cta')}
-                    </button>
-                  )}
-                </div>
+                  <span className="flex min-w-0 items-center gap-1 text-sm font-medium tabular-nums">
+                    {total !== null ? (
+                      <span className={overBudget ? 'text-destructive-text' : 'text-foreground'}>
+                        {tBudget('myTotal')}{' '}
+                        {formatCurrency(total, trip?.ledger?.baseCurrency ?? 'TWD', locale)} ·{' '}
+                        {overBudget
+                          ? `${tBudget('overBudget')} ${formatCurrency(totalSpent - total, trip?.ledger?.baseCurrency ?? 'TWD', locale)}`
+                          : `${tBudget('remaining')} ${formatCurrency(total - totalSpent, trip?.ledger?.baseCurrency ?? 'TWD', locale)}`}
+                      </span>
+                    ) : (
+                      <span className="text-[var(--ticket)]">{tBudget('empty.cta')}</span>
+                    )}
+                    <ChevronRight aria-hidden className="size-4 shrink-0" />
+                  </span>
+                </button>
                 {total !== null && total > 0 && (
                   <div
                     role="progressbar"
@@ -430,7 +426,7 @@ export function TripSpaceShell({
                     className="h-1 w-full bg-muted"
                   >
                     <div
-                      className={cn('h-full', overBudget ? 'bg-destructive' : 'bg-primary')}
+                      className={cn('h-full', overBudget ? 'bg-destructive-text' : 'bg-primary')}
                       style={{ width: `${percent}%` }}
                     />
                   </div>

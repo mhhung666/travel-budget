@@ -1,5 +1,9 @@
 {
   "common": {
+    "pickDate": "選擇日期",
+    "pickTime": "選擇時間",
+    "pickDateTime": "選擇日期與時間",
+    "pickMonth": "選擇月份",
     "queryLoadFailed": "無法載入資料，請稍後重試。",
     "queryRefreshing": "正在更新資料…",
     "queryRefreshFailed": "更新失敗，目前顯示上次成功載入的資料。",
@@ -1575,6 +1579,9 @@
     "lastMonth": "上月",
     "thisQuarter": "本季",
     "lastQuarter": "上季",
+    "intervalShort": "滿 4 天可按週，滿 91 天可按月。",
+    "intervalMonthly": "滿 91 天可按月查看。",
+    "intervalLong": "期間較長，已停用超過 {limit} 欄的顯示方式。",
     "intervalDay": "按日",
     "intervalWeek": "按週",
     "intervalBiweekly": "按雙週",

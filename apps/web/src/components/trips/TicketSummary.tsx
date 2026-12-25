@@ -159,7 +159,7 @@ export function TicketSummary({
                 'rounded-md px-2 py-1 text-xs font-semibold ' +
                 (view.warning
                   ? 'bg-destructive/10 text-destructive-text'
-                  : 'bg-primary/10 text-primary')
+                  : 'bg-primary/10 text-[var(--ticket)]')
               }
             >
               {view.badge}

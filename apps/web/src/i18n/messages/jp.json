@@ -1,5 +1,9 @@
 {
   "common": {
+    "pickDate": "日付を選択",
+    "pickTime": "時刻を選択",
+    "pickDateTime": "日時を選択",
+    "pickMonth": "月を選択",
     "queryLoadFailed": "データを読み込めませんでした。もう一度お試しください。",
     "queryRefreshing": "データを更新中…",
     "queryRefreshFailed": "更新に失敗しました。前回取得したデータを表示しています。",
@@ -1575,6 +1579,9 @@
     "lastMonth": "先月",
     "thisQuarter": "今四半期",
     "lastQuarter": "前四半期",
+    "intervalShort": "4日以上で週別、91日以上で月別に切り替えられます。",
+    "intervalMonthly": "91日以上で月別に切り替えられます。",
+    "intervalLong": "表示期間が長いため、棒が{limit}本を超える集計単位は選べません。",
     "intervalDay": "日別",
     "intervalWeek": "週別",
     "intervalBiweekly": "隔週",

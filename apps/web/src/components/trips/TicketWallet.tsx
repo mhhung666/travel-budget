@@ -228,7 +228,7 @@ function Booking({
             <Button
               variant="ghost"
               type="button"
-              className="min-h-11 bg-primary/10 text-primary"
+              className="min-h-11 bg-primary/10 text-[var(--ticket)]"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(code);

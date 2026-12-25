@@ -60,6 +60,14 @@ it('keeps spending, daily allowance, projections and differently dated conversio
     expect(screen.getByText(value)).toBeVisible();
 });
 
+it('marks the over-budget percentage as well as the capped progress indicator', () => {
+  const view = render(<BudgetPacePanel row={{ ...row, spent: 500, total: 400 }} />);
+  expect(screen.getByText('paceUsage')).toHaveClass('text-destructive-text');
+  expect(view.container.querySelector('.bg-destructive-text')).toHaveStyle({ width: '100%' });
+  view.rerender(<BudgetPacePanel row={row} />);
+  expect(screen.getByText('paceUsage')).not.toHaveClass('text-destructive-text');
+});
+
 it('never invents missing estimates or a percentage for a zero or unset budget', () => {
   const view = render(
     <BudgetPacePanel

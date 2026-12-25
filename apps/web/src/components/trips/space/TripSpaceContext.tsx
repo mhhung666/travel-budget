@@ -22,6 +22,7 @@ export interface AddExpensePrefill {
  */
 export interface TripSpaceActions {
   memberId?: string;
+  openBudget?: () => void;
   openAddExpense: (prefill?: AddExpensePrefill) => void;
 }
 
@@ -42,6 +43,8 @@ export function TripSpaceProvider({
     </TripSpaceContext.Provider>
   );
 }
+
+export const useOpenBudget = () => useContext(TripSpaceContext)?.openBudget;
 
 export function useTripSpaceActions(): TripSpaceActions {
   const ctx = useContext(TripSpaceContext);

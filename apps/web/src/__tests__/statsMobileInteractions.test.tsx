@@ -99,7 +99,7 @@ describe('personal statistics mobile date controls', () => {
     fireEvent.change(screen.getByLabelText('endDate'), { target: { value: '2026-07-20' } });
     expect(onStartDateChange).toHaveBeenCalledWith('2026-07-05');
     expect(onEndDateChange).toHaveBeenCalledWith('2026-07-20');
-    expect(screen.getByLabelText('startDate').parentElement?.className).toContain('grid-cols-1');
+    expect(screen.getByLabelText('startDate').closest('.grid')?.className).toContain('grid-cols-1');
   });
 
   it('marks all time as selected when the date range is empty', () => {
@@ -226,6 +226,41 @@ describe('personal statistics mobile chart controls', () => {
     expect(
       (screen.getByRole('button', { name: 'intervalMonth' }) as HTMLButtonElement).disabled
     ).toBe(true);
+  });
+
+  it('lets a trip switch metrics and intervals locally and explains unavailable periods', async () => {
+    const user = userEvent.setup();
+    const chart = (endDate: string) => (
+      <ExpenseHistogram
+        categoryStats={categoryStats}
+        startDate="2026-07-01"
+        endDate={endDate}
+        formatCurrency={(amount) => `$${amount}`}
+        t={t}
+        locale="zh-TW"
+      />
+    );
+    const view = render(chart('2026-07-03'));
+    const week = screen.getByRole('button', { name: 'intervalWeek' });
+    expect(week).toBeDisabled();
+    expect(week).toHaveAccessibleDescription('intervalShort');
+    const count = screen.getByRole('button', { name: 'countMetric' });
+    await user.click(count);
+    expect(count).toHaveAttribute('aria-pressed', 'true');
+    const data = screen.getByRole('region', { name: 'chartData' });
+    expect(data.textContent).not.toContain('$');
+    expect(data.querySelector('button')).toBeNull();
+    view.rerender(chart('2026-07-07'));
+    await user.click(week);
+    expect(week).toHaveAttribute('aria-pressed', 'true');
+    expect(data.childElementCount).toBe(1);
+    expect(screen.getByRole('button', { name: 'intervalMonth' })).toHaveAccessibleDescription(
+      'intervalMonthly'
+    );
+    view.rerender(chart('2027-07-03'));
+    expect(screen.getByRole('button', { name: 'intervalDay' })).toHaveAccessibleDescription(
+      'intervalLong'
+    );
   });
 
   it('exposes horizontally scrollable chart regions to touch and keyboard users', () => {

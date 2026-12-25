@@ -66,7 +66,9 @@ export function BudgetPacePanel({
       </span>
       {ratio !== null && (
         <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs tabular-nums">
-          <span className="font-semibold text-[var(--ticket)]">
+          <span
+            className={`font-semibold ${status === 'over' ? 'text-destructive-text' : 'text-[var(--ticket)]'}`}
+          >
             {t('paceUsage', { percent: usedBudgetPercent(ratio) })}
           </span>
           {calendar && (
@@ -79,7 +81,7 @@ export function BudgetPacePanel({
       {ratio !== null && (
         <span aria-hidden className="relative block h-1.5 rounded-full bg-muted">
           <span
-            className={`block h-full rounded-full ${status === 'over' ? 'bg-destructive' : 'bg-[var(--ticket)]'}`}
+            className={`block h-full rounded-full ${status === 'over' ? 'bg-destructive-text' : 'bg-[var(--ticket)]'}`}
             style={{ width: Math.min(1, ratio) * 100 + '%' }}
           />
           {calendar && (

@@ -8,7 +8,7 @@ import type {
 } from '@/types';
 
 type TimelineExpense = Pick<ExpenseDetail, 'date' | 'amount'>;
-const MAX_TIMELINE_BUCKETS = 366;
+export const MAX_TIMELINE_BUCKETS = 366;
 
 /**
  * Server-safe timeline aggregation. Labels are added by the client so cached

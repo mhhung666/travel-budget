@@ -32,10 +32,10 @@ export function CategoryPicker({ value, onChange }: CategoryPickerProps) {
               <span className="w-full text-balance [overflow-wrap:anywhere]">{t(cat.nameKey)}</span>
               {selected && (
                 <span
-                  className="ticket-check absolute right-1 top-1 flex size-[14px] items-center justify-center rounded-full"
+                  className="ticket-check absolute right-1 top-1 flex size-[18px] items-center justify-center rounded-full"
                   aria-hidden
                 >
-                  <Check size={10} strokeWidth={3} />
+                  <Check size={13} strokeWidth={3} />
                 </span>
               )}
             </button>

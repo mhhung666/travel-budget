@@ -312,7 +312,7 @@ export default function TripExpenses({
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="grid flex-1 grid-cols-2 gap-2">
+              <div className="grid flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="filter-date-from">{tExpense('dateFrom')}</Label>
                   <Input

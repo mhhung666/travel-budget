@@ -12,6 +12,7 @@
    * - --background 若改動,layout.tsx 的 <meta name="theme-color"> 需同步。
    */
   :root {
+    color-scheme: light;
     --background: 0 0% 100%;
     --travel-gold: #986522;
     --ticket: #09584e;
@@ -32,7 +33,7 @@
     --secondary: 240 4.8% 95.9%;
     --secondary-foreground: 240 5.9% 10%;
     --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
+    --muted-foreground: 240 4% 41%;
     --accent: 240 4.8% 95.9%;
     --accent-foreground: 240 5.9% 10%;
     --accent-warm: 16 85% 55%;
@@ -61,6 +62,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     --background: 240 10% 3.9%;
     --travel-gold: #e7bd7e;
     --ticket: #a0e2cc;
@@ -204,19 +206,34 @@
     color: hsl(var(--foreground) / 0.86);
   }
 
-  .expense-ticket:hover {
+  .expense-ticket[aria-pressed='false']:hover {
     background: hsl(var(--primary) / 0.07);
   }
 
   .expense-ticket[aria-pressed='true'] {
-    background: var(--ticket);
+    isolation: isolate;
     color: var(--on-ticket);
     font-weight: 600;
-    /* Cut away the sides so the actual surface shows through in a sheet or page. */
-    mask-image:
-      radial-gradient(circle at 0 50%, transparent 5px, black 6px),
-      radial-gradient(circle at 100% 50%, transparent 5px, black 6px);
-    mask-composite: intersect;
+  }
+
+  /* Only mask the decorative surface. The label, icon and focus ring must
+     remain readable even when the browser cannot composite multiple masks. */
+  .expense-ticket[aria-pressed='true']::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--ticket);
+    mask:
+      radial-gradient(circle at left, transparent 5px, black 6px) left / 51% 100% no-repeat,
+      radial-gradient(circle at right, transparent 5px, black 6px) right / 51% 100% no-repeat;
+  }
+
+  @media (forced-colors: active) {
+    .expense-ticket[aria-pressed='true'] {
+      border: 2px solid Highlight;
+    }
   }
 
   .expense-ticket:focus-visible {
@@ -555,16 +572,12 @@ html {
   filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
 }
 
-/*
- * iOS Safari 的 <input type="date"> 走原生外觀：內容置中、寬度依內容收縮，
- * 空值時整格顯示為空白，在表單裡看起來像壞掉的欄位。關掉原生外觀並把
- * 值靠左，讓它跟其他文字輸入框的高度、對齊一致。
- */
-input[type='date'] {
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-input[type='date']::-webkit-date-and-time-value {
+/* Keep the native picker and its locale-specific editing segments. */
+:is(
+  input[type='date'],
+  input[type='time'],
+  input[type='month'],
+  input[type='datetime-local']
+)::-webkit-date-and-time-value {
   text-align: left;
 }
