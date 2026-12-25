@@ -30,6 +30,7 @@ import { cardDates, cardNumber, tripEstimate } from './tripCardFormat';
 export interface TripCardProps {
   trip: TripWithMembers;
   estimate?: { currency: string; amount: number };
+  onOpenTrip?: (code: string) => void;
   onCopyCode: (code: string) => void;
   onToggleArchive?: (trip: TripWithMembers) => void;
   onQuickExpense?: (trip: TripWithMembers) => void;
@@ -39,6 +40,7 @@ export interface TripCardProps {
 export default function TripCard({
   trip,
   estimate,
+  onOpenTrip,
   onCopyCode,
   onToggleArchive,
   onQuickExpense,
@@ -92,6 +94,7 @@ export default function TripCard({
     <TripCardFrame data-trip-card={trip.id} data-main-pressed={mainPressed}>
       <Link
         href={ROUTES.TRIP_DETAIL(trip.hash_code)}
+        onNavigate={() => onOpenTrip?.(trip.hash_code)}
         onPointerDown={(event) => {
           if (event.isPrimary && event.button === 0) setMainPressed(true);
         }}

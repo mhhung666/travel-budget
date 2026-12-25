@@ -1,5 +1,4 @@
-import type * as React from 'react';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NextIntlClientProvider } from 'next-intl';
 import TripCard from '@/components/trips/TripCard';
@@ -10,9 +9,6 @@ import en from '@/i18n/messages/en.json';
 import jp from '@/i18n/messages/jp.json';
 import { expectNoSeriousAxeViolations } from '@/test/axe';
 vi.unmock('next-intl');
-vi.mock('@/i18n/navigation', () => ({
-  Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
-}));
 afterEach(cleanup);
 const trip: TripWithMembers = {
   id: '65a000000000000000000001',
@@ -61,6 +57,6 @@ it.each([
     );
     expect(within(main).queryByRole('button')).toBeNull();
     expect(screen.queryByText('private description')).toBeNull();
-    await expectNoSeriousAxeViolations(container);
+    await act(() => expectNoSeriousAxeViolations(container));
   }
 );

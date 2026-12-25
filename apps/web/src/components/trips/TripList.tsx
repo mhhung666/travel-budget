@@ -11,6 +11,7 @@ interface TripListProps {
   estimates?: ReadonlyMap<string, { currency: string; amount: number }>;
   trips: TripWithMembers[];
   sort?: TripView['sort'];
+  onOpenTrip?: (code: string) => void;
   onCopyCode: (code: string) => void;
   onToggleArchive?: (trip: TripWithMembers) => void;
   onQuickExpense?: (trip: TripWithMembers) => void;
@@ -21,6 +22,7 @@ export default function TripList({
   estimates,
   trips,
   sort = 'default',
+  onOpenTrip,
   onCopyCode,
   onToggleArchive,
   onQuickExpense,
@@ -70,6 +72,7 @@ export default function TripList({
                 key={trip.id}
                 trip={trip}
                 estimate={estimates?.get(trip.id)}
+                onOpenTrip={onOpenTrip}
                 onCopyCode={onCopyCode}
                 onToggleArchive={onToggleArchive}
                 onQuickExpense={onQuickExpense}

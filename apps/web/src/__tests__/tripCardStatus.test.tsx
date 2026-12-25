@@ -1,18 +1,8 @@
-import type * as React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TripList from '@/components/trips/TripList';
 import type { TripWithMembers } from '@/types';
-
-vi.mock('@/i18n/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
-  Link: ({ href, children, ...props }: React.ComponentProps<'a'>) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
-}));
 
 const makeTrip = (id: string, overrides: Partial<TripWithMembers> = {}): TripWithMembers => ({
   id,

@@ -1,8 +1,10 @@
 'use client';
 import { unwrapActionResult } from '@/lib/actionQuery';
 
-import { useEffect } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useDeferredValue, useEffect } from 'react';
+import { useIsRestoring, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { usePathname } from '@/i18n/navigation';
+import { tripIdFromPath } from '@/lib/quickAdd';
 import {
   getNotifications,
   getUnreadNotificationCount,
@@ -21,13 +23,17 @@ import { notificationKeys } from './keys';
  * without push. Failures preserve the last count and expose a retryable error.
  */
 export function useUnreadNotificationCount(enabled = true) {
+  // The two trip headers share this query. On a direct visit let the itinerary
+  // take the first slot in the serial Server Action queue after cache restore.
+  const inTrip = !!tripIdFromPath(usePathname());
+  const ready = useDeferredValue(!useIsRestoring(), false);
   return useQuery({
     queryKey: notificationKeys.unreadCount,
     queryFn: async (): Promise<number> => {
       const res = await getUnreadNotificationCount();
       return unwrapActionResult(res).count;
     },
-    enabled,
+    enabled: enabled && (!inTrip || ready),
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     staleTime: 30_000,

@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { useTrips, useTripArchiveMutations, tripKeys } from '@/hooks/queries';
+import { startTripLanding } from '@/hooks/queries/useLandingRead';
 import { useTripShareEstimates } from '@/hooks/queries/useTripShareEstimates';
 import {
   CreateTripDialog,
@@ -187,6 +188,7 @@ export default function TripsPage() {
 
   if (tripsQuery.data === undefined || denied) return feedback;
 
+  const openTrip = (code: string) => startTripLanding(queryClient, code);
   const list = (
     <>
       <TripListControls key={tab} value={view} count={visible.length} onChange={setView} />
@@ -196,6 +198,7 @@ export default function TripsPage() {
         view.sort === 'default' && (
           <JourneySpotlight
             trips={activeTrips}
+            onOpenTrip={openTrip}
             version={tripsQuery.dataUpdatedAt}
             online={online && !tripsQuery.isError}
             onRecord={openQuickExpense}
@@ -204,6 +207,7 @@ export default function TripsPage() {
       <TripList
         estimates={estimates}
         trips={visible}
+        onOpenTrip={openTrip}
         sort={view.sort}
         onCopyCode={copyHashCode}
         onToggleArchive={requestArchive}

@@ -11,7 +11,6 @@ vi.mock('@/hooks/queries/useTripQueries', () => ({
 }));
 vi.mock('@/hooks/useLocalMinute', () => ({ useLocalMinute: () => new Date(2026, 11, 18, 13, 25) }));
 vi.mock('@/components/trips/space/usePersonalBudget', () => ({ usePersonalBudget: () => null }));
-vi.mock('@/i18n/navigation', () => ({ Link: 'a' }));
 
 const trip = {
   id: 'abc',

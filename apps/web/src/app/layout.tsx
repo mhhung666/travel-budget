@@ -57,7 +57,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const cacheScope = session ? `user:${session.userId}` : 'guest';
 
   return (
-    <html lang={language} className={inter.variable} suppressHydrationWarning>
+    <html
+      lang={language}
+      className={inter.variable}
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+    >
       <body className="font-sans antialiased">
         <NextIntlClientProvider messages={messages}>
           <QueryProvider key={cacheScope} cacheScope={cacheScope} authenticated={session != null}>

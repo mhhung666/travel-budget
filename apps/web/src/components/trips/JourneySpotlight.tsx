@@ -32,6 +32,7 @@ type Props = {
   trips: TripWithMembers[];
   version: number;
   online: boolean;
+  onOpenTrip?: (code: string) => void;
   onRecord: (trip: TripWithMembers, activity?: ActivityExpenseDefaults) => void;
 };
 
@@ -55,6 +56,7 @@ function Pass({
   now,
   version,
   online,
+  onOpenTrip,
   onRecord,
 }: Omit<Props, 'trips'> & {
   journey: Journey<TripWithMembers>;
@@ -115,6 +117,7 @@ function Pass({
     ? balance
     : entry?.activity.title ||
       (!stop ? t('unknown') : !ongoing ? t('first') : today(stop.finished ? 'done' : 'empty'));
+  const open = () => onOpenTrip?.(trip.hash_code);
   const url = ROUTES.TRIP_DETAIL(trip.hash_code);
   const target = entry ? url + '?activity=' + encodeURIComponent(entry.activity.id) : url;
   const calendar = personal && budgetPace(personal).calendar;
@@ -128,7 +131,7 @@ function Pass({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-0">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <h2 className="text-xl font-semibold md:text-2xl">
-            <Link href={url} className="hover:underline">
+            <Link href={url} onNavigate={open} className="hover:underline">
               {trip.name}
             </Link>
           </h2>
@@ -138,6 +141,7 @@ function Pass({
         </div>
         <Link
           href={url}
+          onNavigate={open}
           className="inline-flex min-h-12 items-center gap-1 text-sm font-semibold text-[var(--ticket)] hover:underline"
         >
           {t(ongoing ? 'today' : 'open')}
@@ -154,7 +158,9 @@ function Pass({
           {past ? (
             <>
               <Button asChild variant="outline">
-                <Link href={url}>{t('review')}</Link>
+                <Link href={url} onNavigate={open}>
+                  {t('review')}
+                </Link>
               </Button>
               <Button asChild>
                 <Link href={ROUTES.TRIP_SETTLEMENT(trip.hash_code)}>{list('viewSettlement')}</Link>
@@ -171,7 +177,9 @@ function Pass({
               ) : (
                 <Button asChild variant="outline">
                   {ongoing ? (
-                    <Link href={target}>{t('open')}</Link>
+                    <Link href={target} onNavigate={open}>
+                      {t('open')}
+                    </Link>
                   ) : (
                     <Link href={ROUTES.TRIP_CHECKLISTS(trip.hash_code)}>
                       <ListChecks aria-hidden className="size-4" />
@@ -182,7 +190,9 @@ function Pass({
               )}
               {!ongoing ? (
                 <Button asChild>
-                  <Link href={target}>{t('first')}</Link>
+                  <Link href={target} onNavigate={open}>
+                    {t('first')}
+                  </Link>
                 </Button>
               ) : (
                 <Button

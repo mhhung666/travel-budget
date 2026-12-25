@@ -6,6 +6,16 @@ import { tripKeys } from './keys';
 // of truth for persistence, optimistic writes and fine-grained invalidation.
 const flights = new WeakMap<QueryClient, Map<string, Promise<TripLanding>>>();
 
+const landingKeys = (id: string) => [
+  tripKeys.detail(id),
+  tripKeys.shell(id),
+  tripKeys.itinerary(id),
+];
+
+export function isColdLanding(client: QueryClient, id: string) {
+  return landingKeys(id).every((key) => client.getQueryData(key) === undefined);
+}
+
 export async function bootstrapLanding<K extends 'trip' | 'shell' | 'itinerary'>(
   client: QueryClient,
   id: string,
@@ -20,9 +30,10 @@ export async function bootstrapLanding<K extends 'trip' | 'shell' | 'itinerary'>
   }
   const current = pending.get(id);
   if (current) return (await current)[field];
-  const keys = [tripKeys.detail(id), tripKeys.shell(id), tripKeys.itinerary(id)];
-  if (keys.some((key) => client.getQueryData(key) !== undefined)) return fallback();
-  const anchors = keys.map((queryKey) => client.getQueryCache().find({ queryKey, exact: true }));
+  if (!isColdLanding(client, id)) return fallback();
+  const anchors = landingKeys(id).map((queryKey) =>
+    client.getQueryCache().find({ queryKey, exact: true })
+  );
 
   const promise = load().then((data) => {
     // Never overwrite a cache entry populated by a concurrent mutation or refetch.

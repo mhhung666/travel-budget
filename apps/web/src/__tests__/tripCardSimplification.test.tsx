@@ -1,4 +1,3 @@
-import type * as React from 'react';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import TripCard from '@/components/trips/TripCard';
@@ -6,9 +5,6 @@ import { TripCardSummary } from '@/components/trips/TripCardLayout';
 import { TripsPageSkeleton } from '@/components/skeletons';
 import { cardDates, cardNumber } from '@/components/trips/tripCardFormat';
 import type { TripWithMembers } from '@/types';
-vi.mock('@/i18n/navigation', () => ({
-  Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
-}));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
