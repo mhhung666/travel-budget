@@ -158,7 +158,7 @@ export default function TripsPage() {
 
   const copyHashCode = async (hashCode: string) => {
     try {
-      const shareUrl = `${window.location.origin}/join/${hashCode}`;
+      const shareUrl = `${window.location.origin}${ROUTES.JOIN(hashCode)}`;
       await navigator.clipboard.writeText(shareUrl);
       toast({
         description: t('idCopied'),

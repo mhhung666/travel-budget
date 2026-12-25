@@ -1,6 +1,7 @@
 'use client';
 
 import { ReceiptText, UserRound } from 'lucide-react';
+import { ROUTES } from '@/constants/routes';
 import { TravelIcon } from '@/components/TravelIcon';
 import { Link, usePathname } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
@@ -49,7 +50,7 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
   }[];
 
   const isActive = (match: readonly string[]) =>
-    match.some((m) => pathname === m || pathname.startsWith(`${m}/`));
+    match.some((m) => pathname === m || (m !== ROUTES.TRIPS && pathname.startsWith(`${m}/`)));
 
   const renderTabs = (items: typeof tabs) =>
     items.map((tab) => {
@@ -81,7 +82,7 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
       aria-label={t('bottomNav')}
       className="app-tabs fixed inset-x-0 bottom-0 z-50 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <div className="grid h-16 grid-cols-5 text-center text-[0.6875rem] leading-[1.1] [overflow-wrap:anywhere]">
+      <div className="grid h-16 grid-cols-5 text-center text-xs leading-[1.1] [overflow-wrap:anywhere]">
         {renderTabs(tabs.slice(0, 2))}
         <button
           type="button"

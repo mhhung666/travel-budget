@@ -83,7 +83,7 @@ export function ResponsiveFormSheet({
         }}
       >
         {children}
-        {footer && !showingSubview && <ScrollEndHint />}
+        {!showingSubview && <ScrollEndHint />}
       </div>
       {subview && (
         <div className="min-h-0 flex-1 overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">

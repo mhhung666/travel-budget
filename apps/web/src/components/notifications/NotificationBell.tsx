@@ -1,4 +1,5 @@
 'use client';
+import { ScrollEndHint } from '@/components/common/ScrollEndHint';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { ActionQueryError } from '@/lib/actionQuery';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -161,7 +162,7 @@ export function NotificationBell() {
           </p>
         )}
         <div
-          className="max-h-[min(24rem,65dvh)] overflow-y-auto"
+          className="max-h-[min(24rem,65dvh)] overflow-y-auto overscroll-contain"
           aria-busy={busy || query.isFetching}
         >
           {busy || (online && query.isFetching) ? (
@@ -198,7 +199,7 @@ export function NotificationBell() {
                           {!n.read && <span className="sr-only">{t('unread')} </span>}
                           {renderMessage(n)}
                         </span>
-                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                        <span className="mt-0.5 block text-xs text-muted-foreground [overflow-wrap:anywhere]">
                           {n.tripId && n.tripName
                             ? `${n.tripName} · ${formatRelativeTime(n.createdAt, locale)}`
                             : formatRelativeTime(n.createdAt, locale)}
@@ -213,6 +214,7 @@ export function NotificationBell() {
               })}
             </ul>
           )}
+          {inbox && inbox.items.length > 0 && !busy && <ScrollEndHint />}
         </div>
       </PopoverContent>
     </Popover>

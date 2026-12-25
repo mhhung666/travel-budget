@@ -81,18 +81,30 @@ export default function SettlementPage() {
   const orderedTransactions = useMemo(() => {
     const myId = currentUser?.id;
     if (!myId) return transactions;
-    return [...transactions].sort(
-      (a, b) =>
-        Number(b.fromId === myId || b.toId === myId) - Number(a.fromId === myId || a.toId === myId)
-    );
-  }, [transactions, currentUser?.id]);
+    const labels = new Map(memberOptions.map(({ id, name }) => [id, name]));
+    return transactions
+      .map((tx) => ({
+        ...tx,
+        from: (tx.fromId && labels.get(tx.fromId)) || tx.from,
+        to: (tx.toId && labels.get(tx.toId)) || tx.to,
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.fromId === myId || b.toId === myId) -
+          Number(a.fromId === myId || a.toId === myId)
+      );
+  }, [transactions, memberOptions, currentUser?.id]);
   const avatarById = useMemo(
     () => Object.fromEntries(members.map((m) => [m.id, m.avatar_url ?? null])),
     [members]
   );
 
+  const virtualMemberIds = useMemo(
+    () => new Set(members.filter((m) => m.is_virtual).map((m) => m.id)),
+    [members]
+  );
   const handleMarkPaid = (tx: Transaction) => {
-    if (!tx.fromId || !tx.toId) return;
+    if (!isMember || !tx.fromId || !tx.toId) return;
     recordDialog.openDialog({
       fromId: tx.fromId,
       toId: tx.toId,
@@ -106,7 +118,7 @@ export default function SettlementPage() {
   const [remindingKey, setRemindingKey] = useState<string | null>(null);
   const handleRemind = async (tx: Transaction) => {
     const debtorId = tx.fromId;
-    if (!debtorId) return;
+    if (!debtorId || virtualMemberIds.has(debtorId) || remindingKey) return;
     setRemindingKey(`${tx.fromId}__${tx.toId}`);
     try {
       await paymentMutations.remind.mutateAsync(debtorId);
@@ -221,6 +233,8 @@ export default function SettlementPage() {
           {/* 每人統計（我排最前） */}
           <SettlementBalances
             balances={balances}
+            transactions={orderedTransactions}
+            onRecord={isMember ? handleMarkPaid : undefined}
             avatarUrlById={avatarById}
             currentUserId={currentUser?.id}
             hasActivity={totalExpenses >= MONEY_EPSILON || payments.length > 0}
@@ -232,6 +246,7 @@ export default function SettlementPage() {
             onMarkPaid={isMember ? handleMarkPaid : undefined}
             avatarUrlById={avatarById}
             onRemind={isMember ? handleRemind : undefined}
+            virtualMemberIds={virtualMemberIds}
             currentUserId={isMember ? currentUser?.id : undefined}
             remindingKey={remindingKey}
             hasExpenses={totalExpenses >= MONEY_EPSILON}
@@ -246,13 +261,14 @@ export default function SettlementPage() {
             payments={payments}
             canManage={isMember}
             onRecord={openBlankRecord}
+            hasSuggestions={orderedTransactions.length > 0}
             onDelete={handleDeletePayment}
             hasExpenses={totalExpenses >= MONEY_EPSILON}
           />
         </div>
 
         <RecordPaymentDialog
-          open={recordDialog.open}
+          open={isMember && recordDialog.open}
           onClose={recordDialog.closeDialog}
           members={memberOptions}
           initial={

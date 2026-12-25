@@ -73,7 +73,7 @@ export default function TripMembers({
                 key={member.id}
                 onClick={isClickableVirtual ? () => onVirtualMemberClick(member) : undefined}
                 className={cn(
-                  'flex items-center gap-3 p-3 rounded-lg border transition-all',
+                  'flex flex-wrap items-center gap-3 rounded-lg border p-3 transition-all [overflow-wrap:anywhere]',
                   member.is_virtual ? 'bg-muted/50 border-dashed' : 'bg-card border-border',
                   isClickableVirtual ? 'cursor-pointer hover:border-primary hover:bg-muted' : ''
                 )}
@@ -92,9 +92,9 @@ export default function TripMembers({
                   </AvatarFallback>
                 </Avatar>
 
-                <div className="flex-1 min-w-0">
+                <div className="min-w-0 grow basis-[min(9rem,calc(100%-3.25rem))]">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium truncate">{member.display_name}</span>
+                    <span className="min-w-0 font-medium">{member.display_name}</span>
                     {member.role === 'admin' && (
                       <Badge variant="default" className="gap-1 px-1.5 h-5 text-[10px]">
                         <Shield className="h-3 w-3" />
@@ -108,7 +108,7 @@ export default function TripMembers({
                     )}
                   </div>
                   {!member.is_virtual && (
-                    <p className="text-xs text-muted-foreground truncate">@{member.username}</p>
+                    <p className="text-xs text-muted-foreground">@{member.username}</p>
                   )}
                   {isClickableVirtual && (
                     <p className="text-xs text-primary font-medium mt-0.5">
@@ -126,7 +126,7 @@ export default function TripMembers({
 
                 {/* 管理員操作按鈕 - 僅管理員且不是自己 */}
                 {isCurrentUserAdmin && member.id !== currentUser?.id && (
-                  <div className="flex gap-1 shrink-0">
+                  <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
                     <TooltipProvider>
                       {/* 切換管理員權限 - 僅限非虛擬成員 */}
                       {!member.is_virtual && (
@@ -135,7 +135,7 @@ export default function TripMembers({
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-8 w-8"
+                              className="size-11"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 onToggleAdmin(member);
@@ -165,25 +165,18 @@ export default function TripMembers({
 
                       {/* 複製邀請連結 - 僅限虛擬成員 */}
                       {member.is_virtual && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/10"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onCopyInviteLink(member);
-                              }}
-                              aria-label={tMember('copyInviteLink')}
-                            >
-                              <Link className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>{tMember('copyInviteLink')}</p>
-                          </TooltipContent>
-                        </Tooltip>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-auto min-h-11 max-w-full whitespace-normal text-sm"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onCopyInviteLink(member);
+                          }}
+                        >
+                          <Link aria-hidden className="size-4" />
+                          {tMember('copyClaimLink')}
+                        </Button>
                       )}
 
                       {/* 移除成員 */}
@@ -192,7 +185,7 @@ export default function TripMembers({
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                            className="size-11 text-destructive-text hover:text-destructive-text hover:bg-destructive/10"
                             onClick={(e) => {
                               e.stopPropagation();
                               onRemoveMember(member);

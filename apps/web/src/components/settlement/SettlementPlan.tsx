@@ -1,13 +1,11 @@
 'use client';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
-import { useId } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   ArrowRight,
-  ArrowDown,
   Lightbulb,
-  Check,
+  PencilLine,
   BellRing,
   Loader2,
   PartyPopper,
@@ -19,17 +17,9 @@ import type { Transaction } from '@/types';
 import { formatCurrency } from '@/constants/currencies';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/common';
 
 interface SettlementPlanProps {
@@ -45,6 +35,7 @@ interface SettlementPlanProps {
   avatarUrlById?: Record<string, string | null>;
   /** 當事人（被欠款者）按下「提醒還款」時觸發，對該筆轉帳的付款人寄出提醒。未傳即不顯示。 */
   onRemind?: (transaction: Transaction) => void;
+  virtualMemberIds?: ReadonlySet<string>;
   /** 目前登入者 ID——只有當其為某筆轉帳的「收款人」時才顯示提醒按鈕。 */
   currentUserId?: string;
   /** 正在寄送提醒的轉帳鍵（`${fromId}__${toId}`），用於該列按鈕的 loading 狀態。 */
@@ -62,6 +53,7 @@ export default function SettlementPlan({
   onMarkPaid,
   avatarUrlById,
   onRemind,
+  virtualMemberIds,
   currentUserId,
   remindingKey,
   hasExpenses = true,
@@ -69,11 +61,8 @@ export default function SettlementPlan({
   onAddExpense,
 }: SettlementPlanProps) {
   const baseCurrency = useLedgerCurrency();
-  const currencyId = useId();
   const t = useTranslations('settlement');
   const locale = useLocale();
-  const selectedCurrency = baseCurrency;
-  const options = [baseCurrency];
 
   const formatAmount = (amount: number) => formatCurrency(amount, baseCurrency, locale);
 
@@ -90,23 +79,10 @@ export default function SettlementPlan({
             )}
           </CardTitle>
         </div>
-        <div className="w-[7.5rem] max-w-full">
-          <Label htmlFor={currencyId} className="sr-only">
-            {t('currency')}
-          </Label>
-          <Select value={selectedCurrency} onValueChange={() => {}} disabled>
-            <SelectTrigger id={currencyId} aria-label={t('currency')} className="h-auto">
-              <SelectValue placeholder={t('currency')} />
-            </SelectTrigger>
-            <SelectContent>
-              {options.map((code) => (
-                <SelectItem key={code} value={code}>
-                  {code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <span className="rounded-md bg-muted px-2 py-1 text-sm font-medium text-muted-foreground">
+          <span className="sr-only">{t('currency')} </span>
+          {baseCurrency}
+        </span>
       </CardHeader>
       <CardContent className="px-[min(1.5rem,5vw)] [overflow-wrap:anywhere]">
         {transactions.length === 0 ? (
@@ -145,77 +121,63 @@ export default function SettlementPlan({
             <div className="flex flex-col gap-3">
               {transactions.map((transaction, index) => (
                 <div
-                  key={index}
+                  key={
+                    transaction.fromId && transaction.toId
+                      ? `${transaction.fromId}__${transaction.toId}`
+                      : index
+                  }
                   className="rounded-xl border border-warning/30 bg-warning/5 p-[min(1rem,4vw)] [overflow-wrap:anywhere]"
                 >
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-4 w-full">
-                    {/* Payer */}
-                    <div className="flex min-w-0 flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-start">
-                      <Avatar className="h-10 w-10 border-2 border-destructive/30 bg-destructive/10">
-                        <AvatarImage
-                          src={avatarUrlById?.[transaction.fromId ?? ''] ?? ''}
-                          alt={transaction.from}
-                        />
-                        <AvatarFallback className="text-destructive-text font-bold bg-transparent">
-                          {transaction.from.charAt(0).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div>
-                        <p className="text-xs text-muted-foreground">{t('payer')}</p>
-                        <p className="font-semibold text-foreground">
-                          {transaction.from}
-                          {currentUserId && transaction.fromId === currentUserId && (
-                            <span className="ml-1 text-xs font-normal text-muted-foreground">
-                              ({t('you')})
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Amount & Arrow */}
-                    <div className="text-center my-2 sm:my-0 flex-1 min-w-0 max-w-full">
-                      <p className="text-lg font-bold tabular-nums text-foreground">
-                        {formatAmount(transaction.amount)}
-                      </p>
-                      {selectedCurrency !== baseCurrency && (
-                        <p className="text-xs text-muted-foreground">
-                          ({formatCurrency(transaction.amount, baseCurrency, locale)})
-                        </p>
-                      )}
-                      <div className="flex justify-center mt-1 text-muted-foreground/50">
-                        <ArrowDown className="sm:hidden h-5 w-5" />
-                        <ArrowRight className="hidden sm:block h-5 w-5" />
-                      </div>
-                    </div>
-
-                    {/* Payee */}
-                    <div className="flex min-w-0 flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-end">
-                      <div className="text-right">
-                        <p className="text-xs text-muted-foreground">{t('payee')}</p>
-                        <p className="font-semibold text-foreground">
-                          {transaction.to}
-                          {currentUserId && transaction.toId === currentUserId && (
-                            <span className="ml-1 text-xs font-normal text-muted-foreground">
-                              ({t('you')})
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                      <Avatar className="h-10 w-10 border-2 border-success/30 bg-success/10">
-                        <AvatarImage
-                          src={avatarUrlById?.[transaction.toId ?? ''] ?? ''}
-                          alt={transaction.to}
-                        />
-                        <AvatarFallback className="text-success font-bold bg-transparent">
-                          {transaction.to.charAt(0).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                    </div>
+                  <p className="mb-3 text-center text-xl font-bold tabular-nums text-foreground">
+                    {formatAmount(transaction.amount)}
+                  </p>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 text-center">
+                    {(['from', 'to'] as const).map((side) => {
+                      const payer = side === 'from';
+                      const id = payer ? transaction.fromId : transaction.toId;
+                      const name = transaction[side];
+                      return (
+                        <div
+                          key={side}
+                          className={payer ? 'col-start-1 row-start-1' : 'col-start-3 row-start-1'}
+                        >
+                          <Avatar
+                            aria-hidden
+                            className={
+                              payer
+                                ? 'mx-auto size-9 bg-destructive/10 text-destructive-text'
+                                : 'mx-auto size-9 bg-success/10 text-success'
+                            }
+                          >
+                            <AvatarImage src={avatarUrlById?.[id ?? ''] ?? ''} alt="" />
+                            <AvatarFallback className="bg-transparent font-bold">
+                              {name.charAt(0).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {t(payer ? 'payer' : 'payee')}
+                          </p>
+                          <p className="font-semibold text-foreground">
+                            {name}
+                            {currentUserId && id === currentUserId && (
+                              <span className="ml-1 text-xs font-normal text-muted-foreground">
+                                ({t('you')})
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      );
+                    })}
+                    <ArrowRight
+                      aria-hidden
+                      className="col-start-2 row-start-1 mt-2 size-5 text-muted-foreground"
+                    />
                   </div>
 
                   {(() => {
-                    // 當事人（被欠款者）才看得到提醒按鈕：自己是這筆轉帳的收款人時。
+                    if (!transaction.fromId || !transaction.toId) return null;
+                    const virtualPayer = virtualMemberIds?.has(transaction.fromId);
+                    // Only a creditor can request an email, and virtual members cannot receive one.
                     const canRemind =
                       !!onRemind && !!currentUserId && transaction.toId === currentUserId;
                     const reminding = remindingKey === `${transaction.fromId}__${transaction.toId}`;
@@ -233,19 +195,25 @@ export default function SettlementPlan({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-auto max-w-full gap-1.5 whitespace-normal border-success/40 text-success hover:bg-success/10 hover:text-success"
+                            aria-haspopup="dialog"
+                            className="h-auto min-h-11 max-w-full gap-1.5 whitespace-normal border-success/40 text-success hover:bg-success/10 hover:text-success"
                             onClick={() => onMarkPaid(transaction)}
                           >
-                            <Check className="h-4 w-4" />
+                            <PencilLine aria-hidden className="h-4 w-4" />
                             {markPaidLabel}
                           </Button>
                         )}
-                        {canRemind && (
+                        {canRemind && virtualPayer && (
+                          <p className="w-full text-center text-sm text-muted-foreground">
+                            {t('virtualReminderUnavailable')}
+                          </p>
+                        )}
+                        {canRemind && !virtualPayer && (
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={reminding}
-                            className="h-auto max-w-full gap-1.5 whitespace-normal border-warning/40 text-warning hover:bg-warning/10 hover:text-warning"
+                            disabled={!!remindingKey}
+                            className="h-auto min-h-11 max-w-full gap-1.5 whitespace-normal border-warning/40 text-warning hover:bg-warning/10 hover:text-warning"
                             onClick={() => onRemind!(transaction)}
                           >
                             {reminding ? (

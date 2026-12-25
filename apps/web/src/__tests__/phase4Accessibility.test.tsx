@@ -8,7 +8,8 @@ import { BottomTabBar } from '@/components/layout/BottomTabBar';
 import { expectNoSeriousAxeViolations } from '@/test/axe';
 import type { Trip } from '@/types';
 
-const { trackNavigation } = vi.hoisted(() => ({
+const { trackNavigation, pathname } = vi.hoisted(() => ({
+  pathname: vi.fn(() => '/trips'),
   trackNavigation: vi.fn(),
 }));
 
@@ -26,7 +27,7 @@ vi.mock('@/i18n/navigation', () => ({
       {children}
     </a>
   ),
-  usePathname: () => '/trips',
+  usePathname: pathname,
 }));
 
 afterEach(() => {
@@ -85,6 +86,14 @@ describe('Phase 4 critical interaction accessibility', () => {
     await user.click(screen.getByRole('button', { name: 'edit' }));
     expect(onEdit).toHaveBeenCalledOnce();
     await expectNoSeriousAxeViolations(container);
+  });
+
+  it('leaves the exact page indicator to the trip tabs within a trip', () => {
+    pathname.mockReturnValueOnce('/trips/abc123/expenses');
+    const { container, rerender } = render(<BottomTabBar onQuickAdd={vi.fn()} />);
+    expect(container.querySelector('[aria-current]')).toBeNull();
+    rerender(<BottomTabBar onQuickAdd={vi.fn()} />);
+    expect(screen.getByRole('link', { name: 'trips' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('keeps global mobile navigation named and fires quick add once', async () => {

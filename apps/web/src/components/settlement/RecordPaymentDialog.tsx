@@ -65,15 +65,20 @@ export default function RecordPaymentDialog({
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
+  // Polling or a parent rerender can recreate the suggestion object. Keep an
+  // edited partial payment until the dialog reopens or the actual target changes.
+  const initialFrom = initial?.fromId ?? '';
+  const initialTo = initial?.toId ?? '';
+  const initialAmount = initial?.amount ?? 0;
   useEffect(() => {
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 開啟對話框時帶入預填，為刻意的同步
-    setFromId(initial?.fromId ?? '');
-    setToId(initial?.toId ?? '');
-    setAmount(initial && initial.amount > 0 ? String(initial.amount) : '');
+    setFromId(initialFrom);
+    setToId(initialTo);
+    setAmount(initialAmount > 0 ? String(initialAmount) : '');
     setNote('');
     setError('');
-  }, [open, initial]);
+  }, [open, initialFrom, initialTo, initialAmount]);
 
   // 送出前就顯示的衝突：成員不足或付款人＝收款人（例如預填或改選造成），並停用「登記」。
   const conflict =
@@ -125,16 +130,18 @@ export default function RecordPaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && !isSaving && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[440px]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-y-auto rounded-2xl p-4 [overflow-wrap:anywhere] sm:max-w-[440px] sm:p-6">
+        <DialogHeader className="text-left">
+          <DialogTitle className="flex min-h-8 items-center gap-2 pr-10">
             <HandCoins className="h-5 w-5 text-primary" />
             {t('recordPayment')}
           </DialogTitle>
           <DialogDescription>{t('recordPaymentDescription')}</DialogDescription>
         </DialogHeader>
 
-        <p>{tLedger('precision', { currency: baseCurrency })}</p>
+        <p className="text-sm text-muted-foreground">
+          {tLedger('precision', { currency: baseCurrency })}
+        </p>
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
           {shownError && (
             <Alert variant="destructive">
@@ -143,8 +150,8 @@ export default function RecordPaymentDialog({
             </Alert>
           )}
 
-          <div className="flex items-end gap-2">
-            <div className="flex-1 space-y-2">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-2">
+            <div className="min-w-0 flex-1 space-y-2">
               <Label id={`${fieldId}-payer-label`} htmlFor={`${fieldId}-payer`}>
                 {t('payer')}
               </Label>
@@ -155,20 +162,28 @@ export default function RecordPaymentDialog({
                   setError('');
                 }}
               >
-                <SelectTrigger id={`${fieldId}-payer`} aria-labelledby={`${fieldId}-payer-label`}>
+                <SelectTrigger
+                  className="h-auto whitespace-normal text-left [&>span]:line-clamp-none"
+                  id={`${fieldId}-payer`}
+                  aria-labelledby={`${fieldId}-payer-label`}
+                >
                   <SelectValue placeholder={t('selectMember')} />
                 </SelectTrigger>
                 <SelectContent>
                   {members.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
+                    <SelectItem
+                      className="min-h-11 whitespace-normal [overflow-wrap:anywhere]"
+                      key={m.id}
+                      value={m.id}
+                    >
                       {m.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            <ArrowRight className="mb-3 h-4 w-4 shrink-0 text-muted-foreground" />
-            <div className="flex-1 space-y-2">
+            <ArrowRight className="mb-3 hidden h-4 w-4 shrink-0 text-muted-foreground sm:block" />
+            <div className="min-w-0 flex-1 space-y-2">
               <Label id={`${fieldId}-payee-label`} htmlFor={`${fieldId}-payee`}>
                 {t('payee')}
               </Label>
@@ -179,12 +194,20 @@ export default function RecordPaymentDialog({
                   setError('');
                 }}
               >
-                <SelectTrigger id={`${fieldId}-payee`} aria-labelledby={`${fieldId}-payee-label`}>
+                <SelectTrigger
+                  className="h-auto whitespace-normal text-left [&>span]:line-clamp-none"
+                  id={`${fieldId}-payee`}
+                  aria-labelledby={`${fieldId}-payee-label`}
+                >
                   <SelectValue placeholder={t('selectMember')} />
                 </SelectTrigger>
                 <SelectContent>
                   {payeeOptions.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
+                    <SelectItem
+                      className="min-h-11 whitespace-normal [overflow-wrap:anywhere]"
+                      key={m.id}
+                      value={m.id}
+                    >
                       {m.name}
                     </SelectItem>
                   ))}
@@ -218,7 +241,7 @@ export default function RecordPaymentDialog({
             />
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
               {tCommon('cancel')}
             </Button>

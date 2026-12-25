@@ -1,0 +1,65 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, it, vi, expect } from 'vitest';
+import { NewChecklistSheet } from '@/components/trips/detail/checklist/NewChecklistSheet';
+
+vi.mock('next-intl', () => ({
+  useLocale: () => 'zh',
+  useTranslations: () =>
+    Object.assign((key: string) => key, { raw: () => ['passport', 'receipt'] }),
+}));
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
+vi.mock('@/hooks/queries', () => ({
+  useCopyableChecklists: () => ({
+    data: [
+      { trip_id: 'other', trip_name: 'Seoul', lists: [{ title: 'Copy me', items: ['item1'] }] },
+    ],
+  }),
+}));
+afterEach(cleanup);
+function mount() {
+  const create = vi.fn();
+  render(
+    <NewChecklistSheet
+      tripId="trip"
+      open
+      pending={false}
+      onCreate={create}
+      onOpenChange={vi.fn()}
+    />
+  );
+  return { create, user: userEvent.setup() };
+}
+
+it('names a packing list and keeps the selection when returning from the copy menu', async () => {
+  const { create, user } = mount();
+  expect(screen.getByRole('radio', { name: 'kinds.todo' })).toBeChecked();
+  await user.type(screen.getByRole('textbox', { name: 'blankListName' }), '  Documents  ');
+  await user.click(screen.getByText('kinds.packing'));
+  expect(screen.getByText('packingNote')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'copyFromTrip' }));
+  await user.click(screen.getByRole('button', { name: 'back' }));
+  expect(screen.getByRole('radio', { name: 'kinds.packing' })).toBeChecked();
+  expect(create).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'createBlankList' }));
+  expect(create).toHaveBeenCalledExactlyOnceWith('Documents', 'packing', []);
+});
+it('supports shared shopping lists without a custom name', async () => {
+  const { create, user } = mount();
+  await user.click(screen.getByText('kinds.shopping'));
+  expect(screen.getByText('sharedNote')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'createBlankList' }));
+  expect(create).toHaveBeenCalledExactlyOnceWith('blankListTitle', 'shopping', []);
+});
+it('keeps template and cross-trip copy semantics separate from the blank list', async () => {
+  const { create, user } = mount();
+  await user.click(screen.getByText('kinds.shopping'));
+  await user.click(screen.getByText('templates.packing.title'));
+  expect(create).toHaveBeenCalledWith('templates.packing.title', 'packing', [
+    'passport',
+    'receipt',
+  ]);
+  await user.click(screen.getByText('copyFromTrip'));
+  await user.click(screen.getByText('Copy me'));
+  expect(create).toHaveBeenLastCalledWith('Copy me', 'todo', ['item1']);
+});

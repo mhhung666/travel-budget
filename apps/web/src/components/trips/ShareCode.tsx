@@ -1,13 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
-import { Copy, Check } from 'lucide-react';
+import { Copy, Share2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { ROUTES } from '@/constants/routes';
 import { useToast } from '@/hooks/use-toast';
-import { logger } from '@/lib/logger';
 import { trackProductEvent } from '@/lib/productEvents';
 
 export interface ShareCodeProps {
@@ -16,66 +15,79 @@ export interface ShareCodeProps {
   description?: string;
 }
 
-/**
- * Share code component for inviting others to join a trip
- *
- * @example
- * <ShareCode
- *   hashCode={trip.hash_code}
- *   title="Share this trip"
- *   description="Share this code with friends to let them join"
- * />
- */
-export function ShareCode({
-  hashCode,
-  title = 'Share Code',
-  description = 'Share this code to let others join',
-}: ShareCodeProps) {
-  const [copied, setCopied] = useState(false);
-  const { toast } = useToast();
-  const tCommon = useTranslations('common');
+const subscribe = () => () => {};
 
-  const getShareUrl = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return `${origin}/join/${hashCode}`;
-  };
+export function ShareCode({ hashCode, title, description }: ShareCodeProps) {
+  const t = useTranslations('trip');
+  const common = useTranslations('common');
+  const { toast } = useToast();
+  const [error, setError] = useState<'inviteCopyFailed' | 'inviteShareFailed' | null>(null);
+  const origin = useSyncExternalStore(
+    subscribe,
+    () => window.location.origin,
+    () => ''
+  );
+  const shareUrl = origin + ROUTES.JOIN(hashCode);
+  const heading = title ?? t('share');
 
   const handleCopy = async () => {
+    setError(null);
     try {
-      await navigator.clipboard.writeText(getShareUrl());
+      await navigator.clipboard.writeText(shareUrl);
       trackProductEvent('activation_step', { step: 'invite_shared' });
-      setCopied(true);
-      toast({
-        description: tCommon('copied'),
-      });
-      setTimeout(() => setCopied(false), 2000);
+      toast({ description: common('copied') });
+    } catch {
+      setError('inviteCopyFailed');
+    }
+  };
+
+  const handleShare = async () => {
+    setError(null);
+    try {
+      await navigator.share({ title: heading, url: shareUrl });
+      trackProductEvent('activation_step', { step: 'invite_shared' });
     } catch (err) {
-      logger.error('Failed to copy', err);
+      if (typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError')
+        return;
+      setError('inviteShareFailed');
     }
   };
 
   return (
-    <Card className="border-info/30 bg-info/5">
-      <CardContent className="p-4">
-        <h4 className="font-semibold text-sm mb-2 text-foreground">{title}</h4>
-        <div className="flex gap-2 items-center">
-          <Input
-            aria-label={tCommon('shareLink')}
-            value={getShareUrl()}
-            readOnly
-            className="flex-1 bg-background h-9"
-          />
+    <Card className="min-w-0 border-info/30 bg-info/5">
+      <CardContent className="space-y-3 p-4 [overflow-wrap:anywhere]">
+        <h4 className="font-semibold text-foreground">{heading}</h4>
+        <p className="text-sm text-muted-foreground">{description ?? t('shareHint')}</p>
+        <p className="select-all rounded-md border bg-background p-3 font-mono text-sm" dir="ltr">
+          {shareUrl}
+        </p>
+        <div className="flex flex-wrap gap-2">
           <Button
+            type="button"
             variant="outline"
-            size="icon"
             onClick={handleCopy}
-            className="h-9 w-9 shrink-0"
-            aria-label={tCommon('copy')}
+            className="h-auto min-h-11 max-w-full grow whitespace-normal"
           >
-            {copied ? <Check size={16} className="text-success" /> : <Copy size={16} />}
+            <Copy aria-hidden />
+            {t('copyInviteLink')}
           </Button>
+          {origin && typeof navigator.share === 'function' && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleShare}
+              className="h-auto min-h-11 max-w-full grow whitespace-normal"
+            >
+              <Share2 aria-hidden />
+              {common('shareLink')}
+            </Button>
+          )}
         </div>
-        <p className="text-xs text-muted-foreground mt-2">{description}</p>
+        {error && (
+          <p role="alert" className="text-sm text-destructive-text">
+            {t(error)}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

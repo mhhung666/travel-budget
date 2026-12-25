@@ -119,3 +119,33 @@ describe('RecordPaymentDialog same payer and payee', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
+
+it('preserves a partial payment during a background refresh and resets on a blank entry', async () => {
+  const onSubmit = vi.fn();
+  const props = { open: true, onClose: vi.fn(), members, onSubmit };
+  const initial = { fromId: 'u2', toId: 'u1', amount: 500 };
+  const { rerender } = render(<RecordPaymentDialog {...props} initial={initial} />);
+  expect(selects()[0]).toHaveValue('u2');
+  expect(selects()[1]).toHaveValue('u1');
+  expect(screen.getByRole('spinbutton')).toHaveValue(500);
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '233.25' } });
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'deposit' } });
+  rerender(<RecordPaymentDialog {...props} members={[...members]} initial={{ ...initial }} />);
+  expect(screen.getByRole('spinbutton')).toHaveValue(233.25);
+  expect(screen.getByRole('textbox')).toHaveValue('deposit');
+  expect(onSubmit).not.toHaveBeenCalled();
+  fireEvent.click(recordButton());
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
+      from_id: 'u2',
+      to_id: 'u1',
+      amount: 233.25,
+      note: 'deposit',
+    })
+  );
+  rerender(<RecordPaymentDialog {...props} initial={null} />);
+  expect(selects()[0]).toHaveValue('');
+  expect(selects()[1]).toHaveValue('');
+  expect(screen.getByRole('spinbutton')).toHaveValue(null);
+  expect(screen.getByRole('textbox')).toHaveValue('');
+});

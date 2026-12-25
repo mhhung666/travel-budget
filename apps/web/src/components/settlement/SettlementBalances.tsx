@@ -3,15 +3,18 @@ import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
 import { TrendingUp, TrendingDown, CheckCircle, Minus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import type { Balance } from '@/types';
+import type { Balance, Transaction } from '@/types';
 import { formatCurrency } from '@/constants/currencies';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 interface SettlementBalancesProps {
   balances: Balance[];
+  transactions?: Transaction[];
+  onRecord?: (transaction: Transaction) => void;
   avatarUrlById?: Record<string, string | null>;
   /** 目前登入者的 userId；有值時「我」的卡片排最前並加標記（5.4 以我為中心）。 */
   currentUserId?: string;
@@ -21,6 +24,8 @@ interface SettlementBalancesProps {
 
 export default function SettlementBalances({
   balances,
+  transactions = [],
+  onRecord,
   avatarUrlById,
   currentUserId,
   hasActivity = true,
@@ -29,6 +34,18 @@ export default function SettlementBalances({
   const t = useTranslations('settlement');
   const locale = useLocale();
   const money = (amount: number) => formatCurrency(amount, baseCurrency, locale);
+
+  // A balance may have several payees. Never infer the recipient from a name
+  // or prefill the full balance for a partial suggestion.
+  const byPayer = new Map<string, Transaction[]>();
+  if (onRecord) {
+    for (const tx of transactions) {
+      if (!tx.fromId || !tx.toId) continue;
+      const items = byPayer.get(tx.fromId) ?? [];
+      items.push(tx);
+      byPayer.set(tx.fromId, items);
+    }
+  }
 
   const ordered = currentUserId
     ? [...balances].sort(
@@ -62,9 +79,9 @@ export default function SettlementBalances({
             return (
               <li
                 key={balance.userId}
-                className="flex flex-wrap items-center justify-between gap-3 py-3 [overflow-wrap:anywhere] first:pt-0 last:pb-0"
+                className="grid grid-cols-[minmax(0,1fr)_fit-content(55%)] items-center gap-x-2 gap-y-1.5 py-3 [overflow-wrap:anywhere] first:pt-0 last:pb-0"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 items-center gap-2">
                   <Avatar className="h-9 w-9 shrink-0 bg-primary">
                     <AvatarImage
                       src={avatarUrlById?.[balance.userId] ?? ''}
@@ -83,17 +100,11 @@ export default function SettlementBalances({
                         </Badge>
                       )}
                     </div>
-                    {hasActivity && (
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        {t('totalPaid')} {money(balance.totalPaid)} · {t('totalOwed')}{' '}
-                        {money(balance.totalOwed)}
-                      </p>
-                    )}
                   </div>
                 </div>
                 <div className={cn('min-w-0 text-right', tone)}>
                   {hasActivity && (
-                    <p className="text-lg font-bold tabular-nums">
+                    <p className="text-base font-bold tabular-nums sm:text-lg">
                       {balance.balance >= 0 ? '+' : ''}
                       {money(balance.balance)}
                     </p>
@@ -109,6 +120,28 @@ export default function SettlementBalances({
                           : t('noShareYet')}
                   </p>
                 </div>
+                {hasActivity && (
+                  <p className="col-span-full flex flex-wrap justify-between gap-x-2 text-sm text-muted-foreground tabular-nums">
+                    <span>
+                      {t('totalPaid')} {money(balance.totalPaid)}
+                    </span>
+                    <span>
+                      {t('totalOwed')} {money(balance.totalOwed)}
+                    </span>
+                  </p>
+                )}
+                {onRecord &&
+                  byPayer.get(balance.userId)?.map((tx) => (
+                    <Button
+                      key={tx.toId}
+                      variant="outline"
+                      className="col-span-full h-auto min-h-11 whitespace-normal text-left"
+                      aria-haspopup="dialog"
+                      onClick={() => onRecord(tx)}
+                    >
+                      {t('recordTo', { name: tx.to, amount: money(tx.amount) })}
+                    </Button>
+                  ))}
               </li>
             );
           })}

@@ -1,9 +1,12 @@
 'use client';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronLeft, ChevronRight, Copy, FilePlus2, Loader2, Luggage } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, FilePlus2, Loader2, Luggage } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { CHECKLIST_TEMPLATES } from '@/constants/checklistTemplates';
 import { useCopyableChecklists } from '@/hooks/queries';
 import { ResponsiveFormSheet, EmptyState } from '@/components/common';
@@ -15,10 +18,64 @@ export interface NewChecklistSheetProps {
   pending: boolean;
   /**
    * 建立一份清單（title + 類型 + 項目文字，空陣列＝空白清單）。呼叫端負責 mutation + 關閉。
-   * 空白清單與「從其他旅程複製」皆以 'todo' 建立（複製只搬項目文字，不搬類型）。
+   * 空白清單自選類型。「從其他旅程複製」仍以 'todo' 建立，只搬項目文字。
    */
   onCreate: (title: string, kind: ChecklistKind, items: string[]) => void;
   onOpenChange: (open: boolean) => void;
+}
+
+function BlankChecklist({
+  pending,
+  onCreate,
+}: Pick<NewChecklistSheetProps, 'pending' | 'onCreate'>) {
+  const t = useTranslations('checklist');
+  const semantics = useTranslations('assistants.checklist');
+  const id = useId();
+  const [kind, setKind] = useState<ChecklistKind>('todo');
+  return (
+    <form
+      className="space-y-3 rounded-lg border p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (pending) return;
+        const title = String(new FormData(event.currentTarget).get('title') ?? '').trim();
+        onCreate(title || t('blankListTitle'), kind, []);
+      }}
+    >
+      <div className="space-y-1.5">
+        <Label htmlFor={id}>{t('blankListName')}</Label>
+        <Input id={id} name="title" placeholder={t('listTitlePlaceholder')} disabled={pending} />
+      </div>
+      <fieldset className="min-w-0 space-y-1.5" aria-describedby={id + '-hint'} disabled={pending}>
+        <legend className="text-sm font-medium">{t('blankListKind')}</legend>
+        <div className="flex flex-wrap gap-2">
+          {(['todo', 'packing', 'shopping'] as const).map((option) => (
+            <label key={option} className="min-w-0 grow">
+              <input
+                className="peer sr-only"
+                type="radio"
+                name="kind"
+                value={option}
+                checked={kind === option}
+                onChange={() => setKind(option)}
+              />
+              <span className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border px-2 py-1 text-center text-sm font-medium peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50 [overflow-wrap:anywhere]">
+                {kind === option && <Check aria-hidden className="mr-1 size-3.5 shrink-0" />}
+                {t('kinds.' + option)}
+              </span>
+            </label>
+          ))}
+        </div>
+        <p id={id + '-hint'} className="text-sm text-muted-foreground" aria-live="polite">
+          {semantics(kind === 'packing' ? 'packingNote' : 'sharedNote')}
+        </p>
+      </fieldset>
+      <Button type="submit" disabled={pending} className="h-auto min-h-11 w-full whitespace-normal">
+        <FilePlus2 aria-hidden className="size-4" />
+        {t('createBlankList')}
+      </Button>
+    </form>
+  );
 }
 
 /**
@@ -38,6 +95,11 @@ export function NewChecklistSheet({
   const query = useCopyableChecklists(tripId, open && mode === 'copy');
   const { data: sources = [], isLoading } = query;
 
+  const create: NewChecklistSheetProps['onCreate'] = (title, kind, items) => {
+    setMode('menu');
+    onCreate(title, kind, items);
+  };
+
   // 關閉時重置回第一層，下次開啟從範本選單開始。
   const handleOpenChange = (o: boolean) => {
     if (!o) setMode('menu');
@@ -54,8 +116,12 @@ export function NewChecklistSheet({
       title={mode === 'menu' ? t('newListTitle') : t('copyFromTripTitle')}
       description={mode === 'menu' ? t('newListTitle') : t('copyFromTripTitle')}
     >
+      <div hidden={mode !== 'menu'} className="mb-3">
+        <BlankChecklist pending={pending} onCreate={create} />
+      </div>
       {mode === 'menu' ? (
         <div className="flex flex-col gap-2">
+          <h3 className="mt-2 text-sm font-semibold">{t('useTemplate')}</h3>
           {CHECKLIST_TEMPLATES.map((tpl) => {
             const items = t.raw(`templates.${tpl.id}.items`) as string[];
             return (
@@ -63,7 +129,7 @@ export function NewChecklistSheet({
                 key={tpl.id}
                 type="button"
                 disabled={pending}
-                onClick={() => onCreate(t(`templates.${tpl.id}.title`), tpl.kind, items)}
+                onClick={() => create(t(`templates.${tpl.id}.title`), tpl.kind, items)}
                 className={rowClass}
               >
                 <span className="shrink-0 text-2xl leading-none">{tpl.emoji}</span>
@@ -84,16 +150,6 @@ export function NewChecklistSheet({
           <button
             type="button"
             disabled={pending}
-            onClick={() => onCreate(t('blankListTitle'), 'todo', [])}
-            className={rowClass}
-          >
-            <FilePlus2 className="h-5 w-5 shrink-0 text-muted-foreground" />
-            <span className="flex-1 font-medium">{t('blankList')}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={pending}
             onClick={() => setMode('copy')}
             className={rowClass}
           >
@@ -107,7 +163,7 @@ export function NewChecklistSheet({
           <button
             type="button"
             onClick={() => setMode('menu')}
-            className="flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground"
+            className="flex min-h-11 items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground"
           >
             <ChevronLeft className="h-4 w-4" />
             {t('back')}
@@ -136,7 +192,7 @@ export function NewChecklistSheet({
                     key={`${src.trip_id}-${i}`}
                     type="button"
                     disabled={pending}
-                    onClick={() => onCreate(list.title, 'todo', list.items)}
+                    onClick={() => create(list.title, 'todo', list.items)}
                     className={rowClass}
                   >
                     <span className="min-w-0 flex-1">

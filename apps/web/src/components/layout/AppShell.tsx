@@ -81,7 +81,8 @@ export function AppShell({
     { href: '/wrapped', label: t('wrapped'), icon: Sparkles, target: 'wrapped' },
   ] as const;
 
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const isActive = (href: string) =>
+    pathname === href || (href !== ROUTES.TRIPS && pathname.startsWith(`${href}/`));
   const onQuickAddRoute = pathname === ROUTES.QUICK_ADD;
   const quickAddVisible = user != null && (quickAddOpen || onQuickAddRoute);
 

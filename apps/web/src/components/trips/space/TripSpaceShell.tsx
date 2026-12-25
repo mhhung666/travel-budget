@@ -423,7 +423,7 @@ export function TripSpaceShell({
                     aria-valuemin={0}
                     aria-valuemax={total}
                     aria-valuenow={Math.min(totalSpent, total)}
-                    className="h-1 w-full bg-muted"
+                    className="mx-auto h-1 w-[calc(100%-2rem)] max-w-[70rem] overflow-hidden rounded-full bg-muted"
                   >
                     <div
                       className={cn('h-full', overBudget ? 'bg-destructive-text' : 'bg-primary')}

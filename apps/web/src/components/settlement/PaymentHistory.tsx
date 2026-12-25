@@ -17,6 +17,7 @@ interface PaymentHistoryProps {
   onDelete: (id: string) => void;
   /** 旅行是否已有支出；沒有時「登記還款」降為次要按鈕，空白提示改說明可先登記預付款。 */
   hasExpenses?: boolean;
+  hasSuggestions?: boolean;
 }
 
 /**
@@ -29,6 +30,7 @@ export default function PaymentHistory({
   onRecord,
   onDelete,
   hasExpenses = true,
+  hasSuggestions = false,
 }: PaymentHistoryProps) {
   const baseCurrency = useLedgerCurrency();
   const t = useTranslations('settlement');
@@ -49,11 +51,12 @@ export default function PaymentHistory({
           <Button
             size="sm"
             variant={hasExpenses ? 'outline' : 'ghost'}
-            className={`h-auto max-w-full gap-1 whitespace-normal ${hasExpenses ? '' : 'text-muted-foreground'}`}
+            aria-haspopup="dialog"
+            className={`h-auto min-h-11 max-w-full gap-1 whitespace-normal ${hasExpenses ? '' : 'text-muted-foreground'}`}
             onClick={onRecord}
           >
             <Plus className="h-4 w-4" />
-            {t('recordPayment')}
+            {t(hasSuggestions ? 'recordOther' : 'recordPayment')}
           </Button>
         )}
       </CardHeader>
@@ -67,7 +70,7 @@ export default function PaymentHistory({
             {payments.map((p) => (
               <li
                 key={p.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5 [overflow-wrap:anywhere]"
+                className="grid grid-cols-[minmax(0,1fr)_fit-content(58%)] items-center gap-2 rounded-lg border bg-card px-3 py-2.5 [overflow-wrap:anywhere]"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
@@ -80,9 +83,9 @@ export default function PaymentHistory({
                     {p.note ? ` · ${p.note}` : ''}
                   </p>
                 </div>
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 text-right">
                   <span className="font-semibold tabular-nums text-success">
-                    {formatCurrency(p.amount, baseCurrency)}
+                    {formatCurrency(p.amount, baseCurrency, locale)}
                   </span>
                   {canManage && (
                     <Button

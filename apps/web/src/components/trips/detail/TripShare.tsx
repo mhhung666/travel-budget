@@ -28,7 +28,7 @@ export default function TripShare({
         <Button
           variant="ghost"
           size="sm"
-          className="self-start text-muted-foreground hover:text-foreground"
+          className="h-auto max-w-full self-start whitespace-normal text-sm text-muted-foreground hover:text-foreground"
           onClick={onRegenerate}
           disabled={isRegenerating}
         >
