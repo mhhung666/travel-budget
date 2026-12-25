@@ -410,6 +410,13 @@
     display: block;
   }
 
+  @container trip (max-width: 24rem) {
+    .trip-main-tabs a {
+      flex-grow: 1;
+      padding-inline: 8px;
+    }
+  }
+
   /* A narrow reading area at larger text sizes needs the full viewport for
      the active row. Let the navigation scroll with the document. */
   @container trip (max-width: 19rem) {
@@ -425,6 +432,7 @@
     .trip-space .trip-space-title {
       flex-wrap: wrap;
       justify-content: space-between;
+      gap: 4px;
     }
 
     .trip-space-title > h1 {
@@ -439,8 +447,18 @@
       min-height: 48px;
     }
 
+    .trip-space-title .trip-notes-link {
+      padding-inline: 4px;
+      min-height: 48px;
+      min-width: 44px;
+    }
+
+    .trip-notes-link svg {
+      display: none;
+    }
+
     .trip-space .trip-space-header nav a {
-      min-height: 44px;
+      min-height: 48px;
       height: auto;
       padding-block: 4px;
     }

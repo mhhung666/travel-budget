@@ -254,6 +254,26 @@ async function checkPairedFields(input) {
 }
 
 async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventually, check) {
+  const checkTripLinks = async () => {
+    const notes = page.locator(`.trip-space a[href="/trips/${hashCode}/notes"]`);
+    await notes.waitFor();
+    assert.equal(await notes.count(), 1, 'Only one direct link to shared notes');
+    assert.equal((await notes.innerText()).trim(), messages.trip.tabs.notes);
+    assert(
+      await page.locator('.trip-space-header nav a, .trip-notes-link').evaluateAll((links) =>
+        links.every((link) => {
+          const box = link.getBoundingClientRect();
+          return (
+            box.left >= -1 &&
+            box.right <= window.innerWidth + 1 &&
+            box.width >= 44 &&
+            box.height >= 44
+          );
+        })
+      ),
+      'Every trip link should fit without scrolling sideways and have a 44px target'
+    );
+  };
   const trip = page.locator(`a.trip-card-main[href="/trips/${hashCode}"]`);
   await trip.waitFor();
   await check('trips');
@@ -292,6 +312,7 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await pace.getByText(messages.budget.paceProjection).waitFor();
   assert.match(await pace.innerText(), /69/);
   await check('today');
+  await checkTripLinks();
   await budget.press('Enter');
   const booking = today
     .locator('summary')
@@ -383,10 +404,20 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
     .first()
     .waitFor();
   await check('settlement');
+  await checkTripLinks();
   await page.goBack();
   await today.waitFor();
   await page.locator(`a[href="/trips/${hashCode}/expenses"]:visible`).first().press('Enter');
   const filters = page.getByRole('button', { name: messages.expense.filters, exact: true });
+  await filters.waitFor();
+  await checkTripLinks();
+  for (const button of [
+    filters,
+    page.getByRole('button', { name: messages.export.label, exact: true }),
+  ]) {
+    const target = await button.boundingBox();
+    assert(target.width >= 44 && target.height >= 44, 'Filter and export need 44px targets');
+  }
   await filters.press('Enter');
   await checkPairedFields(page.locator('#filter-date-to'));
   await filters.press('Enter');

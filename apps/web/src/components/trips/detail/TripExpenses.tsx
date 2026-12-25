@@ -191,7 +191,7 @@ export default function TripExpenses({
               type="button"
               variant={showFilters ? 'secondary' : 'outline'}
               onClick={() => setShowFilters((v) => !v)}
-              className="gap-2 px-3 sm:px-4"
+              className="min-w-11 gap-2 px-3 sm:px-4"
               aria-expanded={showFilters}
               aria-label={tExpense('filters')}
             >
@@ -212,7 +212,7 @@ export default function TripExpenses({
                 activeCount ? tExport('expense.filtered', { count: matchCount }) : undefined
               }
               size="default"
-              className="px-3 sm:px-4"
+              className="min-w-11 px-3 sm:px-4"
               labelClassName="hidden sm:inline"
             />
             {isCurrentUserMember && expenses.length > 0 && (

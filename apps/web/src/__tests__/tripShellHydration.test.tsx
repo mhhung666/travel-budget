@@ -9,6 +9,7 @@ import { TripSpaceShell } from '@/components/trips/space/TripSpaceShell';
 import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
 import { useDialog } from '@/hooks/useDialog';
 import { useTripSpace } from '@/hooks/useTripSpace';
+import { usePathname } from '@/i18n/navigation';
 
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
 vi.mock('@/hooks/useTripSpace', () => ({ useTripSpace: vi.fn() }));
@@ -31,7 +32,7 @@ vi.mock('@/components/trips/DeferredDialogs', async () => {
 vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => null }));
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
-  usePathname: () => '/trips/t1',
+  usePathname: vi.fn(() => '/trips/t1'),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -84,6 +85,7 @@ it.each([false, true])(
       });
       expect(screen.getByRole('heading', { name: 'Cached trip' })).toBeInTheDocument();
       expect(!!screen.queryByText(/totalSpent/)).toBe(member);
+      expect(screen.queryAllByRole('link', { name: 'tabs.notes' })).toHaveLength(member ? 1 : 0);
       const summary = screen.queryByRole('button', { name: /totalSpent/ });
       expect(!!summary).toBe(member);
       if (summary) {
@@ -106,12 +108,12 @@ function ActivityTrigger() {
   return <button onClick={() => openAddExpense({ description: 'Tokyo' })}>Record Tokyo</button>;
 }
 
-function renderMemberShell(formReady: boolean) {
+function renderMemberShell(formReady: boolean, isMember = true) {
   const queryClient = new QueryClient();
   vi.mocked(useTripSpace).mockImplementation(function useTripFixture() {
     return {
       trip: { name: 'Trip' },
-      isMember: true,
+      isMember,
       formQuery: { data: undefined, isFetching: true, refetch: vi.fn() },
       formReady,
       shellQuery: { data: {}, isFetching: false, refetch: vi.fn() },
@@ -130,6 +132,41 @@ function renderMemberShell(formReady: boolean) {
 
   return { view, queryClient };
 }
+
+it.each([
+  '',
+  '/notes',
+  '/checklists',
+  '/expenses',
+  '/stats',
+  '/settlement',
+  '/album',
+  '/settings',
+  '/activity',
+])(
+  'offers exactly one notes link from the member trip screen "%s", none for visitors',
+  (suffix) => {
+    vi.mocked(usePathname).mockReturnValue('/trips/t1' + suffix);
+    try {
+      for (const member of [true, false]) {
+        const { view, queryClient } = renderMemberShell(false, member);
+        try {
+          const notes = screen.queryAllByRole('link', { name: 'tabs.notes' });
+          expect(notes).toHaveLength(member ? 1 : 0);
+          if (member) {
+            expect(notes[0]).toHaveAttribute('href', '/trips/t1/notes');
+            expect(notes[0].getAttribute('aria-current')).toBe(suffix === '/notes' ? 'page' : null);
+          }
+        } finally {
+          view.unmount();
+          queryClient.clear();
+        }
+      }
+    } finally {
+      vi.mocked(usePathname).mockReturnValue('/trips/t1');
+    }
+  }
+);
 
 it.each([36, 110])(
   'waits for enough room to collapse a %spx trip summary without oscillating',

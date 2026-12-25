@@ -7,7 +7,15 @@ import { QueryReadDialog } from '@/components/common/QueryReadDialog';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TripLedgerProvider } from './LedgerCurrency';
 import { ExpenseFormSheet, BudgetDialog } from '@/components/trips/DeferredDialogs';
-import { ArrowLeft, ChevronRight, History, MoreHorizontal, Settings, Wallet } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronRight,
+  History,
+  MoreHorizontal,
+  NotebookPen,
+  Settings,
+  Wallet,
+} from 'lucide-react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { ROUTES } from '@/constants/routes';
@@ -32,7 +40,7 @@ import { tripEstimate } from '../tripCardFormat';
  * 行程空間殼（trips/[id]/layout.tsx 掛載，換分頁不重繪）：
  * - 頁首列：返回鍵 + 行程名 + 鈴鐺（行動端，AppShell 頂列在空間內隱藏）+「更多」選單
  *   （預算／活動紀錄／行程設定 — 低頻功能不佔分頁）。
- * - 分頁列：行程／支出／相簿／結算 四顆主分頁，可橫向滑動、`aria-current` 標記現在位置。
+ * - 分頁列：行程／支出／相簿／結算 四顆主分頁，窄版可換行、`aria-current` 標記現在位置。
  *   隨手記／清單收進「行程」、單趟花費分析收進「支出」的子分頁列（見 tabs 的 subs），
  *   各子頁 URL 不變，深連結與分享連結照舊。
  * - 常駐摘要條：我的分攤支出（有個人預算時加進度條），跨分頁常駐。
@@ -94,6 +102,7 @@ export function TripSpaceShell({
   // subs＝該主分頁的子分頁列；主分頁自己也列在 subs 第一項（第一顆子分頁＝主分頁落點）。
   // TRIP_DETAIL 是所有子路由的前綴，故一律 exact 比對。
   type TabLink = { href: string; label: string; exact?: boolean };
+  const notes = { href: ROUTES.TRIP_NOTES(tripId), label: tTrip('tabs.notes') };
   const tabs: (TabLink & { subs?: TabLink[] })[] = [
     {
       href: ROUTES.TRIP_DETAIL(tripId),
@@ -101,7 +110,7 @@ export function TripSpaceShell({
       exact: true,
       subs: [
         { href: ROUTES.TRIP_DETAIL(tripId), label: tTrip('tabs.dailyItinerary'), exact: true },
-        ...(isMember ? [{ href: ROUTES.TRIP_NOTES(tripId), label: tTrip('tabs.notes') }] : []),
+        ...(isMember ? [notes] : []),
         { href: ROUTES.TRIP_CHECKLISTS(tripId), label: tTrip('tabs.checklists') },
       ],
     },
@@ -127,6 +136,7 @@ export function TripSpaceShell({
   // 現在所在主分頁的子分頁列（只有一顆時不值得佔一排）
   const activeSubs = tabs.find(isTabActive)?.subs;
   const subTabs = activeSubs && activeSubs.length > 1 ? activeSubs : null;
+  const showNotesShortcut = isMember && !subTabs?.some((tab) => tab.href === notes.href);
 
   // 「更多」頁（活動紀錄／行程設定）不在分頁列上，返回鍵先回行程空間；
   // 分頁本身互為同層，返回鍵離開空間回行程列表。
@@ -273,7 +283,16 @@ export function TripSpaceShell({
                   </div>
                 )}
 
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-[4px]">
+                  {showNotesShortcut && (
+                    <Link
+                      href={notes.href}
+                      className="trip-notes-link inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-1 text-sm font-medium text-[var(--ticket)] hover:bg-muted"
+                    >
+                      <NotebookPen aria-hidden className="size-4 shrink-0" />
+                      {notes.label}
+                    </Link>
+                  )}
                   {/* AppShell 頂列在行程空間內於行動端隱藏，鈴鐺移到這裡（桌機仍在頂列） */}
                   <span className="md:hidden">
                     <NotificationBell />
@@ -311,10 +330,10 @@ export function TripSpaceShell({
                 </div>
               </div>
 
-              {/* 分頁列：可橫向滑動 */}
+              {/* 放大字級後仍能直接看見所在分頁 */}
               <nav
                 aria-label={tTrip('tabs.label')}
-                className="-mb-px flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="trip-main-tabs -mb-px flex flex-wrap"
               >
                 {tabs.map((tab) => {
                   const active = isTabActive(tab);
@@ -324,7 +343,7 @@ export function TripSpaceShell({
                       href={tab.href}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'flex h-11 shrink-0 items-center border-b-2 px-4 text-sm font-medium transition-colors',
+                        'flex min-h-11 min-w-11 items-center justify-center border-b-2 px-4 text-sm font-medium transition-colors',
                         active
                           ? 'border-primary text-foreground'
                           : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -338,10 +357,7 @@ export function TripSpaceShell({
 
               {/* 子分頁列：隨手記／清單、花費分析收在所屬主分頁下 */}
               {subTabs && (
-                <nav
-                  aria-label={tTrip('tabs.subLabel')}
-                  className="flex overflow-x-auto border-t [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                >
+                <nav aria-label={tTrip('tabs.subLabel')} className="flex flex-wrap border-t">
                   {subTabs.map((sub) => {
                     const active = isLinkActive(sub);
                     // 外層 Link 撐滿 44px 觸控高度，視覺膠囊留在內層 span，不增加視覺份量
@@ -350,17 +366,20 @@ export function TripSpaceShell({
                         key={sub.href}
                         href={sub.href}
                         aria-current={active ? 'page' : undefined}
-                        className="group flex h-11 shrink-0 items-center px-0.5"
+                        className="group flex min-h-11 min-w-11 items-center px-0.5"
                       >
                         <span
                           className={cn(
-                            'rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                            'inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors',
                             // 選取態不用 text-primary：淺色模式在 primary/10 底上對比僅 4.29:1
                             active
                               ? 'bg-primary/10 text-foreground ring-1 ring-inset ring-primary/40'
                               : 'text-muted-foreground group-hover:bg-muted group-hover:text-foreground'
                           )}
                         >
+                          {sub.href === notes.href && (
+                            <NotebookPen aria-hidden className="size-4 shrink-0" />
+                          )}
                           {sub.label}
                         </span>
                       </Link>
