@@ -260,7 +260,7 @@ export default async function Assistants() {
       />
       {activity.length > 0 && (
         <section className="mt-7">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">{t('activity.title')}</h2>
             <Link
               className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline"
@@ -289,7 +289,7 @@ export default async function Assistants() {
                     ? (names.get(item.tripId) ?? t('unavailable'))
                     : t('permissions.features.tripCreate')}
                 </p>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-muted-foreground">
                     <AssistantTime value={item.decidedAt.toISOString()} />
                   </span>

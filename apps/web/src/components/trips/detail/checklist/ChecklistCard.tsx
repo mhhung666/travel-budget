@@ -91,11 +91,11 @@ export default function ChecklistCard({
   };
 
   return (
-    <Card aria-busy={busy || undefined}>
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
+    <Card aria-busy={busy || undefined} className="[overflow-wrap:anywhere]">
+      <CardHeader className="px-4 pb-3 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           {editingTitle ? (
-            <div className="flex flex-1 items-center gap-1">
+            <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center justify-end gap-1">
               <Input
                 aria-label={t('renameList')}
                 disabled={busy}
@@ -107,7 +107,7 @@ export default function ChecklistCard({
                   if (e.key === 'Enter') saveTitle();
                   if (e.key === 'Escape') cancelTitle();
                 }}
-                className="h-8"
+                className="h-8 min-w-0 flex-[1_1_9rem]"
               />
               <Button
                 size="icon"
@@ -129,16 +129,16 @@ export default function ChecklistCard({
               </Button>
             </div>
           ) : (
-            <div className="flex flex-1 flex-col gap-0.5">
+            <div className="flex min-w-0 flex-[1_1_10rem] flex-col gap-0.5">
               <h3 className="break-words text-lg font-semibold">{checklist.title}</h3>
-              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                 <span>{KIND_EMOJI[checklist.kind]}</span>
                 {t(`kinds.${checklist.kind}`)}
                 {isPacking && <span>· {t('myProgress')}</span>}
               </span>
             </div>
           )}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
             <span className="text-sm tabular-nums text-muted-foreground">
               {done}/{total}
             </span>
@@ -176,7 +176,7 @@ export default function ChecklistCard({
           />
         </div>
       </CardHeader>
-      <CardContent className="pt-0">
+      <CardContent className="px-4 pt-0 sm:px-6">
         {total === 0 ? (
           <p className="py-2 text-sm text-muted-foreground">{t('emptyItems')}</p>
         ) : (
@@ -200,7 +200,7 @@ export default function ChecklistCard({
         )}
 
         {canEdit && (
-          <div className="mt-3 flex items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
             <Input
               aria-label={t('itemPlaceholder')}
               disabled={busy}
@@ -214,7 +214,7 @@ export default function ChecklistCard({
                 }
               }}
               placeholder={t('itemPlaceholder')}
-              className="h-9"
+              className="h-9 min-w-0 flex-[1_1_9rem]"
             />
             <Button
               size="icon"

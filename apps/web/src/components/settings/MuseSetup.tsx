@@ -42,7 +42,11 @@ export function MusePrompt({ endpoint, upgrade = false }: { endpoint: string; up
             {message(name)}
           </ClientQueryBoundary>
         </p>
-        <Button type="button" className="min-h-11 w-full sm:w-auto" onClick={copy}>
+        <Button
+          type="button"
+          className="h-auto min-h-11 w-full whitespace-normal sm:w-auto"
+          onClick={copy}
+        >
           {status === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}
           <span aria-live="polite">{t(status === 'copied' ? 'copied' : 'copy')}</span>
         </Button>
@@ -81,14 +85,14 @@ export function MuseSetup({ endpoint, connected }: { endpoint?: string; connecte
         <p className="text-muted-foreground">{t('body')}</p>
         <ol className="space-y-4">
           {(['endpointLabel', 'connectHint', 'approve'] as const).map((step, index) => (
-            <li key={step} className="flex items-start gap-3">
+            <li key={step} className="flex flex-wrap items-start gap-x-3 gap-y-1">
               <span
                 aria-hidden
                 className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
               >
                 {index + 1}
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-[1_1_10rem]">
                 <h3 className="font-semibold">{t(step)}</h3>
                 {step === 'endpointLabel' ? (
                   <MusePrompt endpoint={endpoint} />

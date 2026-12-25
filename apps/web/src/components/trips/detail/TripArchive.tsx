@@ -32,7 +32,12 @@ export default function TripArchive({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <Button variant="outline" className="w-full gap-2" onClick={onToggle} disabled={isToggling}>
+        <Button
+          variant="outline"
+          className="h-auto w-full gap-2 whitespace-normal"
+          onClick={onToggle}
+          disabled={isToggling}
+        >
           {isArchived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
           {isArchived ? tTrip('unarchive') : tTrip('archive')}
         </Button>

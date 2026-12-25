@@ -51,7 +51,12 @@ export default function TripMembers({
       <CardContent className="pt-0 p-4 sm:p-6">
         {/* 從好友挑選加入（任何成員皆可，等同分享邀請連結） */}
         {currentUser && onAddFriends && (
-          <Button variant="outline" size="sm" onClick={onAddFriends} className="w-full mb-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onAddFriends}
+            className="mb-2 h-auto w-full whitespace-normal"
+          >
             <Users className="mr-2 h-4 w-4" />
             {tMember('addFriends')}
           </Button>
@@ -59,7 +64,12 @@ export default function TripMembers({
 
         {/* 新增虛擬成員按鈕 */}
         {isCurrentUserAdmin && (
-          <Button variant="outline" size="sm" onClick={onAddVirtualMember} className="w-full mb-4">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onAddVirtualMember}
+            className="mb-4 h-auto w-full whitespace-normal"
+          >
             <UserPlus className="mr-2 h-4 w-4" />
             {tMember('addVirtualMember')}
           </Button>
@@ -92,7 +102,7 @@ export default function TripMembers({
                   </AvatarFallback>
                 </Avatar>
 
-                <div className="min-w-0 grow basis-[min(9rem,calc(100%-3.25rem))]">
+                <div className="min-w-0 grow basis-[min(9rem,100%)]">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="min-w-0 font-medium">{member.display_name}</span>
                     {member.role === 'admin' && (

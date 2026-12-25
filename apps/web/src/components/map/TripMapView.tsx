@@ -656,8 +656,8 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
             </div>
           )}
           {isOverview && !places.length && (
-            <div className="pointer-events-none absolute inset-0 grid place-items-center p-8">
-              <p className="rounded-xl border bg-card/95 p-4 text-center text-sm shadow-sm">
+            <div className="pointer-events-none absolute inset-0 grid grid-cols-1 place-items-center p-3 sm:p-8">
+              <p className="rounded-xl border bg-card/95 p-3 text-center text-sm shadow-sm [overflow-wrap:anywhere]">
                 {t(shownTrips.length ? 'missingLocation' : 'noPlaces')}
               </p>
             </div>

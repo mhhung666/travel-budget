@@ -37,8 +37,8 @@ export function MapToolbar({
   const t = useTranslations('map');
   const active = layers.find((item) => item.mode === mode);
   return (
-    <div className="flex min-w-0 shrink-0 items-center gap-1.5 pb-3 sm:gap-3">
-      <div className="flex shrink-0 items-center rounded-xl bg-muted p-0.5">
+    <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 pb-3 sm:gap-3">
+      <div className="flex max-w-full flex-wrap items-center rounded-xl bg-muted p-0.5">
         {(['footprints', 'planned'] as const).map((id) => (
           <Button
             key={id}
@@ -60,7 +60,7 @@ export function MapToolbar({
               aria-label={t('layers')}
               size="sm"
               variant={active ? 'default' : 'outline'}
-              className="size-10 gap-2 p-0 sm:w-auto sm:px-3"
+              className="size-11 gap-2 p-0 sm:w-auto sm:px-3"
             >
               {active ? <active.icon className="size-4" /> : <Layers className="size-4" />}
               <span className="hidden sm:inline">{t(active?.label ?? 'layers')}</span>

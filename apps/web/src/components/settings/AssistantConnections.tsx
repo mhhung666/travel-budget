@@ -100,7 +100,7 @@ export function AssistantConnections({
       )}
       {active.map((c) => (
         <article key={c.id} className="mb-4 space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
-          <header className="flex items-start justify-between gap-2">
+          <header className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="break-words text-lg font-semibold">{c.name}</h2>
@@ -108,7 +108,7 @@ export function AssistantConnections({
               </div>
               <p className="mt-1 break-words text-sm font-medium">{c.range}</p>
             </div>
-            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+            <span className="flex max-w-full items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
               <span aria-hidden className="size-1.5 rounded-full bg-current" />
               {t('connected')}
             </span>
@@ -150,7 +150,7 @@ export function AssistantConnections({
             <Button
               type="button"
               variant="ghost"
-              className="min-h-11 text-destructive hover:text-destructive"
+              className="h-auto min-h-11 max-w-full whitespace-normal text-destructive hover:text-destructive"
               aria-label={t('permissions.revokeName', { name: identity(c) })}
               onClick={() => {
                 setTarget(c.id);

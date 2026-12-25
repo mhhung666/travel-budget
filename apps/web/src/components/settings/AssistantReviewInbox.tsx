@@ -68,11 +68,11 @@ export function AssistantReviewInbox({
       aria-busy={refreshing}
       className="mb-4 scroll-mt-20 rounded-2xl border border-primary/25 bg-primary/5 px-4 pt-1 pb-3"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="review-heading"
           aria-live="polite"
-          className="flex items-center gap-2 font-semibold"
+          className="flex min-w-0 flex-[1_1_10rem] flex-wrap items-center gap-2 font-semibold"
         >
           <FileClock aria-hidden className="size-5 shrink-0 text-primary" />
           {t('reviewHeading')}
@@ -88,7 +88,7 @@ export function AssistantReviewInbox({
           variant="ghost"
           aria-label={t('reviewRefresh')}
           title={t('reviewRefresh')}
-          className="size-11 shrink-0"
+          className="ml-auto size-11 shrink-0"
           disabled={refreshing}
           onClick={() => startTransition(() => router.refresh())}
         >

@@ -120,13 +120,13 @@ export default function TripCurrencySettingsCard({
   return (
     <Card>
       <QueryStatus query={ratesQuery} />
-      <CardHeader className="pb-2">
+      <CardHeader className="px-4 pb-2 sm:px-6">
         <CardTitle className="text-base font-bold flex items-center gap-2">
           <Coins className="h-4 w-4" />
           {t('currencySettings.title')}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 px-4 sm:px-6">
         <p className="text-sm text-muted-foreground">{t('currencySettings.description')}</p>
 
         {canEdit && <CurrencyCombobox excluded={codes} onSelect={addCurrency} />}
@@ -141,19 +141,22 @@ export default function TripCurrencySettingsCard({
               const isBase = row.code === baseCurrency;
               const live = liveRates[row.code];
               return (
-                <div key={row.code} className="flex items-center gap-3">
-                  <div className="w-32 shrink-0">
+                <div
+                  key={row.code}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto]"
+                >
+                  <div className="min-w-0">
                     <div className="text-sm font-medium">{row.code}</div>
-                    <div className="truncate text-xs text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {getCurrencyLabel(row.code, locale)}
                     </div>
                   </div>
                   {isBase ? (
-                    <span className="flex-1 text-xs text-muted-foreground">
+                    <span className="col-span-full text-xs text-muted-foreground sm:col-auto">
                       {t('currencySettings.baseCurrency')}
                     </span>
                   ) : (
-                    <div className="min-w-0 flex-1">
+                    <div className="col-span-full min-w-0 sm:col-auto">
                       <Input
                         aria-label={`${row.code} · ${t('currencySettings.customRate')}`}
                         type="number"
@@ -184,9 +187,9 @@ export default function TripCurrencySettingsCard({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 shrink-0 text-muted-foreground"
+                      className="col-start-2 row-start-1 size-11 text-muted-foreground sm:col-start-3"
                       onClick={() => removeCurrency(row.code)}
-                      aria-label={t('currencySettings.remove')}
+                      aria-label={`${t('currencySettings.remove')} · ${row.code}`}
                     >
                       <X className="h-4 w-4" />
                     </Button>
@@ -215,7 +218,7 @@ export default function TripCurrencySettingsCard({
             <SelectTrigger
               id={`${fieldId}-currencySettings-defaultCurrencyLabel`}
               aria-labelledby={`${fieldId}-currencySettings-defaultCurrencyLabel-label`}
-              className="w-full sm:w-72"
+              className="h-auto w-full max-w-full whitespace-normal text-left sm:w-72 [&>span]:line-clamp-none [&>span]:min-w-0"
             >
               <SelectValue />
             </SelectTrigger>
@@ -235,6 +238,7 @@ export default function TripCurrencySettingsCard({
           <Button
             type="button"
             variant="outline"
+            className="h-auto max-w-full whitespace-normal"
             onClick={() => {
               setDirty(false);
               setError('');
@@ -246,7 +250,11 @@ export default function TripCurrencySettingsCard({
         {error && <p className="text-sm text-destructive">{ledgerErrorMessage(error, tLedger)}</p>}
 
         {canEdit && (
-          <Button onClick={handleSave} disabled={isSaving} className="w-full sm:w-auto gap-2">
+          <Button
+            onClick={handleSave}
+            disabled={isSaving}
+            className="h-auto w-full gap-2 whitespace-normal sm:w-auto"
+          >
             {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('currencySettings.save')}
           </Button>

@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, it, vi, expect } from 'vitest';
+import ChecklistItemRow from '@/components/trips/detail/checklist/ChecklistItemRow';
 import { NewChecklistSheet } from '@/components/trips/detail/checklist/NewChecklistSheet';
 
 vi.mock('next-intl', () => ({
@@ -62,4 +63,40 @@ it('keeps template and cross-trip copy semantics separate from the blank list', 
   await user.click(screen.getByText('copyFromTrip'));
   await user.click(screen.getByText('Copy me'));
   expect(create).toHaveBeenLastCalledWith('Copy me', 'todo', ['item1']);
+});
+
+it('lets a shopper tap the item label without mixing it up with logging a payment', async () => {
+  const user = userEvent.setup();
+  const onToggle = vi.fn();
+  const onLogExpense = vi.fn();
+  const row = (canEdit: boolean) => (
+    <ChecklistItemRow
+      item={{
+        id: 'a',
+        text: 'Rail pass',
+        done: true,
+        done_by: ['me'],
+        assignee_id: null,
+        assignee_name: null,
+      }}
+      kind="shopping"
+      members={[]}
+      checked
+      canEdit={canEdit}
+      onToggle={onToggle}
+      onLogExpense={onLogExpense}
+      onRemove={vi.fn()}
+      onAssign={vi.fn()}
+    />
+  );
+  const view = render(row(true));
+  await user.click(screen.getByRole('button', { name: 'logExpense' }));
+  expect(onLogExpense).toHaveBeenCalledTimes(1);
+  expect(onToggle).not.toHaveBeenCalled();
+  await user.click(screen.getByText('Rail pass'));
+  expect(onToggle).toHaveBeenCalledExactlyOnceWith(false);
+  view.rerender(row(false));
+  expect(screen.getByRole('checkbox', { name: 'Rail pass' })).toBeDisabled();
+  await user.click(screen.getByText('Rail pass'));
+  expect(onToggle).toHaveBeenCalledTimes(1);
 });

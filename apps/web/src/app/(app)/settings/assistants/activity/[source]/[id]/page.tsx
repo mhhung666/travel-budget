@@ -49,7 +49,7 @@ export default async function Activity({ params, searchParams }: Props) {
   );
   if (!detail)
     return (
-      <main className="mx-auto max-w-xl px-4 py-6">
+      <main className="mx-auto max-w-xl px-4 py-6 [overflow-wrap:anywhere]">
         {back}
         <p role="alert" className="mt-4">
           {t('activity.denied')}
@@ -103,7 +103,7 @@ export default async function Activity({ params, searchParams }: Props) {
   const categoryName = (label: string) =>
     expenseCategories.some((c) => c === label) ? category(label) : label;
   return (
-    <main className="mx-auto max-w-xl px-4 py-6 sm:py-10">
+    <main className="mx-auto max-w-xl px-4 py-6 [overflow-wrap:anywhere] sm:py-10">
       {back}
       <h1 className="mt-3 text-2xl font-bold">
         {t('permissions.features.' + detail.feature)} {date}

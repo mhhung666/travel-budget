@@ -105,6 +105,7 @@ it.each([1 / 0.03123, 1.23456789e-7])(
       </QueryClientProvider>
     );
     const input = screen.getByLabelText('JPY · currencySettings.customRate') as HTMLInputElement;
+    expect(screen.getByRole('button', { name: 'currencySettings.remove · JPY' })).toBeEnabled();
     expect(input.value).toBe(String(rate));
     expect(input.checkValidity()).toBe(true);
     // Exercise editing too: a new long decimal must not be rounded on save.

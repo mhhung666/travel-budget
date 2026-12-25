@@ -54,7 +54,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
   const select =
     'mt-1 min-h-11 w-full rounded-lg border bg-background px-2 text-base text-foreground';
   return (
-    <main className="mx-auto max-w-2xl px-4 py-6 sm:py-10">
+    <main className="mx-auto max-w-2xl px-4 py-6 sm:py-10 [overflow-wrap:anywhere]">
       <Link
         href={ROUTES.SETTINGS_ASSISTANTS}
         className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:underline"
@@ -64,7 +64,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
       </Link>
       <h1 className="mt-3 text-2xl font-bold">{t('activity.all')}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{t('activity.retention')}</p>
-      <form className="my-5 grid gap-3 rounded-2xl border bg-card p-4 text-sm sm:grid-cols-3">
+      <form className="my-5 grid grid-cols-1 gap-3 rounded-2xl border bg-card p-4 text-sm sm:grid-cols-3">
         <label className="min-w-0">
           {t('activity.assistant')}
           <select name="grant" defaultValue={grant ?? ''} className={select}>
@@ -98,14 +98,14 @@ export default async function History({ searchParams }: { searchParams: Promise<
             ))}
           </select>
         </label>
-        <div className="flex items-center justify-end gap-5 sm:col-span-3">
+        <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-2 sm:col-span-3">
           <Link
             href={ROUTES.ASSISTANT_HISTORY}
             className="inline-flex min-h-11 items-center underline"
           >
             {t('activity.reset')}
           </Link>
-          <Button className="min-h-11" type="submit">
+          <Button className="h-auto min-h-11 max-w-full whitespace-normal" type="submit">
             {t('activity.filter')}
           </Button>
         </div>

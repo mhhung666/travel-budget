@@ -59,28 +59,33 @@ export default function ChecklistItemRow({
   const showLogExpense = kind === 'shopping' && checked && !!onLogExpense;
 
   return (
-    <div className="flex items-center gap-2 py-1.5">
-      <Checkbox
-        checked={checked}
-        disabled={!canEdit || busy}
-        onCheckedChange={(v) => onToggle(v === true)}
-        aria-label={item.text}
-      />
-      <span
+    <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1.5">
+      <label
         className={cn(
-          'flex-1 break-words text-sm',
-          checked && 'text-muted-foreground line-through'
+          'flex min-h-11 min-w-0 flex-[1_1_7rem] items-center gap-2 [overflow-wrap:anywhere]',
+          canEdit && !busy && 'cursor-pointer'
         )}
       >
-        {item.text}
-      </span>
+        <Checkbox
+          checked={checked}
+          disabled={!canEdit || busy}
+          onCheckedChange={(v) => onToggle(v === true)}
+          aria-label={item.text}
+        />
+        <span
+          className={cn('min-w-0 flex-1 text-sm', checked && 'text-muted-foreground line-through')}
+        >
+          {item.text}
+        </span>
+      </label>
 
       {/* shopping：勾選後浮出「記一筆」，帶品名開支出表單 */}
       {showLogExpense && (
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 shrink-0 gap-1 px-2 text-xs text-primary hover:text-primary"
+          className="h-auto min-h-11 min-w-11 max-w-full gap-1 whitespace-normal px-2 text-xs text-primary hover:text-primary"
+          aria-label={t('logExpense')}
           onClick={onLogExpense}
           disabled={busy}
         >
@@ -91,7 +96,7 @@ export default function ChecklistItemRow({
 
       {/* packing：顯示已備人數（共享進度），不顯示指派 */}
       {kind === 'packing' && packedCount > 0 && (
-        <span className="whitespace-nowrap text-xs text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {t('packedByCount', { count: packedCount })}
         </span>
       )}

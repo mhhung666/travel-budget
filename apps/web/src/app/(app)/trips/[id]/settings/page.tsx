@@ -95,7 +95,7 @@ export default function TripSettingsPage() {
 
   // 返回鍵由行程空間殼提供（「更多」頁返回行程空間）
   return (
-    <div className="container mx-auto max-w-4xl py-4 px-4 sm:px-6">
+    <div className="container mx-auto max-w-4xl py-4 px-4 sm:px-6 [overflow-wrap:anywhere]">
       <QueryStatus query={query} />
       <h2 className="mb-6 text-lg font-semibold text-foreground">{tTrip('settings')}</h2>
 

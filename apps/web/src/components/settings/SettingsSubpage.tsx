@@ -15,8 +15,8 @@ export function SettingsSubpage({ title, children }: { title: string; children: 
   const tCommon = useTranslations('common');
 
   return (
-    <div className="container mx-auto max-w-2xl px-4 py-6 pb-8">
-      <div className="mb-6 flex items-center gap-1">
+    <div className="container mx-auto max-w-2xl px-4 py-6 pb-8 [overflow-wrap:anywhere]">
+      <div className="mb-6 flex flex-wrap items-center gap-1">
         <Button
           variant="ghost"
           size="icon"
@@ -26,7 +26,7 @@ export function SettingsSubpage({ title, children }: { title: string; children: 
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <h1 className="text-2xl font-bold text-foreground">{title}</h1>
+        <h1 className="min-w-0 flex-[1_1_12rem] text-2xl font-bold text-foreground">{title}</h1>
       </div>
       {children}
     </div>

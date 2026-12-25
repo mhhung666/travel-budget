@@ -21,7 +21,11 @@ export default function TripDangerZone({ onDelete }: TripDangerZoneProps) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <Button variant="destructive" className="w-full gap-2" onClick={onDelete}>
+        <Button
+          variant="destructive"
+          className="h-auto w-full gap-2 whitespace-normal"
+          onClick={onDelete}
+        >
           <Trash2 className="h-4 w-4" />
           {tTrip('deleteTrip')}
         </Button>
