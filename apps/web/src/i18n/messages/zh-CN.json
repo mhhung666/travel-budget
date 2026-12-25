@@ -1927,6 +1927,7 @@
     "markdownHint": "支持 Markdown：# 标题、- 列表、- [ ] 待办、**粗体**",
     "previewEmpty": "暂无内容可预览",
     "saveFailed": "操作失败，请检查连接后重试。",
+    "sending": "正在保存笔记…",
     "inputLabel": "笔记内容"
   },
   "album": {
@@ -2515,8 +2516,13 @@
     "reload": "刷新",
     "pending": "待同步",
     "legacyDraft": "这笔由旧版保存，已无法发送。它可能已经入账，请先查看支出列表，再导出或舍弃。",
-    "queuedTitle": "已暂存支出",
-    "queuedMessage": "已保存在这台设备，连接可用时会自动同步。",
+    "savingShort": "保存中",
+    "savingExpense": "正在保存支出…",
+    "savedExpense": "支出已保存",
+    "expenseNeedsReview": "支出未入账，请查看保留的内容。",
+    "checkingExpenses": "正在确认 {count} 笔支出，请勿重复添加。",
+    "queuedTitle": "支出已存到此设备",
+    "queuedMessage": "当前离线，恢复连接后会自动提交。",
     "writeUnavailableTitle": "离线时无法编辑",
     "writeUnavailableMessage": "编辑与删除需要网络连接，请恢复连接后再试。",
     "draftsMessage": "有 {count} 笔支出待同步或需修正，输入已保留。",
@@ -2525,6 +2531,7 @@
     "editDraft": "编辑后重发",
     "exportDraft": "导出草稿",
     "discardDraft": "舍弃草稿",
+    "discardFailed": "无法移除此支出，请稍后重试。",
     "discardDraftConfirm": "确定舍弃这份草稿？这会移除本机保存的输入。",
     "draftAccessMessage": "需要加载旅程成员才能编辑。如果已无法访问旅程，仍可导出保存的输入。"
   },
@@ -2775,8 +2782,8 @@
     "baseCurrency": "账本基准币种",
     "immutable": "建立后固定，所有分摊、还款与预算均使用此币种。",
     "precision": "账本金额以 {currency} 计算，统一保留两位小数（含 JPY）。",
-    "pendingWrite": "有已确认的操作尚待查明结果，请先恢复后再提交同旅程的下一笔操作。",
-    "recover": "查询并恢复",
+    "pendingWrite": "上次的更改还没确认。请先查询结果，避免重复提交。",
+    "recover": "查询结果",
     "onlineOnly": "此账本需要联网后提交。",
     "legacyDraft": "本机保留了旧版未标示账号的草稿；为避免带入其他账号，本版不自动恢复。",
     "rateEquation": "1 {currency} = {rate} {baseCurrency}",
@@ -2786,7 +2793,7 @@
     "amount": "金额",
     "wait": "服务器要求暂停发送。等待期限结束后，请补查原操作。",
     "storageInvalid": "无法读取已确认操作的本机记录。请保留浏览器数据，修复存储后再补查。",
-    "writeUnknown": "操作结果仍未确认。请保留此记录，稍后补查原操作。",
+    "writeUnknown": "尚未收到确认，请稍后查询结果，无需重新填写。",
     "writeRejected": "此操作已被拒绝。请重新读取数据，修正后再次确认。",
     "RESOURCE_GONE": "这条记录已被删除，请重新读取旅程。",
     "RESOURCE_CHANGED": "数据已被其他人修改，请重新读取并再次确认。",
@@ -2805,7 +2812,7 @@
       "currency_set": "设置记账币种",
       "activities_delete": "批量删除活动"
     },
-    "retryOriginal": "未查到此请求的结果。不代表未提交；可明确重试原 UUID／原内容。",
+    "retryOriginal": "尚未查到结果。可安全重试同一笔删除，请勿另外提交。",
     "retryOriginalAction": "重试原删除请求"
   },
   "reportCurrency": {

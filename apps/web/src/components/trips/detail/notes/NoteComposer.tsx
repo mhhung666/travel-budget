@@ -119,7 +119,7 @@ export function NoteComposer({ tripId, onSubmit, pending }: NoteComposerProps) {
           type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8 text-muted-foreground"
+          className="h-11 w-11 text-muted-foreground"
           onClick={() => inputRef.current?.click()}
           disabled={uploading || busy}
           aria-label={t('addImage')}
@@ -140,6 +140,11 @@ export function NoteComposer({ tripId, onSubmit, pending }: NoteComposerProps) {
           onChange={(e) => void upload(Array.from(e.target.files ?? []))}
         />
         <div className="ml-auto flex items-center gap-2">
+          {busy && (
+            <span role="status" className="text-sm text-muted-foreground">
+              {t('sending')}
+            </span>
+          )}
           {draft.length >= COUNTER_THRESHOLD && (
             <span
               className={cn(
@@ -152,7 +157,7 @@ export function NoteComposer({ tripId, onSubmit, pending }: NoteComposerProps) {
           )}
           <Button
             size="icon"
-            className="h-8 w-8 shrink-0"
+            className="h-11 w-11 shrink-0"
             disabled={!draft.trim() || busy || uploading}
             onClick={submit}
             aria-label={t('send')}

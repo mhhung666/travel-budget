@@ -453,6 +453,24 @@ it('an empty query mirror does not discard the known UUID or permit a replacemen
   expect(h.lookup).toHaveBeenLastCalledWith(entry.request.body.client_request_id);
 });
 
+it('shows progress instead of offering to recover a normal in-flight creation', async () => {
+  const sending = deferred<unknown>();
+  h.write.mockReturnValueOnce(sending.promise);
+  mount();
+  await ready();
+  const user = userEvent.setup();
+  await user.type(name(), 'Saving trip');
+  await user.click(create());
+  await waitFor(() => expect(h.write).toHaveBeenCalledOnce());
+  await pendingRecord();
+  expect(screen.getByText(en.currencyPicker.creation.creating)).toBeVisible();
+  expect(screen.queryByText(en.ledger.writeUnknown)).toBeNull();
+  expect(screen.queryByText(en.ledger.pendingWrite)).toBeNull();
+  expect(screen.queryByText(en.ledger.recover)).toBeNull();
+  await act(async () => sending.resolve({ success: true, data: { id: tripId } }));
+  await waitFor(() => expect(h.success).toHaveBeenCalledOnce());
+});
+
 it('an optional companion delivery failure cannot turn a durably created trip into a failed confirmation', async () => {
   h.friends = [
     { user: { id: '65a000000000000000000003', display_name: 'Alice', avatar_url: null } },

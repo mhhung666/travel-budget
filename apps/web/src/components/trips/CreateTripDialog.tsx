@@ -399,41 +399,42 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
         <p role="alert">{tCreation('scopeLost')}</p>
       ) : (
         <>
-          {(confirmation.frozen || confirmation.query.isError || !confirmation.ready) && (
-            <Alert>
-              <AlertDescription className="space-y-2">
-                <p>
-                  {record?.status === 'done'
-                    ? tCreation('openingCreated')
-                    : confirmation.frozen
-                      ? tLedger('writeUnknown')
-                      : confirmation.query.isError
-                        ? tLedger('storageInvalid')
-                        : tCreation('readingConfirmation')}
-                </p>
-                {confirmation.frozen && record?.status !== 'done' && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={submitting || confirmation.recovering || !online}
-                    onClick={() => void confirmation.recover()}
-                  >
-                    {tLedger('recover')}
-                  </Button>
-                )}
-                {confirmation.query.isError && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={submitting || confirmation.query.isFetching}
-                    onClick={() => void confirmation.query.refetch()}
-                  >
-                    {tCommon('retry')}
-                  </Button>
-                )}
-              </AlertDescription>
-            </Alert>
-          )}
+          {(record?.status === 'done' || (!submitting && !confirmation.recovering)) &&
+            (confirmation.frozen || confirmation.query.isError || !confirmation.ready) && (
+              <Alert>
+                <AlertDescription className="space-y-2">
+                  <p>
+                    {record?.status === 'done'
+                      ? tCreation('openingCreated')
+                      : confirmation.frozen
+                        ? tLedger('writeUnknown')
+                        : confirmation.query.isError
+                          ? tLedger('storageInvalid')
+                          : tCreation('readingConfirmation')}
+                  </p>
+                  {confirmation.frozen && record?.status !== 'done' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={submitting || confirmation.recovering || !online}
+                      onClick={() => void confirmation.recover()}
+                    >
+                      {tLedger('recover')}
+                    </Button>
+                  )}
+                  {confirmation.query.isError && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={submitting || confirmation.query.isFetching}
+                      onClick={() => void confirmation.query.refetch()}
+                    >
+                      {tCommon('retry')}
+                    </Button>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
           <form id={FORM_ID} onSubmit={handleSubmit}>
             <fieldset
               disabled={locked || pickerOpen}

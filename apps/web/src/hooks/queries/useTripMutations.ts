@@ -7,6 +7,7 @@ import type { ActionResult } from '@/actions';
 import type { UpdateTripInput, SetBudgetInput, SetCurrencySettingsInput } from '@/lib/validation';
 import type { Trip } from '@/types';
 import { tripKeys } from './keys';
+import { invalidateOtherTripRoute, refreshTripList } from './tripListCache';
 
 async function unwrap<T>(p: Promise<ActionResult<T>>): Promise<T> {
   const result = await p;
@@ -27,7 +28,8 @@ export function useTripMutations(tripId: string) {
       queryClient.setQueryData(tripKeys.detail(tripId), trip);
       queryClient.invalidateQueries({ queryKey: tripKeys.detail(tripId) });
       queryClient.invalidateQueries({ queryKey: tripKeys.shell(tripId) });
-      queryClient.invalidateQueries({ queryKey: tripKeys.list });
+      invalidateOtherTripRoute(queryClient, tripId);
+      refreshTripList(queryClient);
       if (input.start_date !== undefined || input.end_date !== undefined) {
         queryClient.invalidateQueries({ queryKey: tripKeys.photos(tripId) });
         // 地圖的計畫中／足跡依出發日分類；前綴失效涵蓋所有年份與日期的地點查詢。
@@ -53,7 +55,8 @@ export function useTripMutations(tripId: string) {
       });
       queryClient.invalidateQueries({ queryKey: tripKeys.shell(tripId) });
       queryClient.invalidateQueries({ queryKey: tripKeys.detail(tripId) });
-      queryClient.invalidateQueries({ queryKey: tripKeys.list });
+      invalidateOtherTripRoute(queryClient, tripId);
+      refreshTripList(queryClient);
     },
   });
 

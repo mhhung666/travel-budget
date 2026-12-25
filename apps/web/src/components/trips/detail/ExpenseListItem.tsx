@@ -2,12 +2,13 @@
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
 import { useState } from 'react';
-import { CalendarDays, ChevronDown, CloudOff, Edit2, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronDown, CloudOff, Edit2, Loader2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { CategoryIcon } from '@/components/TravelIcon';
 import { formatCurrency } from '@/constants/currencies';
 import type { Expense } from '@/types';
 import { roundMoney } from '@/lib/money';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { isOptimisticId } from '@/lib/optimisticExpense';
 import { ReceiptThumb } from '@/components/trips/detail/ReceiptAttachments';
 import { ExpenseComments, ExpenseCommentsToggle } from '@/components/expenses';
@@ -15,6 +16,21 @@ import { cn } from '@/lib/utils';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+
+function PendingExpense() {
+  const t = useTranslations('offline');
+  const online = useOnlineStatus();
+  return (
+    <Badge variant="outline" className="gap-1 px-1.5 font-normal text-foreground">
+      {online ? (
+        <Loader2 aria-hidden className="size-3 motion-safe:animate-spin" />
+      ) : (
+        <CloudOff aria-hidden className="size-3" />
+      )}
+      {t(online ? 'savingShort' : 'pending')}
+    </Badge>
+  );
+}
 
 interface ExpenseListItemProps {
   expense: Expense;
@@ -52,7 +68,6 @@ export default function ExpenseListItem({
   const contextBase = useLedgerCurrency();
   const baseCurrency = expense.ledger?.baseCurrency ?? contextBase;
   const tExpense = useTranslations('expense');
-  const tOffline = useTranslations('offline');
   const tItinerary = useTranslations('itinerary');
 
   const [commentsOpen, setCommentsOpen] = useState(false);
@@ -76,19 +91,11 @@ export default function ExpenseListItem({
 
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{expense.description}</span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span className="truncate">
               {expense.payer_name} {tExpense('paidBy')}
             </span>
-            {pending && (
-              <Badge
-                variant="outline"
-                className="gap-1 border-warning/50 px-1.5 font-normal text-warning"
-              >
-                <CloudOff className="h-3 w-3" />
-                {tOffline('pending')}
-              </Badge>
-            )}
+            {pending && <PendingExpense />}
           </span>
         </span>
 

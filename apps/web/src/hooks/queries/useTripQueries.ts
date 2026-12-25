@@ -1,5 +1,5 @@
 'use client';
-import { requireWebLedger } from '@/lib/webLedger';
+import { tripListQuery } from './tripListCache';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import type { TripLanding } from '@/types/tripLanding';
 
@@ -12,7 +12,6 @@ import {
 import { buildOptimisticExpense } from '@/lib/optimisticExpense';
 import {
   getCurrentUser,
-  getTrips,
   getTrip,
   getTripShell,
   getMembers,
@@ -25,7 +24,7 @@ import {
   getCopyableChecklists,
 } from '@/actions';
 import type { AuthUserWithCreatedAt, CopyableChecklistSource } from '@/actions';
-import type { Checklist, Settlement, TripShell, TripStatsData, TripWithMembers } from '@/types';
+import type { Checklist, Settlement, TripShell, TripStatsData } from '@/types';
 import { useLandingRead } from './useLandingRead';
 import { tripKeys } from './keys';
 import { fetchWithPublicFallback } from './fetcher';
@@ -63,11 +62,7 @@ export function useCurrentUser(enabled = true, { refreshPreference = false } = {
 /** The current user's trips. Failures must not masquerade as an empty list. */
 export function useTrips(enabled = true) {
   return useQuery({
-    queryKey: tripKeys.list,
-    queryFn: async (): Promise<TripWithMembers[]> => {
-      const res = await getTrips();
-      return requireWebLedger(unwrapActionResult(res));
-    },
+    ...tripListQuery,
     enabled,
   });
 }

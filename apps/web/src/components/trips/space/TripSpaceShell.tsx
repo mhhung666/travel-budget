@@ -382,7 +382,7 @@ export function TripSpaceShell({
                 <button
                   type="button"
                   aria-haspopup="dialog"
-                  onClick={openBudget}
+                  onClick={() => openBudget?.()}
                   className="container mx-auto flex min-h-11 w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 text-left text-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [overflow-wrap:anywhere]"
                 >
                   {/* 口徑：每筆支出分攤給本人的金額，不含代墊他人的部分（見結算頁）。 */}
@@ -433,11 +433,13 @@ export function TripSpaceShell({
                 )}
               </div>
             )}
+            <div className="relative">
+              <TripRefreshIndicator tripId={tripId} />
+            </div>
           </div>
 
           <BackgroundRefreshContext.Provider value={true}>
             <div className="relative flex-1">
-              <TripRefreshIndicator tripId={tripId} />
               <QueryStatus
                 query={
                   mounted

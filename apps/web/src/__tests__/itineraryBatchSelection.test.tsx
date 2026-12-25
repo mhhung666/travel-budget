@@ -467,7 +467,7 @@ it('keeps a NOT_FOUND lookup failure pending without permanently disabling selec
       code: 'NOT_FOUND',
     },
   });
-  await userEvent.click(screen.getByRole('button', { name: '查詢並恢復' }));
+  await userEvent.click(screen.getByRole('button', { name: zh.ledger.recover }));
   await waitFor(() => expect(screen.getByRole('button', { name: '刪除 2 項' })).toBeEnabled());
   await userEvent.click(screen.getByRole('button', { name: '取消' }));
   await select();

@@ -1934,6 +1934,7 @@
     "markdownHint": "Markdown supported: # heading, - list, - [ ] task, **bold**",
     "previewEmpty": "Nothing to preview yet",
     "saveFailed": "The request failed. Check your connection and try again.",
+    "sending": "Saving note…",
     "inputLabel": "Note content"
   },
   "album": {
@@ -2522,8 +2523,13 @@
     "reload": "Reload",
     "pending": "Pending sync",
     "legacyDraft": "Saved by an older version and can no longer be sent. It may already be recorded, so check the expense list before exporting or discarding it.",
+    "savingShort": "Saving",
+    "savingExpense": "Saving expense…",
+    "savedExpense": "Expense saved",
+    "expenseNeedsReview": "Expense was not recorded. Review your saved entry.",
+    "checkingExpenses": "Checking {count} submitted expenses. Please don’t add them again.",
     "queuedTitle": "Expense saved on this device",
-    "queuedMessage": "Saved on this device. It will sync when a connection is available.",
+    "queuedMessage": "You’re offline. This expense will sync when you reconnect.",
     "writeUnavailableTitle": "Unavailable offline",
     "writeUnavailableMessage": "Editing and deleting need a connection. Please try again once you're back online.",
     "draftsMessage": "{count} expenses are waiting to sync or need review. Your input is saved.",
@@ -2532,6 +2538,7 @@
     "editDraft": "Edit and resubmit",
     "exportDraft": "Export draft",
     "discardDraft": "Discard draft",
+    "discardFailed": "Could not discard the entry. Try again later.",
     "discardDraftConfirm": "Discard this draft and remove its saved input from this device?",
     "draftAccessMessage": "Trip members must be loaded to edit. If you no longer have access, you can still export your saved input."
   },
@@ -2782,8 +2789,8 @@
     "baseCurrency": "Ledger base currency",
     "immutable": "Fixed after creation. Splits, repayments and budgets use this currency.",
     "precision": "Ledger amounts use {currency} with two decimal places, including JPY.",
-    "pendingWrite": "A confirmed operation is awaiting its result. Recover it before submitting another operation for that trip.",
-    "recover": "Check and recover",
+    "pendingWrite": "Your last change hasn’t been confirmed. Check its status before submitting again.",
+    "recover": "Check status",
     "onlineOnly": "Connect before submitting to this ledger.",
     "legacyDraft": "An older draft without an account marker remains on this device. It is not automatically restored into this account.",
     "rateEquation": "1 {currency} = {rate} {baseCurrency}",
@@ -2793,7 +2800,7 @@
     "amount": "Amount",
     "wait": "The server requested a pause. Check the original operation after the waiting period.",
     "storageInvalid": "Confirmed operation storage could not be read. Keep browser data and repair storage before recovery.",
-    "writeUnknown": "The result is unconfirmed. Keep this record and check the original operation later.",
+    "writeUnknown": "We haven’t received confirmation yet. Check again later without re-entering your changes.",
     "writeRejected": "This operation was rejected. Reload the data, make corrections, and confirm again.",
     "RESOURCE_GONE": "This record was deleted. Reload the trip.",
     "RESOURCE_CHANGED": "Someone changed this record. Reload and confirm again.",
@@ -2812,7 +2819,7 @@
       "currency_set": "Set expense currency",
       "activities_delete": "Delete activities"
     },
-    "retryOriginal": "No receipt was found. This does not prove failure. You may explicitly retry the original UUID and unchanged request.",
+    "retryOriginal": "No result yet. Retry this same deletion instead of starting another one.",
     "retryOriginalAction": "Retry original deletion"
   },
   "reportCurrency": {

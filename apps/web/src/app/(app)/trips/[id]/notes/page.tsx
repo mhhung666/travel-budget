@@ -61,11 +61,7 @@ export default function NotesPage() {
         description:
           err instanceof ActionQueryError && err.code === 'ACTIVITY_LIMIT'
             ? tItinerary('activityLimit', { max: MAX_ACTIVITIES_PER_DAY })
-            : err instanceof Error
-              ? err instanceof TypeError || err.message === 'Failed to fetch'
-                ? t('saveFailed')
-                : err.message
-              : t('saveFailed'),
+            : t('saveFailed'),
         variant: 'destructive',
       });
       return false;
@@ -127,12 +123,22 @@ export default function NotesPage() {
         </div>
       )}
 
+      {canEdit && m.create.isPending && m.create.variables && (
+        <div
+          aria-busy
+          className="mb-3 rounded-lg border border-dashed bg-muted/40 p-3 text-sm [overflow-wrap:anywhere]"
+        >
+          <p className="line-clamp-3 whitespace-pre-wrap">{m.create.variables.text}</p>
+        </div>
+      )}
       {notes.length === 0 ? (
-        <EmptyState
-          icon={StickyNote}
-          title={t('emptyState')}
-          description={t(canEdit ? 'emptyStateHint' : 'emptyStateHintReadOnly')}
-        />
+        canEdit && m.create.isPending ? null : (
+          <EmptyState
+            icon={StickyNote}
+            title={t('emptyState')}
+            description={t(canEdit ? 'emptyStateHint' : 'emptyStateHintReadOnly')}
+          />
+        )
       ) : (
         <>
           <div className="flex flex-col gap-3">

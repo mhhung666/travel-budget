@@ -31,6 +31,7 @@ vi.mock('next-intl', async (original) => {
 });
 vi.mock('@/lib/confirmedWebWrites', () => ({
   confirmedWebKey: ['confirmedWebWrites'],
+  sendingWebKey: ['confirmedWebWrites', 'sending'],
   readConfirmedWebWrites: async () => h.entries,
   resumeConfirmedWebWrite: (...args: unknown[]) => h.resume(...args),
 }));

@@ -27,6 +27,12 @@ import { tripKeys } from './keys';
 import { trackProductEvent } from '@/lib/productEvents';
 import { addExpenseShellProjection, expenseShellDelta } from '@/lib/expenseShellProjection';
 
+export type ExpenseSubmission = {
+  wasOffline: boolean;
+  /** Resolves only after the original server request has a durable outcome. */
+  settled: Promise<boolean>;
+};
+
 // Forms sharing a client must capture, persist and apply each local projection in order.
 // Serializing only the server mutation would still allow onMutate snapshots to race.
 const preparationQueues = new WeakMap<QueryClient, Promise<void>>();
@@ -65,7 +71,10 @@ async function prepareExpenseCreate(
 export function useExpenseMutations(tripId: string) {
   const queryClient = useQueryClient();
   const acknowledgements = useRef(
-    new WeakMap<CreateExpenseVars, { resolve: () => void; reject: (error: unknown) => void }>()
+    new WeakMap<
+      CreateExpenseVars,
+      { resolve: (wasOffline: boolean) => void; reject: (error: unknown) => void }
+    >()
   );
   const invalidate = () => invalidateExpenseDerived(queryClient, tripId);
 
@@ -130,7 +139,7 @@ export function useExpenseMutations(tripId: string) {
               : current
           );
         }
-        acknowledgements.current.get(vars)?.resolve();
+        acknowledgements.current.get(vars)?.resolve(wasOffline);
         return context;
       }),
     onError: (_err, vars, ctx) => {
@@ -192,12 +201,16 @@ export function useExpenseMutations(tripId: string) {
   return {
     create: {
       ...create,
-      enqueue: async (vars: CreateExpenseVars) => {
+      enqueue: async (vars: CreateExpenseVars): Promise<ExpenseSubmission> => {
         const request = withRequestId(vars);
-        await new Promise<void>((resolve, reject) => {
+        const local = new Promise<boolean>((resolve, reject) => {
           acknowledgements.current.set(request, { resolve, reject });
-          create.mutate(request);
         });
+        const settled = create.mutateAsync(request).then(
+          () => true,
+          () => false
+        );
+        return { wasOffline: await local, settled };
       },
       mutate: ((vars, options) =>
         create.mutate(withRequestId(vars), options)) as typeof create.mutate,

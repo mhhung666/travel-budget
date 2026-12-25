@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
 import { tripKeys } from '@/hooks/queries/keys';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 
@@ -28,10 +27,10 @@ export function TripRefreshIndicator({ tripId }: { tripId: string }) {
   return (
     <div
       role="status"
-      className="pointer-events-none absolute right-4 top-1 z-10 flex items-center gap-1.5 rounded-full border bg-background/95 px-2 py-1 text-xs text-muted-foreground shadow-sm"
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary/25"
     >
-      <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-      <span>{t('queryRefreshing')}</span>
+      <span aria-hidden className="block h-full w-full bg-primary motion-safe:animate-pulse" />
+      <span className="sr-only">{t('queryRefreshing')}</span>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import { budgetAfterEntry } from '@travel-budget/companion';
 import { ExpenseShortcuts } from './ExpenseShortcuts';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import type { ExpenseSubmission } from '@/hooks/queries/useExpenseMutations';
 import { ledgerErrorMessage } from '@/lib/ledgerErrorMessage';
 import { useLedgerCurrency, TripLedgerProvider } from '@/components/trips/space/LedgerCurrency';
 
@@ -35,7 +36,7 @@ interface ExpenseFormSheetProps {
   tripId: string;
   open: boolean;
   onClose: () => void;
-  onSubmit: (data: ExpenseFormData) => Promise<void>;
+  onSubmit: (data: ExpenseFormData) => Promise<void | ExpenseSubmission>;
   members: Member[];
   currentUser: { id: string } | null;
   expense?: Expense | null; // Required for edit mode
@@ -112,7 +113,10 @@ export default function ExpenseFormSheet({
     for (const notice of toasts ?? []) {
       if (
         notice.open &&
-        (notice.title === tOffline('queuedTitle') || notice.title === tExpense('form.draft.saved'))
+        (notice.title === tOffline('queuedTitle') ||
+          notice.title === tOffline('savingExpense') ||
+          notice.title === tOffline('savedExpense') ||
+          notice.title === tExpense('form.draft.saved'))
       )
         notice.onOpenChange?.(false);
     }
@@ -132,7 +136,7 @@ export default function ExpenseFormSheet({
   const sending = useRef(false);
   const focusAmount = () =>
     formRef.current?.querySelector<HTMLInputElement>('#expense-amount')?.focus();
-  const [queued, setQueued] = useState('');
+  const [queued, setQueued] = useState<{ title: string; detail: string }>();
   const [submitting, setSubmitting] = useState(false);
   // 內容留不住時才擋下離開：編輯既有支出（不落地草稿），或草稿寫入失敗。
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
@@ -267,9 +271,22 @@ export default function ExpenseFormSheet({
     sending.current = true;
     setSubmitting(true);
     try {
-      await onSubmit(data);
+      const submission = await onSubmit(data);
+      const offline = submission?.wasOffline ?? !online;
+      const title = tOffline(offline ? 'queuedTitle' : 'savingExpense');
+      const resultTitle = (saved: boolean) =>
+        tOffline(saved ? 'savedExpense' : 'expenseNeedsReview');
       if (again) {
-        setQueued(`${data.description} · ${data.currency} ${data.original_amount}`);
+        const item = {
+          title,
+          detail: `${data.description} · ${data.currency} ${data.original_amount}`,
+        };
+        setQueued(item);
+        void submission?.settled.then((saved) =>
+          setQueued((current) =>
+            current === item ? { ...item, title: resultTitle(saved) } : current
+          )
+        );
         startAnother();
         requestAnimationFrame(() => {
           focusAmount();
@@ -280,7 +297,19 @@ export default function ExpenseFormSheet({
         // Edit and outbox recovery own their own close semantics.
         if (draftEnabled) {
           onClose();
-          toast({ title: tOffline('queuedTitle'), description: tOffline('queuedMessage') });
+          const notice = toast({
+            title,
+            description: offline ? tOffline('queuedMessage') : undefined,
+          });
+          // Update only this still-visible message. Never reopen a dismissed
+          // notice or cover the user's next action when a retry finishes later.
+          void submission?.settled.then((saved) =>
+            notice.update({
+              title: resultTitle(saved),
+              description: undefined,
+              variant: saved ? 'success' : 'destructive',
+            })
+          );
         }
       }
     } catch (err: unknown) {
@@ -442,7 +471,7 @@ export default function ExpenseFormSheet({
           >
             {queued && (
               <p role="status" className="text-sm font-medium text-primary">
-                {tOffline('queuedTitle')} · {queued}
+                {queued.title} · {queued.detail}
               </p>
             )}
             {error && (

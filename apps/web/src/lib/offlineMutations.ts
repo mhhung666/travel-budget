@@ -1,3 +1,4 @@
+import { invalidateOtherTripRoute, refreshTripList } from '@/hooks/queries/tripListCache';
 import { claimWebTripWrite } from './webWriteCoordination';
 import { saveWebCooldown, assertWebCooldown } from './confirmedWebWrites';
 import { replaceEqualDeep, type QueryClient } from '@tanstack/react-query';
@@ -176,6 +177,7 @@ export const expenseCreateRetryOptions = {
 
 /** Invalidate every trip query derived from expenses (balances + stats + feed + trips-list summary). */
 export function invalidateExpenseDerived(queryClient: QueryClient, tripId: string): void {
+  invalidateOtherTripRoute(queryClient, tripId);
   queryClient.invalidateQueries({ queryKey: tripKeys.expenses(tripId) });
   queryClient.invalidateQueries({ queryKey: tripKeys.activityExpenses(tripId) });
   queryClient.invalidateQueries({ queryKey: tripKeys.expenseTags(tripId) });
@@ -183,7 +185,7 @@ export function invalidateExpenseDerived(queryClient: QueryClient, tripId: strin
   queryClient.invalidateQueries({ queryKey: tripKeys.settlement(tripId) });
   queryClient.invalidateQueries({ queryKey: tripKeys.stats(tripId) });
   queryClient.invalidateQueries({ queryKey: tripKeys.activity(tripId) });
-  queryClient.invalidateQueries({ queryKey: tripKeys.list });
+  refreshTripList(queryClient);
 }
 
 /**

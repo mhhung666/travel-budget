@@ -1,9 +1,10 @@
 'use client';
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import {
   confirmedWebKey,
+  sendingWebKey,
   readConfirmedWebWrites,
   resumeConfirmedWebWrite,
 } from '@/lib/confirmedWebWrites';
@@ -20,7 +21,13 @@ export function ConfirmedWebRecovery() {
   });
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<{ id: string; message: string } | null>(null);
-  const pending = Object.values(query.data ?? {}).filter((e) => e.status === 'pending');
+  const { data: sending = [] } = useQuery<string[]>({
+    queryKey: sendingWebKey,
+    queryFn: skipToken,
+  });
+  const pending = Object.values(query.data ?? {}).filter(
+    (e) => e.status === 'pending' && !sending.includes(e.request.body.client_request_id)
+  );
   const failedEntry = error ? query.data?.[error.id] : undefined;
   const shownError = failedEntry ? error : null;
   const errorKey = shownError?.message.replace(/^ledger\./, '');
@@ -36,7 +43,7 @@ export function ConfirmedWebRecovery() {
     <aside className="border-b bg-muted px-4 py-3" role="status">
       {pending.length > 0 && <p>{t('pendingWrite')}</p>}
       {pending.map((e) => (
-        <div key={e.request.body.client_request_id} className="flex items-center gap-3">
+        <div key={e.request.body.client_request_id} className="flex flex-wrap items-center gap-3">
           <span>
             {t(`operations.${e.request.operation.replace('.', '_')}`)}
             {'base_currency' in e.request.body ? ` · ${e.request.body.base_currency}` : ''}

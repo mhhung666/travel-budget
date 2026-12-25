@@ -62,6 +62,32 @@ afterEach(() => {
   onlineManager.setOnline(true);
 });
 describe('expense optimistic and offline acceptance', () => {
+  it.each([true, false])(
+    'separates local acknowledgement and server outcome (online=%s)',
+    async (online) => {
+      onlineManager.setOnline(online);
+      let reply!: (value: unknown) => void;
+      createLedgerExpense.mockReturnValueOnce(
+        new Promise((resolve) => {
+          reply = resolve;
+        })
+      );
+      const { result } = renderHook(() => useExpenseMutations('trip'), { wrapper });
+      const savedLocally = await result.current.create.enqueue(vars);
+      expect(savedLocally.wasOffline).toBe(!online);
+      expect(client.getQueryData<Expense[]>(key)?.[0].id).toMatch(/^optimistic_/);
+      if (!online) {
+        expect(createLedgerExpense).not.toHaveBeenCalled();
+        onlineManager.setOnline(true);
+      }
+      await waitFor(() => expect(createLedgerExpense).toHaveBeenCalledOnce());
+      reply(
+        online ? { success: true, data: saved } : { success: false, error: 'VALIDATION_ERROR' }
+      );
+      await expect(savedLocally.settled).resolves.toBe(online);
+      expect(client.getQueryData(key)).toEqual(online ? [saved] : []);
+    }
+  );
   it('shows an immediate placeholder and reconciles to the committed DTO', async () => {
     let resolve!: (value: unknown) => void;
     createLedgerExpense.mockReturnValue(

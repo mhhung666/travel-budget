@@ -1927,6 +1927,7 @@
     "markdownHint": "支援 Markdown：# 標題、- 清單、- [ ] 待辦、**粗體**",
     "previewEmpty": "尚無內容可預覽",
     "saveFailed": "操作失敗，請檢查連線後重試。",
+    "sending": "正在儲存筆記…",
     "inputLabel": "筆記內容"
   },
   "album": {
@@ -2515,8 +2516,13 @@
     "reload": "重新整理",
     "pending": "待同步",
     "legacyDraft": "這筆由舊版保存，已無法送出。它可能已經入帳，請先查看支出列表，再匯出或捨棄。",
-    "queuedTitle": "已暫存支出",
-    "queuedMessage": "已保存在這台裝置，連線可用時會自動同步。",
+    "savingShort": "儲存中",
+    "savingExpense": "正在儲存支出…",
+    "savedExpense": "支出已儲存",
+    "expenseNeedsReview": "支出未入帳，請查看保留的內容。",
+    "checkingExpenses": "正在確認 {count} 筆支出，請勿重複新增。",
+    "queuedTitle": "支出已存到這台裝置",
+    "queuedMessage": "目前離線，恢復連線後會自動送出。",
     "writeUnavailableTitle": "離線時無法編輯",
     "writeUnavailableMessage": "編輯與刪除需要網路連線，請恢復連線後再試。",
     "draftsMessage": "有 {count} 筆支出待同步或需修正，輸入已保留。",
@@ -2525,6 +2531,7 @@
     "editDraft": "編輯後重送",
     "exportDraft": "匯出草稿",
     "discardDraft": "捨棄草稿",
+    "discardFailed": "無法移除這筆支出，請稍後重試。",
     "discardDraftConfirm": "確定捨棄這份草稿？這會移除本機保存的輸入。",
     "draftAccessMessage": "需要載入旅程成員才能編輯。若已無法存取旅程，仍可匯出保存的輸入。"
   },
@@ -2775,8 +2782,8 @@
     "baseCurrency": "帳本基準幣別",
     "immutable": "建立後固定，所有分攤、還款與預算均使用此幣別。",
     "precision": "帳本金額以 {currency} 計算，統一保留兩位小數（含 JPY）。",
-    "pendingWrite": "有已確認的操作尚待查明結果，請先恢復後再送出同旅程的下一筆操作。",
-    "recover": "查詢並恢復",
+    "pendingWrite": "上次的變更還沒確認。請先查詢結果，避免重複送出。",
+    "recover": "查詢結果",
     "onlineOnly": "此帳本需要連線後送出。",
     "legacyDraft": "本機保留了舊版未標示帳號的草稿；為避免帶入其他帳號，本版不自動恢復。",
     "rateEquation": "1 {currency} = {rate} {baseCurrency}",
@@ -2786,7 +2793,7 @@
     "amount": "金額",
     "wait": "伺服器要求暫停送出。等待期限結束後，請補查原操作。",
     "storageInvalid": "無法讀取已確認操作的本機紀錄。請保留瀏覽器資料，修復儲存後再補查。",
-    "writeUnknown": "操作結果仍未確認。請保留此紀錄，稍後補查原操作。",
+    "writeUnknown": "尚未收到確認，請稍後查詢結果，無需重新填寫。",
     "writeRejected": "此操作已被拒絕。請重新讀取資料，修正後再次確認。",
     "RESOURCE_GONE": "這筆資料已被刪除，請重新讀取旅程。",
     "RESOURCE_CHANGED": "資料已被其他人修改，請重新讀取並再次確認。",
@@ -2805,7 +2812,7 @@
       "currency_set": "設定記帳幣別",
       "activities_delete": "批次刪除活動"
     },
-    "retryOriginal": "查無此請求的結果。不代表未提交；可明確重試原 UUID／原內容。",
+    "retryOriginal": "尚未查到結果。可安全重試同一筆刪除，請勿另外送出。",
     "retryOriginalAction": "重試原刪除請求"
   },
   "reportCurrency": {

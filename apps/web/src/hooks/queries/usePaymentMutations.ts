@@ -6,6 +6,7 @@ import type { ActionResult } from '@/actions';
 import type { RecordPaymentInput } from '@/lib/validation';
 import { confirmWebWrite } from '@/lib/confirmedWebWrites';
 import { tripKeys } from './keys';
+import { invalidateOtherTripRoute, refreshTripList } from './tripListCache';
 
 async function unwrap<T>(p: Promise<ActionResult<T>>): Promise<T> {
   const result = await p;
@@ -26,7 +27,8 @@ export function usePaymentMutations(tripId: string) {
     queryClient.invalidateQueries({ queryKey: tripKeys.settlement(tripId) });
     queryClient.invalidateQueries({ queryKey: tripKeys.activity(tripId) });
     // Trip cards show my balance / settle status.
-    queryClient.invalidateQueries({ queryKey: tripKeys.list });
+    invalidateOtherTripRoute(queryClient, tripId);
+    refreshTripList(queryClient);
   };
 
   const record = useMutation({

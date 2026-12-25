@@ -1927,6 +1927,7 @@
     "markdownHint": "Markdown 対応：# 見出し、- リスト、- [ ] タスク、**太字**",
     "previewEmpty": "プレビューする内容がありません",
     "saveFailed": "操作に失敗しました。接続を確認して再試行してください。",
+    "sending": "メモを保存中…",
     "inputLabel": "メモの内容"
   },
   "album": {
@@ -2515,8 +2516,13 @@
     "reload": "再読み込み",
     "pending": "同期待ち",
     "legacyDraft": "旧バージョンで保存されたため送信できません。すでに記録されている可能性があるので、支出一覧を確認してからエクスポートまたは破棄してください。",
-    "queuedTitle": "支出を一時保存しました",
-    "queuedMessage": "この端末に保存しました。接続できると自動で同期します。",
+    "savingShort": "保存中",
+    "savingExpense": "支出を保存中…",
+    "savedExpense": "支出を保存しました",
+    "expenseNeedsReview": "支出を記録できませんでした。保存した内容をご確認ください。",
+    "checkingExpenses": "支出{count}件を確認中です。再入力せずにお待ちください。",
+    "queuedTitle": "支出をこの端末に保存しました",
+    "queuedMessage": "オフラインです。再接続すると自動で送信します。",
     "writeUnavailableTitle": "オフラインでは編集できません",
     "writeUnavailableMessage": "編集と削除には接続が必要です。再接続後にもう一度お試しください。",
     "draftsMessage": "{count} 件の支出が同期待ち、または確認が必要です。入力内容は保存済みです。",
@@ -2525,6 +2531,7 @@
     "editDraft": "編集して再送信",
     "exportDraft": "下書きをエクスポート",
     "discardDraft": "下書きを破棄",
+    "discardFailed": "この記録を削除できませんでした。後でもう一度お試しください。",
     "discardDraftConfirm": "この下書きと端末に保存された入力内容を削除しますか？",
     "draftAccessMessage": "編集には旅行メンバーの読み込みが必要です。旅行にアクセスできなくても、保存した入力内容をエクスポートできます。"
   },
@@ -2775,8 +2782,8 @@
     "baseCurrency": "帳簿の基準通貨",
     "immutable": "作成後は固定です。分割、返済、予算にこの通貨を使用します。",
     "precision": "帳簿金額は {currency} で、小数点以下2桁まで記録します（JPYも含む）。",
-    "pendingWrite": "確定済みの操作の結果を確認してください。同じ旅行の次の操作は復元後に送信できます。",
-    "recover": "確認して復元",
+    "pendingWrite": "前回の変更はまだ確認できていません。再送信する前に結果をご確認ください。",
+    "recover": "結果を確認",
     "onlineOnly": "接続してからこの帳簿に送信してください。",
     "legacyDraft": "この端末にアカウント情報のない旧版の下書きが残っています。別のアカウントへの読み込みを防ぐため、自動復元しません。",
     "rateEquation": "1 {currency} = {rate} {baseCurrency}",
@@ -2786,7 +2793,7 @@
     "amount": "金額",
     "wait": "サーバーの待機期限が終了してから元の操作を確認してください。",
     "storageInvalid": "確定した操作の保存記録を読み取れません。ブラウザーのデータを保持し、保存機能を修復してから確認してください。",
-    "writeUnknown": "結果が未確認です。この記録を保持し、後で元の操作を確認してください。",
+    "writeUnknown": "まだ確認が取れていません。再入力せず、後ほど結果をご確認ください。",
     "writeRejected": "この操作は拒否されました。データを再読み込みし、修正してから再確認してください。",
     "RESOURCE_GONE": "この記録は削除されました。旅行を再読み込みしてください。",
     "RESOURCE_CHANGED": "他の人が変更しました。再読み込みして再確認してください。",
@@ -2805,7 +2812,7 @@
       "currency_set": "記帳通貨を設定",
       "activities_delete": "アクティビティの一括削除"
     },
-    "retryOriginal": "結果が見つかりません。未送信とは限りません。同じ UUID と内容で明示的に再試行できます。",
+    "retryOriginal": "まだ結果がありません。新たに削除せず、同じ操作を再試行してください。",
     "retryOriginalAction": "元の削除リクエストを再試行"
   },
   "reportCurrency": {

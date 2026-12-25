@@ -410,7 +410,7 @@ describe('QueryProvider offline startup', () => {
             release = resolve;
           })
       );
-      let second!: Promise<void>;
+      let second!: ReturnType<typeof mounted.result.current.create.enqueue>;
       act(() => {
         second = mounted.result.current.create.enqueue(vars);
       });

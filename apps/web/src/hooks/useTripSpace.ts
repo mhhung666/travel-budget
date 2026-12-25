@@ -69,7 +69,7 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
 
   // The form decides whether to close or continue after the journal acknowledges this entry.
   const handleAddExpense = async (data: ExpenseFormData) => {
-    await expenseMutations.create.enqueue({
+    return expenseMutations.create.enqueue({
       tripId,
       contractVersion: 2,
       input: {

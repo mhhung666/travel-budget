@@ -99,6 +99,9 @@ export interface ConfirmedWebEntry {
   savedAt: number;
 }
 export const confirmedWebKey = ['confirmedWebWrites'] as const;
+// Ephemeral UI state under the non-persisted journal prefix. A reload must
+// always expose any still-pending entry for recovery.
+export const sendingWebKey = [...confirmedWebKey, 'sending'] as const;
 export const MAX_CONFIRMED_TERMINAL_ENTRIES = 50;
 export const CONFIRMED_TERMINAL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const KNOWN_OPERATIONS = new Set<ConfirmedWebWrite['operation']>([
@@ -124,7 +127,10 @@ export function bindConfirmedWebWrites(client: QueryClient, scope: string) {
     active: true,
     ...(previous?.key === key ? { waitUntil: previous.waitUntil } : {}),
   });
-  if (previous) void client.resetQueries({ queryKey: confirmedWebKey, exact: true });
+  if (previous) {
+    client.setQueryData(sendingWebKey, []);
+    void client.resetQueries({ queryKey: confirmedWebKey, exact: true });
+  }
 }
 /** Opaque login-generation guard; callers cannot carry a late result into a new binding. */
 export function captureConfirmedWebScope(client: QueryClient): () => boolean {
@@ -504,16 +510,23 @@ export async function confirmWebWrite(
       throw new Error('ledger.pendingWrite');
   }
   if (!owner()) throw new Error('UNAUTHORIZED');
-  const { entry: durable, existed } = await writeEntry(
-    client,
-    { version: 2, request: structuredClone(request), status: 'pending', savedAt: Date.now() },
-    true
-  );
-  onPersisted?.(durable);
-  return resumeConfirmedWebWrite(client, durable, {
-    retryNotFound: true,
-    skipInitialLookup: !existed,
-  });
+  const id = request.body.client_request_id;
+  client.setQueryData<string[]>(sendingWebKey, (ids = []) => [...ids, id]);
+  try {
+    const { entry: durable, existed } = await writeEntry(
+      client,
+      { version: 2, request: structuredClone(request), status: 'pending', savedAt: Date.now() },
+      true
+    );
+    onPersisted?.(durable);
+    return await resumeConfirmedWebWrite(client, durable, {
+      retryNotFound: true,
+      skipInitialLookup: !existed,
+    });
+  } finally {
+    if (owner())
+      client.setQueryData<string[]>(sendingWebKey, (ids) => ids?.filter((item) => item !== id));
+  }
 }
 export async function assertNoConfirmedWebWrite(client: QueryClient, tripId: string) {
   if (!bindings.has(client)) return; // Standalone clients have no durable application journal.

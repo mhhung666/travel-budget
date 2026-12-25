@@ -42,8 +42,7 @@ interface UpdateNoteData {
 }
 
 /**
- * 隨手記 mutations。create/remove/plan 為 invalidate-on-success 模式（同
- * useChecklistMutations）；`update` 改為 optimistic——內文 task checkbox
+ * 隨手記 mutations。新增先套用回傳紀錄，再重讀伺服器排序；`update` 改為 optimistic——內文 task checkbox
  * 點了要即時打勾（roundtrip 後才勾會像壞掉），釘選切換也順帶受惠。
  * `plan`（轉成行程活動）另外 invalidate 行程查詢，讓行程分頁同步出現新活動。
  * Online-only：離線時失敗由呼叫端 toast（僅支出建立有離線佇列）。
@@ -56,7 +55,14 @@ export function useNoteMutations(tripId: string) {
   const create = useMutation({
     mutationFn: ({ text, attachments }: CreateNoteData) =>
       unwrap(createNote(tripId, { text, attachments })),
-    onSuccess: invalidate,
+    onSuccess: async (note) => {
+      await queryClient.cancelQueries({ queryKey: notesKey });
+      queryClient.setQueryData<TripNote[]>(notesKey, (notes) => {
+        if (!notes || notes.some((n) => n.id === note.id)) return notes;
+        return [...notes.filter((n) => n.pinned), note, ...notes.filter((n) => !n.pinned)];
+      });
+      void invalidate();
+    },
   });
 
   const update = useMutation({
@@ -81,7 +87,11 @@ export function useNoteMutations(tripId: string) {
       return { previous };
     },
     onError: (_err, _vars, ctx) => {
-      if (ctx?.previous) queryClient.setQueryData(notesKey, ctx.previous);
+      const before = ctx?.previous?.find((note) => note.id === _vars.noteId);
+      if (before)
+        queryClient.setQueryData<TripNote[]>(notesKey, (notes) =>
+          notes?.map((note) => (note.id === before.id ? before : note))
+        );
     },
     onSettled: invalidate,
   });

@@ -10,7 +10,8 @@ import {
 } from '@/actions';
 import type { ActionResult, ErrorCode } from '@/actions';
 import { tripKeys } from './keys';
-import type { ActivityType, ExpenseAttachment, Location } from '@/types';
+import { invalidateOtherTripRoute } from './tripListCache';
+import type { ActivityType, ExpenseAttachment, ItineraryDay, Location } from '@/types';
 import { MAX_ACTIVITIES_PER_DAY } from '@/lib/itineraryLimits';
 import { ActionQueryError, unwrapActionResult } from '@/lib/actionQuery';
 import { useTranslations } from 'next-intl';
@@ -63,8 +64,8 @@ type UpdateDayInput = Partial<DayInput> & { expected_revision: number };
 
 /**
  * Itinerary create/update/delete mutations for a trip.
- * Each invalidates the trip's itinerary query on success, triggering a
- * background refetch (replacing the manual reload() call).
+ * Publish the returned revision before callers close the sheet or toast.
+ * A follow-up read still reconciles changes from other administrators.
  */
 export function useItineraryMutations(tripId: string) {
   const t = useTranslations('itinerary');
@@ -72,6 +73,23 @@ export function useItineraryMutations(tripId: string) {
   const queryClient = useQueryClient();
   const invalidateItinerary = () =>
     queryClient.invalidateQueries({ queryKey: tripKeys.itinerary(tripId) });
+  const publishDay = async (day: ItineraryDay | string) => {
+    const key = tripKeys.itinerary(tripId);
+    await queryClient.cancelQueries({ queryKey: key });
+    queryClient.setQueryData<ItineraryDay[]>(key, (days) => {
+      // Do not create a partial itinerary or resurrect an evicted private query.
+      if (!days) return;
+      if (typeof day === 'string') return days.filter((row) => row.id !== day);
+      const previous = days.find((row) => row.id === day.id);
+      if (previous && previous.revision > day.revision) return days;
+      return [...days.filter((row) => row.id !== day.id), day].sort(
+        (a, b) => a.day_number - b.day_number
+      );
+    });
+    invalidateOtherTripRoute(queryClient, tripId);
+    void invalidateItinerary();
+    void queryClient.invalidateQueries({ queryKey: tripKeys.activity(tripId) });
+  };
   const invalidateLinks = () => {
     void queryClient.invalidateQueries({ queryKey: tripKeys.expenses(tripId) });
     void queryClient.invalidateQueries({ queryKey: tripKeys.activityExpenses(tripId) });
@@ -118,8 +136,8 @@ export function useItineraryMutations(tripId: string) {
         unwrap(createItineraryDay(tripId, data))
       ),
     onError: reportCreateError,
-    onSuccess: () => {
-      invalidateItinerary();
+    onSuccess: async (day) => {
+      await publishDay(day);
       invalidatePhotos();
     },
   });
@@ -130,8 +148,8 @@ export function useItineraryMutations(tripId: string) {
         unwrap(updateItineraryDay(tripId, dayId, data))
       ),
     onError: reportUpdateError,
-    onSuccess: (_day, { data }) => {
-      invalidateItinerary();
+    onSuccess: async (day, { data }) => {
+      await publishDay(day);
       if (data.activities !== undefined) invalidateLinks();
       // 行程日地點變動會同步借用此地點的相片座標。
       if (data.location !== undefined) invalidatePhotos();
@@ -144,8 +162,8 @@ export function useItineraryMutations(tripId: string) {
         unwrap(mutateItineraryActivity(tripId, dayId, data))
       ),
     onError: reportUpdateError,
-    onSuccess: (_result, { data }) => {
-      void invalidateItinerary();
+    onSuccess: async (day, { data }) => {
+      await publishDay(day);
       if (data.operation === 'delete') invalidateLinks();
     },
   });
@@ -155,8 +173,8 @@ export function useItineraryMutations(tripId: string) {
       assertNoConfirmedWebWrite(queryClient, tripId).then(() =>
         unwrap(deleteItineraryDay(tripId, dayId))
       ),
-    onSuccess: () => {
-      invalidateItinerary();
+    onSuccess: async (_, id) => {
+      await publishDay(id);
       invalidatePhotos();
       invalidateLinks();
       void queryClient.invalidateQueries({ queryKey: tripKeys.stats(tripId) });

@@ -178,7 +178,7 @@ export function TripToday({
               className="text-[var(--ticket)] after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
               aria-label={budget('title')}
               aria-haspopup="dialog"
-              onClick={openBudget}
+              onClick={() => openBudget()}
             >
               <ChevronRight aria-hidden className="size-5" />
             </button>

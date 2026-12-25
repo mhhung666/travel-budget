@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { useExpenseOutbox } from '@/hooks/useExpenseOutbox';
@@ -98,7 +99,20 @@ export function ExpenseDraftRecovery() {
   const [editing, setEditing] = useState<ExpenseOutboxEntry>();
   const [error, setError] = useState('');
   const failed = Object.values(data).filter((entry) => entry.status !== 'done');
+  const online = useOnlineStatus();
+  const [delayed, setDelayed] = useState(false);
+  const saving =
+    online &&
+    failed.length > 0 &&
+    failed.every((entry) => entry.status === 'pending' && !isLegacyExpenseRequest(entry.vars));
+  // A quick online submission is ordinary progress, not a draft to recover.
+  // Long waits, disconnections and rejected entries must remain accessible.
+  useEffect(() => {
+    const timer = setTimeout(() => setDelayed(saving), saving ? 3000 : 0);
+    return () => clearTimeout(timer);
+  }, [saving]);
   if (!failed.length && !editing) return null;
+  if (saving && !delayed && !editing && !open) return null;
   return (
     <>
       <div
@@ -106,7 +120,7 @@ export function ExpenseDraftRecovery() {
         className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm [overflow-wrap:anywhere]"
       >
         <span className="min-w-0 flex-[1_1_14rem]">
-          {t('draftsMessage', { count: failed.length })}
+          {t(saving ? 'checkingExpenses' : 'draftsMessage', { count: failed.length })}
         </span>
         <Button
           size="sm"
@@ -133,7 +147,9 @@ export function ExpenseDraftRecovery() {
                   {entry.vars.input.original_amount}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {legacy ? t('legacyDraft') : (entry.error ?? t('pending'))}
+                  {legacy
+                    ? t('legacyDraft')
+                    : t(entry.status === 'failed' ? 'expenseNeedsReview' : 'pending')}
                 </p>
                 <div className="flex flex-wrap gap-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:max-w-full [&>button]:whitespace-normal">
                   {entry.status === 'failed' && (
@@ -149,8 +165,8 @@ export function ExpenseDraftRecovery() {
                       if (!window.confirm(t('discardDraftConfirm'))) return;
                       try {
                         await saveExpenseOutbox(client, entry.vars, entry.context, 'done');
-                      } catch (err) {
-                        setError(err instanceof Error ? err.message : String(err));
+                      } catch {
+                        setError(t('discardFailed'));
                       }
                     }}
                   >
