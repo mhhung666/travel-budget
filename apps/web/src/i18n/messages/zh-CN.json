@@ -105,6 +105,10 @@
     }
   },
   "assistants": {
+    "reviewHeading": "待审核草稿",
+    "reviewEmpty": "目前没有待审核的草稿。助手发来的新草稿会显示在这里。",
+    "reviewUnavailable": "暂时无法获取待审核的草稿，请刷新。",
+    "reviewRefresh": "刷新草稿",
     "pendingAiDrafts": "{count} 份 AI 草稿待审核",
     "draftExpiry": "{date} 到期",
     "otherDrafts": "另外 {count} 份草稿",
@@ -118,6 +122,7 @@
       "reviewed": "人工审核",
       "all": "所有操作记录",
       "detail": "查看明细",
+      "changeCount": "更改 {count} 项",
       "retention": "显示有效连接的操作，从请求创建起保留 31 天。",
       "assistant": "助手",
       "trip": "旅行",

@@ -10,6 +10,7 @@ import { logger } from '@/lib/logger';
 import { rejected, type OAuthDiagnostic } from './diagnostics';
 import {
   allTripAccess,
+  coversMutation,
   isCreationScope,
   scopeList,
   mutationScope,
@@ -353,34 +354,16 @@ export async function draftGrant(
 ) {
   const row = await activeGrant(db, config, ref.grantId, ref.clientId, session);
   if (!row || !row.generation || row.actorId !== ref.actorId) return null;
-  const needed = mutationScope(kind, ref.direct);
-  const extras = !extra ? [] : Array.isArray(extra) ? extra : [extra];
-  if (ref.direct && !row.scope?.split(' ').includes(needed)) return null;
-  const grantedScopeList = row.scope?.split(' ') ?? [];
-  // An expense may refer to a specific stop only with itinerary access on this same trip.
-  if (
-    extras.some(
-      (s) =>
-        (!s.startsWith(kind + ':') && !(kind === 'expenses' && s === 'itinerary:read')) ||
-        !grantedScopeList.includes(s)
-    )
-  )
-    return null;
-  const covers = (scopes: TripScope[]) =>
-    hasScope(scopes, needed) && extras.every((s) => hasScope(scopes, s));
+  if (!coversMutation(row, kind, ref, extra)) return null;
   if (kind === 'trip-create') {
     // A pending creation has no parent. Replaying the result still requires membership.
-    if (!row.allTripScopes || !covers(row.allTripScopes)) return null;
     if (ref.tripId && !(await memberTrips(db, row.actorId, [ref.tripId], session)).length)
       return null;
-  } else {
+  } else if (row.allTripScopes !== undefined || kind === 'trip-settings') {
     if (!ref.tripId) return null;
-    const scopes = row.allTripScopes ?? row.trips.find((t) => t.tripId === ref.tripId)?.scopes;
-    if (!scopes || !covers(scopes)) return null;
-    if (row.allTripScopes !== undefined || kind === 'trip-settings') {
-      const [membership] = await memberTrips(db, row.actorId, [ref.tripId], session);
-      if (!membership || (requiresAdmin(needed) && !membership.isAdmin)) return null;
-    }
+    const [membership] = await memberTrips(db, row.actorId, [ref.tripId], session);
+    if (!membership || (requiresAdmin(mutationScope(kind, ref.direct)) && !membership.isAdmin))
+      return null;
   }
   if (session) {
     const result = await grants(db).updateOne(

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Unplug } from 'lucide-react';
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { MuseSetup } from './MuseSetup';
 import { AssistantTime } from './AssistantTime';
+import { AssistantReviewInbox, type ReviewLink } from './AssistantReviewInbox';
 
 type Connection = {
   id: string;
@@ -29,7 +30,6 @@ type Connection = {
   summary: string;
   count: number;
   permissions: ReactNode;
-  drafts: ReactNode;
   editor: ReactNode;
   revoke: () => Promise<'revoked' | 'inactive' | 'failed'>;
 };
@@ -37,11 +37,11 @@ type Connection = {
 export function AssistantConnections({
   connections,
   endpoint,
-  nextDraftExpiry,
+  reviews,
 }: {
   connections: Connection[];
   endpoint?: string;
-  nextDraftExpiry?: number;
+  reviews: ReviewLink[] | null;
 }) {
   const t = useTranslations('assistants');
   const router = useRouter();
@@ -50,15 +50,6 @@ export function AssistantConnections({
   const [target, setTarget] = useState<string>();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  // Refresh the server-rendered links and the permission editor's affected count together.
-  useEffect(() => {
-    if (nextDraftExpiry === undefined) return;
-    const timer = window.setTimeout(
-      () => router.refresh(),
-      Math.max(0, nextDraftExpiry - Date.now())
-    );
-    return () => window.clearTimeout(timer);
-  }, [nextDraftExpiry, router]);
   const active = connections.filter((c) => !removed.includes(c.id));
   const current = active.find((c) => c.id === target);
   const identity = (c: Connection) => c.name + ' · #' + c.id.slice(-8);
@@ -98,6 +89,10 @@ export function AssistantConnections({
       <p aria-live="polite" className="mb-4 text-sm font-medium text-primary empty:hidden">
         {notice}
       </p>
+      <AssistantReviewInbox
+        drafts={reviews?.filter((d) => !removed.includes(d.grantId)) ?? null}
+        connections={active.map((c) => ({ id: c.id, name: identity(c) }))}
+      />
       <MuseSetup endpoint={endpoint} connected={active.length > 0} />
       {!active.length && !endpoint && <p className="text-sm text-muted-foreground">{t('empty')}</p>}
       {active.length > 1 && (
@@ -143,12 +138,12 @@ export function AssistantConnections({
             {c.permissions}
           </details>
           {c.count > 0 && (
-            <details open className="rounded-xl bg-primary/5 px-3">
-              <summary className="cursor-pointer py-3 text-sm font-semibold text-primary">
-                {t('permissions.pendingCount', { count: c.count })}
-              </summary>
-              {c.drafts}
-            </details>
+            <a
+              href="#pending-reviews"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline"
+            >
+              {t('permissions.pendingCount', { count: c.count })}
+            </a>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             {c.editor}
@@ -189,7 +184,10 @@ export function AssistantConnections({
               <AlertDialogDescription asChild>
                 <div className="space-y-2">
                   <p className="break-words font-medium text-foreground">
-                    {current.range} · {t('permissions.pendingCount', { count: current.count })}
+                    {current.range} ·{' '}
+                    {reviews === null
+                      ? t('reviewUnavailable')
+                      : t('permissions.pendingCount', { count: current.count })}
                   </p>
                   {connectionTimes(current)}
                   <p>{t('permissions.consequences')}</p>

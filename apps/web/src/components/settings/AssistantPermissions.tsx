@@ -271,7 +271,7 @@ export function PermissionEditor({
   allowed: string[];
   initial?: TripScope[];
   legacyDefaults: TripScope[];
-  draftRequirements?: TripScope[][];
+  draftRequirements?: TripScope[][] | null;
   requestedUpgrade?: { scopes: TripScope[]; until: string; endpoint?: string };
   save: (previous: EditResult, data: FormData) => Promise<EditResult>;
 }) {
@@ -282,7 +282,7 @@ export function PermissionEditor({
   const removed = initial?.filter((s) => !selected.includes(s)) ?? [];
   const added = selected.filter((s) => !initial?.includes(s));
   const verify = initial === undefined || added.length > 0;
-  const affected = draftRequirements.filter((required) =>
+  const affected = (draftRequirements ?? []).filter((required) =>
     required.some((s) => !selected.includes(s))
   ).length;
   const external = selected.some((s) => !allowed.includes(s));
@@ -409,6 +409,9 @@ export function PermissionEditor({
         </label>
       ) : (
         <input name="allTrips" type="hidden" value="on" />
+      )}
+      {draftRequirements === null && (
+        <p className="text-sm font-medium text-destructive-text">{labels('reviewUnavailable')}</p>
       )}
       {affected > 0 && (
         <p className="text-sm font-medium text-destructive">{t('affected', { count: affected })}</p>

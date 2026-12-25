@@ -1,4 +1,4 @@
-import type { ExtraScope } from './access';
+import type { ExtraScope, MutationKind } from './access';
 import { ledgerLabels } from './permissions';
 import type { mongo } from 'mongoose';
 
@@ -23,6 +23,26 @@ export type HistoryRow = {
   kind?: 'expenses' | 'repayment' | 'trip-create' | 'trip-settings';
   rows?: (Partial<Decision> & { date: string; restoredAt?: Date })[];
 } & Partial<Decision>;
+
+export function activityKind(
+  source: (typeof sources)[number],
+  row: HistoryRow
+): MutationKind | null {
+  switch (source) {
+    case 'ledger':
+      return row.kind === 'expenses' || row.kind === 'repayment' ? row.kind : null;
+    case 'trip':
+      return row.kind === 'trip-create' || row.kind === 'trip-settings' ? row.kind : null;
+    case 'member':
+      return 'members';
+    case 'checklist':
+      return 'checklists';
+    case 'note':
+      return 'notes';
+    default:
+      return source;
+  }
+}
 
 export function activityFeature(source: (typeof sources)[number], row: HistoryRow) {
   if (source === 'member') return 'members';
@@ -166,6 +186,8 @@ export async function recentActivity(
           return [
             {
               source,
+              kind: activityKind(source, row),
+              extra: row.requiredScopes ?? row.requiredScope,
               id: row._id,
               restoredAt: restoredAt ?? row.restoredAt,
               key: source + row._id + (date ?? ''),

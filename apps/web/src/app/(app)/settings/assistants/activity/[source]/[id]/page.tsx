@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { expenseCategories } from '@travel-budget/contracts';
+import { AssistantTime } from '@/components/settings/AssistantTime';
 import { ROUTES } from '@/constants/routes';
 import { getSession } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -99,8 +100,6 @@ export default async function Activity({ params, searchParams }: Props) {
       revalidatePath(url);
     return 'restored';
   }
-  const time = (d: Date) =>
-    format.dateTime(d, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
   const categoryName = (label: string) =>
     expenseCategories.some((c) => c === label) ? category(label) : label;
   return (
@@ -113,11 +112,15 @@ export default async function Activity({ params, searchParams }: Props) {
         {detail.tripName} · {detail.clientName}
       </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        {t(detail.direct ? 'activity.direct' : 'activity.reviewed')} · {time(detail.decidedAt)}
+        {t(detail.direct ? 'activity.direct' : 'activity.reviewed')} ·{' '}
+        <AssistantTime value={detail.decidedAt.toISOString()} />
       </p>
       {detail.changes.length ? (
         <section className="mt-5 divide-y overflow-hidden rounded-2xl border bg-card">
-          <div className="grid grid-cols-2 gap-8 bg-muted/60 px-4 py-3 text-sm font-medium">
+          <div
+            aria-hidden
+            className="hidden grid-cols-2 gap-8 bg-muted/60 px-4 py-3 text-sm font-medium sm:grid"
+          >
             <span>{t('activity.before')}</span>
             <span>{t('activity.after')}</span>
           </div>
@@ -148,26 +151,41 @@ export default async function Activity({ params, searchParams }: Props) {
                       : value;
               return (
                 <div key={i} className="px-4 py-4">
-                  <h2 className="mb-2 break-words text-xs font-medium text-muted-foreground">
+                  <h2 className="wrap-anywhere text-sm font-medium">
                     {t('activity.fields.' + field)}
                     {label
                       ? ' · ' + (field === 'categoryBudget' ? categoryName(label) : label)
                       : ''}
                   </h2>
                   {!summaryOnly && (
-                    <div className="grid grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)] items-center gap-2 whitespace-pre-wrap break-words text-sm tabular-nums">
-                      <span className="text-muted-foreground">
-                        {render(before)}
-                        {beforeType && ' · ' + activityType(beforeType)}
-                        {beforeTravelTime && estimate(beforeTravelTime)}
-                      </span>
-                      <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
-                      <span className="font-medium">
-                        {render(after)}
-                        {afterType && ' · ' + activityType(afterType)}
-                        {afterTravelTime && estimate(afterTravelTime)}
-                      </span>
-                    </div>
+                    <dl className="mt-2 grid gap-2 text-sm tabular-nums sm:grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)] sm:items-center">
+                      <div
+                        className={before == null || before === '' ? 'hidden sm:block' : undefined}
+                      >
+                        <dt className="text-xs text-muted-foreground sm:sr-only">
+                          {t('activity.before')}
+                        </dt>
+                        <dd className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+                          {render(before)}
+                          {beforeType && ' · ' + activityType(beforeType)}
+                          {beforeTravelTime && estimate(beforeTravelTime)}
+                        </dd>
+                      </div>
+                      <ArrowRight
+                        aria-hidden
+                        className="hidden size-4 text-muted-foreground sm:block"
+                      />
+                      <div>
+                        <dt className="text-xs text-muted-foreground sm:sr-only">
+                          {t('activity.after')}
+                        </dt>
+                        <dd className="font-medium whitespace-pre-wrap wrap-anywhere">
+                          {render(after)}
+                          {afterType && ' · ' + activityType(afterType)}
+                          {afterTravelTime && estimate(afterTravelTime)}
+                        </dd>
+                      </div>
+                    </dl>
                   )}
                 </div>
               );
@@ -180,7 +198,7 @@ export default async function Activity({ params, searchParams }: Props) {
       {detail.restoredAt ? (
         <p role="status" className="mt-5 flex items-center gap-2 text-sm font-medium">
           <CheckCircle2 className="size-4" />
-          {t('activity.restored')} · {time(detail.restoredAt)}
+          {t('activity.restored')} · <AssistantTime value={detail.restoredAt.toISOString()} />
         </p>
       ) : detail.canUndo ? (
         <UndoForm undo={undo} />

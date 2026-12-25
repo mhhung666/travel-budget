@@ -105,6 +105,10 @@
     }
   },
   "assistants": {
+    "reviewHeading": "確認待ちの下書き",
+    "reviewEmpty": "確認待ちの下書きはありません。アシスタントからの新しい下書きはここに表示されます。",
+    "reviewUnavailable": "下書きを読み込めませんでした。更新してください。",
+    "reviewRefresh": "下書きを更新",
     "pendingAiDrafts": "AI の下書き {count} 件を確認",
     "draftExpiry": "期限 {date}",
     "otherDrafts": "ほかの下書き {count} 件",
@@ -118,6 +122,7 @@
       "reviewed": "確認済み",
       "all": "すべての操作履歴",
       "detail": "詳細を表示",
+      "changeCount": "{count} 件の変更",
       "retention": "有効な接続の操作履歴は、リクエストの作成から31日間保存されます。",
       "assistant": "アシスタント",
       "trip": "旅行",

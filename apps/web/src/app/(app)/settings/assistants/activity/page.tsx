@@ -1,7 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { activitySummaries } from '@/lib/mcp/activitySummaries';
+import { AssistantActivitySummary } from '@/components/settings/AssistantActivitySummary';
+import { AssistantTime } from '@/components/settings/AssistantTime';
 import { ROUTES } from '@/constants/routes';
 import { getSession } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -19,7 +22,6 @@ export default async function History({ searchParams }: { searchParams: Promise<
   const { userId: actor } = session;
   const db = (await dbConnect()).connection.db!;
   const t = await getTranslations('assistants');
-  const format = await getFormatter();
   const params = await searchParams;
   const records = await connections(db, actor, session.authVersion ?? 0);
   const trips = await memberTrips(
@@ -44,6 +46,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
         feature,
         page,
       });
+  const summaries = await activitySummaries(db, actor, records, trips, rows);
   const link = (n: number) => ({
     pathname: ROUTES.ASSISTANT_HISTORY,
     query: { grant, trip: tripId, feature, page: n },
@@ -62,7 +65,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
       <h1 className="mt-3 text-2xl font-bold">{t('activity.all')}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{t('activity.retention')}</p>
       <form className="my-5 grid gap-3 rounded-2xl border bg-card p-4 text-sm sm:grid-cols-3">
-        <label>
+        <label className="min-w-0">
           {t('activity.assistant')}
           <select name="grant" defaultValue={grant ?? ''} className={select}>
             <option value="">{t('activity.any')}</option>
@@ -73,7 +76,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
             ))}
           </select>
         </label>
-        <label>
+        <label className="min-w-0">
           {t('activity.trip')}
           <select name="trip" defaultValue={tripId ?? ''} className={select}>
             <option value="">{t('activity.any')}</option>
@@ -84,7 +87,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
             ))}
           </select>
         </label>
-        <label>
+        <label className="min-w-0">
           {t('activity.feature')}
           <select name="feature" defaultValue={feature ?? ''} className={select}>
             <option value="">{t('activity.any')}</option>
@@ -114,9 +117,6 @@ export default async function History({ searchParams }: { searchParams: Promise<
       )}
       <ul className="divide-y">
         {rows.slice(0, pageSize).map((row) => {
-          const time = (d: Date) =>
-            format.dateTime(d, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) +
-            ' UTC';
           const available = row.tripId && names.has(row.tripId) && row.status === 'applied';
           const body = (
             <div className="min-w-0 flex-1">
@@ -129,21 +129,19 @@ export default async function History({ searchParams }: { searchParams: Promise<
                   {t('activity.' + row.status)}
                 </span>
               </div>
+              <AssistantActivitySummary summary={summaries.get(row.key)} />
               <p className="mt-1 break-words text-sm">
                 {records.find((g) => g._id === row.grantId)?.clientName} ·{' '}
                 {row.tripId
                   ? (names.get(row.tripId) ?? t('unavailable'))
                   : t('permissions.features.tripCreate')}
               </p>
-              <time
-                dateTime={row.decidedAt.toISOString()}
-                className="text-xs text-muted-foreground"
-              >
-                {time(row.decidedAt)}
-              </time>
+              <span className="text-xs text-muted-foreground">
+                <AssistantTime value={row.decidedAt.toISOString()} />
+              </span>
               {row.restoredAt && (
                 <p className="mt-1 text-xs text-primary">
-                  {t('activity.restored')} · {time(row.restoredAt)}
+                  {t('activity.restored')} · <AssistantTime value={row.restoredAt.toISOString()} />
                 </p>
               )}
             </div>
@@ -157,7 +155,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
                   href={ROUTES.ASSISTANT_ACTIVITY(row.source, row.id, row.date)}
                 >
                   {body}
-                  <ChevronRight aria-hidden className="size-5 text-muted-foreground" />
+                  <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
                 </Link>
               ) : (
                 <div className="p-3">{body}</div>

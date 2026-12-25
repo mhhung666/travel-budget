@@ -690,6 +690,70 @@ it('rejects a stale consent form after ten minutes or a password change', async 
   expect(mock.approve).not.toHaveBeenCalled();
 });
 
+it('keeps a visible, refreshable review inbox when empty without claiming zero after a failed read', async () => {
+  mock.connections.mockResolvedValueOnce([]);
+  const { unmount } = render(await Assistants());
+  expect(screen.getByRole('heading', { name: /reviewHeading/ })).toHaveTextContent('0');
+  expect(screen.getByText('reviewEmpty')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'reviewRefresh' }));
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  unmount();
+  mock.connections.mockResolvedValueOnce([
+    {
+      _id: 'g',
+      clientName: 'Demo',
+      ...registered,
+      expiresAt: new Date(Date.now() + 60000),
+      scope: 'trips:read budget:read budget:draft',
+      trips: [],
+      allTripScopes: ['budget:read', 'budget:draft'],
+    },
+  ]);
+  mock.pending.mockRejectedValueOnce(new Error('private service error'));
+  render(await Assistants());
+  expect(screen.getByRole('heading', { name: 'reviewHeading' })).not.toHaveTextContent('0');
+  expect(screen.getByRole('alert')).toHaveTextContent('reviewUnavailable');
+  expect(screen.queryByText(/private service error/)).toBeNull();
+  await openRevoke();
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('reviewUnavailable');
+  expect(screen.getByRole('alertdialog')).not.toHaveTextContent('permissions.pendingCount');
+});
+
+it('counts reviews across trips and shows the earliest deadlines before the expandable links', async () => {
+  mock.connections.mockResolvedValueOnce([
+    {
+      _id: 'g',
+      clientName: 'Demo',
+      ...registered,
+      expiresAt: new Date(Date.now() + 600000),
+      scope: 'trips:read budget:read budget:draft',
+      trips: [],
+      allTripScopes: ['budget:read', 'budget:draft'],
+    },
+  ]);
+  mock.pending.mockResolvedValueOnce(
+    [3, 1, 2].map((n) => ({
+      _id: 'draft' + n,
+      grantId: 'g',
+      clientId: 'muse',
+      tripId: '1',
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 60000 * n),
+    }))
+  );
+  render(await Assistants());
+  const inbox = within(screen.getByRole('region', { name: /reviewHeading/ }));
+  expect(inbox.getByRole('heading')).toHaveTextContent('3');
+  const links = inbox.getAllByRole('link');
+  expect(links[0]).toHaveAttribute('href', '/settings/assistants/budget/draft1');
+  expect(links[1]).toHaveAttribute('href', '/settings/assistants/budget/draft2');
+  fireEvent.click(inbox.getByText('otherDrafts'));
+  expect(inbox.getAllByRole('link')[2]).toHaveAttribute(
+    'href',
+    '/settings/assistants/budget/draft3'
+  );
+});
+
 it('hides downgraded deletions and refreshes when the remaining edit link expires', async () => {
   vi.useFakeTimers();
   const link = {

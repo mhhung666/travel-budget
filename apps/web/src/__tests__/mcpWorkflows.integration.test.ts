@@ -10,6 +10,7 @@ import { getLedgerSettlement } from '@/actions/settlement.actions';
 import { withLedgerV2 } from '@/lib/ledger';
 import { allTripAccess, tripScopes, type OAuthGrant } from '@/lib/mcp/access';
 import { recentActivity } from '@/lib/mcp/activity';
+import { activitySummaries } from '@/lib/mcp/activitySummaries';
 import { activityDetail, undoActivity } from '@/lib/mcp/activityDetail';
 import { checklistReview, decideChecklist } from '@/lib/mcp/checklistDrafts';
 import { decideItinerary, itineraryReview } from '@/lib/mcp/itineraryDrafts';
@@ -1391,6 +1392,52 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     };
     expect(await invoke(alice, 'create_expense', input)).toMatchObject({ status: 'applied' });
   }
+
+  it('summarizes only applied, still-authorized changes without reading back a proposal or a note', async () => {
+    await sharedPurchase(1234.56);
+    const note = await pending(alice, 'note');
+    expect(await note.apply()).toBe('applied');
+    const { actorId, grantId } = alice;
+    const records = await history(alice);
+    const previews = async () =>
+      activitySummaries(
+        db,
+        actorId,
+        await grants.connections(db, actorId, 0),
+        await grants.memberTrips(db, actorId),
+        records
+      );
+    const lookup = (source: string) => records.find((record) => record.source === source)!.key;
+    const results = await previews();
+    expect(results.get(lookup('ledger'))).toMatchObject({
+      title: 'Local train',
+      currency: 'TWD',
+      amount: 1234.56,
+    });
+    expect(results.get(lookup('note'))).toEqual({ count: 1 });
+    expect(JSON.stringify([...results.values()])).not.toMatch(/Alice|Bob|Train|requestId/);
+    expect(
+      (
+        await activitySummaries(
+          db,
+          bob.actorId,
+          await grants.connections(db, bob.actorId, 0),
+          await grants.memberTrips(db, bob.actorId),
+          records
+        )
+      ).size
+    ).toBe(0);
+    const active = db.collection<{ _id: string; allTripScopes: string[]; revokedAt: Date | null }>(
+      'mcpoauthgrants'
+    );
+    await active.updateOne(
+      { _id: grantId },
+      { $set: { allTripScopes: ['notes:read', 'notes:draft'] } }
+    );
+    expect([...(await previews()).keys()]).toEqual([lookup('note')]);
+    await active.updateOne({ _id: grantId }, { $set: { revokedAt: new Date() } });
+    expect((await previews()).size).toBe(0);
+  });
 
   it('uses my shares, literal payment date and ledger currency for budget pace without group access', async () => {
     const budgetOnly: OAuthGrant = { ...alice, trips: [{ tripId, scopes: ['budget:read'] }] };

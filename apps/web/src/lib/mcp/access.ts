@@ -171,6 +171,35 @@ export const scopeList = z
   .max(tripScopes.length)
   .refine((scopes) => new Set(scopes).size === scopes.length && validScopes(scopes));
 
+// Shared by single-draft authorization and batched history display. Callers
+// still verify the live grant, actor, trip membership and role independently.
+export function coversMutation(
+  row: Pick<ReadGrant, 'trips'> & { scope: string; allTripScopes?: TripScope[] },
+  kind: MutationKind,
+  ref: { tripId: string | null; direct?: boolean },
+  extra?: ExtraScope | readonly ExtraScope[]
+) {
+  const needed = mutationScope(kind, ref.direct);
+  const extras = !extra ? [] : Array.isArray(extra) ? extra : [extra];
+  if (ref.direct && !row.scope?.split(' ').includes(needed)) return false;
+  const grantedScopeList = row.scope?.split(' ') ?? [];
+  // An expense may refer to a specific stop only with itinerary access on this same trip.
+  if (
+    extras.some(
+      (s) =>
+        (!s.startsWith(kind + ':') && !(kind === 'expenses' && s === 'itinerary:read')) ||
+        !grantedScopeList.includes(s)
+    )
+  )
+    return false;
+  const covers = (scopes: TripScope[]) =>
+    hasScope(scopes, needed) && extras.every((s) => hasScope(scopes, s));
+  if (kind === 'trip-create') return !!row.allTripScopes && covers(row.allTripScopes);
+  if (!ref.tripId) return false;
+  const scopes = row.allTripScopes ?? row.trips.find((t) => t.tripId === ref.tripId)?.scopes;
+  return !!scopes && covers(scopes);
+}
+
 export function allTripAccess(
   scopes: TripScope[],
   memberships: { id: string; isAdmin: boolean }[]

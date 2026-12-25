@@ -105,6 +105,10 @@
     }
   },
   "assistants": {
+    "reviewHeading": "待審核草稿",
+    "reviewEmpty": "目前沒有待審核的草稿。助理送來的新草稿會顯示在這裡。",
+    "reviewUnavailable": "暫時無法取得待審草稿，請重新整理。",
+    "reviewRefresh": "重新整理草稿",
     "pendingAiDrafts": "{count} 份 AI 草稿待審",
     "draftExpiry": "{date} 到期",
     "otherDrafts": "另外 {count} 份草稿",
@@ -118,6 +122,7 @@
       "reviewed": "人工審核",
       "all": "所有操作紀錄",
       "detail": "查看明細",
+      "changeCount": "變更 {count} 項",
       "retention": "顯示有效連線的操作，從請求建立起保留 31 天。",
       "assistant": "助理",
       "trip": "旅行",

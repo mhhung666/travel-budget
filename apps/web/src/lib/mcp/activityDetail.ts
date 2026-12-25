@@ -12,8 +12,8 @@ import { TripEntryError } from '@/lib/tripEntry';
 import { manageTrip } from '@/lib/tripManagement';
 import { TripWriteError, withTripWriteInDatabase } from '@/lib/tripWriteTransaction';
 import { writeBudgetInTripTransaction } from '@/lib/webSettingsWrite';
-import { type MutationKind, requiresAdmin, mutationScope } from './access';
-import { activityFeature, sources, type HistoryRow } from './activity';
+import { requiresAdmin, mutationScope } from './access';
+import { activityFeature, activityKind, sources, type HistoryRow } from './activity';
 import type { Audit } from './activityChanges';
 import { checkTiming } from './itineraryProposal';
 import { oauthConfig } from './oauth/config';
@@ -34,23 +34,6 @@ const targetSchema = z
     date: dateSchema.optional(),
   })
   .refine((t) => (t.source === 'itinerary') === !!t.date);
-
-function kindOf(source: (typeof sources)[number], row: Entry): MutationKind | null {
-  switch (source) {
-    case 'ledger':
-      return row.kind === 'expenses' || row.kind === 'repayment' ? row.kind : null;
-    case 'trip':
-      return row.kind === 'trip-create' || row.kind === 'trip-settings' ? row.kind : null;
-    case 'member':
-      return 'members';
-    case 'checklist':
-      return 'checklists';
-    case 'note':
-      return 'notes';
-    default:
-      return source;
-  }
-}
 
 async function ownedEntry(db: mongo.Db, actorId: string, input: unknown) {
   const target = targetSchema.safeParse(input).data;
@@ -83,7 +66,7 @@ async function ownedEntry(db: mongo.Db, actorId: string, input: unknown) {
     }
   );
   if (!row?.tripId) return null;
-  const kind = kindOf(source, row);
+  const kind = activityKind(source, row);
   const decision = date ? row.rows?.find((r) => r.date === date) : row;
   if (!kind || !decision?.decidedAt || decision.status !== 'applied') return null;
   const extras = row.requiredScopes ?? row.requiredScope;

@@ -15,6 +15,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
+import { activitySummaries } from '@/lib/mcp/activitySummaries';
+import { AssistantActivitySummary } from '@/components/settings/AssistantActivitySummary';
 import { AssistantTime } from '@/components/settings/AssistantTime';
 import { AssistantConnections } from '@/components/settings/AssistantConnections';
 import { SettingsSubpage } from '@/components/settings/SettingsSubpage';
@@ -50,25 +52,13 @@ export default async function Assistants() {
       actorId,
       records.map((g) => g._id)
     ),
-    pendingReviews(db, actorId, records, memberships),
+    // No eligible grant is an empty inbox. A failed read must never show a zero.
+    pendingReviews(db, actorId, records, memberships).catch(() => undefined),
   ]);
-  const reviews = available ?? [];
-  function reviewLink(link: (typeof reviews)[number]) {
-    return (
-      <Link
-        key={link.href}
-        href={link.href}
-        prefetch={false}
-        className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 py-2 text-sm font-medium text-primary hover:underline"
-      >
-        {t(link.label)}
-        <span className="flex flex-col gap-1 text-xs font-normal">
-          <AssistantTime value={link.createdAt.toISOString()} label="created" />
-          <AssistantTime value={link.expiresAt.toISOString()} label="expires" />
-        </span>
-      </Link>
-    );
-  }
+  const summaries = await activitySummaries(db, actorId, records, memberships, activity);
+  const reviews = (available ?? []).toSorted(
+    (a, b) => a.expiresAt.getTime() - b.expiresAt.getTime()
+  );
   async function save(
     id: string,
     revision: number,
@@ -119,22 +109,21 @@ export default async function Assistants() {
     <SettingsSubpage title={t('title')}>
       <AssistantConnections
         endpoint={oauth?.resource}
-        nextDraftExpiry={
-          reviews.length ? Math.min(...reviews.map((d) => d.expiresAt.getTime())) : undefined
+        reviews={
+          available === undefined
+            ? null
+            : reviews.map((d) => ({
+                grantId: d.grantId,
+                trip: d.tripId ? names.get(d.tripId) : undefined,
+                href: d.href,
+                label: d.label,
+                createdAt: d.createdAt.toISOString(),
+                expiresAt: d.expiresAt.toISOString(),
+              }))
         }
         connections={grants.map((grant) => {
           const pending = reviews.filter((d) => d.grantId === grant._id);
           const draftRequirements = pending.map((d) => d.required);
-          const rows = grant.trips.map((trip) => {
-            const links = pending.filter((d) => d.tripId === trip.tripId);
-            if (!links.length) return null;
-            return (
-              <li key={trip.tripId} className="break-words py-3">
-                <div className="font-medium">{names.get(trip.tripId) ?? t('unavailable')}</div>
-                {links.map(reviewLink)}
-              </li>
-            );
-          });
           const effective =
             grant.allTripScopes ??
             grant.trips.flatMap((trip) =>
@@ -240,15 +229,9 @@ export default async function Assistants() {
                   ))}
                 </ul>
               ),
-            drafts: (
-              <>
-                {pending.filter((d) => !d.tripId).map(reviewLink)}
-                <ul className="divide-y">{rows}</ul>
-              </>
-            ),
             editor: (
               <PermissionEditor
-                draftRequirements={draftRequirements}
+                draftRequirements={available === undefined ? null : draftRequirements}
                 allowed={grant.scope?.split(' ') ?? []}
                 requestedUpgrade={
                   grant.upgrade
@@ -299,6 +282,7 @@ export default async function Assistants() {
                     {t('activity.' + item.status)}
                   </span>
                 </div>
+                <AssistantActivitySummary summary={summaries.get(item.key)} />
                 <p className="mt-1 break-words">
                   {records.find((g) => g._id === item.grantId)?.clientName} ·{' '}
                   {item.tripId

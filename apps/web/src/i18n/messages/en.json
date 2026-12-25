@@ -105,6 +105,10 @@
     }
   },
   "assistants": {
+    "reviewHeading": "Drafts to review",
+    "reviewEmpty": "No drafts to review. New drafts from your assistant will appear here.",
+    "reviewUnavailable": "Couldn’t load drafts. Refresh to try again.",
+    "reviewRefresh": "Refresh drafts",
     "pendingAiDrafts": "{count, plural, one {# AI draft to review} other {# AI drafts to review}}",
     "draftExpiry": "Expires {date}",
     "otherDrafts": "{count, plural, one {# more draft} other {# more drafts}}",
@@ -118,6 +122,7 @@
       "reviewed": "Reviewed",
       "all": "All assistant activity",
       "detail": "View details",
+      "changeCount": "{count, plural, one {# change} other {# changes}}",
       "retention": "Activity for active connections is kept for 31 days from each request.",
       "assistant": "Assistant",
       "trip": "Trip",
