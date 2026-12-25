@@ -1,4 +1,11 @@
 import { randomUUID } from 'crypto';
+import {
+  RECEIPT_CONTENT_TYPES,
+  ITINERARY_CONTENT_TYPES,
+  MAX_ITINERARY_BYTES,
+  MAX_RECEIPT_BYTES,
+} from './attachmentLimits';
+export { RECEIPT_CONTENT_TYPES, ITINERARY_CONTENT_TYPES, MAX_ITINERARY_BYTES, MAX_RECEIPT_BYTES };
 
 /**
  * Blob 上傳的純邏輯：content-type 白名單、大小上限、物件 key 產生。
@@ -14,22 +21,13 @@ import { randomUUID } from 'crypto';
 export type UploadKind = 'receipt' | 'avatar' | 'itinerary' | 'note' | 'photo';
 
 // 硬性上限。前端壓縮後通常遠小於此；這裡只擋住惡意/異常的大檔。
-export const MAX_RECEIPT_BYTES = 8 * 1024 * 1024; // 8MB（收據可為未壓縮 PDF）
 export const MAX_AVATAR_BYTES = 4 * 1024 * 1024; // 4MB
-export const MAX_ITINERARY_BYTES = MAX_RECEIPT_BYTES; // 票券同收據（可為 PDF）
 export const MAX_NOTE_BYTES = MAX_AVATAR_BYTES; // 隨手記僅圖片（無 PDF），沿用頭像上限
 // 相簿相片：前端壓縮後正常落在 2–3.5MB（3264px JPEG，maxSizeMB 4 + EXIF 回填），這條線只擋異常。
 // 刻意高於 receipt 的等效壓縮結果——相片保有 EXIF 且解析度較高，本來就比收據大。
 export const MAX_PHOTO_BYTES = 6 * 1024 * 1024; // 6MB
 
-export const RECEIPT_CONTENT_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'application/pdf',
-] as const;
 export const AVATAR_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
-export const ITINERARY_CONTENT_TYPES = RECEIPT_CONTENT_TYPES;
 // 隨手記只收圖片（速記照片，無 PDF 需求），故沿用頭像的圖片白名單。
 export const NOTE_CONTENT_TYPES = AVATAR_CONTENT_TYPES;
 /**

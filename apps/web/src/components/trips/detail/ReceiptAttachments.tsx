@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Upload, X, FileText, Loader2 } from 'lucide-react';
+import { Upload, X, FileText, FileWarning, Loader2 } from 'lucide-react';
 import {
   createReceiptUploadUrl,
   getReceiptUrl,
@@ -17,7 +17,14 @@ import type { ExpenseAttachment } from '@/types';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
-const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
+import {
+  RECEIPT_CONTENT_TYPES,
+  ITINERARY_CONTENT_TYPES,
+  MAX_ITINERARY_BYTES,
+  MAX_ITINERARY_ATTACHMENTS,
+} from '@/lib/attachmentLimits';
+
+const ACCEPT = RECEIPT_CONTENT_TYPES.join(',');
 const ACCEPT_IMAGE = 'image/jpeg,image/png,image/webp';
 
 /** 取短效檢視 URL 的 server fn 形狀（getReceiptUrl / getItineraryAttachmentUrl）。 */
@@ -41,8 +48,10 @@ export function AttachmentThumb({
   onRemove,
   itemLabel,
   thumbClassName,
+  ticket = false,
 }: {
   tripId: string;
+  ticket?: boolean;
   attachment: ExpenseAttachment;
   getUrl: GetUrlFn;
   onRemove?: () => void;
@@ -52,7 +61,11 @@ export function AttachmentThumb({
   thumbClassName?: string;
 }) {
   const t = useTranslations('expense.receipts');
-  const label = itemLabel ?? t('label');
+  const ta = useTranslations('itinerary.activities');
+  const label = ticket ? ta('tickets') : (itemLabel ?? t('label'));
+  const viewLabel = ticket ? ta('ticketView') : t('view');
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
   const isPdf = attachment.content_type === 'application/pdf';
   const [url, setUrl] = useState<string | null>(null);
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
@@ -61,9 +74,15 @@ export function AttachmentThumb({
   useEffect(() => {
     let alive = true;
     if (!isPdf) {
-      getUrl(tripId, attachment.key).then((r) => {
-        if (alive && r.success) setUrl(r.data.url);
-      });
+      getUrl(tripId, attachment.key)
+        .then((r) => {
+          if (!alive) return;
+          if (r.success) setUrl(r.data.url);
+          else setFailed(true);
+        })
+        .catch(() => {
+          if (alive) setFailed(true);
+        });
     }
     return () => {
       alive = false;
@@ -71,10 +90,20 @@ export function AttachmentThumb({
   }, [tripId, attachment.key, isPdf, getUrl]);
 
   const openViewer = async () => {
-    const r = await getUrl(tripId, attachment.key);
-    if (r.success) {
-      setViewerUrl(r.data.url);
-      setOpen(true);
+    if (opening) return;
+    setOpening(true);
+    try {
+      const r = await getUrl(tripId, attachment.key);
+      setFailed(!r.success);
+      if (r.success) {
+        if (!isPdf) setUrl(r.data.url);
+        setViewerUrl(r.data.url);
+        setOpen(true);
+      }
+    } catch {
+      setFailed(true);
+    } finally {
+      setOpening(false);
     }
   };
 
@@ -84,15 +113,26 @@ export function AttachmentThumb({
         <button
           type="button"
           onClick={openViewer}
-          title={t('view')}
-          aria-label={t('view')}
+          title={viewLabel}
+          aria-label={viewLabel}
+          aria-busy={opening}
+          disabled={opening}
           className="flex h-full w-full items-center justify-center overflow-hidden rounded-md border bg-muted ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {isPdf ? (
+          {opening ? (
+            <Loader2 aria-hidden className="size-4 animate-spin" />
+          ) : failed ? (
+            <FileWarning aria-hidden className="size-5 text-destructive-text" />
+          ) : isPdf ? (
             <FileText className="h-6 w-6 text-muted-foreground" />
           ) : url ? (
             // eslint-disable-next-line @next/next/no-img-element -- 簽名 URL 為動態短效，不走 next/image 遠端設定
-            <img src={url} alt={label} className="h-full w-full object-cover" />
+            <img
+              src={url}
+              alt={label}
+              onError={() => setFailed(true)}
+              className="h-full w-full object-cover"
+            />
           ) : (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           )}
@@ -101,7 +141,7 @@ export function AttachmentThumb({
           <button
             type="button"
             onClick={onRemove}
-            aria-label={t('remove')}
+            aria-label={ticket ? ta('ticketRemove') : t('remove')}
             className="absolute -right-3 -top-3 flex h-11 w-11 items-center justify-center rounded-full ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground opacity-90 hover:opacity-100">
@@ -111,8 +151,13 @@ export function AttachmentThumb({
         )}
       </div>
 
+      {failed && (
+        <p role="alert" className="basis-full text-sm text-destructive-text">
+          {t('openFailed')}
+        </p>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl overflow-hidden p-0">
+        <DialogContent aria-describedby={undefined} className="max-w-3xl overflow-hidden p-0">
           <DialogTitle className="sr-only">{label}</DialogTitle>
           {viewerUrl &&
             (isPdf ? (
@@ -146,7 +191,11 @@ export function AttachmentUploader({
   accept = ACCEPT,
   addLabel,
   itemLabel,
+  ticket = false,
+  onUploadingChange,
 }: {
+  ticket?: boolean;
+  onUploadingChange?: (busy: boolean) => void;
   tripId: string;
   value: ExpenseAttachment[];
   onChange: (next: ExpenseAttachment[]) => void;
@@ -160,27 +209,66 @@ export function AttachmentUploader({
   itemLabel?: string;
 }) {
   const t = useTranslations('expense.receipts');
+  const ta = useTranslations('itinerary.activities');
+  const hintId = useId();
+  // A cancelled activity can be followed immediately by a different one.
+  // A late upload must not append files to that next draft.
+  const mounted = useRef(false);
+  const inFlight = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (inFlight.current) onUploadingChange?.(false);
+    };
+  }, [onUploadingChange]);
   const inputRef = useRef<HTMLInputElement>(null);
+
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const addText = ticket ? ta(uploading ? 'ticketUploading' : 'ticketAdd') : (addLabel ?? t('add'));
+  const failedMessage = ticket ? ta('ticketUploadError') : t('uploadFailed');
+  const atLimit = ticket && value.length >= MAX_ITINERARY_ATTACHMENTS;
 
   const handleFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || inFlight.current) return;
+    const selected = Array.from(files);
+    // The upload service checks compressed images. PDFs are sent unchanged.
+    if (
+      ticket &&
+      (selected.length + value.length > MAX_ITINERARY_ATTACHMENTS ||
+        selected.some(
+          (file) =>
+            !ITINERARY_CONTENT_TYPES.some((type) => type === file.type) ||
+            (file.type === 'application/pdf' && file.size > MAX_ITINERARY_BYTES)
+        ))
+    ) {
+      setError(ta('ticketLimitError'));
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
     setError('');
+    inFlight.current = true;
     setUploading(true);
+    onUploadingChange?.(true);
     try {
-      const { added, failed } = await uploadAttachmentFiles(Array.from(files), {
+      const { added, failed } = await uploadAttachmentFiles(selected, {
         tripId,
         createUploadUrl,
         compressKind,
       });
-      if (failed) setError(t('uploadFailed'));
+      if (!mounted.current) return;
+      if (failed) setError(failedMessage);
       if (added.length > 0) onChange([...value, ...added]);
     } catch {
-      setError(t('uploadFailed'));
+      if (mounted.current) setError(failedMessage);
     } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = '';
+      if (mounted.current) {
+        inFlight.current = false;
+        setUploading(false);
+        onUploadingChange?.(false);
+        if (inputRef.current) inputRef.current.value = '';
+      }
     }
   };
 
@@ -195,22 +283,32 @@ export function AttachmentUploader({
             tripId={tripId}
             attachment={a}
             getUrl={getUrl}
-            onRemove={() => remove(a.key)}
+            ticket={ticket}
+            onRemove={uploading ? undefined : () => remove(a.key)}
             itemLabel={itemLabel}
           />
         ))}
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          disabled={uploading}
-          title={addLabel ?? t('add')}
-          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-dashed text-muted-foreground hover:bg-muted disabled:opacity-50"
+          disabled={uploading || atLimit}
+          title={addText}
+          aria-label={addText}
+          aria-describedby={ticket ? hintId : undefined}
+          aria-busy={uploading}
+          className={cn(
+            'flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed text-muted-foreground hover:bg-muted disabled:opacity-50',
+            ticket
+              ? 'max-w-full border-muted-foreground/60 px-3 py-2 text-sm font-medium text-foreground'
+              : 'size-16 shrink-0'
+          )}
         >
           {uploading ? (
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : (
             <Upload className="h-5 w-5" />
           )}
+          {ticket && <span>{addText}</span>}
         </button>
       </div>
       <input
@@ -221,7 +319,19 @@ export function AttachmentUploader({
         className="hidden"
         onChange={(e) => handleFiles(e.target.files)}
       />
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {ticket && (
+        <p id={hintId} className="text-sm text-muted-foreground">
+          {ta('ticketLimits', {
+            size: MAX_ITINERARY_BYTES / 1024 / 1024,
+            count: MAX_ITINERARY_ATTACHMENTS,
+          })}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive-text">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -281,6 +391,7 @@ export function TicketThumb({
     <AttachmentThumb
       tripId={tripId}
       attachment={attachment}
+      ticket
       getUrl={getItineraryAttachmentUrl}
       onRemove={onRemove}
     />
@@ -292,7 +403,9 @@ export function TicketUploader({
   tripId,
   value,
   onChange,
+  onUploadingChange,
 }: {
+  onUploadingChange?: (busy: boolean) => void;
   tripId: string;
   value: ExpenseAttachment[];
   onChange: (next: ExpenseAttachment[]) => void;
@@ -302,8 +415,11 @@ export function TicketUploader({
       tripId={tripId}
       value={value}
       onChange={onChange}
+      ticket
+      accept={ITINERARY_CONTENT_TYPES.join(',')}
       getUrl={getItineraryAttachmentUrl}
       createUploadUrl={createItineraryUploadUrl}
+      onUploadingChange={onUploadingChange}
     />
   );
 }

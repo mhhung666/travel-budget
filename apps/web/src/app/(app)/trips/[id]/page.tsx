@@ -145,7 +145,16 @@ function ItineraryPageContent() {
 
         {/* 頁首由行程空間殼提供（分頁列已標示所在位置），此列只放動作 */}
         <div className="mb-2 flex items-center justify-end gap-2">
-          <ExportMenu onSelectFormat={setExportFormat} disabled={days.length === 0} />
+          {days.length === 0 && (
+            <span id="export-empty-hint" className="text-sm text-muted-foreground">
+              {tItinerary('emptyExportHint')}
+            </span>
+          )}
+          <ExportMenu
+            onSelectFormat={setExportFormat}
+            disabled={days.length === 0}
+            describedBy={days.length === 0 ? 'export-empty-hint' : undefined}
+          />
           {/* 旅程內的日期都建立後就沒有可新增的目標，入口改成導向既有卡片。 */}
           {isAdmin &&
             days.length > 0 &&
@@ -221,6 +230,7 @@ function ItineraryPageContent() {
                     className="outline-none scroll-mt-[calc(var(--trip-space-header-height,0px)+4rem)] md:scroll-mt-[calc(var(--trip-space-header-height,0px)+8rem)]"
                   >
                     <ItineraryDayCard
+                      isMember={isMember}
                       day={day}
                       currentTime={
                         date && date === c.today && date <= (trip?.end_date ?? '')

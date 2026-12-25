@@ -1,6 +1,6 @@
 import type * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { projectItineraryContinuations, activityAnchorId } from '@/lib/itineraryContinuations';
 import TripContextOverview from '@/components/trips/detail/TripContextOverview';
@@ -227,6 +227,50 @@ describe('itinerary day card actions', () => {
     );
     return handlers;
   };
+
+  const booking = day(1, [
+    activity({
+      title: 'BR 198',
+      type: 'flight',
+      time: '23:59',
+      end_time: '03:25',
+      end_day_offset: 1,
+      confirmation_code: 'PNR-123',
+      ticket_details: { kind: 'flight', fields: { flightNumber: 'BR198', seat: '21A' } },
+    }),
+  ]);
+
+  it('lets a member open the booking with Enter and returns focus without editing or recording', async () => {
+    const user = userEvent.setup();
+    const onRecord = vi.fn();
+    const handlers = renderCard(false, new Set(), booking, {
+      date: '2028-02-29',
+      isMember: true,
+      onRecord,
+    });
+    const trigger = screen.getByRole('button', { name: 'viewActivity' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'activityDetails' });
+    expect(dialog).toHaveTextContent('2028-02-29 23:59');
+    expect(dialog).toHaveTextContent('2028-03-01 03:25');
+    expect(dialog).toHaveTextContent('21A');
+    expect(within(dialog).getByText('PNR-123')).toBeVisible();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(handlers.onEditActivity).not.toHaveBeenCalled();
+    expect(onRecord).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /recordFor/ }));
+    expect(onRecord).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('does not reveal private booking data to a non-member even with stale activity props', () => {
+    renderCard(false, new Set(), booking, { isMember: false });
+    expect(screen.getByText('BR 198')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'viewActivity' })).toBeNull();
+    expect(screen.queryByText(/PNR-123|21A|viewTicketDetails/)).toBeNull();
+  });
 
   it('opens a member expense from its source day and exposes both expense links', () => {
     const onRecord = vi.fn();

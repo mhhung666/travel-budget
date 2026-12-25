@@ -8,6 +8,7 @@ import { tripKeys } from '@/hooks/queries/keys';
 import type { Activity, ItineraryDay } from '@/types';
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), toast: vi.fn(), close: vi.fn() }));
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
 vi.mock('@/actions', () => ({
   createItineraryDay: vi.fn(),
   updateItineraryDay: mocks.update,

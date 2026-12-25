@@ -7,6 +7,7 @@ import {
 import { newPasswordSchema } from '@travel-budget/contracts';
 import { displayNameInputSchema } from '@travel-budget/contracts';
 import { expenseSplitInput, virtualMemberNameSchema } from '@travel-budget/contracts';
+import { MAX_ITINERARY_ATTACHMENTS } from '@/lib/attachmentLimits';
 import { MAX_ACTIVITIES_PER_DAY } from '@/lib/itineraryLimits';
 import { isCalendarDate, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itineraryDayTarget';
 import { z } from 'zod';
@@ -329,7 +330,10 @@ export const activitySchema = z.object({
   confirmation_code: z.string().default(''),
   ticket_details: ticketInputSchema.nullable().optional(),
   // 票券附件（重用收據的 attachmentInputSchema：只帶 key，size/type 由 action 以 headObject 驗證）。
-  attachments: z.array(attachmentInputSchema).max(10, '附件數量過多').optional(),
+  attachments: z
+    .array(attachmentInputSchema)
+    .max(MAX_ITINERARY_ATTACHMENTS, '附件數量過多')
+    .optional(),
 });
 
 // 嚴格日曆日：擋掉 2026-02-30 這類格式正確但不存在的日期。

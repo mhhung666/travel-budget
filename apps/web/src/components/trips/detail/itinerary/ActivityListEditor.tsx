@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { parseTravelTime, TRAVEL_MODES, type TravelTime } from '@travel-budget/contracts';
 import { TicketFieldsEditor } from '@/components/trips/TicketFields';
 import ActivityTimeFields from './ActivityTimeFields';
@@ -43,7 +44,9 @@ export function ActivityCard({
   endDate,
   onValidityChange,
   timeRevision,
+  onUploadingChange,
 }: {
+  onUploadingChange?: (busy: boolean) => void;
   timeRevision?: number;
   date?: string | null;
   dayNumber?: number;
@@ -55,6 +58,7 @@ export function ActivityCard({
   onRemove?: () => void;
 }) {
   const t = useTranslations('itinerary.activities');
+  const id = useId();
   const travel = useTranslations('travelTime');
   const minutes = activity.travelMinutes ?? '';
   const mode = activity.travelMode ?? 'other';
@@ -62,7 +66,66 @@ export function ActivityCard({
   const LegacyTransportIcon = ACTIVITY_TYPE_ICON.transport;
 
   return (
-    <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+    <div className="space-y-4">
+      {onRemove && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="ml-auto flex size-11 shrink-0 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
+          onClick={onRemove}
+          title={t('remove')}
+          aria-label={t('remove')}
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      )}
+
+      <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+        <div className="min-w-0 space-y-1">
+          <Label htmlFor={id + '-title'}>{t('activityTitle')}</Label>
+          <Input
+            id={id + '-title'}
+            required
+            placeholder={t('titlePlaceholder')}
+            value={activity.title}
+            onChange={(e) => onChange({ title: e.target.value })}
+          />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <Label htmlFor={id + '-type'}>{t('typeLabel')}</Label>
+          <Select
+            value={activity.type}
+            onValueChange={(v) => onChange({ type: v as ActivityType })}
+          >
+            <SelectTrigger id={id + '-type'}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {activity.type === 'transport' && (
+                <SelectItem value="transport">
+                  <span className="flex items-center gap-2">
+                    <LegacyTransportIcon className="h-3.5 w-3.5" />
+                    {t('types.transport')}
+                  </span>
+                </SelectItem>
+              )}
+              {ACTIVITY_TYPE_ORDER.map((type) => {
+                const Icon = ACTIVITY_TYPE_ICON[type];
+                return (
+                  <SelectItem key={type} value={type}>
+                    <span className="flex items-center gap-2">
+                      <Icon className="h-3.5 w-3.5" />
+                      {t(`types.${type}`)}
+                    </span>
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
       <ActivityTimeFields
         key={timeRevision}
         value={activity}
@@ -95,7 +158,7 @@ export function ActivityCard({
             {travel('mode')}
             <select
               value={mode}
-              className="min-h-10 max-w-full rounded-md border bg-background px-2"
+              className="min-h-11 max-w-full rounded-md border bg-background px-2"
               onChange={(event) =>
                 onChange({ travelMode: event.target.value as TravelTime['mode'] })
               }
@@ -115,87 +178,43 @@ export function ActivityCard({
           {travel('invalid')}
         </p>
       )}
-      <div className="flex justify-end">
-        {onRemove && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={onRemove}
-            title={t('remove')}
-            aria-label={t('remove')}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input
-          className="flex-1"
-          aria-label={t('titlePlaceholder')}
-          placeholder={t('titlePlaceholder')}
-          value={activity.title}
-          onChange={(e) => onChange({ title: e.target.value })}
-        />
-        <Select value={activity.type} onValueChange={(v) => onChange({ type: v as ActivityType })}>
-          <SelectTrigger className="sm:w-40" aria-label={t('typeLabel')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {activity.type === 'transport' && (
-              <SelectItem value="transport">
-                <span className="flex items-center gap-2">
-                  <LegacyTransportIcon className="h-3.5 w-3.5" />
-                  {t('types.transport')}
-                </span>
-              </SelectItem>
-            )}
-            {ACTIVITY_TYPE_ORDER.map((type) => {
-              const Icon = ACTIVITY_TYPE_ICON[type];
-              return (
-                <SelectItem key={type} value={type}>
-                  <span className="flex items-center gap-2">
-                    <Icon className="h-3.5 w-3.5" />
-                    {t(`types.${type}`)}
-                  </span>
-                </SelectItem>
-              );
-            })}
-          </SelectContent>
-        </Select>
-      </div>
-
       <LocationAutocomplete
         value={activity.location}
         onChange={(loc) => onChange({ location: loc })}
+        label={t('locationLabel')}
         placeholder={t('locationPlaceholder')}
       />
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input
-          className="sm:w-48"
-          aria-label={t('confirmationCodePlaceholder')}
-          placeholder={t('confirmationCodePlaceholder')}
-          value={activity.confirmationCode}
-          onChange={(e) => onChange({ confirmationCode: e.target.value })}
-        />
-        <Input
-          className="flex-1"
-          aria-label={t('notePlaceholder')}
-          placeholder={t('notePlaceholder')}
-          value={activity.note}
-          onChange={(e) => onChange({ note: e.target.value })}
-        />
+      <div className="grid min-w-0 gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-1">
+          <Label htmlFor={id + '-code'}>{t('confirmationCode')}</Label>
+          <Input
+            id={id + '-code'}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t('confirmationCodePlaceholder')}
+            value={activity.confirmationCode}
+            onChange={(e) => onChange({ confirmationCode: e.target.value })}
+          />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <Label htmlFor={id + '-note'}>{t('note')}</Label>
+          <Input
+            id={id + '-note'}
+            placeholder={t('notePlaceholder')}
+            value={activity.note}
+            onChange={(e) => onChange({ note: e.target.value })}
+          />
+        </div>
       </div>
 
       <TicketFieldsEditor activity={activity} onChange={onChange} />
       <div className="space-y-1.5">
-        <Label className="text-xs text-muted-foreground">{t('tickets')}</Label>
+        <h4 className="text-sm font-medium">{t('tickets')}</h4>
         <TicketUploader
           tripId={tripId}
           value={activity.attachments}
+          onUploadingChange={onUploadingChange}
           onChange={(next) => onChange({ attachments: next })}
         />
       </div>

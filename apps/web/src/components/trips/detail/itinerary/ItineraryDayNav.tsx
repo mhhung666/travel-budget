@@ -34,6 +34,29 @@ export default function ItineraryDayNav({
   const locale = useLocale();
   const batch = useActivityBatchSelection();
   const navRef = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  // Fade just the clipped ends. Keep the sticky navigation surface opaque.
+  useEffect(() => {
+    const strip = scroller.current;
+    if (!strip) return;
+    const update = () => {
+      const left = strip.scrollLeft > 1;
+      const right = strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1;
+      strip.style.maskImage =
+        left || right
+          ? `linear-gradient(to right, ${left ? 'transparent, black 1rem' : 'black'}, ${right ? 'black calc(100% - 1rem), transparent' : 'black'})`
+          : '';
+    };
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    observer?.observe(strip);
+    for (const chip of strip.children) observer?.observe(chip);
+    update();
+    strip.addEventListener('scroll', update, { passive: true });
+    return () => {
+      strip.removeEventListener('scroll', update);
+      observer?.disconnect();
+    };
+  }, [days, locale]);
   const shortDate = new Intl.DateTimeFormat(intlLocale(locale), {
     month: 'numeric',
     day: 'numeric',
@@ -76,12 +99,15 @@ export default function ItineraryDayNav({
 
   // 目前那一顆若在橫向捲動區外，把它捲進來（只動日期列本身，不動頁面）。
   useEffect(() => {
-    const nav = navRef.current;
+    const nav = scroller.current;
     const chip = nav?.querySelector<HTMLElement>(`[data-day="${activeDay}"]`);
     if (!nav || !chip) return;
-    const left = chip.offsetLeft - nav.offsetLeft;
-    if (left < nav.scrollLeft || left + chip.offsetWidth > nav.scrollLeft + nav.clientWidth) {
-      nav.scrollTo({ left: Math.max(0, left - 16) });
+    const left = chip.offsetLeft;
+    if (
+      left < nav.scrollLeft + 16 ||
+      left + chip.offsetWidth > nav.scrollLeft + nav.clientWidth - 16
+    ) {
+      nav.scrollTo?.({ left: Math.max(0, left - 16) });
     }
   }, [activeDay]);
 
@@ -106,38 +132,43 @@ export default function ItineraryDayNav({
     <nav
       ref={navRef}
       aria-label={t('dayNav')}
-      className="itinerary-day-nav sticky top-[calc(var(--offline-inset,0px)+var(--trip-space-header-height,0px))] z-30 -mx-4 mb-4 flex gap-2 overflow-x-auto border-b bg-background px-4 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-6 md:top-[calc(4rem+var(--offline-inset,0px)+var(--trip-space-header-height,0px))] [&::-webkit-scrollbar]:hidden"
+      className="itinerary-day-nav sticky top-[calc(var(--offline-inset,0px)+var(--trip-space-header-height,0px))] z-30 -mx-4 mb-4 border-b bg-background sm:-mx-6 md:top-[calc(4rem+var(--offline-inset,0px)+var(--trip-space-header-height,0px))]"
     >
-      {days.map((day) => {
-        const active = day.day_number === activeDay;
-        const isToday = day.day_number === todayDayNumber;
-        const date = datesByDayId.get(day.id);
-        return (
-          <button
-            key={day.id}
-            type="button"
-            data-day={day.day_number}
-            aria-current={active ? 'location' : undefined}
-            onClick={() => jumpTo(day.day_number)}
-            className={cn(
-              'flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium tabular-nums transition-colors',
-              active
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
-              isToday && !active && 'border-primary text-primary'
-            )}
-          >
-            <span>Day {day.day_number}</span>
-            {isToday ? (
-              <span className="text-xs">{t('today')}</span>
-            ) : (
-              date && (
-                <span className="text-xs">{shortDate.format(new Date(`${date}T00:00:00Z`))}</span>
-              )
-            )}
-          </button>
-        );
-      })}
+      <div
+        ref={scroller}
+        className="relative flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden"
+      >
+        {days.map((day) => {
+          const active = day.day_number === activeDay;
+          const isToday = day.day_number === todayDayNumber;
+          const date = datesByDayId.get(day.id);
+          return (
+            <button
+              key={day.id}
+              type="button"
+              data-day={day.day_number}
+              aria-current={active ? 'location' : undefined}
+              onClick={() => jumpTo(day.day_number)}
+              className={cn(
+                'flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium tabular-nums transition-colors',
+                active
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                isToday && !active && 'border-primary text-primary'
+              )}
+            >
+              <span>Day {day.day_number}</span>
+              {isToday ? (
+                <span className="text-xs">{t('today')}</span>
+              ) : (
+                date && (
+                  <span className="text-xs">{shortDate.format(new Date(`${date}T00:00:00Z`))}</span>
+                )
+              )}
+            </button>
+          );
+        })}
+      </div>
     </nav>
   );
 }

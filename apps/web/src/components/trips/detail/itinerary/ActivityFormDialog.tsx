@@ -13,13 +13,7 @@ import {
   draftsToPayload,
   makeEmptyActivity,
 } from './ActivityListEditor';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { ResponsiveFormSheet } from '@/components/common/ResponsiveFormSheet';
 import { Button } from '@/components/ui/button';
 
 interface ActivityFormDialogProps {
@@ -59,6 +53,7 @@ export default function ActivityFormDialog({
 
   const [draft, setDraft] = useState<ActivityDraft>(makeEmptyActivity());
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [validTime, setValidTime] = useState(true);
   // Keep the calendar basis fixed while editing; background refreshes require confirmation.
   const [basis, setBasis] = useState({ date, dayNumber, endDate });
@@ -71,6 +66,7 @@ export default function ActivityFormDialog({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 開啟對話框時重置/預填草稿，刻意的同步
       setDraft(activity ? dayActivitiesToDrafts([activity])[0] : makeEmptyActivity());
       setValidTime(true);
+      setUploading(false);
       setBasis({ date, dayNumber, endDate });
       setTimeRevision((revision) => revision + 1);
     }
@@ -83,7 +79,7 @@ export default function ActivityFormDialog({
   const validTravel =
     parseTravelTime(draft.travelMinutes ?? '', draft.travelMode ?? 'other') !== undefined;
   const handleSubmit = async () => {
-    if (!validTicket) return;
+    if (loading || uploading || !validTicket) return;
     const [payload] = draftsToPayload([draft]); // 沒填標題會被濾掉 → undefined
     if (!payload || !validTime || !validTravel || datesChanged) return;
     setLoading(true);
@@ -98,64 +94,40 @@ export default function ActivityFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
-      <DialogContent
-        className="flex max-h-[90dvh] flex-col gap-2 overflow-y-auto p-3 sm:max-w-[560px] sm:gap-4 sm:p-6"
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        <DialogHeader className="pr-12 text-left">
-          <DialogTitle>
-            {activity
-              ? dayNumber
-                ? t('editInDay', { dayNumber })
-                : t('edit')
-              : dayNumber
-                ? t('addToDay', { dayNumber })
-                : t('add')}
-          </DialogTitle>
-        </DialogHeader>
-
-        <div className="min-h-16 flex-1 overflow-y-auto p-1">
-          {datesChanged && (
-            <div className="mb-3 space-y-2">
-              <p role="alert" className="text-sm text-destructive">
-                {tTarget('errors.datesChanged')}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={loading || !validTime}
-                onClick={() => {
-                  setBasis({ date, dayNumber, endDate });
-                  setTimeRevision((revision) => revision + 1);
-                }}
-              >
-                {tTarget('confirmDates')}
-              </Button>
-            </div>
-          )}
-          <ActivityCard
-            key={draft.key}
-            timeRevision={timeRevision}
-            date={basis.date}
-            dayNumber={basis.dayNumber}
-            endDate={basis.endDate}
-            onValidityChange={setValidTime}
-            tripId={tripId}
-            activity={draft}
-            onChange={(fields) => setDraft((prev) => ({ ...prev, ...fields }))}
-          />
-        </div>
-
-        <DialogFooter className="flex-col gap-2 sm:gap-0">
-          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
+    <ResponsiveFormSheet
+      open={open}
+      onOpenChange={(val) => {
+        if (!val && !loading) onClose();
+      }}
+      title={
+        activity
+          ? dayNumber
+            ? t('editInDay', { dayNumber })
+            : t('edit')
+          : dayNumber
+            ? t('addToDay', { dayNumber })
+            : t('add')
+      }
+      desktopClassName="sm:max-w-[560px]"
+      onCloseAutoFocus={onCloseAutoFocus}
+      footer={
+        <div className="flex flex-wrap justify-end gap-2 max-md:[&>button]:grow">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={onClose}
+            disabled={loading}
+          >
             {tCommon('cancel')}
           </Button>
           <Button
             type="button"
+            className="min-h-11"
             onClick={handleSubmit}
             disabled={
               loading ||
+              uploading ||
               !draft.title.trim() ||
               !validTicket ||
               !validTime ||
@@ -164,10 +136,41 @@ export default function ActivityFormDialog({
             }
           >
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {tCommon('save')}
+            {uploading ? t('ticketUploading') : tCommon('save')}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      }
+    >
+      {datesChanged && (
+        <div className="mb-3 space-y-2">
+          <p role="alert" className="text-sm text-destructive">
+            {tTarget('errors.datesChanged')}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading || !validTime}
+            onClick={() => {
+              setBasis({ date, dayNumber, endDate });
+              setTimeRevision((revision) => revision + 1);
+            }}
+          >
+            {tTarget('confirmDates')}
+          </Button>
+        </div>
+      )}
+      <ActivityCard
+        key={draft.key}
+        timeRevision={timeRevision}
+        date={basis.date}
+        dayNumber={basis.dayNumber}
+        endDate={basis.endDate}
+        onValidityChange={setValidTime}
+        onUploadingChange={setUploading}
+        tripId={tripId}
+        activity={draft}
+        onChange={(fields) => setDraft((prev) => ({ ...prev, ...fields }))}
+      />
+    </ResponsiveFormSheet>
   );
 }

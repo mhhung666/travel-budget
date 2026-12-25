@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   mutateActivity: vi.fn(),
 }));
 
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'trip' }),
   useSearchParams: () => new URLSearchParams(state.search),

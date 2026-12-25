@@ -31,6 +31,7 @@ type ExportMenuProps = (
   /** 提供的格式，預設三種皆有 */
   formats?: ExportFormat[];
   disabled?: boolean;
+  describedBy?: string;
   scopeLabel?: string;
   variant?: ButtonProps['variant'];
   size?: ButtonProps['size'];
@@ -47,6 +48,7 @@ export default function ExportMenu({
   fileBaseName,
   formats = DEFAULT_FORMATS,
   disabled = false,
+  describedBy,
   scopeLabel,
   onSelectFormat,
   variant = 'outline',
@@ -69,6 +71,7 @@ export default function ExportMenu({
           variant={variant}
           size={size}
           disabled={disabled}
+          aria-describedby={describedBy}
           // 手機版常以 labelClassName 隱藏文字，名稱由 aria-label 保底
           aria-label={t('label')}
           className={cn('gap-2', className)}

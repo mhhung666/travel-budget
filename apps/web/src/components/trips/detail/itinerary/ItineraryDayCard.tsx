@@ -11,6 +11,7 @@ import { TravelLeg } from '../../TravelLeg';
 import { journeyDays } from '@/lib/journeyDays';
 import { journeyConnections, type ItineraryContinuation } from '@travel-budget/contracts';
 import { activityAnchorId } from '@/lib/itineraryContinuations';
+import { ActivityDetails } from './ActivityDetails';
 import { ActivityContinuations } from './ActivityContinuations';
 import { activityTimingLabels, activityTimingText } from '@/lib/activityTiming';
 import { ActivityBatchBar, useActivityBatchSelection } from './ActivityBatchDeletion';
@@ -65,6 +66,7 @@ interface ItineraryDayCardProps {
   /** 票券附件檢視需要 trip 識別碼。 */
   tripId: string;
   isAdmin: boolean;
+  isMember?: boolean;
   onEdit: (day: ItineraryDay, focus?: 'notes') => void;
   /** 卡片上的「新增活動」捷徑：開輕量單一活動對話框。 */
   onAddActivity: (day: ItineraryDay) => void;
@@ -99,6 +101,7 @@ export default function ItineraryDayCard({
   tripEndDate,
   tripId,
   isAdmin,
+  isMember = isAdmin,
   onEdit,
   onAddActivity,
   onDelete,
@@ -318,7 +321,7 @@ export default function ItineraryDayCard({
                 role="group"
                 aria-current={activity === next ? 'step' : undefined}
                 aria-label={`${timing.summary} · ${activity.title}`}
-                className={`itinerary-activity outline-none focus:ring-2 focus:ring-primary scroll-mt-[calc(var(--trip-space-header-height,0px)+5rem)] md:scroll-mt-[calc(var(--trip-space-header-height,0px)+9rem)] grid items-start gap-x-2 gap-y-1 border-b border-border/50 py-3 last:border-b-0 sm:gap-x-3 ${hasClock ? 'grid-cols-[max-content_minmax(0,1fr)_auto] sm:grid-cols-[max-content_1.75rem_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[1.75rem_minmax(0,1fr)_auto]'}`}
+                className={`itinerary-activity relative isolate outline-none focus:ring-2 focus:ring-primary scroll-mt-[calc(var(--trip-space-header-height,0px)+5rem)] md:scroll-mt-[calc(var(--trip-space-header-height,0px)+9rem)] grid items-start gap-x-2 gap-y-1 border-b border-border/50 py-3 last:border-b-0 sm:gap-x-3 ${hasClock ? 'grid-cols-[max-content_minmax(0,1fr)_auto] sm:grid-cols-[max-content_1.75rem_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[1.75rem_minmax(0,1fr)_auto]'}`}
               >
                 {connections.has(activity.id) && (
                   <div className="col-span-full row-start-1 mb-1 rounded-lg border-l-2 border-primary/60 bg-muted/50 px-3">
@@ -347,13 +350,25 @@ export default function ItineraryDayCard({
                       {journey('next')}
                     </p>
                   )}
-                  <span className="font-medium text-foreground">
-                    <Icon
-                      className="mr-1 inline-block h-4 w-4 align-text-bottom text-muted-foreground sm:hidden"
-                      aria-hidden="true"
-                    />
-                    {activity.title}
-                  </span>
+                  {isMember ? (
+                    <ActivityDetails
+                      activity={activity}
+                      timing={timing}
+                      dayNumber={day.day_number}
+                      date={date}
+                      tripId={tripId}
+                    >
+                      <span className="font-medium text-foreground">
+                        <Icon
+                          className="mr-1 inline-block h-4 w-4 align-text-bottom text-muted-foreground sm:hidden"
+                          aria-hidden="true"
+                        />
+                        {activity.title}
+                      </span>
+                    </ActivityDetails>
+                  ) : (
+                    <span className="font-medium">{activity.title}</span>
+                  )}
                   {timing.warning && (
                     <p className="mt-1 text-xs text-muted-foreground">{tTime('unconfirmed')}</p>
                   )}
@@ -381,7 +396,7 @@ export default function ItineraryDayCard({
                       {activity.note}
                     </p>
                   )}
-                  {activity.confirmation_code && (
+                  {isMember && activity.confirmation_code && (
                     <span className="mt-1 inline-flex max-w-full items-start gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">
                       <Ticket className="h-3 w-3 shrink-0" />
                       <span className="min-w-0 font-mono [overflow-wrap:anywhere]">
@@ -390,8 +405,8 @@ export default function ItineraryDayCard({
                       <span className="sr-only">{tAct('confirmationCode')}</span>
                     </span>
                   )}
-                  {activity.attachments.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-2">
+                  {isMember && activity.attachments.length > 0 && (
+                    <div className="relative z-10 mt-2 flex w-fit max-w-full flex-wrap gap-2">
                       {activity.attachments.map((att) => (
                         <TicketThumb key={att.key} tripId={tripId} attachment={att} />
                       ))}
@@ -403,7 +418,7 @@ export default function ItineraryDayCard({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-auto min-h-11 max-w-full whitespace-normal px-1 text-primary"
+                        className="relative z-10 h-auto min-h-11 max-w-full whitespace-normal px-1 text-primary"
                         aria-label={tAct('recordFor', { title: activity.title })}
                         onClick={() =>
                           onRecord(
@@ -415,7 +430,7 @@ export default function ItineraryDayCard({
                         {tAct('record')}
                       </Button>
                       {expenses && expenseCurrency && (
-                        <details className="min-w-0 grow basis-32">
+                        <details className="relative z-10 min-w-0 grow basis-32">
                           <summary className="min-h-11 cursor-pointer py-3 font-medium tabular-nums text-primary">
                             {tAct('spending', {
                               count: expenses.items.length,
@@ -455,7 +470,7 @@ export default function ItineraryDayCard({
                   )}
                 </div>
                 <div
-                  className={`itinerary-activity-actions ${connections.has(activity.id) ? 'row-start-2' : 'row-start-1'} flex flex-col items-center gap-1 ${hasClock ? 'col-start-3 sm:col-start-4' : 'col-start-2 sm:col-start-3'}`}
+                  className={`itinerary-activity-actions relative z-10 ${connections.has(activity.id) ? 'row-start-2' : 'row-start-1'} flex flex-col items-center gap-1 ${hasClock ? 'col-start-3 sm:col-start-4' : 'col-start-2 sm:col-start-3'}`}
                 >
                   {importedActivityIds.has(activity.id) && (
                     <span
@@ -473,11 +488,11 @@ export default function ItineraryDayCard({
                           data-itinerary-activity-menu
                           variant="ghost"
                           size="icon"
-                          className="h-11 w-11 shrink-0 text-muted-foreground"
+                          className="size-11 shrink-0 rounded-xl border border-border text-foreground"
                           title={tAct('moreActions')}
                           aria-label={`${tAct('moreActions')} · ${timing.summary} · ${activity.title}`}
                         >
-                          <MoreHorizontal className="h-4 w-4" />
+                          <MoreHorizontal className="size-5" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent

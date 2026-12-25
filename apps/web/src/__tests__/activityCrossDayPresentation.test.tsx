@@ -14,6 +14,7 @@ import ActivityFormDialog from '@/components/trips/detail/itinerary/ActivityForm
 import ActivityTimeFields from '@/components/trips/detail/itinerary/ActivityTimeFields';
 import type { Activity, ItineraryDay } from '@/types';
 
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: keyof typeof en.itinerary.timing) => en.itinerary.timing[key] ?? key,
 }));
