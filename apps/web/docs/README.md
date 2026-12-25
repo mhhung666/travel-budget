@@ -16,12 +16,9 @@
 
 [Web archive](archive/README.md) 保存歷史設計、量測、測試與維運紀錄。現行跨端規格由上表的產品設計入口維護，尚待驗收的 Web 專項列於下方。
 
-## 手機瀏覽器體驗
-
-[Muse 窄版評估與驗收](plans/WEB_UX.md)涵蓋深色可讀性、同步回饋、助理草稿、旅行與帳務流程。
-
 ## 操作與已完成成果
 
+- [Muse 窄版評估與驗收](archive/history/UX_IMPROVEMENTS.md#muse-窄版評估與驗收)記錄深色可讀性、同步回饋、助理草稿與主要旅行流程的本機驗收及限制。
 - [相簿維運](PHOTO_AUDIT.md)：上傳部署、索引／cron、只讀盤點及 hash 回填；實作／正式清理已合併至 [封存摘要](archive/history/PHOTO_UPLOAD.md)。
 - [行程日期與 PDF](archive/history/ITINERARY.md)：已交付成果、限制及 PDF 重跑方式；原 `plans/` 不再保留完成計畫。
 - [跨端旅行列表](../../../docs/design/MY_TRIPS.md)：現行設計與 UX-T3 待驗；已完成 UX-T1／T2 見 [共同 archive](../../../docs/archive/README.md)。
