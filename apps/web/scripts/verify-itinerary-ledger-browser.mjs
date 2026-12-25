@@ -338,6 +338,32 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await check('settlement');
   await page.goBack();
   await today.waitFor();
+  await page.locator(`a[href="/trips/${hashCode}/expenses"]:visible`).first().press('Enter');
+  await page.locator(`a[href="/trips/${hashCode}/stats"]:visible`).press('Enter');
+  const metric = page.getByText(messages.stats.avgPerPersonPerDay, { exact: true });
+  await metric.waitFor();
+  assert(
+    await metric.evaluate((label) => {
+      const amount = label.nextElementSibling;
+      return amount.scrollWidth <= amount.clientWidth + 1;
+    }),
+    'Average spend crosses its card edge'
+  );
+  const counts = page
+    .getByRole('group', { name: messages.stats.metric, exact: true })
+    .getByRole('button', { name: messages.stats.countMetric, exact: true });
+  await counts.press('Enter');
+  assert.equal(await counts.getAttribute('aria-pressed'), 'true');
+  await page
+    .getByRole('button', { name: new RegExp(messages.category.transportation) })
+    .first()
+    .press('Enter');
+  await page.locator('main time[datetime]').first().waitFor();
+  await check('stats');
+  await page.goBack();
+  await page.waitForURL('**/expenses');
+  await page.goBack();
+  await today.waitFor();
   await page.goBack();
   await trip.waitFor();
 }

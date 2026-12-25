@@ -40,9 +40,11 @@ export default function DailySpendCard({ dailySpend, formatCurrency }: DailySpen
                 : `${t('dayLabel', { dayNumber: d.dayNumber ?? 0 })}${d.title ? ` · ${d.title}` : ''}`;
             return (
               <li key={d.dayId ?? '__unlinked__'}>
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate text-sm font-medium">{label}</span>
-                  <span className="shrink-0 text-sm font-semibold">{formatCurrency(d.total)}</span>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <span className="line-clamp-2 min-w-0 text-sm font-medium">{label}</span>
+                  <span className="ml-auto max-w-full text-right text-sm font-semibold tabular-nums">
+                    {formatCurrency(d.total)}
+                  </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-muted">
                   <div

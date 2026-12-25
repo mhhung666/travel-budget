@@ -6,6 +6,8 @@ import { Users, CalendarDays, TrendingUp } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { TripStatsData } from '@/types';
 import { formatCurrency as formatMoney } from '@/constants/currencies';
+import { dateFromLocalDateKey } from '@/lib/tripStatus';
+import { intlLocale } from '@/lib/relativeTime';
 import StatsSummaryCard from './StatsSummaryCard';
 import CategoryStats from './CategoryStats';
 import TagStats from './TagStats';
@@ -16,16 +18,6 @@ import { Card, CardContent } from '@/components/ui/card';
 
 interface TripStatsViewProps {
   stats: TripStatsData;
-}
-
-function intlLocale(locale: string): string {
-  return locale === 'zh'
-    ? 'zh-TW'
-    : locale === 'jp'
-      ? 'ja-JP'
-      : locale === 'zh-CN'
-        ? 'zh-CN'
-        : 'en-US';
 }
 
 function MetricTile({
@@ -40,10 +32,10 @@ function MetricTile({
   note?: string;
 }) {
   return (
-    <Card className="h-full">
-      <CardContent className="flex h-full flex-col justify-center gap-1 p-4">
+    <Card className="min-w-0 flex-[1_1_6.5rem] last:flex-[1.4_1_10rem]">
+      <CardContent className="flex h-full flex-col justify-center gap-1 px-3 py-4">
         <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <Icon size={14} />
+          <Icon className="shrink-0" size={14} aria-hidden />
           {label}
         </div>
         <div className="text-2xl font-bold tracking-tight tabular-nums">{value}</div>
@@ -66,10 +58,11 @@ export default function TripStatsView({ stats }: TripStatsViewProps) {
 
   const formatCurrency = (amount: number) => formatMoney(amount, baseCurrency, locale);
 
-  const formatDate = (date: string) => new Date(date).toLocaleDateString(intlLocale(locale));
+  const formatDate = (date: string) =>
+    dateFromLocalDateKey(date)?.toLocaleDateString(intlLocale(locale)) ?? date;
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-5 duration-500">
+    <div className="animate-in fade-in slide-in-from-bottom-5 duration-500 [overflow-wrap:anywhere]">
       {/* 總額 + 成員/天數/平均每人每日 */}
       <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-12">
         <div className="md:col-span-5">
@@ -80,7 +73,7 @@ export default function TripStatsView({ stats }: TripStatsViewProps) {
             t={t}
           />
         </div>
-        <div className="grid grid-cols-3 gap-4 md:col-span-7">
+        <div className="flex flex-wrap gap-3 md:col-span-7">
           <MetricTile icon={Users} label={t('members')} value={String(stats.memberCount)} />
           <MetricTile
             icon={CalendarDays}

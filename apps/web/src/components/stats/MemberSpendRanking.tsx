@@ -36,14 +36,16 @@ export default function MemberSpendRanking({
           <ul className="space-y-3">
             {memberSpends.map((m, i) => (
               <li key={m.userId}>
-                <div className="mb-1 flex items-center justify-between gap-2">
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
                     {i === 0 && m.paid > 0 && (
                       <Trophy className="h-3.5 w-3.5 shrink-0 text-warning" />
                     )}
-                    <span className="truncate">{m.name}</span>
+                    <span className="line-clamp-2">{m.name}</span>
                   </span>
-                  <span className="shrink-0 text-sm font-semibold">{formatCurrency(m.paid)}</span>
+                  <span className="ml-auto max-w-full text-right text-sm font-semibold tabular-nums">
+                    {formatCurrency(m.paid)}
+                  </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-muted">
                   <div

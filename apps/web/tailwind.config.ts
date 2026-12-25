@@ -24,6 +24,10 @@ const config = {
       fontFamily: {
         sans: ["var(--font-inter)", ...defaultTheme.fontFamily.sans],
       },
+      // Destructive text and icons sit on the page, unlike filled buttons.
+      textColor: {
+        destructive: { DEFAULT: "hsl(var(--destructive-text))" },
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",

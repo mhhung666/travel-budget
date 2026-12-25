@@ -127,10 +127,10 @@ export default function ExpenseHistogram({
   const minimumChartWidth = points.length * chartPointWidth;
 
   return (
-    <Card className="border-muted bg-card/60">
-      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="rounded-lg bg-primary p-2 text-primary-foreground">
+    <Card className="expense-histogram border-muted bg-card/60 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <div className="flex min-w-0 flex-[1_1_13rem] items-center gap-3">
+          <div className="histogram-icon rounded-lg bg-primary p-2 text-primary-foreground">
             <BarChart3 size={20} aria-hidden />
           </div>
           <div>
@@ -138,9 +138,13 @@ export default function ExpenseHistogram({
             <p className="text-xs text-muted-foreground">{hint ?? t('chartHint')}</p>
           </div>
         </div>
-        <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
+        <div className="flex min-w-0 flex-[1_1_24rem] flex-wrap gap-2">
           {!countOnly && (
-            <div className="grid grid-cols-2 rounded-lg bg-muted p-1" aria-label={t('metric')}>
+            <div
+              role="group"
+              className="histogram-controls grid min-w-0 flex-[1_1_10rem] grid-cols-2 rounded-lg bg-muted p-1"
+              aria-label={t('metric')}
+            >
               {(['amount', 'count'] as const).map((value) => (
                 <button
                   key={value}
@@ -148,7 +152,7 @@ export default function ExpenseHistogram({
                   aria-pressed={metric === value}
                   onClick={() => (onMetricChange ?? setMetric)(value)}
                   className={cn(
-                    'min-h-11 rounded-md px-2 text-sm sm:px-3',
+                    'min-h-11 min-w-0 rounded-md px-2 text-sm sm:px-3',
                     metric === value && 'bg-background font-medium shadow-sm'
                   )}
                 >
@@ -157,7 +161,11 @@ export default function ExpenseHistogram({
               ))}
             </div>
           )}
-          <div className="grid grid-cols-3 rounded-lg bg-muted p-1" aria-label={t('interval')}>
+          <div
+            role="group"
+            className="histogram-controls grid min-w-0 flex-[1.5_1_15rem] grid-cols-3 rounded-lg bg-muted p-1"
+            aria-label={t('interval')}
+          >
             {(['day', 'week', 'month'] as const).map((value) => (
               <button
                 key={value}
@@ -169,7 +177,7 @@ export default function ExpenseHistogram({
                 }
                 onClick={() => (onIntervalChange ?? setLocalInterval)(value)}
                 className={cn(
-                  'min-h-11 rounded-md px-2 text-sm disabled:cursor-not-allowed disabled:text-muted-foreground disabled:bg-muted sm:px-3',
+                  'min-h-11 min-w-0 rounded-md px-2 text-sm disabled:cursor-not-allowed disabled:text-muted-foreground disabled:bg-muted sm:px-3',
                   interval === value && 'bg-background font-medium shadow-sm'
                 )}
               >
