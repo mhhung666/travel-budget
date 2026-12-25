@@ -266,7 +266,20 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   const row = page.locator(`#${target}`);
   assert.match(await row.locator('summary').first().innerText(), /42[\s\S]*21/);
   await check('activity');
-  const record = row.getByRole('button', { name: /東京晴空塔/ });
+  const action = (label) =>
+    row.getByRole('button', { name: label.replace('{title}', '東京晴空塔'), exact: true });
+  const { viewActivity, activityDetails, recordFor } = messages.itinerary.activities;
+  const details = action(viewActivity);
+  await details.press('Enter');
+  const preview = page.getByRole('dialog', { name: activityDetails, exact: true });
+  await preview.getByText('TK999', { exact: true }).waitFor();
+  await check('details');
+  await page.keyboard.press('Escape');
+  await eventually(
+    () => details.evaluate((el) => el === document.activeElement),
+    'Lost focus after closing activity details'
+  );
+  const record = action(recordFor);
   await record.press('Enter');
   const amount = page.locator('#expense-amount');
   await amount.waitFor();

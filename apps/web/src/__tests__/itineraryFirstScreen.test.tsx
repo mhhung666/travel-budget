@@ -252,6 +252,7 @@ describe('itinerary day card actions', () => {
     trigger.focus();
     await user.keyboard('{Enter}');
     const dialog = await screen.findByRole('dialog', { name: 'activityDetails' });
+    expect(within(dialog).getByRole('region', { name: 'BR 198' })).toHaveAttribute('tabindex', '0');
     expect(dialog).toHaveTextContent('2028-02-29 23:59');
     expect(dialog).toHaveTextContent('2028-03-01 03:25');
     expect(dialog).toHaveTextContent('21A');

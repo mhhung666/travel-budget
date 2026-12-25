@@ -67,7 +67,12 @@ export function ActivityDetails({
         <DialogHeader className="border-b py-4 pl-4 pr-14 text-left">
           <DialogTitle>{t('activityDetails')}</DialogTitle>
         </DialogHeader>
-        <div className="min-h-0 overflow-y-auto p-4">
+        <div
+          role="region"
+          aria-label={activity.title}
+          tabIndex={0}
+          className="min-h-0 overflow-y-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
           <div className="space-y-4">
             <div>
               <h3 className="text-lg font-semibold">{activity.title}</h3>
