@@ -223,7 +223,8 @@
     container: checklist-kinds / inline-size;
   }
 
-  @container checklist-kinds (max-width: 15rem) {
+  /* Each column needs 5rem for a four-character label and its checkmark. */
+  @container checklist-kinds (max-width: 16rem) {
     .checklist-kinds > div {
       grid-template-columns: minmax(0, 1fr);
     }

@@ -63,7 +63,7 @@ function BlankChecklist({
                 checked={kind === option}
                 onChange={() => setKind(option)}
               />
-              <span className="flex h-full min-h-11 cursor-pointer items-center justify-center rounded-xl border px-2 py-1 text-center text-sm font-medium peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50 [overflow-wrap:anywhere]">
+              <span className="flex h-full min-h-11 cursor-pointer items-center justify-center rounded-xl border px-0.5 py-1 text-center text-sm font-medium peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50 [overflow-wrap:anywhere]">
                 {kind === option && <Check aria-hidden className="mr-1 size-3.5 shrink-0" />}
                 {t('kinds.' + option)}
               </span>
