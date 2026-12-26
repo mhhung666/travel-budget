@@ -38,10 +38,10 @@ it('adds an estimate exclusively to my share and keeps the settlement amount in 
   expect(screen.getByText('48 TWD')).toBeVisible();
   expect(screen.getByRole('link', { name: /100 TWD ≈ 3.13 USD, card.pay: 48 TWD/ })).toBeVisible();
 });
-it('bounds a long name visually while keeping the entire name available on the link', () => {
+it('wraps an unbroken trip name and exposes the full name on the link', () => {
   const name = '跨年旅行與老朋友相聚'.repeat(8);
   render(<TripCard trip={{ ...trip, name }} onCopyCode={vi.fn()} />);
-  expect(screen.getByText(name)).toHaveClass('line-clamp-2');
+  expect(screen.getByRole('heading', { name })).toHaveClass('[overflow-wrap:anywhere]');
   const link = screen.getByRole('link', { name: /card.openTrip/ });
   expect(link).toHaveAccessibleName(new RegExp(name));
   expect(link).toHaveAttribute('title', name);

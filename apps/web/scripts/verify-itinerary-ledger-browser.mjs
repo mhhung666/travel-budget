@@ -529,7 +529,11 @@ async function checkOfflineBooking(browser, origin, session, { hashCode }, now, 
 // A sheet can clip a native picker without making the document any wider.
 async function checkPairedFields(input) {
   await input.waitFor();
-  const result = await input.evaluate((field) => {
+  const result = await input.evaluate(async (field) => {
+    // The desktop dialog scales from 95%. Measure the actual hit targets
+    // after it opens, even when reduced motion lasts just a single frame.
+    const dialog = field.closest('[role="dialog"]');
+    if (dialog) await Promise.all(dialog.getAnimations().map((animation) => animation.finished));
     const group = field.closest('.paired-fields');
     const bounds = group.getBoundingClientRect();
     const container = group.closest('form, [role="dialog"], main');
@@ -633,7 +637,8 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
         const field = item.parentElement.querySelector('input[type=text]').getBoundingClientRect();
         return rect.width >= 44 && rect.height >= 44 && rect.right <= field.right;
       })
-    )
+    ),
+    'Both calendar buttons need a 44px target inside their field'
   );
   await page.locator('#start_date').fill('20270122');
   await page.locator('#end_date').fill('2027/01/21');
