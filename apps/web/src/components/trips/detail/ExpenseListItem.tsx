@@ -36,6 +36,7 @@ function PendingExpense() {
 
 interface ExpenseListItemProps {
   expense: Expense;
+  duplicateLabels?: ReadonlyMap<string, string>;
   tripId: string;
   /** 此筆支出關聯的行程日序（已過濾、排序），供「Day N」標籤。 */
   dayNumbers: number[];
@@ -56,6 +57,7 @@ interface ExpenseListItemProps {
  */
 export default function ExpenseListItem({
   expense,
+  duplicateLabels,
   tripId,
   dayNumbers,
   commentCount,
@@ -76,6 +78,7 @@ export default function ExpenseListItem({
   const [commentsOpen, setCommentsOpen] = useState(false);
 
   const pending = isOptimisticId(expense.id);
+  const payer = duplicateLabels?.get(expense.payer_id) ?? expense.payer_name;
 
   return (
     <div className="rounded-lg border bg-card shadow-sm transition-shadow hover:shadow-md">
@@ -95,8 +98,11 @@ export default function ExpenseListItem({
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{expense.description}</span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="min-w-0">
-              {expense.payer_name} {tExpense('paidBy')}
+            <span className="flex min-w-0 max-w-full items-baseline gap-1">
+              <span className={cn('min-w-0', !expanded && 'truncate')} title={payer}>
+                {payer}
+              </span>
+              <span className="shrink-0">{tExpense('paidBy')}</span>
             </span>
             {pending && <PendingExpense />}
           </span>
@@ -170,7 +176,7 @@ export default function ExpenseListItem({
                   variant="outline"
                   className="max-w-full whitespace-normal font-normal"
                 >
-                  {split.display_name}:{' '}
+                  {duplicateLabels?.get(split.user_id) ?? split.display_name}:{' '}
                   {formatCurrency(roundMoney(split.share_amount), baseCurrency, locale)}
                 </Badge>
               ))}

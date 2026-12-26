@@ -219,7 +219,8 @@ it('summarizes the payer, date and split before expanding their controls togethe
 
   expect(screen.queryByLabelText('form.payer')).toBeNull();
   expect(screen.queryByLabelText('form.date')).toBeNull();
-  expect(screen.getAllByText('form.recordingTo').length).toBeGreaterThan(0);
+  expect(screen.getByText('form.recordingTo')).toHaveClass('truncate');
+  expect(screen.getByText('form.recordingTo')).toHaveAttribute('title', 'Chengdu');
   expect(screen.queryByText('form.tags')).not.toBeInTheDocument();
 
   const splitToggle = screen.getByRole('button', { name: /form\.splitWith/ });

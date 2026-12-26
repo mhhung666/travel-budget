@@ -105,6 +105,14 @@ export default function TripExpenses({
         : members.map(({ id, display_name }) => ({ id, name: display_name })),
     [members, isCurrentUserMember]
   );
+  const duplicateLabels = useMemo(() => {
+    if (!isCurrentUserMember) return;
+    const labels = new Map<string, string>();
+    choices.forEach(({ id, name }, index) => {
+      if (name !== members[index].display_name) labels.set(id, name);
+    });
+    return labels.size ? labels : undefined;
+  }, [choices, members, isCurrentUserMember]);
   // 本 trip 內出現過的所有標籤（供標籤篩選下拉）。
   const allTags = useMemo(() => [...new Set(expenses.flatMap((e) => e.tags))].sort(), [expenses]);
   const categories = useMemo(() => {
@@ -440,6 +448,7 @@ export default function TripExpenses({
       <div aria-busy={isSearchPending} className={isSearchPending ? 'opacity-60' : undefined}>
         <ExpenseResults
           tripId={tripId}
+          duplicateLabels={duplicateLabels}
           hasExpenses={expenses.length > 0}
           filtered={filtered}
           itineraryDays={itineraryDays}
@@ -460,6 +469,7 @@ export default function TripExpenses({
 // Memo boundary is essential: urgent input updates must skip list filtering and rows.
 const ExpenseResults = memo(function ExpenseResults({
   tripId,
+  duplicateLabels,
   hasExpenses,
   filtered,
   itineraryDays,
@@ -482,7 +492,12 @@ const ExpenseResults = memo(function ExpenseResults({
   | 'onAdd'
   | 'onEdit'
   | 'onDelete'
-> & { hasExpenses: boolean; filtered: Expense[]; itineraryDays: ItineraryDay[] }) {
+> & {
+  hasExpenses: boolean;
+  filtered: Expense[];
+  itineraryDays: ItineraryDay[];
+  duplicateLabels?: ReadonlyMap<string, string>;
+}) {
   const baseCurrency = useLedgerCurrency();
   const locale = useLocale();
   const tExpense = useTranslations('expense');
@@ -595,6 +610,7 @@ const ExpenseResults = memo(function ExpenseResults({
                     <ExpenseListItem
                       key={expense.id}
                       expense={expense}
+                      duplicateLabels={duplicateLabels}
                       tripId={tripId}
                       dayNumbers={expense.itinerary_day_ids
                         .filter((id) => dayNumberById.has(id))

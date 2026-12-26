@@ -124,12 +124,13 @@ export default function TripCard({
         onPointerLeave={() => setMainPressed(false)}
         onBlur={() => setMainPressed(false)}
         onContextMenu={() => setMainPressed(false)}
+        title={trip.name}
         aria-label={`${trip.name}, ${status}, ${dates}, ${destination ? `${destination} · ` : ''}${trip.member_count} ${t('members')}, ${t('card.myShare')}: ${money(trip.my_spent)}${equivalent ? ' ' + equivalent : ''}, ${balance}, ${t('card.openTrip')}`}
         className="trip-card-main absolute inset-0 z-0 rounded-[14px] focus-visible:outline-none"
       />
       <TripCardLayout
         title={
-          <h3 className="min-w-0 text-lg font-semibold text-foreground [overflow-wrap:anywhere]">
+          <h3 className="line-clamp-2 min-w-0 text-lg font-semibold text-foreground [overflow-wrap:anywhere]">
             {trip.name}
           </h3>
         }

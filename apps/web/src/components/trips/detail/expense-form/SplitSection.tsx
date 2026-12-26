@@ -1,7 +1,7 @@
 'use client';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { MemberChoice } from '@/lib/memberNames';
 import type { SplitComputation, SplitMode } from '@/lib/expenseSplit';
@@ -50,7 +50,24 @@ export function SplitSection({
   const tCommon = useTranslations('common');
   const locale = useLocale();
   const hintId = useId();
+  const listId = useId();
+  const list = useRef<HTMLDivElement>(null);
+  const [expandable, setExpandable] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const autoRemainder = splitMode === 'percent' || splitMode === 'amount';
+
+  // Available space depends on both the amount and the user's text size.
+  // Reading a full name must not toggle that person's participation.
+  useLayoutEffect(() => {
+    if (expanded || !list.current) return;
+    const labels = [...list.current.querySelectorAll('[data-split-name]')];
+    const measure = () => setExpandable(labels.some((el) => el.scrollWidth > el.clientWidth + 1));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    labels.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [members, expanded]);
 
   return (
     <div className="space-y-3">
@@ -58,15 +75,30 @@ export function SplitSection({
         <span className="text-sm font-semibold text-muted-foreground">
           {tExpense('form.splitMethod')}
         </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onSelectAll}
-          className="min-h-11 px-2 text-xs"
-        >
-          {tCommon('toggleAll')}
-        </Button>
+        <div className="flex flex-wrap gap-1">
+          {expandable && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setExpanded(!expanded)}
+              aria-expanded={expanded}
+              aria-controls={listId}
+              className="h-auto min-h-11 whitespace-normal px-2 text-sm"
+            >
+              {tExpense(expanded ? 'split.collapseNames' : 'split.expandNames')}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onSelectAll}
+            className="min-h-11 px-2 text-sm"
+          >
+            {tCommon('toggleAll')}
+          </Button>
+        </div>
       </div>
 
       {/* Split mode selector */}
@@ -93,7 +125,7 @@ export function SplitSection({
         </p>
       )}
 
-      <div className="space-y-2">
+      <div ref={list} id={listId} className="space-y-2">
         {members.map((member) => {
           const state = splitState[member.id] || { selected: false, value: '' };
           const twdShare = split.twd[member.id] || 0;
@@ -126,7 +158,13 @@ export function SplitSection({
                   htmlFor={`split-${member.id}`}
                   className="flex min-h-11 min-w-0 grow cursor-pointer items-center py-1 font-medium"
                 >
-                  {member.name}
+                  <span
+                    data-split-name
+                    title={member.name}
+                    className={cn('block w-full min-w-0 leading-snug', !expanded && 'truncate')}
+                  >
+                    {member.name}
+                  </span>
                 </Label>
               </div>
 

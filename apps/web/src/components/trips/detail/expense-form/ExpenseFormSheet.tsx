@@ -506,7 +506,10 @@ export default function ExpenseFormSheet({
             tripName ? (
               <span className="flex min-w-0 flex-col">
                 <span>{formTitle}</span>
-                <span className="text-sm font-normal text-muted-foreground [overflow-wrap:anywhere]">
+                <span
+                  title={tripName}
+                  className="max-w-full truncate text-sm font-normal text-muted-foreground"
+                >
                   {tExpense('form.recordingTo', { trip: tripName })}
                 </span>
               </span>
@@ -688,7 +691,7 @@ export default function ExpenseFormSheet({
                 {/* 填了內容才說明：草稿留在原旅行，不會跟著帶到另一趟（UX 第三輪第 3 項） */}
                 {showSwitchDraftHint && (
                   <p id="switch-trip-draft-hint" className="text-xs text-muted-foreground">
-                    {tExpense('form.switchTripDraftHint', { trip: tripName })}
+                    {tExpense('form.switchTripDraftHint')}
                   </p>
                 )}
                 <Button
@@ -833,11 +836,13 @@ export default function ExpenseFormSheet({
                   >
                     <span className="flex min-w-0 flex-col items-start">
                       {mode === 'add' && (
-                        <span className="text-sm">
-                          {tExpense('form.payer')}{' '}
-                          {payer?.name || tExpense('form.payerPlaceholder')} ·{' '}
+                        <span className="flex max-w-full flex-wrap items-center gap-x-1 text-sm">
+                          <span className="min-w-0 truncate" title={payer?.name}>
+                            {tExpense('form.payer')}{' '}
+                            {payer?.name || tExpense('form.payerPlaceholder')}
+                          </span>
                           <time dateTime={form.date || undefined}>
-                            {form.date || tExpense('form.date')}
+                            · {form.date || tExpense('form.date')}
                           </time>
                         </span>
                       )}

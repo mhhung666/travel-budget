@@ -30,6 +30,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { NoteThumb } from '@/components/trips/detail/ReceiptAttachments';
 
+// Clamp the accessible preview too. A single paragraph can be thousands of
+// characters long even when the browser only paints three lines.
+function preview(text: string) {
+  const characters = Array.from(text);
+  return characters.length > 120 ? characters.slice(0, 120).join('') + '…' : text;
+}
+
 export interface NoteCardProps {
   tripId: string;
   note: TripNote;
@@ -44,7 +51,7 @@ export interface NoteCardProps {
 
 /**
  * 一則隨手記卡片：Markdown 內文 + 作者/相對時間列 + ⋯ 選單（編輯／釘選／加入行程／刪除）。
- * 長筆記（見 shouldCollapseNote）預設摺疊成「首行標題＋兩行純文字摘要」，點擊展開
+ * 長筆記（見 shouldCollapseNote）預設顯示最多三行純文字，點擊展開
  * 才渲染完整 Markdown；GFM task checkbox 以事件委派打勾（DOM 順序＝原文順序）。
  * 已規劃（planned_at 非 null）的卡片降透明度、掛「已規劃 · Day N」Badge，
  * 選單只剩刪除（內容已進行程，不再編輯/轉換），checkbox 也一併唯讀。
@@ -92,44 +99,50 @@ export function NoteCard({
       <CardContent className="p-3">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            {showFull ? (
-              <>
-                <div className="break-words text-sm leading-relaxed" onClick={handleTaskClick}>
-                  <MarkdownRenderer
-                    content={note.text}
-                    variant="compact"
-                    interactiveTasks={tasksEnabled}
-                  />
-                </div>
-                {collapsible && (
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(false)}
-                    aria-expanded
-                    className="mt-1 inline-flex items-center gap-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    <ChevronUp className="h-3 w-3" />
-                    {t('collapse')}
-                  </button>
-                )}
-              </>
-            ) : (
+            {showFull && (
+              <div
+                className="break-words text-sm leading-relaxed [overflow-wrap:anywhere]"
+                onClick={handleTaskClick}
+              >
+                <MarkdownRenderer
+                  content={note.text}
+                  variant="compact"
+                  interactiveTasks={tasksEnabled}
+                />
+              </div>
+            )}
+            {summary && (
               <button
                 type="button"
-                onClick={() => setExpanded(true)}
-                aria-expanded={false}
-                className="block w-full text-left"
+                onClick={() => setExpanded(!expanded)}
+                aria-expanded={expanded}
+                className="block min-h-11 w-full rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="line-clamp-1 break-all text-sm font-medium">{summary?.title}</span>
-                {summary?.excerpt && (
-                  <span className="mt-0.5 line-clamp-2 break-all text-sm text-muted-foreground">
-                    {summary.excerpt}
-                  </span>
+                {!expanded && (
+                  <>
+                    <span
+                      className={cn(
+                        'break-words text-sm [overflow-wrap:anywhere]',
+                        summary.excerpt ? 'line-clamp-1 font-medium' : 'line-clamp-3'
+                      )}
+                    >
+                      {preview(summary.title)}
+                    </span>
+                    {summary.excerpt && (
+                      <span className="mt-0.5 line-clamp-2 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                        {preview(summary.excerpt)}
+                      </span>
+                    )}
+                  </>
                 )}
-                <span className="mt-1 inline-flex items-center gap-0.5 text-xs text-primary">
-                  <ChevronDown className="h-3 w-3" />
-                  {t('showAll')}
-                  {note.attachments.length > 0 && (
+                <span className="mt-1 inline-flex items-center gap-1 text-sm text-primary">
+                  {expanded ? (
+                    <ChevronUp aria-hidden className="size-4" />
+                  ) : (
+                    <ChevronDown aria-hidden className="size-4" />
+                  )}
+                  {t(expanded ? 'collapse' : 'showAll')}
+                  {!expanded && note.attachments.length > 0 && (
                     <span className="ml-2 inline-flex items-center gap-1 text-muted-foreground">
                       <Images className="h-3 w-3" />
                       {note.attachments.length}
@@ -164,7 +177,7 @@ export function NoteCard({
                   {(note.author_name || '?').charAt(0).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
-              <span className="text-xs text-muted-foreground">
+              <span className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {note.author_name} ·{' '}
                 {edited
                   ? `${formatRelativeTime(note.updated_at, locale)} (${t('edited')})`
@@ -179,7 +192,7 @@ export function NoteCard({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 shrink-0 text-muted-foreground"
+                  className="size-11 shrink-0 text-muted-foreground"
                   aria-label={t('actions')}
                 >
                   <MoreVertical className="h-4 w-4" />
