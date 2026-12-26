@@ -137,7 +137,8 @@ describe('itinerary first screen', () => {
     expect(screen.getByText('heading')).toBeInTheDocument();
     expect(screen.getByText('next')).toBeInTheDocument();
     expect(screen.getByText('spent')).toBeInTheDocument();
-    expect(screen.getByText('noBudget')).toBeInTheDocument();
+    expect(screen.queryByText('noBudget')).toBeNull();
+    expect(screen.queryByText('remaining')).toBeNull();
     expect(screen.getByRole('link', { name: 'viewToday' }).getAttribute('href')).toBe(
       '#itinerary-day-2'
     );

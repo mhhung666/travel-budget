@@ -6,7 +6,7 @@ import TripStatsView from '@/components/stats/TripStatsView';
 import type { TripStatsData } from '@/types';
 
 vi.mock('@/components/stats/ExpenseHistogram', () => ({ default: () => null }));
-vi.mock('@/components/stats/MemberSpendRanking', () => ({ default: () => null }));
+vi.mock('@/components/stats/MemberSpendRanking', () => ({ default: () => <div>ranking</div> }));
 vi.mock('@/components/stats/DailySpendCard', () => ({ default: () => null }));
 
 afterEach(cleanup);
@@ -25,6 +25,26 @@ const base: TripStatsData = {
 };
 
 describe('TripStatsView', () => {
+  it('collapses only equivalent solo metrics and retains a distinct daily average', () => {
+    const solo = {
+      ...base,
+      memberCount: 1,
+      avgPerPersonPerDay: 123,
+      memberSpends: [{ userId: '1', name: 'Jo', paid: 123, share: 123 }],
+    };
+    const view = render(<TripStatsView stats={solo} />);
+    expect(screen.getAllByText(/123/)).toHaveLength(1);
+    expect(screen.queryByText('ranking')).toBeNull();
+    expect(screen.queryByText('members')).toBeNull();
+    expect(screen.queryByText('avgPerPersonPerDay')).toBeNull();
+    view.rerender(<TripStatsView stats={{ ...solo, dayCount: 2, avgPerPersonPerDay: 61.5 }} />);
+    expect(screen.getByText('soloDailyAverage')).toBeVisible();
+    expect(screen.getByText(/61\.5/)).toBeVisible();
+    view.rerender(<TripStatsView stats={base} />);
+    expect(screen.getByText('ranking')).toBeVisible();
+    expect(screen.getByText('avgPerPersonPerDay')).toBeVisible();
+  });
+
   it('explains an undated trip counts days from expense dates and keeps decimals', () => {
     render(<TripStatsView stats={base} />);
     expect(screen.getByText('daysFromExpenseDates')).toBeInTheDocument();

@@ -22,6 +22,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 interface TripContextOverviewProps {
   trip: Trip;
   days: ItineraryDay[];
+  solo?: boolean;
   todaySpent?: number;
   now?: Date;
   mySpent?: number;
@@ -45,6 +46,7 @@ export default function TripContextOverview({
   trip,
   days,
   todaySpent,
+  solo,
   now = new Date(),
   mySpent = 0,
   budgetTotal = null,
@@ -174,6 +176,7 @@ export default function TripContextOverview({
             now={now}
             trip={trip}
             days={days}
+            solo={solo}
             todaySpent={todaySpent}
             mySpent={mySpent}
             budgetTotal={budgetTotal}

@@ -56,6 +56,14 @@ export default function TripStatsView({ stats }: TripStatsViewProps) {
   const tCategory = useTranslations('category');
   const locale = useLocale();
 
+  const solo = stats.memberCount === 1;
+  const repeatAverage = solo && stats.avgPerPersonPerDay === stats.totalAmount;
+  const showRanking =
+    !solo ||
+    stats.memberSpends.some(
+      (row) => row.paid !== stats.totalAmount || row.share !== stats.totalAmount
+    );
+  const showDays = stats.dailySpend.length > 0;
   const formatCurrency = (amount: number) => formatMoney(amount, baseCurrency, locale);
 
   const formatDate = (date: string) =>
@@ -74,28 +82,36 @@ export default function TripStatsView({ stats }: TripStatsViewProps) {
           />
         </div>
         <div className="flex flex-wrap gap-3 md:col-span-7">
-          <MetricTile icon={Users} label={t('members')} value={String(stats.memberCount)} />
+          {!solo && (
+            <MetricTile icon={Users} label={t('members')} value={String(stats.memberCount)} />
+          )}
           <MetricTile
             icon={CalendarDays}
             label={t('days')}
             value={String(stats.dayCount)}
             note={stats.dayCountSource === 'expenseDates' ? t('daysFromExpenseDates') : undefined}
           />
-          <MetricTile
-            icon={TrendingUp}
-            label={t('avgPerPersonPerDay')}
-            value={formatCurrency(stats.avgPerPersonPerDay)}
-          />
+          {!repeatAverage && stats.dayCount > 0 && (
+            <MetricTile
+              icon={TrendingUp}
+              label={t(solo ? 'soloDailyAverage' : 'avgPerPersonPerDay')}
+              value={formatCurrency(stats.avgPerPersonPerDay)}
+            />
+          )}
         </div>
       </div>
 
       {/* 付款排行 + 每日花費（按行程日聚合，與按付款日的趨勢圖分別標示；無行程日時 DailySpendCard 不渲染） */}
-      <div
-        className={`mb-6 grid grid-cols-1 gap-6 ${stats.dailySpend.length > 0 ? 'lg:grid-cols-2' : ''}`}
-      >
-        <MemberSpendRanking memberSpends={stats.memberSpends} formatCurrency={formatCurrency} />
-        <DailySpendCard dailySpend={stats.dailySpend} formatCurrency={formatCurrency} />
-      </div>
+      {(showRanking || showDays) && (
+        <div
+          className={`mb-6 grid grid-cols-1 gap-6 ${showRanking && showDays ? 'lg:grid-cols-2' : ''}`}
+        >
+          {showRanking && (
+            <MemberSpendRanking memberSpends={stats.memberSpends} formatCurrency={formatCurrency} />
+          )}
+          <DailySpendCard dailySpend={stats.dailySpend} formatCurrency={formatCurrency} />
+        </div>
+      )}
 
       {/* 趨勢圖 + 分類統計並排 */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -108,16 +108,21 @@ function ActivityTrigger() {
   return <button onClick={() => openAddExpense({ description: 'Tokyo' })}>Record Tokyo</button>;
 }
 
-function renderMemberShell(formReady: boolean, isMember = true) {
+function renderMemberShell(
+  formReady: boolean,
+  isMember = true,
+  memberCount = 2,
+  total: number | null = null
+) {
   const queryClient = new QueryClient();
   vi.mocked(useTripSpace).mockImplementation(function useTripFixture() {
     return {
-      trip: { name: 'Trip' },
+      trip: { name: 'Trip', member_count: memberCount },
       isMember,
       formQuery: { data: undefined, isFetching: true, refetch: vi.fn() },
       formReady,
       shellQuery: { data: {}, isFetching: false, refetch: vi.fn() },
-      budgetProgress: { total: null, totalSpent: 0 },
+      budgetProgress: { total, totalSpent: 0 },
       addExpenseDialog: useDialog(),
       budgetDialog: useDialog(),
     } as unknown as ReturnType<typeof useTripSpace>;
@@ -132,6 +137,26 @@ function renderMemberShell(formReady: boolean, isMember = true) {
 
   return { view, queryClient };
 }
+
+it.each([
+  [1, null, false],
+  [2, null, true],
+  [1, 500, true],
+] as const)(
+  'keeps the appropriate analysis summary for %i members and a budget of %s',
+  (count, total, show) => {
+    vi.mocked(usePathname).mockReturnValue('/trips/t1/stats');
+    try {
+      const { view, queryClient } = renderMemberShell(false, true, count, total);
+      expect(!!view.container.querySelector('.trip-summary')).toBe(show);
+      if (total) expect(screen.getByRole('progressbar')).toBeVisible();
+      view.unmount();
+      queryClient.clear();
+    } finally {
+      vi.mocked(usePathname).mockReturnValue('/trips/t1');
+    }
+  }
+);
 
 it.each([
   '',

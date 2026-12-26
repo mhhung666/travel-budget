@@ -1636,6 +1636,7 @@
     "members": "Members",
     "days": "Days",
     "daysFromExpenseDates": "Based on expense dates",
+    "soloDailyAverage": "Daily average",
     "avgPerPersonPerDay": "Avg / person / day",
     "dailySpend": "Daily spend",
     "dailySpendHint": "By itinerary day; multi-day expenses are split evenly",

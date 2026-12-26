@@ -210,6 +210,14 @@ export function TripSpaceShell({
   }, [isMemberReady, openAddExpense]);
 
   const { total, totalSpent } = budgetProgress;
+  // A solo trip's unbudgeted share is already the headline on Analysis.
+  // Keep any actual budget progress, category settings or currency estimate.
+  const hideRepeatedShare =
+    pathname === ROUTES.TRIP_STATS(tripId) &&
+    memberCount === 1 &&
+    total === null &&
+    !trip?.budget?.categories?.length &&
+    estimate?.spent == null;
   const overBudget = total !== null && totalSpent > total;
   const percent = total !== null && total > 0 ? Math.min((totalSpent / total) * 100, 100) : 0;
 
@@ -347,7 +355,7 @@ export function TripSpaceShell({
             </div>
 
             {/* 個人資訊不出現在公開分享：只有正式成員看到自己的分攤支出與預算。 */}
-            {isMember && (
+            {isMember && !hideRepeatedShare && (
               <div
                 ref={summaryRef}
                 className={cn(
