@@ -7,6 +7,7 @@ import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
+import { ReadFeedbackContext } from './read-feedback-context';
 
 const Sheet = SheetPrimitive.Root;
 
@@ -75,7 +76,7 @@ const SheetContent = React.forwardRef<
         >
           <X className="h-4 w-4" />
         </SheetPrimitive.Close>
-        {children}
+        <ReadFeedbackContext.Provider value={null}>{children}</ReadFeedbackContext.Provider>
       </SheetPrimitive.Content>
     </SheetPortal>
   );

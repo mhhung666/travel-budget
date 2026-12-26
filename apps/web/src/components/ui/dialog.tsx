@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
+import { ReadFeedbackContext } from './read-feedback-context';
 
 const Dialog = DialogPrimitive.Root;
 
@@ -47,7 +48,7 @@ const DialogContent = React.forwardRef<
         )}
         {...props}
       >
-        {children}
+        <ReadFeedbackContext.Provider value={null}>{children}</ReadFeedbackContext.Provider>
         <DialogPrimitive.Close
           className="absolute right-2 top-2 flex min-h-11 min-w-11 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"
           aria-label={t('close')}

@@ -1,6 +1,7 @@
 'use client';
 import { TripRefreshIndicator } from './TripRefreshIndicator';
 import { QueryStatus } from '@/components/common/QueryStatus';
+import { QueryFeedbackGroup } from '@/components/common/QueryFeedback';
 import { QueryReadDialog } from '@/components/common/QueryReadDialog';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -597,20 +598,22 @@ export function TripSpaceShell({
           </div>
 
           <div className="relative flex-1">
-            <QueryStatus
-              query={
-                mounted
-                  ? shellQuery
-                  : {
-                      data: undefined,
-                      isFetching: true,
-                      refetch: shellQuery.refetch,
-                    }
-              }
-            />
-            {/* The shell and the itinerary can fail on the same cold read.
+            <QueryFeedbackGroup>
+              <QueryStatus
+                query={
+                  mounted
+                    ? shellQuery
+                    : {
+                        data: undefined,
+                        isFetching: true,
+                        refetch: shellQuery.refetch,
+                      }
+                }
+              />
+              {/* The shell and the itinerary can fail on the same cold read.
                   Offer a single retry, keeping cached pages visible on refresh. */}
-            {(!mounted || !shellQuery.isError || !!trip || shellQuery.isPaused) && children}
+              {(!mounted || !shellQuery.isError || !!trip || shellQuery.isPaused) && children}
+            </QueryFeedbackGroup>
           </div>
 
           {/* 空間層級 Dialogs：新增支出（旅行內 CTA／工具列共用）、預算 */}

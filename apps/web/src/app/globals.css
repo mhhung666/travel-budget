@@ -409,19 +409,6 @@
     container: trip / inline-size;
   }
 
-  /* The offline banner covers cached reads. Keep the first missing-data
-     notice in the page, including when the shell and the tab both lack data.
-     Portalled dialogs still explain their own unavailable controls. */
-  .trip-space [data-offline-read='cached'],
-  .trip-space [data-offline-read='missing'] ~ [data-offline-read='missing'],
-  .trip-space [data-offline-read='missing'] ~ * [data-offline-read='missing'] {
-    display: none;
-  }
-
-  .trip-space > div > [data-offline-read='missing'] {
-    padding-inline: 1rem;
-  }
-
   /* 單手操作沿用同一排控制項，保留原焦點、選單錨點與中央記帳鍵。 */
   @media (width < 768px) {
     html:has(.trip-space[data-bottom-controls]) {
