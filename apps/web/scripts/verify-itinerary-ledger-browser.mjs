@@ -258,21 +258,39 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   const ledger = origin + '/trips/' + trip._id + '/expenses';
   await page.goto(ledger);
   await page.getByText(messages.expense.noExpenses, { exact: true }).waitFor();
-  await page.locator('.app-tabs button').click();
+  const metadata = Promise.withResolvers();
+  await page.route(ledger, async (route) => {
+    if (route.request().method() === 'POST') await metadata.promise;
+    await route.continue();
+  });
   const amount = dialog.locator('#expense-amount');
-  await amount.waitFor();
-  assert(await amount.evaluate((el) => document.activeElement === el));
+  const add = dialog.getByRole('button', { name: messages.expense.add, exact: true });
+  try {
+    await page.locator('.app-tabs button').click();
+    await amount.waitFor();
+    assert(await amount.evaluate((el) => document.activeElement === el));
+    assert(await add.isDisabled());
+    await amount.fill('130');
+    await dialog.getByText(messages.expense.form.loadingSplit, { exact: true }).waitFor();
+    assert(await add.isDisabled());
+    await amount.press('Enter');
+    assert(await dialog.isVisible());
+  } finally {
+    metadata.resolve();
+  }
+  await page.unroute(ledger);
   assert.equal(await dialog.locator('#expense-description').inputValue(), '');
+  assert(await amount.evaluate((el) => document.activeElement === el));
+  assert.equal(await amount.inputValue(), '130');
   assert.equal(await dialog.locator('#expense-date').count(), 0);
   const selected = await dialog.locator('.expense-ticket[aria-pressed="true"]').innerText();
-  await amount.fill('130');
   const save = Promise.withResolvers();
   await page.route(ledger, async (route) => {
     if (route.request().method() === 'POST') await save.promise;
     await route.continue();
   });
   try {
-    await dialog.getByRole('button', { name: messages.expense.add, exact: true }).click();
+    await add.click();
     await dialog.waitFor({ state: 'hidden' });
     await page.getByText(messages.offline.savingShort, { exact: true }).waitFor();
     assert.match(await page.locator('.trip-summary').innerText(), /65/);

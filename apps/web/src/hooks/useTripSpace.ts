@@ -40,14 +40,14 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
   const isMember = shell?.role != null;
   const shouldLoadForm = (loadExpenseForm || addExpenseDialog.open) && isMember;
   const userQuery = useCurrentUser(shouldLoadForm);
-  const { data: currentUser = null, isLoading: isCurrentUserLoading } = userQuery;
+  const { data: currentUser = null } = userQuery;
   const membersQuery = useMembers(tripId, shouldLoadForm);
-  const { data: members = [], isLoading: areMembersLoading } = membersQuery;
+  const { data: members = [] } = membersQuery;
   const itineraryQuery = useItinerary(tripId, shouldLoadForm);
   const tagsQuery = useExpenseTags(tripId, shouldLoadForm);
 
-  const { data: itineraryDays = [], isLoading: isItineraryLoading } = itineraryQuery;
-  const { data: existingTags = [], isLoading: areTagsLoading } = tagsQuery;
+  const { data: itineraryDays = [] } = itineraryQuery;
+  const { data: existingTags = [] } = tagsQuery;
   const formQuery = combineReadStates(
     shouldLoadForm ? [shellQuery, userQuery, membersQuery, itineraryQuery, tagsQuery] : [shellQuery]
   );
@@ -56,7 +56,7 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
     formQuery.data !== undefined &&
     (!online || !formQuery.isError) &&
     currentUser !== null &&
-    members.length > 0;
+    members.some((member) => member.id === currentUser.id);
 
   const expenseMutations = useExpenseMutations(tripId);
   const tripMutations = useTripMutations(tripId);
@@ -109,9 +109,6 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
     currentUser,
     isMember,
     isAdmin: shell?.role === 'admin',
-    isMembershipLoading:
-      shouldLoadForm &&
-      (isCurrentUserLoading || areMembersLoading || isItineraryLoading || areTagsLoading),
     itineraryDays,
     existingTags,
     budgetProgress,

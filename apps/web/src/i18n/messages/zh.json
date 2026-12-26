@@ -1109,6 +1109,7 @@
     "addFirst": "新增第一筆支出",
     "form": {
       "formDescription": "輸入金額，並確認付款人與分帳方式。",
+      "loadingSplit": "可以先輸入金額，正在載入分帳資料…",
       "amount": "金額",
       "currency": "幣別",
       "exchangeRate": "匯率（換算至帳本基準幣別）",

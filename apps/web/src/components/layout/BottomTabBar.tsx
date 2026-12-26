@@ -14,7 +14,13 @@ import { trackNavigation, type NavigationTarget } from '@/lib/navigationEvents';
  * - 「我的」涵蓋個人設定與年度回顧（Wrapped 為季節性功能，不佔一級入口）。
  * - safe-area：pb-[env(safe-area-inset-bottom)] 讓 iPhone Home Indicator 不壓內容。
  */
-export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
+export function BottomTabBar({
+  onQuickAdd,
+  onQuickAddIntent,
+}: {
+  onQuickAdd: () => void;
+  onQuickAddIntent?: () => void;
+}) {
   const t = useTranslations('nav');
   const pathname = usePathname();
 
@@ -86,6 +92,8 @@ export function BottomTabBar({ onQuickAdd }: { onQuickAdd: () => void }) {
         {renderTabs(tabs.slice(0, 2))}
         <button
           type="button"
+          onPointerDown={onQuickAddIntent}
+          onFocus={onQuickAddIntent}
           onClick={() => {
             trackNavigation('quick_add', 'mobile_tab');
             onQuickAdd();

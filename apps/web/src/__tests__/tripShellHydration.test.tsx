@@ -325,9 +325,7 @@ it.each([false, true])(
       const trigger = screen.getByRole('button', { name: 'Record Tokyo' });
       trigger.focus();
       await user.keyboard('{Enter}');
-      expect(
-        await screen.findByRole('dialog', { name: formReady ? 'Add expense' : 'loading' })
-      ).toBeVisible();
+      expect(await screen.findByRole('dialog', { name: 'Add expense' })).toBeVisible();
       expect(trigger).not.toHaveFocus();
       await user.keyboard('{Escape}');
       await waitFor(() => expect(trigger).toHaveFocus());

@@ -41,9 +41,8 @@ describe('lightweight trip shell loading contracts', () => {
     expect(shell).toContain("from '@/components/trips/DeferredDialogs'");
     expect(dialogs).toContain("import('./detail/dialogs/BudgetDialog')");
     expect(dialogs).toContain("import('./detail/expense-form/ExpenseFormSheet')");
-    expect(shell).toContain('{addExpenseDialog.open && (');
-    expect(shell).toContain('open={formReady}');
-    expect(shell).toMatch(/<ExpenseFormSheet\s+preload/);
+    expect(shell).toContain('{addExpenseDialog.open &&');
+    expect(shell).toContain('preparation={formReady ? undefined : formQuery}');
     expect(shell).toContain('{budgetDialog.open && (');
   });
 });

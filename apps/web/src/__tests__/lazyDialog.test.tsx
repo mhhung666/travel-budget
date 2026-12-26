@@ -29,6 +29,31 @@ it('does not import or mount until open, and preserves the existing draft on reo
   expect(loader).toHaveBeenCalledOnce();
 });
 
+it('warms only the chunk on user intent and skips the placeholder once it resolves', async () => {
+  const loader = vi.fn(async () => ({ default: Form }));
+  const View = lazyDialog(loader);
+  await act(async () => {
+    View.warm();
+    View.warm();
+  });
+  expect(loader).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  render(<View open onClose={vi.fn()} />);
+  expect(screen.getByLabelText('draft')).toBeVisible();
+  expect(loader).toHaveBeenCalledOnce();
+});
+
+it('delays feedback for a fast form and keeps a slow chunk dismissible', async () => {
+  const View = lazyDialog(() => new Promise<{ default: typeof Form }>(() => {}), {
+    delayFeedback: true,
+  });
+  const close = vi.fn();
+  render(<View open onClose={close} />);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
+  expect(close).toHaveBeenCalledOnce();
+});
+
 it('can dismiss a pending import, does not reopen on resolution, and reuses it on reopen', async () => {
   let resolve!: (value: { default: typeof Form }) => void;
   const loader = vi.fn(

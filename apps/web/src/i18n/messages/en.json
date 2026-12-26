@@ -1165,6 +1165,7 @@
     "addFirst": "Add your first expense",
     "form": {
       "formDescription": "Enter the amount and confirm who paid and how it is split.",
+      "loadingSplit": "Enter an amount while split details load…",
       "amount": "Amount",
       "currency": "Currency",
       "exchangeRate": "Exchange rate (to ledger base currency)",

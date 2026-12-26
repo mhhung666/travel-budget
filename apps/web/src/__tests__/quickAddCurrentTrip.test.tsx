@@ -2,11 +2,14 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TripWithMembers } from '@/types';
 
-const mocks = vi.hoisted(() => ({ useTrips: vi.fn() }));
+const mocks = vi.hoisted(() => ({ useTrips: vi.fn(), shell: vi.fn(), space: vi.fn() }));
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn(), getQueryState: mocks.shell }),
 }));
-vi.mock('@/hooks/queries', () => ({ useTrips: mocks.useTrips, tripKeys: {} }));
+vi.mock('@/hooks/queries', () => ({
+  useTrips: mocks.useTrips,
+  tripKeys: { shell: (id: string) => ['shell', id] },
+}));
 vi.mock('@/lib/productEvents', () => ({ trackProductEvent: vi.fn() }));
 vi.mock('@/components/common', () => ({
   ResponsiveFormSheet: ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -27,12 +30,13 @@ vi.mock('@/hooks/useTripSpace', () => ({
     members: [{ id: 'me' }],
     currentUser: { id: 'me' },
     isMember: true,
-    isMembershipLoading: false,
+    shellQuery: { isFetching: false, isError: false },
     formQuery: {},
     formReady: true,
     itineraryDays: [],
     existingTags: [],
     handleAddExpense: vi.fn(),
+    ...mocks.space(),
   }),
 }));
 vi.mock('@/components/trips/DeferredDialogs', () => ({
@@ -47,14 +51,20 @@ vi.mock('@/components/trips/DeferredDialogs', () => ({
   ExpenseFormSheet: ({
     tripName,
     tripId,
+    currentUser,
+    preparation,
+    members,
     onSwitchTrip,
   }: {
     tripName: string;
     tripId: string;
+    currentUser: { id: string } | null;
+    preparation?: unknown;
+    members: unknown[];
     onSwitchTrip?: () => void;
   }) => (
     <>
-      <p>
+      <p data-anonymous={!!preparation && !currentUser && !members.length}>
         expense-form {tripId} {tripName}
       </p>
       {onSwitchTrip && <button onClick={onSwitchTrip}>switch</button>}
@@ -75,6 +85,48 @@ const trip = (id: string): TripWithMembers =>
   }) as TripWithMembers;
 
 afterEach(cleanup);
+
+it('only takes an unassigned amount when the list paints before the shell', () => {
+  mocks.shell.mockReturnValueOnce({ status: 'pending', fetchStatus: 'fetching' });
+  mocks.space.mockReturnValueOnce({
+    trip: undefined,
+    isMember: false,
+    shellQuery: { isFetching: true },
+    formReady: false,
+  });
+  mocks.useTrips.mockReturnValue({ isLoading: true, isFetching: true });
+  const props = { open: true, preferredTripId: null, currentTripId: 'new', onClose: vi.fn() };
+  const view = render(<GlobalQuickAddFlow {...props} />);
+  const form = screen.getByText('expense-form new');
+  expect(form).toHaveAttribute('data-anonymous', 'true');
+  view.rerender(<GlobalQuickAddFlow {...props} />);
+  expect(screen.getByText('expense-form new trip:new')).toBe(form);
+  expect(form).toHaveAttribute('data-anonymous', 'false');
+});
+
+it('keeps an active member ledger editable while the list loads or fails', () => {
+  mocks.shell.mockReturnValueOnce({ status: 'success', data: { role: 'member' } });
+  mocks.useTrips.mockReturnValue({ isLoading: true, isFetching: true });
+  const props = { open: true, preferredTripId: null, currentTripId: 'new', onClose: vi.fn() };
+  const view = render(<GlobalQuickAddFlow {...props} />);
+  const form = screen.getByText('expense-form new trip:new');
+  mocks.useTrips.mockReturnValue({ isError: true, data: [trip('old')] });
+  view.rerender(<GlobalQuickAddFlow {...props} />);
+  expect(screen.getByText('expense-form new trip:new')).toBe(form);
+  expect(mocks.shell).toHaveBeenCalledWith(['shell', 'new']);
+});
+
+it.each([
+  { status: 'success', data: { role: null } },
+  { status: 'error', data: { role: 'admin' } },
+])('does not shortcut a public or failed shell ($status)', (state) => {
+  mocks.shell.mockReturnValueOnce(state);
+  mocks.useTrips.mockReturnValue({ isLoading: true, isFetching: true });
+  render(
+    <GlobalQuickAddFlow open preferredTripId={null} currentTripId="shared" onClose={vi.fn()} />
+  );
+  expect(screen.queryByText(/expense-form/)).not.toBeInTheDocument();
+});
 
 it('opens the form for the trip being viewed as the first screen', () => {
   mocks.useTrips.mockReturnValue({ data: [trip('penghu'), trip('tokyo')], isLoading: false });

@@ -1109,6 +1109,7 @@
     "addFirst": "新增第一笔支出",
     "form": {
       "formDescription": "输入金额，并确认付款人与分账方式。",
+      "loadingSplit": "可以先输入金额，正在加载分账数据…",
       "amount": "金额",
       "currency": "币种",
       "exchangeRate": "汇率（换算至账本基准币种）",

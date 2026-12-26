@@ -28,6 +28,7 @@ interface AmountFieldProps {
   onCurrencyChange: (currency: string) => void;
   /** 依旅程設定限制幣別。僅有一種時說明如何增選。 */
   currencyOptions?: string[];
+  preparing?: boolean;
 }
 
 /**
@@ -40,6 +41,7 @@ export function AmountField({
   onAmountChange,
   onCurrencyChange,
   currencyOptions,
+  preparing,
 }: AmountFieldProps) {
   const t = useTranslations('expense.form');
   const hintId = useId();
@@ -90,7 +92,9 @@ export function AmountField({
           className="h-16 min-w-0 flex-[1_1_7rem] border-none bg-transparent px-0 text-4xl md:text-4xl font-bold tabular-nums shadow-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           autoFocus
         />
-        {options.length === 1 ? (
+        {preparing ? (
+          <span className="ml-auto px-2 text-lg text-muted-foreground">{currency}</span>
+        ) : options.length === 1 ? (
           <button
             type="button"
             aria-expanded={showHint}
@@ -120,7 +124,7 @@ export function AmountField({
           </Select>
         )}
       </div>
-      {options.length === 1 && (
+      {!preparing && options.length === 1 && (
         <p hidden={!showHint} id={hintId} className="mb-2 text-sm text-muted-foreground">
           {t('singleCurrencyHint')}
         </p>

@@ -15,6 +15,8 @@ import { getPinnedRate, getTripExpenseCurrencies } from '@/lib/tripCurrency';
 import type { Expense, ItineraryDay, Member, TripCurrencySettings } from '@/types';
 
 import { ConfirmDialog, ResponsiveFormSheet } from '@/components/common';
+import { QueryFeedback } from '@/components/common/QueryFeedback';
+import type { ReadState } from '@/lib/queryReadState';
 import { useToast } from '@/hooks/use-toast';
 import { ReceiptUploader } from '@/components/trips/detail/ReceiptAttachments';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -36,6 +38,8 @@ interface ExpenseFormSheetProps {
   tripId: string;
   defaultsTripId?: string;
   open: boolean;
+  /** Only the amount is editable until this trip's member and form reads succeed. */
+  preparation?: ReadState;
   onClose: () => void;
   onSubmit: (data: ExpenseFormData) => Promise<void | ExpenseSubmission>;
   members: Member[];
@@ -86,6 +90,7 @@ export default function ExpenseFormSheet({
   tripId,
   defaultsTripId,
   open,
+  preparation,
   onClose,
   onSubmit,
   members,
@@ -135,6 +140,8 @@ export default function ExpenseFormSheet({
   const {
     form,
     setForm,
+    changeAmount,
+    hasEarlyEdits,
     error,
     setError,
     splitMode,
@@ -187,6 +194,7 @@ export default function ExpenseFormSheet({
     tripId,
     defaultsTripId,
     open,
+    preparing: !!preparation,
     members,
     currentUser,
     expense,
@@ -206,6 +214,11 @@ export default function ExpenseFormSheet({
    */
   const leaveForm = (proceed: () => void) => {
     if (sending.current) return;
+    if (preparation) {
+      if (hasEarlyEdits() || isDirty()) setPendingLeave({ reason: 'edit', proceed });
+      else proceed();
+      return;
+    }
     if (!isDirty()) {
       clearDraft();
       proceed();
@@ -250,7 +263,7 @@ export default function ExpenseFormSheet({
   const source = sourceDay?.activities.find((activity) => activity.id === activityLink?.activityId);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (sending.current || uploadingReceipt) return;
+    if (preparation || sending.current || uploadingReceipt) return;
     const again =
       draftEnabled && (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'another';
     setError('');
@@ -395,6 +408,7 @@ export default function ExpenseFormSheet({
       : null;
 
   const submitDisabled =
+    !!preparation ||
     (activityLink && !source) ||
     submitting ||
     uploadingReceipt ||
@@ -634,13 +648,16 @@ export default function ExpenseFormSheet({
             )}
 
             {/* 1. 金額（Hero）＋幣別 */}
-            <p className="text-xs text-muted-foreground">
-              {tLedger('precision', { currency: baseCurrency })}
-            </p>
+            {(!preparation || currentUser) && (
+              <p className="text-xs text-muted-foreground">
+                {tLedger('precision', { currency: baseCurrency })}
+              </p>
+            )}
             <AmountField
               amount={form.original_amount}
-              currency={form.currency}
-              onAmountChange={(value) => setForm({ ...form, original_amount: value })}
+              currency={preparation && !currentUser ? '' : form.currency}
+              preparing={!!preparation}
+              onAmountChange={changeAmount}
               onCurrencyChange={handleCurrencyChange}
               currencyOptions={getTripExpenseCurrencies(
                 currencySettings,
@@ -648,190 +665,215 @@ export default function ExpenseFormSheet({
                 baseCurrency
               )}
             />
-            <ExchangeRateField
-              currency={form.currency}
-              exchangeRate={form.exchange_rate}
-              onExchangeRateChange={(exchange_rate) =>
-                setForm((prev) => ({ ...prev, exchange_rate }))
-              }
-              loadingRates={loadingRates}
-              ratesError={ratesError}
-              rateDate={
-                Number(form.exchange_rate) === exchangeRates[form.currency]
-                  ? rateDates[form.currency]
-                  : undefined
-              }
-              onRefreshRates={handleRefreshRates}
-            />
-            {remaining !== null && share !== undefined && (
-              <p
-                role="status"
-                className={
-                  remaining < 0
-                    ? '-mt-2 px-1 text-sm font-medium text-destructive-text'
-                    : '-mt-2 px-1 text-sm font-medium text-primary'
-                }
-              >
-                {tEntry(remaining < 0 ? 'over' : 'remaining', {
-                  share: formatCurrency(share, baseCurrency, locale),
-                  amount: formatCurrency(Math.abs(remaining), baseCurrency, locale),
-                })}
-              </p>
-            )}
-            {conversionSummary && (
-              <p
-                className={
-                  hasValidExchangeRate
-                    ? '-mt-2 px-1 text-xs text-muted-foreground'
-                    : '-mt-2 px-1 text-xs font-medium text-destructive-text'
-                }
-              >
-                {conversionSummary}
-              </p>
-            )}
-
-            {/* 2. 分類 */}
-            <CategoryPicker
-              value={form.category}
-              onChange={(category) => setForm((prev) => ({ ...prev, category }))}
-            />
-
-            {/* 3. 描述 */}
-            <div className="space-y-1">
-              <Label htmlFor="expense-description" className="text-sm text-muted-foreground">
-                {tExpense('form.description')}
-              </Label>
-              <Input
-                id="expense-description"
-                placeholder={
-                  mode === 'add'
-                    ? tExpense('form.optionalDescription', { category: suggestedDescription })
-                    : tExpense('form.descriptionPlaceholder')
-                }
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                required={mode === 'edit'}
-              />
-            </div>
-            {draftEnabled && !activityLink && (
-              <ExpenseShortcuts
-                key={currentUser?.id}
-                userId={currentUser?.id}
-                form={form}
-                pickItem={pickItem}
-              />
-            )}
-
-            {mode === 'edit' && payerDateFields}
-            <div ref={splitSection} className="scroll-mt-2 space-y-2">
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-auto min-h-11 w-full justify-between whitespace-normal [overflow-wrap:anywhere] rounded-lg border px-3 py-2 text-left font-normal hover:bg-muted/60"
-                onClick={() => {
-                  setShowSplit(!showSplit);
-                  if (!showSplit)
-                    requestAnimationFrame(() =>
-                      splitSection.current?.scrollIntoView?.({ block: 'start', inline: 'nearest' })
-                    );
-                }}
-                aria-controls={showSplit ? splitId : undefined}
-                aria-expanded={showSplit}
-              >
-                <span className="flex min-w-0 flex-col items-start">
-                  {mode === 'add' && (
-                    <span className="text-sm">
-                      {tExpense('form.payer')}{' '}
-                      {payer?.display_name || tExpense('form.payerPlaceholder')} ·{' '}
-                      <time dateTime={form.date || undefined}>
-                        {form.date || tExpense('form.date')}
-                      </time>
-                    </span>
-                  )}
-                  <span className="sr-only">{tExpense('form.splitWith')}</span>
-                  <span className="font-medium">{splitSummary}</span>
-                </span>
-                {showSplit ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-              </Button>
-
-              {showSplit && (
-                <div
-                  id={splitId}
-                  className="space-y-4 rounded-lg bg-muted/30 p-2 motion-safe:animate-in motion-safe:fade-in"
-                >
-                  {mode === 'add' && payerDateFields}
-                  <SplitSection
-                    members={members}
-                    splitMode={splitMode}
-                    splitState={splitState}
-                    split={split}
-                    currency={form.currency}
-                    anySelected={anySelected}
-                    originalAmount={originalAmount}
-                    totalAmountTWD={totalAmountTWD}
-                    onModeChange={handleModeChange}
-                    onToggle={handleSplitToggle}
-                    onValueChange={handleValueChange}
-                    onSelectAll={handleSelectAll}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* 5. 更多設定（折疊）：行程日／標籤／收據 */}
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-auto min-h-11 w-full justify-between whitespace-normal [overflow-wrap:anywhere] rounded-lg border bg-muted/30 px-3 py-2 text-left font-normal text-muted-foreground hover:bg-muted/60"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              aria-expanded={showAdvanced}
-              disabled={uploadingReceipt}
-            >
-              <span className="flex min-w-0 flex-col items-start">
-                <span className="font-medium text-foreground">{tExpense('form.moreSettings')}</span>
-                <span className="text-xs">{tExpense('form.moreSettingsHint')}</span>
-              </span>
-              {showAdvanced ? (
-                <ChevronUp className="h-4 w-4" />
+            {preparation ? (
+              preparation.isError ||
+              preparation.isPaused ||
+              (preparation.data !== undefined && !preparation.isFetching) ? (
+                <QueryFeedback
+                  hasData={false}
+                  isError={!preparation.isPaused}
+                  isFetching={!!preparation.isFetching}
+                  isPaused={preparation.isPaused}
+                  onRetry={() => void preparation.refetch()}
+                />
               ) : (
-                <ChevronDown className="h-4 w-4" />
-              )}
-            </Button>
+                <p role="status" className="text-sm text-muted-foreground">
+                  {tExpense('form.loadingSplit')}
+                </p>
+              )
+            ) : (
+              <>
+                <ExchangeRateField
+                  currency={form.currency}
+                  exchangeRate={form.exchange_rate}
+                  onExchangeRateChange={(exchange_rate) =>
+                    setForm((prev) => ({ ...prev, exchange_rate }))
+                  }
+                  loadingRates={loadingRates}
+                  ratesError={ratesError}
+                  rateDate={
+                    Number(form.exchange_rate) === exchangeRates[form.currency]
+                      ? rateDates[form.currency]
+                      : undefined
+                  }
+                  onRefreshRates={handleRefreshRates}
+                />
+                {remaining !== null && share !== undefined && (
+                  <p
+                    role="status"
+                    className={
+                      remaining < 0
+                        ? '-mt-2 px-1 text-sm font-medium text-destructive-text'
+                        : '-mt-2 px-1 text-sm font-medium text-primary'
+                    }
+                  >
+                    {tEntry(remaining < 0 ? 'over' : 'remaining', {
+                      share: formatCurrency(share, baseCurrency, locale),
+                      amount: formatCurrency(Math.abs(remaining), baseCurrency, locale),
+                    })}
+                  </p>
+                )}
+                {conversionSummary && (
+                  <p
+                    className={
+                      hasValidExchangeRate
+                        ? '-mt-2 px-1 text-xs text-muted-foreground'
+                        : '-mt-2 px-1 text-xs font-medium text-destructive-text'
+                    }
+                  >
+                    {conversionSummary}
+                  </p>
+                )}
 
-            {showAdvanced && (
-              <div className="space-y-4 rounded-lg bg-muted/30 p-4 animate-in fade-in slide-in-from-top-2">
-                <AdvancedFields
-                  itineraryDays={itineraryDays}
-                  itineraryDayIds={itineraryDayIds}
-                  onItineraryDayToggle={handleItineraryDayToggle}
-                  tags={tags}
-                  onTagsChange={setTags}
-                  existingTags={existingTags}
+                {/* 2. 分類 */}
+                <CategoryPicker
+                  value={form.category}
+                  onChange={(category) => setForm((prev) => ({ ...prev, category }))}
                 />
 
-                <div className="space-y-2">
-                  <Label>{tExpense('receipts.label')}</Label>
-                  <ReceiptUploader
-                    onUploadingChange={setUploadingReceipt}
-                    tripId={tripId}
-                    value={attachments}
-                    onChange={setAttachments}
+                {/* 3. 描述 */}
+                <div className="space-y-1">
+                  <Label htmlFor="expense-description" className="text-sm text-muted-foreground">
+                    {tExpense('form.description')}
+                  </Label>
+                  <Input
+                    id="expense-description"
+                    placeholder={
+                      mode === 'add'
+                        ? tExpense('form.optionalDescription', { category: suggestedDescription })
+                        : tExpense('form.descriptionPlaceholder')
+                    }
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    required={mode === 'edit'}
                   />
                 </div>
-              </div>
-            )}
+                {draftEnabled && !activityLink && (
+                  <ExpenseShortcuts
+                    key={currentUser?.id}
+                    userId={currentUser?.id}
+                    form={form}
+                    pickItem={pickItem}
+                  />
+                )}
 
-            {/* 分帳警告固定顯示在折疊區之外——收合狀態下送出鍵被停用時，原因仍看得到 */}
-            {splitWarning && (
-              <Alert variant="warning">
-                <DollarSign className="h-4 w-4" />
-                <AlertTitle>{tCommon('warningTitle')}</AlertTitle>
-                <AlertDescription>{splitWarning}</AlertDescription>
-              </Alert>
+                {mode === 'edit' && payerDateFields}
+                <div ref={splitSection} className="scroll-mt-2 space-y-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-auto min-h-11 w-full justify-between whitespace-normal [overflow-wrap:anywhere] rounded-lg border px-3 py-2 text-left font-normal hover:bg-muted/60"
+                    onClick={() => {
+                      setShowSplit(!showSplit);
+                      if (!showSplit)
+                        requestAnimationFrame(() =>
+                          splitSection.current?.scrollIntoView?.({
+                            block: 'start',
+                            inline: 'nearest',
+                          })
+                        );
+                    }}
+                    aria-controls={showSplit ? splitId : undefined}
+                    aria-expanded={showSplit}
+                  >
+                    <span className="flex min-w-0 flex-col items-start">
+                      {mode === 'add' && (
+                        <span className="text-sm">
+                          {tExpense('form.payer')}{' '}
+                          {payer?.display_name || tExpense('form.payerPlaceholder')} ·{' '}
+                          <time dateTime={form.date || undefined}>
+                            {form.date || tExpense('form.date')}
+                          </time>
+                        </span>
+                      )}
+                      <span className="sr-only">{tExpense('form.splitWith')}</span>
+                      <span className="font-medium">{splitSummary}</span>
+                    </span>
+                    {showSplit ? (
+                      <ChevronUp className="h-4 w-4" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4" />
+                    )}
+                  </Button>
+
+                  {showSplit && (
+                    <div
+                      id={splitId}
+                      className="space-y-4 rounded-lg bg-muted/30 p-2 motion-safe:animate-in motion-safe:fade-in"
+                    >
+                      {mode === 'add' && payerDateFields}
+                      <SplitSection
+                        members={members}
+                        splitMode={splitMode}
+                        splitState={splitState}
+                        split={split}
+                        currency={form.currency}
+                        anySelected={anySelected}
+                        originalAmount={originalAmount}
+                        totalAmountTWD={totalAmountTWD}
+                        onModeChange={handleModeChange}
+                        onToggle={handleSplitToggle}
+                        onValueChange={handleValueChange}
+                        onSelectAll={handleSelectAll}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* 5. 更多設定（折疊）：行程日／標籤／收據 */}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto min-h-11 w-full justify-between whitespace-normal [overflow-wrap:anywhere] rounded-lg border bg-muted/30 px-3 py-2 text-left font-normal text-muted-foreground hover:bg-muted/60"
+                  onClick={() => setShowAdvanced(!showAdvanced)}
+                  aria-expanded={showAdvanced}
+                  disabled={uploadingReceipt}
+                >
+                  <span className="flex min-w-0 flex-col items-start">
+                    <span className="font-medium text-foreground">
+                      {tExpense('form.moreSettings')}
+                    </span>
+                    <span className="text-xs">{tExpense('form.moreSettingsHint')}</span>
+                  </span>
+                  {showAdvanced ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
+                </Button>
+
+                {showAdvanced && (
+                  <div className="space-y-4 rounded-lg bg-muted/30 p-4 animate-in fade-in slide-in-from-top-2">
+                    <AdvancedFields
+                      itineraryDays={itineraryDays}
+                      itineraryDayIds={itineraryDayIds}
+                      onItineraryDayToggle={handleItineraryDayToggle}
+                      tags={tags}
+                      onTagsChange={setTags}
+                      existingTags={existingTags}
+                    />
+
+                    <div className="space-y-2">
+                      <Label>{tExpense('receipts.label')}</Label>
+                      <ReceiptUploader
+                        onUploadingChange={setUploadingReceipt}
+                        tripId={tripId}
+                        value={attachments}
+                        onChange={setAttachments}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 分帳警告固定顯示在折疊區之外——收合狀態下送出鍵被停用時，原因仍看得到 */}
+                {splitWarning && (
+                  <Alert variant="warning">
+                    <DollarSign className="h-4 w-4" />
+                    <AlertTitle>{tCommon('warningTitle')}</AlertTitle>
+                    <AlertDescription>{splitWarning}</AlertDescription>
+                  </Alert>
+                )}
+              </>
             )}
           </form>
         </ResponsiveFormSheet>

@@ -1109,6 +1109,7 @@
     "addFirst": "最初の支出を追加",
     "form": {
       "formDescription": "金額を入力し、支払者と割り勘方法を確認します。",
+      "loadingSplit": "分担情報の読み込み中でも金額を入力できます。",
       "amount": "金額",
       "currency": "通貨",
       "exchangeRate": "為替レート（帳簿の基準通貨へ）",

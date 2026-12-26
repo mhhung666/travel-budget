@@ -482,17 +482,16 @@ export function TripSpaceShell({
           </BackgroundRefreshContext.Provider>
 
           {/* 空間層級 Dialogs：新增支出（旅行內 CTA／工具列共用）、預算 */}
-          {addExpenseDialog.open && (
-            <>
-              {/* Start the requested chunk in parallel with metadata; only the read dialog is visible until ready. */}
+          {addExpenseDialog.open &&
+            (isMember && trip ? (
               <ExpenseFormSheet
-                preload
                 mode="add"
                 personalBudget={
                   trip ? { total: trip.budget?.total ?? null, spent: trip.total_spent } : undefined
                 }
                 tripId={tripId}
-                open={formReady}
+                open
+                preparation={formReady ? undefined : formQuery}
                 onClose={closeAddExpense}
                 onSubmit={handleAddExpense}
                 members={members}
@@ -505,9 +504,9 @@ export function TripSpaceShell({
                 defaultsTripId={trip?.id}
                 tripName={trip?.name}
               />
-              {!formReady && <QueryReadDialog query={formQuery} onClose={closeAddExpense} />}
-            </>
-          )}
+            ) : (
+              <QueryReadDialog query={formQuery} onClose={closeAddExpense} />
+            ))}
 
           {budgetDialog.open && (
             <BudgetDialog

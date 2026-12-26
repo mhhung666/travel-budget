@@ -61,6 +61,83 @@ function renderForm(props: Partial<Parameters<typeof ExpenseFormSheet>[0]> = {})
   );
 }
 
+it('keeps the live amount, calculation and focus through a slow roster, failure and retry', async () => {
+  const user = userEvent.setup();
+  const props = {
+    mode: 'add' as const,
+    tripId: 'trip',
+    open: true,
+    onClose: vi.fn(),
+    onSubmit: vi.fn(),
+    members: [],
+    currentUser: { id: 'me' },
+  };
+  const query = { data: undefined, isFetching: true, refetch: vi.fn() };
+  const view = renderForm({ ...props, preparation: query });
+  const amount = screen.getByLabelText('amount');
+  expect(amount).toHaveFocus();
+  await user.type(amount, '10+20');
+  expect(screen.getByRole('button', { name: 'add' })).toBeDisabled();
+  fireEvent.submit(amount.closest('form')!);
+  expect(props.onSubmit).not.toHaveBeenCalled();
+  view.rerender(
+    <ExpenseFormSheet {...props} preparation={{ ...query, isError: true, isFetching: false }} />
+  );
+  await user.click(screen.getByRole('button', { name: 'retry' }));
+  expect(query.refetch).toHaveBeenCalledOnce();
+  expect(localStorage.length).toBe(0);
+  amount.focus();
+  view.rerender(<ExpenseFormSheet {...props} members={members} />);
+  expect(screen.getByLabelText('amount')).toBe(amount);
+  expect(amount).toHaveFocus();
+  expect(amount).toHaveValue('10+20');
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(props.onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      original_amount: '30',
+      payer_id: 'me',
+      splits: [
+        { user_id: 'me', share_amount: 15 },
+        { user_id: 'ben', share_amount: 15 },
+      ],
+    })
+  );
+});
+
+it('leaves an existing scoped draft untouched on early cancellation, and restores the rest after editing its amount', async () => {
+  const user = userEvent.setup();
+  const props = {
+    mode: 'add' as const,
+    tripId: 'trip',
+    open: true,
+    onClose: vi.fn(),
+    onSubmit: vi.fn(),
+    members,
+    currentUser: { id: 'me' },
+  };
+  const first = renderForm(props);
+  await user.type(screen.getByLabelText('amount'), '24');
+  await user.type(screen.getByLabelText('form.description'), 'Hotel');
+  await user.click(screen.getByRole('button', { name: 'cancel' }));
+  first.unmount();
+  const preparing = {
+    ...props,
+    members: [],
+    preparation: { data: undefined, isFetching: true, refetch: vi.fn() },
+  };
+  const second = renderForm(preparing);
+  expect(screen.getByLabelText('amount')).toHaveValue('24');
+  await user.keyboard('{Escape}');
+  second.unmount();
+  const third = renderForm(preparing);
+  const amount = screen.getByLabelText('amount');
+  expect(amount).toHaveValue('24');
+  await user.type(amount, '0');
+  third.rerender(<ExpenseFormSheet {...props} />);
+  expect(amount).toHaveValue('240');
+  expect(screen.getByLabelText('form.description')).toHaveValue('Hotel');
+});
+
 it('calculates the full expression and shows only the signed-in share against the budget', async () => {
   const user = userEvent.setup();
   const onSubmit = vi.fn().mockResolvedValue(undefined);

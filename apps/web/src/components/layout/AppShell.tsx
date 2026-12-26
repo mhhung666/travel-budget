@@ -23,13 +23,21 @@ import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { BottomTabBar } from './BottomTabBar';
 import { QUICK_ADD_LAST_TRIP_KEY, tripIdFromPath } from '@/lib/quickAdd';
 import { lazyDialog } from '@/components/common/lazyDialog';
-
-const GlobalQuickAddFlow = lazyDialog(async () => ({
-  default: (await import('./GlobalQuickAddFlow')).GlobalQuickAddFlow,
-}));
+import { ExpenseFormSheet } from '@/components/trips/DeferredDialogs';
 import { ROUTES } from '@/constants/routes';
 import { cn } from '@/lib/utils';
 import { trackNavigation } from '@/lib/navigationEvents';
+
+const GlobalQuickAddFlow = lazyDialog(
+  async () => ({
+    default: (await import('./GlobalQuickAddFlow')).GlobalQuickAddFlow,
+  }),
+  { delayFeedback: true }
+);
+function warmQuickAdd() {
+  GlobalQuickAddFlow.warm();
+  ExpenseFormSheet.warm();
+}
 
 export interface ShellUser {
   id: string;
@@ -89,6 +97,7 @@ export function AppShell({
   const quickAddVisible = user != null && (quickAddOpen || onQuickAddRoute);
 
   const openQuickAdd = () => {
+    warmQuickAdd();
     try {
       setPreferredQuickAddTrip(localStorage.getItem(QUICK_ADD_LAST_TRIP_KEY));
     } catch {
@@ -105,7 +114,7 @@ export function AppShell({
   };
 
   // 行程空間（/trips/[id]/*）在行動端由 TripSpaceShell 的頁首取代全域頂列
-  // （返回鍵 + 行程名 + 鈴鐺 + 更多選單），避免雙頂列吃掉可視高度。
+  // （返回鍵、行程名、成員、隨手記與更多選單），避免雙頂列吃掉可視高度。
   const inTripSpace = /^\/trips\/[^/]+/.test(pathname);
 
   // 行動端頂列標題：目前所在分頁（行程空間內的行程名稱標題屬 Phase 2 分頁殼）。
@@ -191,6 +200,8 @@ export function AppShell({
               <>
                 {!hasExpenseToolbar && (
                   <Button
+                    onPointerDown={warmQuickAdd}
+                    onFocus={warmQuickAdd}
                     onClick={() => {
                       trackNavigation('quick_add', 'desktop_header');
                       openQuickAdd();
@@ -271,7 +282,7 @@ export function AppShell({
       </main>
 
       {/* 底部分頁列的分頁皆需登入，訪客不顯示。 */}
-      {user && <BottomTabBar onQuickAdd={openQuickAdd} />}
+      {user && <BottomTabBar onQuickAdd={openQuickAdd} onQuickAddIntent={warmQuickAdd} />}
 
       {user && quickAddVisible && (
         <GlobalQuickAddFlow

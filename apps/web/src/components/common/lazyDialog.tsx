@@ -1,6 +1,14 @@
 'use client';
 
-import { Component, Suspense, lazy, useState, type ComponentType, type ReactNode } from 'react';
+import {
+  Component,
+  Suspense,
+  lazy,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { ResponsiveFormSheet } from './ResponsiveFormSheet';
@@ -52,32 +60,82 @@ class ChunkBoundary extends Component<
   }
 }
 
-/** Import only on first open. Keep the resolved component mounted afterwards so each
- * dialog retains its existing close/reset/draft semantics. Explicit preload can overlap
- * the requested form's chunk with its metadata reads (never use it on an idle page). Pending imports never reopen
- * a dismissed dialog. A failed import gets a fresh lazy promise on explicit retry. */
+/** Import only on explicit intent. Cache module code, never form data. A mounted
+ * instance retains its own draft after closing and never reopens on resolution.
+ * Resolve the module into state so a fast import needn't transition through a
+ * second modal (including Suspense's minimum fallback time). */
 export function lazyDialog<P extends DialogControl>(
-  load: () => Promise<{ default: ComponentType<P> }>
+  load: () => Promise<{ default: ComponentType<P> }>,
+  { delayFeedback = false } = {}
 ) {
-  return function LazyDialog(
+  let ready: ComponentType<P> | undefined;
+  let pending: ReturnType<typeof load> | undefined;
+  function request() {
+    pending ??= load().then(
+      (entry) => {
+        ready = entry.default;
+        return entry;
+      },
+      (error) => {
+        pending = undefined;
+        throw error;
+      }
+    );
+    return pending;
+  }
+  // Prefetching code never mounts a sheet or triggers any data reads. A real
+  // open retries a missed prefetch, surfacing failures in the retry dialog.
+  const warm = () => {
+    void request().catch(() => {});
+  };
+
+  function LazyDialog(
     props: P & { preload?: boolean; onFallbackCloseAutoFocus?: (event: Event) => void }
   ) {
     const [activated, setActivated] = useState(false);
-    const [entry, setEntry] = useState(() => ({ View: lazy(load), attempt: 0 }));
     const requested = props.open || props.preload;
     if (requested && !activated) setActivated(true);
-    if (!activated && !requested) return null;
+    const [View, setView] = useState<ComponentType<P> | undefined>(() => ready);
+    const [failed, setFailed] = useState(false);
+    const [showLoading, setShowLoading] = useState(!delayFeedback);
+    useEffect(() => {
+      if (!activated || View || failed) return;
+      let live = true;
+      const timer = delayFeedback ? setTimeout(() => setShowLoading(true), 300) : undefined;
+      void request().then(
+        (entry) => {
+          if (live) setView(() => entry.default);
+        },
+        () => {
+          if (live) setFailed(true);
+        }
+      );
+      return () => {
+        live = false;
+        clearTimeout(timer);
+      };
+    }, [activated, View, failed]);
+    if (!activated) return null;
+
     const onClose = () => ('onClose' in props ? props.onClose() : props.onOpenChange(false));
     const control = { open: props.open, onClose, onCloseAutoFocus: props.onFallbackCloseAutoFocus };
-    const retry = () => setEntry((prev) => ({ View: lazy(load), attempt: prev.attempt + 1 }));
+    const retry = () => {
+      ready = undefined;
+      pending = undefined;
+      setView(undefined);
+      setFailed(false);
+      setShowLoading(true);
+    };
+    const fallback = <LoadingDialog {...control} onRetry={retry} />;
+    if (failed) return fallback;
+    if (!View) return showLoading ? <LoadingDialog {...control} /> : null;
     return (
-      <ChunkBoundary key={entry.attempt} fallback={<LoadingDialog {...control} onRetry={retry} />}>
-        <Suspense fallback={<LoadingDialog {...control} />}>
-          <entry.View {...(props as P)} />
-        </Suspense>
+      <ChunkBoundary fallback={fallback}>
+        <View {...(props as P)} />
       </ChunkBoundary>
     );
-  };
+  }
+  return Object.assign(LazyDialog, { warm });
 }
 
 /** Inline optional tools must not replace or block their containing form. */

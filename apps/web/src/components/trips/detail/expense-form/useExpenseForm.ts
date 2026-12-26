@@ -61,6 +61,7 @@ interface UseExpenseFormArgs {
   /** Canonical ID shared between the URL code and freshly created trips. */
   defaultsTripId?: string;
   open: boolean;
+  preparing?: boolean;
   members: Member[];
   currentUser: { id: string } | null;
   expense?: Expense | null;
@@ -113,6 +114,7 @@ export function useExpenseForm({
   tripId,
   defaultsTripId = tripId,
   open,
+  preparing = false,
   members,
   currentUser,
   expense,
@@ -155,6 +157,13 @@ export function useExpenseForm({
       ? `${typeof location === 'undefined' ? 'server' : location.origin}:${currentUser?.id ?? 'anonymous'}:${tripId}:${baseCurrency}:v2`
       : null;
   const continued = useRef(false);
+  // Before the roster arrives only the amount is editable. Keep it separate
+  // from the unedited defaults and never persist an incomplete split.
+  const earlyAmount = useRef<string | undefined>(undefined);
+  const changeAmount = (value: string) => {
+    if (preparing) earlyAmount.current = value;
+    setForm((prev) => ({ ...prev, original_amount: value }));
+  };
   const [draftRestored, setDraftRestored] = useState(false);
   // 開啟當下的「原始內容」，用來判斷使用者有沒有改過（新增＝預設值，編輯＝該筆支出）。
   const baselineRef = useRef<ExpenseDraftSnapshot | null>(null);
@@ -255,11 +264,26 @@ export function useExpenseForm({
   }, []);
 
   useEffect(() => {
-    if (!open) continued.current = false;
+    if (!open) {
+      continued.current = false;
+      earlyAmount.current = undefined;
+    }
+    if (open && preparing) {
+      if (currentUser && draftTripId && !baselineRef.current) {
+        const draft = loadExpenseDraft(draftTripId, Date.now(), baseCurrency);
+        const original_amount = earlyAmount.current ?? draft?.form.original_amount ?? '';
+        const currency = draft?.form.currency ?? buildAddDefaults().form.currency;
+        setForm((prev) =>
+          prev.original_amount === original_amount && prev.currency === currency
+            ? prev
+            : { ...prev, original_amount, currency }
+        );
+      }
+      return;
+    }
     if (open) {
       if (expense) {
         // Edit mode: Load existing expense data
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- 開啟表單時帶入支出資料，為刻意的同步
         setForm({
           payer_id: expense.payer_id,
           original_amount: expense.original_amount.toString(),
@@ -341,7 +365,15 @@ export function useExpenseForm({
         const draft = draftTripId
           ? alignDraft(loadExpenseDraft(draftTripId, Date.now(), baseCurrency), members, defaults)
           : null;
-        applySnapshot(draft ?? defaults, draft != null);
+        const snapshot = draft ?? defaults;
+        const amount = earlyAmount.current;
+        earlyAmount.current = undefined;
+        applySnapshot(
+          amount === undefined
+            ? snapshot
+            : { ...snapshot, form: { ...snapshot.form, original_amount: amount } },
+          draft != null
+        );
         setDraftRestored(draft != null);
       }
 
@@ -374,6 +406,7 @@ export function useExpenseForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 旅程設定與活動只影響開啟當下的預設值，重新整理不重置正在編輯的內容
   }, [
     open,
+    preparing,
     mode,
     expense,
     members,
@@ -440,7 +473,7 @@ export function useExpenseForm({
   // 編輯途中也持續存檔，這樣重新整理或分頁被系統回收後草稿仍在；
   // debounce 避免每個按鍵都寫 localStorage。
   useEffect(() => {
-    if (!open || !draftTripId) return;
+    if (!open || preparing || !draftTripId) return;
     if (!isDirty()) {
       clearExpenseDraft(draftTripId);
       return;
@@ -448,7 +481,7 @@ export function useExpenseForm({
     const timer = setTimeout(() => saveExpenseDraft(draftTripId, snapshot), 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 同上：以序列化結果代表 snapshot
-  }, [open, draftTripId, isDirty, serializedSnapshot]);
+  }, [open, preparing, draftTripId, isDirty, serializedSnapshot]);
 
   const evaluatedAmount = entryAmount(form.original_amount);
   const originalAmount = Number(evaluatedAmount);
@@ -614,6 +647,8 @@ export function useExpenseForm({
   return {
     form,
     setForm,
+    changeAmount,
+    hasEarlyEdits: () => earlyAmount.current !== undefined,
     error,
     setError,
     splitMode,

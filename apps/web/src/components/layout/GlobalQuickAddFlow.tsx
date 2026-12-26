@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarRange, Loader2, Plus, ReceiptText } from 'lucide-react';
-import type { Trip, TripWithMembers } from '@/types';
+import type { Trip, TripShell, TripWithMembers } from '@/types';
 import { decideQuickAddTrip, QUICK_ADD_LAST_TRIP_KEY } from '@/lib/quickAdd';
 import { ongoingDayNumber } from '@/lib/tripStatus';
 import { useTrips, tripKeys } from '@/hooks/queries';
@@ -145,11 +145,10 @@ export function GlobalExpenseForm({
 }) {
   const {
     trip,
-    isLoading,
+    shellQuery,
     members,
     currentUser,
     isMember,
-    isMembershipLoading,
     formQuery,
     formReady,
     itineraryDays,
@@ -157,41 +156,38 @@ export function GlobalExpenseForm({
     handleAddExpense,
   } = useTripSpace(tripId, open);
 
-  const ready =
-    !isLoading &&
-    !isMembershipLoading &&
-    trip != null &&
-    isMember &&
-    currentUser != null &&
-    members.length > 0;
-
-  if (!ready || !formReady) {
+  const authorized = isMember && trip?.ledger && !shellQuery.isError;
+  if (!authorized && (trip || !shellQuery.isFetching)) {
     return <QueryReadDialog query={formQuery} onClose={onClose} />;
   }
 
+  // The expense list can paint before the shell. Accept only an unsaved
+  // amount until membership and the ledger currency are known.
   return (
     <ExpenseFormSheet
+      key={tripId}
       personalBudget={
-        trip ? { total: trip.budget?.total ?? null, spent: trip.total_spent } : undefined
+        authorized ? { total: trip.budget?.total ?? null, spent: trip.total_spent } : undefined
       }
-      baseCurrency={trip.ledger!.baseCurrency}
+      baseCurrency={trip?.ledger?.baseCurrency}
       mode="add"
       initialActivity={initialActivity}
       tripId={tripId}
       open={open}
+      preparation={authorized && formReady ? undefined : formQuery}
       onClose={onClose}
       onSubmit={async (data) => {
         const submission = await handleAddExpense(data);
         trackProductEvent('quick_add_flow', { stage: 'expense_submitted', path });
         return submission;
       }}
-      members={members}
-      currentUser={currentUser}
+      members={authorized ? members : []}
+      currentUser={authorized ? currentUser : null}
       itineraryDays={itineraryDays}
       existingTags={existingTags}
-      currencySettings={trip.currency_settings}
-      defaultsTripId={trip.id}
-      tripName={trip.name}
+      currencySettings={trip?.currency_settings}
+      defaultsTripId={trip?.id}
+      tripName={trip?.name}
       onSwitchTrip={onSwitchTrip}
     />
   );
@@ -206,6 +202,14 @@ export function GlobalQuickAddFlow({
   const t = useTranslations('quickAdd');
   const tTrips = useTranslations('trips');
   const queryClient = useQueryClient();
+  // Snapshot the open trip once. A list refresh must not interrupt input or
+  // switch ledgers under the user's hands. The form rechecks the live shell.
+  const [activeTrip] = useState(() => {
+    if (!currentTripId) return null;
+    const state = queryClient.getQueryState<TripShell>(tripKeys.shell(currentTripId));
+    if (state?.status === 'pending' && state.fetchStatus === 'fetching') return currentTripId;
+    return state?.status === 'success' && state.data?.role ? currentTripId : null;
+  });
   const tripsQuery = useTrips(open);
   const { data: trips = [] } = tripsQuery;
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
@@ -225,8 +229,11 @@ export function GlobalQuickAddFlow({
     !!currentTripId &&
     !trips.some((trip) => trip.id === currentTripId || trip.hash_code === currentTripId);
   const needsTrips = decision.kind === 'none' || missingCurrent;
-  const isLoading = tripsQuery.isLoading || (!createOpen && needsTrips && tripsQuery.isFetching);
-  const unavailable = tripsQuery.isError || (tripsQuery.isPaused && needsTrips);
+  const useActiveTrip = !!activeTrip && !forcePicker;
+  const isLoading =
+    !useActiveTrip &&
+    (tripsQuery.isLoading || (!createOpen && needsTrips && tripsQuery.isFetching));
+  const unavailable = !useActiveTrip && (tripsQuery.isError || (tripsQuery.isPaused && needsTrips));
 
   const closeFlow = () => {
     setSelectedTripId(null);
@@ -266,7 +273,7 @@ export function GlobalQuickAddFlow({
         ? null
         : forcePicker && canSwitchTrip
           ? 'picker_shown:picker'
-          : decision.kind === 'direct'
+          : useActiveTrip || decision.kind === 'direct'
             ? 'form_opened:direct'
             : decision.kind === 'pick'
               ? 'picker_shown:picker'
@@ -323,10 +330,15 @@ export function GlobalQuickAddFlow({
     );
   }
 
-  if (decision.kind === 'direct' && !(forcePicker && canSwitchTrip)) {
+  const directTripId = useActiveTrip
+    ? activeTrip
+    : decision.kind === 'direct'
+      ? expenseRoute(decision.trip)
+      : null;
+  if (directTripId && !(forcePicker && canSwitchTrip)) {
     return (
       <GlobalExpenseForm
-        tripId={expenseRoute(decision.trip)}
+        tripId={directTripId}
         open
         onClose={closeFlow}
         path="direct"

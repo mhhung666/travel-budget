@@ -57,6 +57,12 @@ it('accepts successful empty optional metadata but not a null current user', () 
   expect(result.current.formReady).toBe(false);
 });
 
+it('requires the current user in the roster before calculating default shares', () => {
+  mocks.members.mockReturnValue(read([{ id: 'another-user' }]));
+  const { result } = renderHook(() => useTripSpace('trip', true));
+  expect(result.current.formReady).toBe(false);
+});
+
 it('keeps form reads disabled when closed or not a member', () => {
   const { rerender } = renderHook(() => useTripSpace('trip'));
   expect(mocks.user).toHaveBeenLastCalledWith(false);
