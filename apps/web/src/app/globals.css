@@ -636,7 +636,40 @@ html {
   }
 }
 
-.page-placeholder {
+.page-placeholder[role='status'] {
+  position: relative;
+}
+
+/* Keep a slim progress track visible during restore. Delay only the layout
+ * shapes so a fast tab switch never replaces the whole view with gray blocks. */
+.page-placeholder[role='status']::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    hsl(var(--primary) / 0.18),
+    hsl(var(--primary)),
+    hsl(var(--primary) / 0.18)
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-placeholder[role='status']::before {
+    background-size: 180% 100%;
+    animation: loading-track 1.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes loading-track {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+.page-placeholder[role='status'] > [aria-hidden='true'],
+.page-placeholder[aria-hidden='true'] {
   animation: defer-placeholder 0s 300ms backwards;
 }
 

@@ -1,4 +1,5 @@
 'use client';
+import { usePageLoading } from '@/hooks/usePageLoading';
 import { ActionQueryError } from '@/lib/actionQuery';
 import { MAX_ACTIVITIES_PER_DAY } from '@/lib/itineraryLimits';
 import { NoteEditDialog, PlanNoteSheet } from '@/components/trips/DeferredDialogs';
@@ -30,7 +31,8 @@ export default function NotesPage() {
   const { toast } = useToast();
 
   const query = useNotes(tripId);
-  const { data: notes = [], isLoading: loading } = query;
+  const { data: notes = [] } = query;
+  const loading = usePageLoading(query);
   const membership = useTripMembership(tripId);
   const { isMember } = membership;
   const m = useNoteMutations(tripId);

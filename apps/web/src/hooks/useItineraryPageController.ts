@@ -7,6 +7,7 @@ import { unwrapActionResult } from '@/lib/actionQuery';
 import { tripKeys } from '@/hooks/queries/keys';
 import { journeyRecap } from '@travel-budget/companion';
 import { useOnlineStatus } from './useOnlineStatus';
+import { needsInitialPlaceholder } from '@/lib/queryReadState';
 import { useLocalMinute } from './useLocalMinute';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -66,7 +67,7 @@ export function useItineraryPageController() {
 
   const requestedActivity = useSearchParams().get('activity');
   const itineraryQuery = useItinerary(tripId, true, !!requestedActivity);
-  const { data: days = [], isLoading: loading } = itineraryQuery;
+  const { data: days = [] } = itineraryQuery;
   const continuations = useMemo(() => projectItineraryContinuations(days), [days]);
   const tripQuery = useTrip(tripId);
   const { data: trip } = tripQuery;
@@ -87,6 +88,8 @@ export function useItineraryPageController() {
   const isMember = shell?.role != null;
   const { openAddExpense, memberId } = useTripSpaceActions();
   const online = useOnlineStatus();
+  const loading =
+    needsInitialPlaceholder(itineraryQuery, online) || needsInitialPlaceholder(tripQuery, online);
   const canReview =
     !!memberId &&
     isMember &&

@@ -1,10 +1,7 @@
 'use client';
 
-import { useSyncExternalStore, type ReactNode } from 'react';
-
-const subscribe = () => () => {};
-const clientSnapshot = () => true;
-const serverSnapshot = () => false;
+import type { ReactNode } from 'react';
+import { useHydrated } from '@/hooks/usePageLoading';
 
 /**
  * These routes have no server-provided query data. Persisted IndexedDB data may
@@ -18,6 +15,6 @@ export function ClientQueryBoundary({
   children: ReactNode;
   fallback: ReactNode;
 }) {
-  const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
+  const hydrated = useHydrated();
   return hydrated ? children : fallback;
 }

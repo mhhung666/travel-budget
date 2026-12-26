@@ -29,6 +29,8 @@ import { useToast } from '@/hooks/use-toast';
 import type { TripWithMembers } from '@/types';
 import { ActionQueryError } from '@/lib/actionQuery';
 import { useLocalMinute } from '@/hooks/useLocalMinute';
+import { needsInitialPlaceholder } from '@/lib/queryReadState';
+import { useHydrated } from '@/hooks/usePageLoading';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import {
   AlertDialog,
@@ -83,7 +85,8 @@ export default function TripsPage() {
     };
   }, []);
   const tripsQuery = useTrips();
-  const { data: trips = [], isLoading: loading } = tripsQuery;
+  const { data: trips = [] } = tripsQuery;
+  const hydrated = useHydrated();
   const { archive, unarchive } = useTripArchiveMutations();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
@@ -172,7 +175,7 @@ export default function TripsPage() {
     }
   };
 
-  if (loading && tripsQuery.data === undefined) {
+  if (!hydrated || needsInitialPlaceholder(tripsQuery, online)) {
     return <TripsPageSkeleton archived={tab === 'archived'} />;
   }
 

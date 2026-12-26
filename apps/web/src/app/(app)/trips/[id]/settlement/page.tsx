@@ -25,6 +25,7 @@ import { exportSettlement, type ExportFormat } from '@/lib/exporters';
 import type { Transaction } from '@/types';
 import type { RecordPaymentInput } from '@/lib/validation';
 import { SettlementSkeleton } from '@/components/skeletons';
+import { usePageLoading } from '@/hooks/usePageLoading';
 import { MONEY_EPSILON } from '@/lib/money';
 
 export default function SettlementPage() {
@@ -38,10 +39,9 @@ export default function SettlementPage() {
   const tripQuery = useTrip(tripId);
   const { data: trip } = tripQuery;
   const settlementQuery = useSettlement(tripId);
-  const {
-    data: settlement = { balances: [], transactions: [], payments: [], totalExpenses: 0 },
-    isLoading: loading,
-  } = settlementQuery;
+  const { data: settlement = { balances: [], transactions: [], payments: [], totalExpenses: 0 } } =
+    settlementQuery;
+  const loading = usePageLoading(settlementQuery);
   const membership = useTripMembership(tripId);
   const { isMember, currentUser, members } = membership;
   // One interrupted page load can fail all three reads. One retry must also

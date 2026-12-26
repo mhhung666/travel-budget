@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ExpensePage from '@/app/(app)/trips/[id]/expenses/page';
+import TripStatsPage from '@/app/(app)/trips/[id]/stats/page';
 import MapPage from '@/app/(app)/map/page';
 import type { Expense } from '@/types';
 
@@ -13,6 +14,7 @@ vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => reads.online }));
 vi.mock('@/hooks/queries', () => ({
   useTrips: reads.rows,
+  useTripStats: reads.rows,
   useTrip: reads.trip,
   useExpenses: reads.rows,
   useItinerary: () => ({ data: [] }),
@@ -38,6 +40,11 @@ vi.mock('@/components/expenses', () => ({
   ExpenseCommentsToggle: () => null,
 }));
 vi.mock('@/components/export', () => ({ ExportMenu: () => null }));
+vi.mock('@/components/stats', () => ({
+  TripStatsView: ({ stats }: { stats: { totalAmount: number } }) => (
+    <div>total {stats.totalAmount}</div>
+  ),
+}));
 vi.mock('@/components/map', async () => {
   const { MapSkeleton } = await import('@/components/map/MapSkeleton');
   return {
@@ -81,6 +88,7 @@ afterEach(() => {
 
 it.each([
   ['expense', ExpensePage],
+  ['trip analysis', TripStatsPage],
   ['map', MapPage],
 ] as const)('keeps the %s skeleton through restore and shows retry on failure', (_, Page) => {
   const view = render(<Page />);
@@ -106,6 +114,20 @@ it.each([
   view.rerender(<Page />);
   expect(screen.getByText('queryOfflineMissing')).toBeVisible();
   expect(screen.queryByRole('status', { name: 'loading' })).toBeNull();
+});
+
+it('keeps the analysis visible while a cached report refreshes or the refresh fails', () => {
+  const cached = { data: { totalAmount: 572 }, refetch: reads.retry };
+  reads.rows.mockReturnValue({ ...cached, isFetching: true });
+  const view = render(<TripStatsPage />);
+  const total = screen.getByText('total 572');
+  expect(total).toBeVisible();
+  expect(document.querySelector('.page-placeholder')).toBeNull();
+  reads.rows.mockReturnValue({ ...cached, isError: true });
+  view.rerender(<TripStatsPage />);
+  expect(screen.getByText('total 572')).toBe(total);
+  fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+  expect(reads.retry).toHaveBeenCalledOnce();
 });
 
 it('keeps a cached list expanded during background reads and uses the same calendar day as the filter', () => {

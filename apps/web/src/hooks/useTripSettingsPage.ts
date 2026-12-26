@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Member } from '@/types';
 import type { SetCurrencySettingsInput } from '@/lib/validation';
 import { buildVirtualMemberInvitePath } from '@/lib/tripInvite';
+import { usePageLoading } from '@/hooks/usePageLoading';
 import { useDialog } from '@/hooks/useDialog';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -42,7 +43,7 @@ export function useTripSettingsPage(tripId: string) {
   const tripMutations = useTripMutations(tripId);
   const archiveMutations = useTripArchiveMutations();
 
-  const loading = query.isLoading;
+  const loading = usePageLoading(query);
   // Settings strictly requires membership: surface unauthorized/forbidden rather
   // than falling back to the public (read-only) view that useTrip would allow.
   const error =

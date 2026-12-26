@@ -35,6 +35,15 @@ function PageSkeleton({
   );
 }
 
+export function RouteSkeleton() {
+  return (
+    <PageSkeleton className="container mx-auto max-w-3xl space-y-4 px-4 py-5">
+      <Skeleton className="mb-4 h-5 w-1/3" />
+      <Skeleton className="h-12 w-full" />
+    </PageSkeleton>
+  );
+}
+
 /** A single expense-row placeholder. */
 function ExpenseRowSkeleton() {
   return (
@@ -88,6 +97,67 @@ export function TripDetailSkeleton() {
         {Array.from({ length: 5 }, (_, index) => (
           <ExpenseRowSkeleton key={index} />
         ))}
+      </div>
+    </PageSkeleton>
+  );
+}
+
+export function TripStatsSkeleton() {
+  return (
+    <PageSkeleton className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
+      <div className="grid gap-4 md:grid-cols-12">
+        <div className="space-y-3 rounded-2xl border p-5 md:col-span-5">
+          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-9 w-2/3" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:col-span-7">
+          {[1, 2].map((i) => (
+            <div key={i} className="space-y-2 rounded-xl border p-4">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-6 w-1/3" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        {[1, 2].map((i) => (
+          <div key={i} className="space-y-5 rounded-xl border p-5">
+            <Skeleton className="h-6 w-2/5" />
+            {['w-4/5', 'w-1/2'].map((width) => (
+              <div key={width} className="space-y-2">
+                <Skeleton className="h-4 w-1/3" />
+                <Skeleton className={'h-2 rounded-full ' + width} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </PageSkeleton>
+  );
+}
+
+export function AlbumSkeleton() {
+  return (
+    <PageSkeleton className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
+      <Skeleton className="mb-4 h-11 w-1/3" />
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="aspect-square" />
+        ))}
+      </div>
+    </PageSkeleton>
+  );
+}
+
+export function ChecklistsSkeleton() {
+  return (
+    <PageSkeleton className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
+      <Skeleton className="mb-4 ml-auto h-11 w-1/3" />
+      <div className="space-y-3 rounded-xl border p-4">
+        <Skeleton className="h-5 w-1/2" />
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-8 w-3/4" />
       </div>
     </PageSkeleton>
   );

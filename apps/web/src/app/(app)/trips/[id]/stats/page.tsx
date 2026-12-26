@@ -4,17 +4,19 @@ import { QueryStatus } from '@/components/common/QueryStatus';
 import { useParams } from 'next/navigation';
 import { TripStatsView } from '@/components/stats';
 import { useTripStats } from '@/hooks/queries';
-import { StatsDashboardSkeleton } from '@/components/skeletons';
+import { TripStatsSkeleton } from '@/components/skeletons';
+import { usePageLoading } from '@/hooks/usePageLoading';
 
 export default function TripStatsPage() {
   const params = useParams();
   const tripId = params.id as string;
 
   const query = useTripStats(tripId);
-  const { data: stats, isLoading: loading } = query;
+  const { data: stats } = query;
+  const loading = usePageLoading(query);
 
   if (loading) {
-    return <StatsDashboardSkeleton />;
+    return <TripStatsSkeleton />;
   }
 
   if (query.data === undefined) return <QueryStatus query={query} />;

@@ -240,13 +240,18 @@ async function checkTripCreation(page, db, origin, messages, companion) {
     const status = page.locator('.page-placeholder[role=status]');
     await status.waitFor({ state: 'attached' });
     const timing = await status.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return [style.animationDelay, style.animationFillMode];
+      const layout = getComputedStyle(el.firstElementChild);
+      return [
+        getComputedStyle(el).opacity,
+        getComputedStyle(el, '::before').height,
+        layout.animationDelay,
+        layout.animationFillMode,
+      ];
     });
-    assert.deepEqual(timing, ['0.3s', 'backwards']);
+    assert.deepEqual(timing, ['1', '2px', '0.3s', 'backwards']);
     await page.waitForFunction(() => {
       const el = document.querySelector('.page-placeholder[role=status]');
-      return el && getComputedStyle(el).opacity === '1';
+      return el && getComputedStyle(el.firstElementChild).opacity === '1';
     });
   } finally {
     pending.resolve();

@@ -1,4 +1,5 @@
 'use client';
+import { usePageLoading } from '@/hooks/usePageLoading';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import { Images, Trash2 } from 'lucide-react';
 import type { TripPhoto } from '@/types';
 import { usePhotos, usePhotoMutations, useItinerary, useTripMembership } from '@/hooks/queries';
 import { useToast } from '@/hooks/use-toast';
-import { ItinerarySkeleton } from '@/components/skeletons';
+import { AlbumSkeleton } from '@/components/skeletons';
 import { ConfirmDialog, EmptyState } from '@/components/common';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
 import { Button } from '@/components/ui/button';
@@ -33,7 +34,8 @@ export default function AlbumPage() {
   const { toast } = useToast();
 
   const query = usePhotos(tripId);
-  const { data: photos = [], isLoading: loading } = query;
+  const { data: photos = [] } = query;
+  const loading = usePageLoading(query);
   // 行程日清單供 lightbox 的關聯選單；非成員時 useItinerary 走公開 fallback，選單本來就不顯示。
   const daysQuery = useItinerary(tripId);
   const { data: days = [] } = daysQuery;
@@ -100,7 +102,7 @@ export default function AlbumPage() {
   };
 
   if (loading) {
-    return <ItinerarySkeleton />;
+    return <AlbumSkeleton />;
   }
 
   const feedback = (

@@ -80,7 +80,7 @@ function ItineraryPageContent() {
     handleImportActivity,
   } = c;
 
-  if (loading || (tripQuery.isLoading && tripQuery.data === undefined)) {
+  if (loading) {
     return <ItinerarySkeleton />;
   }
 

@@ -70,7 +70,7 @@ export default function TripStatsView({ stats }: TripStatsViewProps) {
     dateFromLocalDateKey(date)?.toLocaleDateString(intlLocale(locale)) ?? date;
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-5 duration-500 [overflow-wrap:anywhere]">
+    <div className="[overflow-wrap:anywhere]">
       {/* 總額 + 成員/天數/平均每人每日 */}
       <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-12">
         <div className="md:col-span-5">

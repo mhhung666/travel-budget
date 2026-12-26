@@ -1,4 +1,5 @@
 'use client';
+import { usePageLoading } from '@/hooks/usePageLoading';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
 import { useState } from 'react';
@@ -10,7 +11,7 @@ import { NewChecklistSheet } from '@/components/trips/DeferredDialogs';
 import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
 import type { Checklist, ChecklistKind } from '@/types';
 import { useChecklists, useTripMembership, useChecklistMutations } from '@/hooks/queries';
-import { ItinerarySkeleton } from '@/components/skeletons';
+import { ChecklistsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import {
@@ -33,7 +34,8 @@ export default function ChecklistsPage() {
   const { toast } = useToast();
 
   const query = useChecklists(tripId);
-  const { data: checklists = [], isLoading: loading } = query;
+  const { data: checklists = [] } = query;
+  const loading = usePageLoading(query);
   const membership = useTripMembership(tripId);
   const { currentUser, members, isMember } = membership;
   const { openAddExpense } = useTripSpaceActions();
@@ -72,7 +74,7 @@ export default function ChecklistsPage() {
   };
 
   if (loading) {
-    return <ItinerarySkeleton />;
+    return <ChecklistsSkeleton />;
   }
 
   if (query.data === undefined) return <QueryStatus query={query} />;

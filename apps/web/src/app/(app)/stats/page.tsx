@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StatsDashboard, type StatsDashboardViewState } from '@/components/stats';
 import { useCurrentUser, useStats, useStatsExpensePages } from '@/hooks/queries';
 import type { StatsExpenseSort } from '@/types';
+import { usePageLoading } from '@/hooks/usePageLoading';
 import { useLocalDay } from '@/hooks/useLocalDay';
 import { readStatsPeriod, statsDateRange, type StatsPeriod } from '@/lib/statsPeriod';
 import {
@@ -132,7 +133,8 @@ export default function StatsPage() {
     setPeriod({ startDate: `${year}-01-01`, endDate: `${year}-12-31` });
   };
 
-  if (!hydrated) return <StatsDashboardSkeleton />;
+  const loadingUser = usePageLoading(userQuery);
+  if (!hydrated || loadingUser) return <StatsDashboardSkeleton />;
   if (!userQuery.data || reportAccessChanged(userQuery.error))
     return <QueryStatus query={userQuery} />;
   if (reportAccessChanged(statsError) || reportAccessChanged(expensePages.error)) {
