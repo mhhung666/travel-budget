@@ -44,10 +44,21 @@ vi.mock('@/components/trips/DeferredDialogs', () => ({
     onSuccess: (trip: { id: string }) => void;
   }) =>
     open ? <button onClick={() => onSuccess({ id: 'new-trip' })}>finish creation</button> : null,
-  ExpenseFormSheet: ({ tripName, tripId }: { tripName: string; tripId: string }) => (
-    <p>
-      expense-form {tripId} {tripName}
-    </p>
+  ExpenseFormSheet: ({
+    tripName,
+    tripId,
+    onSwitchTrip,
+  }: {
+    tripName: string;
+    tripId: string;
+    onSwitchTrip?: () => void;
+  }) => (
+    <>
+      <p>
+        expense-form {tripId} {tripName}
+      </p>
+      {onSwitchTrip && <button onClick={onSwitchTrip}>switch</button>}
+    </>
   ),
 }));
 import { GlobalQuickAddFlow } from '@/components/layout/GlobalQuickAddFlow';
@@ -90,7 +101,7 @@ it.each([{ data: [] }, { data: [trip('old')] }])(
     expect(screen.queryByText(/expense-form/)).not.toBeInTheDocument();
     mocks.useTrips.mockReturnValue({ data: [...data, trip('new')], isFetching: false });
     view.rerender(<GlobalQuickAddFlow {...props} />);
-    expect(screen.getByText('expense-form hash-new trip:hash-new')).toBeInTheDocument();
+    expect(screen.getByText('expense-form new trip:new')).toBeInTheDocument();
   }
 );
 
@@ -99,7 +110,21 @@ it('lets a restored current trip open offline while its list refresh is paused',
   render(
     <GlobalQuickAddFlow open preferredTripId={null} currentTripId="tokyo" onClose={vi.fn()} />
   );
-  expect(screen.getByText('expense-form hash-tokyo trip:hash-tokyo')).toBeInTheDocument();
+  expect(screen.getByText('expense-form tokyo trip:tokyo')).toBeInTheDocument();
+});
+
+it('uses the active ID for optimistic updates even when reselected, but the hash for other trips', () => {
+  mocks.useTrips.mockReturnValue({ data: [trip('penghu'), trip('tokyo')] });
+  render(
+    <GlobalQuickAddFlow open preferredTripId={null} currentTripId="tokyo" onClose={vi.fn()} />
+  );
+  expect(screen.getByText('expense-form tokyo trip:tokyo')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('switch'));
+  fireEvent.click(screen.getByText('tokyo'));
+  expect(screen.getByText('expense-form tokyo trip:tokyo')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('switch'));
+  fireEvent.click(screen.getByText('penghu'));
+  expect(screen.getByText('expense-form hash-penghu trip:hash-penghu')).toBeInTheDocument();
 });
 
 it('still asks which trip outside a trip', () => {

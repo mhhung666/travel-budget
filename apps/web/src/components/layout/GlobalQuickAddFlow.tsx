@@ -236,13 +236,18 @@ export function GlobalQuickAddFlow({
     onClose();
   };
 
+  // A newly created trip still uses its ID in the URL. The optimistic row
+  // and summary must target exactly the keys observed by that screen.
+  const expenseRoute = (trip: Pick<Trip, 'id'> & Partial<Pick<Trip, 'hash_code'>>) =>
+    trip.id === currentTripId ? trip.id : (trip.hash_code ?? trip.id);
+
   const selectTrip = (
     trip: Pick<Trip, 'id'> & Partial<Pick<Trip, 'hash_code'>>,
     path: 'picker' | 'created' = 'picker'
   ) => {
     rememberTrip(trip);
     setSelectedPath(path);
-    setSelectedTripId(trip.hash_code ?? trip.id);
+    setSelectedTripId(expenseRoute(trip));
     setForcePicker(false);
   };
 
@@ -321,7 +326,7 @@ export function GlobalQuickAddFlow({
   if (decision.kind === 'direct' && !(forcePicker && canSwitchTrip)) {
     return (
       <GlobalExpenseForm
-        tripId={decision.trip.hash_code}
+        tripId={expenseRoute(decision.trip)}
         open
         onClose={closeFlow}
         path="direct"

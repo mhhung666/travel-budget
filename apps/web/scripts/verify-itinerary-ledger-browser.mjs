@@ -254,7 +254,9 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   await page.getByRole('textbox', { name: messages.notes.inputLabel }).waitFor();
   await page.unroute(notes);
 
-  await page.locator('.trip-space-header a[href$="/expenses"]').click();
+  // Newly created trips use the database ID until reopened from their list card.
+  const ledger = origin + '/trips/' + trip._id + '/expenses';
+  await page.goto(ledger);
   await page.getByText(messages.expense.noExpenses, { exact: true }).waitFor();
   await page.locator('.app-tabs button').click();
   const amount = dialog.locator('#expense-amount');
@@ -264,9 +266,24 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   assert.equal(await dialog.locator('#expense-date').count(), 0);
   const selected = await dialog.locator('.expense-ticket[aria-pressed="true"]').innerText();
   await amount.fill('130');
-  await dialog.getByRole('button', { name: messages.expense.add, exact: true }).click();
-  await dialog.waitFor({ state: 'hidden' });
+  const save = Promise.withResolvers();
+  await page.route(ledger, async (route) => {
+    if (route.request().method() === 'POST') await save.promise;
+    await route.continue();
+  });
+  try {
+    await dialog.getByRole('button', { name: messages.expense.add, exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByText(messages.offline.savingShort, { exact: true }).waitFor();
+    assert.match(await page.locator('.trip-summary').innerText(), /65/);
+    assert.match(await page.locator('main').innerText(), /130/);
+    assert(await page.locator('#expense-search').isVisible());
+    assert.equal(await page.getByText(messages.offline.savedExpense, { exact: true }).count(), 0);
+  } finally {
+    save.resolve();
+  }
   await page.getByText(messages.offline.savedExpense, { exact: true }).first().waitFor();
+  await page.unroute(ledger);
   assert.match(await page.locator('.trip-summary').innerText(), /65/);
   const expenses = await db.collection('expenses').find({ trip: trip._id }).toArray();
   assert.equal(expenses.length, 1);
