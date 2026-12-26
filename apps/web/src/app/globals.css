@@ -427,18 +427,13 @@
     }
   }
 
-  @container trip (max-width: 23rem) {
-    .trip-space .trip-space-title {
-      flex-wrap: wrap;
-      justify-content: space-between;
+  @container trip (max-width: 30rem) {
+    .trip-space-title .trip-notes-link > span {
+      display: none;
     }
-    .trip-space-title > h1 {
-      flex-basis: 100%;
-      order: 1;
-    }
+    .trip-space .trip-space-title,
     .trip-space-title > div:last-child {
-      flex-wrap: wrap;
-      max-width: 100%;
+      gap: 0;
     }
   }
   @container trip (max-width: 24rem) {
@@ -467,13 +462,14 @@
       min-height: 48px;
     }
 
-    .trip-space-title .trip-notes-link {
-      padding-inline: 4px;
+    .trip-space-title :is(.trip-notes-link, .trip-members-link) {
+      padding-inline: 0;
       min-height: 48px;
-      min-width: 44px;
+      min-width: 48px;
+      width: 48px;
     }
 
-    .trip-notes-link svg {
+    .trip-space-title .trip-members-link span {
       display: none;
     }
 

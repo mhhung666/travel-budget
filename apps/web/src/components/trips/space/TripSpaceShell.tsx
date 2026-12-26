@@ -9,6 +9,7 @@ import { TripLedgerProvider } from './LedgerCurrency';
 import { ExpenseFormSheet, BudgetDialog } from '@/components/trips/DeferredDialogs';
 import {
   ArrowLeft,
+  Bell,
   ChevronRight,
   History,
   MoreHorizontal,
@@ -30,17 +31,19 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { NotificationBell, type InboxLauncher } from '@/components/notifications/NotificationBell';
 import { TripSpaceProvider, type AddExpensePrefill } from './TripSpaceContext';
 import { usePersonalBudget } from './usePersonalBudget';
 import { tripEstimate } from '../tripCardFormat';
 
 /**
  * 行程空間殼（trips/[id]/layout.tsx 掛載，換分頁不重繪）：
- * - 頁首列：返回鍵 + 行程名 + 鈴鐺（行動端，AppShell 頂列在空間內隱藏）+「更多」選單
- *   （預算／活動紀錄／行程設定 — 低頻功能不佔分頁）。
+ * - 手機版通知放在「更多」選單，未讀提示留在頁首。桌機共用 AppShell 的鈴鐺。
  * - 共用一層分頁，保留原網址與分享連結。成員可從標題列開隨手記與成員管理。
  * - 常駐摘要條：我的分攤支出（有個人預算時加進度條），跨分頁常駐。
  * - 新增支出表單留在 shell 層供旅行內操作；跨頁快速記帳由 AppShell 全域入口負責。
@@ -63,6 +66,7 @@ export function TripSpaceShell({
   const tTrips = useTranslations('trips');
   const tBudget = useTranslations('budget');
   const locale = useLocale();
+  const desktop = useMediaQuery('(min-width: 768px)');
 
   // `trip` 來自 client-only 的 React Query 快取（SSR 時永遠沒有值，rehydrate 後才可能有）。
   // 若直接依 trip/isLoading 分支，server HTML 與首次 client paint 會對不上（div↔h1、skeleton 有無）
@@ -232,6 +236,66 @@ export function TripSpaceShell({
   const overBudget = total !== null && totalSpent > total;
   const percent = total !== null && total > 0 ? Math.min((totalSpent / total) * 100, 100) : 0;
 
+  const moreMenu = (inbox?: InboxLauncher) => (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={inbox?.triggerRef}
+          variant="ghost"
+          size="icon"
+          className="relative h-11 w-11"
+          aria-label={inbox?.unread ? tTrip('more') + ' · ' + inbox.label : tTrip('more')}
+        >
+          <MoreHorizontal className="size-5" />
+          {!!inbox?.unread && (
+            <span
+              aria-hidden
+              className="absolute right-1.5 top-2 size-2 rounded-full bg-destructive-text ring-2 ring-background"
+            />
+          )}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto [overflow-wrap:anywhere]"
+        onCloseAutoFocus={(event) => {
+          if (inbox?.open) event.preventDefault();
+        }}
+      >
+        {mounted && trip && (
+          <>
+            <DropdownMenuLabel>
+              {trip.name} <span className="text-muted-foreground">{trip.ledger?.baseCurrency}</span>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {inbox && (
+          <DropdownMenuItem onSelect={inbox.show}>
+            <Bell aria-hidden />
+            {inbox.label}
+          </DropdownMenuItem>
+        )}
+        {isMember && (
+          <DropdownMenuItem onSelect={() => budgetDialog.openDialog()}>
+            <Wallet aria-hidden />
+            {tBudget('title')}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => router.push(ROUTES.TRIP_ACTIVITY(tripId))}>
+          <History aria-hidden />
+          {tTrip('viewActivity')}
+        </DropdownMenuItem>
+        {isMember && (
+          <DropdownMenuItem onSelect={() => router.push(ROUTES.TRIP_SETTINGS(tripId))}>
+            <Settings aria-hidden />
+            {tTrip('settings')}
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   return (
     <TripLedgerProvider value={trip?.ledger?.baseCurrency ?? null}>
       <TripSpaceProvider value={contextValue} personal={personal}>
@@ -262,15 +326,15 @@ export function TripSpaceShell({
                 </Button>
 
                 {mounted && trip ? (
-                  <h1 className="min-w-0 flex-1 text-base font-semibold [overflow-wrap:anywhere]">
+                  <h1 title={trip.name} className="min-w-0 flex-1 truncate text-base font-semibold">
                     {trip.name}{' '}
-                    <span className="text-xs font-normal text-muted-foreground">
+                    <span className="hidden text-xs font-normal text-muted-foreground md:inline">
                       {trip.ledger?.baseCurrency}
                     </span>
                   </h1>
                 ) : (
                   <div className="min-w-0 flex-1">
-                    {(!mounted || isLoading) && <Skeleton className="h-5 w-32" />}
+                    {(!mounted || isLoading) && <Skeleton className="h-5 w-32 max-w-full" />}
                   </div>
                 )}
 
@@ -290,49 +354,16 @@ export function TripSpaceShell({
                   {isMember && (
                     <Link
                       href={notes}
+                      title={tTrip('tabs.notes')}
+                      aria-label={tTrip('tabs.notes')}
                       aria-current={pathname === notes ? 'page' : undefined}
                       className="trip-notes-link inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-1 text-sm font-medium text-[var(--ticket)] hover:bg-muted aria-[current=page]:bg-primary/10"
                     >
-                      <NotebookPen aria-hidden className="size-4 shrink-0" />
-                      {tTrip('tabs.notes')}
+                      <NotebookPen aria-hidden className="size-5 shrink-0" />
+                      <span>{tTrip('tabs.notes')}</span>
                     </Link>
                   )}
-                  {/* AppShell 頂列在行程空間內於行動端隱藏，鈴鐺移到這裡（桌機仍在頂列） */}
-                  {isMember && (
-                    <span className="md:hidden">
-                      <NotificationBell />
-                    </span>
-                  )}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-11 w-11"
-                        aria-label={tTrip('more')}
-                      >
-                        <MoreHorizontal className="h-5 w-5" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {isMember && (
-                        <DropdownMenuItem onClick={() => budgetDialog.openDialog()}>
-                          <Wallet className="mr-2 h-4 w-4" />
-                          {tBudget('title')}
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onClick={() => router.push(ROUTES.TRIP_ACTIVITY(tripId))}>
-                        <History className="mr-2 h-4 w-4" />
-                        {tTrip('viewActivity')}
-                      </DropdownMenuItem>
-                      {isMember && (
-                        <DropdownMenuItem onClick={() => router.push(ROUTES.TRIP_SETTINGS(tripId))}>
-                          <Settings className="mr-2 h-4 w-4" />
-                          {tTrip('settings')}
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  {isMember && !desktop ? <NotificationBell renderMenu={moreMenu} /> : moreMenu()}
                 </div>
               </div>
 

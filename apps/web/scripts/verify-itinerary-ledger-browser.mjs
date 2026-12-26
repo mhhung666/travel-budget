@@ -430,10 +430,23 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
     const notes = page.locator(`.trip-space a[href="/trips/${hashCode}/notes"]`);
     await notes.waitFor();
     assert.equal(await notes.count(), 1, 'Only one direct link to shared notes');
-    assert.equal((await notes.innerText()).trim(), messages.trip.tabs.notes);
+    assert.equal(await notes.getAttribute('aria-label'), messages.trip.tabs.notes);
+    assert(
+      await page.locator('.trip-space-title').evaluate((row) => {
+        const title = row.querySelector('h1');
+        const actions = [...row.querySelectorAll('a, button')].filter((el) => el.offsetWidth);
+        return (
+          title?.clientWidth > 0 &&
+          title.scrollHeight <= parseFloat(getComputedStyle(title).lineHeight) + 1 &&
+          row.scrollWidth <= row.clientWidth + 1 &&
+          actions.length === 4
+        );
+      }),
+      'Trip titles should leave room for Back, Members, Notes and More on one line'
+    );
     assert(
       await page
-        .locator('.trip-space-header nav a, .trip-notes-link, .trip-members-link')
+        .locator('.trip-space-header nav a, .trip-space-title a, .trip-space-title button')
         .evaluateAll((links) =>
           links.every((link) => {
             const box = link.getBoundingClientRect();

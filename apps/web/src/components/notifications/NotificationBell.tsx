@@ -4,7 +4,7 @@ import { QueryStatus } from '@/components/common/QueryStatus';
 import { ActionQueryError } from '@/lib/actionQuery';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Bell,
   CheckCheck,
@@ -20,7 +20,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from '@/i18n/navigation';
 import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ROUTES } from '@/constants/routes';
 import {
   useUnreadNotificationCount,
@@ -48,14 +48,25 @@ function targetRoute(n: Exclude<InboxResult, { target: 'all' }>): string {
   return ROUTES.TRIP_DETAIL(n.tripId);
 }
 
+export interface InboxLauncher {
+  label: string;
+  unread: number;
+  open: boolean;
+  show: () => void;
+  triggerRef: Ref<HTMLButtonElement>;
+}
+
 /**
  * 站內通知鈴鐺（#9 Phase 1）。未讀數以輪詢（見 useUnreadNotificationCount）維持
  * 概略即時，並由 Web Push 即時催更（useNotificationPushSync，#9 Phase 3）；清單在
  * 面板開啟時才載入。訊息文案在此依**收件者語系**即時組出，故後端只存結構化
  * 資料、不存預先算好的字串。
  */
-export function NotificationBell() {
+export function NotificationBell({
+  renderMenu,
+}: { renderMenu?: (inbox: InboxLauncher) => ReactNode } = {}) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const locale = useLocale();
   const t = useTranslations('notifications');
   const router = useRouter();
@@ -115,26 +126,49 @@ export function NotificationBell() {
     });
   };
 
+  const label = unreadCount ? t('withCount', { count: unreadCount }) : t('title');
   return (
     <Popover open={open} onOpenChange={changeOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative size-11 text-foreground"
-          aria-label={unreadCount ? t('withCount', { count: unreadCount }) : t('title')}
-        >
-          {countQuery.isError && <span aria-label={t('title')}>!</span>}
-          <Bell className="h-[1.2rem] w-[1.2rem]" />
-          {unreadCount > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-medium leading-none text-destructive-foreground">
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
-          )}
-        </Button>
-      </PopoverTrigger>
+      {renderMenu ? (
+        <PopoverAnchor asChild>
+          <span className="inline-flex">
+            {renderMenu({
+              label,
+              unread: unreadCount,
+              open,
+              show: () => changeOpen(true),
+              triggerRef,
+            })}
+          </span>
+        </PopoverAnchor>
+      ) : (
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="relative size-11 text-foreground"
+            aria-label={label}
+          >
+            {countQuery.isError && <span aria-label={t('title')}>!</span>}
+            <Bell className="h-[1.2rem] w-[1.2rem]" />
+            {unreadCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-medium leading-none text-destructive-foreground">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </Button>
+        </PopoverTrigger>
+      )}
       <PopoverContent
         align="end"
+        aria-label={t('title')}
+        onCloseAutoFocus={(event) => {
+          // The mobile menu item unmounts before the inbox closes.
+          if (renderMenu && document.activeElement === document.body) {
+            event.preventDefault();
+            triggerRef.current?.focus({ preventScroll: true });
+          }
+        }}
         className="flex max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-y-auto p-0"
       >
         <div className="flex items-center justify-between border-b px-4 py-2.5">

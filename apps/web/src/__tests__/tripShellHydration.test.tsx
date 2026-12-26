@@ -29,9 +29,25 @@ vi.mock('@/components/trips/DeferredDialogs', async () => {
     BudgetDialog: () => null,
   };
 });
-vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => null }));
+const inbox = vi.hoisted(() => ({
+  list: vi.fn(() => ({ data: { unreadCount: 3, items: [] }, isFetching: false })),
+  mark: vi.fn(),
+}));
+vi.mock('@/hooks/queries', () => ({
+  useUnreadNotificationCount: () => ({ data: 3 }),
+  useNotificationPushSync: vi.fn(),
+  useNotificationList: inbox.list,
+  useNotificationMutations: () => ({
+    markRead: { reset: vi.fn(), mutate: inbox.mark },
+    markAllRead: { reset: vi.fn() },
+  }),
+}));
 vi.mock('@/i18n/navigation', () => ({
-  Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
+  Link: ({
+    children,
+    prefetch: _prefetch,
+    ...props
+  }: React.ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props}>{children}</a>,
   usePathname: vi.fn(() => '/trips/t1'),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
@@ -202,6 +218,31 @@ it.each([
     }
   }
 );
+
+it('opens notifications from More and restores keyboard focus without marking a notification read', async () => {
+  const user = userEvent.setup();
+  const { view, queryClient } = renderMemberShell(false);
+  try {
+    expect(screen.getByRole('heading', { name: 'Trip' })).toHaveAttribute('title', 'Trip');
+    const more = screen.getByRole('button', { name: /more.*withCount/ });
+    expect(inbox.list).toHaveBeenLastCalledWith(false);
+    more.focus();
+    await user.keyboard('{Enter}');
+    const item = await screen.findByRole('menuitem', { name: 'withCount' });
+    expect(screen.getByRole('menu')).toHaveTextContent('Trip');
+    expect(inbox.list).toHaveBeenLastCalledWith(false);
+    item.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('button', { name: 'assistantDrafts' })).toBeVisible();
+    expect(inbox.list).toHaveBeenLastCalledWith(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(more).toHaveFocus());
+    expect(inbox.mark).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    queryClient.clear();
+  }
+});
 
 it.each([36, 110])(
   'waits for enough room to collapse a %spx trip summary without oscillating',
