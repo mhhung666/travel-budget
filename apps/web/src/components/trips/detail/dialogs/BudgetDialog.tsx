@@ -3,7 +3,8 @@ import { ledgerErrorMessage } from '@/lib/ledgerErrorMessage';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 import { SavedBudgetPace } from '@/components/trips/space/BudgetPacePanel';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { isCentShare, MAX_EXPENSE_AMOUNT } from '@travel-budget/contracts';
 import { useLocale, useTranslations } from 'next-intl';
 import { ChevronDown, Loader2, LockKeyhole, RotateCcw } from 'lucide-react';
 import type { Budget } from '@/types';
@@ -35,10 +36,47 @@ interface BudgetDialogProps {
   legacyBudget?: Budget | null;
 }
 
-/** 數字輸入 → 正數則回傳，其餘（空白 / 0 / 負 / NaN）回傳 null。 */
-function parseAmount(value: string): number | null {
-  const n = parseFloat(value);
-  return Number.isFinite(n) && n > 0 ? n : null;
+// A number input can turn an invalid paste into an empty string, which is a
+// request to remove the limit. Keep the typed text until it passes validation.
+function readAmount(value = '') {
+  const text = value.trim();
+  if (!text) return { amount: null, issue: null };
+  const amount = Number(text.replaceAll(',', ''));
+  if (amount > MAX_EXPENSE_AMOUNT) return { amount: null, issue: 'limit' };
+  if (
+    !/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?|\.\d{1,2})$/.test(text) ||
+    !isCentShare(amount)
+  )
+    return { amount: null, issue: 'invalid' };
+  return { amount: amount || null, issue: null };
+}
+
+function BudgetAmountInput({
+  id,
+  issue,
+  ...props
+}: React.ComponentProps<typeof Input> & { id: string; issue: string | null }) {
+  return (
+    <>
+      <Input
+        {...props}
+        id={id}
+        type="text"
+        inputMode="decimal"
+        aria-invalid={!!issue}
+        aria-describedby={issue ? id + '-error' : undefined}
+        className={cn(
+          props.className,
+          issue && 'border-destructive focus-visible:ring-destructive'
+        )}
+      />
+      {issue && (
+        <p role="alert" id={id + '-error'} className="mt-1 text-sm text-destructive-text">
+          {issue}
+        </p>
+      )}
+    </>
+  );
 }
 
 export default function BudgetDialog({
@@ -85,25 +123,26 @@ export default function BudgetDialog({
     setError('');
   }, [open, budget, revision]);
 
-  const activeCategoryCount = useMemo(
-    () =>
-      CATEGORIES.filter((category) => parseAmount(categoryAmounts[category.code] ?? '') !== null)
-        .length,
-    [categoryAmounts]
+  const max = formatCurrency(MAX_EXPENSE_AMOUNT, baseCurrency, locale);
+  const describe = (issue: string | null) =>
+    issue === 'limit'
+      ? t('dialog.amountLimit', { max })
+      : issue
+        ? t('dialog.invalidAmount', { max })
+        : null;
+  const { amount: totalAmount, issue: totalIssue } = readAmount(total);
+  const fields = CATEGORIES.map(({ code }) => ({ code, ...readAmount(categoryAmounts[code]) }));
+  const invalidCategory = fields.find((field) => field.issue);
+  const invalid = !!(totalIssue || invalidCategory);
+  const categories = fields.flatMap(({ code, amount }) =>
+    amount === null ? [] : [{ category: code, amount }]
   );
-  const allocatedAmount = useMemo(
-    () =>
-      CATEGORIES.reduce(
-        (sum, category) => sum + (parseAmount(categoryAmounts[category.code] ?? '') ?? 0),
-        0
-      ),
-    [categoryAmounts]
-  );
-  const totalAmount = parseAmount(total);
+  const activeCategoryCount = categories.length;
+  const allocatedAmount = categories.reduce((sum, category) => sum + category.amount, 0);
   const allocationPercent =
     totalAmount && allocatedAmount > 0 ? Math.min((allocatedAmount / totalAmount) * 100, 100) : 0;
   const overAllocated = totalAmount !== null && allocatedAmount > totalAmount;
-  const hasDraftValues = totalAmount !== null || activeCategoryCount > 0;
+  const hasDraftValues = invalid || totalAmount !== null || activeCategoryCount > 0;
 
   const clearBudget = () => {
     setTotal('');
@@ -113,25 +152,24 @@ export default function BudgetDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving || invalid) return;
     setIsSaving(true);
     setError('');
-
-    const categories = CATEGORIES.map((c) => ({
-      category: c.code,
-      amount: parseAmount(categoryAmounts[c.code] ?? ''),
-    }))
-      .filter((c): c is { category: string; amount: number } => c.amount !== null)
-      .map((c) => ({ category: c.category, amount: c.amount }));
 
     try {
       await onSubmit({
         base_currency: baseCurrency,
         expected_revision: capturedRevision.current,
-        total: parseAmount(total),
+        total: totalAmount,
         categories,
       });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+      const code = err instanceof Error ? err.message : String(err);
+      setError(
+        code.replace(/^ledger\./, '') === 'VALIDATION_ERROR'
+          ? t('dialog.invalidAmount', { max })
+          : ledgerErrorMessage(code, tLedger, t('dialog.saveFailed'))
+      );
     } finally {
       setIsSaving(false);
     }
@@ -166,7 +204,7 @@ export default function BudgetDialog({
             {error && (
               <Alert ref={failureRef} variant="destructive">
                 <AlertTitle>{tCommon('errorTitle')}</AlertTitle>
-                <AlertDescription>{ledgerErrorMessage(error, tLedger)}</AlertDescription>
+                <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
 
@@ -193,15 +231,15 @@ export default function BudgetDialog({
                 <span className="text-sm font-medium text-muted-foreground">{baseCurrency}</span>
               </div>
               <div>
-                <Input
+                <BudgetAmountInput
                   id="budget-total"
                   aria-description={baseCurrency}
-                  type="number"
-                  min="0"
-                  inputMode="decimal"
-                  step="0.01"
+                  issue={describe(totalIssue)}
                   value={total}
-                  onChange={(e) => setTotal(e.target.value)}
+                  onChange={(e) => {
+                    setError('');
+                    setTotal(e.target.value);
+                  }}
                   placeholder={t('dialog.totalPlaceholder')}
                   className="h-14 min-w-0 rounded-xl text-xl font-semibold tabular-nums"
                 />
@@ -238,6 +276,11 @@ export default function BudgetDialog({
                           })
                         : t('dialog.categoriesDescription')}
                     </p>
+                    {!categoriesOpen && invalidCategory && (
+                      <p role="alert" className="mt-1 text-sm text-destructive-text">
+                        {tCategory(invalidCategory.code)} · {describe(invalidCategory.issue)}
+                      </p>
+                    )}
                   </div>
                   <ChevronDown
                     className={cn(
@@ -304,7 +347,7 @@ export default function BudgetDialog({
                 )}
 
                 <div className="divide-y px-[min(1rem,3vw)]">
-                  {CATEGORIES.map((category) => (
+                  {fields.map((category) => (
                     <div
                       key={category.code}
                       className="flex min-h-12 flex-wrap items-center gap-2 py-2"
@@ -320,19 +363,15 @@ export default function BudgetDialog({
                         {tCategory(category.code)}
                       </Label>
                       <div className="min-w-0 flex-[1_1_10rem]">
-                        <Input
+                        <BudgetAmountInput
                           id={`budget-category-${category.code}`}
-                          type="number"
-                          min="0"
-                          inputMode="decimal"
-                          step="0.01"
+                          issue={describe(category.issue)}
                           value={categoryAmounts[category.code] ?? ''}
-                          onChange={(e) =>
-                            setCategoryAmounts((prev) => ({
-                              ...prev,
-                              [category.code]: e.target.value,
-                            }))
-                          }
+                          onChange={(e) => {
+                            setError('');
+                            const value = e.target.value;
+                            setCategoryAmounts((prev) => ({ ...prev, [category.code]: value }));
+                          }}
                           placeholder="—"
                           aria-description={baseCurrency}
                           className="min-w-0 rounded-lg text-right tabular-nums"
@@ -375,7 +414,7 @@ export default function BudgetDialog({
             </Button>
             <Button
               type="submit"
-              disabled={isSaving}
+              disabled={isSaving || invalid}
               className="h-auto min-h-11 min-w-0 whitespace-normal"
             >
               {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
