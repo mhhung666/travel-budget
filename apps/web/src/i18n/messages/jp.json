@@ -1122,6 +1122,7 @@
       "exchangeRate": "為替レート（帳簿の基準通貨へ）",
       "description": "説明",
       "optionalDescription": "任意（未入力なら「{category}」）",
+      "amountPrecision": "金額は小数点以下 2 桁まで入力できます。",
       "descriptionPlaceholder": "例：ランチ、交通費、ホテル宿泊",
       "category": "カテゴリ",
       "date": "日付",
@@ -1263,6 +1264,7 @@
     },
     "error": {
       "noMembersSelected": "割り勘の相手を少なくとも1人選択してください",
+      "ledgerLimit": "旅行の基準通貨での支出上限は 1 件あたり {max} です。",
       "amountRequired": "0より大きい金額を入力してください",
       "exchangeRateRequired": "有効な為替レートを入力または更新してください",
       "ratesLoadFailed": "為替レートの読み込みに失敗しました"
@@ -1529,6 +1531,7 @@
       "configured": "{count}件設定済み",
       "allocated": "{amount}を配分済み",
       "allocatedLabel": "カテゴリ配分",
+      "fullyAllocated": "予算はすべて配分済みです。",
       "unallocated": "あと{amount}配分できます",
       "overAllocated": "カテゴリ合計が総予算を{amount}超えています",
       "hint": "空欄は上限なし。すべて空にすると予算が削除されます。",

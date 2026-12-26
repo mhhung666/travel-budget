@@ -522,7 +522,52 @@ it.each(['0', '-0.123456789', '', 'NaN', 'Infinity', '1e309'])(
   }
 );
 
-it('still rejects a finite quote whose converted amount exceeds the ledger limit', async () => {
+it('shows the ledger cap on the amount field before submit and clears the issue when corrected', async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  renderForm({ onSubmit });
+  const amount = screen.getByLabelText('amount');
+  const save = screen.getByRole('button', { name: 'add' });
+  for (const value of ['1000000000.01', '999999999999', '500000000*3']) {
+    fireEvent.change(amount, { target: { value } });
+    expect(amount).toHaveAttribute('aria-invalid', 'true');
+    expect(amount).toHaveAccessibleDescription('error.ledgerLimit');
+    expect(save).toHaveAccessibleDescription('error.ledgerLimit');
+    expect(save).toBeDisabled();
+    fireEvent.submit(amount.closest('form')!);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.queryByText('error.exchangeRateRequired')).toBeNull();
+  }
+  fireEvent.change(amount, { target: { value: '1.001' } });
+  expect(amount).toHaveAccessibleDescription('amountPrecision');
+  expect(save).toBeDisabled();
+  fireEvent.change(amount, { target: { value: '1000000000' } });
+  expect(amount).toHaveAttribute('aria-invalid', 'false');
+  expect(screen.queryByText('error.ledgerLimit')).toBeNull();
+  expect(save).toBeEnabled();
+  await user.click(save);
+  expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ original_amount: '1000000000' }));
+});
+
+it('uses the converted amount for the cap, allowing a larger original amount', async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  renderForm({
+    currencySettings: { default_currency: 'JPY', currencies: [{ code: 'JPY', rate: 0.2 }] },
+    onSubmit,
+  });
+  fireEvent.change(screen.getByLabelText('amount'), { target: { value: '2000000000' } });
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      currency: 'JPY',
+      original_amount: '2000000000',
+      exchange_rate: '0.2',
+    })
+  );
+});
+
+it('rejects a finite quote whose converted amount exceeds the ledger limit', async () => {
   const user = userEvent.setup();
   const onSubmit = vi.fn();
   renderForm({
@@ -537,7 +582,9 @@ it('still rejects a finite quote whose converted amount exceeds the ledger limit
   await user.click(screen.getByRole('button', { name: /form\.moreSettings/ }));
   await user.click(screen.getByRole('button', { name: 'add' }));
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(screen.getByText('error.exchangeRateRequired')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'add' })).toBeDisabled();
+  expect(screen.getByText('error.ledgerLimit')).toBeVisible();
+  expect(screen.queryByText('error.exchangeRateRequired')).toBeNull();
 });
 
 it('omits built-in AI draft inputs and keeps manual receipt upload in add mode', async () => {

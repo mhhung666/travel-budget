@@ -30,6 +30,7 @@ interface AmountFieldProps {
   currencyOptions?: string[];
   preparing?: boolean;
   emptyHint?: string;
+  amountError?: string;
 }
 
 /**
@@ -44,6 +45,7 @@ export function AmountField({
   currencyOptions,
   preparing,
   emptyHint,
+  amountError,
 }: AmountFieldProps) {
   const t = useTranslations('expense.form');
   const hintId = useId();
@@ -52,6 +54,8 @@ export function AmountField({
   const field = useRef<HTMLInputElement>(null);
   const formula = hasCalculation(amount);
   const result = entryAmount(amount);
+  const issue =
+    amountError || (!result && /^\d*\.\d{3,}$/.test(amount.trim()) && t('amountPrecision'));
   const update = (text: string, caret: number) => {
     field.current?.focus();
     onAmountChange(text);
@@ -74,6 +78,7 @@ export function AmountField({
           id="expense-amount"
           ref={field}
           aria-describedby="expense-calculation"
+          aria-invalid={!!issue}
           aria-label={t('amount')}
           placeholder="0"
           value={amount}
@@ -157,7 +162,9 @@ export function AmountField({
         </button>
       </div>
       <div id="expense-calculation" aria-live="polite">
-        {formula || (amount && !result) ? (
+        {issue ? (
+          <p className="pb-2 text-sm font-medium text-destructive-text">{issue}</p>
+        ) : formula || (amount && !result) ? (
           <p
             className={
               result

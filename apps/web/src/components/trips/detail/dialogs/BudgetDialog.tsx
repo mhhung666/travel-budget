@@ -12,6 +12,7 @@ import type { SetBudgetInput } from '@/lib/validation';
 import { CategoryIcon, TravelIcon } from '@/components/TravelIcon';
 import { CATEGORIES } from '@/constants/categories';
 import { formatCurrency } from '@/constants/currencies';
+import { roundMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import {
   Dialog,
@@ -138,7 +139,9 @@ export default function BudgetDialog({
     amount === null ? [] : [{ category: code, amount }]
   );
   const activeCategoryCount = categories.length;
-  const allocatedAmount = categories.reduce((sum, category) => sum + category.amount, 0);
+  const allocatedAmount = roundMoney(
+    categories.reduce((sum, category) => sum + category.amount, 0)
+  );
   const allocationPercent =
     totalAmount && allocatedAmount > 0 ? Math.min((allocatedAmount / totalAmount) * 100, 100) : 0;
   const overAllocated = totalAmount !== null && allocatedAmount > totalAmount;
@@ -325,17 +328,11 @@ export default function BudgetDialog({
                             overAllocated ? 'text-destructive-text' : 'text-muted-foreground'
                           )}
                         >
-                          {overAllocated
-                            ? t('dialog.overAllocated', {
+                          {totalAmount === allocatedAmount
+                            ? t('dialog.fullyAllocated')
+                            : t(overAllocated ? 'dialog.overAllocated' : 'dialog.unallocated', {
                                 amount: formatCurrency(
-                                  allocatedAmount - totalAmount,
-                                  baseCurrency,
-                                  locale
-                                ),
-                              })
-                            : t('dialog.unallocated', {
-                                amount: formatCurrency(
-                                  totalAmount - allocatedAmount,
+                                  Math.abs(totalAmount - allocatedAmount),
                                   baseCurrency,
                                   locale
                                 ),

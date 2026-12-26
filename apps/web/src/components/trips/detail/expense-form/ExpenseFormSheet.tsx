@@ -1,5 +1,6 @@
 'use client';
 import { budgetAfterEntry } from '@travel-budget/companion';
+import { MAX_EXPENSE_AMOUNT } from '@travel-budget/contracts';
 import { ExpenseShortcuts } from './ExpenseShortcuts';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import type { ExpenseOutcome, ExpenseSubmission } from '@/hooks/queries/useExpenseMutations';
@@ -200,6 +201,7 @@ export default function ExpenseFormSheet({
     fetchExchangeRates,
     originalAmount,
     hasValidAmount,
+    exceedsAmountLimit,
     totalAmountTWD,
     hasValidExchangeRate,
     anySelected,
@@ -429,7 +431,7 @@ export default function ExpenseFormSheet({
           allocated: allocatedLabel,
         });
   const conversionSummary =
-    form.currency !== baseCurrency && originalAmount > 0
+    form.currency !== baseCurrency && originalAmount > 0 && !exceedsAmountLimit
       ? hasValidExchangeRate
         ? tExpense('form.summary.converted', {
             original: formatCurrency(originalAmount, form.currency, locale),
@@ -449,7 +451,7 @@ export default function ExpenseFormSheet({
       return mode === 'edit' ? 'expense-activity-hint' : 'expense-activity-status';
     }
     if (preserveMoney) return;
-    if (!form.original_amount || !hasValidAmount) return 'expense-calculation';
+    if (!hasValidAmount || exceedsAmountLimit) return 'expense-calculation';
     if (!hasValidExchangeRate) return 'expense-conversion';
     if (!isValidSplit) return 'expense-split-warning';
   }
@@ -464,8 +466,7 @@ export default function ExpenseFormSheet({
     !submitDisabled &&
     personalBudget &&
     share !== undefined &&
-    totalAmountTWD > 0 &&
-    totalAmountTWD <= 1_000_000_000
+    totalAmountTWD > 0
       ? budgetAfterEntry(personalBudget.total, personalBudget.spent, share)
       : null;
   const pickItem = (description: string, category: string) => {
@@ -715,6 +716,13 @@ export default function ExpenseFormSheet({
               amount={form.original_amount}
               currency={preparation && !currentUser ? '' : form.currency}
               preparing={!!preparation}
+              amountError={
+                !preparation && !preserveMoney && exceedsAmountLimit
+                  ? tExpense('error.ledgerLimit', {
+                      max: formatCurrency(MAX_EXPENSE_AMOUNT, baseCurrency, locale),
+                    })
+                  : undefined
+              }
               emptyHint={!preparation ? tExpense('error.amountRequired') : undefined}
               onAmountChange={(value) => changeEntry('original_amount', value)}
               onCurrencyChange={handleCurrencyChange}

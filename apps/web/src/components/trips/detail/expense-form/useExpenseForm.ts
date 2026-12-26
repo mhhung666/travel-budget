@@ -3,7 +3,7 @@
 import { entryAmount } from '@travel-budget/companion';
 import type { ActivityExpenseDefaults, ActivityLink } from '@travel-budget/contracts';
 
-import { referenceRatesSchema } from '@travel-budget/contracts';
+import { MAX_EXPENSE_AMOUNT, referenceRatesSchema } from '@travel-budget/contracts';
 import { rebaseReferenceRates } from '@/lib/referenceRateMath';
 import { formatCurrency, getAllCurrencyCodes } from '@/constants/currencies';
 import { ROUTES } from '@/constants/routes';
@@ -497,7 +497,11 @@ export function useExpenseForm({
     (Number.isFinite(parsedExchangeRate) && parsedExchangeRate > 0);
   const exchangeRate =
     form.currency === baseCurrency ? 1 : hasValidExchangeRate ? parsedExchangeRate : 0;
-  const totalAmountTWD = roundMoney(originalAmount * exchangeRate);
+  const converted = originalAmount * exchangeRate;
+  const totalAmountTWD = roundMoney(converted);
+  // The cap applies after conversion to the trip ledger, including same-currency entries.
+  const exceedsAmountLimit =
+    hasValidAmount && (!Number.isFinite(converted) || totalAmountTWD > MAX_EXPENSE_AMOUNT);
   const inputs = members.map((m) => ({
     id: m.id,
     selected: splitState[m.id]?.selected ?? false,
@@ -546,20 +550,12 @@ export function useExpenseForm({
   const suggestedDescription = t(getCategory(form.category)?.nameKey ?? 'category.other');
   const buildSubmitData = (): ExpenseFormData | null => {
     const preserve = preserveMoney;
-    if (!hasValidAmount && !preserve) {
-      setError(tExpense('error.amountRequired'));
-      return null;
-    }
-
+    // Every blocked state already has a field-specific explanation in the form.
     if (
       !preserve &&
-      (!hasValidExchangeRate || !Number.isFinite(totalAmountTWD) || totalAmountTWD > 1_000_000_000)
-    ) {
-      setError(tExpense('error.exchangeRateRequired'));
+      (!hasValidAmount || exceedsAmountLimit || !hasValidExchangeRate || !isValidSplit)
+    )
       return null;
-    }
-
-    if (!preserve && !isValidSplit) return null;
     const finalSplits = preserve
       ? expense!.splits.map((s) => ({ user_id: s.user_id, share_amount: s.share_amount }))
       : selected.map((m) => ({
@@ -680,6 +676,7 @@ export function useExpenseForm({
     fetchExchangeRates,
     originalAmount,
     hasValidAmount,
+    exceedsAmountLimit,
     totalAmountTWD,
     hasValidExchangeRate,
     anySelected,

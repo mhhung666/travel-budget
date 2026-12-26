@@ -1122,6 +1122,7 @@
       "exchangeRate": "汇率（换算至账本基准币种）",
       "description": "描述",
       "optionalDescription": "选填，留空使用“{category}”",
+      "amountPrecision": "金额最多可填两位小数。",
       "descriptionPlaceholder": "例：午餐、交通费、酒店住宿",
       "category": "消费类别",
       "date": "日期",
@@ -1263,6 +1264,7 @@
     },
     "error": {
       "noMembersSelected": "请至少选择一位分账对象",
+      "ledgerLimit": "每笔支出以账本币种计算，不可超过 {max}。",
       "amountRequired": "请输入大于 0 的金额",
       "exchangeRateRequired": "请输入或重新获取有效汇率",
       "ratesLoadFailed": "无法加载汇率"
@@ -1529,6 +1531,7 @@
       "configured": "已设定 {count} 类",
       "allocated": "已分配 {amount}",
       "allocatedLabel": "分类分配",
+      "fullyAllocated": "总预算已全部分配。",
       "unallocated": "尚有 {amount} 可分配",
       "overAllocated": "分类合计超过总预算 {amount}",
       "hint": "留空表示不设限；全部留空则会清除预算。",

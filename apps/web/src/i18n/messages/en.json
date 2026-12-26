@@ -1178,6 +1178,7 @@
       "exchangeRate": "Exchange rate (to ledger base currency)",
       "description": "Description",
       "optionalDescription": "Optional, defaults to {category}",
+      "amountPrecision": "Enter no more than two decimal places.",
       "descriptionPlaceholder": "e.g., Lunch, Transportation, Hotel",
       "category": "Category",
       "date": "Date",
@@ -1319,6 +1320,7 @@
     },
     "error": {
       "noMembersSelected": "Please select at least one member to split with",
+      "ledgerLimit": "Each expense is limited to {max} in the trip currency.",
       "amountRequired": "Enter an amount greater than zero",
       "exchangeRateRequired": "Enter or refresh a valid exchange rate",
       "ratesLoadFailed": "Failed to load exchange rates"
@@ -1585,6 +1587,7 @@
       "configured": "{count} set",
       "allocated": "{amount} allocated",
       "allocatedLabel": "Category allocation",
+      "fullyAllocated": "The full budget is allocated.",
       "unallocated": "{amount} left to allocate",
       "overAllocated": "Categories exceed your total by {amount}",
       "hint": "Leave blank for no limit; clearing everything removes the budget.",

@@ -1122,6 +1122,7 @@
       "exchangeRate": "匯率（換算至帳本基準幣別）",
       "description": "描述",
       "optionalDescription": "選填，留空使用「{category}」",
+      "amountPrecision": "金額最多可填兩位小數。",
       "descriptionPlaceholder": "例：午餐、交通費、飯店住宿",
       "category": "消費類別",
       "date": "日期",
@@ -1263,6 +1264,7 @@
     },
     "error": {
       "noMembersSelected": "請至少選擇一位分帳對象",
+      "ledgerLimit": "每筆支出以帳本幣別計算，不可超過 {max}。",
       "amountRequired": "請輸入大於 0 的金額",
       "exchangeRateRequired": "請輸入或重新取得有效匯率",
       "ratesLoadFailed": "無法載入匯率"
@@ -1529,6 +1531,7 @@
       "configured": "已設定 {count} 類",
       "allocated": "已分配 {amount}",
       "allocatedLabel": "分類分配",
+      "fullyAllocated": "總預算已全數分配。",
       "unallocated": "尚有 {amount} 可分配",
       "overAllocated": "分類合計超過總預算 {amount}",
       "hint": "留空表示不設限；全部留空則會清除預算。",

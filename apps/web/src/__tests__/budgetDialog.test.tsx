@@ -58,6 +58,31 @@ describe('BudgetDialog', { timeout: 15_000 }, () => {
     );
   });
 
+  it('compares category totals at cent precision without flagging a zero overage', () => {
+    render(
+      <BudgetDialog
+        open
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        budget={{
+          total: 0.3,
+          categories: [
+            { category: 'food', amount: 0.1 },
+            { category: 'transportation', amount: 0.2 },
+          ],
+        }}
+      />
+    );
+    const food = screen.getByLabelText('food');
+    expect(screen.getByText('dialog.fullyAllocated')).toBeVisible();
+    expect(screen.queryByText('dialog.overAllocated')).toBeNull();
+    fireEvent.change(food, { target: { value: '0.11' } });
+    expect(screen.getByText('dialog.overAllocated')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'dialog.save' })).toBeEnabled();
+    fireEvent.change(food, { target: { value: '0.09' } });
+    expect(screen.getByText('dialog.unallocated')).toBeVisible();
+  });
+
   it('clears every field as a reversible draft before saving', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(undefined);
