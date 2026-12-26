@@ -16,7 +16,7 @@ import type { Trip } from '@/types';
 
 import { ResponsiveFormSheet } from '@/components/common';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { readTripDates, TripDateFields } from '@/components/trips/TripDateFields';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -306,6 +306,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     }
   }, [open, submitting, confirmation.recovering, isConfirmationCurrent, record, finish]);
 
+  const dates = readTripDates(formData);
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!formData.name.trim()) {
@@ -314,6 +315,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     }
     if (
       inFlight.current ||
+      dates.errorId ||
       !canSubmit ||
       !navigator.onLine ||
       !capabilityCanCreate(client.getQueryState<Capabilities>(CAPABILITIES_KEY), baseCurrency)
@@ -333,8 +335,8 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
           base_currency: baseCurrency,
           ...formData,
           name: formData.name.trim(),
-          start_date: formData.start_date || null,
-          end_date: formData.end_date || null,
+          start_date: dates.start.iso || null,
+          end_date: dates.end.iso || null,
         },
         destination: destinationLocation || null,
       });
@@ -362,7 +364,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
             ? 'trip-recovery-status'
             : preparing || nameMissing
               ? 'trip-create-hint'
-              : null;
+              : dates.errorId;
   const shownError = confirmation.error || error;
   const translatedError = ledgerErrorMessage(shownError, tLedger);
 
@@ -457,7 +459,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
           <Button
             type="submit"
             form={FORM_ID}
-            disabled={locked || !canSubmit || nameMissing}
+            disabled={locked || !canSubmit || nameMissing || !!dates.errorId}
             aria-describedby={blockedReason ?? undefined}
             className="h-auto min-h-12 whitespace-normal max-md:w-full max-md:text-base"
           >
@@ -664,33 +666,13 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                 )}
               </div>
               {/* 旅遊時間區間 */}
-              <div className="paired-fields">
-                <div className="min-w-0 space-y-2">
-                  <Label htmlFor="start_date">{t('create.startDate')}</Label>
-                  <Input
-                    id="start_date"
-                    type="date"
-                    value={formData.start_date}
-                    onChange={(e) => {
-                      if (!inFlight.current)
-                        setFormData({ ...formData, start_date: e.target.value });
-                    }}
-                  />
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <Label htmlFor="end_date">{t('create.endDate')}</Label>
-                  <Input
-                    id="end_date"
-                    type="date"
-                    value={formData.end_date}
-                    onChange={(e) => {
-                      if (!inFlight.current && !confirmation.frozen)
-                        setFormData({ ...formData, end_date: e.target.value });
-                    }}
-                    min={formData.start_date}
-                  />
-                </div>
-              </div>
+              <TripDateFields
+                dates={dates}
+                onChange={(key, value) => {
+                  if (!inFlight.current && !confirmation.frozen)
+                    setFormData((current) => ({ ...current, [key]: value }));
+                }}
+              />
 
               <LocationAutocomplete
                 value={destinationLocation}

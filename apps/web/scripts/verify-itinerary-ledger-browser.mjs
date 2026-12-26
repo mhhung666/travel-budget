@@ -528,7 +528,9 @@ async function checkPairedFields(input) {
     const group = field.closest('.paired-fields');
     const bounds = group.getBoundingClientRect();
     const container = group.closest('form, [role="dialog"], main');
-    const controls = [...group.querySelectorAll('input, button[role="combobox"]')];
+    const controls = [
+      ...group.querySelectorAll('input:not([aria-hidden="true"]), button[role="combobox"]'),
+    ];
     const [first, second] = controls.map((el) => el.getBoundingClientRect());
     return {
       fits: controls.every((el) => {
@@ -617,8 +619,27 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   assert(
     await page.getByRole('button', { name: messages.common.create, exact: true }).isDisabled()
   );
-  await page.locator('#start_date').fill('2027-01-22');
+  const calendars = page.locator('.paired-fields button');
+  assert.equal(await calendars.count(), 2);
+  assert(
+    await calendars.evaluateAll((items) =>
+      items.every((item) => {
+        const rect = item.getBoundingClientRect();
+        const field = item.parentElement.querySelector('input[type=text]').getBoundingClientRect();
+        return rect.width >= 44 && rect.height >= 44 && rect.right <= field.right;
+      })
+    )
+  );
+  await page.locator('#start_date').fill('20270122');
+  await page.locator('#end_date').fill('2027/01/21');
+  assert.equal(await page.locator('#start_date').inputValue(), '2027/01/22');
+  assert.equal(await page.locator('#end_date').getAttribute('aria-invalid'), 'true');
+  assert.equal(
+    await page.locator('#end_date-hint').textContent(),
+    messages.trips.create.dateOrder.replace('{date}', '2027/01/22')
+  );
   await page.locator('#end_date').fill('2027-01-25');
+  assert.equal(await page.locator('#end_date').getAttribute('aria-invalid'), 'false');
   await checkPairedFields(page.locator('#end_date'));
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });

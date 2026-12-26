@@ -189,6 +189,110 @@ it.each(['', '　  '])(
   }
 );
 
+it.each(Object.entries(catalogs))(
+  'explains reversed dates inline in %s, then submits calendar dates',
+  async (locale, messages) => {
+    mount(locale as keyof typeof catalogs);
+    const user = userEvent.setup();
+    const t = messages.trips.create;
+    const start = screen.getByLabelText(t.startDate);
+    const end = screen.getByLabelText(t.endDate);
+    const save = screen.getByRole('button', { name: messages.common.create });
+    await user.type(screen.getByLabelText(t.name), 'Winter');
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.type(start, '20270110');
+    await user.type(end, '2026/12/31');
+    expect(start).toHaveValue('2027/01/10');
+    expect(end).toHaveAttribute('aria-invalid', 'true');
+    const issue = t.dateOrder.replace('{date}', '2027/01/10');
+    expect(end).toHaveAccessibleDescription(issue);
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(issue);
+    fireEvent.submit(form());
+    expect(h.confirm).not.toHaveBeenCalled();
+    fireEvent.change(start, { target: { value: '2026-12-30' } });
+    expect(end).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.getByText(/2/, { selector: 'p[role=status]' })).toBeVisible();
+    await user.click(save);
+    await waitFor(() => expect(h.confirm).toHaveBeenCalledOnce());
+    expect(h.confirm.mock.calls[0][1].body).toMatchObject({
+      start_date: '2026-12-30',
+      end_date: '2026-12-31',
+    });
+  }
+);
+
+it('rejects impossible and ambiguous dates, supports leap days, past dates and clearing either input', async () => {
+  mount();
+  await ready();
+  const user = userEvent.setup();
+  await user.type(name(), 'My trip');
+  const start = screen.getByLabelText(en.trips.create.startDate);
+  const end = screen.getByLabelText(en.trips.create.endDate);
+  for (const value of [
+    '20250229',
+    '01/10/2027',
+    '2027/13/10',
+    '2027/10/32',
+    '2027/01',
+    '0000-01-01',
+  ]) {
+    fireEvent.change(start, { target: { value } });
+    fireEvent.blur(start);
+    expect(start).toHaveAccessibleDescription(en.trips.create.dateInvalid);
+    expect(create()).toBeDisabled();
+    fireEvent.submit(form());
+  }
+  expect(h.confirm).not.toHaveBeenCalled();
+  fireEvent.change(start, { target: { value: '2024/2/29' } });
+  fireEvent.blur(start);
+  expect(start).toHaveValue('2024/02/29');
+  fireEvent.change(document.querySelectorAll('input[type=date]')[1], {
+    target: { value: '2024-02-29' },
+  });
+  expect(end).toHaveValue('2024/02/29');
+  expect(screen.getByText('1 day, including both dates.')).toBeVisible();
+  await user.clear(start);
+  await user.click(create());
+  await waitFor(() => expect(h.confirm).toHaveBeenCalledOnce());
+  expect(h.confirm.mock.calls[0][1].body).toMatchObject({
+    start_date: null,
+    end_date: '2024-02-29',
+  });
+});
+
+it('validates edits without hiding the itinerary shift and submits cross-year dates', async () => {
+  const submit = vi.fn();
+  const trip = {
+    id: 'id',
+    name: 'Kyoto',
+    start_date: '2026-12-30',
+    end_date: '2026-12-31',
+  } as Trip;
+  render(
+    <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
+      <EditTripDialog open onClose={vi.fn()} onSubmit={submit} trip={trip} />
+    </NextIntlClientProvider>
+  );
+  const start = screen.getByLabelText(zh.trips.create.startDate);
+  const end = screen.getByLabelText(zh.trips.create.endDate);
+  const save = screen.getByRole('button', { name: zh.trip.saveEdit });
+  expect(start).toHaveValue('2026/12/30');
+  fireEvent.change(start, { target: { value: '20270101' } });
+  expect(save).toBeDisabled();
+  expect(end).toHaveAccessibleDescription('結束日期不可早於開始日期 2027/01/01。');
+  fireEvent.submit(document.getElementById('edit-trip-form')!);
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(start, { target: { value: '20261231' } });
+  fireEvent.change(end, { target: { value: '2027/01/02' } });
+  expect(screen.getByText('共 3 天，含出發日和結束日。')).toBeVisible();
+  expect(screen.getByText(zh.trip.startDateShiftLater.replace('{days}', '1'))).toBeVisible();
+  await userEvent.setup().click(save);
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({ start_date: '2026-12-31', end_date: '2027-01-02' })
+  );
+});
+
 it('lets an editor correct blank names with the same inline error and preserves date-only values', async () => {
   const submit = vi.fn().mockResolvedValue(undefined);
   const trip = {

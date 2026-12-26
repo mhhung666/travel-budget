@@ -9,11 +9,11 @@ import { Trip } from '@/types';
 import { ResponsiveFormSheet } from '@/components/common/ResponsiveFormSheet';
 import { TripNameField } from '@/components/trips/TripNameField';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { readTripDates, TripDateFields } from '@/components/trips/TripDateFields';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { dayDiff, isCalendarDate } from '@/lib/itineraryDayTarget';
+import { dayDiff } from '@/lib/itineraryDayTarget';
 
 export interface EditTripFormData {
   name: string;
@@ -49,15 +49,16 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
    * 出發日的變動量（天）；'cleared'＝原本有出發日但被清空（行程日將只剩 Day N）。
    * null＝沒有影響行程日期的變動。
    */
+  const dates = readTripDates(form);
   const originalStart = trip?.start_date
     ? new Date(trip.start_date).toISOString().slice(0, 10)
     : null;
   const startDateShift: number | 'cleared' | null = !originalStart
     ? null
-    : !form.start_date
+    : !form.start_date.trim()
       ? 'cleared'
-      : isCalendarDate(form.start_date) && form.start_date !== originalStart
-        ? dayDiff(originalStart, form.start_date)
+      : dates.start.iso && dates.start.iso !== originalStart
+        ? dayDiff(originalStart, dates.start.iso)
         : null;
 
   useEffect(() => {
@@ -88,7 +89,7 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!trip || isSaving) return;
+    if (!trip || isSaving || dates.errorId) return;
     if (!form.name.trim()) {
       e.currentTarget.reportValidity();
       return;
@@ -99,6 +100,8 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
     try {
       await onSubmit({
         ...form,
+        start_date: dates.start.iso,
+        end_date: dates.end.iso,
         name: form.name.trim(),
         destination_location: destinationLocation,
       });
@@ -132,7 +135,8 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
             className="max-md:h-12 max-md:w-full max-md:text-base"
             form="edit-trip-form"
             type="submit"
-            disabled={isSaving}
+            aria-describedby={dates.errorId}
+            disabled={isSaving || !!dates.errorId}
           >
             {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {tTrip('saveEdit')}
@@ -170,27 +174,12 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
             helperText={tTrips('create.destinationHelp')}
           />
 
-          <div className="paired-fields">
-            <div className="min-w-0 space-y-2">
-              <Label htmlFor="start_date">{tTrips('create.startDate')}</Label>
-              <Input
-                id="start_date"
-                type="date"
-                value={form.start_date}
-                onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-              />
-            </div>
-            <div className="min-w-0 space-y-2">
-              <Label htmlFor="end_date">{tTrips('create.endDate')}</Label>
-              <Input
-                id="end_date"
-                type="date"
-                value={form.end_date}
-                onChange={(e) => setForm({ ...form, end_date: e.target.value })}
-                min={form.start_date}
-              />
-            </div>
-          </div>
+          <TripDateFields
+            dates={dates}
+            onChange={(key, value) => {
+              setForm((current) => ({ ...current, [key]: value }));
+            }}
+          />
 
           {/* 行程日的日期＝出發日 + (Day N - 1)，改出發日會整段平移，先預覽位移天數。 */}
           {startDateShift !== null && (
