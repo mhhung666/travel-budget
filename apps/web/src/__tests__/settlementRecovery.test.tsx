@@ -1,9 +1,11 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import Loading from '@/app/(app)/loading';
 import SettlementPage from '@/app/(app)/trips/[id]/settlement/page';
 
 const reads = vi.hoisted(() => ({
+  path: '/trips/test/settlement',
   trip: vi.fn(),
   settlement: vi.fn(),
   membership: vi.fn(),
@@ -15,7 +17,10 @@ const reads = vi.hoisted(() => ({
   spent: 0,
 }));
 
-vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'test' }) }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ id: 'test' }),
+  usePathname: () => reads.path,
+}));
 vi.mock('@/components/trips/space/TripSpaceContext', () => ({
   useTripSpaceActions: () => ({ openAddExpense: vi.fn() }),
 }));
@@ -62,6 +67,15 @@ afterEach(() => {
   reads.newMember = false;
   reads.fetching = false;
   vi.clearAllMocks();
+});
+
+it('uses the same immediate layout for a streamed settlement route only', () => {
+  reads.path = '/trips/test/settlement';
+  const view = render(<Loading />);
+  expect(screen.getByRole('status')).toHaveAttribute('data-immediate', 'true');
+  reads.path = '/trips/test/expenses';
+  view.rerender(<Loading />);
+  expect(screen.getByRole('status')).not.toHaveAttribute('data-immediate');
 });
 
 it('shows the settlement layout immediately on a cold read and keeps matching cached balances during a refresh', () => {
