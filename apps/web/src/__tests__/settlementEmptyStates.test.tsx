@@ -104,17 +104,64 @@ describe('payment history on an empty trip', () => {
     );
   });
 
-  it('keeps the plain empty hint and outline button once expenses exist', () => {
+  it('keeps a compact record action without an empty history card', () => {
     render(<PaymentHistory {...props} canManage />);
-    expect(screen.getByText('paymentHistoryEmpty')).toBeInTheDocument();
+    expect(screen.queryByText('paymentHistoryEmpty')).toBeNull();
+    expect(screen.queryByText('paymentHistory')).toBeNull();
     expect(screen.getByRole('button', { name: 'recordPayment' })).not.toHaveClass(
       'text-muted-foreground'
     );
   });
 
+  it('explains a disabled transfer in place until a second person joins', async () => {
+    const record = vi.fn();
+    render(
+      <PaymentHistory
+        {...props}
+        canManage
+        inviteHref="/trips/abc/settings#members"
+        onRecord={record}
+      />
+    );
+    const button = screen.getByRole('button', { name: 'recordPayment' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('errorNeedTwoMembers');
+    expect(screen.getByRole('link', { name: 'addMember' })).toHaveAttribute(
+      'href',
+      '/trips/abc/settings#members'
+    );
+    await userEvent.click(button);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('keeps actual payments available when there is nothing left to transfer', () => {
+    render(
+      <PaymentHistory
+        {...props}
+        canManage
+        payments={[
+          {
+            id: 'p',
+            fromId: 'a',
+            toId: 'b',
+            fromName: 'Amy',
+            toName: 'Ben',
+            amount: 25,
+            note: null,
+            createdAt: '2026-12-31',
+          },
+        ]}
+      />
+    );
+    expect(screen.getByText('paymentHistory')).toBeVisible();
+    expect(screen.getByText('Amy')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'deletePayment' })).toBeEnabled();
+  });
+
   it('does not suggest recording to viewers who cannot manage payments', () => {
     render(<PaymentHistory {...props} canManage={false} hasExpenses={false} />);
-    expect(screen.getByText('paymentHistoryEmpty')).toBeInTheDocument();
+    expect(screen.queryByText('paymentHistoryEmpty')).toBeNull();
+    expect(screen.queryByText('paymentHistory')).toBeNull();
     expect(screen.queryByRole('button', { name: 'recordPayment' })).not.toBeInTheDocument();
   });
 });

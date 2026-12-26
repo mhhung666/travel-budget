@@ -13,6 +13,8 @@ interface SettlementSummaryProps {
   myBalance?: Balance | null;
   /** 是否有和我有關的還款紀錄——餘額歸零時才分得出「已結清」和「本來就不用轉帳」。 */
   hasMyPayments?: boolean;
+  solo?: boolean;
+  groupStatus?: 'allSettledTitle' | 'noTransfersTitle';
 }
 
 /**
@@ -24,6 +26,8 @@ export default function SettlementSummary({
   totalExpenses,
   myBalance,
   hasMyPayments = false,
+  solo = false,
+  groupStatus,
 }: SettlementSummaryProps) {
   const baseCurrency = useLedgerCurrency();
   const t = useTranslations('settlement');
@@ -36,6 +40,7 @@ export default function SettlementSummary({
         <CardContent className="px-[min(1.5rem,5vw)] pt-6 text-white text-center sm:text-left">
           <h3 className="text-lg font-semibold mb-1">{t('totalExpenses')}</h3>
           <p className="text-4xl font-bold tracking-tight tabular-nums">{money(totalExpenses)}</p>
+          {groupStatus && <p>{t(groupStatus)}</p>}
         </CardContent>
       </Card>
     );
@@ -56,19 +61,25 @@ export default function SettlementSummary({
         : myBalance.balance > 0
           ? t('youReceive')
           : t('youPay');
-  const headline = noExpenses ? null : settled ? '🎉' : money(Math.abs(myBalance.balance));
+  const headline = settled ? '🎉' : zero ? null : money(Math.abs(myBalance.balance));
+  const sameAmounts =
+    solo && zero && myBalance.totalPaid === totalExpenses && myBalance.totalOwed === totalExpenses;
 
   return (
     <Card className="mb-6 bg-brand-gradient border-none shadow-lg [overflow-wrap:anywhere]">
       <CardContent className="flex flex-col flex-wrap gap-4 px-[min(1.5rem,5vw)] pt-6 text-white sm:flex-row sm:items-end sm:justify-between">
         <div className="text-center sm:text-left">
-          <h3 className="mb-1 text-lg font-semibold">{statusLabel}</h3>
+          <h3 className="mb-1 text-lg font-semibold">
+            {groupStatus ? t(groupStatus) : statusLabel}
+          </h3>
           {headline && <p className="text-4xl font-bold tracking-tight tabular-nums">{headline}</p>}
-          <p className="mt-2 text-sm tabular-nums">
-            {noExpenses
-              ? t('noExpensesSummaryHint')
-              : `${t('myPaid')} ${money(myBalance.totalPaid)} · ${t('myShare')} ${money(myBalance.totalOwed)}`}
-          </p>
+          {!sameAmounts && (
+            <p className="mt-2 text-sm tabular-nums">
+              {noExpenses
+                ? t('noExpensesSummaryHint')
+                : `${t('myPaid')} ${money(myBalance.totalPaid)} · ${t('myShare')} ${money(myBalance.totalOwed)}`}
+            </p>
+          )}
         </div>
         <div className="text-center sm:text-right">
           <p className="text-sm">{t('totalExpenses')}</p>

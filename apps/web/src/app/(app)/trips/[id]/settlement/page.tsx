@@ -5,6 +5,7 @@ import { combineReadStates } from '@/lib/queryReadState';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
 import { useMemo, useState } from 'react';
+import { ROUTES } from '@/constants/routes';
 import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -70,6 +71,16 @@ export default function SettlementPage() {
     }));
   }, [balances]);
 
+  // Only the settlement read provides valid payer/payee IDs. A new member
+  // has to appear there as well before a transfer can be recorded.
+  const enoughMembers =
+    members.length >= 2 && new Set(memberOptions.map(({ id }) => id).filter(Boolean)).size >= 2;
+  const canRecord = isMember && enoughMembers;
+  const hasExpenses = totalExpenses >= MONEY_EPSILON;
+  const hasActivity = hasExpenses || payments.length > 0 || transactions.length > 0;
+  const showBalances = hasActivity && balances.length > 1;
+  const showPlan = !hasActivity || transactions.length > 0;
+
   // 以我為中心（5.4）：頁首摘要講「我」的應收應付；與我有關的轉帳排最前。
   const myBalance = useMemo(
     () => (currentUser ? (balances.find((b) => b.userId === currentUser.id) ?? null) : null),
@@ -104,7 +115,7 @@ export default function SettlementPage() {
     [members]
   );
   const handleMarkPaid = (tx: Transaction) => {
-    if (!isMember || !tx.fromId || !tx.toId) return;
+    if (!canRecord || !tx.fromId || !tx.toId) return;
     recordDialog.openDialog({
       fromId: tx.fromId,
       toId: tx.toId,
@@ -137,6 +148,7 @@ export default function SettlementPage() {
   };
 
   const openBlankRecord = () => {
+    if (!canRecord) return;
     recordDialog.openDialog({
       revision: settlement.settlementRevision!,
       baseCurrency: settlement.ledger!.baseCurrency,
@@ -223,52 +235,76 @@ export default function SettlementPage() {
         </div>
 
         {/* 摘要：先講「我」的應收應付，總支出次之（訪客檢視退回總支出） */}
-        <SettlementSummary
-          totalExpenses={totalExpenses}
-          myBalance={myBalance}
-          hasMyPayments={hasMyPayments}
-        />
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* 每人統計（我排最前） */}
-          <SettlementBalances
-            balances={balances}
-            transactions={orderedTransactions}
-            onRecord={isMember ? handleMarkPaid : undefined}
-            avatarUrlById={avatarById}
-            currentUserId={currentUser?.id}
-            hasActivity={totalExpenses >= MONEY_EPSILON || payments.length > 0}
+        {hasActivity && (
+          <SettlementSummary
+            totalExpenses={totalExpenses}
+            myBalance={myBalance}
+            hasMyPayments={hasMyPayments}
+            solo={balances.length === 1}
+            groupStatus={
+              !showPlan &&
+              showBalances &&
+              balances.every((row) => Math.abs(row.balance) < MONEY_EPSILON)
+                ? payments.length
+                  ? 'allSettledTitle'
+                  : 'noTransfersTitle'
+                : undefined
+            }
           />
+        )}
 
-          {/* 結算方案（與我有關的轉帳排最前） */}
-          <SettlementPlan
-            transactions={orderedTransactions}
-            onMarkPaid={isMember ? handleMarkPaid : undefined}
-            avatarUrlById={avatarById}
-            onRemind={isMember ? handleRemind : undefined}
-            virtualMemberIds={virtualMemberIds}
-            currentUserId={isMember ? currentUser?.id : undefined}
-            remindingKey={remindingKey}
-            hasExpenses={totalExpenses >= MONEY_EPSILON}
-            hasPayments={payments.length > 0}
-            onAddExpense={isMember ? () => openAddExpense() : undefined}
-          />
-        </div>
+        {(showBalances || showPlan) && (
+          <div
+            className={
+              showBalances && showPlan ? 'grid grid-cols-1 md:grid-cols-2 gap-6' : undefined
+            }
+          >
+            {/* 每人統計（我排最前） */}
+            {showBalances && (
+              <SettlementBalances
+                balances={balances}
+                transactions={orderedTransactions}
+                onRecord={canRecord ? handleMarkPaid : undefined}
+                avatarUrlById={avatarById}
+                currentUserId={currentUser?.id}
+              />
+            )}
+
+            {/* 結算方案（與我有關的轉帳排最前） */}
+            {showPlan && (
+              <SettlementPlan
+                transactions={orderedTransactions}
+                onMarkPaid={canRecord ? handleMarkPaid : undefined}
+                avatarUrlById={avatarById}
+                onRemind={canRecord ? handleRemind : undefined}
+                virtualMemberIds={virtualMemberIds}
+                currentUserId={isMember ? currentUser?.id : undefined}
+                remindingKey={remindingKey}
+                hasExpenses={hasExpenses}
+                hasPayments={payments.length > 0}
+                onAddExpense={isMember ? () => openAddExpense() : undefined}
+              />
+            )}
+          </div>
+        )}
 
         {/* 已結清紀錄 */}
-        <div className="mt-6">
-          <PaymentHistory
-            payments={payments}
-            canManage={isMember}
-            onRecord={openBlankRecord}
-            hasSuggestions={orderedTransactions.length > 0}
-            onDelete={handleDeletePayment}
-            hasExpenses={totalExpenses >= MONEY_EPSILON}
-          />
-        </div>
+        {(payments.length > 0 || isMember) && (
+          <div className="mt-4">
+            <PaymentHistory
+              payments={payments}
+              canManage={isMember}
+              inviteHref={isMember && !enoughMembers ? ROUTES.TRIP_MEMBERS(tripId) : undefined}
+              onRecord={openBlankRecord}
+              hasSuggestions={orderedTransactions.length > 0}
+              onDelete={handleDeletePayment}
+              hasExpenses={hasExpenses}
+            />
+          </div>
+        )}
 
         <RecordPaymentDialog
-          open={isMember && recordDialog.open}
+          open={canRecord && recordDialog.open}
           onClose={recordDialog.closeDialog}
           members={memberOptions}
           initial={
