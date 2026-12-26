@@ -148,7 +148,13 @@ const field = () => document.getElementById('trip-base')!;
 const form = () => document.getElementById('create-trip-form')!;
 const create = () => screen.getByRole('button', { name: en.common.create });
 const option = (code: string) => screen.getByRole('option', { name: new RegExp(`^${code} `) });
-const ready = () => waitFor(() => expect(create()).toBeEnabled());
+const ready = () =>
+  waitFor(() => {
+    expect(field()).toBeInTheDocument();
+    expect(field()).not.toBeDisabled();
+    if (name().getAttribute('value')?.trim()) expect(create()).toBeEnabled();
+    else expect(create()).toHaveAccessibleDescription(en.trips.create.enterNameToCreate);
+  });
 async function choose(code: string) {
   const user = userEvent.setup();
   await user.click(field());
@@ -514,7 +520,7 @@ it('opens the created trip without a competing list request and refreshes the ro
   await ready();
   const user = userEvent.setup();
   await user.type(name(), 'With Alice');
-  await user.click(screen.getByRole('button', { name: en.trips.create.moreDetailsWithFriends }));
+  await user.click(screen.getByRole('button', { name: en.trips.create.moreDetails }));
   await user.click(screen.getByRole('checkbox'));
   await user.click(create());
   await waitFor(() => expect(h.success).toHaveBeenCalledExactlyOnceWith({ id: tripId }));
@@ -542,7 +548,7 @@ it('an optional companion delivery failure cannot turn a durably created trip in
   await ready();
   const user = userEvent.setup();
   await user.type(name(), 'Created already');
-  await user.click(screen.getByRole('button', { name: en.trips.create.moreDetailsWithFriends }));
+  await user.click(screen.getByRole('button', { name: en.trips.create.moreDetails }));
   await user.click(screen.getByRole('checkbox'));
   await user.click(create());
   await waitFor(() =>

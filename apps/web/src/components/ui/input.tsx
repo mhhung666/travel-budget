@@ -41,7 +41,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
         className={cn(
           'flex h-9 min-h-11 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm ring-offset-background transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
           nativeType &&
-            'peer block box-border min-w-0 max-w-full border-muted-foreground/75 px-[min(0.5rem,8px)] text-foreground',
+            'peer block box-border min-w-0 max-w-full rounded-none border-0 px-0 text-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0',
           className
         )}
         ref={ref}
@@ -50,7 +50,9 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
     );
     if (!nativeType) return input;
     return (
-      <span className="relative grid w-full min-w-0 max-w-full grid-cols-1 rounded-md">
+      // Keep the border and gutters on the grid, outside WebKit's native
+      // date/time editor. The input fills the remaining track without padding.
+      <span className="native-field relative grid box-border w-full min-w-0 max-w-full grid-cols-1 rounded-md border border-muted-foreground/75 px-[min(0.5rem,8px)] shadow-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
         {input}
         {props.value === '' && <NativeHint type={nativeType} />}
       </span>

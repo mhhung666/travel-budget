@@ -153,9 +153,7 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   await page.goto(origin + '/trips');
   await button(messages.trips.createTrip).click();
   await dialog.locator('#name').fill(title);
-  await button(messages.trips.create.moreDetails)
-    .or(button(messages.trips.create.moreDetailsWithFriends))
-    .click();
+  await button(messages.trips.create.moreDetails).click();
   await dialog.getByRole('checkbox', { name: '阿明' }).check();
   await button(messages.common.create).click();
   await page.waitForURL(/\/trips\/[a-f0-9]{24}$/);
@@ -326,6 +324,19 @@ async function checkPairedFields(input) {
     return {
       fits: controls.every((el) => {
         const rect = el.getBoundingClientRect();
+        const wrapper = el.closest('.native-field');
+        if (wrapper) {
+          const outer = wrapper.getBoundingClientRect();
+          const left = rect.left - outer.left;
+          const right = outer.right - rect.right;
+          if (
+            left < 6 ||
+            Math.abs(left - right) > 1 ||
+            outer.left < bounds.left - 1 ||
+            outer.right > bounds.right + 1
+          )
+            return false;
+        }
         return (
           rect.left >= bounds.left - 1 &&
           rect.right <= bounds.right + 1 &&
@@ -372,10 +383,13 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
     'Search and sorting controls must align or stack'
   );
   await page.getByRole('button', { name: messages.trips.createTrip, exact: true }).press('Enter');
-  await page
-    .getByRole('button', { name: messages.trips.create.moreDetails, exact: true })
-    .press('Enter');
   await checkPairedFields(page.locator('#start_date'));
+  assert(
+    await page.getByRole('button', { name: messages.common.create, exact: true }).isDisabled()
+  );
+  await page.locator('#start_date').fill('2027-01-22');
+  await page.locator('#end_date').fill('2027-01-25');
+  await checkPairedFields(page.locator('#end_date'));
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   assert(

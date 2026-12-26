@@ -325,6 +325,20 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
   };
   const opening = created || record?.status === 'done';
   const locked = !open || opening || submitting || confirmation.frozen;
+  const nameMissing = !formData.name.trim();
+  const preparing = !confirmation.ready && !confirmation.query.isError && !confirmation.frozen;
+  const blockedReason =
+    !isConfirmationCurrent() || locked || pickerOpen
+      ? null
+      : !online || !capabilityReady || !codes.length
+        ? 'trip-base-status'
+        : invalidCurrency
+          ? 'trip-base-error'
+          : confirmation.query.isError
+            ? 'trip-recovery-status'
+            : preparing || nameMissing
+              ? 'trip-create-hint'
+              : null;
   const shownError = confirmation.error || error;
   const translatedError = ledgerErrorMessage(shownError, tLedger);
 
@@ -407,11 +421,21 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
           >
             {tCommon('cancel')}
           </Button>
+          {blockedReason === 'trip-create-hint' && (
+            <p
+              id="trip-create-hint"
+              role="status"
+              className="self-center text-sm text-muted-foreground max-md:mb-2 md:mr-auto md:pr-2"
+            >
+              {preparing ? tCommon('loading') : t('create.enterNameToCreate')}
+            </p>
+          )}
           <Button
             type="submit"
             form={FORM_ID}
-            disabled={locked || !canSubmit}
-            className="h-auto min-h-12 whitespace-normal max-md:w-full max-md:text-base"
+            disabled={locked || !canSubmit || nameMissing}
+            aria-describedby={blockedReason ?? undefined}
+            className="h-auto min-h-12 whitespace-normal max-md:w-full max-md:text-base disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
           >
             {(submitting || opening) && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
             <span aria-live="polite">
@@ -436,7 +460,9 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
             (confirmation.frozen || confirmation.query.isError) && (
               <Alert>
                 <AlertDescription className="space-y-2">
-                  <p>{confirmation.frozen ? tLedger('writeUnknown') : tLedger('storageInvalid')}</p>
+                  <p id="trip-recovery-status">
+                    {confirmation.frozen ? tLedger('writeUnknown') : tLedger('storageInvalid')}
+                  </p>
                   {confirmation.frozen && (
                     <Button
                       type="button"
@@ -613,6 +639,35 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                   </p>
                 )}
               </div>
+              {/* 旅遊時間區間 */}
+              <div className="paired-fields">
+                <div className="min-w-0 space-y-2">
+                  <Label htmlFor="start_date">{t('create.startDate')}</Label>
+                  <Input
+                    id="start_date"
+                    type="date"
+                    value={formData.start_date}
+                    onChange={(e) => {
+                      if (!inFlight.current)
+                        setFormData({ ...formData, start_date: e.target.value });
+                    }}
+                  />
+                </div>
+                <div className="min-w-0 space-y-2">
+                  <Label htmlFor="end_date">{t('create.endDate')}</Label>
+                  <Input
+                    id="end_date"
+                    type="date"
+                    value={formData.end_date}
+                    onChange={(e) => {
+                      if (!inFlight.current && !confirmation.frozen)
+                        setFormData({ ...formData, end_date: e.target.value });
+                    }}
+                    min={formData.start_date}
+                  />
+                </div>
+              </div>
+
               <LocationAutocomplete
                 value={destinationLocation}
                 onChange={(value) => {
@@ -631,11 +686,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                     variant="ghost"
                     className="h-auto min-h-12 w-full justify-between px-2 whitespace-normal text-muted-foreground"
                   >
-                    <span>
-                      {friends.length > 0
-                        ? t('create.moreDetailsWithFriends')
-                        : t('create.moreDetails')}
-                    </span>
+                    <span>{t('create.moreDetails')}</span>
                     <ChevronDown
                       className={cn('h-4 w-4 transition-transform', detailsOpen && 'rotate-180')}
                     />
@@ -655,35 +706,6 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                       }}
                       rows={2}
                     />
-                  </div>
-
-                  {/* 旅遊時間區間 */}
-                  <div className="paired-fields">
-                    <div className="min-w-0 space-y-2">
-                      <Label htmlFor="start_date">{t('create.startDate')}</Label>
-                      <Input
-                        id="start_date"
-                        type="date"
-                        value={formData.start_date}
-                        onChange={(e) => {
-                          if (!inFlight.current)
-                            setFormData({ ...formData, start_date: e.target.value });
-                        }}
-                      />
-                    </div>
-                    <div className="min-w-0 space-y-2">
-                      <Label htmlFor="end_date">{t('create.endDate')}</Label>
-                      <Input
-                        id="end_date"
-                        type="date"
-                        value={formData.end_date}
-                        onChange={(e) => {
-                          if (!inFlight.current && !confirmation.frozen)
-                            setFormData({ ...formData, end_date: e.target.value });
-                        }}
-                        min={formData.start_date}
-                      />
-                    </div>
                   </div>
 
                   {/* 從好友挑選一起加入（有好友時才顯示） */}

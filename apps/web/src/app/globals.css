@@ -663,7 +663,16 @@ html {
   filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
 }
 
-/* Keep the native picker and its locale-specific editing segments. */
+/* The native control stays clickable, including its locale-specific picker. */
+.native-field > input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
 :is(
   input[type='date'],
   input[type='time'],

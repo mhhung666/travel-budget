@@ -119,7 +119,13 @@ const field = () => document.getElementById('trip-base')!;
 const form = () => document.getElementById('create-trip-form')!;
 const create = () => screen.getByRole('button', { name: en.common.create });
 const option = (code: string) => screen.getByRole('option', { name: new RegExp(`^${code} `) });
-const ready = () => waitFor(() => expect(create()).toBeEnabled());
+const ready = () =>
+  waitFor(() => {
+    expect(field()).toBeInTheDocument();
+    expect(field()).not.toBeDisabled();
+    if (name().getAttribute('value')?.trim()) expect(create()).toBeEnabled();
+    else expect(create()).toHaveAccessibleDescription(en.trips.create.enterNameToCreate);
+  });
 async function choose(code: string) {
   const user = userEvent.setup();
   await user.click(field());
@@ -162,7 +168,11 @@ it.each(['', '　  '])(
     await ready();
     const user = userEvent.setup();
     if (value) await user.type(name(), value);
-    await user.click(create());
+    expect(create()).toBeDisabled();
+    expect(create()).toHaveAccessibleDescription(en.trips.create.enterNameToCreate);
+    expect(document.getElementById('start_date')).toBeVisible();
+    expect(document.getElementById('end_date')).toBeVisible();
+    fireEvent.invalid(name());
     expect(name()).toHaveFocus();
     expect(name()).toHaveAttribute('aria-invalid', 'true');
     expect(name()).toHaveAccessibleDescription(en.trips.create.nameRequired);
@@ -475,7 +485,7 @@ it('synchronous duplicate submissions capture one body and freeze every input un
   await choose('USD');
   const user = userEvent.setup();
   await user.type(name(), 'Original name');
-  await user.click(screen.getByRole('button', { name: en.trips.create.moreDetailsWithFriends }));
+  await user.click(screen.getByRole('button', { name: en.trips.create.moreDetails }));
   await user.type(
     screen.getByRole('textbox', { name: en.trips.create.description }),
     'Original description'
@@ -582,7 +592,9 @@ it.each(Object.entries(catalogs))(
     h.read.mockResolvedValue(success(false));
     mount(locale as keyof typeof catalogs);
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: messages.common.create })).toBeEnabled()
+      expect(
+        screen.getByRole('button', { name: messages.common.create })
+      ).toHaveAccessibleDescription(messages.trips.create.enterNameToCreate)
     );
     expect(field()).toHaveTextContent(`TWD · ${messages.currencyPicker.names.TWD}`);
     expect(screen.getByText(messages.currencyPicker.creation.description)).toBeVisible();
