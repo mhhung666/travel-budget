@@ -975,6 +975,7 @@ it.each(['origin', 'session', 'valid'])(
       tripName: 'Ski',
       tripId: '1',
       displayName: 'Guest',
+      existingNames: ['Amy'],
       memberId: null,
       previousName: null,
       expiresAt: new Date(),
@@ -1025,7 +1026,13 @@ it.each(['members', 'itinerary'])(
 it('shows the fixed rename target, allows editing only the new name and rejects no-ops', async () => {
   const decide = vi.fn().mockResolvedValue(null);
   render(
-    <MemberReviewForm memberId="fixed-id" previousName="Guest" displayName="Alex" decide={decide} />
+    <MemberReviewForm
+      memberId="fixed-id"
+      previousName="Guest"
+      displayName="Alex"
+      existingNames={['Amy']}
+      decide={decide}
+    />
   );
   expect(screen.getByText('fixed-id')).toBeVisible();
   expect(screen.getByText('Guest')).toBeVisible();

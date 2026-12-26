@@ -185,6 +185,22 @@ export async function memberReview(db: mongo.Db, actorId: string, id: string) {
   if (!found) return null;
   const { draft, clientName, tripName } = found;
   const { tripId, proposal, previousName, expiresAt, operationId } = draft;
+  const memberId = 'memberId' in proposal ? proposal.memberId : null;
+  const state = status(draft);
+  // Only the authorized, pending Web editor needs comparison names. Keep
+  // them out of stored proposals, terminal reviews and MCP tool responses.
+  let existingNames: string[] = [];
+  if (state === 'pending') {
+    try {
+      const { members } = await withLedgerV2(() => listMembers(db, actorId, tripId));
+      existingNames = members
+        .filter((member) => member.id !== memberId)
+        .map((member) => member.displayName);
+    } catch (error) {
+      if (error instanceof TripWriteError && error.code === 'FORBIDDEN') return null;
+      throw error;
+    }
+  }
   return {
     tripId,
     tripName,
@@ -192,9 +208,10 @@ export async function memberReview(db: mongo.Db, actorId: string, id: string) {
     previousName,
     expiresAt,
     operationId,
-    memberId: 'memberId' in proposal ? proposal.memberId : null,
+    memberId,
+    existingNames,
     displayName: proposal.displayName,
-    status: status(draft),
+    status: state,
   };
 }
 

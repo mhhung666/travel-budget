@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import { ChevronDown, UserPlus, Users, Shield, UserMinus, ShieldCheck, Link } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Member, User } from '@/types';
+import { memberChoices } from '@/lib/memberNames';
 
 import { AddFriendButton } from '@/components/friends';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -44,6 +45,7 @@ export default function TripMembers({
   const [invite, setInvite] = useState(false);
   const [share, setShare] = useState(false);
   const actionsId = useId();
+  const choices = memberChoices(members);
   const actionStyle =
     'h-auto min-h-11 min-w-0 justify-start gap-2 whitespace-normal px-3 text-left [overflow-wrap:anywhere]';
 
@@ -117,7 +119,7 @@ export default function TripMembers({
         )}
 
         <div className="space-y-3">
-          {members.map((member) => {
+          {members.map((member, index) => {
             const isClickableVirtual = !currentUser && member.is_virtual && onVirtualMemberClick;
             return (
               <div
@@ -145,7 +147,7 @@ export default function TripMembers({
 
                 <div className="min-w-0 grow basis-[min(9rem,100%)]">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="min-w-0 font-medium">{member.display_name}</span>
+                    <span className="min-w-0 font-medium">{choices[index].name}</span>
                     {member.role === 'admin' && (
                       <Badge variant="default" className="gap-1 px-1.5 h-5 text-[10px]">
                         <Shield className="h-3 w-3" />

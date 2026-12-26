@@ -8,7 +8,8 @@ import { useLedgerCurrency, TripLedgerProvider } from '@/components/trips/space/
 
 import { ArrowLeftRight, ChevronDown, ChevronUp, DollarSign, Loader2 } from 'lucide-react';
 import { expenseDraftKey } from '@/lib/expenseDraftStorage';
-import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memberChoices } from '@/lib/memberNames';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatCurrency } from '@/constants/currencies';
 import { getPinnedRate, getTripExpenseCurrencies } from '@/lib/tripCurrency';
@@ -475,14 +476,15 @@ export default function ExpenseFormSheet({
     if (!form.original_amount) focusAmount();
   };
   const submitLabel = mode === 'add' ? tExpense('add') : tCommon('save');
-  const payer = members.find((member) => member.id === form.payer_id);
+  const choices = useMemo(() => memberChoices(members), [members]);
+  const payer = choices.find((member) => member.id === form.payer_id);
   const payerDateFields = (
     <PayerDateFields
       payerId={form.payer_id}
       date={form.date}
       onPayerChange={(payer_id) => setForm((prev) => ({ ...prev, payer_id }))}
       onDateChange={(date) => setForm((prev) => ({ ...prev, date }))}
-      members={members}
+      members={choices}
       currentUserId={currentUser?.id}
     />
   );
@@ -833,7 +835,7 @@ export default function ExpenseFormSheet({
                       {mode === 'add' && (
                         <span className="text-sm">
                           {tExpense('form.payer')}{' '}
-                          {payer?.display_name || tExpense('form.payerPlaceholder')} ·{' '}
+                          {payer?.name || tExpense('form.payerPlaceholder')} ·{' '}
                           <time dateTime={form.date || undefined}>
                             {form.date || tExpense('form.date')}
                           </time>
@@ -856,7 +858,7 @@ export default function ExpenseFormSheet({
                     >
                       {mode === 'add' && payerDateFields}
                       <SplitSection
-                        members={members}
+                        members={choices}
                         splitMode={splitMode}
                         splitState={splitState}
                         split={split}

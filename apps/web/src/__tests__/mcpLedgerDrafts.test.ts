@@ -473,6 +473,7 @@ async function proposeMember(rename = false) {
   expect(review).toMatchObject({
     memberId: rename ? guest : null,
     previousName: rename ? 'Bob' : null,
+    existingNames: rename ? ['Amy', 'Bob'] : ['Amy', 'Bob', 'Bob'],
     displayName: 'New guest',
   });
   const form = new FormData();

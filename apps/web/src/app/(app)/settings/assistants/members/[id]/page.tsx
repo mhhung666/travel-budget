@@ -103,6 +103,7 @@ export default async function MemberDraftPage({ params }: { params: Promise<{ id
               memberId={review.memberId}
               previousName={review.previousName}
               displayName={review.displayName}
+              existingNames={review.existingNames}
               decide={decide}
             />
           </>

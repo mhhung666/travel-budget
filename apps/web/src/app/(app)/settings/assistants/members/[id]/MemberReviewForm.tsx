@@ -1,7 +1,7 @@
 'use client';
-import { useActionState, useState } from 'react';
+import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
-import { virtualMemberNameSchema } from '@travel-budget/contracts';
+import { useVirtualMemberName } from '@/components/trips/useVirtualMemberName';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
@@ -11,17 +11,26 @@ export function MemberReviewForm({
   memberId,
   previousName,
   displayName,
+  existingNames,
   decide,
 }: {
   memberId: string | null;
   previousName: string | null;
   displayName: string;
+  existingNames: string[];
   decide: (previous: ReviewFeedback, data: FormData) => Promise<ReviewFeedback>;
 }) {
   const t = useTranslations('assistants');
   const [feedback, submit, pending] = useActionState(decide, null);
-  const [name, setName] = useState(displayName);
-  const valid = virtualMemberNameSchema.safeParse(name).success && name.trim() !== previousName;
+  const {
+    name,
+    setName,
+    valid: validName,
+    blocked,
+    descriptionId,
+    warning,
+  } = useVirtualMemberName(displayName, existingNames, pending);
+  const valid = validName && name.trim() !== previousName;
   if (feedback === 'unknown' || feedback === 'missingDraft')
     return (
       <div className="mt-5 space-y-3">
@@ -46,6 +55,7 @@ export function MemberReviewForm({
         <span>{t('memberName')}</span>
         <Input
           name="displayName"
+          aria-describedby={descriptionId}
           autoComplete="off"
           maxLength={200}
           required
@@ -57,6 +67,7 @@ export function MemberReviewForm({
           disabled={pending}
         />
       </label>
+      {warning}
       {(!valid || feedback === 'invalidMember') && (
         <p role="alert" className="text-sm text-destructive">
           {t('invalidMember')}
@@ -73,7 +84,13 @@ export function MemberReviewForm({
         >
           {t('discard')}
         </Button>
-        <Button type="submit" name="decision" value="apply" disabled={pending || !valid}>
+        <Button
+          type="submit"
+          name="decision"
+          value="apply"
+          disabled={pending || !valid || blocked}
+          aria-describedby={descriptionId}
+        >
           {t(memberId ? 'applyRename' : 'applyVirtual')}
         </Button>
       </div>

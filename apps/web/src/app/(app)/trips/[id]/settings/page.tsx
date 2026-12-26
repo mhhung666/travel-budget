@@ -143,6 +143,7 @@ export default function TripSettingsPage() {
       {/* Dialogs */}
       <AddVirtualMemberDialog
         open={addVirtualMemberDialog.open}
+        existingNames={members.map((member) => member.display_name)}
         onClose={addVirtualMemberDialog.closeDialog}
         onSubmit={handleAddVirtualMember}
       />

@@ -112,6 +112,20 @@ async function openSplit(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('expense form split display', () => {
+  it('distinguishes lookalikes by the same stable suffix on each checkbox and keeps IDs as keys', async () => {
+    const user = userEvent.setup();
+    const members = [member('a-123456', 'Amy'), member('b-654321', 'Ａｍｙ'), member('cat', 'Cat')];
+    renderForm({ members, currentUser: { id: members[0].id } });
+    await user.type(screen.getByLabelText('amount'), '30');
+    await openSplit(user);
+    expect(screen.getByLabelText('Amy (123456)')).toHaveAttribute('id', 'split-a-123456');
+    expect(screen.getByLabelText('Ａｍｙ (654321)')).toHaveAttribute('id', 'split-b-654321');
+    await user.click(screen.getByLabelText('Ａｍｙ (654321)'));
+    expect(shareOf('Amy (123456)')).toBe('NT$15');
+    expect(shareOf('Cat')).toBe('NT$15');
+    expect(members[0].display_name).toBe('Amy');
+  });
+
   it('shows 61.5 per person for 123 / 2 and the exact allocated total', async () => {
     const user = userEvent.setup();
     renderForm({});

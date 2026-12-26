@@ -3,6 +3,7 @@ import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
 import { memo, useId, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { memberChoices } from '@/lib/memberNames';
 import { Plus, ReceiptText, Search, SearchX, SlidersHorizontal, X } from 'lucide-react';
 import { EmptyState } from '@/components/common';
 import { intlLocale } from '@/lib/relativeTime';
@@ -97,6 +98,13 @@ export default function TripExpenses({
 
   const noExportHint = useId();
   const [showFilters, setShowFilters] = useState(false);
+  const choices = useMemo(
+    () =>
+      isCurrentUserMember
+        ? memberChoices(members)
+        : members.map(({ id, display_name }) => ({ id, name: display_name })),
+    [members, isCurrentUserMember]
+  );
   // 本 trip 內出現過的所有標籤（供標籤篩選下拉）。
   const allTags = useMemo(() => [...new Set(expenses.flatMap((e) => e.tags))].sort(), [expenses]);
   const categories = useMemo(() => {
@@ -330,9 +338,9 @@ export default function TripExpenses({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">{tExpense('filterAll')}</SelectItem>
-                    {members.map((member) => (
+                    {choices.map((member) => (
                       <SelectItem key={member.id} value={member.id.toString()}>
-                        {member.display_name}
+                        {member.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -350,9 +358,9 @@ export default function TripExpenses({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">{tExpense('filterAll')}</SelectItem>
-                    {members.map((member) => (
+                    {choices.map((member) => (
                       <SelectItem key={member.id} value={member.id.toString()}>
-                        {member.display_name}
+                        {member.name}
                       </SelectItem>
                     ))}
                   </SelectContent>

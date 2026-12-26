@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import type { Member } from '@/types';
+import type { MemberChoice } from '@/lib/memberNames';
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,7 +18,7 @@ interface PayerDateFieldsProps {
   date: string;
   onPayerChange: (payerId: string) => void;
   onDateChange: (date: string) => void;
-  members: Member[];
+  members: MemberChoice[];
   currentUserId?: string;
 }
 
@@ -52,8 +52,8 @@ export function PayerDateFields({
                 value={member.id.toString()}
               >
                 {member.id === currentUserId
-                  ? tExpense('form.payerSelf', { name: member.display_name })
-                  : member.display_name}
+                  ? tExpense('form.payerSelf', { name: member.name })
+                  : member.name}
               </SelectItem>
             ))}
           </SelectContent>

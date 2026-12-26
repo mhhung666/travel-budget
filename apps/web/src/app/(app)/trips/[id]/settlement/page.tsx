@@ -27,6 +27,7 @@ import type { RecordPaymentInput } from '@/lib/validation';
 import { SettlementSkeleton } from '@/components/skeletons';
 import { usePageLoading } from '@/hooks/usePageLoading';
 import { MONEY_EPSILON } from '@/lib/money';
+import { memberChoices } from '@/lib/memberNames';
 
 export default function SettlementPage() {
   const params = useParams();
@@ -63,13 +64,9 @@ export default function SettlementPage() {
 
   // 成員結算保留服務算出的 ID；顯示名稱可以相同，不能拿來反查成員。
   const memberOptions = useMemo<PaymentMemberOption[]>(() => {
-    const counts = new Map<string, number>();
-    for (const b of balances) counts.set(b.username, (counts.get(b.username) ?? 0) + 1);
-    return balances.map((b) => ({
-      id: b.userId,
-      name: counts.get(b.username)! > 1 ? `${b.username} (${b.userId.slice(-6)})` : b.username,
-    }));
-  }, [balances]);
+    if (!isMember) return balances.map((b) => ({ id: b.userId, name: b.username }));
+    return memberChoices(balances.map((b) => ({ id: b.userId, display_name: b.username })));
+  }, [balances, isMember]);
 
   // A cached settlement may still describe the previous roster. Don't ask
   // someone to invite another person again, or offer stale payer/payee IDs.

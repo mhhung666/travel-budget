@@ -3,7 +3,7 @@ import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
 import { useId } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import type { Member } from '@/types';
+import type { MemberChoice } from '@/lib/memberNames';
 import type { SplitComputation, SplitMode } from '@/lib/expenseSplit';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/constants/currencies';
@@ -16,7 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { SplitState } from './useExpenseForm';
 
 interface SplitSectionProps {
-  members: Member[];
+  members: MemberChoice[];
   splitMode: SplitMode;
   splitState: SplitState;
   split: SplitComputation;
@@ -126,7 +126,7 @@ export function SplitSection({
                   htmlFor={`split-${member.id}`}
                   className="flex min-h-11 min-w-0 grow cursor-pointer items-center py-1 font-medium"
                 >
-                  {member.display_name}
+                  {member.name}
                 </Label>
               </div>
 
@@ -138,7 +138,7 @@ export function SplitSection({
                   {splitMode !== 'equal' && (
                     <div className="col-span-full mb-2 flex min-w-0 items-center gap-2">
                       <Input
-                        aria-label={`${member.display_name} · ${unit}`}
+                        aria-label={`${member.name} · ${unit}`}
                         inputMode="decimal"
                         aria-describedby={autoRemainder ? hintId : undefined}
                         placeholder={splitMode === 'shares' ? '1' : tExpense('split.auto')}
