@@ -27,6 +27,7 @@ export function CategoryPicker({ value, onChange }: CategoryPickerProps) {
       else if (item.right > bounds.right) row.scrollLeft += item.right - bounds.right;
     };
     reveal();
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(reveal);
     observer.observe(row);
     return () => observer.disconnect();
