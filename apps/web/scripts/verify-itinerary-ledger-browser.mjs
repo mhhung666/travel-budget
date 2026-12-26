@@ -270,6 +270,13 @@ async function checkTripCreation(page, db, origin, messages, companion) {
     await amount.waitFor();
     assert(await amount.evaluate((el) => document.activeElement === el));
     assert(await add.isDisabled());
+    const disabledBackground = await add.evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert.equal(
+      disabledBackground,
+      await dialog
+        .locator('[value="another"]')
+        .evaluate((el) => getComputedStyle(el).backgroundColor)
+    );
     await amount.fill('130');
     await dialog.getByText(messages.expense.form.loadingSplit, { exact: true }).waitFor();
     assert(await add.isDisabled());

@@ -29,6 +29,7 @@ interface AmountFieldProps {
   /** 依旅程設定限制幣別。僅有一種時說明如何增選。 */
   currencyOptions?: string[];
   preparing?: boolean;
+  emptyHint?: string;
 }
 
 /**
@@ -42,6 +43,7 @@ export function AmountField({
   onCurrencyChange,
   currencyOptions,
   preparing,
+  emptyHint,
 }: AmountFieldProps) {
   const t = useTranslations('expense.form');
   const hintId = useId();
@@ -169,6 +171,8 @@ export function AmountField({
                 ? calc('hint')
                 : calc('invalid')}
           </p>
+        ) : !amount && emptyHint ? (
+          <p className="pb-2 text-sm text-muted-foreground">{emptyHint}</p>
         ) : (
           <span className="sr-only">{calc('hint')}</span>
         )}

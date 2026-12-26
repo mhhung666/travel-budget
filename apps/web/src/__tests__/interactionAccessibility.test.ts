@@ -79,6 +79,16 @@ function hasDescendantAccessibleText(node: ts.JsxElement): boolean {
 }
 
 describe('interaction accessibility contracts', { timeout: 15_000 }, () => {
+  it.each(['default', 'destructive', 'secondary', 'outline'] as const)(
+    'uses a neutral disabled surface for %s actions',
+    (variant) => {
+      const classes = buttonVariants({ variant });
+      expect(classes).toContain('disabled:bg-muted');
+      expect(classes).toContain('disabled:text-muted-foreground');
+      expect(classes).toContain('disabled:opacity-100');
+    }
+  );
+
   it('keeps shared icon buttons at least 44px with a visible focus ring', () => {
     const classes = buttonVariants({ size: 'icon' });
     expect(classes).toContain('min-h-11');

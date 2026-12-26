@@ -98,7 +98,7 @@ export function BottomTabBar({
             trackNavigation('quick_add', 'mobile_tab');
             onQuickAdd();
           }}
-          className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 font-semibold text-primary transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span className="-mt-3 flex h-[min(2.5rem,16vw)] w-[min(2.5rem,16vw)] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md">
             <ReceiptText className="h-5 w-5" aria-hidden />

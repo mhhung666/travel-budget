@@ -459,7 +459,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
             form={FORM_ID}
             disabled={locked || !canSubmit || nameMissing}
             aria-describedby={blockedReason ?? undefined}
-            className="h-auto min-h-12 whitespace-normal max-md:w-full max-md:text-base disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+            className="h-auto min-h-12 whitespace-normal max-md:w-full max-md:text-base"
           >
             {(submitting || opening) && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
             <span aria-live="polite">

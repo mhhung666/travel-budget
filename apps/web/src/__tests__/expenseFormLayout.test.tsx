@@ -221,7 +221,17 @@ it('accepts an amount alone with the localized category and the displayed split'
   renderForm({ onSubmit });
   expect(screen.getByLabelText('amount')).toHaveFocus();
   expect(screen.getByLabelText('form.description')).not.toBeRequired();
+  const add = screen.getByRole('button', { name: 'add' });
+  const another = screen.getByRole('button', { name: 'form.quick.saveAnother' });
+  for (const button of [add, another]) {
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('error.amountRequired');
+  }
   await user.type(screen.getByLabelText('amount'), '210');
+  for (const button of [add, another]) {
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute('aria-describedby');
+  }
   await user.click(screen.getByRole('button', { name: 'category.food' }));
   await user.click(screen.getByRole('button', { name: 'add' }));
   expect(onSubmit).toHaveBeenCalledWith(

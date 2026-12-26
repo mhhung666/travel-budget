@@ -407,13 +407,20 @@ export default function ExpenseFormSheet({
           : tExpense('error.exchangeRateRequired')
       : null;
 
-  const submitDisabled =
-    !!preparation ||
-    (activityLink && !source) ||
-    submitting ||
-    uploadingReceipt ||
-    (!preserveMoney &&
-      (!isValidSplit || !hasValidAmount || !hasValidExchangeRate || !form.original_amount));
+  // Each unavailable action references the existing field explanation. Avoid
+  // repeating split, rate and activity errors in the sticky footer.
+  function getBlockedReason() {
+    if (preparation) return 'expense-preparation';
+    if (activityLink && !source) {
+      return mode === 'edit' ? 'expense-activity-hint' : 'expense-activity-status';
+    }
+    if (preserveMoney) return;
+    if (!form.original_amount || !hasValidAmount) return 'expense-calculation';
+    if (!hasValidExchangeRate) return 'expense-conversion';
+    if (!isValidSplit) return 'expense-split-warning';
+  }
+  const blockedReason = getBlockedReason();
+  const submitDisabled = submitting || uploadingReceipt || !!blockedReason;
   const online = useOnlineStatus();
   const tEntry = useTranslations('journeyEntry');
   const share = currentUser ? split.twd[currentUser.id] : undefined;
@@ -485,6 +492,8 @@ export default function ExpenseFormSheet({
                 type="submit"
                 form={FORM_ID}
                 disabled={submitDisabled}
+                aria-describedby={blockedReason}
+                aria-busy={submitting || uploadingReceipt}
                 className="h-auto min-h-12 min-w-0 whitespace-normal max-md:min-h-[48px] max-md:flex-[1_1_8rem] max-md:px-2 max-md:py-2 max-md:text-base"
               >
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -498,6 +507,8 @@ export default function ExpenseFormSheet({
                   variant="outline"
                   className="-order-1 h-auto min-h-12 min-w-0 whitespace-normal max-md:min-h-[48px] max-md:flex-[1_1_8rem] max-md:px-2 max-md:py-2"
                   disabled={submitDisabled}
+                  aria-describedby={blockedReason}
+                  aria-busy={submitting || uploadingReceipt}
                 >
                   {tExpense('form.quick.saveAnother')}
                 </Button>
@@ -583,7 +594,11 @@ export default function ExpenseFormSheet({
               )}
             {mode !== 'edit' && activityLink && (
               <div className="flex flex-wrap items-center justify-between gap-x-2 rounded-lg bg-muted px-3 text-sm">
-                <span role="status" className="min-w-0 py-2 [overflow-wrap:anywhere]">
+                <span
+                  id="expense-activity-status"
+                  role="status"
+                  className="min-w-0 py-2 [overflow-wrap:anywhere]"
+                >
                   {source ? tActivity('linked', { title: source.title }) : tActivity('missing')}
                 </span>
                 <Button
@@ -657,6 +672,7 @@ export default function ExpenseFormSheet({
               amount={form.original_amount}
               currency={preparation && !currentUser ? '' : form.currency}
               preparing={!!preparation}
+              emptyHint={!preparation ? tExpense('error.amountRequired') : undefined}
               onAmountChange={changeAmount}
               onCurrencyChange={handleCurrencyChange}
               currencyOptions={getTripExpenseCurrencies(
@@ -666,21 +682,23 @@ export default function ExpenseFormSheet({
               )}
             />
             {preparation ? (
-              preparation.isError ||
-              preparation.isPaused ||
-              (preparation.data !== undefined && !preparation.isFetching) ? (
-                <QueryFeedback
-                  hasData={false}
-                  isError={!preparation.isPaused}
-                  isFetching={!!preparation.isFetching}
-                  isPaused={preparation.isPaused}
-                  onRetry={() => void preparation.refetch()}
-                />
-              ) : (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {tExpense('form.loadingSplit')}
-                </p>
-              )
+              <div id="expense-preparation">
+                {preparation.isError ||
+                preparation.isPaused ||
+                (preparation.data !== undefined && !preparation.isFetching) ? (
+                  <QueryFeedback
+                    hasData={false}
+                    isError={!preparation.isPaused}
+                    isFetching={!!preparation.isFetching}
+                    isPaused={preparation.isPaused}
+                    onRetry={() => void preparation.refetch()}
+                  />
+                ) : (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {tExpense('form.loadingSplit')}
+                  </p>
+                )}
+              </div>
             ) : (
               <>
                 <ExchangeRateField
@@ -715,6 +733,7 @@ export default function ExpenseFormSheet({
                 )}
                 {conversionSummary && (
                   <p
+                    id="expense-conversion"
                     className={
                       hasValidExchangeRate
                         ? '-mt-2 px-1 text-xs text-muted-foreground'
@@ -867,7 +886,7 @@ export default function ExpenseFormSheet({
 
                 {/* 分帳警告固定顯示在折疊區之外——收合狀態下送出鍵被停用時，原因仍看得到 */}
                 {splitWarning && (
-                  <Alert variant="warning">
+                  <Alert id="expense-split-warning" variant="warning">
                     <DollarSign className="h-4 w-4" />
                     <AlertTitle>{tCommon('warningTitle')}</AlertTitle>
                     <AlertDescription>{splitWarning}</AlertDescription>
