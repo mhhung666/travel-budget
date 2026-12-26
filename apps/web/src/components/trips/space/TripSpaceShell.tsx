@@ -156,10 +156,21 @@ export function TripSpaceShell({
       const height = getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
       root.style.setProperty('--trip-space-header-height', `${height}px`);
     };
-    const observer = new ResizeObserver(measure);
+    // Switching between a fixed and scrolling header can itself resize the
+    // observed summary. Let the browser finish its resize pass before writing.
+    let frame: number | undefined;
+    const observer = new ResizeObserver(() => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        measure();
+      });
+    });
+    measure();
     observer.observe(header);
     window.addEventListener('resize', measure);
     return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };

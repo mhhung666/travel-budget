@@ -218,12 +218,23 @@ it.each([36, 110])(
       }
     );
     const { view, queryClient } = renderMemberShell(true);
+    let frame: FrameRequestCallback | undefined;
+    const request = vi.fn((callback: FrameRequestCallback) => {
+      frame = callback;
+      return 1;
+    });
+    const cancel = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', request);
+    vi.stubGlobal('cancelAnimationFrame', cancel);
     try {
       const root = view.container.querySelector<HTMLElement>('.trip-space')!;
       const summary = root.querySelector<HTMLElement>('.trip-summary')!;
       root.style.fontSize = '16px';
       Object.defineProperty(summary, 'offsetHeight', { value: height });
       measure();
+      measure();
+      expect(request).toHaveBeenCalledOnce();
+      frame!(0);
       const scroll = (y: number) => {
         vi.stubGlobal('scrollY', y);
         fireEvent.scroll(window);
@@ -247,15 +258,20 @@ it.each([36, 110])(
       // A long trip title can wrap to several lines even on a tall device.
       Object.defineProperty(header, 'offsetHeight', { value: 380, configurable: true });
       measure();
+      expect(root).not.toHaveAttribute('data-short-viewport');
+      frame!(16);
       expect(root).toHaveAttribute('data-short-viewport');
       Object.defineProperty(header, 'offsetHeight', { value: 160 });
       measure();
+      frame!(32);
       expect(root).not.toHaveAttribute('data-short-viewport');
+      measure();
     } finally {
       view.unmount();
       queryClient.clear();
       vi.unstubAllGlobals();
     }
+    expect(cancel).toHaveBeenCalledWith(1);
   }
 );
 
