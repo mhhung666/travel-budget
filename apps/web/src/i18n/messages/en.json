@@ -1169,6 +1169,7 @@
       "currency": "Currency",
       "exchangeRate": "Exchange rate (to ledger base currency)",
       "description": "Description",
+      "optionalDescription": "Optional, defaults to {category}",
       "descriptionPlaceholder": "e.g., Lunch, Transportation, Hotel",
       "category": "Category",
       "date": "Date",

@@ -166,6 +166,7 @@ export default function ExpenseFormSheet({
     splitWarning,
     preserveMoney,
     buildSubmitData,
+    suggestedDescription,
     saveDefaults,
     handleModeChange,
     handleSplitToggle,
@@ -298,23 +299,26 @@ export default function ExpenseFormSheet({
         // Edit and outbox recovery own their own close semantics.
         if (draftEnabled) {
           onClose();
-          const notice = toast({
-            type: 'background',
-            title,
-            duration: offline ? 2600 : 8000,
-            description: offline ? tOffline('queuedMessage') : undefined,
-          });
-          // Update only this still-visible message. Never reopen a dismissed
-          // notice or cover the user's next action when a retry finishes later.
-          void submission?.settled.then((outcome) =>
-            notice.update({
-              title: resultTitle(outcome),
-              description: undefined,
-              type: outcome === 'saved' ? 'background' : 'foreground',
-              variant: outcome === 'saved' ? 'success' : 'destructive',
-              duration: outcome === 'saved' ? 2600 : 6500,
-            })
-          );
+          // The pending row already shows online progress. Acknowledge an
+          // offline save once, otherwise wait for the totals to catch up.
+          if (offline) {
+            toast({
+              type: 'background',
+              title,
+              duration: 2600,
+              description: tOffline('queuedMessage'),
+            });
+          } else {
+            void submission?.settled.then((outcome) => {
+              const saved = outcome === 'saved';
+              toast({
+                title: resultTitle(outcome),
+                type: saved ? 'background' : 'foreground',
+                variant: saved ? 'success' : 'destructive',
+                duration: saved ? 1800 : 6500,
+              });
+            });
+          }
         }
       }
     } catch (err: unknown) {
@@ -414,7 +418,17 @@ export default function ExpenseFormSheet({
     if (!form.original_amount) focusAmount();
   };
   const submitLabel = mode === 'add' ? tExpense('add') : tCommon('save');
-  // 外幣缺匯率時強制展開「更多設定」，讓匯率欄位與錯誤訊息不被藏起來。
+  const payer = members.find((member) => member.id === form.payer_id);
+  const payerDateFields = (
+    <PayerDateFields
+      payerId={form.payer_id}
+      date={form.date}
+      onPayerChange={(payer_id) => setForm((prev) => ({ ...prev, payer_id }))}
+      onDateChange={(date) => setForm((prev) => ({ ...prev, date }))}
+      members={members}
+      currentUserId={currentUser?.id}
+    />
+  );
   const formTitle = mode === 'add' ? tExpense('add') : tExpense('edit');
 
   return (
@@ -422,6 +436,12 @@ export default function ExpenseFormSheet({
       <TripLedgerProvider value={baseCurrency}>
         <ResponsiveFormSheet
           open={open}
+          onOpenAutoFocus={(event) => {
+            if (mode === 'add' && formRef.current) {
+              event.preventDefault();
+              focusAmount();
+            }
+          }}
           onOpenChange={(val) => !val && handleRequestClose()}
           title={
             tripName ? (
@@ -670,17 +690,27 @@ export default function ExpenseFormSheet({
               </p>
             )}
 
-            {/* 2. 描述 */}
+            {/* 2. 分類 */}
+            <CategoryPicker
+              value={form.category}
+              onChange={(category) => setForm((prev) => ({ ...prev, category }))}
+            />
+
+            {/* 3. 描述 */}
             <div className="space-y-1">
               <Label htmlFor="expense-description" className="text-sm text-muted-foreground">
                 {tExpense('form.description')}
               </Label>
               <Input
                 id="expense-description"
-                placeholder={tExpense('form.descriptionPlaceholder')}
+                placeholder={
+                  mode === 'add'
+                    ? tExpense('form.optionalDescription', { category: suggestedDescription })
+                    : tExpense('form.descriptionPlaceholder')
+                }
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
-                required
+                required={mode === 'edit'}
               />
             </div>
             {draftEnabled && !activityLink && (
@@ -692,22 +722,7 @@ export default function ExpenseFormSheet({
               />
             )}
 
-            {/* 3. 分類（icon 網格） */}
-            <CategoryPicker
-              value={form.category}
-              onChange={(category) => setForm((prev) => ({ ...prev, category }))}
-            />
-
-            {/* 4. 直接可改：付款人／日期／分帳（預設：我付款、今天、全員均分） */}
-            <PayerDateFields
-              payerId={form.payer_id}
-              date={form.date}
-              onPayerChange={(payer_id) => setForm((prev) => ({ ...prev, payer_id }))}
-              onDateChange={(date) => setForm((prev) => ({ ...prev, date }))}
-              members={members}
-              currentUserId={currentUser?.id}
-            />
-
+            {mode === 'edit' && payerDateFields}
             <div ref={splitSection} className="scroll-mt-2 space-y-2">
               <Button
                 type="button"
@@ -724,9 +739,16 @@ export default function ExpenseFormSheet({
                 aria-expanded={showSplit}
               >
                 <span className="flex min-w-0 flex-col items-start">
-                  <span className="text-xs text-muted-foreground">
-                    {tExpense('form.splitWith')}
-                  </span>
+                  {mode === 'add' && (
+                    <span className="text-sm">
+                      {tExpense('form.payer')}{' '}
+                      {payer?.display_name || tExpense('form.payerPlaceholder')} ·{' '}
+                      <time dateTime={form.date || undefined}>
+                        {form.date || tExpense('form.date')}
+                      </time>
+                    </span>
+                  )}
+                  <span className="sr-only">{tExpense('form.splitWith')}</span>
                   <span className="font-medium">{splitSummary}</span>
                 </span>
                 {showSplit ? (
@@ -739,8 +761,9 @@ export default function ExpenseFormSheet({
               {showSplit && (
                 <div
                   id={splitId}
-                  className="rounded-lg bg-muted/30 p-2 motion-safe:animate-in motion-safe:fade-in"
+                  className="space-y-4 rounded-lg bg-muted/30 p-2 motion-safe:animate-in motion-safe:fade-in"
                 >
+                  {mode === 'add' && payerDateFields}
                   <SplitSection
                     members={members}
                     splitMode={splitMode}

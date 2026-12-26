@@ -10,7 +10,7 @@ import { ROUTES } from '@/constants/routes';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { roundMoney } from '@/lib/money';
-import { DEFAULT_CATEGORY } from '@/constants/categories';
+import { DEFAULT_CATEGORY, getCategory } from '@/constants/categories';
 import { computeSplits, reconstructOriginalShares, type SplitMode } from '@/lib/expenseSplit';
 import {
   clearExpenseDraft,
@@ -123,6 +123,7 @@ export function useExpenseForm({
   currencySettings,
 }: UseExpenseFormArgs) {
   const tExpense = useTranslations('expense');
+  const t = useTranslations();
   const tCommon = useTranslations('common');
 
   const [error, setError] = useState('');
@@ -503,6 +504,7 @@ export function useExpenseForm({
     splitMode === baseline.splitMode &&
     JSON.stringify(splitState) === JSON.stringify(baseline.splitState);
 
+  const suggestedDescription = t(getCategory(form.category)?.nameKey ?? 'category.other');
   const buildSubmitData = (): ExpenseFormData | null => {
     const preserve = preserveMoney;
     if (!hasValidAmount && !preserve) {
@@ -534,6 +536,8 @@ export function useExpenseForm({
 
     return {
       ...form,
+      description:
+        mode === 'add' && !form.description.trim() ? suggestedDescription : form.description,
       original_amount: preserve ? form.original_amount : evaluatedAmount!,
       exchange_rate: form.currency === baseCurrency ? '1' : form.exchange_rate,
       preserve_money: preserve,
@@ -644,6 +648,7 @@ export function useExpenseForm({
     splitWarning,
     preserveMoney,
     buildSubmitData,
+    suggestedDescription,
     saveDefaults: expenseDefaults(currentUser?.id, defaultsTripId, baseCurrency, currencySettings)
       .save,
     handleModeChange,

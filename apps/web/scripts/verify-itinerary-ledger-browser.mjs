@@ -475,7 +475,7 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
     )
   );
   const dialog = page.getByRole('dialog');
-  await checkPairedFields(dialog.locator('#expense-date'));
+  assert.equal(await dialog.locator('#expense-date').count(), 0);
   assert(
     await dialog.locator('.expense-ticket[aria-pressed="true"]').evaluate((el) => {
       const { color, backgroundColor } = getComputedStyle(el);
@@ -486,6 +486,7 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await dialog
     .getByRole('button', { name: new RegExp(messages.expense.form.splitWith, 'i') })
     .press('Enter');
+  await checkPairedFields(dialog.locator('#expense-date'));
   await dialog
     .getByRole('radio', { name: messages.expense.split.amount, exact: true })
     .press('Space');

@@ -1113,6 +1113,7 @@
       "currency": "通貨",
       "exchangeRate": "為替レート（帳簿の基準通貨へ）",
       "description": "説明",
+      "optionalDescription": "任意（未入力なら「{category}」）",
       "descriptionPlaceholder": "例：ランチ、交通費、ホテル宿泊",
       "category": "カテゴリ",
       "date": "日付",

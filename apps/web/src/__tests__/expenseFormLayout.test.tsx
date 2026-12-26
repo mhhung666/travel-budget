@@ -6,6 +6,8 @@ import type { Member } from '@/types';
 import { buildOptimisticExpense } from '@/lib/optimisticExpense';
 
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => true }));
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: notify }) }));
 vi.mock('@/components/trips/detail/ReceiptAttachments', () => ({
   ReceiptUploader: () => <div data-testid="receipt-uploader" />,
 }));
@@ -15,7 +17,10 @@ const members = [
   { id: 'ben', username: 'ben', display_name: 'Ben', joined_at: '2026-01-01', role: 'member' },
 ] as Member[];
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  notify.mockClear();
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -107,25 +112,78 @@ it('pins a localized preset for one account without applying it to the draft', a
   );
 });
 
-it('shows payer, date and split summary without opening more settings', async () => {
+it('summarizes the payer, date and split before expanding their controls together', async () => {
   const user = userEvent.setup();
   renderForm({ tripName: 'Chengdu' });
 
-  expect(screen.getByLabelText('form.payer')).toBeInTheDocument();
-  expect(screen.getByLabelText('form.date')).toBeInTheDocument();
+  expect(screen.queryByLabelText('form.payer')).toBeNull();
+  expect(screen.queryByLabelText('form.date')).toBeNull();
   expect(screen.getAllByText('form.recordingTo').length).toBeGreaterThan(0);
   expect(screen.queryByText('form.tags')).not.toBeInTheDocument();
 
   const splitToggle = screen.getByRole('button', { name: /form\.splitWith/ });
   expect(splitToggle).toHaveAttribute('aria-expanded', 'false');
+  expect(splitToggle).toHaveTextContent(/Amy.*\d{4}-\d\d-\d\d/);
+  expect(splitToggle).toHaveTextContent('form.summary.equalSplit');
   await user.click(splitToggle);
   expect(splitToggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByLabelText('form.payer')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('form.date'), { target: { value: '2027-02-22' } });
   expect(screen.getByText('split.equal')).toBeInTheDocument();
+  await user.click(splitToggle);
+  expect(splitToggle).toHaveTextContent('2027-02-22');
   expect(screen.queryByText('form.tags')).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: /form\.moreSettings/ }));
   expect(screen.getByText('form.tags')).toBeInTheDocument();
 });
+
+it('accepts an amount alone with the localized category and the displayed split', async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  renderForm({ onSubmit });
+  expect(screen.getByLabelText('amount')).toHaveFocus();
+  expect(screen.getByLabelText('form.description')).not.toBeRequired();
+  await user.type(screen.getByLabelText('amount'), '210');
+  await user.click(screen.getByRole('button', { name: 'category.food' }));
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      original_amount: '210',
+      description: 'category.food',
+      category: 'food',
+      payer_id: 'me',
+      splits: [
+        { user_id: 'me', share_amount: 105 },
+        { user_id: 'ben', share_amount: 105 },
+      ],
+    })
+  );
+});
+
+it.each([
+  ['saved', 'savedExpense', 'success'],
+  ['refreshFailed', 'expenseRefreshFailed', 'destructive'],
+  ['rejected', 'expenseNeedsReview', 'destructive'],
+] as const)(
+  'announces an online %s only once after settlement',
+  async (outcome, title, variant) => {
+    const user = userEvent.setup();
+    let resolve!: (result: typeof outcome) => void;
+    const settled = new Promise<typeof outcome>((done) => {
+      resolve = done;
+    });
+    const onClose = vi.fn();
+    renderForm({ onClose, onSubmit: async () => ({ wasOffline: false, settled }) });
+    await user.type(screen.getByLabelText('amount'), '10');
+    await user.click(screen.getByRole('button', { name: 'add' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(notify).not.toHaveBeenCalled();
+    resolve(outcome);
+    await settled;
+    expect(notify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title, variant }));
+  }
+);
 
 it('identifies the selected category without relying on the icon or color', async () => {
   const user = userEvent.setup();
@@ -453,7 +511,7 @@ it('prefills an activity and restores the original activity and amount even when
     },
   ] as import('@/types').ItineraryDay[];
   const first = renderForm({ initialActivity, itineraryDays });
-  expect(screen.getByLabelText('form.date')).toHaveValue('2028-02-29');
+  expect(screen.getByRole('button', { name: /form\.splitWith/ })).toHaveTextContent('2028-02-29');
   expect(screen.getByLabelText('form.description')).toHaveValue('Night train');
   await user.type(screen.getByLabelText('amount'), '230');
   await user.click(screen.getByRole('button', { name: 'cancel' }));

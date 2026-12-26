@@ -22,7 +22,7 @@ interface PayerDateFieldsProps {
   currentUserId?: string;
 }
 
-/** 付款人＋日期：預設「我付款／今天」，直接露出在主要欄位下方，不必展開即可修改。 */
+/** 付款人與日期在新增時預設收合，編輯時直接顯示。 */
 export function PayerDateFields({
   payerId,
   date,

@@ -66,6 +66,7 @@
     color-scheme: dark;
     --background: 240 10% 3.9%;
     --travel-gold: #e7bd7e;
+    --category-selected: #d3fff0;
     --ticket: #a0e2cc;
     --travel-surface: #101d1b;
     --foreground: 0 0% 98%;
@@ -246,7 +247,7 @@
   .expense-ticket {
     flex: 0 0 calc((100% - 0.75rem) / 4);
     min-width: 0;
-    min-height: 88px;
+    min-height: 76px;
     color: hsl(var(--foreground) / 0.86);
   }
 
@@ -258,10 +259,7 @@
     color: var(--on-category-selected);
     font-weight: 600;
     background-color: var(--category-selected);
-    /* The ticket notches are decorative. The solid selection survives without them. */
-    background-image:
-      radial-gradient(circle at left, hsl(var(--background)) 5px, transparent 6px),
-      radial-gradient(circle at right, hsl(var(--background)) 5px, transparent 6px);
+    border-color: hsl(var(--primary));
   }
 
   @media (forced-colors: active) {
@@ -312,6 +310,15 @@
   @container expense-picker (max-width: 14rem) {
     .expense-ticket:lang(en) {
       flex-basis: 100%;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .expense-categories .expense-ticket:lang(en) {
+      flex-basis: min(78%, 8rem);
+    }
+    .expense-categories .expense-ticket {
+      flex-basis: min(78%, max(4.75rem, (100% - 1.5rem) / 7));
     }
   }
 
