@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TripWithMembers } from '@/types';
+import { localDateKey } from '@/lib/tripStatus';
 import { tripKeys } from '@/hooks/queries/keys';
 vi.mock('@/hooks/queries/useTripShareEstimates', () => ({
   useTripShareEstimates: () => new Map(),
@@ -111,6 +112,31 @@ it('uses one header create and join, no FAB, complete names and independent link
   expect(h.push).not.toHaveBeenCalled();
   expect(screen.getByText('expense-for-codea')).toBeVisible();
 });
+it('shows a current trip once and keeps menu actions when switching to a search result', async () => {
+  h.online = false;
+  const date = localDateKey();
+  rows = [{ ...trip('a'), name: 'Kyoto', start_date: date, end_date: date }, trip('b')];
+  client.setQueryData(tripKeys.list, rows);
+  mount();
+  const card = () =>
+    screen.getByRole('heading', { name: 'Kyoto' }).closest('[data-trip-card]') as HTMLElement;
+  expect(screen.getByTestId('journey-pass')).toContainElement(card());
+  expect(document.querySelectorAll('[data-trip-card="a"]')).toHaveLength(1);
+  expect(within(card()).getByRole('button', { name: 'card.more' })).toBeVisible();
+  expect(within(card()).getByRole('link', { name: /card.openTrip/ })).toHaveAttribute(
+    'href',
+    '/trips/codea'
+  );
+  const input = screen.getByRole('searchbox', { name: 'searchTrips' });
+  fireEvent.change(input, { target: { value: 'kyoto' } });
+  expect(screen.queryByTestId('journey-pass')).toBeNull();
+  expect(document.querySelectorAll('[data-trip-card]')).toHaveLength(1);
+  expect(within(card()).getByText('card.myShare')).toBeVisible();
+  fireEvent.change(input, { target: { value: '' } });
+  expect(screen.getByTestId('journey-pass')).toContainElement(card());
+  expect(document.querySelectorAll('[data-trip-card]')).toHaveLength(2);
+});
+
 it('offers the only primary create in the truly empty state', () => {
   client.setQueryData(tripKeys.list, []);
   mount();

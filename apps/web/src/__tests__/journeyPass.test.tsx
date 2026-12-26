@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { JourneySpotlight } from '@/components/trips/JourneySpotlight';
+import { JourneySpotlight, selectSpotlight } from '@/components/trips/JourneySpotlight';
 import type { TripWithMembers } from '@/types';
 
 const h = vi.hoisted(() => ({ read: vi.fn(), record: vi.fn() }));
@@ -9,7 +9,7 @@ vi.mock('@/actions', () => ({ getItinerary: h.read }));
 vi.mock('@/hooks/queries/useTripQueries', () => ({
   useCurrentUser: () => ({ data: { id: 'member' } }),
 }));
-vi.mock('@/hooks/useLocalMinute', () => ({ useLocalMinute: () => new Date(2026, 11, 18, 13, 25) }));
+const now = new Date(2026, 11, 18, 13, 25);
 vi.mock('@/components/trips/space/usePersonalBudget', () => ({ usePersonalBudget: () => null }));
 
 const trip = {
@@ -20,6 +20,7 @@ const trip = {
   end_date: '2026-12-20',
   archived_at: null,
   ledger: { baseCurrency: 'JPY', moneyScale: 2 },
+  member_count: 2,
   my_spent: 0,
   my_balance: 0,
 } as TripWithMembers;
@@ -44,10 +45,20 @@ const content = () => ({
   ],
 });
 function view(online = true, trips = [trip]) {
+  const journey = selectSpotlight(trips, now);
   const client = new QueryClient();
   return render(
     <QueryClientProvider client={client}>
-      <JourneySpotlight online={online} trips={trips} version={1} onRecord={h.record} />
+      {journey && (
+        <JourneySpotlight
+          journey={journey}
+          now={now}
+          online={online}
+          version={1}
+          onRecord={h.record}
+          onCopyCode={vi.fn()}
+        />
+      )}
     </QueryClientProvider>
   );
 }
@@ -87,6 +98,16 @@ it('labels the wallet separately when only a later stop has a booking', async ()
   expect(screen.queryByRole('button', { name: 'ticket' })).toBeNull();
   expect(screen.getByRole('button', { name: 'title' })).toHaveAttribute('aria-haspopup', 'dialog');
 });
+it('does not promote a future or settled trip or fetch its private itinerary', () => {
+  view(true, [
+    { ...trip, start_date: '2026-12-19' },
+    { ...trip, end_date: '2026-12-17' },
+    { ...trip, start_date: '2026-11-01', end_date: '2026-11-30', my_balance: 50 },
+  ]);
+  expect(screen.queryByTestId('journey-pass')).toBeNull();
+  expect(h.read).not.toHaveBeenCalled();
+});
+
 it('no pass for archived or undated rows, no new private reads when offline', () => {
   view(true, [
     { ...trip, archived_at: '2026-12-17' },
@@ -118,6 +139,7 @@ it('keeps the full personal balance in the recent return pass without loading an
   ]);
   const balance = screen.getByText(/1,415\.2/);
   expect(balance).toBeVisible();
-  expect(screen.getByText('pay')).toBeVisible();
+  expect(screen.getByText('card.pay')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'card.viewSettlement' })).toBeVisible();
   expect(h.read).not.toHaveBeenCalled();
 });

@@ -112,16 +112,20 @@ it('keeps a cached list expanded during background reads and uses the same calen
   reads.rows.mockReturnValue({ data: [expense], refetch: reads.retry });
   const view = render(<ExpensePage />);
   const title = screen.getByText(expense.description);
-  expect(title).toHaveClass('line-clamp-2');
+  expect(title.className).not.toMatch(/line-clamp|truncate/);
+  expect(title.closest('button')).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(title);
-  expect(title).not.toHaveClass('line-clamp-2');
+  expect(title.closest('button')).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText('2028/2/29')).toBeVisible();
   expect(screen.getByText(/2028年2月29日/)).toBeVisible();
   expect(screen.getByText('1,200 JPY')).toBeVisible();
   reads.rows.mockReturnValue({ data: [expense], isFetching: true, refetch: reads.retry });
   view.rerender(<ExpensePage />);
   expect(screen.queryByRole('status', { name: 'loading' })).toBeNull();
-  expect(screen.getByText(expense.description)).not.toHaveClass('line-clamp-2');
+  expect(screen.getByText(expense.description).closest('button')).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  );
   reads.rows.mockReturnValue({ data: [], refetch: reads.retry });
   view.rerender(<ExpensePage />);
   expect(screen.getByText('noExpenses')).toBeVisible();

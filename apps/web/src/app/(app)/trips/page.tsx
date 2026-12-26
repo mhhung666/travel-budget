@@ -15,7 +15,7 @@ import {
   TripExpenseQuickAdd,
 } from '@/components/trips/DeferredDialogs';
 import type { ActivityExpenseDefaults } from '@travel-budget/contracts';
-import { JourneySpotlight } from '@/components/trips/JourneySpotlight';
+import { JourneySpotlight, selectSpotlight } from '@/components/trips/JourneySpotlight';
 import TripList from '@/components/trips/TripList';
 import { TripListControls } from '@/components/trips/TripListControls';
 import { defaultTripView, matchesTripView } from '@/lib/tripListOrder';
@@ -39,8 +39,7 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 
-function TripListClock() {
-  const now = useLocalMinute();
+function TripListClock({ now }: { now: Date }) {
   const locale = useLocale();
   return (
     <time
@@ -58,6 +57,7 @@ function TripListClock() {
 }
 
 export default function TripsPage() {
+  const now = useLocalMinute();
   const router = useRouter();
   const t = useTranslations('trips');
   const { toast } = useToast();
@@ -189,29 +189,35 @@ export default function TripsPage() {
   if (tripsQuery.data === undefined || denied) return feedback;
 
   const openTrip = (code: string) => startTripLanding(queryClient, code);
+  const spotlight =
+    tab === 'active' && !view.search.trim() && view.phase === 'all' && view.sort === 'default'
+      ? selectSpotlight(visible, now)
+      : null;
+  const cardActions = {
+    onOpenTrip: openTrip,
+    onCopyCode: copyHashCode,
+    onToggleArchive: requestArchive,
+    disabled: !online || archiveSending,
+  };
   const list = (
     <>
       <TripListControls key={tab} value={view} count={visible.length} onChange={setView} />
-      {tab === 'active' &&
-        !view.search.trim() &&
-        view.phase === 'all' &&
-        view.sort === 'default' && (
-          <JourneySpotlight
-            trips={activeTrips}
-            onOpenTrip={openTrip}
-            version={tripsQuery.dataUpdatedAt}
-            online={online && !tripsQuery.isError}
-            onRecord={openQuickExpense}
-          />
-        )}
+      {spotlight && (
+        <JourneySpotlight
+          {...cardActions}
+          journey={spotlight}
+          now={now}
+          estimate={estimates?.get(spotlight.trip.id)}
+          version={tripsQuery.dataUpdatedAt}
+          online={online && !tripsQuery.isError}
+          onRecord={openQuickExpense}
+        />
+      )}
       <TripList
+        {...cardActions}
         estimates={estimates}
-        trips={visible}
-        onOpenTrip={openTrip}
+        trips={spotlight ? visible.filter((trip) => trip.id !== spotlight.trip.id) : visible}
         sort={view.sort}
-        onCopyCode={copyHashCode}
-        onToggleArchive={requestArchive}
-        disabled={!online || archiveSending}
         onQuickExpense={tab === 'active' ? openQuickExpense : undefined}
       />
     </>
@@ -228,7 +234,7 @@ export default function TripsPage() {
         >
           {t('title')}
         </h1>
-        {trips.length > 0 && <TripListClock />}
+        {trips.length > 0 && <TripListClock now={now} />}
         {trips.length > 0 && (
           <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
             <Button

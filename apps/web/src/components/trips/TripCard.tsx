@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import {
   Archive,
@@ -35,6 +35,7 @@ export interface TripCardProps {
   onToggleArchive?: (trip: TripWithMembers) => void;
   onQuickExpense?: (trip: TripWithMembers) => void;
   disabled?: boolean;
+  children?: ReactNode;
 }
 
 export default function TripCard({
@@ -45,6 +46,7 @@ export default function TripCard({
   onToggleArchive,
   onQuickExpense,
   disabled = false,
+  children,
 }: TripCardProps) {
   const [mainPressed, setMainPressed] = useState(false);
   const t = useTranslations('trips');
@@ -90,8 +92,27 @@ export default function TripCard({
         ? cardDates(trip.start_date, trip.end_date, locale)!
         : t('card.partialDates', { start: date(trip.start_date), end: date(trip.end_date) });
 
+  const share = (
+    <>
+      <dt className="text-sm text-muted-foreground">{t('card.myShare')}</dt>
+      <dd className="break-words font-semibold text-foreground">
+        {money(trip.my_spent)}
+        {equivalent && (
+          <span className="block text-xs font-normal text-muted-foreground">{equivalent}</span>
+        )}
+      </dd>
+    </>
+  );
   return (
-    <TripCardFrame data-trip-card={trip.id} data-main-pressed={mainPressed}>
+    <TripCardFrame
+      data-trip-card={trip.id}
+      data-main-pressed={mainPressed}
+      className={
+        children
+          ? 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] md:items-center'
+          : undefined
+      }
+    >
       <Link
         href={ROUTES.TRIP_DETAIL(trip.hash_code)}
         onNavigate={() => onOpenTrip?.(trip.hash_code)}
@@ -122,54 +143,47 @@ export default function TripCard({
         dates={dates}
         members={
           <span className="break-words">
-            {destination && `${destination} · `}
             {trip.member_count} {t('members')}
           </span>
         }
         summary={
-          <TripCardSummary
-            characters={Math.max(
-              cardNumber(trip.my_spent, locale).length,
-              equivalent.length * 0.65,
-              cardNumber(trip.my_balance, locale).length * 0.8
-            )}
-            left={
-              <>
-                <dt className="text-sm text-muted-foreground">{t('card.myShare')}</dt>
-                <dd className="break-words font-semibold text-foreground">
-                  {money(trip.my_spent)}
-                  {equivalent && (
-                    <span className="block text-xs font-normal text-muted-foreground">
-                      {equivalent}
-                    </span>
-                  )}
-                </dd>
-              </>
-            }
-            right={
-              <>
-                {trip.my_balance === 0 ? (
-                  <>
-                    <dt className="sr-only">{t('card.balanceLabel')}</dt>
-                    <dd className="text-sm text-muted-foreground">{t('card.noBalance')}</dd>
-                  </>
-                ) : (
-                  <>
-                    <dt className="text-sm text-muted-foreground">
-                      {t(trip.my_balance > 0 ? 'card.receive' : 'card.pay')}
-                    </dt>
-                    <dd className="break-words text-base text-foreground">
-                      {money(trip.my_balance)}
-                    </dd>
-                  </>
-                )}
-              </>
-            }
-          />
+          trip.my_balance === 0 ? (
+            <dl
+              data-trip-summary
+              className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-lg tabular-nums"
+            >
+              {share}
+              {phase === 'past' && (
+                <>
+                  <dt className="sr-only">{t('card.balanceLabel')}</dt>
+                  <dd className="text-sm text-muted-foreground">{t('card.noBalance')}</dd>
+                </>
+              )}
+            </dl>
+          ) : (
+            <TripCardSummary
+              characters={Math.max(
+                cardNumber(trip.my_spent, locale).length,
+                equivalent.length * 0.65,
+                cardNumber(trip.my_balance, locale).length * 0.8
+              )}
+              left={share}
+              right={
+                <>
+                  <dt className="text-sm text-muted-foreground">
+                    {t(trip.my_balance > 0 ? 'card.receive' : 'card.pay')}
+                  </dt>
+                  <dd className="break-words text-base text-foreground">
+                    {money(trip.my_balance)}
+                  </dd>
+                </>
+              }
+            />
+          )
         }
         open={
           <>
-            {t('card.openTrip')}
+            <span className="sr-only">{t('card.openTrip')}</span>
             <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </>
         }
@@ -236,6 +250,11 @@ export default function TripCard({
           ) : undefined
         }
       />
+      {children && (
+        <div className="pointer-events-none relative z-10 min-w-0 p-3 pt-0 md:pt-3 md:pl-0 [&_button]:pointer-events-auto [&_a]:pointer-events-auto">
+          {children}
+        </div>
+      )}
     </TripCardFrame>
   );
 }

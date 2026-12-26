@@ -31,6 +31,7 @@ export function Skyline({ muted = false }: { muted?: boolean }) {
 }
 
 type Props = {
+  compact?: boolean;
   label: string;
   value?: string | null;
   title: string;
@@ -38,13 +39,14 @@ type Props = {
   leg?: ReactNode;
 };
 
-export function TravelPass({ label, value, title, children, leg }: Props) {
+export function TravelPass({ compact, label, value, title, children, leg }: Props) {
   const wide = (value?.length ?? 0) > 10;
   return (
     <div className="min-w-0 overflow-hidden rounded-[20px] border bg-card shadow-sm [overflow-wrap:anywhere]">
       <div
         className={cn(
-          'relative isolate flex min-h-40 flex-col justify-center overflow-hidden bg-[#095247] bg-gradient-to-br from-[#126555] to-[#063f3a] py-5 pl-5 text-[#fffdf8]',
+          'relative isolate flex flex-col justify-center overflow-hidden bg-[#095247] bg-gradient-to-br from-[#126555] to-[#063f3a] pl-5 text-[#fffdf8]',
+          compact ? 'min-h-24 py-3' : 'min-h-40 py-5',
           wide ? 'pr-[min(15%,100px)]' : 'pr-[min(41%,190px)]'
         )}
       >
@@ -61,9 +63,11 @@ export function TravelPass({ label, value, title, children, leg }: Props) {
             <p
               className={cn(
                 'mt-2 font-semibold leading-tight tracking-tight tabular-nums',
-                value.length > 5
-                  ? 'text-[clamp(1.5rem,7.5vw,1.875rem)]'
-                  : 'text-[clamp(1.75rem,9vw,2.875rem)]'
+                compact
+                  ? 'text-xl'
+                  : value.length > 5
+                    ? 'text-[clamp(1.5rem,7.5vw,1.875rem)]'
+                    : 'text-[clamp(1.75rem,9vw,2.875rem)]'
               )}
             >
               {value}
@@ -81,7 +85,12 @@ export function TravelPass({ label, value, title, children, leg }: Props) {
         ))}
       </div>
       {leg}
-      <div className="flex flex-wrap gap-3 p-4 [&>*]:min-h-12 [&>*]:h-auto [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-28 [&>*]:whitespace-normal [&>*]:rounded-xl [&>*]:text-center">
+      <div
+        className={cn(
+          compact ? 'gap-2 p-2' : 'gap-3 p-4',
+          'flex flex-wrap [&>*]:min-h-12 [&>*]:h-auto [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-28 [&>*]:whitespace-normal [&>*]:rounded-xl [&>*]:text-center'
+        )}
+      >
         {children}
       </div>
     </div>
