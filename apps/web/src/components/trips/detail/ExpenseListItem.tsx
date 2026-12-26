@@ -96,7 +96,11 @@ export default function ExpenseListItem({
         </span>
 
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">{expense.description}</span>
+          <span
+            className={cn('font-medium', expanded ? 'block whitespace-pre-wrap' : 'line-clamp-2')}
+          >
+            {expense.description}
+          </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span className="flex min-w-0 max-w-full items-baseline gap-1">
               <span className={cn('min-w-0', !expanded && 'truncate')} title={payer}>

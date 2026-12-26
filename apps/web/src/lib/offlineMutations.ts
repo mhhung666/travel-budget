@@ -234,12 +234,20 @@ export async function invalidateExpenseDerived(client: QueryClient, tripId: stri
     void client.invalidateQueries({ queryKey: tripKeys.activity(id) });
   }
   await refresh;
-  // TanStack keeps the previous data on read errors. Check the state instead of
-  // assuming that the completion of invalidateQueries implies fresh amounts.
-  return [tripKeys.list, ...totals].every((queryKey) => {
+  // A picker or tab can become visible while its background read is in flight.
+  // Join that read without restarting it or issuing another write.
+  const visible = [tripKeys.list, ...totals].flatMap((queryKey) => {
     const query = client.getQueryCache().find({ queryKey });
-    return !query?.isActive() || (query.state.status === 'success' && !query.state.isInvalidated);
+    return query?.isActive() ? [query] : [];
   });
+  await Promise.allSettled(
+    visible.filter((q) => q.state.fetchStatus === 'fetching').map((q) => q.promise)
+  );
+  // The next optimistic entry cancels the previous read, leaving the saved
+  // values marked stale. Only a completed read error warrants a warning.
+  return !visible.some(
+    (q) => q.isActive() && q.state.status === 'error' && q.state.fetchStatus === 'idle'
+  );
 }
 
 /**

@@ -123,6 +123,39 @@ describe('expense optimistic and offline acceptance', () => {
       }
     }
   );
+  it('waits for cards reopened during a totals read and reports a real read error without resending', async () => {
+    const card = { id: 'trip', my_spent: 0, ledger: { baseCurrency: 'TWD', moneyScale: 2 } };
+    client.setQueryData(tripKeys.list, [card]);
+    let finishList!: (value: unknown) => void;
+    let finishRows!: (value: Expense[]) => void;
+    getTrips.mockReturnValueOnce(new Promise((resolve) => (finishList = resolve)));
+    createLedgerExpense.mockResolvedValueOnce({ success: true, data: saved });
+    const release = new QueryObserver(client, {
+      queryKey: key,
+      initialData: [] as Expense[],
+      staleTime: Infinity,
+      queryFn: () => new Promise<Expense[]>((resolve) => (finishRows = resolve)),
+    }).subscribe(() => {});
+    const { result } = renderHook(() => useExpenseMutations('trip'), { wrapper });
+    const submission = await result.current.create.enqueue(vars);
+    const notice = vi.fn();
+    void submission.settled.then(notice);
+    await waitFor(() => expect(getTrips).toHaveBeenCalledOnce());
+    const leaveCards = new QueryObserver(client, { queryKey: tripKeys.list }).subscribe(() => {});
+    try {
+      finishRows([saved]);
+      await waitFor(() => expect(client.getQueryState(key)?.fetchStatus).toBe('idle'));
+      expect(notice).not.toHaveBeenCalled();
+      finishList({ success: false, error: 'timeout' });
+      await expect(submission.settled).resolves.toBe('refreshFailed');
+      expect(client.getQueryData(key)).toEqual([saved]);
+      expect(createLedgerExpense).toHaveBeenCalledOnce();
+      expect(getTrips).toHaveBeenCalledOnce();
+    } finally {
+      leaveCards();
+      release();
+    }
+  });
   it('waits for an active alternate route without copying a private expense across routes', async () => {
     const other = tripKeys.expenses('code123');
     client.setQueryData(tripKeys.shell('trip'), { id: 'trip', hash_code: 'code123' });
@@ -200,6 +233,39 @@ describe('expense optimistic and offline acceptance', () => {
       ]);
       expect(read).toHaveBeenCalledOnce();
       expect(client.getQueryData(shellKey)).toMatchObject({ total_spent: 200 });
+    } finally {
+      release();
+    }
+  });
+  it('does not report a failed refresh when the next entry cancels an earlier totals read', async () => {
+    const shellKey = tripKeys.shell('trip');
+    const base = { id: 'trip', expense_count: 0, total_spent: 0, today_spent: 0 };
+    client.setQueryData(shellKey, base);
+    client.setQueryData(tripKeys.currentUser, { id: 'user' });
+    const read = vi.fn(async () => ({ ...base, total_spent: 200, expense_count: 2 }));
+    read.mockImplementationOnce(() => new Promise(() => {}));
+    const release = new QueryObserver(client, {
+      queryKey: shellKey,
+      queryFn: read,
+      staleTime: Infinity,
+    }).subscribe(() => {});
+    createLedgerExpense.mockResolvedValueOnce({ success: true, data: saved });
+    createLedgerExpense.mockResolvedValueOnce({ success: true, data: { ...saved, id: 'second' } });
+    const { result } = renderHook(() => useExpenseMutations('trip'), { wrapper });
+    try {
+      const first = await result.current.create.enqueue(vars);
+      await waitFor(() => expect(read).toHaveBeenCalledOnce());
+      const second = await result.current.create.enqueue(vars);
+      await expect(Promise.all([first.settled, second.settled])).resolves.toEqual([
+        'saved',
+        'saved',
+      ]);
+      expect(client.getQueryData(shellKey)).toMatchObject({ total_spent: 200, expense_count: 2 });
+      expect(client.getQueryData<Expense[]>(key)?.map((row) => row.id)).toEqual([
+        'second',
+        'saved',
+      ]);
+      expect(createLedgerExpense).toHaveBeenCalledTimes(2);
     } finally {
       release();
     }

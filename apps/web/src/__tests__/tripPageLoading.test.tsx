@@ -61,7 +61,7 @@ const expense: Expense = {
   original_amount: 1200,
   currency: 'JPY',
   exchange_rate: 0.2,
-  description: 'A long title for a train ticket',
+  description: 'A long title for a train ticket '.repeat(4).trim(),
   category: 'tickets',
   date: '2028-02-29',
   created_at: '2028-02-29',
@@ -134,9 +134,10 @@ it('keeps a cached list expanded during background reads and uses the same calen
   reads.rows.mockReturnValue({ data: [expense], refetch: reads.retry });
   const view = render(<ExpensePage />);
   const title = screen.getByText(expense.description);
-  expect(title.className).not.toMatch(/line-clamp|truncate/);
+  expect(title).toHaveClass('line-clamp-2');
   expect(title.closest('button')).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(title);
+  expect(title.className).not.toMatch(/line-clamp|truncate/);
   expect(title.closest('button')).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText('2028/2/29')).toBeVisible();
   expect(screen.getByText(/2028年2月29日/)).toBeVisible();
@@ -148,6 +149,8 @@ it('keeps a cached list expanded during background reads and uses the same calen
     'aria-expanded',
     'true'
   );
+  fireEvent.click(title);
+  expect(title).toHaveClass('line-clamp-2');
   reads.rows.mockReturnValue({ data: [], refetch: reads.retry });
   view.rerender(<ExpensePage />);
   expect(screen.getByText('noExpenses')).toBeVisible();
