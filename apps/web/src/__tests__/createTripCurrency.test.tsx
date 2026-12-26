@@ -15,6 +15,7 @@ import jp from '@/i18n/messages/jp.json';
 
 vi.unmock('next-intl');
 const h = vi.hoisted(() => ({
+  userId: 'user-1',
   preferred: 'TWD',
   desktop: true,
   online: true,
@@ -37,7 +38,7 @@ vi.mock('@/lib/productEvents', () => ({ trackProductEvent: vi.fn() }));
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => h.desktop }));
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => h.online }));
 vi.mock('@/hooks/queries', () => ({
-  useCurrentUser: () => ({ data: { preferred_currency: h.preferred } }),
+  useCurrentUser: () => ({ data: { id: h.userId, preferred_currency: h.preferred } }),
   useFriends: () => ({
     data: { friends: h.friends },
     isPending: false,
@@ -70,6 +71,8 @@ beforeEach(() => {
     }
   );
   vi.clearAllMocks();
+  h.userId = 'user-1';
+  localStorage.clear();
   h.desktop = true;
   h.preferred = 'TWD';
   h.online = true;
@@ -601,3 +604,33 @@ it.each(Object.entries(catalogs))(
     await expectNoSeriousAxeViolations(document.body);
   }
 );
+
+it('uses the last created ledger on this device, never a cancelled choice or another account', async () => {
+  const user = userEvent.setup();
+  const first = mount();
+  await ready();
+  await choose('USD');
+  await user.type(name(), 'Boston');
+  await user.click(create());
+  await waitFor(() => expect(h.success).toHaveBeenCalledOnce());
+  first.unmount();
+  const next = mount();
+  await ready();
+  expect(field()).toHaveTextContent('USD');
+  await choose('JPY');
+  next.unmount();
+  const another = mount();
+  await ready();
+  expect(field()).toHaveTextContent('USD');
+  another.unmount();
+  h.userId = 'user-2';
+  const switched = mount();
+  await ready();
+  expect(field()).toHaveTextContent('TWD');
+  switched.unmount();
+  h.userId = 'user-1';
+  h.read.mockResolvedValue(success(false));
+  mount();
+  await ready();
+  expect(field()).toHaveTextContent('TWD');
+});

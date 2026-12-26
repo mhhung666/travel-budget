@@ -19,7 +19,8 @@ import {
   serializeExpenseDraft,
   type ExpenseDraftSnapshot,
 } from '@/lib/expenseDraftStorage';
-import { getPinnedRate, getTripDefaultCurrency } from '@/lib/tripCurrency';
+import { expenseDefaults } from '@/lib/entryDefaults';
+import { getPinnedRate } from '@/lib/tripCurrency';
 import { toDateInputValue, toLocalDateInputValue } from '@/lib/dateInput';
 import type {
   Expense,
@@ -57,6 +58,8 @@ interface UseExpenseFormArgs {
   mode: 'add' | 'edit';
   /** 草稿以旅行為單位各存一份；新增模式才會寫入。 */
   tripId: string;
+  /** Canonical ID shared between the URL code and freshly created trips. */
+  defaultsTripId?: string;
   open: boolean;
   members: Member[];
   currentUser: { id: string } | null;
@@ -108,6 +111,7 @@ export function useExpenseForm({
   baseCurrency = 'TWD',
   mode,
   tripId,
+  defaultsTripId = tripId,
   open,
   members,
   currentUser,
@@ -186,7 +190,12 @@ export function useExpenseForm({
   const buildAddDefaults = useCallback(
     (fresh = false): ExpenseDraftSnapshot => {
       const activity = fresh ? undefined : initialActivity;
-      const defaultCurrency = getTripDefaultCurrency(currencySettings, baseCurrency);
+      const { currency: defaultCurrency, category } = expenseDefaults(
+        currentUser?.id,
+        defaultsTripId,
+        baseCurrency,
+        currencySettings
+      ).read();
       const pinnedRate = getPinnedRate(currencySettings, defaultCurrency, baseCurrency);
       const splitState: SplitState = {};
       members.forEach((m) => {
@@ -201,7 +210,7 @@ export function useExpenseForm({
           exchange_rate:
             defaultCurrency === baseCurrency ? '1.0' : pinnedRate != null ? String(pinnedRate) : '',
           description: fresh ? '' : (activity?.description ?? initialDescription ?? ''),
-          category: activity?.category ?? DEFAULT_CATEGORY,
+          category: activity?.category ?? category,
           date: activity?.date ?? toLocalDateInputValue(),
         },
         splitMode: 'equal',
@@ -212,7 +221,15 @@ export function useExpenseForm({
         attachments: [],
       };
     },
-    [members, currentUser, initialActivity, initialDescription, currencySettings, baseCurrency]
+    [
+      members,
+      currentUser,
+      initialActivity,
+      initialDescription,
+      currencySettings,
+      baseCurrency,
+      defaultsTripId,
+    ]
   );
 
   /**
@@ -314,9 +331,9 @@ export function useExpenseForm({
         setMoneyBaseline(baselineRef.current);
         setDraftRestored(false);
       } else {
-        // Add mode: Initialize with defaults（今天、旅程預設幣別（未設定則基準幣）、平分全員）；
+        // 新增時帶入這趟上次記帳的幣別與分類，第一次則沿用旅程設定。
         // 描述可由呼叫端預填（如清單購物項的品名，「勾完→記一筆」）。
-        // 匯率預填順序：旅程自訂匯率 → 即時匯率（fetch 回來後補）→ 1.0。
+        // 匯率以旅程自訂值為優先，其次是即時匯率，僅基準幣使用 1.0。
         const defaults = buildAddDefaults(continued.current);
         baselineRef.current = defaults;
         // 上次未完成的內容優先帶回；成員可能已異動，分帳狀態要對齊目前成員。
@@ -332,7 +349,8 @@ export function useExpenseForm({
       // 只在匯率仍為空值（使用者沒動過）時補，避免蓋掉手動輸入。
       fetchExchangeRates().then((rates) => {
         if (mode !== 'add' || !rates) return;
-        const defaultCurrency = getTripDefaultCurrency(currencySettings, baseCurrency);
+        const defaultCurrency = baselineRef.current?.form.currency;
+        if (!defaultCurrency) return;
         if (defaultCurrency === baseCurrency) return;
         if (getPinnedRate(currencySettings, defaultCurrency, baseCurrency) != null) return;
         const live = rates[defaultCurrency];
@@ -626,6 +644,8 @@ export function useExpenseForm({
     splitWarning,
     preserveMoney,
     buildSubmitData,
+    saveDefaults: expenseDefaults(currentUser?.id, defaultsTripId, baseCurrency, currencySettings)
+      .save,
     handleModeChange,
     handleSplitToggle,
     handleValueChange,

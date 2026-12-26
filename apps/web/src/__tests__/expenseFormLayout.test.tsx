@@ -558,6 +558,10 @@ it('queues a shortcut once, waits for acknowledgement and starts a clean second 
   expect(onClose).not.toHaveBeenCalled();
   expect(description).toHaveValue('');
   expect(amount).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'category.transportation' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
   await user.click(screen.getByRole('button', { name: 'form.quick.coffee' }));
   await user.type(amount, '80');
   await user.click(screen.getByRole('button', { name: 'add' }));
@@ -678,6 +682,41 @@ it('explains the single trip currency and what empty percentage shares mean', as
   await user.type(screen.getByLabelText('Amy · %'), '37.5');
   expect(screen.getByText('NT$90')).toBeVisible();
   expect(screen.getByText('NT$150')).toBeVisible();
+});
+
+it('uses the last submitted foreign currency across trip URLs but gets a fresh rate', async () => {
+  const user = userEvent.setup();
+  const props = {
+    defaultsTripId: 'canonical',
+    currencySettings: {
+      default_currency: 'TWD',
+      currencies: [
+        { code: 'JPY', rate: null },
+        { code: 'TWD', rate: null },
+      ],
+    },
+  };
+  const onSubmit = vi.fn();
+  const view = renderForm({ ...props, onSubmit, tripId: 'short-code' });
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.scrollIntoView ??= () => {};
+  await user.click(screen.getByRole('combobox', { name: 'currency' }));
+  await user.click(screen.getByRole('option', { name: /JPY/ }));
+  await user.type(screen.getByLabelText('amount'), '100');
+  await user.type(screen.getByLabelText('form.description'), 'Tokyo');
+  fireEvent.change(screen.getByLabelText('form.exchangeRate'), { target: { value: '0.18' } });
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({ currency: 'JPY', exchange_rate: '0.18' })
+  );
+  view.unmount();
+  renderForm({ ...props, tripId: 'canonical' });
+  expect(screen.getByRole('combobox', { name: 'currency' })).toHaveTextContent('JPY');
+  await waitFor(() =>
+    expect(screen.getByLabelText('form.exchangeRate')).toHaveValue(0.2156789012345)
+  );
+  expect(screen.getByLabelText('form.description')).toHaveValue('');
+  expect(screen.getByLabelText('amount')).toHaveValue('');
 });
 
 it('keeps the rate editable beside the amount and removes the reference date for manual edits', async () => {

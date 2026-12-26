@@ -34,6 +34,7 @@ interface ExpenseFormSheetProps {
   personalBudget?: { total: number | null; spent: number };
   mode: 'add' | 'edit';
   tripId: string;
+  defaultsTripId?: string;
   open: boolean;
   onClose: () => void;
   onSubmit: (data: ExpenseFormData) => Promise<void | ExpenseSubmission>;
@@ -83,6 +84,7 @@ export default function ExpenseFormSheet({
   personalBudget,
   mode,
   tripId,
+  defaultsTripId,
   open,
   onClose,
   onSubmit,
@@ -164,6 +166,7 @@ export default function ExpenseFormSheet({
     splitWarning,
     preserveMoney,
     buildSubmitData,
+    saveDefaults,
     handleModeChange,
     handleSplitToggle,
     handleValueChange,
@@ -181,6 +184,7 @@ export default function ExpenseFormSheet({
     baseCurrency,
     mode,
     tripId,
+    defaultsTripId,
     open,
     members,
     currentUser,
@@ -262,6 +266,7 @@ export default function ExpenseFormSheet({
     setSubmitting(true);
     try {
       const submission = await onSubmit(data);
+      if (draftEnabled) saveDefaults(data);
       const offline = submission?.wasOffline ?? !online;
       const title = tOffline(offline ? 'queuedTitle' : 'savingExpense');
       const resultTitle = (outcome: ExpenseOutcome) =>

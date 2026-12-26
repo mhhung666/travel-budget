@@ -495,6 +495,7 @@ export function TripSpaceShell({
                 initialActivity={addExpenseDialog.data?.activity}
                 initialDescription={addExpenseDialog.data?.description}
                 currencySettings={trip?.currency_settings ?? null}
+                defaultsTripId={trip?.id}
                 tripName={trip?.name}
               />
               {!formReady && <QueryReadDialog query={formQuery} onClose={closeAddExpense} />}

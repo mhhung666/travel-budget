@@ -2,6 +2,7 @@
 import { ledgerErrorMessage } from '@/lib/ledgerErrorMessage';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
+import { lastTripCurrency, rememberTripCurrency } from '@/lib/entryDefaults';
 import { captureConfirmedWebScope } from '@/lib/confirmedWebWrites';
 import { useTripCreationConfirmation } from '@/hooks/useTripCreationConfirmation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -118,6 +119,8 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
   const capabilityReady = online && capabilities.isSuccess && capabilities.fetchStatus === 'idle';
   const account = useCurrentUser(open && online && !confirmation.frozen);
   const suggested = account.data?.preferred_currency;
+  const userId = account.data?.id;
+  const [initialCurrency, setInitialCurrency] = useState<string | null>(null);
   const canSubmit =
     open &&
     !created &&
@@ -130,8 +133,10 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     setPickerOpen(false);
   };
   const changeCurrency = (code: string) => {
-    if (!inFlight.current && !confirmation.frozen && canChoose && codes.includes(code))
+    if (!inFlight.current && !confirmation.frozen && canChoose && codes.includes(code)) {
+      setInitialCurrency((initial) => initial ?? 'TWD');
       setBaseCurrency(code);
+    }
   };
 
   const [formData, setFormData] = useState({
@@ -163,7 +168,35 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
     });
   };
 
+  // Restore once per fresh form. Never change currency under a user who
+  // started filling the form before an account/capability read finished.
+  const hasDraft = !!(
+    formData.name ||
+    formData.description ||
+    formData.start_date ||
+    formData.end_date ||
+    destinationLocation ||
+    selectedFriends.size
+  );
+  if (
+    open &&
+    capabilityReady &&
+    userId &&
+    initialCurrency === null &&
+    confirmation.ready &&
+    !confirmation.record &&
+    !draftRetained &&
+    !pickerOpen &&
+    !submitting &&
+    !created
+  ) {
+    const code = hasDraft ? baseCurrency : lastTripCurrency(userId, codes);
+    setInitialCurrency(code);
+    setBaseCurrency(code);
+  }
+
   const resetForm = useCallback(() => {
+    setInitialCurrency(null);
     setPickerOpen(false);
     setBaseCurrency('TWD');
     setDraftRetained(false);
@@ -187,17 +220,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
       onClose();
       return;
     }
-    setDraftRetained(
-      Boolean(
-        formData.name ||
-        formData.description ||
-        formData.start_date ||
-        formData.end_date ||
-        destinationLocation ||
-        selectedFriends.size ||
-        baseCurrency !== 'TWD'
-      )
-    );
+    setDraftRetained(hasDraft || baseCurrency !== (initialCurrency ?? 'TWD'));
     onClose();
   };
 
@@ -254,6 +277,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
       // Adding friends revalidates the route. Pushing in that same transition
       // can replace the list's history entry. Wait for the sheet to unmount.
       if (fromSubmit) {
+        if (userId) rememberTripCurrency(userId, baseCurrency);
         openCreatedTrip.current = () => {
           if (mounted.current && owner()) onSuccess({ id });
         };
@@ -263,7 +287,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
       // A recovered receipt can close the dialog before its focus scope mounts.
       if (!fromSubmit) onSuccess({ id });
     },
-    [client, onClose, onSuccess, selectedFriends, acknowledge]
+    [client, onClose, onSuccess, selectedFriends, acknowledge, userId, baseCurrency]
   );
   useEffect(() => {
     if (

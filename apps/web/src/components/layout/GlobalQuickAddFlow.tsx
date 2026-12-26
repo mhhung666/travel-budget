@@ -190,6 +190,7 @@ export function GlobalExpenseForm({
       itineraryDays={itineraryDays}
       existingTags={existingTags}
       currencySettings={trip.currency_settings}
+      defaultsTripId={trip.id}
       tripName={trip.name}
       onSwitchTrip={onSwitchTrip}
     />
