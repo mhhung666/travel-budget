@@ -194,6 +194,23 @@ async function checkTripOpening(page, origin, { hashCode }) {
   assert.deepEqual(await measure(), slots, 'Resolving membership moved the active tab');
 }
 
+async function checkCardAmounts(card) {
+  const aligned = await card.locator('[data-trip-summary]').evaluate((summary) => {
+    const { right } = summary.getBoundingClientRect();
+    const values = [...summary.querySelectorAll('dd')];
+    return (
+      values.length > 0 &&
+      values.every((value) => {
+        // Measure the actual ledger amount, excluding any secondary currency estimate.
+        const range = document.createRange();
+        range.selectNodeContents(value.firstChild);
+        return Math.abs(range.getBoundingClientRect().right - right) <= 1;
+      })
+    );
+  });
+  assert(aligned, 'Share and balance must end at the same right edge of the amount column');
+}
+
 async function checkTripCreation(page, db, origin, messages, companion) {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
@@ -249,6 +266,7 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   );
   const card = page.locator(`[data-trip-card="${trip._id}"]`);
   await card.getByText(`2 ${messages.trips.members}`, { exact: true }).waitFor();
+  await checkCardAmounts(card);
 
   await page.setViewportSize({ width: 320, height: 736 });
   await page.goto(`${origin}/trips/${trip.hashCode}/checklists`);
@@ -559,6 +577,7 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   const trip = page.locator(`a.trip-card-main[href="/trips/${hashCode}"]`);
   await trip.waitFor();
   await check('trips');
+  await checkCardAmounts(page.locator('[data-trip-card]').filter({ has: trip }));
   const search = page.getByRole('searchbox', { name: messages.trips.searchTrips });
   const sort = page.getByRole('button', { name: messages.trips.sortAndFilter });
   const a = await search.boundingBox();

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode, type ComponentProps } from 'react';
+import type { ReactNode, ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -54,7 +54,7 @@ export function TripCardLayout({
       <div className="mt-auto flex min-w-0 flex-wrap items-center gap-3 pt-1">
         <div className="min-w-0 flex-[1_1_10rem]">{summary}</div>
         {shortcut && (
-          <div className="pointer-events-auto relative z-10 ml-auto min-w-0 max-w-full">
+          <div className="pointer-events-auto relative z-10 ml-auto w-28 min-w-0 max-w-full [&:not(:lang(zh))]:w-32 [&>*]:w-full">
             {shortcut}
           </div>
         )}
@@ -63,50 +63,24 @@ export function TripCardLayout({
   );
 }
 
-/** Intrinsic columns use the actual content width and tabular-digit width, including text zoom. */
-export function TripCardSummary({
-  left,
-  right,
-  characters = 7,
-}: {
-  left: ReactNode;
-  right: ReactNode;
-  characters?: number;
-}) {
-  const ref = useRef<HTMLDListElement>(null);
-  const [stacked, setStacked] = useState(true);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const [first, second] = Array.from(element.children) as HTMLElement[];
-      setStacked(second.offsetTop > first.offsetTop);
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    for (const child of element.children) observer.observe(child);
-    measure();
-    return () => observer.disconnect();
-  }, []);
+/** Align amounts to the same edge before the shortcut. At large text sizes
+ * a value can take its own line without pushing the label or action out. */
+export function TripCardSummary({ share, balance }: { share: ReactNode; balance?: ReactNode }) {
+  const row = 'flex min-w-0 flex-wrap items-baseline gap-x-2';
   return (
     <dl
-      ref={ref}
       data-trip-summary
-      data-stacked={stacked}
-      className="trip-card-summary relative grid gap-3 text-right text-xl tabular-nums [&_dd]:[overflow-wrap:anywhere]"
-      style={{
-        gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${Math.max(8, characters + 1)}ch + 12px)), 1fr))`,
-      }}
+      className="grid min-w-0 gap-y-1 text-xl tabular-nums [&_dd]:ml-auto [&_dd]:min-w-0 [&_dd]:max-w-full [&_dd]:text-right [&_dd]:[overflow-wrap:anywhere]"
     >
-      <div className="min-w-0 space-y-1">{left}</div>
-      <div className="relative min-w-0 space-y-1">{right}</div>
+      <div className={row}>{share}</div>
+      {balance && <div className={row}>{balance}</div>}
     </dl>
   );
 }
 
 export function TripCardSkeleton({ archived = false }: { archived?: boolean }) {
   const line = (width: string, height = 'h-5') => (
-    <Skeleton className={`${height} ${width} max-w-full animate-none [dl_&]:ml-auto`} />
+    <Skeleton className={`${height} ${width} max-w-full animate-none`} />
   );
   return (
     <TripCardFrame aria-hidden="true" data-trip-card-skeleton>
@@ -118,16 +92,16 @@ export function TripCardSkeleton({ archived = false }: { archived?: boolean }) {
         members={line('w-28')}
         summary={
           <TripCardSummary
-            left={
+            share={
               <>
-                {line('w-20')}
-                {line('w-28', 'h-7')}
+                <dt>{line('w-14')}</dt>
+                <dd>{line('w-24', 'h-7')}</dd>
               </>
             }
-            right={
+            balance={
               <>
-                {line('w-16')}
-                {line('w-24', 'h-6')}
+                <dt>{line('w-10')}</dt>
+                <dd>{line('w-16', 'h-6')}</dd>
               </>
             }
           />

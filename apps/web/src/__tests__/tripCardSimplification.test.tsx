@@ -1,7 +1,6 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import TripCard from '@/components/trips/TripCard';
-import { TripCardSummary } from '@/components/trips/TripCardLayout';
 import { TripsPageSkeleton } from '@/components/skeletons';
 import { cardDates, cardNumber } from '@/components/trips/tripCardFormat';
 import type { TripWithMembers } from '@/types';
@@ -99,31 +98,39 @@ it.each(['zh', 'zh-CN', 'en', 'jp'])(
     expect(cardDates(null, '2027-01-01', locale)).toBeNull();
   }
 );
-it('the observer removes the vertical divider when intrinsic columns wrap, then disconnects', () => {
-  let measure!: () => void;
-  const disconnect = vi.fn();
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(fn: () => void) {
-        measure = fn;
-      }
-      observe() {}
-      disconnect = disconnect;
-    }
+it('uses the same share row and action column for all balances, including settled and archived trips', () => {
+  const rows = [
+    { ...trip, my_balance: 0, start_date: null, end_date: null },
+    { ...trip, my_balance: -10 },
+    { ...trip, my_balance: 35 },
+    { ...trip, my_balance: 0 },
+    { ...trip, my_balance: 12, archived_at: '2026-01-01' },
+  ];
+  const { container } = render(
+    <>
+      {rows.map((row, index) => (
+        <TripCard
+          key={index}
+          trip={{ ...row, id: String(index) }}
+          onCopyCode={vi.fn()}
+          onQuickExpense={vi.fn()}
+        />
+      ))}
+    </>
   );
-  const { container, unmount } = render(<TripCardSummary left="share" right="balance" />);
-  const summary = container.querySelector('dl')!;
-  const [first, second] = Array.from(summary.children);
-  Object.defineProperty(first, 'offsetTop', { value: 0 });
-  Object.defineProperty(second, 'offsetTop', { value: 60, configurable: true });
-  act(() => measure());
-  expect(summary).toHaveAttribute('data-stacked', 'true');
-  Object.defineProperty(second, 'offsetTop', { value: 0 });
-  act(() => measure());
-  expect(summary).toHaveAttribute('data-stacked', 'false');
-  unmount();
-  expect(disconnect).toHaveBeenCalledOnce();
+  const summaries = Array.from(container.querySelectorAll('[data-trip-summary]'));
+  expect(summaries).toHaveLength(rows.length);
+  const slot = summaries[0].parentElement!.nextElementSibling!;
+  expect(slot).toBeVisible();
+  for (const [index, summary] of summaries.entries()) {
+    const share = summary.firstElementChild!;
+    expect(share.querySelector('dt')).toHaveTextContent('card.myShare');
+    expect(share.querySelector('dd')).toHaveTextContent('27,897.92 TWD');
+    expect(summary.children.length).toBe(index === 0 ? 1 : 2);
+    const action = summary.parentElement!.nextElementSibling;
+    if (rows[index].archived_at) expect(action).toBeNull();
+    else expect(action?.className).toBe(slot.className);
+  }
 });
 it('skeletons use the card slots, retain page chrome, hide unknown counts and have no controls or animation', () => {
   const { container } = render(<TripsPageSkeleton archived />);

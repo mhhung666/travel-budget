@@ -128,7 +128,11 @@ export default function TripCard({
         className="trip-card-main absolute inset-0 z-0 rounded-[14px] focus-visible:outline-none"
       />
       <TripCardLayout
-        title={<h3 className="break-words text-lg font-semibold text-foreground">{trip.name}</h3>}
+        title={
+          <h3 className="min-w-0 text-lg font-semibold text-foreground [overflow-wrap:anywhere]">
+            {trip.name}
+          </h3>
+        }
         status={
           <span
             className={
@@ -147,39 +151,24 @@ export default function TripCard({
           </span>
         }
         summary={
-          trip.my_balance === 0 ? (
-            <dl
-              data-trip-summary
-              className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-lg tabular-nums"
-            >
-              {share}
-              {phase === 'past' && (
-                <>
-                  <dt className="sr-only">{t('card.balanceLabel')}</dt>
-                  <dd className="text-sm text-muted-foreground">{t('card.noBalance')}</dd>
-                </>
-              )}
-            </dl>
-          ) : (
-            <TripCardSummary
-              characters={Math.max(
-                cardNumber(trip.my_spent, locale).length,
-                equivalent.length * 0.65,
-                cardNumber(trip.my_balance, locale).length * 0.8
-              )}
-              left={share}
-              right={
+          <TripCardSummary
+            share={share}
+            balance={
+              trip.my_balance !== 0 ? (
                 <>
                   <dt className="text-sm text-muted-foreground">
                     {t(trip.my_balance > 0 ? 'card.receive' : 'card.pay')}
                   </dt>
-                  <dd className="break-words text-base text-foreground">
-                    {money(trip.my_balance)}
-                  </dd>
+                  <dd className="text-base text-foreground">{money(trip.my_balance)}</dd>
                 </>
-              }
-            />
-          )
+              ) : phase === 'past' ? (
+                <>
+                  <dt className="sr-only">{t('card.balanceLabel')}</dt>
+                  <dd className="text-sm text-muted-foreground">{t('card.noBalance')}</dd>
+                </>
+              ) : undefined
+            }
+          />
         }
         open={
           <>

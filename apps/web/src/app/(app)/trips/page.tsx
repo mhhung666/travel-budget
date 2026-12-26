@@ -41,6 +41,9 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 
+const tripTabClass =
+  'min-h-12 min-w-0 whitespace-normal [overflow-wrap:anywhere] rounded-none border-b-2 border-transparent px-[min(1rem,2vw)] sm:px-4 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:shadow-none';
+
 function TripListClock({ now }: { now: Date }) {
   const locale = useLocale();
   return (
@@ -279,12 +282,12 @@ export default function TripsPage() {
             if (!sending.current) setTab(value);
           }}
         >
-          <TabsList className="mb-3 flex h-auto justify-start gap-2 rounded-none border-b bg-transparent p-0">
+          <TabsList className="mb-3 flex h-auto justify-start gap-1 sm:gap-2 rounded-none border-b bg-transparent p-0">
             <TabsTrigger
               ref={activeTab}
               value="active"
               disabled={archiveSending}
-              className="min-h-12 whitespace-normal rounded-none border-b-2 border-transparent px-4 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:shadow-none"
+              className={tripTabClass}
             >
               {t('tabActive')}
               {!tripsQuery.isFetching && !tripsQuery.isError ? ` (${activeTrips.length})` : ''}
@@ -293,7 +296,7 @@ export default function TripsPage() {
               ref={archivedTab}
               value="archived"
               disabled={archiveSending}
-              className="min-h-12 whitespace-normal rounded-none border-b-2 border-transparent px-4 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:shadow-none"
+              className={tripTabClass}
             >
               {t('tabArchived')}
               {!tripsQuery.isFetching && !tripsQuery.isError ? ` (${archivedTrips.length})` : ''}
