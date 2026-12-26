@@ -165,6 +165,7 @@ it.each([
     try {
       const { view, queryClient } = renderMemberShell(false, true, count, total);
       expect(!!view.container.querySelector('.trip-summary')).toBe(show);
+      expect(!!screen.queryByText('totalSpent')).toBe(count > 1);
       if (total) expect(screen.getByRole('progressbar')).toBeVisible();
       view.unmount();
       queryClient.clear();

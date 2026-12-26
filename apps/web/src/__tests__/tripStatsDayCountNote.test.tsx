@@ -5,9 +5,8 @@ import userEvent from '@testing-library/user-event';
 import TripStatsView from '@/components/stats/TripStatsView';
 import type { TripStatsData } from '@/types';
 
-vi.mock('@/components/stats/ExpenseHistogram', () => ({ default: () => null }));
+vi.mock('@/components/stats/ExpenseHistogram', () => ({ default: () => <div>chart</div> }));
 vi.mock('@/components/stats/MemberSpendRanking', () => ({ default: () => <div>ranking</div> }));
-vi.mock('@/components/stats/DailySpendCard', () => ({ default: () => null }));
 
 afterEach(cleanup);
 
@@ -43,6 +42,82 @@ describe('TripStatsView', () => {
     view.rerender(<TripStatsView stats={base} />);
     expect(screen.getByText('ranking')).toBeVisible();
     expect(screen.getByText('avgPerPersonPerDay')).toBeVisible();
+  });
+
+  it('merges a matching solo day while keeping its name and the payment date separate', async () => {
+    const user = userEvent.setup();
+    const day = { dayId: 'd', dayNumber: 1, title: 'Tainan', count: 1, total: 123 };
+    const expense = {
+      id: '1',
+      date: '2028-02-29',
+      description: 'Lunch',
+      amount: 123,
+      tripName: 'Taiwan',
+    };
+    const food = { category: 'food', total: 123, count: 1, details: [expense] };
+    const solo = {
+      ...base,
+      memberCount: 1,
+      avgPerPersonPerDay: 123,
+      dailySpend: [day],
+      categoryStats: [food],
+    };
+    const view = render(<TripStatsView stats={solo} />);
+    expect(screen.getByText(/Tainan/)).toBeVisible();
+    expect(screen.getByText('daysFromExpenseDates')).toBeVisible();
+    expect(screen.queryByText('dailySpend')).toBeNull();
+    const trend = screen.getByText(/expenseHistogram/);
+    expect(trend.querySelector('time')).toHaveAttribute('datetime', expense.date);
+    expect(trend.closest('details')).not.toHaveAttribute('open');
+    expect(screen.getByText('chart')).not.toBeVisible();
+    await user.click(trend);
+    expect(screen.getByText('chart')).toBeVisible();
+
+    // A different payment date does not imply a different itinerary day.
+    view.rerender(
+      <TripStatsView
+        stats={{
+          ...solo,
+          totalExpenses: 2,
+          dayCount: 2,
+          avgPerPersonPerDay: 61.5,
+          dailySpend: [{ ...day, count: 2 }],
+          categoryStats: [
+            {
+              ...food,
+              count: 2,
+              details: [
+                { ...expense, amount: 120 },
+                { ...expense, amount: 3, id: '2', date: '2028-03-01' },
+              ],
+            },
+          ],
+        }}
+      />
+    );
+    expect(screen.queryByText(/expenseHistogram/)).toBeNull();
+    expect(screen.getByText('chart')).toBeVisible();
+    expect(screen.getByText('soloDailyAverage')).toBeVisible();
+    expect(screen.queryByText('dailySpend')).toBeNull();
+
+    // Splits, missing links and days with zero spend must stay visible.
+    view.rerender(
+      <TripStatsView
+        stats={{
+          ...solo,
+          dailySpend: [
+            { ...day, count: 0, total: 0 },
+            { ...day, dayId: null, dayNumber: null, title: '' },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText('dailySpend')).toBeVisible();
+    expect(screen.getByText('unlinkedDay')).toBeVisible();
+    expect(screen.getByText(/Tainan/)).toBeVisible();
+    view.rerender(<TripStatsView stats={{ ...solo, memberCount: 2 }} />);
+    expect(screen.getByText('dailySpend')).toBeVisible();
+    expect(screen.queryByText(/expenseHistogram/)).toBeNull();
   });
 
   it('explains an undated trip counts days from expense dates and keeps decimals', () => {

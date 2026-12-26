@@ -1,9 +1,11 @@
 'use client';
 
 import { Wallet } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 
 interface StatsSummaryCardProps {
+  children?: ReactNode;
   totalAmount: number;
   totalExpenses: number;
   formatCurrency: (amount: number) => string;
@@ -11,6 +13,7 @@ interface StatsSummaryCardProps {
 }
 
 export default function StatsSummaryCard({
+  children,
   totalAmount,
   totalExpenses,
   formatCurrency,
@@ -34,6 +37,7 @@ export default function StatsSummaryCard({
             · {t('expenseCount', { count: totalExpenses })}
           </span>
         </div>
+        {children}
       </CardContent>
     </Card>
   );

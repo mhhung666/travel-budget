@@ -225,14 +225,12 @@ export function TripSpaceShell({
   }, [isMemberReady, openAddExpense]);
 
   const { total, totalSpent } = budgetProgress;
-  // A solo trip's unbudgeted share is already the headline on Analysis.
-  // Keep any actual budget progress, category settings or currency estimate.
+  // On solo Analysis the headline already includes the share. Budget
+  // progress and a second currency still have their own meaning.
   const hideRepeatedShare =
-    pathname === ROUTES.TRIP_STATS(tripId) &&
-    memberCount === 1 &&
-    total === null &&
-    !trip?.budget?.categories?.length &&
-    estimate?.spent == null;
+    pathname === ROUTES.TRIP_STATS(tripId) && memberCount === 1 && estimate?.spent == null;
+  const showBudgetSummary =
+    !hideRepeatedShare || total !== null || !!trip?.budget?.categories?.length;
   const overBudget = total !== null && totalSpent > total;
   const percent = total !== null && total > 0 ? Math.min((totalSpent / total) * 100, 100) : 0;
 
@@ -397,7 +395,7 @@ export function TripSpaceShell({
             </div>
 
             {/* 個人資訊不出現在公開分享：只有正式成員看到自己的分攤支出與預算。 */}
-            {isMember && !hideRepeatedShare && (
+            {isMember && showBudgetSummary && (
               <div
                 ref={summaryRef}
                 className={cn(
@@ -412,21 +410,23 @@ export function TripSpaceShell({
                   className="container mx-auto flex min-h-11 w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 text-left text-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [overflow-wrap:anywhere]"
                 >
                   {/* 口徑：每筆支出分攤給本人的金額，不含代墊他人的部分（見結算頁）。 */}
-                  <span className="min-w-0 text-muted-foreground" title={tBudget('shareHint')}>
-                    {tBudget('totalSpent')}{' '}
-                    <span className="font-semibold tabular-nums text-foreground">
-                      {formatCurrency(totalSpent, trip?.ledger?.baseCurrency ?? 'TWD', locale)}
-                    </span>
-                    {estimate?.spent != null && (
-                      <span
-                        className="ml-2 inline-block text-xs tabular-nums"
-                        title={tBudget('paceHistorical')}
-                      >
-                        <span className="sr-only">{tBudget('paceHistorical')} </span>
-                        {tripEstimate(estimate.spent, estimate.currency, locale)}
+                  {!hideRepeatedShare && (
+                    <span className="min-w-0 text-muted-foreground" title={tBudget('shareHint')}>
+                      {tBudget('totalSpent')}{' '}
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {formatCurrency(totalSpent, trip?.ledger?.baseCurrency ?? 'TWD', locale)}
                       </span>
-                    )}
-                  </span>
+                      {estimate?.spent != null && (
+                        <span
+                          className="ml-2 inline-block text-xs tabular-nums"
+                          title={tBudget('paceHistorical')}
+                        >
+                          <span className="sr-only">{tBudget('paceHistorical')} </span>
+                          {tripEstimate(estimate.spent, estimate.currency, locale)}
+                        </span>
+                      )}
+                    </span>
+                  )}
                   <span className="flex min-w-0 items-center gap-1 text-sm font-medium tabular-nums">
                     {total !== null ? (
                       <span className={overBudget ? 'text-destructive-text' : 'text-foreground'}>

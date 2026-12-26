@@ -7,6 +7,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { TripStatsData } from '@/types';
 import { formatCurrency as formatMoney } from '@/constants/currencies';
 import { dateFromLocalDateKey } from '@/lib/tripStatus';
+import { dayHeading } from '@/lib/itineraryDayTitle';
 import { intlLocale } from '@/lib/relativeTime';
 import StatsSummaryCard from './StatsSummaryCard';
 import CategoryStats from './CategoryStats';
@@ -63,42 +64,86 @@ export default function TripStatsView({ stats }: TripStatsViewProps) {
     stats.memberSpends.some(
       (row) => row.paid !== stats.totalAmount || row.share !== stats.totalAmount
     );
-  const showDays = stats.dailySpend.length > 0;
+  const daysNote = stats.dayCountSource === 'expenseDates' ? t('daysFromExpenseDates') : undefined;
+  // An itinerary day and a payment date can differ. Fold each independently,
+  // and never discard an unlinked bucket or a day with no recorded spend.
+  const day = stats.dailySpend.length === 1 ? stats.dailySpend[0] : undefined;
+  const dayLabel =
+    solo &&
+    day?.dayId &&
+    day.dayNumber != null &&
+    day.count > 0 &&
+    day.total === stats.totalAmount &&
+    day.count === stats.totalExpenses
+      ? dayHeading(t('dayLabel', { dayNumber: day.dayNumber }), day.title)
+      : undefined;
+  const showDays = stats.dailySpend.length > 0 && !dayLabel;
+  const firstDate = stats.categoryStats[0]?.details[0]?.date;
+  const onePaymentDate =
+    solo &&
+    firstDate &&
+    stats.categoryStats.every(({ details }) => details.every(({ date }) => date === firstDate));
   const formatCurrency = (amount: number) => formatMoney(amount, baseCurrency, locale);
 
   const formatDate = (date: string) =>
     dateFromLocalDateKey(date)?.toLocaleDateString(intlLocale(locale)) ?? date;
 
+  const histogram = (
+    <ExpenseHistogram
+      categoryStats={stats.categoryStats}
+      startDate=""
+      endDate=""
+      formatCurrency={formatCurrency}
+      t={t}
+      locale={locale}
+      cardGradient=""
+      hint={t('trendByPaymentDate')}
+    />
+  );
+
   return (
     <div className="[overflow-wrap:anywhere]">
       {/* 總額 + 成員/天數/平均每人每日 */}
-      <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className={repeatAverage ? 'mb-4' : 'mb-6 grid grid-cols-1 gap-4 md:grid-cols-12'}>
         <div className="md:col-span-5">
           <StatsSummaryCard
             totalAmount={stats.totalAmount}
             totalExpenses={stats.totalExpenses}
             formatCurrency={formatCurrency}
             t={t}
-          />
+          >
+            {repeatAverage && stats.dayCount > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 text-sm">
+                <CalendarDays size={14} aria-hidden />
+                <span>
+                  {t('days')} {stats.dayCount}
+                </span>
+                {daysNote && <span>{daysNote}</span>}
+              </div>
+            )}
+            {dayLabel && <div className="mt-1 text-sm">{dayLabel}</div>}
+          </StatsSummaryCard>
         </div>
-        <div className="flex flex-wrap gap-3 md:col-span-7">
-          {!solo && (
-            <MetricTile icon={Users} label={t('members')} value={String(stats.memberCount)} />
-          )}
-          <MetricTile
-            icon={CalendarDays}
-            label={t('days')}
-            value={String(stats.dayCount)}
-            note={stats.dayCountSource === 'expenseDates' ? t('daysFromExpenseDates') : undefined}
-          />
-          {!repeatAverage && stats.dayCount > 0 && (
+        {!repeatAverage && (
+          <div className="flex flex-wrap gap-3 md:col-span-7">
+            {!solo && (
+              <MetricTile icon={Users} label={t('members')} value={String(stats.memberCount)} />
+            )}
             <MetricTile
-              icon={TrendingUp}
-              label={t(solo ? 'soloDailyAverage' : 'avgPerPersonPerDay')}
-              value={formatCurrency(stats.avgPerPersonPerDay)}
+              icon={CalendarDays}
+              label={t('days')}
+              value={String(stats.dayCount)}
+              note={daysNote}
             />
-          )}
-        </div>
+            {stats.dayCount > 0 && (
+              <MetricTile
+                icon={TrendingUp}
+                label={t(solo ? 'soloDailyAverage' : 'avgPerPersonPerDay')}
+                value={formatCurrency(stats.avgPerPersonPerDay)}
+              />
+            )}
+          </div>
+        )}
       </div>
 
       {/* 付款排行 + 每日花費（按行程日聚合，與按付款日的趨勢圖分別標示；無行程日時 DailySpendCard 不渲染） */}
@@ -109,24 +154,24 @@ export default function TripStatsView({ stats }: TripStatsViewProps) {
           {showRanking && (
             <MemberSpendRanking memberSpends={stats.memberSpends} formatCurrency={formatCurrency} />
           )}
-          <DailySpendCard dailySpend={stats.dailySpend} formatCurrency={formatCurrency} />
+          {showDays && (
+            <DailySpendCard dailySpend={stats.dailySpend} formatCurrency={formatCurrency} />
+          )}
         </div>
       )}
 
       {/* 趨勢圖 + 分類統計並排 */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div>
-          <ExpenseHistogram
-            categoryStats={stats.categoryStats}
-            startDate=""
-            endDate=""
-            formatCurrency={formatCurrency}
-            t={t}
-            locale={locale}
-            cardGradient=""
-            hint={t('trendByPaymentDate')}
-          />
-        </div>
+      <div className={onePaymentDate ? 'space-y-4' : 'grid grid-cols-1 gap-6 lg:grid-cols-2'}>
+        {onePaymentDate ? (
+          <details className="rounded-xl border">
+            <summary className="min-h-11 cursor-pointer rounded-xl px-4 py-3 text-sm font-medium">
+              {t('expenseHistogram')} · <time dateTime={firstDate}>{formatDate(firstDate)}</time>
+            </summary>
+            {histogram}
+          </details>
+        ) : (
+          <div>{histogram}</div>
+        )}
         <div>
           <CategoryStats
             categoryStats={stats.categoryStats}
