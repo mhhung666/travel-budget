@@ -143,7 +143,9 @@ export async function verifyItineraryLedgerBrowser({
     }
   }
   await runIsolated('zh', 'dark', 390, 844, 100, true);
-  pass('Touch viewport, friend, activity, double submit, quick checklist and delayed notes');
+  pass(
+    'Touch viewport, friend, activity, double submit, quick checklist, delayed notes and amount-only entry'
+  );
 }
 
 async function checkTripCreation(page, db, origin, messages, companion) {
@@ -231,7 +233,7 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   const pending = Promise.withResolvers();
   await page.route(notes, async (route) => {
     if (route.request().method() === 'POST') await pending.promise;
-    await route.fallback();
+    await route.continue();
   });
   try {
     await page.goto(notes);
@@ -248,9 +250,32 @@ async function checkTripCreation(page, db, origin, messages, companion) {
     });
   } finally {
     pending.resolve();
-    await page.unroute(notes);
   }
   await page.getByRole('textbox', { name: messages.notes.inputLabel }).waitFor();
+  await page.unroute(notes);
+
+  await page.locator('.trip-space-header a[href$="/expenses"]').click();
+  await page.getByText(messages.expense.noExpenses, { exact: true }).waitFor();
+  await page.locator('.app-tabs button').click();
+  const amount = dialog.locator('#expense-amount');
+  await amount.waitFor();
+  assert(await amount.evaluate((el) => document.activeElement === el));
+  assert.equal(await dialog.locator('#expense-description').inputValue(), '');
+  assert.equal(await dialog.locator('#expense-date').count(), 0);
+  const selected = await dialog.locator('.expense-ticket[aria-pressed="true"]').innerText();
+  await amount.fill('130');
+  await dialog.getByRole('button', { name: messages.expense.add, exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByText(messages.offline.savedExpense, { exact: true }).first().waitFor();
+  assert.match(await page.locator('.trip-summary').innerText(), /65/);
+  const expenses = await db.collection('expenses').find({ trip: trip._id }).toArray();
+  assert.equal(expenses.length, 1);
+  assert.equal(expenses[0].description, selected.trim());
+  assert.equal(expenses[0].amount, 130);
+  assert.deepEqual(
+    expenses[0].splits.map((split) => split.shareAmount),
+    [65, 65]
+  );
 }
 
 async function checkOfflineBooking(browser, origin, session, { hashCode }, now, eventually) {
