@@ -1,36 +1,55 @@
 'use client';
 
-import { Trash2, AlertTriangle } from 'lucide-react';
+import { Trash2, AlertTriangle, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
 interface TripDangerZoneProps {
   onDelete: () => void;
+  onRegenerate: () => void;
+  isRegenerating: boolean;
 }
 
-export default function TripDangerZone({ onDelete }: TripDangerZoneProps) {
+export default function TripDangerZone({
+  onDelete,
+  onRegenerate,
+  isRegenerating,
+}: TripDangerZoneProps) {
   const tTrip = useTranslations('trip');
 
   return (
-    <Card className="border-destructive/30 bg-destructive/5">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-destructive text-base font-semibold flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4" />
-          {tTrip('dangerZone')}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Button
-          variant="destructive"
-          className="h-auto w-full gap-2 whitespace-normal"
-          onClick={onDelete}
-        >
-          <Trash2 className="h-4 w-4" />
-          {tTrip('deleteTrip')}
-        </Button>
-        <p className="text-xs text-muted-foreground mt-2 text-center">{tTrip('deleteWarning')}</p>
-      </CardContent>
-    </Card>
+    <details className="rounded-xl border border-destructive/30 bg-destructive/5 text-sm">
+      <summary className="min-h-12 cursor-pointer px-4 py-3 font-semibold text-destructive-text">
+        <AlertTriangle aria-hidden className="mx-2 inline size-4" />
+        {tTrip('dangerZone')}
+      </summary>
+      <div className="space-y-4 px-4 pb-4">
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-auto min-h-11 w-full gap-2 whitespace-normal"
+            onClick={onRegenerate}
+            disabled={isRegenerating}
+          >
+            <RefreshCw aria-hidden className={isRegenerating ? 'animate-spin' : undefined} />
+            {tTrip('regenerateShare')}
+          </Button>
+          <p className="mt-2 text-muted-foreground">{tTrip('regenerateShareConfirmDesc')}</p>
+        </div>
+        <div>
+          <Button
+            type="button"
+            variant="destructive"
+            className="h-auto min-h-11 w-full gap-2 whitespace-normal"
+            onClick={onDelete}
+          >
+            <Trash2 aria-hidden className="size-4" />
+            {tTrip('deleteTrip')}
+          </Button>
+          <p className="mt-2 text-muted-foreground">{tTrip('deleteWarning')}</p>
+        </div>
+      </div>
+    </details>
   );
 }

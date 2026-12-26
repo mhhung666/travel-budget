@@ -1368,6 +1368,8 @@
       }
     },
     "virtualMemberAdded": "Virtual member added",
+    "invite": "Invite members",
+    "inviteByLink": "Invite link",
     "addFriends": "Add from friends",
     "addFriendsHint": "Pick from your friends to add them straight to this trip.",
     "noFriendsToAdd": "No friends to add (they're all already in the trip, or you have no friends yet).",

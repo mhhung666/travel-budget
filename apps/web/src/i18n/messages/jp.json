@@ -1268,6 +1268,8 @@
     "addVirtualMemberHint": "仮想メンバーはアカウント登録したくない旅行仲間向けです。割り勘に参加できますが、ログインはできません。",
     "virtualMemberName": "メンバー名",
     "virtualMemberAdded": "仮想メンバーを追加しました",
+    "invite": "メンバーを招待",
+    "inviteByLink": "招待リンク",
     "addFriends": "友達から追加",
     "addFriendsHint": "友達を選んで、この旅行に直接追加します。",
     "noFriendsToAdd": "追加できる友達がいません（全員すでに参加済みか、友達がいません）。",

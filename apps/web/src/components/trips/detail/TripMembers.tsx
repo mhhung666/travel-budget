@@ -1,6 +1,8 @@
 'use client';
 
-import { UserPlus, Users, Shield, UserMinus, ShieldCheck, Link } from 'lucide-react';
+import { ShareCode } from '../ShareCode';
+import { useId, useState } from 'react';
+import { ChevronDown, UserPlus, Users, Shield, UserMinus, ShieldCheck, Link } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Member, User } from '@/types';
 
@@ -13,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface TripMembersProps {
+  tripHashCode: string;
   members: Member[];
   currentUser: User | null;
   isCurrentUserAdmin: boolean;
@@ -25,6 +28,7 @@ interface TripMembersProps {
 }
 
 export default function TripMembers({
+  tripHashCode,
   members,
   currentUser,
   isCurrentUserAdmin,
@@ -37,6 +41,11 @@ export default function TripMembers({
 }: TripMembersProps) {
   const tMember = useTranslations('member');
   const tCommon = useTranslations('common');
+  const [invite, setInvite] = useState(false);
+  const [share, setShare] = useState(false);
+  const actionsId = useId();
+  const actionStyle =
+    'h-auto min-h-11 min-w-0 justify-start gap-2 whitespace-normal px-3 text-left [overflow-wrap:anywhere]';
 
   return (
     <Card>
@@ -49,30 +58,62 @@ export default function TripMembers({
         </div>
       </CardHeader>
       <CardContent className="pt-0 p-4 sm:p-6">
-        {/* 從好友挑選加入（任何成員皆可，等同分享邀請連結） */}
-        {currentUser && onAddFriends && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onAddFriends}
-            className="mb-2 h-auto w-full whitespace-normal"
-          >
-            <Users className="mr-2 h-4 w-4" />
-            {tMember('addFriends')}
-          </Button>
-        )}
-
-        {/* 新增虛擬成員按鈕 */}
-        {isCurrentUserAdmin && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onAddVirtualMember}
-            className="mb-4 h-auto w-full whitespace-normal"
-          >
-            <UserPlus className="mr-2 h-4 w-4" />
-            {tMember('addVirtualMember')}
-          </Button>
+        {currentUser && (
+          <>
+            <Button
+              type="button"
+              className="mb-3 h-auto min-h-11 w-full gap-2 whitespace-normal"
+              aria-expanded={invite}
+              aria-controls={invite ? actionsId : undefined}
+              onClick={() => {
+                setInvite(!invite);
+                setShare(false);
+              }}
+            >
+              <UserPlus aria-hidden className="size-4" />
+              {tMember('invite')}
+              <ChevronDown aria-hidden className={invite ? 'rotate-180' : undefined} />
+            </Button>
+            {invite && (
+              <div id={actionsId} className="mb-4 space-y-3">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
+                  <Button
+                    type="button"
+                    variant={share ? 'secondary' : 'outline'}
+                    className={actionStyle}
+                    aria-expanded={share}
+                    onClick={() => setShare(!share)}
+                  >
+                    <Link aria-hidden className="size-4 shrink-0" />
+                    {tMember('inviteByLink')}
+                  </Button>
+                  {onAddFriends && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={onAddFriends}
+                      className={actionStyle}
+                    >
+                      <Users aria-hidden className="size-4 shrink-0" />
+                      {tMember('addFriends')}
+                    </Button>
+                  )}
+                  {isCurrentUserAdmin && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={onAddVirtualMember}
+                      className={actionStyle}
+                    >
+                      <UserPlus aria-hidden className="size-4 shrink-0" />
+                      {tMember('addVirtualMember')}
+                    </Button>
+                  )}
+                </div>
+                {share && <ShareCode hashCode={tripHashCode} />}
+              </div>
+            )}
+          </>
         )}
 
         <div className="space-y-3">

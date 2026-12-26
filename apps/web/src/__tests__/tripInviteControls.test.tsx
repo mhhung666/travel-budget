@@ -1,15 +1,72 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ShareCode } from '@/components/trips/ShareCode';
+import TripMembers from '@/components/trips/detail/TripMembers';
+import TripDangerZone from '@/components/trips/detail/TripDangerZone';
+import type { User } from '@/types';
 import { ROUTES } from '@/constants/routes';
 
 const mocks = vi.hoisted(() => ({ trackProductEvent: vi.fn(), toast: vi.fn() }));
+vi.mock('@/components/friends', () => ({ AddFriendButton: () => null }));
 vi.mock('@/lib/productEvents', () => ({ trackProductEvent: mocks.trackProductEvent }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+it.each([true, false])(
+  'offers a single invitation entry and preserves permissions for admin=%s',
+  (isAdmin) => {
+    const friends = vi.fn();
+    const virtual = vi.fn();
+    render(
+      <TripMembers
+        tripHashCode="invite123"
+        currentUser={{ id: 'me' } as User}
+        members={[]}
+        isCurrentUserAdmin={isAdmin}
+        onAddFriends={friends}
+        onAddVirtualMember={virtual}
+        onRemoveMember={vi.fn()}
+        onToggleAdmin={vi.fn()}
+        onCopyInviteLink={vi.fn()}
+      />
+    );
+    expect(screen.queryByText('addFriends')).toBeNull();
+    expect(screen.queryByText('copyInviteLink')).toBeNull();
+    const invite = screen.getByRole('button', { name: 'invite' });
+    fireEvent.click(invite);
+    expect(invite).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'inviteByLink' }));
+    expect(screen.getByText(window.location.origin + ROUTES.JOIN('invite123'))).toBeVisible();
+    expect(friends).not.toHaveBeenCalled();
+    expect(virtual).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'addFriends' }));
+    expect(friends).toHaveBeenCalledOnce();
+    if (isAdmin) {
+      fireEvent.click(screen.getByRole('button', { name: 'addVirtualMember' }));
+      expect(virtual).toHaveBeenCalledOnce();
+    } else expect(screen.queryByText('addVirtualMember')).toBeNull();
+    fireEvent.click(invite);
+    expect(screen.queryByText('copyInviteLink')).toBeNull();
+  }
+);
+
+it('keeps destructive actions separate and only requests confirmation for the chosen action', () => {
+  const remove = vi.fn();
+  const regenerate = vi.fn();
+  render(<TripDangerZone onDelete={remove} onRegenerate={regenerate} isRegenerating={false} />);
+  expect(screen.getByText('deleteTrip')).not.toBeVisible();
+  expect(screen.getByText('regenerateShare')).not.toBeVisible();
+  fireEvent.click(screen.getByText('dangerZone'));
+  expect(regenerate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'regenerateShare' }));
+  expect(regenerate).toHaveBeenCalledOnce();
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'deleteTrip' }));
+  expect(remove).toHaveBeenCalledOnce();
 });
 
 it('shows the whole join URL, copies the current code, and omits native sharing on unsupported devices', async () => {

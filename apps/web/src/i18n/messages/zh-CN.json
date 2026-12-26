@@ -1268,6 +1268,8 @@
     "addVirtualMemberHint": "虚拟成员适用于不想注册帐号的旅伴，可参与分账但无法登录。",
     "virtualMemberName": "成员名称",
     "virtualMemberAdded": "虚拟成员已新增",
+    "invite": "邀请成员",
+    "inviteByLink": "邀请链接",
     "addFriends": "从好友加入",
     "addFriendsHint": "从你的好友中挑选，直接加入这趟旅程。",
     "noFriendsToAdd": "没有可加入的好友（好友都已在旅程中，或还没有好友）。",

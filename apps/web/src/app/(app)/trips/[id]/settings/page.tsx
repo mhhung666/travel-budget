@@ -6,7 +6,6 @@ import { useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import {
   TripMembers,
-  TripShare,
   TripArchive,
   TripCurrencySettings,
   TripDangerZone,
@@ -103,6 +102,7 @@ export default function TripSettingsPage() {
         {/* 成员管理 */}
         <div id="members" className="scroll-mt-[calc(var(--trip-space-header-height,0px)+1rem)]">
           <TripMembers
+            tripHashCode={trip.hash_code}
             members={members}
             currentUser={currentUser}
             isCurrentUserAdmin={isAdmin}
@@ -114,14 +114,6 @@ export default function TripSettingsPage() {
             onVirtualMemberClick={openVirtualConvert}
           />
         </div>
-
-        {/* 分享功能 */}
-        <TripShare
-          tripHashCode={trip.hash_code}
-          canRegenerate={isAdmin}
-          onRegenerate={() => regenerateDialog.openDialog()}
-          isRegenerating={isRegenerating}
-        />
 
         {/* 幣別設定（常用幣別／自訂匯率／預設幣別；admin 可改） */}
         <TripCurrencySettings
@@ -139,7 +131,13 @@ export default function TripSettingsPage() {
         />
 
         {/* 危险操作区 */}
-        {isAdmin && <TripDangerZone onDelete={() => deleteDialog.openDialog()} />}
+        {isAdmin && (
+          <TripDangerZone
+            onDelete={() => deleteDialog.openDialog()}
+            onRegenerate={() => regenerateDialog.openDialog()}
+            isRegenerating={isRegenerating}
+          />
+        )}
       </div>
 
       {/* Dialogs */}
