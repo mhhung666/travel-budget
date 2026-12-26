@@ -1814,6 +1814,8 @@
     "viewStats": "グループ統計",
     "viewChecklist": "チェックリスト",
     "viewActivity": "履歴",
+    "moveControlsDown": "片手操作用にボタンを下に移動",
+    "moveControlsUp": "ボタンを上に戻す",
     "more": "その他",
     "context": {
       "phase": {

@@ -1818,6 +1818,8 @@
     "viewStats": "Group stats",
     "viewChecklist": "Checklist",
     "viewActivity": "History",
+    "moveControlsDown": "Move trip controls to the bottom",
+    "moveControlsUp": "Move trip controls back to the top",
     "more": "More",
     "context": {
       "phase": {

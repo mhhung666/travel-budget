@@ -307,6 +307,51 @@ it.each([
   }
 );
 
+it('moves the same member controls, remembers the placement and keeps visitors at the top', async () => {
+  const user = userEvent.setup();
+  const toggle = async (name: string) => {
+    const trigger = screen.getByRole('button', { name: /more/ });
+    act(() => trigger.focus());
+    await user.keyboard('{Enter}');
+    const item = await screen.findByRole('menuitem', { name });
+    act(() => item.focus());
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+  };
+  const mount = (member = true) => {
+    const { view, queryClient } = renderMemberShell(true, member);
+    return {
+      root: view.container.querySelector('.trip-space'),
+      close: () => {
+        view.unmount();
+        queryClient.clear();
+      },
+    };
+  };
+  let page = mount();
+  try {
+    const notes = screen.getByRole('link', { name: 'tabs.notes' });
+    expect(page.root).not.toHaveAttribute('data-bottom-controls');
+    await toggle('moveControlsDown');
+    expect(page.root).toHaveAttribute('data-bottom-controls');
+    expect(screen.getByRole('link', { name: 'tabs.notes' })).toBe(notes);
+    page.close();
+    page = mount(false);
+    expect(page.root).not.toHaveAttribute('data-bottom-controls');
+    await user.click(screen.getByRole('button', { name: 'more' }));
+    expect(screen.queryByRole('menuitem', { name: /moveControls/ })).toBeNull();
+    await user.keyboard('{Escape}');
+    page.close();
+    page = mount();
+    expect(page.root).toHaveAttribute('data-bottom-controls');
+    await toggle('moveControlsUp');
+    expect(page.root).not.toHaveAttribute('data-bottom-controls');
+  } finally {
+    page.close();
+    localStorage.removeItem('travel-budget:bottom-trip-controls');
+  }
+});
+
 it('opens notifications from More and restores keyboard focus without marking a notification read', async () => {
   const user = userEvent.setup();
   const { view, queryClient } = renderMemberShell(false);

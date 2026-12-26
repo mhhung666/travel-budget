@@ -13,7 +13,9 @@ import type { TripWithMembers } from '@/types';
 import { TripLedgerProvider } from './LedgerCurrency';
 import { ExpenseFormSheet, BudgetDialog } from '@/components/trips/DeferredDialogs';
 import {
+  ArrowDownToLine,
   ArrowLeft,
+  ArrowUpToLine,
   Bell,
   ChevronRight,
   History,
@@ -47,6 +49,28 @@ import { NotificationBell, type InboxLauncher } from '@/components/notifications
 import { TripSpaceProvider, type AddExpensePrefill } from './TripSpaceContext';
 import { usePersonalBudget } from './usePersonalBudget';
 import { tripEstimate } from '../tripCardFormat';
+
+const bottomControlsKey = 'travel-budget:bottom-trip-controls';
+
+function useBottomControls() {
+  const [bottom, setBottom] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && localStorage.getItem(bottomControlsKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  function toggle() {
+    setBottom(!bottom);
+    try {
+      if (bottom) localStorage.removeItem(bottomControlsKey);
+      else localStorage.setItem(bottomControlsKey, '1');
+    } catch {
+      // The layout switch still works for this trip if storage is unavailable.
+    }
+  }
+  return { bottom, toggle };
+}
 
 /**
  * 行程空間殼（trips/[id]/layout.tsx 掛載，換分頁不重繪）：
@@ -108,6 +132,8 @@ export function TripSpaceShell({
   const isMember = mounted && hasMembership;
   const headerPending = !mounted || isLoading;
   const reserveMemberSpace = headerPending && authenticated;
+  const controls = useBottomControls();
+  const atBottom = mounted && !desktop && (isMember || reserveMemberSpace) && controls.bottom;
   // A card can supply its own name while opening this exact trip. Never
   // grant access, display a balance or populate the shell from the list.
   const openingName =
@@ -297,6 +323,7 @@ export function TripSpaceShell({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
+        side={atBottom ? 'top' : 'bottom'}
         className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto [overflow-wrap:anywhere]"
         onCloseAutoFocus={(event) => {
           if (inbox?.open) event.preventDefault();
@@ -332,6 +359,15 @@ export function TripSpaceShell({
             {tTrip('settings')}
           </DropdownMenuItem>
         )}
+        {isMember && !desktop && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={controls.toggle}>
+              {atBottom ? <ArrowUpToLine aria-hidden /> : <ArrowDownToLine aria-hidden />}
+              {tTrip(atBottom ? 'moveControlsUp' : 'moveControlsDown')}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -339,7 +375,11 @@ export function TripSpaceShell({
   return (
     <TripLedgerProvider value={trip?.ledger?.baseCurrency ?? null}>
       <TripSpaceProvider value={contextValue} personal={personal}>
-        <div ref={rootRef} className="trip-space flex min-h-full flex-col">
+        <div
+          ref={rootRef}
+          data-bottom-controls={atBottom || undefined}
+          className="trip-space flex min-h-full flex-col"
+        >
           {/* 空間頁首 + 分頁列 + 摘要條：sticky（行動端置頂；桌機貼在 AppShell 頂列下方） */}
           <div
             ref={stickyHeaderRef}

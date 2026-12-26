@@ -45,6 +45,7 @@ export async function verifyItineraryLedgerBrowser({
     if (touch) {
       await checkMissingTrip(tab, origin, messages);
       await checkTripOpening(tab, origin, fixture);
+      await checkBottomControls(tab, messages);
     }
     await tab.goto(`${origin}/trips`);
     await tab.evaluate(
@@ -234,6 +235,27 @@ async function checkTripOpening(page, origin, { hashCode }) {
     await resumeSettlement();
   }
   await status.waitFor({ state: 'hidden' });
+}
+
+async function checkBottomControls(page, messages) {
+  const controls = page.locator('.trip-space-title:visible');
+  await controls.locator('.trip-notes-link').waitFor();
+  const more = controls.getByRole('button', { name: messages.trip.more });
+  const nav = page.locator('.app-tabs');
+  const quick = nav.getByRole('button', { name: messages.nav.quickAdd });
+  const before = await quick.boundingBox();
+  await more.tap();
+  await page.getByRole('menuitem', { name: messages.trip.moveControlsDown }).tap();
+  await page.locator('.trip-space[data-bottom-controls]').waitFor();
+  await page.getByRole('menu').waitFor({ state: 'hidden' });
+  const bar = await controls.boundingBox();
+  assert(Math.abs(bar.y + bar.height - (await nav.boundingBox()).y) <= 1);
+  assert.deepEqual(await quick.boundingBox(), before);
+  assert.equal(await page.locator('.trip-notes-link:visible').count(), 1);
+  await more.tap();
+  await page.getByRole('menuitem', { name: messages.trip.moveControlsUp }).tap();
+  await page.locator('.trip-space[data-bottom-controls]').waitFor({ state: 'detached' });
+  assert((await controls.boundingBox()).y < bar.y);
 }
 
 async function checkCardAmounts(card) {

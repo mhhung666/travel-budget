@@ -409,6 +409,31 @@
     container: trip / inline-size;
   }
 
+  /* 單手操作沿用同一排控制項，保留原焦點、選單錨點與中央記帳鍵。 */
+  @media (width < 768px) {
+    html:has(.trip-space[data-bottom-controls]) {
+      --trip-controls-height: calc(max(48px, 3rem) + 0.5rem);
+      scroll-padding-bottom: calc(
+        var(--trip-controls-height) + 4.25rem + env(safe-area-inset-bottom)
+      );
+    }
+
+    .trip-space[data-bottom-controls] {
+      padding-bottom: var(--trip-controls-height);
+    }
+
+    .trip-space[data-bottom-controls] .trip-space-title {
+      position: fixed;
+      z-index: 40;
+      inset-inline: 0;
+      bottom: calc(4rem + env(safe-area-inset-bottom));
+      height: var(--trip-controls-height);
+      padding: 0 0.5rem 0.5rem;
+      border-top: 1px solid hsl(var(--border));
+      background: hsl(var(--background));
+    }
+  }
+
   .trip-space[data-short-viewport] .trip-space-header {
     position: static;
   }

@@ -1814,6 +1814,8 @@
     "viewStats": "群组统计",
     "viewChecklist": "清单",
     "viewActivity": "历史记录",
+    "moveControlsDown": "单手操作，将按钮移到底部",
+    "moveControlsUp": "将按钮移回顶部",
     "more": "更多",
     "context": {
       "phase": {
