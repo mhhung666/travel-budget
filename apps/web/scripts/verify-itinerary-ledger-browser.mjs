@@ -87,7 +87,7 @@ export async function verifyItineraryLedgerBrowser({
       assert.deepEqual(violations, [], `${stage} accessibility: ${JSON.stringify(violations)}`);
     };
     await walkTrip(tab, fixture, messages, eventually, check);
-    if (touch) await checkTripCreation(tab, db, origin, messages, companion);
+    if (touch) await checkTripCreation(tab, db, origin, messages, companion, fixture);
   };
 
   // Use clean browser storage for every case. Drafts and cached trip data from
@@ -237,7 +237,7 @@ async function checkCardAmounts(card) {
   assert(aligned, 'Share and balance must end at the same right edge of the amount column');
 }
 
-async function checkTripCreation(page, db, origin, messages, companion) {
+async function checkTripCreation(page, db, origin, messages, companion, fixture) {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
   const title = 'Travel with a friend ' + companion.toHexString().slice(-6);
@@ -298,6 +298,16 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   const card = page.locator(`[data-trip-card="${trip._id}"]`);
   await card.getByText(`2 ${messages.trips.members}`, { exact: true }).waitFor();
   await checkCardAmounts(card);
+
+  // Search puts both "Travel with a friend" and "TEST 東京自由行" in regular
+  // cards. Compare the empty trip against a real share and balance.
+  await page.getByRole('searchbox', { name: messages.trips.searchTrips }).fill('T');
+  await page.getByTestId('journey-pass').waitFor({ state: 'hidden' });
+  const other = page.locator(`[data-trip-card="${fixture.tripId}"]`);
+  await other.locator('[data-trip-summary] dd').nth(1).waitFor();
+  assert.equal(await card.locator('[data-trip-summary] dd').count(), 1);
+  await checkCardAmounts(other);
+  assert.equal((await card.boundingBox()).height, (await other.boundingBox()).height);
 
   await page.setViewportSize({ width: 320, height: 736 });
   await page.goto(`${origin}/trips/${trip.hashCode}/checklists`);

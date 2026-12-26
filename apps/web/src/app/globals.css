@@ -549,6 +549,42 @@
     box-shadow: 0 0 0 3px var(--travel-surface);
   }
 
+  /* 實卡與骨架共用行高。金額欄會隨快捷換行而變寬，依欄寬預留空間，
+     不固定整卡高度，避免大字或長標題被裁掉、撐高其他列。 */
+  .trip-card {
+    container: trip-card / inline-size;
+  }
+
+  @container trip-card (width < 18.5rem) {
+    .trip-card-meta {
+      min-height: 2.75rem;
+    }
+  }
+
+  @container trip-card (width < 25rem) {
+    .trip-card-meta:lang(en) {
+      min-height: 2.75rem;
+    }
+  }
+
+  .trip-card-amounts {
+    container: trip-amounts / inline-size;
+  }
+
+  [data-trip-summary] {
+    min-height: 3.5rem;
+  }
+
+  @container trip-amounts (width < 14rem) {
+    [data-trip-summary] {
+      min-height: 4.75rem;
+    }
+
+    [data-trip-summary]:lang(ja) {
+      min-height: 6rem;
+    }
+  }
+
   /* 主區觸發整卡回饋；更多與快捷保留自己的焦點和點擊範圍。 */
   .trip-card-main {
     -webkit-tap-highlight-color: transparent;

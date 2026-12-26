@@ -130,7 +130,7 @@ export default function TripCard({
       />
       <TripCardLayout
         title={
-          <h3 className="min-w-0 text-lg font-semibold text-foreground [overflow-wrap:anywhere]">
+          <h3 className="min-w-0 text-lg font-semibold leading-6 text-foreground [overflow-wrap:anywhere]">
             {trip.name}
           </h3>
         }

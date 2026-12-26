@@ -46,13 +46,13 @@ export function TripCardLayout({
         </div>
         <div className="pointer-events-auto relative z-10 shrink-0">{more}</div>
       </div>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted-foreground">
+      <div className="trip-card-meta flex flex-wrap content-center items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
         <div>{status}</div>
         <div>{dates}</div>
         <div>{members}</div>
       </div>
       <div className="mt-auto flex min-w-0 flex-wrap items-center gap-3 pt-1">
-        <div className="min-w-0 flex-[1_1_10rem]">{summary}</div>
+        <div className="trip-card-amounts min-w-0 flex-[1_1_10rem]">{summary}</div>
         {shortcut && (
           <div className="pointer-events-auto relative z-10 ml-auto w-28 min-w-0 max-w-full [&:not(:lang(zh))]:w-32 [&>*]:w-full">
             {shortcut}
@@ -70,7 +70,7 @@ export function TripCardSummary({ share, balance }: { share: ReactNode; balance?
   return (
     <dl
       data-trip-summary
-      className="grid min-w-0 gap-y-1 text-xl tabular-nums [&_dd]:ml-auto [&_dd]:min-w-0 [&_dd]:max-w-full [&_dd]:text-right [&_dd]:[overflow-wrap:anywhere]"
+      className="grid min-w-0 content-center gap-y-1 text-xl tabular-nums [&_dd]:ml-auto [&_dd]:min-w-0 [&_dd]:max-w-full [&_dd]:text-right [&_dd]:[overflow-wrap:anywhere]"
     >
       <div className={row}>{share}</div>
       {balance && <div className={row}>{balance}</div>}
