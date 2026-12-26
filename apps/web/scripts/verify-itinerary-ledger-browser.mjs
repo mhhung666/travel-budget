@@ -447,6 +447,13 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await trip.press('Enter');
   const today = page.getByTestId('trip-today');
   await today.getByText(/954/).first().waitFor();
+  assert(
+    await today.evaluate((el) => {
+      const header = document.querySelector('.trip-space-header');
+      return el.getBoundingClientRect().top >= header.getBoundingClientRect().bottom - 1;
+    }),
+    'Focusing the itinerary after navigation must not hide its first section behind the header'
+  );
   assert.match(await today.innerText(), /142/);
   assert.doesNotMatch(await today.innerText(), /TK999/);
   // Day two of three. The member has spent 46 of 1,000 with two days still available.

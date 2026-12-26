@@ -97,7 +97,7 @@ function ItineraryPageContent() {
       <div
         ref={itineraryContent}
         tabIndex={-1}
-        className="container mx-auto max-w-4xl py-4 px-4 sm:px-6"
+        className="container mx-auto max-w-4xl scroll-mt-[calc(var(--trip-space-header-height,50svh)+4rem)] py-4 px-4 sm:px-6"
       >
         <QueryStatus query={tripQuery} />
         {phase === 'preTrip' && <QueryStatus query={checklistQuery} />}
