@@ -48,7 +48,7 @@ export function TripCardLayout({
       </div>
       <div className="trip-card-meta flex flex-wrap content-center items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
         <div>{status}</div>
-        <div>{dates}</div>
+        {dates && <div>{dates}</div>}
         <div>{members}</div>
       </div>
       <div className="mt-auto flex min-w-0 flex-wrap items-center gap-3 pt-1">

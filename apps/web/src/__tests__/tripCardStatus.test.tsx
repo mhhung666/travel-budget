@@ -32,6 +32,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it('announces an unscheduled trip once and still shows a one-sided date range', () => {
+  const trips = [makeTrip('empty'), makeTrip('start', { start_date: '2026-07-20' })];
+  render(<TripList trips={trips} onCopyCode={vi.fn()} />);
+  const card = within(screen.getByText('Trip empty').closest<HTMLElement>('[data-trip-card]')!);
+  expect(card.getByText('card.phase.unscheduled')).toBeInTheDocument();
+  expect(card.queryByText('noDateGroup')).toBeNull();
+  expect(card.getByRole('link', { name: /card.openTrip/ })).not.toHaveAccessibleName(/noDateGroup/);
+  expect(screen.getByText(/card.partialDates/)).toBeInTheDocument();
+});
+
 it('pins ongoing then soonest upcoming trips and shows each card status', async () => {
   const onQuickExpense = vi.fn();
   // getTrips 的既有排序：出發日新到舊

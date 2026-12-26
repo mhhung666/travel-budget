@@ -87,10 +87,12 @@ export default function TripCard({
   };
   const dates =
     !trip.start_date && !trip.end_date
-      ? t('noDateGroup')
+      ? null
       : trip.start_date && trip.end_date
         ? cardDates(trip.start_date, trip.end_date, locale)!
         : t('card.partialDates', { start: date(trip.start_date), end: date(trip.end_date) });
+
+  const period = dates ? `${status}, ${dates}` : status;
 
   const share = (
     <>
@@ -125,7 +127,7 @@ export default function TripCard({
         onBlur={() => setMainPressed(false)}
         onContextMenu={() => setMainPressed(false)}
         title={trip.name}
-        aria-label={`${trip.name}, ${status}, ${dates}, ${destination ? `${destination} · ` : ''}${trip.member_count} ${t('members')}, ${t('card.myShare')}: ${money(trip.my_spent)}${equivalent ? ' ' + equivalent : ''}, ${balance}, ${t('card.openTrip')}`}
+        aria-label={`${trip.name}, ${period}, ${destination ? `${destination} · ` : ''}${trip.member_count} ${t('members')}, ${t('card.myShare')}: ${money(trip.my_spent)}${equivalent ? ' ' + equivalent : ''}, ${balance}, ${t('card.openTrip')}`}
         className="trip-card-main absolute inset-0 z-0 rounded-[14px] focus-visible:outline-none"
       />
       <TripCardLayout
