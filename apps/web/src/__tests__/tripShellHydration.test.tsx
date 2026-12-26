@@ -46,8 +46,11 @@ vi.mock('@/i18n/navigation', () => ({
   Link: ({
     children,
     prefetch: _prefetch,
+    onNavigate: _onNavigate,
     ...props
-  }: React.ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props}>{children}</a>,
+  }: React.ComponentProps<'a'> & { prefetch?: boolean; onNavigate?: () => void }) => (
+    <a {...props}>{children}</a>
+  ),
   usePathname: vi.fn(() => '/trips/t1'),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));

@@ -676,6 +676,19 @@ html {
   }
 }
 
+/* A direct visit has no previous pane. Fill the short delay with the
+ * loading label, then reveal the page-specific shapes in its place. */
+.page-placeholder[role='status']::after {
+  content: attr(aria-label);
+  position: absolute;
+  inset: 1.5rem 1rem auto;
+  color: hsl(var(--muted-foreground));
+  text-align: center;
+  font-size: 0.875rem;
+  pointer-events: none;
+  animation: defer-placeholder 0s 300ms forwards reverse;
+}
+
 .page-placeholder[role='status'] > [aria-hidden='true'],
 .page-placeholder[aria-hidden='true'] {
   animation: defer-placeholder 0s 300ms backwards;

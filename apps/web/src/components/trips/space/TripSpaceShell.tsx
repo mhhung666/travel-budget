@@ -12,6 +12,7 @@ import {
   Bell,
   ChevronRight,
   History,
+  LoaderCircle,
   MoreHorizontal,
   NotebookPen,
   UsersRound,
@@ -19,6 +20,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
+import { useTripTabNavigation } from '@/hooks/queries/useTripTabNavigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { ROUTES } from '@/constants/routes';
 import { formatCurrency } from '@/constants/currencies';
@@ -52,6 +54,16 @@ import { tripEstimate } from '../tripCardFormat';
 // useSyncExternalStore 的 getServerSnapshot/getSnapshot 落差取得「已 hydrate」訊號，
 // 避免在 effect 內直接 setState 觸發連鎖重繪。
 const subscribeNever = () => () => {};
+
+function PendingLink() {
+  const t = useTranslations('common');
+  return (
+    <span role="status" className="absolute right-0.5 top-0.5 text-primary">
+      <LoaderCircle aria-hidden className="size-2.5 motion-safe:animate-spin" />
+      <span className="sr-only">{t('loading')}</span>
+    </span>
+  );
+}
 
 export function TripSpaceShell({
   tripId,
@@ -95,6 +107,7 @@ export function TripSpaceShell({
     handleSetBudget,
   } = useTripSpace(tripId);
   const isMember = mounted && hasMembership;
+  const { navigate, pendingHref } = useTripTabNavigation(tripId, pathname, isMember);
   const personal = usePersonalBudget(
     isMember && !shellQuery.isError ? trip : undefined,
     shellQuery.dataUpdatedAt
@@ -352,13 +365,15 @@ export function TripSpaceShell({
                   {isMember && (
                     <Link
                       href={notes}
+                      onNavigate={(event) => navigate(event, notes)}
                       title={tTrip('tabs.notes')}
                       aria-label={tTrip('tabs.notes')}
                       aria-current={pathname === notes ? 'page' : undefined}
-                      className="trip-notes-link inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-1 text-sm font-medium text-[var(--ticket)] hover:bg-muted aria-[current=page]:bg-primary/10"
+                      className="trip-notes-link relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-1 text-sm font-medium text-[var(--ticket)] hover:bg-muted aria-[current=page]:bg-primary/10"
                     >
                       <NotebookPen aria-hidden className="size-5 shrink-0" />
                       <span>{tTrip('tabs.notes')}</span>
+                      {pendingHref === notes && <PendingLink />}
                     </Link>
                   )}
                   {isMember && !desktop ? <NotificationBell renderMenu={moreMenu} /> : moreMenu()}
@@ -379,15 +394,17 @@ export function TripSpaceShell({
                     <Link
                       key={tab.href}
                       href={tab.href}
+                      onNavigate={(event) => navigate(event, tab.href)}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 text-center text-sm font-medium transition-colors [overflow-wrap:anywhere] md:px-4',
+                        'relative flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 text-center text-sm font-medium [overflow-wrap:anywhere] md:px-4',
                         active
                           ? 'border-primary text-foreground'
                           : 'border-transparent text-muted-foreground hover:text-foreground'
                       )}
                     >
                       {tab.label}
+                      {pendingHref === tab.href && <PendingLink />}
                     </Link>
                   );
                 })}

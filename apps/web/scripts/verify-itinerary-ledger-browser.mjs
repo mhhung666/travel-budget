@@ -251,17 +251,24 @@ async function checkTripCreation(page, db, origin, messages, companion) {
     await status.waitFor({ state: 'attached' });
     const timing = await status.evaluate((el) => {
       const layout = getComputedStyle(el.firstElementChild);
+      const label = getComputedStyle(el, '::after');
       return [
+        label.content.includes(el.getAttribute('aria-label')),
+        label.animationDelay === layout.animationDelay,
         getComputedStyle(el).opacity,
         getComputedStyle(el, '::before').height,
         layout.animationDelay,
         layout.animationFillMode,
       ];
     });
-    assert.deepEqual(timing, ['1', '2px', '0.3s', 'backwards']);
+    assert.deepEqual(timing, [true, true, '1', '2px', '0.3s', 'backwards']);
     await page.waitForFunction(() => {
       const el = document.querySelector('.page-placeholder[role=status]');
-      return el && getComputedStyle(el.firstElementChild).opacity === '1';
+      return (
+        el &&
+        getComputedStyle(el.firstElementChild).opacity === '1' &&
+        getComputedStyle(el, '::after').opacity === '0'
+      );
     });
   } finally {
     await resumeNotes();

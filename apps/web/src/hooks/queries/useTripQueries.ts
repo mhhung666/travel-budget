@@ -1,7 +1,14 @@
 'use client';
 import { tripListQuery } from './tripListCache';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import type { TripLanding } from '@/types/tripLanding';
+import {
+  tripDetailQuery,
+  expensesQuery,
+  settlementQuery,
+  tripStatsQuery,
+  itineraryQuery,
+  checklistsQuery,
+} from './tripTabReads';
 
 import { useMutationState, useQuery } from '@tanstack/react-query';
 import {
@@ -12,19 +19,13 @@ import {
 import { buildOptimisticExpense } from '@/lib/optimisticExpense';
 import {
   getCurrentUser,
-  getTrip,
   getTripShell,
   getMembers,
-  getExpenses,
   getExpenseTags,
-  getSettlement,
-  getTripStats,
-  getItinerary,
-  getChecklists,
   getCopyableChecklists,
 } from '@/actions';
 import type { AuthUserWithCreatedAt, CopyableChecklistSource } from '@/actions';
-import type { Checklist, Settlement, TripShell, TripStatsData } from '@/types';
+import type { TripShell } from '@/types';
 import { useLandingRead } from './useLandingRead';
 import { tripKeys } from './keys';
 import { fetchWithPublicFallback } from './fetcher';
@@ -70,18 +71,10 @@ export function useTrips(enabled = true) {
 export function useTrip(tripId: string) {
   const landing = useLandingRead(tripId);
   const authenticated = useAuthenticatedSession();
+  const query = tripDetailQuery(tripId, authenticated);
   return useQuery({
-    queryKey: tripKeys.detail(tripId),
-    queryFn: () =>
-      landing('trip', () =>
-        fetchWithPublicFallback(
-          tripId,
-          getTrip,
-          { path: '', responseKey: 'trip' },
-          null as unknown as TripLanding['trip'],
-          authenticated
-        )
-      ),
+    ...query,
+    queryFn: () => landing('trip', query.queryFn),
     enabled: !!tripId,
   });
 }
@@ -131,15 +124,7 @@ export function useMembers(tripId: string, enabled = true) {
 export function useExpenses(tripId: string, enabled = true, refreshOnMount = false) {
   const authenticated = useAuthenticatedSession();
   const query = useQuery({
-    queryKey: tripKeys.expenses(tripId),
-    queryFn: () =>
-      fetchWithPublicFallback(
-        tripId,
-        getExpenses,
-        { path: 'expenses', responseKey: 'expenses' },
-        [],
-        authenticated
-      ),
+    ...expensesQuery(tripId, authenticated),
     refetchOnMount: refreshOnMount ? 'always' : true,
     enabled: !!tripId && enabled,
   });
@@ -187,42 +172,13 @@ export function useExpenseTags(tripId: string, enabled = true) {
   });
 }
 
-const EMPTY_SETTLEMENT: Settlement = {
-  balances: [],
-  transactions: [],
-  payments: [],
-  totalExpenses: 0,
-};
-
 export function useSettlement(tripId: string, enabled = true) {
   const authenticated = useAuthenticatedSession();
   return useQuery({
-    queryKey: tripKeys.settlement(tripId),
-    // Settlement's public endpoint returns the body directly (no wrapper key).
-    queryFn: () =>
-      fetchWithPublicFallback(
-        tripId,
-        getSettlement,
-        { path: 'settlement' },
-        EMPTY_SETTLEMENT,
-        authenticated
-      ),
+    ...settlementQuery(tripId, authenticated),
     enabled: !!tripId && enabled,
   });
 }
-
-const EMPTY_TRIP_STATS: TripStatsData = {
-  categoryStats: [],
-  tagStats: [],
-  totalAmount: 0,
-  totalExpenses: 0,
-  memberSpends: [],
-  memberCount: 0,
-  dayCount: 0,
-  dayCountSource: 'none',
-  avgPerPersonPerDay: 0,
-  dailySpend: [],
-};
 
 /**
  * Group (whole-trip) statistics. Shares {@link tripKeys.stats} — already
@@ -232,15 +188,7 @@ const EMPTY_TRIP_STATS: TripStatsData = {
 export function useTripStats(tripId: string) {
   const authenticated = useAuthenticatedSession();
   return useQuery({
-    queryKey: tripKeys.stats(tripId),
-    queryFn: () =>
-      fetchWithPublicFallback(
-        tripId,
-        getTripStats,
-        { path: 'stats' },
-        EMPTY_TRIP_STATS,
-        authenticated
-      ),
+    ...tripStatsQuery(tripId, authenticated),
     enabled: !!tripId,
   });
 }
@@ -248,18 +196,10 @@ export function useTripStats(tripId: string) {
 export function useItinerary(tripId: string, enabled = true, refreshOnMount = false) {
   const landing = useLandingRead(tripId);
   const authenticated = useAuthenticatedSession();
+  const query = itineraryQuery(tripId, authenticated);
   return useQuery({
-    queryKey: tripKeys.itinerary(tripId),
-    queryFn: () =>
-      landing('itinerary', () =>
-        fetchWithPublicFallback(
-          tripId,
-          getItinerary,
-          { path: 'itinerary', responseKey: 'itinerary' },
-          [],
-          authenticated
-        )
-      ),
+    ...query,
+    queryFn: () => landing('itinerary', query.queryFn),
     refetchOnMount: refreshOnMount ? 'always' : true,
     enabled: !!tripId && enabled,
   });
@@ -269,15 +209,7 @@ export function useItinerary(tripId: string, enabled = true, refreshOnMount = fa
 export function useChecklists(tripId: string, enabled = true) {
   const authenticated = useAuthenticatedSession();
   return useQuery({
-    queryKey: tripKeys.checklists(tripId),
-    queryFn: () =>
-      fetchWithPublicFallback(
-        tripId,
-        getChecklists,
-        { path: 'checklists', responseKey: 'checklists' },
-        [] as Checklist[],
-        authenticated
-      ),
+    ...checklistsQuery(tripId, authenticated),
     enabled: !!tripId && enabled,
   });
 }

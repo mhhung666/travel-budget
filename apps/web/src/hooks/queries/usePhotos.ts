@@ -1,12 +1,12 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getTripPhotos, addTripPhotos, updatePhoto, deletePhotos } from '@/actions';
+import { addTripPhotos, updatePhoto, deletePhotos } from '@/actions';
 import type { ActionResult } from '@/actions';
 import type { TripPhoto } from '@/types';
 import type { PhotoItemInput } from '@/lib/validation';
+import { photosQuery } from './tripTabReads';
 import { tripKeys } from './keys';
-import { unwrapActionResult } from '@/lib/actionQuery';
 
 /** Unwraps an ActionResult, throwing on failure so React Query's onError fires. */
 async function unwrap<T>(p: Promise<ActionResult<T>>): Promise<T> {
@@ -30,13 +30,8 @@ async function unwrap<T>(p: Promise<ActionResult<T>>): Promise<T> {
  */
 export function usePhotos(tripId: string, enabled = true) {
   return useQuery({
-    queryKey: tripKeys.photos(tripId),
-    queryFn: async (): Promise<TripPhoto[]> => {
-      const res = await getTripPhotos(tripId);
-      return unwrapActionResult(res);
-    },
+    ...photosQuery(tripId),
     enabled: !!tripId && enabled,
-    staleTime: 30 * 60 * 1000,
   });
 }
 

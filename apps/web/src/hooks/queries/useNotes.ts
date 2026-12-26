@@ -1,9 +1,10 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getNotes, createNote, updateNote, deleteNote, planNote } from '@/actions';
+import { createNote, updateNote, deleteNote, planNote } from '@/actions';
 import type { ActionResult } from '@/actions';
 import type { TripNote, ExpenseAttachment } from '@/types';
+import { notesQuery } from './tripTabReads';
 import { tripKeys } from './keys';
 import { unwrapActionResult } from '@/lib/actionQuery';
 
@@ -21,11 +22,7 @@ async function unwrap<T>(p: Promise<ActionResult<T>>): Promise<T> {
  */
 export function useNotes(tripId: string) {
   return useQuery({
-    queryKey: tripKeys.notes(tripId),
-    queryFn: async (): Promise<TripNote[]> => {
-      const res = await getNotes(tripId);
-      return unwrapActionResult(res);
-    },
+    ...notesQuery(tripId),
     enabled: !!tripId,
   });
 }
