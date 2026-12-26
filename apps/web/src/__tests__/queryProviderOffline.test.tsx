@@ -143,6 +143,28 @@ describe('QueryProvider offline startup', () => {
       mounted.unmount();
     }
   });
+  it.each([{ trips: [] }, { trips: [{ id: 'previous-trip' }] }])(
+    'keeps offline trip cards but revalidates after a reload before the next cache flush ($trips)',
+    async ({ trips }) => {
+      const snapshot = new QueryClient();
+      snapshot.setQueryData(tripKeys.list, trips);
+      storage.set(
+        persistKey,
+        JSON.stringify({
+          timestamp: Date.now(),
+          buster: PERSIST_BUSTER,
+          clientState: dehydrate(snapshot),
+        })
+      );
+      const restored = await createQueryPersister(scope).restoreClient();
+      expect(restored?.clientState.queries[0].state).toMatchObject({
+        data: trips,
+        isInvalidated: true,
+      });
+      snapshot.clear();
+    }
+  );
+
   it('keeps the offline itinerary but revalidates a fresh disk snapshot on reload', async () => {
     const snapshot = new QueryClient();
     const key = tripKeys.itinerary('trip');

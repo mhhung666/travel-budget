@@ -260,11 +260,13 @@ export default function TripsPage() {
       </div>
 
       {trips.length === 0 && tab !== 'archived' ? (
-        <EmptyTripsState
-          onCreate={() => setShowCreateModal(true)}
-          onJoin={() => setShowJoinModal(true)}
-          disabled={!online}
-        />
+        !tripsQuery.isFetching && (
+          <EmptyTripsState
+            onCreate={() => setShowCreateModal(true)}
+            onJoin={() => setShowJoinModal(true)}
+            disabled={!online}
+          />
+        )
       ) : archivedTrips.length === 0 && tab !== 'archived' ? (
         list
       ) : (

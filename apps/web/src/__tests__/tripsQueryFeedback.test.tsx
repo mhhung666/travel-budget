@@ -153,6 +153,33 @@ describe('trip list query feedback', () => {
     expect(screen.getByText('Cached trip')).toBeInTheDocument();
   });
 
+  it('does not offer first-trip onboarding while checking a restored empty list', async () => {
+    client.setQueryData(tripKeys.list, []);
+    let resolve!: (response: unknown) => void;
+    mocks.getTrips.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      })
+    );
+    mount();
+    await screen.findByText('queryRefreshing');
+    expect(screen.queryByText('empty-trips')).not.toBeInTheDocument();
+    await act(async () =>
+      resolve({
+        success: true,
+        data: [
+          {
+            id: 'created',
+            name: 'Spring',
+            archived_at: null,
+            ledger: { baseCurrency: 'JPY', moneyScale: 2 },
+          },
+        ],
+      })
+    );
+    expect(await screen.findByText('Spring')).toBeInTheDocument();
+  });
+
   it('distinguishes a cached empty list from missing data on refresh failure', async () => {
     client.setQueryData(tripKeys.list, []);
     mocks.getTrips.mockResolvedValue({ success: false, error: 'INTERNAL_ERROR' });

@@ -127,7 +127,7 @@ function QuickAddLoading({ open, onClose }: { open: boolean; onClose: () => void
   );
 }
 
-/** 指定旅行的新增支出表單（也供旅行列表卡片的「記一筆」直接開啟）。 */
+/** 指定旅行的新增支出表單（也供旅行列表卡片的「記支出」直接開啟）。 */
 export function GlobalExpenseForm({
   tripId,
   initialActivity,
@@ -207,7 +207,7 @@ export function GlobalQuickAddFlow({
   const tTrips = useTranslations('trips');
   const queryClient = useQueryClient();
   const tripsQuery = useTrips(open);
-  const { data: trips = [], isLoading } = tripsQuery;
+  const { data: trips = [] } = tripsQuery;
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<'picker' | 'created'>('picker');
   const [createOpen, setCreateOpen] = useState(false);
@@ -219,6 +219,14 @@ export function GlobalQuickAddFlow({
     () => decideQuickAddTrip(trips, new Date(), preferredTripId, currentTripId),
     [trips, preferredTripId, currentTripId]
   );
+  // The last disk snapshot may predate the trip just opened. Never suggest
+  // creating it again or recording in a different ledger during that refresh.
+  const missingCurrent =
+    !!currentTripId &&
+    !trips.some((trip) => trip.id === currentTripId || trip.hash_code === currentTripId);
+  const needsTrips = decision.kind === 'none' || missingCurrent;
+  const isLoading = tripsQuery.isLoading || (!createOpen && needsTrips && tripsQuery.isFetching);
+  const unavailable = tripsQuery.isError || (tripsQuery.isPaused && needsTrips);
 
   const closeFlow = () => {
     setSelectedTripId(null);
@@ -249,7 +257,7 @@ export function GlobalQuickAddFlow({
     ? null
     : selectedTripId
       ? `form_opened:${selectedPath}`
-      : isLoading || tripsQuery.isError || tripsQuery.isPaused
+      : isLoading || unavailable
         ? null
         : forcePicker && canSwitchTrip
           ? 'picker_shown:picker'
@@ -291,7 +299,7 @@ export function GlobalQuickAddFlow({
     return <QuickAddLoading open onClose={closeFlow} />;
   }
 
-  if (tripsQuery.isError || tripsQuery.isPaused) {
+  if (unavailable) {
     return (
       <ResponsiveFormSheet
         open

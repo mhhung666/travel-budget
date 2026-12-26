@@ -156,6 +156,9 @@ export function createQueryPersister(cacheScope: string) {
       // Unwind pending and failed local projections, including sequential submissions,
       // then include every durable pending entry once. Rejected drafts contribute no totals.
       for (const query of client.clientState.queries) {
+        // A hard reload can beat the throttled flush after creation. The old
+        // list (even []) is still useful offline. Revalidate on the next online read.
+        if (query.queryKey[0] === tripKeys.list[0]) query.state.isInvalidated = true;
         if (query.queryKey[0] !== 'trip') continue;
         // A reload can precede the disk flush replacing a temporary ID or a linked expense.
         // Keep the offline snapshot available and revalidate it when online.

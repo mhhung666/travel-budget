@@ -79,6 +79,29 @@ it('opens the form for the trip being viewed as the first screen', () => {
   expect(screen.queryByText('pickTrip')).not.toBeInTheDocument();
 });
 
+it.each([{ data: [] }, { data: [trip('old')] }])(
+  'waits for the new trip instead of opening creation or a different ledger ($data)',
+  ({ data }) => {
+    mocks.useTrips.mockReturnValue({ data, isFetching: true });
+    const props = { open: true, preferredTripId: null, currentTripId: 'new', onClose: vi.fn() };
+    const view = render(<GlobalQuickAddFlow {...props} />);
+    expect(screen.getByText('loading')).toBeInTheDocument();
+    expect(screen.queryByText('noTripsTitle')).not.toBeInTheDocument();
+    expect(screen.queryByText(/expense-form/)).not.toBeInTheDocument();
+    mocks.useTrips.mockReturnValue({ data: [...data, trip('new')], isFetching: false });
+    view.rerender(<GlobalQuickAddFlow {...props} />);
+    expect(screen.getByText('expense-form hash-new trip:hash-new')).toBeInTheDocument();
+  }
+);
+
+it('lets a restored current trip open offline while its list refresh is paused', () => {
+  mocks.useTrips.mockReturnValue({ data: [trip('tokyo')], isPaused: true });
+  render(
+    <GlobalQuickAddFlow open preferredTripId={null} currentTripId="tokyo" onClose={vi.fn()} />
+  );
+  expect(screen.getByText('expense-form hash-tokyo trip:hash-tokyo')).toBeInTheDocument();
+});
+
 it('still asks which trip outside a trip', () => {
   mocks.useTrips.mockReturnValue({ data: [trip('penghu'), trip('tokyo')], isLoading: false });
   render(<GlobalQuickAddFlow open preferredTripId={null} onClose={vi.fn()} />);
