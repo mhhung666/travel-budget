@@ -23,7 +23,11 @@ export function QueryFeedback({
   const online = useOnlineStatus();
   if (!online)
     return (
-      <p role="status" className="py-2 text-sm text-muted-foreground">
+      <p
+        role="status"
+        data-offline-read={hasData ? 'cached' : 'missing'}
+        className="py-2 text-sm text-muted-foreground"
+      >
         {t(hasData ? 'queryOfflineCached' : 'queryOfflineMissing')}
       </p>
     );

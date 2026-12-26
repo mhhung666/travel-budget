@@ -378,6 +378,12 @@ try {
   await page.getByText('offline-reload', { exact: true }).first().waitFor();
   assert.equal((await entries()).filter((entry) => entry.status === 'pending').length, 1);
   assert.equal(await count('offline-reload'), 0);
+  await page.locator('[data-offline-banner]').waitFor();
+  assert.equal(
+    await page.locator('.trip-space [data-offline-read="cached"]:visible').count(),
+    0,
+    'Do not repeat the offline banner for each cached read'
+  );
   assert.equal(
     await page.getByText('Unable to load data. Please try again.', { exact: true }).count(),
     0
@@ -738,6 +744,11 @@ try {
     .getByText('You are offline and this data is not saved on this device.', { exact: false })
     .first()
     .waitFor();
+  assert.equal(
+    await page.locator('.trip-space [data-offline-read="missing"]:visible').count(),
+    1,
+    'Only one offline read notice should be visible when both the shell and page lack data'
+  );
   await page.getByRole('button', { name: 'Review drafts', exact: true }).click();
   await page.getByText(/missing-read-cache ·/).waitFor();
   assert.equal((await entries()).filter((entry) => entry.status === 'pending').length, 1);

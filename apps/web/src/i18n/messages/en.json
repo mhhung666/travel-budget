@@ -2614,7 +2614,7 @@
     }
   },
   "offline": {
-    "banner": "Offline — showing cached data",
+    "banner": "Offline. Only data saved on this device is available.",
     "updateAvailable": "A new version is available",
     "reload": "Reload",
     "pending": "Pending sync",
