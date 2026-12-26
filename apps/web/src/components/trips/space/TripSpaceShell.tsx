@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
 import { useHydrated } from '@/hooks/usePageLoading';
 import { tripKeys } from '@/hooks/queries/keys';
+import { TripNotFoundError } from '@/hooks/queries/fetcher';
 import type { TripWithMembers } from '@/types';
 import { TripLedgerProvider } from './LedgerCurrency';
 import { ExpenseFormSheet, BudgetDialog } from '@/components/trips/DeferredDialogs';
@@ -258,6 +259,23 @@ export function TripSpaceShell({
     !hideRepeatedShare || total !== null || !!trip?.budget?.categories?.length;
   const overBudget = total !== null && totalSpent > total;
   const percent = total !== null && total > 0 ? Math.min((totalSpent / total) * 100, 100) : 0;
+
+  if (mounted && shellQuery.error instanceof TripNotFoundError) {
+    return (
+      <section className="mx-auto flex max-w-md flex-col items-center gap-5 px-5 py-16 text-center">
+        <div role="alert" className="space-y-2">
+          <h1 className="text-xl font-semibold">{tTrips('detail.unavailable')}</h1>
+          <p className="text-sm text-muted-foreground">{tTrips('detail.unavailableHint')}</p>
+        </div>
+        <Button asChild className="min-h-12 h-auto whitespace-normal">
+          <Link href={ROUTES.TRIPS}>
+            <ArrowLeft aria-hidden className="size-4" />
+            {tTrips('detail.backToTrips')}
+          </Link>
+        </Button>
+      </section>
+    );
+  }
 
   const moreMenu = (inbox?: InboxLauncher) => (
     <DropdownMenu modal={false}>
@@ -552,7 +570,9 @@ export function TripSpaceShell({
                       }
                 }
               />
-              {children}
+              {/* The shell and the itinerary can fail on the same cold read.
+                  Offer a single retry, keeping cached pages visible on refresh. */}
+              {(!mounted || !shellQuery.isError || !!trip || shellQuery.isPaused) && children}
             </div>
           </BackgroundRefreshContext.Provider>
 

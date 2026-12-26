@@ -1012,6 +1012,8 @@
       "invitePrivacy": "Only people with this invitation link can access this page."
     },
     "detail": {
+      "unavailable": "Trip not found",
+      "unavailableHint": "The trip may have been deleted or the link may have expired.",
       "backToTrips": "Back to Trips",
       "backToTrip": "Back to Trip",
       "expenses": "Expenses",

@@ -11,6 +11,7 @@ import { useDialog } from '@/hooks/useDialog';
 import { useTripSpace } from '@/hooks/useTripSpace';
 import { usePathname } from '@/i18n/navigation';
 import { tripKeys } from '@/hooks/queries/keys';
+import { TripNotFoundError } from '@/hooks/queries/fetcher';
 import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
 
 vi.mock('@/components/providers/QueryProvider', () => ({
@@ -181,6 +182,22 @@ it.each([
     expect(screen.queryByRole('heading', { name: 'List title' })).toBeNull();
     expect(nav.children).toHaveLength(5);
     expect(screen.getByRole('button', { name: 'retry' })).toBeVisible();
+    expect(screen.queryByText('content')).toBeNull();
+
+    vi.mocked(useTripSpace).mockReturnValue({
+      ...pending,
+      isLoading: false,
+      shellQuery: { ...pending.shellQuery, isError: true, error: new TripNotFoundError() },
+    } as ReturnType<typeof useTripSpace>);
+    view.rerender(app());
+    expect(screen.getByRole('alert')).toHaveTextContent('detail.unavailableHint');
+    expect(screen.getByRole('link', { name: 'detail.backToTrips' })).toHaveAttribute(
+      'href',
+      '/trips'
+    );
+    expect(screen.queryByRole('button', { name: 'retry' })).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByText('content')).toBeNull();
   } finally {
     view.unmount();
     client.clear();

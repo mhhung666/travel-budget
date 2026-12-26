@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/actions';
-import { clearTripAccessModes, fetchWithPublicFallback } from '@/hooks/queries/fetcher';
+import {
+  clearTripAccessModes,
+  fetchWithPublicFallback,
+  TripNotFoundError,
+} from '@/hooks/queries/fetcher';
 
 afterEach(() => {
   clearTripAccessModes();
@@ -9,6 +13,28 @@ afterEach(() => {
 });
 
 describe('fetchWithPublicFallback', () => {
+  it.each([true, false])(
+    'distinguishes a missing trip only after the public check (signed in: %s)',
+    async (authenticated) => {
+      const action = vi
+        .fn()
+        .mockResolvedValue({ success: false, code: 'NOT_FOUND', error: 'NOT_FOUND' });
+      const request = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockRejectedValueOnce(new TypeError('offline'));
+      vi.stubGlobal('fetch', request);
+      const read = () =>
+        fetchWithPublicFallback('abcd1234', action, { path: 'landing' }, null, authenticated);
+      await expect(read()).rejects.toBeInstanceOf(TripNotFoundError);
+      await expect(read()).rejects.toThrow('503');
+      await expect(read()).rejects.toThrow('offline');
+      expect(action).toHaveBeenCalledTimes(authenticated ? 1 : 0);
+      expect(request).toHaveBeenCalledTimes(3);
+    }
+  );
+
   it('uses unique no-store URLs for explicit fresh public reads and never masks failures', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

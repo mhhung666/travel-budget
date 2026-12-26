@@ -20,11 +20,19 @@ type AccessMode = 'member' | 'public';
 const accessModeByTrip = new Map<string, Promise<AccessMode>>();
 const resolvedAt = new Map<string, number>();
 
+/** Only the public trip read can settle this. A member-only NOT_FOUND may
+ * still resolve to a valid read-only share. */
+export class TripNotFoundError extends ActionQueryError {
+  constructor() {
+    super('NOT_FOUND', 'NOT_FOUND');
+  }
+}
+
 async function fetchPublic<T>(tripId: string, endpoint: PublicEndpoint, defaultValue: T) {
   const monetary = ['', 'shell', 'landing', 'expenses', 'settlement', 'stats'].includes(
     endpoint.path.split('?')[0]
   );
-  const path = `/api/public/v2/trips/${tripId}/${endpoint.path}`;
+  const path = `/api/public/v2/trips/${encodeURIComponent(tripId)}/${endpoint.path}`;
   // A nonce also defeats offline fallback in older SWs that do not honor no-store.
   const res =
     endpoint.fresh || monetary
@@ -32,6 +40,7 @@ async function fetchPublic<T>(tripId: string, endpoint: PublicEndpoint, defaultV
           cache: 'no-store',
         })
       : await fetch(path);
+  if (res.status === 404) throw new TripNotFoundError();
   if (!res.ok) throw new Error(`Failed to load (${res.status})`);
   const json = await res.json();
   const value = endpoint.responseKey ? json[endpoint.responseKey] : json;

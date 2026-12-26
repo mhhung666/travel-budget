@@ -1012,6 +1012,8 @@
       "invitePrivacy": "この招待リンクを持つ人だけがこのページにアクセスできます。"
     },
     "detail": {
+      "unavailable": "旅行が見つかりません",
+      "unavailableHint": "旅行が削除されたか、リンクが無効になっている可能性があります。",
       "backToTrips": "旅行一覧に戻る",
       "backToTrip": "旅行詳細に戻る",
       "expenses": "支出記録",

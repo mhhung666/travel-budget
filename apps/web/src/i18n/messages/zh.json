@@ -1012,6 +1012,8 @@
       "invitePrivacy": "只有持有邀請連結的人可以進入此頁。"
     },
     "detail": {
+      "unavailable": "找不到此旅行",
+      "unavailableHint": "旅行可能已刪除，或連結已失效。",
       "backToTrips": "返回旅行列表",
       "backToTrip": "返回旅行詳情",
       "expenses": "支出記錄",

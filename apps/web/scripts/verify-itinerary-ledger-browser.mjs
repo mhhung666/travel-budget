@@ -42,7 +42,10 @@ export async function verifyItineraryLedgerBrowser({
     await tab.clock.install({ time: now });
     await tab.setViewportSize({ width, height });
     await tab.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-    if (touch) await checkTripOpening(tab, origin, fixture);
+    if (touch) {
+      await checkMissingTrip(tab, origin, messages);
+      await checkTripOpening(tab, origin, fixture);
+    }
     await tab.goto(`${origin}/trips`);
     await tab.evaluate(
       (scale) => document.documentElement.style.setProperty('font-size', scale + '%'),
@@ -161,6 +164,29 @@ async function pauseActions(page, url) {
     gate.resolve();
     await page.unrouteAll({ behavior: 'wait' });
   };
+}
+
+async function checkMissingTrip(page, origin, messages) {
+  const missing = 'unlisted';
+  let reads = 0;
+  const count = (request) => {
+    if (new URL(request.url()).pathname === `/api/public/v2/trips/${missing}/landing`) reads++;
+  };
+  page.on('request', count);
+  try {
+    await page.goto(`${origin}/trips/${missing}`);
+    const main = page.locator('main');
+    await main.getByRole('heading', { name: messages.trips.detail.unavailable }).waitFor();
+    assert.equal(await main.getByRole('alert').count(), 1);
+    assert.equal(await main.getByText(messages.common.retry).count(), 0);
+    assert.equal(reads, 1, 'Do not retry a missing trip');
+    const back = main.getByRole('link', { name: messages.trips.detail.backToTrips });
+    assert.equal(await back.getAttribute('href'), '/trips');
+    await back.click();
+    await page.waitForURL(origin + '/trips');
+  } finally {
+    page.off('request', count);
+  }
 }
 
 async function checkTripOpening(page, origin, { hashCode }) {

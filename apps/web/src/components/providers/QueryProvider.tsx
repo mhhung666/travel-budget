@@ -21,7 +21,7 @@ import {
 import { expenseCreateMutationKey, registerOfflineMutationDefaults } from '@/lib/offlineMutations';
 import { bindExpenseOutbox, clearExpenseOutbox, expenseOutboxQueryKey } from '@/lib/expenseOutbox';
 import { clearWebTickets } from '@/lib/ticketStorage';
-import { clearTripAccessModes } from '@/hooks/queries/fetcher';
+import { clearTripAccessModes, TripNotFoundError } from '@/hooks/queries/fetcher';
 
 interface QueryPersistenceControls {
   hasPausedMutations: () => boolean;
@@ -114,7 +114,7 @@ export function QueryProvider({
         queries: {
           staleTime: 30_000,
           gcTime: 5 * 60_000,
-          retry: 1,
+          retry: (failures, error) => failures < 1 && !(error instanceof TripNotFoundError),
           refetchOnWindowFocus: false,
           networkMode: 'online',
         },
