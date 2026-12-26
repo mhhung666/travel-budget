@@ -54,7 +54,7 @@
   "nav": {
     "home": "旅行記帳",
     "trips": "我的旅行",
-    "stats": "個人統計",
+    "stats": "跨旅行統計",
     "settings": "個人設定",
     "login": "登入",
     "logout": "登出",
@@ -64,10 +64,10 @@
     "collections": "旅行成就",
     "me": "我的",
     "bottomNav": "主要導覽",
-    "quickAdd": "記一筆"
+    "quickAdd": "記支出"
   },
   "quickAdd": {
-    "title": "記一筆",
+    "title": "記支出",
     "loading": "正在準備記帳表單…",
     "pickTrip": "這筆記在哪趟旅行？",
     "pickTripDescription": "選擇旅行後，就能直接輸入金額。",
@@ -541,7 +541,7 @@
       "changes": "減少權限會立即生效。超出原授權範圍時，需請 Muse 建立新卡片再授權。"
     },
     "connected": "已連接",
-    "entry": "連接與管理 Meta Muse"
+    "entry": "助理草稿與連線設定"
   },
   "settings": {
     "title": "個人設定",
@@ -913,7 +913,7 @@
     "check": "核對收付",
     "settlement": "查看結算",
     "expenses": "查看支出",
-    "newExpense": "補記一筆",
+    "newExpense": "補記支出",
     "history": "回看行程",
     "hint": "僅計入已同步的帳目。請在實際付清後再登記還款。",
     "stale": "回顧資料尚未同步，請重新整理。"
@@ -1064,7 +1064,7 @@
       "mySpentOfBudget": "我的花費 {spent} / 預算 {budget}",
       "youReceive": "你應收 {amount}",
       "youPay": "你應付 {amount}",
-      "quickExpense": "記一筆",
+      "quickExpense": "記支出",
       "viewItinerary": "查看行程",
       "viewSettlement": "查看結算",
       "phase": {
@@ -1591,7 +1591,7 @@
     "submitting": "處理中…"
   },
   "stats": {
-    "title": "個人統計",
+    "title": "跨旅行個人統計",
     "dateRange": "查詢區間",
     "startDate": "開始日期",
     "endDate": "結束日期",
@@ -1693,7 +1693,7 @@
     "noFilteredExpenses": "目前篩選條件下沒有支出",
     "clearFilters": "清除篩選",
     "updating": "正在更新統計…",
-    "loadErrorTitle": "無法載入個人統計",
+    "loadErrorTitle": "無法載入跨旅行統計",
     "loadErrorDescription": "統計資料暫時無法取得，請檢查網路連線後再試一次。",
     "updateErrorTitle": "統計更新失敗",
     "updateErrorDescription": "目前仍顯示上一次成功載入的資料，你可以繼續瀏覽或重新嘗試。",
@@ -1702,7 +1702,7 @@
     "emptyPeriodDescription": "調整查詢期間，或記下第一筆支出後再回來查看趨勢。",
     "emptyAllTimeTitle": "還沒有個人支出",
     "emptyAllTimeDescription": "記下第一筆旅行支出後，這裡會開始整理你的趨勢與洞察。",
-    "logExpense": "記一筆",
+    "logExpense": "記支出",
     "viewAllTime": "查看全部期間",
     "advancedInsight": {
       "heading": "值得注意",
@@ -1814,7 +1814,7 @@
       },
       "noActivityToday": "今天尚未安排活動",
       "todayActivitiesDone": "今日行程已結束",
-      "quickExpense": "記一筆",
+      "quickExpense": "記支出",
       "viewToday": "看今天",
       "viewSettlement": "查看結算",
       "viewAlbum": "開啟相簿",
@@ -1833,13 +1833,14 @@
       "subLabel": "分頁內頁面",
       "expenses": "支出",
       "expenseList": "支出明細",
+      "members": "成員與邀請，共 {count} 人",
       "notes": "隨手記",
       "album": "相簿",
       "itinerary": "行程",
       "dailyItinerary": "每日行程",
       "settlement": "結算",
       "stats": "統計",
-      "spendingAnalysis": "花費分析",
+      "spendingAnalysis": "分析",
       "checklists": "清單"
     },
     "currencySettings": {
@@ -1933,7 +1934,7 @@
     },
     "myProgress": "我的進度",
     "packedByCount": "{count} 人已備",
-    "logExpense": "記一筆"
+    "logExpense": "記支出"
   },
   "notes": {
     "title": "隨手記",
@@ -2089,7 +2090,7 @@
     "loadFailed": "無法載入行程規劃",
     "dateOutsideRange": "超出旅遊日期",
     "activities": {
-      "record": "記一筆",
+      "record": "記支出",
       "linkLabel": "關聯活動",
       "activityOption": "第 {day} 天 · {title}",
       "noActivity": "不關聯活動",
@@ -2102,7 +2103,7 @@
       "linked": "關聯活動 · {title}",
       "missing": "活動已移動或刪除，請解除關聯後再記帳。",
       "detach": "解除關聯",
-      "recordFor": "從活動記一筆 · {title}",
+      "recordFor": "記錄活動支出 · {title}",
       "heading": "當日活動",
       "add": "新增活動",
       "remove": "刪除此活動",
@@ -2444,6 +2445,7 @@
     "openAlbum": "查看旅行相簿"
   },
   "notifications": {
+    "assistantDrafts": "審核助理草稿",
     "title": "通知",
     "empty": "目前沒有通知",
     "loading": "載入中…",
@@ -2879,7 +2881,7 @@
   "reportCurrency": {
     "useForTrip": "使用我的顯示幣別 · {currency}",
     "title": "顯示幣別",
-    "settingHint": "用於我的旅行、個人統計與年度回顧，旅行結算金額不變。",
+    "settingHint": "用於我的旅行、跨旅行統計與年度回顧，旅行結算金額不變。",
     "offline": "連線後才能修改顯示幣別。",
     "uncertain": "尚未確認儲存結果，請重新讀取設定。",
     "loadFailed": "無法讀取幣別清單。",

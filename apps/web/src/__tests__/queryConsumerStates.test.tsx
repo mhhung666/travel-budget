@@ -75,6 +75,14 @@ it('preserves the collections tabs after a failed refresh', () => {
   expect(screen.getByText('flights-content')).toBeInTheDocument();
 });
 
+it('opens the draft inbox without marking a notification as read', () => {
+  render(<NotificationBell />);
+  fireEvent.click(screen.getByRole('button', { name: 'title' }));
+  fireEvent.click(screen.getByRole('button', { name: 'assistantDrafts' }));
+  expect(mocks.push).toHaveBeenCalledWith('/settings/assistants#pending-reviews');
+  expect(mocks.mark).not.toHaveBeenCalled();
+});
+
 it('offers notification-list retry when opening a failed panel, not an empty inbox', () => {
   render(<NotificationBell />);
   fireEvent.click(screen.getByRole('button', { name: 'title' }));

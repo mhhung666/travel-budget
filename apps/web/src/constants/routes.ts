@@ -31,6 +31,7 @@ export const ROUTES = {
   TRIP_CHECKLISTS: (id: string | number) => `/trips/${id}/checklists`,
   TRIP_STATS: (id: string | number) => `/trips/${id}/stats`,
   TRIP_ACTIVITY: (id: string | number) => `/trips/${id}/activity`,
+  TRIP_MEMBERS: (id: string | number) => `/trips/${id}/settings#members`,
   TRIP_SETTINGS: (id: string | number) => `/trips/${id}/settings`,
   SETTINGS: '/settings',
   SETTINGS_CURRENCY: '/settings#display-currency',

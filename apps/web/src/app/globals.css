@@ -418,6 +418,30 @@
     display: block;
   }
 
+  @container trip (max-width: 38rem) {
+    .trip-main-tabs a {
+      flex: 1 0 4.75rem;
+    }
+    .trip-main-tabs a:lang(zh) {
+      flex-basis: 2.75rem;
+      padding-inline: 4px;
+    }
+  }
+
+  @container trip (max-width: 23rem) {
+    .trip-space .trip-space-title {
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    .trip-space-title > h1 {
+      flex-basis: 100%;
+      order: 1;
+    }
+    .trip-space-title > div:last-child {
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
+  }
   @container trip (max-width: 24rem) {
     .trip-main-tabs a {
       flex-grow: 1;
@@ -435,17 +459,6 @@
 
     .trip-space .trip-summary {
       display: block;
-    }
-
-    .trip-space .trip-space-title {
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 4px;
-    }
-
-    .trip-space-title > h1 {
-      flex-basis: 100%;
-      order: 1;
     }
 
     .trip-space-title button {

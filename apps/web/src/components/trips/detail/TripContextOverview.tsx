@@ -6,19 +6,9 @@ import type { JourneyRecap } from '@travel-budget/companion';
 import { TripRecap } from './TripRecap';
 import { TripToday } from './TripToday';
 import { useState } from 'react';
-import {
-  CalendarRange,
-  Camera,
-  ChevronDown,
-  Edit2,
-  ListChecks,
-  ReceiptText,
-  WalletCards,
-} from 'lucide-react';
+import { CalendarRange, ChevronDown, Edit2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Link } from '@/i18n/navigation';
 import type { Checklist, ItineraryDay, Settlement, Trip } from '@/types';
-import { ROUTES } from '@/constants/routes';
 import { formatCurrency } from '@/constants/currencies';
 import { getTripPhase } from '@/lib/tripStatus';
 import { sortActivities } from '@/lib/itineraryActivities';
@@ -187,7 +177,6 @@ export default function TripContextOverview({
             todaySpent={todaySpent}
             mySpent={mySpent}
             budgetTotal={budgetTotal}
-            onAddExpense={onAddExpense}
           />
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -203,49 +192,11 @@ export default function TripContextOverview({
               )}
             </div>
 
-            <div className="flex shrink-0 flex-wrap gap-2">
-              {phase.phase === 'preTrip' && (
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={ROUTES.TRIP_CHECKLISTS(trip.hash_code)}>
-                    <ListChecks className="h-4 w-4" />
-                    {t('viewChecklist')}
-                  </Link>
-                </Button>
-              )}
-              {phase.phase === 'ongoing' && (
-                <>
-                  {currentDayNumber !== null && (
-                    <Button variant="outline" size="sm" asChild>
-                      <a href={`#itinerary-day-${currentDayNumber}`}>{t('viewToday')}</a>
-                    </Button>
-                  )}
-                  {isMember && (
-                    <Button size="sm" onClick={onAddExpense}>
-                      <ReceiptText className="h-4 w-4" />
-                      {t('quickExpense')}
-                    </Button>
-                  )}
-                </>
-              )}
-              {phase.phase === 'postTrip' && (
-                <>
-                  {isMember && (
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={ROUTES.TRIP_ALBUM(trip.hash_code)}>
-                        <Camera className="h-4 w-4" />
-                        {t('viewAlbum')}
-                      </Link>
-                    </Button>
-                  )}
-                  <Button size="sm" asChild>
-                    <Link href={ROUTES.TRIP_SETTLEMENT(trip.hash_code)}>
-                      <WalletCards className="h-4 w-4" />
-                      {t('viewSettlement')}
-                    </Link>
-                  </Button>
-                </>
-              )}
-            </div>
+            {phase.phase === 'ongoing' && currentDayNumber !== null && (
+              <Button variant="outline" size="sm" asChild>
+                <a href={`#itinerary-day-${currentDayNumber}`}>{t('viewToday')}</a>
+              </Button>
+            )}
           </div>
         )}
 

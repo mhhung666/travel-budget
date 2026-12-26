@@ -151,6 +151,16 @@ it.each([
       for (const member of [true, false]) {
         const { view, queryClient } = renderMemberShell(false, member);
         try {
+          const tabs = screen.getByRole('navigation', { name: 'tabs.label' });
+          const links = Array.from(tabs.querySelectorAll('a'), (link) => link.getAttribute('href'));
+          expect(links).toHaveLength(member ? 6 : 5);
+          expect(new Set(links).size).toBe(links.length);
+          expect(links).toContain('/trips/t1/checklists');
+          expect(links).toContain('/trips/t1/stats');
+          expect(links.includes('/trips/t1/album')).toBe(member);
+          const members = screen.queryByRole('link', { name: 'tabs.members' });
+          if (member) expect(members).toHaveAttribute('href', '/trips/t1/settings#members');
+          else expect(members).toBeNull();
           const notes = screen.queryAllByRole('link', { name: 'tabs.notes' });
           expect(notes).toHaveLength(member ? 1 : 0);
           if (member) {

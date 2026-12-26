@@ -119,9 +119,7 @@ describe('itinerary first screen', () => {
     render(<TripContextOverview {...overviewProps} trip={baseTrip} checklists={checklists} />);
 
     expect(screen.getByText('startsIn · checklistDone')).not.toBeNull();
-    expect(screen.getByRole('link', { name: 'viewChecklist' }).getAttribute('href')).toBe(
-      '/trips/abc123/checklists'
-    );
+    expect(screen.queryByRole('link', { name: 'viewChecklist' })).toBeNull();
   });
 
   it('omits checklist status until checklists have loaded', () => {
@@ -467,17 +465,17 @@ it('offers today activity shortcuts, a personal overrun and upcoming member book
     'href',
     '#itinerary-activity-day-2-meal'
   );
-  fireEvent.click(screen.getByRole('button', { name: 'quickExpense' }));
-  expect(onAddExpense).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: 'quickExpense' })).toBeNull();
+  expect(onAddExpense).not.toHaveBeenCalled();
   rerender(<TripContextOverview {...props} isMember={false} />);
   expect(screen.queryByTestId('trip-today')).toBeNull();
   expect(screen.queryByText('B2')).toBeNull();
   expect(screen.queryByText('over')).toBeNull();
 });
-it('shows empty day status and expense entry even without a corresponding day card', () => {
+it('shows empty day status without duplicating the persistent expense action', () => {
   const trip = { ...baseTrip, start_date: '2028-02-28', end_date: '2028-03-01' };
   render(<TripContextOverview {...overviewProps} trip={trip} now={new Date(2028, 1, 29)} />);
   expect(screen.getByText('empty')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'viewToday' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'quickExpense' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'quickExpense' })).toBeNull();
 });

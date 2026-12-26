@@ -54,7 +54,7 @@
   "nav": {
     "home": "旅行家計簿",
     "trips": "旅行一覧",
-    "stats": "統計",
+    "stats": "全旅行の集計",
     "settings": "設定",
     "login": "ログイン",
     "logout": "ログアウト",
@@ -541,7 +541,7 @@
       "changes": "権限の削除はすぐに反映されます。元の許可範囲を超える場合は Muse で新しいカードを依頼して再認証してください。"
     },
     "connected": "接続中",
-    "entry": "Meta Muse の接続と管理"
+    "entry": "アシスタントの下書きと接続設定"
   },
   "settings": {
     "title": "設定",
@@ -1591,7 +1591,7 @@
     "submitting": "処理中…"
   },
   "stats": {
-    "title": "統計",
+    "title": "全旅行の個人集計",
     "dateRange": "期間指定",
     "startDate": "開始日",
     "endDate": "終了日",
@@ -1693,7 +1693,7 @@
     "noFilteredExpenses": "条件に一致する支出はありません",
     "clearFilters": "絞り込みを解除",
     "updating": "統計を更新中…",
-    "loadErrorTitle": "統計を読み込めません",
+    "loadErrorTitle": "全旅行の集計を読み込めませんでした",
     "loadErrorDescription": "統計データを一時的に取得できません。接続を確認して再試行してください。",
     "updateErrorTitle": "統計を更新できませんでした",
     "updateErrorDescription": "前回正常に読み込んだデータを表示しています。そのまま確認するか、再試行できます。",
@@ -1833,13 +1833,14 @@
       "subLabel": "タブ内ページ",
       "expenses": "支出",
       "expenseList": "支出一覧",
+      "members": "メンバーと招待（{count}人）",
       "notes": "メモ",
       "album": "アルバム",
       "itinerary": "旅程",
       "dailyItinerary": "日別旅程",
       "settlement": "精算",
       "stats": "統計",
-      "spendingAnalysis": "支出分析",
+      "spendingAnalysis": "分析",
       "checklists": "リスト"
     },
     "currencySettings": {
@@ -1933,7 +1934,7 @@
     },
     "myProgress": "自分の進捗",
     "packedByCount": "{count}人が準備済み",
-    "logExpense": "記録する"
+    "logExpense": "支出を記録"
   },
   "notes": {
     "title": "メモ",
@@ -2089,7 +2090,7 @@
     "loadFailed": "旅程プランの読み込みに失敗しました",
     "dateOutsideRange": "旅行期間外",
     "activities": {
-      "record": "支出を追加",
+      "record": "支出を記録",
       "linkLabel": "関連する予定",
       "activityOption": "{day} 日目 · {title}",
       "noActivity": "予定に関連付けない",
@@ -2102,7 +2103,7 @@
       "linked": "関連する予定 · {title}",
       "missing": "予定が移動または削除されました。関連付けを解除してください。",
       "detach": "関連付けを解除",
-      "recordFor": "{title} の支出を追加",
+      "recordFor": "「{title}」の支出を記録",
       "heading": "当日の活動",
       "add": "活動を追加",
       "remove": "この活動を削除",
@@ -2444,6 +2445,7 @@
     "openAlbum": "旅行のアルバムを見る"
   },
   "notifications": {
+    "assistantDrafts": "アシスタントの下書きを確認",
     "title": "通知",
     "empty": "通知はありません",
     "loading": "読み込み中…",
@@ -2879,7 +2881,7 @@
   "reportCurrency": {
     "useForTrip": "自分の表示通貨を使う · {currency}",
     "title": "表示通貨",
-    "settingHint": "旅行一覧、個人統計、年間の振り返りに使います。旅行の精算額は変わりません。",
+    "settingHint": "旅行一覧、全旅行の集計、年間まとめに使用します。旅行の精算通貨は変更されません。",
     "offline": "表示通貨の変更には接続が必要です。",
     "uncertain": "保存結果を確認できません。設定を再読み込みしてください。",
     "loadFailed": "通貨一覧を読み込めませんでした。",

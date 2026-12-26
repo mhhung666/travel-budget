@@ -84,6 +84,8 @@ export function AppShell({
   const isActive = (href: string) =>
     pathname === href || (href !== ROUTES.TRIPS && pathname.startsWith(`${href}/`));
   const onQuickAddRoute = pathname === ROUTES.QUICK_ADD;
+  const currentTrip = tripIdFromPath(pathname);
+  const hasExpenseToolbar = currentTrip && pathname === ROUTES.TRIP_EXPENSES(currentTrip);
   const quickAddVisible = user != null && (quickAddOpen || onQuickAddRoute);
 
   const openQuickAdd = () => {
@@ -187,17 +189,19 @@ export function AppShell({
               </Button>
             ) : (
               <>
-                <Button
-                  onClick={() => {
-                    trackNavigation('quick_add', 'desktop_header');
-                    openQuickAdd();
-                  }}
-                  aria-label={t('quickAdd')}
-                  className="hidden gap-2 md:flex"
-                >
-                  <ReceiptText className="h-4 w-4" aria-hidden />
-                  <span className="header-quick-label hidden xl:inline">{t('quickAdd')}</span>
-                </Button>
+                {!hasExpenseToolbar && (
+                  <Button
+                    onClick={() => {
+                      trackNavigation('quick_add', 'desktop_header');
+                      openQuickAdd();
+                    }}
+                    aria-label={t('quickAdd')}
+                    className="hidden gap-2 md:flex"
+                  >
+                    <ReceiptText className="h-4 w-4" aria-hidden />
+                    <span className="header-quick-label hidden xl:inline">{t('quickAdd')}</span>
+                  </Button>
+                )}
                 <NotificationBell />
 
                 <div className="hidden items-center gap-2 md:flex">

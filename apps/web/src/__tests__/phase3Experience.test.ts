@@ -35,11 +35,12 @@ describe('Phase 3 information architecture contracts', () => {
     expect(source).not.toMatch(/track\([^)]*(tripId|hashCode|amount|description|userId)/);
   });
 
-  it('avoids duplicate subtab names', () => {
+  it('keeps itinerary and expenses in one row of destinations without repeated subtabs', () => {
     const source = readSource('components', 'trips', 'space', 'TripSpaceShell.tsx');
 
-    expect(source).toContain("tTrip('tabs.dailyItinerary')");
-    expect(source).toContain("tTrip('tabs.expenseList')");
+    expect(source).not.toContain("tTrip('tabs.subLabel')");
+    expect(source).toContain("tTrip('tabs.itinerary')");
+    expect(source).toContain("tTrip('tabs.expenses')");
     expect(source).toContain("tTrip('tabs.spendingAnalysis')");
     expect(source).not.toContain("tTrip('tabs.settlementPlan')");
   });

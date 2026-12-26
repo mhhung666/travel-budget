@@ -20,7 +20,6 @@ export function TripRecap({
 }) {
   const locale = useLocale();
   const t = useTranslations('journeyRecap');
-  const trip = useTranslations('trip.context');
   const base = useLedgerCurrency();
   const personal = useBudgetSnapshot();
   const money = (amount: number) => formatCurrency(amount, base, locale);
@@ -97,12 +96,6 @@ export function TripRecap({
               <Link href={ROUTES.TRIP_SETTLEMENT(code)}>{t(pending ? 'check' : 'settlement')}</Link>
             </Button>
           )}
-          <Button variant="outline" asChild>
-            <Link href={ROUTES.TRIP_EXPENSES(code)}>{t('expenses')}</Link>
-          </Button>
-          <Button variant="ghost" asChild>
-            <Link href={ROUTES.TRIP_ALBUM(code)}>{trip('viewAlbum')}</Link>
-          </Button>
         </div>
       </div>
     </section>

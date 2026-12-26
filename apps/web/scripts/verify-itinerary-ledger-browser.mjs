@@ -366,17 +366,19 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
     assert.equal(await notes.count(), 1, 'Only one direct link to shared notes');
     assert.equal((await notes.innerText()).trim(), messages.trip.tabs.notes);
     assert(
-      await page.locator('.trip-space-header nav a, .trip-notes-link').evaluateAll((links) =>
-        links.every((link) => {
-          const box = link.getBoundingClientRect();
-          return (
-            box.left >= -1 &&
-            box.right <= window.innerWidth + 1 &&
-            box.width >= 44 &&
-            box.height >= 44
-          );
-        })
-      ),
+      await page
+        .locator('.trip-space-header nav a, .trip-notes-link, .trip-members-link')
+        .evaluateAll((links) =>
+          links.every((link) => {
+            const box = link.getBoundingClientRect();
+            return (
+              box.left >= -1 &&
+              box.right <= window.innerWidth + 1 &&
+              box.width >= 44 &&
+              box.height >= 44
+            );
+          })
+        ),
       'Every trip link should fit without scrolling sideways and have a 44px target'
     );
   };

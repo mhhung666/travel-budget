@@ -9,6 +9,7 @@ import {
   Bell,
   CheckCheck,
   Coins,
+  FileClock,
   Loader2,
   MessageSquare,
   Receipt,
@@ -120,7 +121,7 @@ export function NotificationBell() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative text-foreground"
+          className="relative size-11 text-foreground"
           aria-label={unreadCount ? t('withCount', { count: unreadCount }) : t('title')}
         >
           {countQuery.isError && <span aria-label={t('title')}>!</span>}
@@ -132,14 +133,17 @@ export function NotificationBell() {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
+      <PopoverContent
+        align="end"
+        className="flex max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-y-auto p-0"
+      >
         <div className="flex items-center justify-between border-b px-4 py-2.5">
           <span className="text-sm font-semibold">{t('title')}</span>
           {inbox && inbox.unreadCount > 0 && inbox.items.length > 0 && (
             <Button
               variant="ghost"
               size="sm"
-              className="h-auto gap-1 px-2 py-1 text-xs text-muted-foreground"
+              className="h-auto min-h-11 gap-1 whitespace-normal px-2 py-1 text-sm text-muted-foreground"
               onClick={() => {
                 markRead.reset();
                 markAllRead.mutate(inbox.items[0].id);
@@ -152,6 +156,20 @@ export function NotificationBell() {
           )}
         </div>
 
+        {online && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-auto min-h-11 shrink-0 justify-start gap-2 whitespace-normal rounded-none border-b px-4 py-2 text-left text-primary"
+            onClick={() => {
+              changeOpen(false);
+              router.push(ROUTES.SETTINGS_ASSISTANTS + '#pending-reviews');
+            }}
+          >
+            <FileClock aria-hidden className="size-4 shrink-0" />
+            {t('assistantDrafts')}
+          </Button>
+        )}
         {failed && (
           <p role="alert" className="px-4 py-2 text-sm text-destructive">
             {t(
@@ -162,7 +180,7 @@ export function NotificationBell() {
           </p>
         )}
         <div
-          className="max-h-[min(24rem,65dvh)] overflow-y-auto overscroll-contain"
+          className="min-h-0 max-h-[min(24rem,65dvh)] overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
           aria-busy={busy || query.isFetching}
         >
           {busy || (online && query.isFetching) ? (

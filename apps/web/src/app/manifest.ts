@@ -18,7 +18,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       {
         // 記帳 PWA 最有價值的捷徑：直達最近行程的新增支出(Phase 4)。
-        name: '記一筆',
+        name: '記支出',
         url: ROUTES.QUICK_ADD,
         icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }],
       },
@@ -33,7 +33,7 @@ export default function manifest(): MetadataRoute.Manifest {
         icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }],
       },
       {
-        name: '消費統計',
+        name: '跨旅行統計',
         url: ROUTES.STATS,
         icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }],
       },

@@ -54,7 +54,7 @@
   "nav": {
     "home": "Travel Budget",
     "trips": "My Trips",
-    "stats": "My Stats",
+    "stats": "All spending",
     "settings": "Settings",
     "login": "Login",
     "logout": "Logout",
@@ -67,7 +67,7 @@
     "quickAdd": "Log expense"
   },
   "quickAdd": {
-    "title": "Log an expense",
+    "title": "Log expense",
     "loading": "Preparing the expense form…",
     "pickTrip": "Which trip is this for?",
     "pickTripDescription": "Choose a trip, then enter the amount.",
@@ -541,7 +541,7 @@
       "changes": "Removing permissions takes effect immediately. To add permissions beyond your original authorization, ask Muse for a new card and authorize again."
     },
     "connected": "Connected",
-    "entry": "Connect and manage Meta Muse"
+    "entry": "Assistant drafts and connections"
   },
   "settings": {
     "title": "Settings",
@@ -913,7 +913,7 @@
     "check": "Review transfers",
     "settlement": "Settlement",
     "expenses": "View expenses",
-    "newExpense": "Add expense",
+    "newExpense": "Log expense",
     "history": "See itinerary",
     "hint": "Synced records only. Record payments after money changes hands.",
     "stale": "Refresh to see an up-to-date recap."
@@ -1068,7 +1068,7 @@
       "mySpentOfBudget": "My share {spent} / budget {budget}",
       "youReceive": "You are owed {amount}",
       "youPay": "You owe {amount}",
-      "quickExpense": "Add expense",
+      "quickExpense": "Log expense",
       "viewItinerary": "View itinerary",
       "viewSettlement": "View settlement",
       "phase": {
@@ -1595,7 +1595,7 @@
     "copyright": "MH Hung. All rights reserved."
   },
   "stats": {
-    "title": "My Stats",
+    "title": "My spending across trips",
     "dateRange": "Date Range",
     "startDate": "Start Date",
     "endDate": "End Date",
@@ -1697,7 +1697,7 @@
     "noFilteredExpenses": "No expenses match these filters",
     "clearFilters": "Clear filters",
     "updating": "Updating statistics…",
-    "loadErrorTitle": "Unable to load your statistics",
+    "loadErrorTitle": "Could not load spending across trips",
     "loadErrorDescription": "Your statistics are temporarily unavailable. Check your connection and try again.",
     "updateErrorTitle": "Statistics could not be updated",
     "updateErrorDescription": "The last successfully loaded data is still shown. You can keep exploring or try again.",
@@ -1706,7 +1706,7 @@
     "emptyPeriodDescription": "Try another date range, or log your first expense and return to see the trend.",
     "emptyAllTimeTitle": "No personal expenses yet",
     "emptyAllTimeDescription": "After you log your first trip expense, trends and insights will appear here.",
-    "logExpense": "Log an expense",
+    "logExpense": "Log expense",
     "viewAllTime": "View all time",
     "advancedInsight": {
       "heading": "Worth noting",
@@ -1818,7 +1818,7 @@
       },
       "noActivityToday": "No activity planned for today",
       "todayActivitiesDone": "Today's plans are done",
-      "quickExpense": "Log an expense",
+      "quickExpense": "Log expense",
       "viewToday": "Today",
       "viewSettlement": "Review settlement",
       "viewAlbum": "Open album",
@@ -1837,13 +1837,14 @@
       "subLabel": "Section pages",
       "expenses": "Expenses",
       "expenseList": "Expense list",
+      "members": "Members and invitations ({count})",
       "notes": "Notes",
       "album": "Album",
       "itinerary": "Itinerary",
       "dailyItinerary": "Daily itinerary",
       "settlement": "Settle up",
       "stats": "Stats",
-      "spendingAnalysis": "Spending analysis",
+      "spendingAnalysis": "Analysis",
       "checklists": "Lists"
     },
     "currencySettings": {
@@ -2100,7 +2101,7 @@
     "loadFailed": "Failed to load itinerary",
     "dateOutsideRange": "Outside trip dates",
     "activities": {
-      "record": "Add expense",
+      "record": "Log expense",
       "linkLabel": "Linked activity",
       "activityOption": "Day {day} · {title}",
       "noActivity": "No linked activity",
@@ -2113,7 +2114,7 @@
       "linked": "Activity · {title}",
       "missing": "This activity moved or was deleted. Unlink it to continue.",
       "detach": "Unlink activity",
-      "recordFor": "Add expense for {title}",
+      "recordFor": "Log expense for {title}",
       "heading": "Activities",
       "add": "Add activity",
       "remove": "Delete this activity",
@@ -2455,6 +2456,7 @@
     "openAlbum": "Open trip album"
   },
   "notifications": {
+    "assistantDrafts": "Review assistant drafts",
     "title": "Notifications",
     "empty": "No notifications yet",
     "loading": "Loading…",
@@ -2890,7 +2892,7 @@
   "reportCurrency": {
     "useForTrip": "Use my display currency · {currency}",
     "title": "Display currency",
-    "settingHint": "For My Trips, personal statistics and year in review. Trip settlements stay unchanged.",
+    "settingHint": "Used for My trips, spending across trips and the year in review. Trip settlements stay in the original currency.",
     "offline": "Connect to change your display currency.",
     "uncertain": "Save status unknown. Reload your setting before making more changes.",
     "loadFailed": "Unable to load currencies.",

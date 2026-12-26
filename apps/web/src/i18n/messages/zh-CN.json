@@ -54,7 +54,7 @@
   "nav": {
     "home": "旅行记账",
     "trips": "我的旅行",
-    "stats": "个人统计",
+    "stats": "跨旅行统计",
     "settings": "个人设置",
     "login": "登录",
     "logout": "退出",
@@ -64,10 +64,10 @@
     "collections": "旅行成就",
     "me": "我的",
     "bottomNav": "主要导航",
-    "quickAdd": "记一笔"
+    "quickAdd": "记支出"
   },
   "quickAdd": {
-    "title": "记一笔",
+    "title": "记支出",
     "loading": "正在准备记账表单…",
     "pickTrip": "这笔记在哪趟旅行？",
     "pickTripDescription": "选择旅行后，就能直接输入金额。",
@@ -541,7 +541,7 @@
       "changes": "减少权限会立即生效。超出原授权范围时，需请 Muse 创建新卡片再授权。"
     },
     "connected": "已连接",
-    "entry": "连接和管理 Meta Muse"
+    "entry": "助手草稿与连接设置"
   },
   "settings": {
     "title": "个人设置",
@@ -913,7 +913,7 @@
     "check": "核对收付",
     "settlement": "查看结算",
     "expenses": "查看支出",
-    "newExpense": "补记一笔",
+    "newExpense": "补记支出",
     "history": "回看行程",
     "hint": "仅计入已同步的账目。请在实际付清后再登记还款。",
     "stale": "回顾资料尚未同步，请刷新。"
@@ -1064,7 +1064,7 @@
       "mySpentOfBudget": "我的花费 {spent} / 预算 {budget}",
       "youReceive": "你应收 {amount}",
       "youPay": "你应付 {amount}",
-      "quickExpense": "记一笔",
+      "quickExpense": "记支出",
       "viewItinerary": "查看行程",
       "viewSettlement": "查看结算",
       "phase": {
@@ -1591,7 +1591,7 @@
     "submitting": "处理中…"
   },
   "stats": {
-    "title": "个人统计",
+    "title": "跨旅行个人统计",
     "dateRange": "查询区间",
     "startDate": "开始日期",
     "endDate": "结束日期",
@@ -1693,7 +1693,7 @@
     "noFilteredExpenses": "当前筛选条件下没有支出",
     "clearFilters": "清除筛选",
     "updating": "正在更新统计…",
-    "loadErrorTitle": "无法加载个人统计",
+    "loadErrorTitle": "无法加载跨旅行统计",
     "loadErrorDescription": "统计数据暂时无法获取，请检查网络连接后重试。",
     "updateErrorTitle": "统计更新失败",
     "updateErrorDescription": "当前仍显示上一次成功加载的数据，你可以继续浏览或重试。",
@@ -1702,7 +1702,7 @@
     "emptyPeriodDescription": "调整查询期间，或记下第一笔支出后再回来查看趋势。",
     "emptyAllTimeTitle": "还没有个人支出",
     "emptyAllTimeDescription": "记下第一笔旅行支出后，这里会开始整理你的趋势与洞察。",
-    "logExpense": "记一笔",
+    "logExpense": "记支出",
     "viewAllTime": "查看全部期间",
     "advancedInsight": {
       "heading": "值得注意",
@@ -1814,7 +1814,7 @@
       },
       "noActivityToday": "今天尚未安排活动",
       "todayActivitiesDone": "今日行程已结束",
-      "quickExpense": "记一笔",
+      "quickExpense": "记支出",
       "viewToday": "看今天",
       "viewSettlement": "查看结算",
       "viewAlbum": "打开相册",
@@ -1833,13 +1833,14 @@
       "subLabel": "分页内页面",
       "expenses": "支出",
       "expenseList": "支出明细",
+      "members": "成员与邀请，共 {count} 人",
       "notes": "随手记",
       "album": "相册",
       "itinerary": "行程",
       "dailyItinerary": "每日行程",
       "settlement": "结算",
       "stats": "统计",
-      "spendingAnalysis": "花费分析",
+      "spendingAnalysis": "分析",
       "checklists": "清单"
     },
     "currencySettings": {
@@ -1933,7 +1934,7 @@
     },
     "myProgress": "我的进度",
     "packedByCount": "{count} 人已备",
-    "logExpense": "记一笔"
+    "logExpense": "记支出"
   },
   "notes": {
     "title": "随手记",
@@ -2089,7 +2090,7 @@
     "loadFailed": "无法加载行程规划",
     "dateOutsideRange": "超出旅行日期",
     "activities": {
-      "record": "记一笔",
+      "record": "记支出",
       "linkLabel": "关联活动",
       "activityOption": "第 {day} 天 · {title}",
       "noActivity": "不关联活动",
@@ -2102,7 +2103,7 @@
       "linked": "关联活动 · {title}",
       "missing": "活动已移动或删除，请解除关联后再记账。",
       "detach": "解除关联",
-      "recordFor": "从活动记一笔 · {title}",
+      "recordFor": "记录活动支出 · {title}",
       "heading": "当日活动",
       "add": "新增活动",
       "remove": "删除此活动",
@@ -2444,6 +2445,7 @@
     "openAlbum": "查看旅行相册"
   },
   "notifications": {
+    "assistantDrafts": "审核助手草稿",
     "title": "通知",
     "empty": "暂无通知",
     "loading": "加载中…",
@@ -2879,7 +2881,7 @@
   "reportCurrency": {
     "useForTrip": "使用我的显示币种 · {currency}",
     "title": "显示币种",
-    "settingHint": "用于我的旅行、个人统计与年度回顾，旅行结算金额不变。",
+    "settingHint": "用于我的旅行、跨旅行统计与年度回顾，旅行结算金额不变。",
     "offline": "联网后才能修改显示币种。",
     "uncertain": "尚未确认保存结果，请重新读取设置。",
     "loadFailed": "无法读取币种列表。",

@@ -13,6 +13,7 @@ import {
   History,
   MoreHorizontal,
   NotebookPen,
+  UsersRound,
   Settings,
   Wallet,
 } from 'lucide-react';
@@ -40,9 +41,7 @@ import { tripEstimate } from '../tripCardFormat';
  * 行程空間殼（trips/[id]/layout.tsx 掛載，換分頁不重繪）：
  * - 頁首列：返回鍵 + 行程名 + 鈴鐺（行動端，AppShell 頂列在空間內隱藏）+「更多」選單
  *   （預算／活動紀錄／行程設定 — 低頻功能不佔分頁）。
- * - 分頁列：行程／支出／相簿／結算 四顆主分頁，窄版可換行、`aria-current` 標記現在位置。
- *   隨手記／清單收進「行程」、單趟花費分析收進「支出」的子分頁列（見 tabs 的 subs），
- *   各子頁 URL 不變，深連結與分享連結照舊。
+ * - 共用一層分頁，保留原網址與分享連結。成員可從標題列開隨手記與成員管理。
  * - 常駐摘要條：我的分攤支出（有個人預算時加進度條），跨分頁常駐。
  * - 新增支出表單留在 shell 層供旅行內操作；跨頁快速記帳由 AppShell 全域入口負責。
  */
@@ -98,45 +97,18 @@ export function TripSpaceShell({
   );
   const estimate = personal?.display;
 
-  // 隨手記／相簿為成員限定（無公開分享路由），分享連結訪客不顯示這兩項。
-  // subs＝該主分頁的子分頁列；主分頁自己也列在 subs 第一項（第一顆子分頁＝主分頁落點）。
-  // TRIP_DETAIL 是所有子路由的前綴，故一律 exact 比對。
-  type TabLink = { href: string; label: string; exact?: boolean };
-  const notes = { href: ROUTES.TRIP_NOTES(tripId), label: tTrip('tabs.notes') };
-  const tabs: (TabLink & { subs?: TabLink[] })[] = [
-    {
-      href: ROUTES.TRIP_DETAIL(tripId),
-      label: tTrip('tabs.itinerary'),
-      exact: true,
-      subs: [
-        { href: ROUTES.TRIP_DETAIL(tripId), label: tTrip('tabs.dailyItinerary'), exact: true },
-        ...(isMember ? [notes] : []),
-        { href: ROUTES.TRIP_CHECKLISTS(tripId), label: tTrip('tabs.checklists') },
-      ],
-    },
-    {
-      href: ROUTES.TRIP_EXPENSES(tripId),
-      label: tTrip('tabs.expenses'),
-      subs: [
-        { href: ROUTES.TRIP_EXPENSES(tripId), label: tTrip('tabs.expenseList') },
-        { href: ROUTES.TRIP_STATS(tripId), label: tTrip('tabs.spendingAnalysis') },
-      ],
-    },
+  // A single destination per URL. Shared readers do not get member-only links.
+  const notes = ROUTES.TRIP_NOTES(tripId);
+  const memberCount = trip?.member_count ?? members?.length ?? 0;
+  const membersLabel = tTrip('tabs.members', { count: memberCount });
+  const tabs = [
+    { href: ROUTES.TRIP_DETAIL(tripId), label: tTrip('tabs.itinerary') },
+    { href: ROUTES.TRIP_CHECKLISTS(tripId), label: tTrip('tabs.checklists') },
+    { href: ROUTES.TRIP_EXPENSES(tripId), label: tTrip('tabs.expenses') },
+    { href: ROUTES.TRIP_STATS(tripId), label: tTrip('tabs.spendingAnalysis') },
     ...(isMember ? [{ href: ROUTES.TRIP_ALBUM(tripId), label: tTrip('tabs.album') }] : []),
-    // 待收／待付與還款紀錄同在結算頁，無子分頁
     { href: ROUTES.TRIP_SETTLEMENT(tripId), label: tTrip('tabs.settlement') },
   ];
-
-  const isLinkActive = (link: TabLink) =>
-    link.exact ? pathname === link.href : pathname.startsWith(link.href);
-
-  const isTabActive = (tab: (typeof tabs)[number]) =>
-    tab.subs ? tab.subs.some(isLinkActive) : isLinkActive(tab);
-
-  // 現在所在主分頁的子分頁列（只有一顆時不值得佔一排）
-  const activeSubs = tabs.find(isTabActive)?.subs;
-  const subTabs = activeSubs && activeSubs.length > 1 ? activeSubs : null;
-  const showNotesShortcut = isMember && !subTabs?.some((tab) => tab.href === notes.href);
 
   // 「更多」頁（活動紀錄／行程設定）不在分頁列上，返回鍵先回行程空間；
   // 分頁本身互為同層，返回鍵離開空間回行程列表。
@@ -223,7 +195,7 @@ export function TripSpaceShell({
     [openAddExpense, openBudget, currentUser?.id, isMember]
   );
 
-  // PWA「記一筆」捷徑（/quick-add → /trips/[id]?add=expense）：成員身分確認後
+  // PWA「記支出」捷徑（/quick-add → /trips/[id]?add=expense）：成員身分確認後
   // 直接開新增支出，並把參數自網址剝掉避免重整/分享時重複觸發。
   // 用 window.location 而非 useSearchParams，免去 Suspense 邊界需求。
   const isMemberReady = isMember;
@@ -284,19 +256,34 @@ export function TripSpaceShell({
                 )}
 
                 <div className="flex shrink-0 items-center gap-[4px]">
-                  {showNotesShortcut && (
+                  {isMember && (
                     <Link
-                      href={notes.href}
-                      className="trip-notes-link inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-1 text-sm font-medium text-[var(--ticket)] hover:bg-muted"
+                      href={ROUTES.TRIP_MEMBERS(tripId)}
+                      prefetch={false}
+                      aria-label={membersLabel}
+                      title={membersLabel}
+                      className="trip-members-link inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-1 text-sm font-medium hover:bg-muted"
+                    >
+                      <UsersRound aria-hidden className="size-5 shrink-0" />
+                      <span>{memberCount}</span>
+                    </Link>
+                  )}
+                  {isMember && (
+                    <Link
+                      href={notes}
+                      aria-current={pathname === notes ? 'page' : undefined}
+                      className="trip-notes-link inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-1 text-sm font-medium text-[var(--ticket)] hover:bg-muted aria-[current=page]:bg-primary/10"
                     >
                       <NotebookPen aria-hidden className="size-4 shrink-0" />
-                      {notes.label}
+                      {tTrip('tabs.notes')}
                     </Link>
                   )}
                   {/* AppShell 頂列在行程空間內於行動端隱藏，鈴鐺移到這裡（桌機仍在頂列） */}
-                  <span className="md:hidden">
-                    <NotificationBell />
-                  </span>
+                  {isMember && (
+                    <span className="md:hidden">
+                      <NotificationBell />
+                    </span>
+                  )}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -336,14 +323,17 @@ export function TripSpaceShell({
                 className="trip-main-tabs -mb-px flex flex-wrap"
               >
                 {tabs.map((tab) => {
-                  const active = isTabActive(tab);
+                  const active =
+                    pathname === tab.href ||
+                    (tab.href !== ROUTES.TRIP_DETAIL(tripId) &&
+                      pathname.startsWith(tab.href + '/'));
                   return (
                     <Link
                       key={tab.href}
                       href={tab.href}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'flex min-h-11 min-w-11 items-center justify-center border-b-2 px-4 text-sm font-medium transition-colors',
+                        'flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 text-center text-sm font-medium transition-colors [overflow-wrap:anywhere] md:px-4',
                         active
                           ? 'border-primary text-foreground'
                           : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -354,39 +344,6 @@ export function TripSpaceShell({
                   );
                 })}
               </nav>
-
-              {/* 子分頁列：隨手記／清單、花費分析收在所屬主分頁下 */}
-              {subTabs && (
-                <nav aria-label={tTrip('tabs.subLabel')} className="flex flex-wrap border-t">
-                  {subTabs.map((sub) => {
-                    const active = isLinkActive(sub);
-                    // 外層 Link 撐滿 44px 觸控高度，視覺膠囊留在內層 span，不增加視覺份量
-                    return (
-                      <Link
-                        key={sub.href}
-                        href={sub.href}
-                        aria-current={active ? 'page' : undefined}
-                        className="group flex min-h-11 min-w-11 items-center px-0.5"
-                      >
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                            // 選取態不用 text-primary：淺色模式在 primary/10 底上對比僅 4.29:1
-                            active
-                              ? 'bg-primary/10 text-foreground ring-1 ring-inset ring-primary/40'
-                              : 'text-muted-foreground group-hover:bg-muted group-hover:text-foreground'
-                          )}
-                        >
-                          {sub.href === notes.href && (
-                            <NotebookPen aria-hidden className="size-4 shrink-0" />
-                          )}
-                          {sub.label}
-                        </span>
-                      </Link>
-                    );
-                  })}
-                </nav>
-              )}
             </div>
 
             {/* 個人資訊不出現在公開分享：只有正式成員看到自己的分攤支出與預算。 */}

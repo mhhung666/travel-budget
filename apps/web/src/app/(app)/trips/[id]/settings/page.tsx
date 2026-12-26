@@ -101,17 +101,19 @@ export default function TripSettingsPage() {
 
       <div className="flex flex-col gap-8">
         {/* 成员管理 */}
-        <TripMembers
-          members={members}
-          currentUser={currentUser}
-          isCurrentUserAdmin={isAdmin}
-          onAddVirtualMember={() => addVirtualMemberDialog.openDialog()}
-          onAddFriends={() => addFriendsDialog.openDialog()}
-          onRemoveMember={(member) => removeMemberDialog.openDialog(member)}
-          onToggleAdmin={(member) => toggleAdminDialog.openDialog(member)}
-          onCopyInviteLink={handleCopyInviteLink}
-          onVirtualMemberClick={openVirtualConvert}
-        />
+        <div id="members" className="scroll-mt-[calc(var(--trip-space-header-height,0px)+1rem)]">
+          <TripMembers
+            members={members}
+            currentUser={currentUser}
+            isCurrentUserAdmin={isAdmin}
+            onAddVirtualMember={() => addVirtualMemberDialog.openDialog()}
+            onAddFriends={() => addFriendsDialog.openDialog()}
+            onRemoveMember={(member) => removeMemberDialog.openDialog(member)}
+            onToggleAdmin={(member) => toggleAdminDialog.openDialog(member)}
+            onCopyInviteLink={handleCopyInviteLink}
+            onVirtualMemberClick={openVirtualConvert}
+          />
+        </div>
 
         {/* 分享功能 */}
         <TripShare

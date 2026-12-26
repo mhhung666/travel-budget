@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { ChevronDown, ChevronRight, ReceiptText, Ticket } from 'lucide-react';
+import { ChevronDown, ChevronRight, Ticket } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { budgetPace, todayItinerary, type TodayEntry } from '@travel-budget/contracts';
 import { TravelLeg } from '../TravelLeg';
@@ -23,18 +23,9 @@ interface Props {
   todaySpent?: number;
   budgetTotal: number | null;
   mySpent: number;
-  onAddExpense: () => void;
 }
 
-export function TripToday({
-  now,
-  trip,
-  days,
-  todaySpent,
-  budgetTotal,
-  mySpent,
-  onAddExpense,
-}: Props) {
+export function TripToday({ now, trip, days, todaySpent, budgetTotal, mySpent }: Props) {
   const t = useTranslations('trip.context.todayMode');
   const travel = useTranslations('travelTime');
   const context = useTranslations('trip.context');
@@ -102,17 +93,7 @@ export function TripToday({
   };
   return (
     <section aria-label={heading} className="mt-2 space-y-2 border-t pt-3" data-testid="trip-today">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">{heading}</h2>
-        <Button
-          size="sm"
-          className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
-          onClick={onAddExpense}
-        >
-          <ReceiptText aria-hidden className="h-4 w-4" />
-          {context('quickExpense')}
-        </Button>
-      </div>
+      <h2 className="text-base font-semibold">{heading}</h2>
       {featured ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3">
           <span className="text-sm font-medium text-muted-foreground">
