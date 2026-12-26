@@ -427,6 +427,14 @@
     }
   }
 
+  @container trip (max-width: 32rem) {
+    /* Longer labels need balanced rows instead of a clipped word or a lone last tab. */
+    .trip-main-tabs a:not(:lang(zh)) {
+      flex-basis: min(50%, max(4.75rem, 33%));
+      padding-inline: 4px;
+    }
+  }
+
   @container trip (max-width: 30rem) {
     .trip-space-title .trip-notes-link > span {
       display: none;

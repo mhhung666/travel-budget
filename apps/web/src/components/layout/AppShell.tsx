@@ -9,6 +9,7 @@ import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { logger } from '@/lib/logger';
 import { useLogoutFlow } from '@/hooks/useLogoutFlow';
+import { useTripPagePosition } from '@/hooks/useTripPagePosition';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -65,6 +66,7 @@ export function AppShell({
   const tCommon = useTranslations('common');
   const router = useRouter();
   const pathname = usePathname();
+  useTripPagePosition(pathname);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [preferredQuickAddTrip, setPreferredQuickAddTrip] = useState<string | null>(null);
   const [quickAddCurrentTrip, setQuickAddCurrentTrip] = useState<string | null>(null);

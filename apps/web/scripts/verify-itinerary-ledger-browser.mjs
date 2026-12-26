@@ -535,6 +535,9 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
       .evaluateAll((actions) => actions.every((el) => el.scrollWidth <= el.clientWidth + 1)),
     'A trip card action overflows at this text size'
   );
+  // Arrive from a scrolled list, where the next page would be partly
+  // in view according to the router, but obscured by the sticky header.
+  await trip.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
   await trip.press('Enter');
   const today = page.getByTestId('trip-today');
   await today.getByText(/954/).first().waitFor();
@@ -689,6 +692,13 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await page.locator(`a[href="/trips/${hashCode}/expenses"]:visible`).first().press('Enter');
   const filters = page.getByRole('button', { name: messages.expense.filters, exact: true });
   await filters.waitFor();
+  assert(
+    await page.locator('#expense-search').evaluate((el) => {
+      const header = document.querySelector('.trip-space-header');
+      return el.getBoundingClientRect().top >= header.getBoundingClientRect().bottom - 1;
+    }),
+    'The search field must not be hidden behind the header when switching to expenses'
+  );
   await checkTripLinks();
   for (const button of [
     filters,
