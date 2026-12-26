@@ -163,11 +163,20 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   const trip = await db.collection('trips').findOne({ name: title });
   assert.equal(new URL(page.url()).pathname, '/trips/' + trip._id);
   assert(trip.members.some((member) => companion.equals(member.user)));
-  await page.locator('#day-title').fill('Arrival');
+  const dayTitle = page.locator('#day-title');
+  await dayTitle.waitFor();
+  assert.equal(
+    await dayTitle.inputValue(),
+    messages.itinerary.dayLabel.replace('{dayNumber}', '1')
+  );
+  await dayTitle.fill('Arrival');
   await page.locator('button[form="itinerary-day-form"]').click();
   await page.locator('button[id^="itinerary-add-activity-"]').click();
   const name = 'Afternoon walk';
   await dialog.locator('input[id$="-title"]').fill(name);
+  const options = button(messages.itinerary.activities.moreOptions);
+  assert.equal(await options.getAttribute('aria-expanded'), 'false');
+  assert.equal(await dialog.locator('input[id$="-code"]').isVisible(), false);
   const times = dialog.locator('input[type="time"]');
   await times.first().fill('13:45');
   await times.last().fill('15:30');

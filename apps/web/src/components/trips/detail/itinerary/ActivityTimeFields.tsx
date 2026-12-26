@@ -27,6 +27,8 @@ export default function ActivityTimeFields({
   startDate,
   onValidityChange,
   supported = true,
+  compact = false,
+  children,
 }: {
   value: Value;
   onChange: (fields: Partial<Pick<Value, 'time' | 'endTime' | 'endDayOffset'>>) => void;
@@ -36,6 +38,9 @@ export default function ActivityTimeFields({
   startDate?: string | null;
   onValidityChange?: (valid: boolean) => void;
   supported?: boolean;
+  compact?: boolean;
+  /** Primary fields and the disclosure between the hours and optional day controls. */
+  children?: React.ReactNode;
 }) {
   const t = useTranslations('itinerary.timing');
   const id = useId();
@@ -48,6 +53,9 @@ export default function ActivityTimeFields({
       : value.endDayOffset === null
         ? 'unknown'
         : String(value.endDayOffset);
+  // The quick form still exposes overnight and non-standard end dates.
+  const earlierEnd = !!value.time && !!value.endTime && value.endTime < value.time;
+  const showEndDay = !compact || mode !== '0' || earlierEnd;
   const text = activityTimingText(
     {
       time: value.time || null,
@@ -94,20 +102,23 @@ export default function ActivityTimeFields({
           </div>
         ))}
       </div>
-      <div className="space-y-1">
-        <Label htmlFor={`${id}-ends`}>{t('endsOn')}</Label>
-        <Select value={mode} disabled={!supported} onValueChange={choose}>
-          <SelectTrigger id={`${id}-ends`} className="min-w-0">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="0">{t('sameDay')}</SelectItem>
-            <SelectItem value="1">{t('nextDay')}</SelectItem>
-            <SelectItem value="other">{t(date ? 'otherDate' : 'otherDay')}</SelectItem>
-            <SelectItem value="unknown">{t('unconfirmed')}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      {children}
+      {showEndDay && (
+        <div className="space-y-1">
+          <Label htmlFor={`${id}-ends`}>{t('endsOn')}</Label>
+          <Select value={mode} disabled={!supported} onValueChange={choose}>
+            <SelectTrigger id={`${id}-ends`} className="min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">{t('sameDay')}</SelectItem>
+              <SelectItem value="1">{t('nextDay')}</SelectItem>
+              <SelectItem value="other">{t(date ? 'otherDate' : 'otherDay')}</SelectItem>
+              <SelectItem value="unknown">{t('unconfirmed')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       {mode === 'other' && (
         <div className="space-y-1">
           <Label htmlFor={`${id}-custom`}>{t(date ? 'endDate' : 'endDay')}</Label>
@@ -151,27 +162,23 @@ export default function ActivityTimeFields({
           {t('unsupported')}
         </p>
       )}
-      {!invalid && (
+      {showEndDay && !invalid && (
         <p className="break-words text-sm text-muted-foreground" aria-live="polite">
           {text.summary}
         </p>
       )}
-      {supported &&
-        value.time &&
-        value.endTime &&
-        value.endTime < value.time &&
-        (value.endDayOffset === 0 || value.endDayOffset === null) && (
-          <Button
-            type="button"
-            variant="outline"
-            className="h-auto min-h-11 whitespace-normal"
-            onClick={() => {
-              choose('1');
-            }}
-          >
-            {t('suggestNextDay')}
-          </Button>
-        )}
+      {supported && earlierEnd && (value.endDayOffset === 0 || value.endDayOffset === null) && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto min-h-11 whitespace-normal"
+          onClick={() => {
+            choose('1');
+          }}
+        >
+          {t('suggestNextDay')}
+        </Button>
+      )}
       {!invalid &&
         date &&
         text.endDate &&

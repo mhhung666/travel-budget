@@ -166,6 +166,8 @@ export default function ActivityFormDialog({
       <fieldset disabled={!open || loading} className="min-w-0" aria-busy={loading}>
         <ActivityCard
           key={draft.key}
+          compact={!activity}
+          keepOptionsOpen={uploading || !validTicket || !validTime}
           timeRevision={timeRevision}
           date={basis.date}
           dayNumber={basis.dayNumber}

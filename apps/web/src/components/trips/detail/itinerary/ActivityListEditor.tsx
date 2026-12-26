@@ -1,10 +1,10 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { parseTravelTime, TRAVEL_MODES, type TravelTime } from '@travel-budget/contracts';
 import { TicketFieldsEditor } from '@/components/trips/TicketFields';
 import ActivityTimeFields from './ActivityTimeFields';
-import { Plus, Trash2, ArrowDownUp } from 'lucide-react';
+import { Plus, Trash2, ArrowDownUp, ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ActivityType } from '@/types';
 import { sortActivities } from '@/lib/itineraryActivities';
@@ -45,7 +45,11 @@ export function ActivityCard({
   onValidityChange,
   timeRevision,
   onUploadingChange,
+  compact = false,
+  keepOptionsOpen = false,
 }: {
+  compact?: boolean;
+  keepOptionsOpen?: boolean;
   onUploadingChange?: (busy: boolean) => void;
   timeRevision?: number;
   date?: string | null;
@@ -63,6 +67,8 @@ export function ActivityCard({
   const minutes = activity.travelMinutes ?? '';
   const mode = activity.travelMode ?? 'other';
   const duration = parseTravelTime(minutes, mode);
+  const [expanded, setExpanded] = useState(false);
+  const showOptions = !compact || expanded;
   const LegacyTransportIcon = ACTIVITY_TYPE_ICON.transport;
 
   return (
@@ -81,17 +87,58 @@ export function ActivityCard({
         </Button>
       )}
 
-      <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-        <div className="min-w-0 space-y-1">
-          <Label htmlFor={id + '-title'}>{t('activityTitle')}</Label>
-          <Input
-            id={id + '-title'}
-            required
-            placeholder={t('titlePlaceholder')}
-            value={activity.title}
-            onChange={(e) => onChange({ title: e.target.value })}
-          />
-        </div>
+      <div className="min-w-0 space-y-1">
+        <Label htmlFor={id + '-title'}>{t('activityTitle')}</Label>
+        <Input
+          id={id + '-title'}
+          required
+          placeholder={t('titlePlaceholder')}
+          value={activity.title}
+          onChange={(e) => onChange({ title: e.target.value })}
+        />
+      </div>
+      <ActivityTimeFields
+        key={timeRevision}
+        compact={!showOptions}
+        value={activity}
+        onChange={onChange}
+        date={date}
+        dayNumber={dayNumber}
+        endDate={endDate}
+        onValidityChange={onValidityChange}
+      >
+        <LocationAutocomplete
+          value={activity.location}
+          onChange={(loc) => onChange({ location: loc })}
+          label={t('locationLabel')}
+          placeholder={t('locationPlaceholder')}
+        />
+
+        {compact && (
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={expanded}
+            aria-controls={id + '-options'}
+            aria-describedby={id + '-options-hint'}
+            disabled={keepOptionsOpen || duration === undefined}
+            onClick={() => setExpanded(!expanded)}
+            className="h-auto min-h-11 w-full justify-between whitespace-normal text-left"
+          >
+            {t('moreOptions')}
+            <ChevronDown aria-hidden className={expanded ? 'size-4 rotate-180' : 'size-4'} />
+          </Button>
+        )}
+        {compact && (
+          <p
+            id={id + '-options-hint'}
+            className={expanded ? 'sr-only' : 'text-sm text-muted-foreground'}
+          >
+            {t('moreOptionsHint')}
+          </p>
+        )}
+      </ActivityTimeFields>
+      <div id={id + '-options'} hidden={!showOptions} className="space-y-4">
         <div className="min-w-0 space-y-1">
           <Label htmlFor={id + '-type'}>{t('typeLabel')}</Label>
           <Select
@@ -124,99 +171,85 @@ export function ActivityCard({
             </SelectContent>
           </Select>
         </div>
-      </div>
-
-      <ActivityTimeFields
-        key={timeRevision}
-        value={activity}
-        onChange={onChange}
-        date={date}
-        dayNumber={dayNumber}
-        endDate={endDate}
-        onValidityChange={onValidityChange}
-      />
-      <details className="rounded-xl border bg-background px-3">
-        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
-          {travel('heading')}
-          {duration
-            ? ' · ' + travel(duration.mode) + ' ' + travel('minutes', { minutes: duration.minutes })
-            : ''}
-        </summary>
-        <div className="grid gap-2 pb-3 sm:grid-cols-2">
-          <label className="min-w-0 space-y-1 text-sm">
-            {travel('duration')}
+        <details className="rounded-xl border bg-background px-3">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+            {travel('heading')}
+            {duration
+              ? ' · ' +
+                travel(duration.mode) +
+                ' ' +
+                travel('minutes', { minutes: duration.minutes })
+              : ''}
+          </summary>
+          <div className="grid gap-2 pb-3 sm:grid-cols-2">
+            <label className="min-w-0 space-y-1 text-sm">
+              {travel('duration')}
+              <Input
+                inputMode="numeric"
+                type="text"
+                maxLength={4}
+                aria-invalid={duration === undefined}
+                value={minutes}
+                onChange={(event) => onChange({ travelMinutes: event.target.value })}
+              />
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-sm">
+              {travel('mode')}
+              <select
+                value={mode}
+                className="min-h-11 max-w-full rounded-md border bg-background px-2"
+                onChange={(event) =>
+                  onChange({ travelMode: event.target.value as TravelTime['mode'] })
+                }
+              >
+                {TRAVEL_MODES.map((option) => (
+                  <option key={option} value={option}>
+                    {travel(option)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="text-xs text-muted-foreground sm:col-span-2">{travel('help')}</p>
+          </div>
+        </details>
+        {duration === undefined && (
+          <p role="alert" className="text-sm text-destructive-text">
+            {travel('invalid')}
+          </p>
+        )}
+        <div className="grid min-w-0 gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-1">
+            <Label htmlFor={id + '-code'}>{t('confirmationCode')}</Label>
             <Input
-              inputMode="numeric"
-              type="text"
-              maxLength={4}
-              aria-invalid={duration === undefined}
-              value={minutes}
-              onChange={(event) => onChange({ travelMinutes: event.target.value })}
+              id={id + '-code'}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t('confirmationCodePlaceholder')}
+              value={activity.confirmationCode}
+              onChange={(e) => onChange({ confirmationCode: e.target.value })}
             />
-          </label>
-          <label className="flex min-w-0 flex-col gap-1 text-sm">
-            {travel('mode')}
-            <select
-              value={mode}
-              className="min-h-11 max-w-full rounded-md border bg-background px-2"
-              onChange={(event) =>
-                onChange({ travelMode: event.target.value as TravelTime['mode'] })
-              }
-            >
-              {TRAVEL_MODES.map((option) => (
-                <option key={option} value={option}>
-                  {travel(option)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="text-xs text-muted-foreground sm:col-span-2">{travel('help')}</p>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <Label htmlFor={id + '-note'}>{t('note')}</Label>
+            <Input
+              id={id + '-note'}
+              placeholder={t('notePlaceholder')}
+              value={activity.note}
+              onChange={(e) => onChange({ note: e.target.value })}
+            />
+          </div>
         </div>
-      </details>
-      {duration === undefined && (
-        <p role="alert" className="text-sm text-destructive-text">
-          {travel('invalid')}
-        </p>
-      )}
-      <LocationAutocomplete
-        value={activity.location}
-        onChange={(loc) => onChange({ location: loc })}
-        label={t('locationLabel')}
-        placeholder={t('locationPlaceholder')}
-      />
 
-      <div className="grid min-w-0 gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-1">
-          <Label htmlFor={id + '-code'}>{t('confirmationCode')}</Label>
-          <Input
-            id={id + '-code'}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={t('confirmationCodePlaceholder')}
-            value={activity.confirmationCode}
-            onChange={(e) => onChange({ confirmationCode: e.target.value })}
+        <TicketFieldsEditor activity={activity} onChange={onChange} />
+        <div className="space-y-1.5">
+          <h4 className="text-sm font-medium">{t('tickets')}</h4>
+          <TicketUploader
+            tripId={tripId}
+            value={activity.attachments}
+            onUploadingChange={onUploadingChange}
+            onChange={(next) => onChange({ attachments: next })}
           />
         </div>
-        <div className="min-w-0 space-y-1">
-          <Label htmlFor={id + '-note'}>{t('note')}</Label>
-          <Input
-            id={id + '-note'}
-            placeholder={t('notePlaceholder')}
-            value={activity.note}
-            onChange={(e) => onChange({ note: e.target.value })}
-          />
-        </div>
-      </div>
-
-      <TicketFieldsEditor activity={activity} onChange={onChange} />
-      <div className="space-y-1.5">
-        <h4 className="text-sm font-medium">{t('tickets')}</h4>
-        <TicketUploader
-          tripId={tripId}
-          value={activity.attachments}
-          onUploadingChange={onUploadingChange}
-          onChange={(next) => onChange({ attachments: next })}
-        />
       </div>
     </div>
   );

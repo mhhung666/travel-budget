@@ -2117,6 +2117,8 @@
       "activityDetails": "予定の詳細",
       "viewActivity": "{title} の詳細を表示",
       "viewTicketDetails": "チケット詳細を見る",
+      "moreOptions": "その他の設定",
+      "moreOptionsHint": "種類、終了日、移動、予約、メモ、チケット",
       "activityTitle": "予定名（必須）",
       "locationLabel": "場所",
       "ticketAdd": "チケットを追加",

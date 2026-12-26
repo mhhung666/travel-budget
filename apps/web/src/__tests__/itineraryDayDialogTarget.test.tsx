@@ -38,6 +38,26 @@ it('defaults to the earliest date with no day and bounds the picker to the trip'
   expect(date().max).toBe('2026-09-05');
 });
 
+it('can submit the suggested title without typing and keeps it in sync with the date', async () => {
+  const { onSubmit, date } = open();
+  expect(screen.getByLabelText('dayTitle')).toHaveValue('dayLabel · 2026-09-02');
+  fireEvent.change(date(), { target: { value: '2026-09-04' } });
+  expect(screen.getByLabelText('dayTitle')).toHaveValue('dayLabel · 2026-09-04');
+  fireEvent.click(submit());
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'dayLabel · 2026-09-04' })
+    )
+  );
+});
+
+it('preserves a custom title when the target changes', () => {
+  const { date } = open();
+  fireEvent.change(screen.getByLabelText('dayTitle'), { target: { value: 'Kyoto' } });
+  fireEvent.change(date(), { target: { value: '2026-09-04' } });
+  expect(screen.getByLabelText('dayTitle')).toHaveValue('Kyoto');
+});
+
 it('sends the chosen date with the baseline the form was opened on', async () => {
   const { onSubmit, date } = open();
   fireEvent.change(date(), { target: { value: '2026-09-04' } });

@@ -2128,6 +2128,8 @@
       "activityDetails": "Activity details",
       "viewActivity": "View activity details for {title}",
       "viewTicketDetails": "View ticket details",
+      "moreOptions": "More options",
+      "moreOptionsHint": "Type, end day, transport, booking, notes and tickets",
       "activityTitle": "Activity name (required)",
       "locationLabel": "Location",
       "ticketAdd": "Add ticket",

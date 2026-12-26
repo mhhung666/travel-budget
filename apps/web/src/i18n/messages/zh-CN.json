@@ -2117,6 +2117,8 @@
       "activityDetails": "活动详情",
       "viewActivity": "查看活动详情 · {title}",
       "viewTicketDetails": "查看票券详情",
+      "moreOptions": "更多选项",
+      "moreOptionsHint": "活动类型、跨日、交通、预订、备注与票券",
       "activityTitle": "活动名称（必填）",
       "locationLabel": "地点",
       "ticketAdd": "添加票券",

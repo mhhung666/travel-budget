@@ -82,7 +82,7 @@ export default function ItineraryDayDialog({
   const tTarget = useTranslations('itinerary.dayTarget');
   const tCommon = useTranslations('common');
 
-  const [title, setTitle] = useState('');
+  const [customTitle, setTitle] = useState<string | null>(null);
   const [content, setContent] = useState('');
   const [location, setLocation] = useState<LocationOption | null>(null);
   const [viewMode, setViewMode] = useState<'write' | 'preview'>('write');
@@ -113,6 +113,14 @@ export default function ItineraryDayDialog({
       : Number.isInteger(targetDayNumber) && targetDayNumber >= 1
         ? targetDayNumber
         : null;
+
+  const suggestedTitle =
+    mode === 'add' && resolvedDayNumber && resolvedDayNumber > 0
+      ? [tItinerary('dayLabel', { dayNumber: resolvedDayNumber }), startDate && targetDate]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
+  const title = customTitle ?? suggestedTitle;
 
   // 送出前的本地檢查；server 仍會重驗（前端預覽不可信）。
   const localTargetError =
@@ -157,7 +165,7 @@ export default function ItineraryDayDialog({
             : null
         );
       } else {
-        setTitle('');
+        setTitle(null);
         setContent('');
         setLocation(null);
         // 預設＝旅程範圍內最早尚未建立的一天；全滿或無開始日時退回可用天數。
@@ -183,7 +191,7 @@ export default function ItineraryDayDialog({
   // 離開表單會丟掉未儲存的草稿，先確認過再跳去看那天的行程。
   const handleViewExistingDay = onViewExistingDay
     ? (dayNumber: number) => {
-        const hasDraft = title.trim() !== '' || content.trim() !== '' || location !== null;
+        const hasDraft = !!customTitle?.trim() || content.trim() !== '' || location !== null;
         if (hasDraft && !window.confirm(tTarget('discardDraftConfirm'))) return;
         navigatingToDay.current = true;
         onViewExistingDay(dayNumber);
@@ -315,6 +323,9 @@ export default function ItineraryDayDialog({
               id="day-title"
               placeholder={tItinerary('dayTitlePlaceholder')}
               value={title}
+              onFocus={(event) => {
+                if (customTitle === null) event.currentTarget.select();
+              }}
               onChange={(e) => setTitle(e.target.value)}
               required
             />

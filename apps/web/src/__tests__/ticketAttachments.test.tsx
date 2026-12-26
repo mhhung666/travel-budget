@@ -33,6 +33,35 @@ afterEach(() => {
 });
 
 describe('member ticket attachments', () => {
+  it('offers the next day without expanding options and keeps collapsed booking data', async () => {
+    const submit = vi.fn().mockResolvedValue(undefined);
+    render(<ActivityFormDialog open onClose={vi.fn()} onSubmit={submit} tripId="trip" />);
+    expect(screen.queryByRole('combobox', { name: 'endsOn' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('activityTitle'), { target: { value: 'Red eye' } });
+    fireEvent.change(screen.getByLabelText('startTime'), { target: { value: '23:55' } });
+    fireEvent.change(screen.getByLabelText('endTime'), { target: { value: '02:15' } });
+    fireEvent.click(screen.getByRole('button', { name: 'suggestNextDay' }));
+    const more = screen.getByRole('button', { name: 'moreOptions' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    fireEvent.change(screen.getByLabelText('confirmationCode'), { target: { value: 'RES-123' } });
+    fireEvent.click(more);
+    expect(screen.getByLabelText('confirmationCode')).not.toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'endsOn' })).toHaveTextContent('nextDay');
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Red eye',
+          time: '23:55',
+          end_time: '02:15',
+          end_day_offset: 1,
+          confirmation_code: 'RES-123',
+        })
+      )
+    );
+  });
+
   it('waits for the upload and keeps the latest title when saving the activity', async () => {
     const put = Promise.withResolvers<Response>();
     const fetch = vi.fn(() => put.promise);
@@ -41,6 +70,9 @@ describe('member ticket attachments', () => {
     render(<ActivityFormDialog open onClose={vi.fn()} onSubmit={submit} tripId="trip" />);
     const title = screen.getByLabelText('activityTitle');
     fireEvent.change(title, { target: { value: 'Flight' } });
+    expect(screen.queryByRole('button', { name: 'ticketAdd' })).toBeNull();
+    const more = screen.getByRole('button', { name: 'moreOptions' });
+    fireEvent.click(more);
     const add = screen.getByRole('button', { name: 'ticketAdd' });
     expect(add).toHaveAccessibleDescription('ticketLimits');
     expect(add).toHaveTextContent('ticketAdd');
@@ -58,6 +90,7 @@ describe('member ticket attachments', () => {
     expect(actions.createItineraryUploadUrl).toHaveBeenCalledWith('trip', file.type, file.size);
     const busy = screen.getAllByRole('button', { name: 'ticketUploading' });
     expect(busy).toHaveLength(2);
+    expect(more).toBeDisabled();
     for (const button of busy) expect(button).toBeDisabled();
     fireEvent.change(title, { target: { value: 'BR198' } });
     expect(submit).not.toHaveBeenCalled();
