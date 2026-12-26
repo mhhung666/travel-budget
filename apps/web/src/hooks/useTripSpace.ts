@@ -1,5 +1,5 @@
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { combineReadStates } from '@/lib/queryReadState';
+import { combineReadStates, needsInitialPlaceholder } from '@/lib/queryReadState';
 import { useTranslations } from 'next-intl';
 import type { SetBudgetInput } from '@/lib/validation';
 import { useDialog } from '@/hooks/useDialog';
@@ -36,7 +36,7 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
   const budgetDialog = useDialog();
 
   const shellQuery = useTripShell(tripId);
-  const { data: shell, isLoading } = shellQuery;
+  const { data: shell } = shellQuery;
   const isMember = shell?.role != null && (!online || !shellQuery.isError);
   const shouldLoadForm = (loadExpenseForm || addExpenseDialog.open) && isMember;
   const userQuery = useCurrentUser(isMember);
@@ -120,7 +120,7 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
     shellQuery,
     trip: shell,
     shell,
-    isLoading,
+    isLoading: needsInitialPlaceholder(shellQuery, online),
     members,
     currentUser,
     isMember,

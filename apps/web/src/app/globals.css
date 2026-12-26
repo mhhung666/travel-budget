@@ -413,15 +413,15 @@
     position: static;
   }
 
-  .trip-space[data-short-viewport] .trip-summary {
+  .trip-space[data-short-viewport] :is(.trip-summary, .trip-summary-placeholder) {
     display: block;
   }
 
   @container trip (max-width: 38rem) {
-    .trip-main-tabs a {
+    .trip-main-tabs > * {
       flex: 1 0 4.75rem;
     }
-    .trip-main-tabs a:lang(zh) {
+    .trip-main-tabs > :lang(zh) {
       flex-basis: 2.75rem;
       padding-inline: 4px;
     }
@@ -429,14 +429,14 @@
 
   @container trip (max-width: 32rem) {
     /* Longer labels need balanced rows instead of a clipped word or a lone last tab. */
-    .trip-main-tabs a:not(:lang(zh)) {
+    .trip-main-tabs > :not(:lang(zh)) {
       flex-basis: min(50%, max(4.75rem, 33%));
       padding-inline: 4px;
     }
   }
 
   @container trip (max-width: 30rem) {
-    .trip-space-title .trip-notes-link > span {
+    .trip-space-title :is(.trip-notes-link, .trip-notes-placeholder) > span:not([role='status']) {
       display: none;
     }
     .trip-space .trip-space-title,
@@ -445,7 +445,7 @@
     }
   }
   @container trip (max-width: 24rem) {
-    .trip-main-tabs a {
+    .trip-main-tabs > * {
       flex-grow: 1;
       padding-inline: 8px;
     }
@@ -459,7 +459,7 @@
       position: static;
     }
 
-    .trip-space .trip-summary {
+    .trip-space :is(.trip-summary, .trip-summary-placeholder) {
       display: block;
     }
 
@@ -470,7 +470,13 @@
       min-height: 48px;
     }
 
-    .trip-space-title :is(.trip-notes-link, .trip-members-link) {
+    .trip-space-title
+      :is(
+        .trip-notes-link,
+        .trip-members-link,
+        .trip-members-placeholder,
+        .trip-notes-placeholder
+      ) {
       padding-inline: 0;
       min-height: 48px;
       min-width: 48px;
@@ -481,7 +487,7 @@
       display: none;
     }
 
-    .trip-space .trip-space-header nav a {
+    .trip-space .trip-space-header nav > * {
       min-height: 48px;
       height: auto;
       padding-block: 4px;
@@ -610,6 +616,12 @@
 /* Touch WebKit reserves both gutters for custom scrollbars and can clip the
    sticky header when scrolling. Keep the native overlay on touch devices. */
 @media (pointer: fine) {
+  /* With custom scrollbars WebKit can cross the desktop breakpoint when
+     a short placeholder becomes a long trip page. Keep the gutter fixed. */
+  html:has(.trip-space):not(:has(body[data-scroll-locked])) {
+    overflow-y: scroll;
+  }
+
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;

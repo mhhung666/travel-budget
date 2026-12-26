@@ -2,7 +2,13 @@
 import { unwrapActionResult } from '@/lib/actionQuery';
 
 import { useDeferredValue, useEffect } from 'react';
-import { useIsRestoring, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useIsFetching,
+  useIsRestoring,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { usePathname } from '@/i18n/navigation';
 import { tripIdFromPath } from '@/lib/quickAdd';
 import {
@@ -11,7 +17,7 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
 } from '@/actions';
-import { notificationKeys } from './keys';
+import { notificationKeys, tripKeys } from './keys';
 
 /**
  * Unread notification count for the navbar bell badge.
@@ -23,9 +29,14 @@ import { notificationKeys } from './keys';
  * without push. Failures preserve the last count and expose a retryable error.
  */
 export function useUnreadNotificationCount(enabled = true) {
-  // The two trip headers share this query. On a direct visit let the itinerary
-  // take the first slot in the serial Server Action queue after cache restore.
-  const inTrip = !!tripIdFromPath(usePathname());
+  // The first trip read resolves membership before the remaining tab reads
+  // can start. Let those reads enter the serial action queue before the badge.
+  const tripId = tripIdFromPath(usePathname());
+  const openingTrip =
+    useIsFetching({
+      queryKey: tripKeys.shell(tripId ?? ''),
+      predicate: (query) => query.state.data === undefined,
+    }) > 0;
   const ready = useDeferredValue(!useIsRestoring(), false);
   return useQuery({
     queryKey: notificationKeys.unreadCount,
@@ -33,7 +44,7 @@ export function useUnreadNotificationCount(enabled = true) {
       const res = await getUnreadNotificationCount();
       return unwrapActionResult(res).count;
     },
-    enabled: enabled && (!inTrip || ready),
+    enabled: enabled && (!tripId || (ready && !openingTrip)),
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     staleTime: 30_000,

@@ -10,7 +10,15 @@ import {
   checklistsQuery,
 } from './tripTabReads';
 
-import { useMutationState, useQuery } from '@tanstack/react-query';
+import { useEffectEvent, useLayoutEffect } from 'react';
+import {
+  onlineManager,
+  useIsRestoring,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { localDateKey } from '@/lib/tripStatus';
 import {
   expenseCreateMutationKey,
   type CreateExpenseVars,
@@ -82,15 +90,12 @@ export function useTrip(tripId: string) {
 export function useTripShell(tripId: string) {
   const landing = useLandingRead(tripId);
   const authenticated = useAuthenticatedSession();
-  return useQuery({
+  const client = useQueryClient();
+  const restoring = useIsRestoring();
+  const options = {
     queryKey: tripKeys.shell(tripId),
     queryFn: () => {
-      const today = new Date();
-      const viewerDate = [
-        today.getFullYear(),
-        String(today.getMonth() + 1).padStart(2, '0'),
-        String(today.getDate()).padStart(2, '0'),
-      ].join('-');
+      const viewerDate = localDateKey();
       return landing('shell', () =>
         fetchWithPublicFallback(
           tripId,
@@ -101,8 +106,20 @@ export function useTripShell(tripId: string) {
         )
       );
     },
-    enabled: !!tripId,
+  };
+  // Child query subscriptions normally run first. On a direct member visit
+  // queue the header read first so currency, permissions and summary don't
+  // sit behind every page-specific Server Action. Reuse the landing flight.
+  const startShell = useEffectEvent(() => {
+    const state = client.getQueryState(options.queryKey);
+    if (state?.status === 'pending' && state.fetchStatus === 'idle' && onlineManager.isOnline()) {
+      void client.prefetchQuery(options);
+    }
   });
+  useLayoutEffect(() => {
+    if (authenticated && tripId && !restoring) startShell();
+  }, [authenticated, tripId, restoring, client]);
+  return useQuery({ ...options, enabled: !!tripId });
 }
 
 export function useMembers(tripId: string, enabled = true) {

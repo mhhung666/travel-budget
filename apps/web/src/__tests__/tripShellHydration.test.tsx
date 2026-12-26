@@ -10,7 +10,12 @@ import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
 import { useDialog } from '@/hooks/useDialog';
 import { useTripSpace } from '@/hooks/useTripSpace';
 import { usePathname } from '@/i18n/navigation';
+import { tripKeys } from '@/hooks/queries/keys';
+import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
 
+vi.mock('@/components/providers/QueryProvider', () => ({
+  useAuthenticatedSession: vi.fn(() => false),
+}));
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
 vi.mock('@/hooks/useTripSpace', () => ({ useTripSpace: vi.fn() }));
 vi.mock('@/components/trips/DeferredDialogs', async () => {
@@ -121,6 +126,68 @@ it.each([false, true])(
     }
   }
 );
+
+it.each([
+  [true, 't1', true],
+  [true, 'shortcode', true],
+  [true, 'other', false],
+  [false, 't1', false],
+] as const)('reserves inert member slots while opening %s / %s', (authenticated, id, match) => {
+  const client = new QueryClient();
+  client.setQueryData(tripKeys.list, [
+    { id: 't1', hash_code: 'shortcode', name: 'List title', role: 'admin', my_spent: 452 },
+  ]);
+  vi.mocked(useAuthenticatedSession).mockReturnValue(authenticated);
+  vi.mocked(usePathname).mockReturnValue('/trips/' + id + '/stats');
+  const pending = {
+    isMember: false,
+    isLoading: true,
+    members: [],
+    currentUser: null,
+    shellQuery: { data: undefined, isFetching: false, refetch: vi.fn() },
+    budgetProgress: { total: null, totalSpent: 0 },
+    addExpenseDialog: { open: false },
+    budgetDialog: { open: false },
+  } as unknown as ReturnType<typeof useTripSpace>;
+  vi.mocked(useTripSpace).mockReturnValue(pending);
+  const app = () => (
+    <QueryClientProvider client={client}>
+      <TripSpaceShell tripId={id}>
+        <p>content</p>
+      </TripSpaceShell>
+    </QueryClientProvider>
+  );
+  const view = render(app());
+  try {
+    const nav = screen.getByRole('navigation');
+    expect(nav.children).toHaveLength(authenticated ? 6 : 5);
+    expect(nav.querySelector('[aria-current=page]')).toHaveTextContent('tabs.spendingAnalysis');
+    expect(!!screen.queryByRole('heading', { name: 'List title' })).toBe(match);
+    expect(!!document.querySelector('.trip-summary-placeholder')).toBe(authenticated);
+    expect(document.querySelector('.trip-space-header')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('link', { name: 'tabs.album' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'tabs.notes' })).toBeNull();
+    expect(screen.queryByText(/452/)).toBeNull();
+    expect(client.getQueryData(tripKeys.shell(id))).toBeUndefined();
+
+    vi.mocked(useTripSpace).mockReturnValue({
+      ...pending,
+      isLoading: false,
+      shellQuery: { ...pending.shellQuery, isError: true, error: new Error('unavailable') },
+    } as unknown as ReturnType<typeof useTripSpace>);
+    view.rerender(app());
+    expect(document.querySelector('.trip-space-header')).toHaveAttribute('aria-busy', 'false');
+    expect(document.querySelector('.trip-summary-placeholder')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'List title' })).toBeNull();
+    expect(nav.children).toHaveLength(5);
+    expect(screen.getByRole('button', { name: 'retry' })).toBeVisible();
+  } finally {
+    view.unmount();
+    client.clear();
+    vi.mocked(usePathname).mockReturnValue('/trips/t1');
+    vi.mocked(useAuthenticatedSession).mockReturnValue(false);
+  }
+});
 
 function ActivityTrigger() {
   const { openAddExpense } = useTripSpaceActions();

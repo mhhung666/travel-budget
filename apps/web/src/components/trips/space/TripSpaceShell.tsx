@@ -4,7 +4,12 @@ import { BackgroundRefreshContext } from '@/components/common/QueryFeedback';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { QueryReadDialog } from '@/components/common/QueryReadDialog';
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
+import { useHydrated } from '@/hooks/usePageLoading';
+import { tripKeys } from '@/hooks/queries/keys';
+import type { TripWithMembers } from '@/types';
 import { TripLedgerProvider } from './LedgerCurrency';
 import { ExpenseFormSheet, BudgetDialog } from '@/components/trips/DeferredDialogs';
 import {
@@ -50,11 +55,6 @@ import { tripEstimate } from '../tripCardFormat';
  * - 常駐摘要條：我的分攤支出（有個人預算時加進度條），跨分頁常駐。
  * - 新增支出表單留在 shell 層供旅行內操作；跨頁快速記帳由 AppShell 全域入口負責。
  */
-// mounted 判斷（server↔client hydration guard）用：外部 store 永不變化，只是藉
-// useSyncExternalStore 的 getServerSnapshot/getSnapshot 落差取得「已 hydrate」訊號，
-// 避免在 effect 內直接 setState 觸發連鎖重繪。
-const subscribeNever = () => () => {};
-
 function PendingLink() {
   const t = useTranslations('common');
   return (
@@ -83,11 +83,9 @@ export function TripSpaceShell({
   // `trip` 來自 client-only 的 React Query 快取（SSR 時永遠沒有值，rehydrate 後才可能有）。
   // 若直接依 trip/isLoading 分支，server HTML 與首次 client paint 會對不上（div↔h1、skeleton 有無）
   // 而觸發 hydration mismatch。掛載前一律走 skeleton 分支，確保首屏兩邊一致。
-  const mounted = useSyncExternalStore(
-    subscribeNever,
-    () => true,
-    () => false
-  );
+  const mounted = useHydrated();
+  const authenticated = useAuthenticatedSession();
+  const client = useQueryClient();
 
   const {
     trip,
@@ -108,6 +106,17 @@ export function TripSpaceShell({
     handleSetBudget,
   } = useTripSpace(tripId);
   const isMember = mounted && hasMembership;
+  const headerPending = !mounted || isLoading;
+  const reserveMemberSpace = headerPending && authenticated;
+  // A card can supply its own name while opening this exact trip. Never
+  // grant access, display a balance or populate the shell from the list.
+  const openingName =
+    mounted && reserveMemberSpace
+      ? client
+          .getQueryData<TripWithMembers[]>(tripKeys.list)
+          ?.find((card) => card.hash_code === tripId || card.id === tripId)?.name
+      : undefined;
+  const title = mounted && trip ? trip.name : openingName;
   const { navigate, pendingHref } = useTripTabNavigation(tripId, pathname, isMember);
   const personal = usePersonalBudget(
     isMember && !shellQuery.isError ? trip : undefined,
@@ -124,7 +133,9 @@ export function TripSpaceShell({
     { href: ROUTES.TRIP_CHECKLISTS(tripId), label: tTrip('tabs.checklists') },
     { href: ROUTES.TRIP_EXPENSES(tripId), label: tTrip('tabs.expenses') },
     { href: ROUTES.TRIP_STATS(tripId), label: tTrip('tabs.spendingAnalysis') },
-    ...(isMember ? [{ href: ROUTES.TRIP_ALBUM(tripId), label: tTrip('tabs.album') }] : []),
+    ...(isMember || reserveMemberSpace
+      ? [{ href: ROUTES.TRIP_ALBUM(tripId), label: tTrip('tabs.album'), placeholder: !isMember }]
+      : []),
     { href: ROUTES.TRIP_SETTLEMENT(tripId), label: tTrip('tabs.settlement') },
   ];
 
@@ -315,6 +326,7 @@ export function TripSpaceShell({
           {/* 空間頁首 + 分頁列 + 摘要條：sticky（行動端置頂；桌機貼在 AppShell 頂列下方） */}
           <div
             ref={stickyHeaderRef}
+            aria-busy={headerPending}
             className="trip-space-header sticky top-[var(--offline-inset,0px)] z-40 border-b bg-background pt-[max(0px,env(safe-area-inset-top)-var(--offline-inset,0px))] md:top-[calc(4rem+var(--offline-inset,0px))]"
           >
             <div className="container mx-auto max-w-6xl px-2 sm:px-4">
@@ -337,20 +349,39 @@ export function TripSpaceShell({
                   <ArrowLeft className="h-5 w-5" />
                 </Button>
 
-                {mounted && trip ? (
-                  <h1 title={trip.name} className="min-w-0 flex-1 truncate text-base font-semibold">
-                    {trip.name}{' '}
+                {title || !headerPending ? (
+                  <h1 title={title} className="min-w-0 flex-1 truncate text-base font-semibold">
+                    {title ?? tTrips('detail.tripInfo')}{' '}
                     <span className="hidden text-xs font-normal text-muted-foreground md:inline">
-                      {trip.ledger?.baseCurrency}
+                      {trip?.ledger?.baseCurrency}
                     </span>
                   </h1>
                 ) : (
                   <div className="min-w-0 flex-1">
-                    {(!mounted || isLoading) && <Skeleton className="h-5 w-32 max-w-full" />}
+                    <Skeleton className="h-5 w-32 max-w-full" />
                   </div>
                 )}
 
                 <div className="flex shrink-0 items-center gap-[4px]">
+                  {reserveMemberSpace && (
+                    <>
+                      <div
+                        aria-hidden
+                        className="trip-members-placeholder grid min-h-11 min-w-11 place-items-center"
+                      >
+                        <Skeleton className="size-6 rounded-full" />
+                      </div>
+                      <div
+                        aria-hidden
+                        className="trip-notes-placeholder flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 text-sm font-medium"
+                      >
+                        <Skeleton className="size-5" />
+                        <span className="rounded-md bg-muted text-transparent">
+                          {tTrip('tabs.notes')}
+                        </span>
+                      </div>
+                    </>
+                  )}
                   {isMember && (
                     <Link
                       href={ROUTES.TRIP_MEMBERS(tripId)}
@@ -387,6 +418,17 @@ export function TripSpaceShell({
                 className="trip-main-tabs -mb-px flex flex-wrap"
               >
                 {tabs.map((tab) => {
+                  if ('placeholder' in tab && tab.placeholder) {
+                    return (
+                      <div
+                        key={tab.href}
+                        aria-hidden
+                        className="grid min-h-11 min-w-11 place-items-center border-b-2 border-transparent px-2 text-center text-sm font-medium [overflow-wrap:anywhere] md:px-4"
+                      >
+                        <span className="rounded-md bg-muted text-transparent">{tab.label}</span>
+                      </div>
+                    );
+                  }
                   const active =
                     pathname === tab.href ||
                     (tab.href !== ROUTES.TRIP_DETAIL(tripId) &&
@@ -413,6 +455,21 @@ export function TripSpaceShell({
             </div>
 
             {/* 個人資訊不出現在公開分享：只有正式成員看到自己的分攤支出與預算。 */}
+            {reserveMemberSpace && (
+              <div
+                aria-hidden
+                className={cn(
+                  'trip-summary-placeholder border-t bg-muted/40',
+                  isCompact && !isFinancialContext && 'hidden md:block'
+                )}
+              >
+                <div className="container mx-auto flex min-h-11 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1">
+                  <Skeleton className="h-5 w-28 max-w-full bg-muted-foreground/15" />
+                  <Skeleton className="h-5 w-60 max-w-full bg-muted-foreground/15" />
+                </div>
+                <Skeleton className="mx-auto h-1 w-[calc(100%-2rem)] max-w-[70rem] bg-muted-foreground/15" />
+              </div>
+            )}
             {isMember && showBudgetSummary && (
               <div
                 ref={summaryRef}

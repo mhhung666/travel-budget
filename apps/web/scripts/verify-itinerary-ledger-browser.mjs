@@ -42,6 +42,7 @@ export async function verifyItineraryLedgerBrowser({
     await tab.clock.install({ time: now });
     await tab.setViewportSize({ width, height });
     await tab.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    if (touch) await checkTripOpening(tab, origin, fixture);
     await tab.goto(`${origin}/trips`);
     await tab.evaluate(
       (scale) => document.documentElement.style.setProperty('font-size', scale + '%'),
@@ -148,6 +149,51 @@ export async function verifyItineraryLedgerBrowser({
   );
 }
 
+// This isolated page owns one intercept at a time. Drain it after opening
+// the gate so a suspended POST cannot resume under the next handler.
+async function pauseActions(page, url) {
+  const gate = Promise.withResolvers();
+  await page.route(url, async (route) => {
+    if (route.request().method() === 'POST') await gate.promise;
+    await route.continue();
+  });
+  return async () => {
+    gate.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+  };
+}
+
+async function checkTripOpening(page, origin, { hashCode }) {
+  const path = '/trips/' + hashCode + '/stats';
+  const header = page.locator('.trip-space-header:visible');
+  const measure = () =>
+    header.locator('nav > *').evaluateAll((items) =>
+      items.map((tab) => {
+        const { x, y, width, height } = tab.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round);
+      })
+    );
+  const resume = await pauseActions(page, origin + path);
+  let slots;
+  try {
+    await page.goto(origin + path);
+    await header.locator('.trip-summary-placeholder').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    slots = await measure();
+    assert.equal(slots.length, 6);
+    assert.equal(await header.locator('nav a').count(), 5);
+    assert.equal(await header.locator('a[href$="/album"], [role="progressbar"]').count(), 0);
+    assert.equal(await header.locator('nav [aria-current="page"]').getAttribute('href'), path);
+  } finally {
+    await resume();
+  }
+  await header.locator('[role="progressbar"]').waitFor();
+  await header.locator('a[href$="/album"]').waitFor();
+  assert.equal(await header.locator('h1').getAttribute('title'), 'TEST 東京自由行');
+  assert.equal(await header.locator('nav a').count(), 6);
+  assert.deepEqual(await measure(), slots, 'Resolving membership moved the active tab');
+}
+
 async function checkTripCreation(page, db, origin, messages, companion) {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
@@ -227,24 +273,10 @@ async function checkTripCreation(page, db, origin, messages, companion) {
     1
   );
 
-  // This isolated page owns one intercept at a time. Drain it after opening
-  // the gate so a suspended POST cannot resume under the next handler.
-  async function pauseActions(url) {
-    const gate = Promise.withResolvers();
-    await page.route(url, async (route) => {
-      if (route.request().method() === 'POST') await gate.promise;
-      await route.continue();
-    });
-    return async () => {
-      gate.resolve();
-      await page.unrouteAll({ behavior: 'wait' });
-    };
-  }
-
   // Hold the first notes read. The status must be present immediately, but
   // the placeholders stay transparent for 300 ms, even with reduced motion.
   const notes = origin + '/trips/' + trip.hashCode + '/notes';
-  const resumeNotes = await pauseActions(notes);
+  const resumeNotes = await pauseActions(page, notes);
   try {
     await page.goto(notes);
     const status = page.locator('.page-placeholder[role=status]');
@@ -283,7 +315,7 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   await page.locator('.trip-members-link').waitFor();
   // Hold all new POSTs. A confirmed member can already review both shares
   // and enter an amount without waiting for tags or the switch-trip picker.
-  const resumeForm = await pauseActions(ledger);
+  const resumeForm = await pauseActions(page, ledger);
   const amount = dialog.locator('#expense-amount');
   const add = dialog.getByRole('button', { name: messages.expense.add, exact: true });
   try {
@@ -317,7 +349,7 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   assert.equal(await amount.inputValue(), '130');
   assert.equal(await dialog.locator('#expense-date').count(), 0);
   const selected = await dialog.locator('.expense-ticket[aria-pressed="true"]').innerText();
-  const resumeSave = await pauseActions(ledger);
+  const resumeSave = await pauseActions(page, ledger);
   try {
     await add.click();
     await dialog.waitFor({ state: 'hidden' });

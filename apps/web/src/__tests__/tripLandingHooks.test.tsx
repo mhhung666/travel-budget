@@ -149,6 +149,27 @@ describe('landing hook wiring', () => {
     expect(mocks.landing).not.toHaveBeenCalled();
     expect(mocks.trip).not.toHaveBeenCalled();
   });
+  it('starts the cold header before child reads and reuses it across observers', async () => {
+    mocks.path = '/trips/abc12345/expenses';
+    mocks.trip.mockResolvedValue({ success: true, data: payload.trip });
+    function Child() {
+      const trip = useTrip('abc12345');
+      return <span>{trip.data ? 'ready' : 'loading'}</span>;
+    }
+    const view = render(
+      <QueryClientProvider client={client}>
+        <Shell>
+          <Child />
+        </Shell>
+        <Shell />
+      </QueryClientProvider>
+    );
+    await waitFor(() => expect(view.getByText('ready')).toBeTruthy());
+    expect(mocks.shell).toHaveBeenCalledOnce();
+    expect(mocks.shell).toHaveBeenCalledBefore(mocks.trip);
+    expect(mocks.landing).not.toHaveBeenCalled();
+  });
+
   it('keeps other tabs on the lightweight shell request', async () => {
     mocks.path = '/trips/abc12345/expenses';
     const view = render(

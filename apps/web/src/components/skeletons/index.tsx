@@ -205,12 +205,13 @@ export function SettlementSkeleton() {
             </CardHeader>
             <CardContent className="space-y-3">
               {Array.from({ length: 4 }).map((_, j) => (
-                <div key={j} className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <Skeleton className="h-8 w-8 rounded-full" />
-                    <Skeleton className="h-4 w-24 max-w-full" />
-                  </div>
-                  <Skeleton className="h-4 w-16 max-w-full" />
+                <div
+                  key={j}
+                  className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,0.6fr)] items-center gap-2"
+                >
+                  <Skeleton className="size-8 rounded-full" />
+                  <Skeleton className="h-4 w-24 max-w-full" />
+                  <Skeleton className="ml-auto h-4 w-16 max-w-full" />
                 </div>
               ))}
             </CardContent>
