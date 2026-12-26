@@ -39,8 +39,8 @@
     "deleted": "削除しました",
     "copied": "クリップボードにコピーしました！",
     "error": {
-      "splitExceedsTotal": "割り勘の合計が支出額を超えています",
-      "splitNotFullyAllocated": "残額が完全に割り当てられていません",
+      "splitExceedsTotal": "支出額を {difference} 超えています。負担額を減らしてください。",
+      "splitNotFullyAllocated": "残り {difference} です。空欄を残すと自動で割り振ります。",
       "unknown": "不明なエラーが発生しました"
     },
     "successTitle": "成功",
@@ -1252,12 +1252,14 @@
       "shares": "口数",
       "expandNames": "フルネームを表示",
       "collapseNames": "名前を短く表示",
+      "zeroShares": "口数の合計が 0 です。口数を入力してください。空欄は 1 口として計算します。",
+      "percentAdjusted": "合計 {total}% です。端数を調整した各自の金額をご確認ください。",
       "autoRemainder": "空欄のメンバーで残額を均等に分けます。",
       "auto": "自動配分",
       "shareUnit": "口",
       "allocated": "割当 {allocated} / {total}",
-      "percentExceeds": "割合の合計が 100% を超えています",
-      "percentShort": "割合の合計が 100% に達していません"
+      "percentExceeds": "合計 {total}% です。100% まで減らしてください。",
+      "percentShort": "合計 {total}% です。100% にするか、空欄を残して自動で割り振ってください。"
     },
     "error": {
       "noMembersSelected": "割り勘の相手を少なくとも1人選択してください",

@@ -7,8 +7,8 @@
  *  - percent 百分比：每人填百分比；留空者均分剩餘百分比；share = 總額 × pct / 100。
  *  - shares  份數：每人填權重（預設 1）；share = 總額 × 權重 / 總權重。
  *
- * 平衡判定一律在原幣進行（避免匯率放大誤差）。amount/percent 因「留空均分剩餘」，
- * 只有在手動值「超額」時才會不平衡；equal/shares 永遠平衡。
+ * 平衡判定一律在原幣進行（避免匯率放大誤差）。手填超額、填完仍有餘額，
+ * 或全員明填零都不平衡。留空與明填零的含義不同。
  * 判定平衡後，分攤會重新以最大餘數法分配（lib/money.ts），保證加總剛好等於總額。
  */
 
@@ -93,7 +93,8 @@ export function computeLedgerSplits(
   if (selected.length > 0 && originalAmount > 0) {
     // 先收斂到分再比較，否則 33.33% × 3 的浮點餘數會剛好超出一分的容差。
     const diff = roundMoney(rawAllocated - originalAmount);
-    if (Math.abs(diff) <= SPLIT_TOLERANCE) balanced = true;
+    // 全部明填零時連一分都沒有分配。不能讓一分的容差把這種輸入變成均分。
+    if (rawAllocated > 0 && Math.abs(diff) <= SPLIT_TOLERANCE) balanced = true;
     else imbalance = diff > 0 ? 'over' : 'under';
   }
 

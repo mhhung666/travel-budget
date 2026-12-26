@@ -14,6 +14,28 @@ const run = (mode: SplitMode, entries: [string, boolean, string][], total: numbe
   computeSplits(mode, mk(entries), total, rate);
 
 describe('computeSplits', () => {
+  it.each(['amount', 'shares', 'percent'] as const)(
+    'distinguishes explicit zero from blank on a one-cent %s split',
+    (mode) => {
+      const entries: [string, boolean, string][] = [
+        ['a', true, '0'],
+        ['b', true, '0.00'],
+        ['c', false, ''],
+      ];
+      expect(run(mode, entries, 0.01)).toMatchObject({
+        balanced: false,
+        imbalance: 'under',
+        allocatedOriginal: 0,
+        allocatedTWD: 0,
+      });
+      entries[1][2] = '';
+      expect(run(mode, entries, 0.01)).toMatchObject({
+        balanced: true,
+        original: { a: 0, b: 0.01, c: 0 },
+      });
+    }
+  );
+
   describe('equal', () => {
     it('splits equally among selected members', () => {
       const r = run(

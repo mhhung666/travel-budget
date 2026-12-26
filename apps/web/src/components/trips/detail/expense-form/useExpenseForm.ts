@@ -5,10 +5,10 @@ import type { ActivityExpenseDefaults, ActivityLink } from '@travel-budget/contr
 
 import { referenceRatesSchema } from '@travel-budget/contracts';
 import { rebaseReferenceRates } from '@/lib/referenceRateMath';
-import { getAllCurrencyCodes } from '@/constants/currencies';
+import { formatCurrency, getAllCurrencyCodes } from '@/constants/currencies';
 import { ROUTES } from '@/constants/routes';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { roundMoney } from '@/lib/money';
 import { DEFAULT_CATEGORY, getCategory } from '@/constants/categories';
 import { computeSplits, reconstructOriginalShares, type SplitMode } from '@/lib/expenseSplit';
@@ -127,6 +127,7 @@ export function useExpenseForm({
   const tExpense = useTranslations('expense');
   const t = useTranslations();
   const tCommon = useTranslations('common');
+  const locale = useLocale();
 
   const [error, setError] = useState('');
   const [form, setForm] = useState({
@@ -497,33 +498,38 @@ export function useExpenseForm({
   const exchangeRate =
     form.currency === baseCurrency ? 1 : hasValidExchangeRate ? parsedExchangeRate : 0;
   const totalAmountTWD = roundMoney(originalAmount * exchangeRate);
-  const anySelected = members.some((m) => splitState[m.id]?.selected);
-
-  const split = computeSplits(
-    splitMode,
-    members.map((m) => ({
-      id: m.id,
-      selected: splitState[m.id]?.selected ?? false,
-      value: splitState[m.id]?.value ?? '',
-    })),
-    originalAmount,
-    exchangeRate
-  );
+  const inputs = members.map((m) => ({
+    id: m.id,
+    selected: splitState[m.id]?.selected ?? false,
+    value: splitState[m.id]?.value ?? '',
+  }));
+  const selected = inputs.filter((m) => m.selected);
+  const anySelected = selected.length > 0;
+  const split = computeSplits(splitMode, inputs, originalAmount, exchangeRate);
   const isValidSplit = split.balanced;
 
-  let splitWarning = '';
+  let splitFeedback = '';
   if (!anySelected) {
-    splitWarning = tExpense('error.noMembersSelected');
-  } else if (split.imbalance === 'over') {
-    splitWarning =
-      splitMode === 'percent'
-        ? tExpense('split.percentExceeds')
-        : tCommon('error.splitExceedsTotal');
-  } else if (split.imbalance === 'under') {
-    splitWarning =
-      splitMode === 'percent'
-        ? tExpense('split.percentShort')
-        : tCommon('error.splitNotFullyAllocated');
+    splitFeedback = tExpense('error.noMembersSelected');
+  } else if (splitMode === 'percent' && hasValidAmount) {
+    // Display the user's input. Only the original-currency calculation decides whether it balances.
+    const total = Number(selected.reduce((sum, m) => sum + Number(m.value), 0).toPrecision(12));
+    if (split.imbalance) {
+      splitFeedback = tExpense(
+        split.imbalance === 'over' ? 'split.percentExceeds' : 'split.percentShort',
+        { total }
+      );
+    } else if (total > 100 || (total < 100 && selected.every((m) => m.value.trim() !== ''))) {
+      splitFeedback = tExpense('split.percentAdjusted', { total });
+    }
+  } else if (split.imbalance && splitMode === 'shares') {
+    splitFeedback = tExpense('split.zeroShares');
+  } else if (split.imbalance && splitMode === 'amount') {
+    const difference = Math.abs(roundMoney(originalAmount - split.allocatedOriginal));
+    splitFeedback = tCommon(
+      split.imbalance === 'over' ? 'error.splitExceedsTotal' : 'error.splitNotFullyAllocated',
+      { difference: formatCurrency(difference, form.currency, locale) }
+    );
   }
 
   const baseline = moneyBaseline;
@@ -553,14 +559,13 @@ export function useExpenseForm({
       return null;
     }
 
+    if (!preserve && !isValidSplit) return null;
     const finalSplits = preserve
       ? expense!.splits.map((s) => ({ user_id: s.user_id, share_amount: s.share_amount }))
-      : members
-          .filter((m) => splitState[m.id]?.selected)
-          .map((m) => ({
-            user_id: m.id,
-            share_amount: split.twd[m.id], // converted ledger share
-          }));
+      : selected.map((m) => ({
+          user_id: m.id,
+          share_amount: split.twd[m.id], // converted ledger share
+        }));
 
     if (finalSplits.length === 0) {
       setError(tExpense('error.noMembersSelected'));
@@ -680,7 +685,7 @@ export function useExpenseForm({
     anySelected,
     split,
     isValidSplit,
-    splitWarning,
+    splitFeedback,
     preserveMoney,
     buildSubmitData,
     suggestedDescription,

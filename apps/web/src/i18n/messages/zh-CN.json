@@ -39,8 +39,8 @@
     "deleted": "已删除",
     "copied": "已复制到剪贴板！",
     "error": {
-      "splitExceedsTotal": "分账总额超过支出金额",
-      "splitNotFullyAllocated": "剩余金额未完全分配",
+      "splitExceedsTotal": "分账金额超出 {difference}，请减少分摊。",
+      "splitNotFullyAllocated": "还有 {difference} 未分配，可留一栏自动补足。",
       "unknown": "发生未知错误"
     },
     "successTitle": "成功",
@@ -1252,12 +1252,14 @@
       "shares": "份数",
       "expandNames": "显示全名",
       "collapseNames": "收起姓名",
+      "zeroShares": "总份数不能为 0，请填入份数或留空按 1 份计。",
+      "percentAdjusted": "合计 {total}%，尾差已按比例分配，请确认每人金额。",
       "autoRemainder": "留空的成员会均分剩余金额。",
       "auto": "自动分配",
       "shareUnit": "份",
       "allocated": "已分配 {allocated} / {total}",
-      "percentExceeds": "百分比合计超过 100%",
-      "percentShort": "百分比合计不足 100%"
+      "percentExceeds": "合计 {total}%，请调低至 100%。",
+      "percentShort": "合计 {total}%，请补足至 100% 或留一栏自动分配。"
     },
     "error": {
       "noMembersSelected": "请至少选择一位分账对象",

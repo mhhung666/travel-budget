@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { formatCurrency } from '@/constants/currencies';
 import { computeSplits, reconstructOriginalShares } from '@/lib/expenseSplit';
@@ -112,6 +112,97 @@ async function openSplit(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('expense form split display', () => {
+  it('explains the original-currency difference once, including on a collapsed split or forced submit', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    renderForm({ onSubmit });
+    const amount = screen.getByLabelText('amount');
+    await user.type(amount, '100');
+    await openSplit(user);
+    await user.click(screen.getByText('split.amount'));
+    const save = screen.getByRole('button', { name: 'add' });
+    await user.type(screen.getByLabelText('Amy · TWD'), '50');
+    const ben = screen.getByLabelText('Ben · TWD');
+    expect(save).toBeEnabled();
+    fireEvent.change(ben, { target: { value: '50.02' } });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription('error.splitExceedsTotal(NT$0.02)');
+    fireEvent.change(ben, { target: { value: '49.98' } });
+    await user.click(screen.getByRole('button', { name: /form\.splitWith/ }));
+    fireEvent.submit(amount.closest('form')!);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('error.splitNotFullyAllocated(NT$0.02)')).toBeVisible();
+    expect(save).toBeDisabled();
+    await openSplit(user);
+    await user.clear(screen.getByLabelText('Ben · TWD'));
+    expect(save).toBeEnabled();
+    expect(shareOf('Ben')).toEqual('NT$50');
+  });
+
+  it('reports the amount to enter in JPY even when the ledger is in TWD', async () => {
+    const user = userEvent.setup();
+    renderForm({
+      currencySettings: {
+        default_currency: 'JPY',
+        currencies: [{ code: 'JPY', rate: 0.2 }],
+      },
+    });
+    await user.type(screen.getByLabelText('amount'), '100');
+    await openSplit(user);
+    await user.click(screen.getByText('split.amount'));
+    await user.type(screen.getByLabelText('Amy · JPY'), '50');
+    await user.type(screen.getByLabelText('Ben · JPY'), '30');
+    expect(screen.getByText('split.allocated(NT$16|NT$20)')).toBeVisible();
+    expect(screen.getByText('error.splitNotFullyAllocated(¥20)')).toBeVisible();
+  });
+
+  it('shows the actual percentage sum and distinguishes rounding from an unallocated expense', async () => {
+    const user = userEvent.setup();
+    renderForm({ members: three });
+    const amount = screen.getByLabelText('amount');
+    await user.type(amount, '100');
+    await openSplit(user);
+    await user.click(screen.getByText('split.percent'));
+    const save = screen.getByRole('button', { name: 'add' });
+    for (const name of ['Amy', 'Ben', 'Cat']) {
+      const field = screen.getByLabelText(name + ' · %');
+      expect(field).toHaveValue(null);
+      expect(field).toHaveAttribute('placeholder', 'split.auto');
+      fireEvent.change(field, { target: { value: '33.33' } });
+    }
+    expect(screen.getByText('split.percentAdjusted(99.99)')).toBeVisible();
+    expect(shareOf('Amy')).toEqual('NT$33.34');
+    expect(save).toBeEnabled();
+    fireEvent.change(amount, { target: { value: '1000' } });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription('split.percentShort(99.99)');
+    fireEvent.change(screen.getByLabelText('Cat · %'), { target: { value: '40' } });
+    expect(save).toHaveAccessibleDescription('split.percentExceeds(106.66)');
+    await user.click(screen.getByLabelText('Cat'));
+    expect(save).toHaveAccessibleDescription('split.percentShort(66.66)');
+    await user.clear(screen.getByLabelText('Ben · %'));
+    expect(save).toBeEnabled();
+    expect(document.getElementById('expense-split-warning')).toBeNull();
+  });
+
+  it('blocks zero weights on the smallest expense and treats a blank as one share', async () => {
+    const user = userEvent.setup();
+    renderForm({});
+    await user.type(screen.getByLabelText('amount'), '0.01');
+    await openSplit(user);
+    await user.click(screen.getByText('split.shares'));
+    const save = screen.getByRole('button', { name: 'add' });
+    await user.type(screen.getByLabelText('Amy · split.shareUnit'), '0');
+    const ben = screen.getByLabelText('Ben · split.shareUnit');
+    await user.type(ben, '0');
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription('split.zeroShares');
+    expect(shareOf('Amy')).toBe('NT$0');
+    await user.clear(ben);
+    expect(save).toBeEnabled();
+    expect(shareOf('Ben')).toBe('NT$0.01');
+  });
+
   it('distinguishes lookalikes by the same stable suffix on each checkbox and keeps IDs as keys', async () => {
     const user = userEvent.setup();
     const members = [member('a-123456', 'Amy'), member('b-654321', 'Ａｍｙ'), member('cat', 'Cat')];

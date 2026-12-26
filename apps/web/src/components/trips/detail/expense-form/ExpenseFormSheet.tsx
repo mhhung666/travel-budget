@@ -6,10 +6,11 @@ import type { ExpenseOutcome, ExpenseSubmission } from '@/hooks/queries/useExpen
 import { ledgerErrorMessage } from '@/lib/ledgerErrorMessage';
 import { useLedgerCurrency, TripLedgerProvider } from '@/components/trips/space/LedgerCurrency';
 
-import { ArrowLeftRight, ChevronDown, ChevronUp, DollarSign, Loader2 } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { expenseDraftKey } from '@/lib/expenseDraftStorage';
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { memberChoices } from '@/lib/memberNames';
+import { cn } from '@/lib/utils';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatCurrency } from '@/constants/currencies';
 import { getPinnedRate, getTripExpenseCurrencies } from '@/lib/tripCurrency';
@@ -204,7 +205,7 @@ export default function ExpenseFormSheet({
     anySelected,
     split,
     isValidSplit,
-    splitWarning,
+    splitFeedback,
     preserveMoney,
     buildSubmitData,
     suggestedDescription,
@@ -307,10 +308,6 @@ export default function ExpenseFormSheet({
     if (activityLink && !source) return;
     const data = buildSubmitData();
     if (!data) return;
-    if (!data.preserve_money && !isValidSplit) {
-      setError(splitWarning);
-      return;
-    }
 
     sending.current = true;
     setSubmitting(true);
@@ -878,6 +875,18 @@ export default function ExpenseFormSheet({
                       />
                     </div>
                   )}
+                  {!preserveMoney && splitFeedback && (
+                    <p
+                      id="expense-split-warning"
+                      role={isValidSplit ? 'status' : 'alert'}
+                      className={cn(
+                        'text-sm font-medium [overflow-wrap:anywhere]',
+                        isValidSplit ? 'text-muted-foreground' : 'text-destructive-text'
+                      )}
+                    >
+                      {splitFeedback}
+                    </p>
+                  )}
                 </div>
 
                 {/* 5. 更多設定（折疊）：行程日／標籤／收據 */}
@@ -926,15 +935,6 @@ export default function ExpenseFormSheet({
                       />
                     </div>
                   </div>
-                )}
-
-                {/* 分帳警告固定顯示在折疊區之外——收合狀態下送出鍵被停用時，原因仍看得到 */}
-                {splitWarning && (
-                  <Alert id="expense-split-warning" variant="warning">
-                    <DollarSign className="h-4 w-4" />
-                    <AlertTitle>{tCommon('warningTitle')}</AlertTitle>
-                    <AlertDescription>{splitWarning}</AlertDescription>
-                  </Alert>
                 )}
               </>
             )}
