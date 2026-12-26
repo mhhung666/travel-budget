@@ -270,6 +270,11 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   assert.equal(await dialog.locator('input[id$="-code"]').isVisible(), false);
   const times = dialog.locator('input[type="time"]');
   await times.first().fill('13:45');
+  await times.last().fill('09:00');
+  assert(await button(messages.common.save).isDisabled());
+  await dialog.getByText(messages.itinerary.timing.earlierEnd).waitFor();
+  await button(messages.itinerary.timing.keepSameDay).click();
+  assert(await button(messages.common.save).isEnabled());
   await times.last().fill('15:30');
   await checkPairedFields(times.first());
   await button(messages.common.save).evaluate((submit) => {

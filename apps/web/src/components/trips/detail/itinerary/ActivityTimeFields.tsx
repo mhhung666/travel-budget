@@ -17,6 +17,7 @@ import {
   SelectItem,
 } from '@/components/ui/select';
 
+type TimeIssue = 'confirm' | 'invalid' | null;
 type Value = { time: string; endTime: string; endDayOffset: number | null; type: ActivityType };
 export default function ActivityTimeFields({
   value,
@@ -25,10 +26,9 @@ export default function ActivityTimeFields({
   dayNumber = 1,
   endDate,
   startDate,
-  onValidityChange,
+  onTimeIssueChange,
   supported = true,
   compact = false,
-  children,
 }: {
   value: Value;
   onChange: (fields: Partial<Pick<Value, 'time' | 'endTime' | 'endDayOffset'>>) => void;
@@ -36,16 +36,16 @@ export default function ActivityTimeFields({
   dayNumber?: number;
   endDate?: string | null;
   startDate?: string | null;
-  onValidityChange?: (valid: boolean) => void;
+  onTimeIssueChange?: (issueId: string | undefined) => void;
   supported?: boolean;
   compact?: boolean;
-  /** Primary fields and the disclosure between the hours and optional day controls. */
-  children?: React.ReactNode;
 }) {
   const t = useTranslations('itinerary.timing');
   const id = useId();
   const [other, setOther] = useState(false);
-  const [invalid, setInvalid] = useState(false);
+  const [issue, setIssue] = useState<TimeIssue>(null);
+  const invalid = issue === 'invalid';
+  const confirming = issue === 'confirm';
   const [custom, setCustom] = useState('');
   const mode =
     other || (value.endDayOffset !== null && ![0, 1].includes(value.endDayOffset))
@@ -55,7 +55,7 @@ export default function ActivityTimeFields({
         : String(value.endDayOffset);
   // The quick form still exposes overnight and non-standard end dates.
   const earlierEnd = !!value.time && !!value.endTime && value.endTime < value.time;
-  const showEndDay = !compact || mode !== '0' || earlierEnd;
+  const showEndDay = !confirming && (!compact || mode !== '0' || earlierEnd);
   const text = activityTimingText(
     {
       time: value.time || null,
@@ -67,15 +67,30 @@ export default function ActivityTimeFields({
     date,
     activityTimingLabels(t)
   );
-  const validity = (valid: boolean) => {
-    setInvalid(!valid);
-    onValidityChange?.(valid);
+  const validate = (next: TimeIssue) => {
+    setIssue(next);
+    onTimeIssueChange?.(next ? `${id}-${next}` : undefined);
+  };
+  const changeClock = (field: 'time' | 'endTime', clock: string) => {
+    // A title-only edit must preserve explicit same-day flights and legacy
+    // unknown dates. A clock edit must not clear an invalid custom date.
+    const next = { ...value, [field]: clock };
+    if (!invalid) {
+      const ask =
+        supported && !next.endDayOffset && next.time && next.endTime && next.endTime < next.time;
+      validate(ask ? 'confirm' : null);
+    }
+    onChange({ [field]: clock });
   };
   const choose = (next: string) => {
-    validity(true);
+    validate(confirming && next === 'other' ? 'invalid' : null);
     setOther(next === 'other');
     if (next !== 'other') onChange({ endDayOffset: next === 'unknown' ? null : Number(next) });
     else {
+      if (confirming) {
+        setCustom('');
+        return;
+      }
       onChange({ endDayOffset: value.endDayOffset ?? 0 });
       setCustom(
         date
@@ -97,12 +112,44 @@ export default function ActivityTimeFields({
               type="time"
               className="min-h-11 min-w-0 max-w-full"
               value={value[field]}
-              onChange={(e) => onChange({ [field]: e.target.value })}
+              aria-describedby={confirming ? `${id}-confirm` : undefined}
+              onChange={(e) => changeClock(field, e.target.value)}
             />
           </div>
         ))}
       </div>
-      {children}
+      {confirming && (
+        <div className="space-y-2 rounded-xl border bg-muted/50 p-3">
+          <p id={`${id}-confirm`} role="status" className="text-sm font-medium">
+            {t('earlierEnd')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              className="h-auto min-h-11 grow whitespace-normal"
+              onClick={() => choose('1')}
+            >
+              {t('suggestNextDay')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-11 grow whitespace-normal"
+              onClick={() => choose('0')}
+            >
+              {t('keepSameDay')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-11 grow whitespace-normal"
+              onClick={() => choose('other')}
+            >
+              {t(date ? 'otherDate' : 'otherDay')}
+            </Button>
+          </div>
+        </div>
+      )}
       {showEndDay && (
         <div className="space-y-1">
           <Label htmlFor={`${id}-ends`}>{t('endsOn')}</Label>
@@ -119,7 +166,7 @@ export default function ActivityTimeFields({
           </Select>
         </div>
       )}
-      {mode === 'other' && (
+      {showEndDay && mode === 'other' && (
         <div className="space-y-1">
           <Label htmlFor={`${id}-custom`}>{t(date ? 'endDate' : 'endDay')}</Label>
           <Input
@@ -146,7 +193,7 @@ export default function ActivityTimeFields({
                   : NaN;
               const valid =
                 Number.isInteger(offset) && Math.abs(offset) <= MAX_ITINERARY_END_DAY_OFFSET;
-              validity(valid);
+              validate(valid ? null : 'invalid');
               if (valid) onChange({ endDayOffset: offset });
             }}
           />
@@ -167,7 +214,7 @@ export default function ActivityTimeFields({
           {text.summary}
         </p>
       )}
-      {supported && earlierEnd && (value.endDayOffset === 0 || value.endDayOffset === null) && (
+      {supported && !issue && earlierEnd && value.endDayOffset === null && (
         <Button
           type="button"
           variant="outline"
@@ -179,7 +226,7 @@ export default function ActivityTimeFields({
           {t('suggestNextDay')}
         </Button>
       )}
-      {!invalid &&
+      {!issue &&
         date &&
         text.endDate &&
         (text.endDate < (startDate ?? dateForDayNumber(date, 2 - dayNumber)) ||

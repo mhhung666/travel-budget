@@ -55,7 +55,7 @@ export default function ActivityFormDialog({
   const [loading, setLoading] = useState(false);
   const submitting = useRef(false);
   const [uploading, setUploading] = useState(false);
-  const [validTime, setValidTime] = useState(true);
+  const [timeIssueId, setTimeIssueId] = useState<string>();
   // Keep the calendar basis fixed while editing; background refreshes require confirmation.
   const [basis, setBasis] = useState({ date, dayNumber, endDate });
   const [timeRevision, setTimeRevision] = useState(0);
@@ -66,7 +66,7 @@ export default function ActivityFormDialog({
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 開啟對話框時重置/預填草稿，刻意的同步
       setDraft(activity ? dayActivitiesToDrafts([activity])[0] : makeEmptyActivity());
-      setValidTime(true);
+      setTimeIssueId(undefined);
       setUploading(false);
       setBasis({ date, dayNumber, endDate });
       setTimeRevision((revision) => revision + 1);
@@ -82,7 +82,7 @@ export default function ActivityFormDialog({
   const handleSubmit = async () => {
     if (!open || submitting.current || uploading || !validTicket) return;
     const [payload] = draftsToPayload([draft]); // 沒填標題會被濾掉 → undefined
-    if (!payload || !validTime || !validTravel || datesChanged) return;
+    if (!payload || timeIssueId || !validTravel || datesChanged) return;
     submitting.current = true;
     setLoading(true);
     try {
@@ -128,13 +128,14 @@ export default function ActivityFormDialog({
             type="button"
             className="min-h-11"
             onClick={handleSubmit}
+            aria-describedby={timeIssueId}
             disabled={
               !open ||
               loading ||
               uploading ||
               !draft.title.trim() ||
               !validTicket ||
-              !validTime ||
+              !!timeIssueId ||
               !validTravel ||
               datesChanged
             }
@@ -153,7 +154,7 @@ export default function ActivityFormDialog({
           <Button
             type="button"
             variant="outline"
-            disabled={loading || !validTime}
+            disabled={loading || !!timeIssueId}
             onClick={() => {
               setBasis({ date, dayNumber, endDate });
               setTimeRevision((revision) => revision + 1);
@@ -167,12 +168,12 @@ export default function ActivityFormDialog({
         <ActivityCard
           key={draft.key}
           compact={!activity}
-          keepOptionsOpen={uploading || !validTicket || !validTime}
+          keepOptionsOpen={uploading || !validTicket}
           timeRevision={timeRevision}
           date={basis.date}
           dayNumber={basis.dayNumber}
           endDate={basis.endDate}
-          onValidityChange={setValidTime}
+          onTimeIssueChange={setTimeIssueId}
           onUploadingChange={setUploading}
           tripId={tripId}
           activity={draft}

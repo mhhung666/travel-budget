@@ -132,7 +132,7 @@ function Editor({
         date={date}
         dayNumber={4}
         supported={supported}
-        onValidityChange={setValid}
+        onTimeIssueChange={(issueId) => setValid(!issueId)}
       />
       <button disabled={!valid}>Save</button>
       <output>{JSON.stringify(value.endDayOffset)}</output>
@@ -243,6 +243,95 @@ it('CSV, Markdown and PDF export one source activity with the same explicit or u
     expect(csv.match(/Flight/g)).toHaveLength(1);
   }
 });
+
+it.each([0, 1])(
+  'asks before saving an earlier clock and honors the explicit day offset %i',
+  async (offset) => {
+    const submit = vi.fn();
+    const close = vi.fn();
+    const t = en.itinerary.timing;
+    render(
+      <ActivityFormDialog
+        open
+        onClose={close}
+        onSubmit={submit}
+        tripId={day.trip_id}
+        dayNumber={2}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('activityTitle'), { target: { value: 'Flight' } });
+    const start = screen.getByLabelText(t.startTime);
+    const end = screen.getByLabelText(t.endTime);
+    const save = screen.getByRole('button', { name: 'save' });
+    fireEvent.change(end, { target: { value: '09:00' } });
+    expect(save).toBeEnabled();
+    fireEvent.change(start, { target: { value: '09:00' } });
+    expect(save).toBeEnabled();
+    fireEvent.change(start, { target: { value: '10:00' } });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(t.earlierEnd);
+    expect(end).toHaveAccessibleDescription(t.earlierEnd);
+    fireEvent.click(save);
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: t.keepSameDay }));
+    expect(save).toBeEnabled();
+    fireEvent.change(end, { target: { value: '08:59' } });
+    expect(save).toBeDisabled();
+    fireEvent.change(end, { target: { value: '11:00' } });
+    expect(save).toBeEnabled();
+    expect(screen.queryByText(t.earlierEnd)).toBeNull();
+    fireEvent.change(end, { target: { value: '09:00' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: offset ? t.suggestNextDay : t.keepSameDay })
+    );
+    expect(screen.getByRole('combobox', { name: t.endsOn })).toHaveTextContent(
+      offset ? t.nextDay : t.sameDay
+    );
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(close).toHaveBeenCalledWith('saved'));
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ time: '10:00', end_time: '09:00', end_day_offset: offset })
+    );
+  }
+);
+
+it.each([0, null])(
+  'keeps an existing earlier end (%s) until the clocks change and supports the date line',
+  async (offset) => {
+    const submit = vi.fn();
+    const t = en.itinerary.timing;
+    render(
+      <ActivityFormDialog
+        open
+        onClose={vi.fn()}
+        onSubmit={submit}
+        tripId={day.trip_id}
+        dayNumber={2}
+        date="2027-01-01"
+        activity={{ ...activity, end_day_offset: offset }}
+      />
+    );
+    const save = screen.getByRole('button', { name: 'save' });
+    fireEvent.change(screen.getByLabelText('activityTitle'), { target: { value: 'New name' } });
+    expect(save).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(t.endTime), { target: { value: '01:00' } });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: t.otherDate }));
+    const custom = screen.getByLabelText(t.endDate);
+    expect(custom).toHaveValue('');
+    fireEvent.change(screen.getByLabelText(t.startTime), { target: { value: '00:30' } });
+    expect(save).toBeDisabled();
+    fireEvent.change(custom, { target: { value: '2026-12-31' } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({ end_day_offset: -1, title: 'New name' })
+      )
+    );
+  }
+);
 
 it('blocks an invalid end date, submits the chosen offset, and retains the draft when saving fails', async () => {
   const submit = vi.fn().mockRejectedValue(new Error('CONFLICT'));

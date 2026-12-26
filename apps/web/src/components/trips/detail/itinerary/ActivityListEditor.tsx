@@ -42,7 +42,7 @@ export function ActivityCard({
   date,
   dayNumber,
   endDate,
-  onValidityChange,
+  onTimeIssueChange,
   timeRevision,
   onUploadingChange,
   compact = false,
@@ -55,7 +55,7 @@ export function ActivityCard({
   date?: string | null;
   dayNumber?: number;
   endDate?: string | null;
-  onValidityChange?: (valid: boolean) => void;
+  onTimeIssueChange?: (issueId: string | undefined) => void;
   tripId: string;
   activity: ActivityDraft;
   onChange: (fields: Partial<ActivityDraft>) => void;
@@ -105,39 +105,38 @@ export function ActivityCard({
         date={date}
         dayNumber={dayNumber}
         endDate={endDate}
-        onValidityChange={onValidityChange}
-      >
-        <LocationAutocomplete
-          value={activity.location}
-          onChange={(loc) => onChange({ location: loc })}
-          label={t('locationLabel')}
-          placeholder={t('locationPlaceholder')}
-        />
+        onTimeIssueChange={onTimeIssueChange}
+      />
+      <LocationAutocomplete
+        value={activity.location}
+        onChange={(loc) => onChange({ location: loc })}
+        label={t('locationLabel')}
+        placeholder={t('locationPlaceholder')}
+      />
 
-        {compact && (
-          <Button
-            type="button"
-            variant="outline"
-            aria-expanded={expanded}
-            aria-controls={id + '-options'}
-            aria-describedby={id + '-options-hint'}
-            disabled={keepOptionsOpen || duration === undefined}
-            onClick={() => setExpanded(!expanded)}
-            className="h-auto min-h-11 w-full justify-between whitespace-normal text-left"
-          >
-            {t('moreOptions')}
-            <ChevronDown aria-hidden className={expanded ? 'size-4 rotate-180' : 'size-4'} />
-          </Button>
-        )}
-        {compact && (
-          <p
-            id={id + '-options-hint'}
-            className={expanded ? 'sr-only' : 'text-sm text-muted-foreground'}
-          >
-            {t('moreOptionsHint')}
-          </p>
-        )}
-      </ActivityTimeFields>
+      {compact && (
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={expanded}
+          aria-controls={id + '-options'}
+          aria-describedby={id + '-options-hint'}
+          disabled={keepOptionsOpen || duration === undefined}
+          onClick={() => setExpanded(!expanded)}
+          className="h-auto min-h-11 w-full justify-between whitespace-normal text-left"
+        >
+          {t('moreOptions')}
+          <ChevronDown aria-hidden className={expanded ? 'size-4 rotate-180' : 'size-4'} />
+        </Button>
+      )}
+      {compact && (
+        <p
+          id={id + '-options-hint'}
+          className={expanded ? 'sr-only' : 'text-sm text-muted-foreground'}
+        >
+          {t('moreOptionsHint')}
+        </p>
+      )}
       <div id={id + '-options'} hidden={!showOptions} className="space-y-4">
         <div className="min-w-0 space-y-1">
           <Label htmlFor={id + '-type'}>{t('typeLabel')}</Label>

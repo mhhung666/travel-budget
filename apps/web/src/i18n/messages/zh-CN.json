@@ -2268,6 +2268,8 @@
       "endDay": "结束于第几天",
       "invalidDate": "请选择有效日期，与开始日相差不得超过 3,650 天。",
       "unsupported": "请更新后端以设置结束日期。",
+      "earlierEnd": "结束时间比开始时间早，请确认结束日。",
+      "keepSameDay": "保留当天",
       "suggestNextDay": "采用次日作为结束日",
       "outsideRange": "结束日期超出旅行日期范围。",
       "activity": "活动",
