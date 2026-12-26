@@ -1266,6 +1266,8 @@
     "search": "Search expenses",
     "searchPlaceholder": "Search description or payer…",
     "filters": "More filters",
+    "previousFilters": "Show previous filters",
+    "nextFilters": "Show more filters",
     "quickFilters": "Quick filters",
     "today": "Today",
     "paidByMe": "I paid",

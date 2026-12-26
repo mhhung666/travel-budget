@@ -18,6 +18,7 @@ import type { Expense, Member, ItineraryDay } from '@/types';
 import { ExportMenu } from '@/components/export';
 import { exportExpenses, type ExportFormat } from '@/lib/exporters';
 import ExpenseListItem from '@/components/trips/detail/ExpenseListItem';
+import { ExpenseQuickFilters } from './ExpenseQuickFilters';
 import { useCommentCounts } from '@/hooks/queries';
 import {
   filterExpenses,
@@ -261,11 +262,7 @@ export default function TripExpenses({
         </div>
 
         {(expenses.length > 0 || activeCount > 0) && (
-          <div
-            role="group"
-            aria-label={tExpense('quickFilters')}
-            className="flex gap-1.5 overflow-x-auto p-1 [scrollbar-width:thin] md:flex-wrap"
-          >
+          <ExpenseQuickFilters>
             {activeCount > 0 && !showFilters && (
               <Button
                 type="button"
@@ -286,7 +283,7 @@ export default function TripExpenses({
             )}
             {categories.length > 1 &&
               categories.map((category) => quickFilter(tCategory(category), 'category', category))}
-          </div>
+          </ExpenseQuickFilters>
         )}
 
         {!isSearchPending && !filtered.length && (
@@ -298,7 +295,7 @@ export default function TripExpenses({
         {/* Advanced filter panel */}
         {showFilters && (
           <div className="space-y-3 rounded-lg border bg-muted/30 p-[min(0.75rem,3vw)] sm:p-4">
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3 [&>div]:min-w-0">
+            <div className="flex flex-wrap items-end gap-3 [&>div]:min-w-0 [&>div]:flex-[1_1_8.5rem]">
               <div className="space-y-1.5">
                 <Label htmlFor="filter-category">{tExpense('filterCategory')}</Label>
                 <Select

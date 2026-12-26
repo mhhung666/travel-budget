@@ -1210,6 +1210,8 @@
     "search": "支出を検索",
     "searchPlaceholder": "説明または支払者で検索…",
     "filters": "詳細な絞り込み",
+    "previousFilters": "前の絞り込み条件を表示",
+    "nextFilters": "次の絞り込み条件を表示",
     "quickFilters": "クイック絞り込み",
     "today": "今日",
     "paidByMe": "自分が支払った",

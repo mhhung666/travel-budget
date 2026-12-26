@@ -1210,6 +1210,8 @@
     "search": "搜索支出",
     "searchPlaceholder": "搜索描述或付款人…",
     "filters": "高级筛选",
+    "previousFilters": "显示前面的快筛条件",
+    "nextFilters": "显示后面的快筛条件",
     "quickFilters": "快速筛选",
     "today": "今天",
     "paidByMe": "我付款",

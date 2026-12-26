@@ -158,6 +158,35 @@ it('recovers from an empty search in one tap via the input clear button or the e
   expect(screen.getAllByTestId('row')).toHaveLength(20);
 });
 
+it('moves focus between quick filters without changing a selection or intercepting browser shortcuts', () => {
+  render(<Harness userId="u1" />);
+  const today = screen.getByRole('button', { name: 'today' });
+  const payer = screen.getByRole('button', { name: 'paidByMe' });
+  const last = screen.getByRole('button', { name: 'includesMe' });
+  today.focus();
+  fireEvent.keyDown(today, { key: 'ArrowRight' });
+  expect(payer).toHaveFocus();
+  fireEvent.keyDown(payer, { key: 'ArrowLeft', altKey: true });
+  expect(payer).toHaveFocus();
+  fireEvent.keyDown(payer, { key: 'End' });
+  expect(last).toHaveFocus();
+  fireEvent.keyDown(last, { key: 'Home' });
+  expect(today).toHaveFocus();
+  expect(payer).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('keeps keyboard focus in the row when clearing a quick filter removes the clear button', () => {
+  render(<Harness userId="u1" />);
+  const today = screen.getByRole('button', { name: 'today' });
+  fireEvent.click(today);
+  const clear = screen.getByRole('button', { name: 'filterClear' });
+  clear.focus();
+  fireEvent.click(clear);
+  expect(clear).not.toBeInTheDocument();
+  expect(today).toHaveFocus();
+  expect(today).toHaveAttribute('aria-pressed', 'false');
+});
+
 it('combines quick filters with search and advanced dates and exports the same results', () => {
   const today = localDateKey();
   render(

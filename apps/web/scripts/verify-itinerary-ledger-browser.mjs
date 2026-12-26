@@ -698,6 +698,45 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
     assert(target.width >= 44 && target.height >= 44, 'Filter and export need 44px targets');
   }
   await filters.press('Enter');
+  const quick = page.getByRole('group', { name: messages.expense.quickFilters });
+  const choices = quick.locator('button[aria-pressed]');
+  await choices.last().waitFor();
+  const overflow = await choices.first().evaluate((chip) => {
+    const row = chip.parentElement;
+    return row.scrollWidth > row.clientWidth + 1;
+  });
+  if (overflow) {
+    await quick.getByRole('button', { name: messages.expense.nextFilters }).waitFor();
+    await choices.first().press('End');
+    await eventually(
+      () =>
+        choices.last().evaluate((chip) => {
+          const rect = chip.getBoundingClientRect();
+          const bounds = chip.parentElement.getBoundingClientRect();
+          return (
+            document.activeElement === chip &&
+            rect.right <= bounds.right + 1 &&
+            rect.left >= bounds.left + 43
+          );
+        }),
+      'The last chip must clear the scroll button and keep keyboard focus'
+    );
+    await quick.getByRole('button', { name: messages.expense.previousFilters }).waitFor();
+    await choices.last().press('Home');
+  } else {
+    assert.equal(await quick.locator('button[aria-controls]').count(), 0);
+  }
+  assert(
+    await page.locator('#filter-participant').evaluate((el) => {
+      const bounds = el.parentElement.parentElement.getBoundingClientRect();
+      const participant = el.getBoundingClientRect();
+      const payer = document.getElementById('filter-payer').getBoundingClientRect();
+      return (
+        Math.abs(payer.y - participant.y) < 1 || Math.abs(bounds.width - participant.width) < 1
+      );
+    }),
+    'When the participant filter wraps onto its own line it should fill the row'
+  );
   await checkPairedFields(page.locator('#filter-date-to'));
   await filters.press('Enter');
   await page.locator(`a[href="/trips/${hashCode}/stats"]:visible`).press('Enter');
