@@ -275,6 +275,12 @@ async function checkBottomControls(page, messages) {
   await cancel.scrollIntoViewIfNeeded();
   await cancel.tap();
   await selection.waitFor({ state: 'hidden' });
+  // Cancel returns focus to the selection trigger on the next frame. Opening
+  // the menu before that would dismiss it when the focus moves.
+  await page.waitForFunction(
+    (id) => document.activeElement?.id === id,
+    await start.getAttribute('id')
+  );
   await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
 
   await more.tap();
