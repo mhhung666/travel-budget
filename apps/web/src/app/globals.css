@@ -425,7 +425,7 @@
   /* 單手操作沿用同一排控制項，保留原焦點、選單錨點與中央記帳鍵。 */
   @media (width < 768px) {
     html:has(.trip-space[data-bottom-controls]) {
-      --trip-controls-height: calc(max(48px, 3rem) + 0.5rem);
+      --trip-controls-height: calc(max(48px, min(3rem, 16vw)) + 0.5rem);
       scroll-padding-bottom: calc(
         var(--trip-controls-height) + 4.25rem + env(safe-area-inset-bottom)
       );
@@ -441,13 +441,14 @@
       inset-inline: 0;
       bottom: calc(4rem + env(safe-area-inset-bottom));
       height: var(--trip-controls-height);
+      min-height: 0;
       padding: 0 0.5rem 0.5rem;
       border-top: 1px solid hsl(var(--border));
       background: hsl(var(--background));
     }
   }
 
-  .trip-space[data-short-viewport] .trip-space-header {
+  .trip-space[data-short-viewport] :is(.trip-space-header, .trip-batch-bar) {
     position: static;
   }
 
@@ -493,8 +494,23 @@
      the active row. Let the navigation scroll with the document. */
   @container trip (max-width: 19rem) {
     .trip-space .trip-space-header,
-    .trip-space .itinerary-day-nav {
+    .trip-space .itinerary-day-nav,
+    .trip-space .trip-batch-bar {
       position: static;
+    }
+
+    .trip-space .trip-batch-bar {
+      gap: 8px;
+      padding: 8px;
+      overflow-wrap: anywhere;
+    }
+
+    .trip-space .trip-batch-bar > :is(label, button) {
+      width: 100%;
+      min-height: 44px;
+      justify-content: center;
+      gap: 8px;
+      padding: 6px 0;
     }
 
     .trip-space :is(.trip-summary, .trip-summary-placeholder) {

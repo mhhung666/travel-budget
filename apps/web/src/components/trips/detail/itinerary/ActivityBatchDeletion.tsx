@@ -663,7 +663,7 @@ export function ActivityBatchBar({ day }: { day: ItineraryDay }) {
   const count = batch.selected.size;
   return (
     <div
-      className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4 z-20 mt-4 flex flex-wrap items-center gap-2 rounded-lg border bg-background p-3 shadow-sm"
+      className="trip-batch-bar sticky bottom-[calc(5rem+env(safe-area-inset-bottom)+var(--trip-controls-height,0px))] md:bottom-4 z-20 mt-4 flex flex-wrap items-center gap-2 rounded-lg border bg-background p-3 shadow-sm"
       aria-label={t('toolbar')}
     >
       <p role="status" aria-live="polite" className="mr-auto">

@@ -45,7 +45,6 @@ export async function verifyItineraryLedgerBrowser({
     if (touch) {
       await checkMissingTrip(tab, origin, messages);
       await checkTripOpening(tab, origin, fixture);
-      await checkBottomControls(tab, messages);
     }
     await tab.goto(`${origin}/trips`);
     await tab.evaluate(
@@ -252,6 +251,32 @@ async function checkBottomControls(page, messages) {
   assert(Math.abs(bar.y + bar.height - (await nav.boundingBox()).y) <= 1);
   assert.deepEqual(await quick.boundingBox(), before);
   assert.equal(await page.locator('.trip-notes-link:visible').count(), 1);
+
+  const start = page.getByRole('button', { name: messages.itinerary.batch.start, exact: true });
+  await start.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await start.tap();
+  const selection = page.locator('.trip-batch-bar');
+  await selection.waitFor();
+  const edge = await selection.evaluate(
+    (el) => innerHeight - parseFloat(getComputedStyle(el).bottom)
+  );
+  assert(edge < bar.y, 'The selection toolbar must stick above the trip controls');
+  await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
+  // The shell measures its usable height after the browser has resized text.
+  await page.waitForFunction(() => {
+    const toolbar = document.querySelector('.trip-batch-bar');
+    return toolbar && getComputedStyle(toolbar).position === 'static';
+  });
+  await selection.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const cancel = selection.getByRole('button', {
+    name: messages.itinerary.batch.cancel,
+    exact: true,
+  });
+  await cancel.scrollIntoViewIfNeeded();
+  await cancel.tap();
+  await selection.waitFor({ state: 'hidden' });
+  await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+
   await more.tap();
   await page.getByRole('menuitem', { name: messages.trip.moveControlsUp }).tap();
   await page.locator('.trip-space[data-bottom-controls]').waitFor({ state: 'detached' });
@@ -348,6 +373,8 @@ async function checkTripCreation(page, db, origin, messages, companion, fixture)
   assert.equal((await card.boundingBox()).height, (await other.boundingBox()).height);
 
   await page.setViewportSize({ width: 320, height: 736 });
+  await page.goto(`${origin}/trips/${trip.hashCode}`);
+  await checkBottomControls(page, messages);
   await page.goto(`${origin}/trips/${trip.hashCode}/checklists`);
   await button(messages.checklist.addList).click();
   const kinds = dialog.locator('.checklist-kinds button');
