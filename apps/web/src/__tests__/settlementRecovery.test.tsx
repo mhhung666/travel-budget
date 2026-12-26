@@ -10,6 +10,8 @@ const reads = vi.hoisted(() => ({
   recovered: false,
   member: false,
   count: 1,
+  newMember: false,
+  fetching: false,
   spent: 0,
 }));
 
@@ -21,7 +23,12 @@ vi.mock('@/components/trips/DeferredDialogs', () => ({ RecordPaymentDialog: () =
 vi.mock('@/components/export', () => ({ ExportMenu: () => null }));
 vi.mock('@/hooks/queries', () => {
   function read(refetch: () => void, data: unknown) {
-    return { data: reads.recovered ? data : undefined, isError: !reads.recovered, refetch };
+    return {
+      data: reads.recovered ? data : undefined,
+      isError: !reads.recovered,
+      isFetching: reads.fetching,
+      refetch,
+    };
   }
   return {
     useTrip: () => read(reads.trip, { name: 'Trip' }),
@@ -41,7 +48,9 @@ vi.mock('@/hooks/queries', () => {
       }),
     useTripMembership: () => ({
       query: read(reads.membership, true),
-      members: Array.from({ length: reads.count }, (_, i) => ({ id: String(i) })),
+      members: Array.from({ length: reads.count }, (_, i) => ({
+        id: reads.newMember && i === 1 ? 'new' : String(i),
+      })),
       currentUser: reads.member ? { id: '0' } : null,
       isMember: reads.member && reads.recovered,
     }),
@@ -50,7 +59,26 @@ vi.mock('@/hooks/queries', () => {
 });
 afterEach(() => {
   cleanup();
+  reads.newMember = false;
+  reads.fetching = false;
   vi.clearAllMocks();
+});
+
+it('never offers stale transfer targets or a second invitation during a roster change', () => {
+  reads.count = 2;
+  reads.spent = 80;
+  reads.member = reads.recovered = true;
+  reads.newMember = reads.fetching = true;
+  const page = render(<SettlementPage />);
+  expect(screen.getByRole('status', { name: 'loading' })).toBeInTheDocument();
+  expect(screen.queryByText('errorNeedTwoMembers')).toBeNull();
+  reads.fetching = false;
+  page.rerender(<SettlementPage />);
+  expect(screen.queryByRole('button', { name: 'recordPayment' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'addMember' })).toBeNull();
+  reads.newMember = false;
+  page.rerender(<SettlementPage />);
+  expect(screen.getByRole('button', { name: 'recordPayment' })).toBeEnabled();
 });
 
 it.each([true, false])(

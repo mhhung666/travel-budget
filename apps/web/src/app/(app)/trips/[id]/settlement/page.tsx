@@ -71,11 +71,13 @@ export default function SettlementPage() {
     }));
   }, [balances]);
 
-  // Only the settlement read provides valid payer/payee IDs. A new member
-  // has to appear there as well before a transfer can be recorded.
-  const enoughMembers =
-    members.length >= 2 && new Set(memberOptions.map(({ id }) => id).filter(Boolean)).size >= 2;
-  const canRecord = isMember && enoughMembers;
+  // A cached settlement may still describe the previous roster. Don't ask
+  // someone to invite another person again, or offer stale payer/payee IDs.
+  const balanceIds = new Set(memberOptions.map(({ id }) => id).filter(Boolean));
+  const rosterMatches =
+    balanceIds.size === members.length && members.every(({ id }) => balanceIds.has(id));
+  const solo = members.length < 2;
+  const canRecord = isMember && !solo && rosterMatches;
   const hasExpenses = totalExpenses >= MONEY_EPSILON;
   const hasActivity = hasExpenses || payments.length > 0 || transactions.length > 0;
   const showBalances = hasActivity && balances.length > 1;
@@ -215,7 +217,7 @@ export default function SettlementPage() {
       }
     );
 
-  if (loading) {
+  if (loading || (isMember && !rosterMatches && reads.isFetching && !reads.isError)) {
     return <SettlementSkeleton />;
   }
 
@@ -293,8 +295,8 @@ export default function SettlementPage() {
           <div className="mt-4">
             <PaymentHistory
               payments={payments}
-              canManage={isMember}
-              inviteHref={isMember && !enoughMembers ? ROUTES.TRIP_MEMBERS(tripId) : undefined}
+              canManage={isMember && (solo || rosterMatches)}
+              inviteHref={isMember && solo ? ROUTES.TRIP_MEMBERS(tripId) : undefined}
               onRecord={openBlankRecord}
               hasSuggestions={orderedTransactions.length > 0}
               onDelete={handleDeletePayment}
