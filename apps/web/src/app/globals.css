@@ -237,11 +237,62 @@
     padding: 0;
   }
 
+  /* Fit whole category labels at either edge of the scrolling row. The
+     desktop grid uses the same widths, wrapping instead of scrolling. */
   .expense-ticket {
-    flex: 0 0 calc((100% - 0.75rem) / 4);
+    --items: 7;
+    flex: 0 0 calc((100% + 0.25rem) / var(--items) - 0.25rem);
     min-width: 0;
     min-height: 76px;
     color: hsl(var(--foreground) / 0.86);
+  }
+
+  @container expense-picker (width < 32rem) {
+    .expense-ticket:lang(ja) {
+      --items: 4;
+    }
+  }
+
+  @container expense-picker (width < 21rem) {
+    .expense-ticket {
+      --items: 5;
+    }
+  }
+
+  @container expense-picker (width < 16rem) {
+    .expense-categories .expense-ticket {
+      --items: 3;
+    }
+  }
+
+  @container expense-picker (width < 12rem) {
+    .expense-categories .expense-ticket {
+      --items: 2;
+    }
+  }
+
+  @container expense-picker (width < 58rem) {
+    .expense-ticket:lang(en) {
+      --items: 4;
+    }
+  }
+
+  @container expense-picker (width < 33rem) {
+    .expense-ticket:lang(en) {
+      --items: 3;
+    }
+  }
+
+  @container expense-picker (width < 25rem) {
+    .expense-ticket:lang(en) {
+      --items: 2;
+    }
+  }
+
+  @container expense-picker (width < 16rem) {
+    .expense-ticket:lang(en) {
+      --items: 1;
+    }
   }
 
   .expense-ticket[aria-pressed='false']:hover {
@@ -268,51 +319,6 @@
   .expense-ticket .ticket-check {
     background: var(--on-category-selected);
     color: var(--category-selected);
-  }
-
-  @container expense-picker (min-width: 32rem) {
-    .expense-ticket {
-      flex-basis: calc((100% - 1.5rem) / 7);
-    }
-  }
-  @container expense-picker (max-width: 16rem) {
-    .expense-ticket {
-      flex-basis: calc((100% - 0.5rem) / 3);
-    }
-  }
-  @container expense-picker (max-width: 12rem) {
-    .expense-ticket {
-      flex-basis: calc((100% - 0.25rem) / 2);
-    }
-  }
-  @container expense-picker (max-width: 53rem) {
-    .expense-ticket:lang(en) {
-      flex-basis: calc((100% - 0.75rem) / 4);
-    }
-  }
-  @container expense-picker (max-width: 29rem) {
-    :lang(en) .expense-ticket {
-      flex-basis: calc((100% - 0.5rem) / 3);
-    }
-  }
-  @container expense-picker (max-width: 23rem) {
-    :lang(en) .expense-ticket {
-      flex-basis: calc((100% - 0.25rem) / 2);
-    }
-  }
-  @container expense-picker (max-width: 14rem) {
-    .expense-ticket:lang(en) {
-      flex-basis: 100%;
-    }
-  }
-
-  @media (max-width: 767px) {
-    .expense-categories .expense-ticket:lang(en) {
-      flex-basis: min(78%, 8rem);
-    }
-    .expense-categories .expense-ticket {
-      flex-basis: min(78%, max(4.75rem, (100% - 1.5rem) / 7));
-    }
   }
 
   .expense-histogram {

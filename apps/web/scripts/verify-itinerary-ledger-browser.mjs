@@ -532,9 +532,19 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   assert(
     await dialog.locator('.expense-ticket[aria-pressed="true"]').evaluate((el) => {
       const { color, backgroundColor } = getComputedStyle(el);
-      return backgroundColor !== 'rgba(0, 0, 0, 0)' && color !== backgroundColor;
+      const row = el.parentElement.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return (
+        backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+        color !== backgroundColor &&
+        box.width >= 44 &&
+        box.left >= row.left - 1 &&
+        box.right <= row.right + 1 &&
+        el.querySelector('.ticket-check').getBoundingClientRect().bottom <=
+          el.querySelector('[data-travel-icon]').getBoundingClientRect().top + 1
+      );
     }),
-    'The selected category needs a solid contrasting background without masking'
+    'Keep the entire selected category visible, with a contrasting fill and a separate check'
   );
   await dialog
     .getByRole('button', { name: new RegExp(messages.expense.form.splitWith, 'i') })
