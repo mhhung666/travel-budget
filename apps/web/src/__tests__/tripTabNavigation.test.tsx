@@ -26,9 +26,10 @@ const report = { ledger, totalAmount: 123 };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 function setup() {
-  const { result, unmount } = renderHook(
-    () => useTripTabNavigation(id, ROUTES.TRIP_DETAIL(id), true),
+  const { result, unmount, rerender } = renderHook(
+    (pathname: string) => useTripTabNavigation(id, pathname, true),
     {
+      initialProps: ROUTES.TRIP_DETAIL(id),
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
@@ -36,6 +37,7 @@ function setup() {
   );
   return {
     unmount,
+    rerender,
     result,
     click: async (href: string) => {
       const event = { preventDefault: vi.fn() };
@@ -106,6 +108,19 @@ it('releases a slow read to the destination and never pushes twice', async () =>
   await act(async () => response.resolve({ success: true, data: report }));
   expect(mocks.router.push).toHaveBeenCalledOnce();
   expect(client.getQueryData(tripKeys.stats(id))).toEqual(report);
+});
+
+it('does not resume a pending tab after another route replaced it without a click', async () => {
+  const response = Promise.withResolvers<unknown>();
+  mocks.getTripStats.mockReturnValue(response.promise);
+  const { click, rerender, result } = setup();
+  await click(stats);
+  rerender(ROUTES.TRIP_EXPENSES(id));
+  const afterReplacement = result.current.pendingHref;
+  rerender(ROUTES.TRIP_DETAIL(id));
+  await act(async () => response.resolve({ success: true, data: report }));
+  expect(mocks.router.push).not.toHaveBeenCalled();
+  expect(afterReplacement).toBeUndefined();
 });
 
 it.each(['other link', 'back', 'unmount'])('ignores a late response after %s', async (intent) => {

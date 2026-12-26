@@ -92,8 +92,12 @@ export function useTripTabNavigation(id: string, pathname: string, member: boole
   const router = useRouter();
   const [pending, setPending] = useState<PendingTab | null>(null);
 
+  // Redirects and router.replace can change the page without a click or a
+  // popstate. Forget the intent so returning to its origin cannot replay it.
+  if (pending && pending.from !== pathname) setPending(null);
+
   useEffect(() => {
-    if (!pending || pending.from !== pathname) return;
+    if (!pending) return;
     let cancelled = false;
     const cancel = () => {
       cancelled = true;
@@ -117,7 +121,7 @@ export function useTripTabNavigation(id: string, pathname: string, member: boole
       window.removeEventListener('popstate', cancel);
       window.removeEventListener('pagehide', cancel);
     };
-  }, [pending, pathname, router]);
+  }, [pending, router]);
 
   function navigate(event: { preventDefault: () => void }, href: string) {
     if (href === pathname || restoring) return;
