@@ -388,6 +388,7 @@ async function checkPairedFields(input) {
   const result = await input.evaluate((field) => {
     const group = field.closest('.paired-fields');
     const bounds = group.getBoundingClientRect();
+    const container = group.closest('form, [role="dialog"], main');
     const controls = [...group.querySelectorAll('input, button[role="combobox"]')];
     const [first, second] = controls.map((el) => el.getBoundingClientRect());
     return {
@@ -414,9 +415,14 @@ async function checkPairedFields(input) {
       }),
       spaced: second.left - first.right >= 12 || second.top - first.bottom >= 12,
       visible: bounds.left >= 0 && bounds.right <= window.innerWidth,
+      contentFits: container.scrollWidth <= container.clientWidth + 1,
     };
   });
-  assert.deepEqual(result, { fits: true, spaced: true, visible: true }, String(input));
+  assert.deepEqual(
+    result,
+    { fits: true, spaced: true, visible: true, contentFits: true },
+    String(input)
+  );
 }
 
 async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventually, check) {

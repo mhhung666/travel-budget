@@ -200,7 +200,7 @@ export default function LocationAutocomplete({
   }, [query, locale, retry, open]);
 
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2 [overflow-wrap:anywhere]">
       {label && (
         <Label
           htmlFor={fieldId}
@@ -223,21 +223,22 @@ export default function LocationAutocomplete({
             role="combobox"
             aria-expanded={open}
             className={cn(
-              'w-full justify-between bg-background px-3 font-normal',
+              'h-auto w-full min-w-0 justify-between whitespace-normal bg-background px-3 text-left font-normal',
               !value && 'text-muted-foreground',
               error && 'border-destructive focus-visible:ring-destructive'
             )}
             disabled={disabled}
           >
-            <span className="truncate">
+            <span className="min-w-0">
               {value ? value.name : placeholder || t('selectPlaceholder')}
             </span>
-            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
           <Command shouldFilter={false}>
             <CommandInput
+              className="min-w-0"
               aria-label={t('searchPlaceholder')}
               placeholder={t('searchPlaceholder')}
               value={query}
