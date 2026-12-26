@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { dayHeading } from '@/lib/itineraryDayTitle';
 import { Eye, Pencil, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ItineraryDay } from '@/types';
@@ -116,9 +117,11 @@ export default function ItineraryDayDialog({
 
   const suggestedTitle =
     mode === 'add' && resolvedDayNumber && resolvedDayNumber > 0
-      ? [tItinerary('dayLabel', { dayNumber: resolvedDayNumber }), startDate && targetDate]
-          .filter(Boolean)
-          .join(' · ')
+      ? dayHeading(
+          tItinerary('dayLabel', { dayNumber: resolvedDayNumber }),
+          null,
+          startDate && targetDate
+        )
       : '';
   const title = customTitle ?? suggestedTitle;
 

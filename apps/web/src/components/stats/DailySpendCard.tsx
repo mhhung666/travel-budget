@@ -1,5 +1,6 @@
 'use client';
 
+import { dayHeading } from '@/lib/itineraryDayTitle';
 import { useTranslations } from 'next-intl';
 import { CalendarRange } from 'lucide-react';
 import type { DailySpend } from '@/types';
@@ -37,7 +38,7 @@ export default function DailySpendCard({ dailySpend, formatCurrency }: DailySpen
             const label =
               d.dayId === null
                 ? t('unlinkedDay')
-                : `${t('dayLabel', { dayNumber: d.dayNumber ?? 0 })}${d.title ? ` · ${d.title}` : ''}`;
+                : dayHeading(t('dayLabel', { dayNumber: d.dayNumber ?? 0 }), d.title);
             return (
               <li key={d.dayId ?? '__unlinked__'}>
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

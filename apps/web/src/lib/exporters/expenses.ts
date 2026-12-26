@@ -1,3 +1,4 @@
+import { dayTitleDetail } from '@/lib/itineraryDayTitle';
 import { roundMoney, normalizeShares, moneyTotal } from '@/lib/money';
 import type { Expense, ItineraryDay } from '@/types';
 import { toDateOnly } from '@/lib/itineraryDayTarget';
@@ -46,7 +47,7 @@ function tabularExpenses(
   const byActivity = new Map<string, string>();
   for (const day of days) {
     const label = labels.day(day.day_number);
-    byDay.set(day.id, [label, day.title].filter(Boolean).join(' — '));
+    byDay.set(day.id, [label, dayTitleDetail(label, day.title)].filter(Boolean).join(' — '));
     for (const activity of day.activities) {
       byActivity.set(activity.id, [label, activity.title].join(' — '));
     }

@@ -324,6 +324,15 @@ describe('itinerary day card actions', () => {
       expect(row.textContent).not.toContain('nextDay');
     }
   );
+  it('shows the editable default as a single heading and a single localized date', () => {
+    const date = '2028-02-29';
+    renderCard(true, new Set(), { ...day(1), title: 'dayLabel · ' + date }, { date });
+    expect(screen.getByRole('heading', { name: 'dayLabel' })).toBeVisible();
+    expect(document.querySelectorAll('time[datetime="2028-02-29"]')).toHaveLength(1);
+    expect(screen.queryByText('Day 1')).toBeNull();
+    expect(screen.queryByText(/dayLabel ·/)).toBeNull();
+  });
+
   it('keeps day settings beside the heading in a bounded grid instead of a wrapped full row', () => {
     renderCard(true);
     const control = screen.getByRole('button', { name: 'dayActions' });

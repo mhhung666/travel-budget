@@ -1,4 +1,5 @@
 'use client';
+import { dayHeading } from '@/lib/itineraryDayTitle';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
 import { Loader2, RefreshCw } from 'lucide-react';
@@ -53,7 +54,7 @@ export function AdvancedFields({
                     htmlFor={`itinerary-day-${day.id}`}
                     className="flex min-h-11 min-w-0 grow cursor-pointer items-center font-normal [overflow-wrap:anywhere]"
                   >
-                    {tItinerary('dayLabel', { dayNumber: day.day_number })} · {day.title}
+                    {dayHeading(tItinerary('dayLabel', { dayNumber: day.day_number }), day.title)}
                   </Label>
                 </div>
               );

@@ -1,5 +1,6 @@
 'use client';
 
+import { dayTitleDetail } from '@/lib/itineraryDayTitle';
 import { useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { formatCurrency } from '@/constants/currencies';
@@ -124,6 +125,8 @@ export default function ItineraryDayCard({
   const selecting = batch?.dayId === day.id;
   const [menuId, setMenuId] = useState<string | null>(null);
 
+  const dayLabel = tItinerary('dayLabel', { dayNumber: day.day_number });
+  const title = dayTitleDetail(dayLabel, day.title, date);
   const activities = sortActivities(day.activities);
   const next = currentTime && activities.find((a) => a.time && a.time >= currentTime);
   const connections = journeyConnections(journeyDays([day])[0].activities, continuations);
@@ -133,16 +136,18 @@ export default function ItineraryDayCard({
       <CardHeader className="p-4 sm:p-6 pb-2 sm:pb-4">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
           <div className="flex min-w-0 flex-wrap items-start gap-3">
-            <Badge variant="default" className="text-sm font-semibold h-7 px-3 shrink-0">
-              Day {day.day_number}
-            </Badge>
+            {title && (
+              <Badge variant="default" className="text-sm font-semibold h-7 px-3 shrink-0">
+                Day {day.day_number}
+              </Badge>
+            )}
             <div className="min-w-0 flex-1 basis-32">
               <h3
                 id={`batch-day-${day.id}`}
                 tabIndex={-1}
                 className="[overflow-wrap:anywhere] text-lg font-semibold leading-snug tracking-tight outline-none"
               >
-                {day.title}
+                {title || dayLabel}
               </h3>
               <ItineraryDayDate
                 date={date}

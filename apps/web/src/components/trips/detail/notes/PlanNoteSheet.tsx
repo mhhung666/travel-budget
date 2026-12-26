@@ -1,4 +1,5 @@
 'use client';
+import { dayTitleDetail } from '@/lib/itineraryDayTitle';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
 import { useTranslations } from 'next-intl';
@@ -23,6 +24,7 @@ export interface PlanNoteSheetProps {
  */
 export function PlanNoteSheet({ tripId, open, pending, onPickDay, onClose }: PlanNoteSheetProps) {
   const t = useTranslations('notes');
+  const tItinerary = useTranslations('itinerary');
   const router = useRouter();
   const query = useItinerary(tripId, open);
   const { data: days = [], isLoading } = query;
@@ -65,7 +67,9 @@ export function PlanNoteSheet({ tripId, open, pending, onPickDay, onClose }: Pla
                 <span className="shrink-0 text-sm font-semibold tabular-nums text-primary">
                   Day {day.day_number}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm">{day.title}</span>
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  {dayTitleDetail(tItinerary('dayLabel', { dayNumber: day.day_number }), day.title)}
+                </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
               </button>
             </li>

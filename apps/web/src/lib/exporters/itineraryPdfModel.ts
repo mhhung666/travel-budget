@@ -1,3 +1,4 @@
+import { dayTitleDetail } from '@/lib/itineraryDayTitle';
 import type { ActivityTimingLabels } from '@/lib/activityTiming';
 import { itineraryPdfMarkdown, type PdfBlock } from './itineraryPdfMarkdown';
 import {
@@ -106,7 +107,10 @@ export function buildItineraryPdfModel(
       const label = labels.day.replace('{n}', String(day.day_number));
       const dateLabel = date ? formatDate(date) : '';
       const outside = date && end && date > end;
-      const title = outside ? `${day.title} (${labels.outsideRange})` : day.title;
+      const detail = dayTitleDetail(label, day.title, date);
+      const title = outside
+        ? [detail, '(' + labels.outsideRange + ')'].filter(Boolean).join(' ')
+        : detail;
       return {
         heading: [label, dateLabel, title].filter(Boolean).join(' · '),
         label,

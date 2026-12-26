@@ -82,6 +82,18 @@ const days: ItineraryDay[] = [
 ];
 
 describe('exportItinerary', () => {
+  it('keeps a prefilled title in raw exports without printing the same heading twice', () => {
+    const title = 'Day 1 · 2028-02-29';
+    const tripDays = [{ ...days[0], title }];
+    const labels = { ...itineraryLabels, startDate: '2028-02-29' };
+    const { content } = exportItinerary(tripDays, 'markdown', labels);
+    expect(content).toContain('## Day 1\n');
+    expect(content.match(/2028-02-29/g)).toHaveLength(1);
+    for (const format of ['csv', 'json'] as const) {
+      expect(exportItinerary(tripDays, format, labels).content).toContain(title);
+    }
+  });
+
   it('renders markdown with day headings and content', () => {
     const { content, extension } = exportItinerary(days, 'markdown', itineraryLabels);
     expect(extension).toBe('md');

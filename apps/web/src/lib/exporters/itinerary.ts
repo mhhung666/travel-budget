@@ -1,3 +1,4 @@
+import { dayTitleDetail } from '@/lib/itineraryDayTitle';
 import type { ActivityTimingLabels } from '@/lib/activityTiming';
 import { dateForDayNumber } from '@/lib/itineraryDayTarget';
 import type { ItineraryDay } from '@/types';
@@ -46,7 +47,9 @@ function textDays(days: ItineraryDay[], labels: ItineraryLabels) {
 function toMarkdown(days: ItineraryDay[], labels: ItineraryLabels): string {
   const parts = [`# ${labels.heading}`, ''];
   for (const { day, date, place, stops } of textDays(days, labels)) {
-    parts.push(`## ${labels.day(day.day_number)} — ${markdownText(day.title)}`);
+    const label = labels.day(day.day_number);
+    const title = dayTitleDetail(label, day.title, date);
+    parts.push('## ' + [label, markdownText(title)].filter(Boolean).join(' — '));
     if (date || place) parts.push('', [date, markdownText(place)].filter(Boolean).join(' · '));
     // Daily descriptions are authored in Markdown. Activity fields are plain text.
     if (day.content.trim()) parts.push('', day.content.trim());

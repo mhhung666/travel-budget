@@ -1,5 +1,6 @@
 'use client';
 
+import { dayHeading } from '@/lib/itineraryDayTitle';
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, MapPin, Trash2 } from 'lucide-react';
@@ -159,7 +160,7 @@ export function PhotoLightbox({
   const deletable = canEdit && !!onDelete;
 
   const dayLabel = (day: ItineraryDay) =>
-    `${tItinerary('dayLabel', { dayNumber: day.day_number })}・${day.title}`;
+    dayHeading(tItinerary('dayLabel', { dayNumber: day.day_number }), day.title);
 
   return (
     <>

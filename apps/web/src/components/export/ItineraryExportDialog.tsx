@@ -1,4 +1,5 @@
 'use client';
+import { dayHeading } from '@/lib/itineraryDayTitle';
 import { activityTimingLabels } from '@/lib/activityTiming';
 
 import { useEffect, useRef, useState } from 'react';
@@ -312,9 +313,11 @@ export default function ItineraryExportDialog({
                   }}
                 />
                 <span className="min-w-0 break-words">
-                  {t('day', { n: day.day_number })}
-                  {start ? ` · ${dateForDayNumber(start, day.day_number)}` : ''}
-                  {day.title ? ` · ${day.title}` : ''}
+                  {dayHeading(
+                    t('day', { n: day.day_number }),
+                    day.title,
+                    start ? dateForDayNumber(start, day.day_number) : null
+                  )}
                 </span>
               </label>
             ))}

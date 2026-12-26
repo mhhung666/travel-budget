@@ -76,6 +76,23 @@ const build = (member: boolean, includeConfirmation = false) =>
   );
 
 describe('PDF itinerary projection', () => {
+  it('includes the day and date once and retains a prefilled date that no longer matches', () => {
+    const model = buildItineraryPdfModel(
+      trip,
+      [
+        { ...day(1), title: 'Day 1 · 2024-02-28' },
+        { ...day(3), title: 'Day 3 · 2024-02-29' },
+      ],
+      options,
+      true,
+      'en',
+      labels
+    );
+    expect(model.days[0].title).toBe('');
+    expect(model.days[0].heading).toBe('Day 1 · ' + model.days[0].date);
+    expect(model.days[1].title).toBe('2024-02-29 (Outside trip)');
+  });
+
   it('preserves sparse days and UTC leap-day arithmetic, stable time ordering and fallback places', () => {
     const model = build(true);
     expect(model.dates).toBe('');
