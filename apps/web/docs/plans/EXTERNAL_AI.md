@@ -435,7 +435,8 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 
 1. 助理需取得 `trips:read members:read members:draft`。管理員授權讀取旅伴及建立虛擬成員草稿。如需接著分帳，另請求並勾選 `expenses:draft`。
 2. 用 `list_members` 核對名單。同名時先釐清身分。以 `propose_virtual_member` 送出下方欄位。改名時改用 `propose_rename_member`，另帶 `memberId`，必須是該旅行中 `isVirtual: true` 的成員 ID。兩項工具共用同一旅行與授權下的 `requestId`，只在重送相同提案時沿用。
-3. 授權本人在 `reviewUrl` 或「我的 → 連接與管理 Meta Muse」核對，可編輯名稱、確認或捨棄。一次處理一位旅伴。用 `get_draft_status` 確認為 `applied` 後，重新呼叫 `list_members` 取得最新 ID 與版本，再新增下一位或提出分帳。共用舊名單版本的草稿會衝突，請重新提案。
+3. 授權本人在 `reviewUrl` 或「我的 → 連接與管理 Meta Muse」核對，可編輯名稱、確認或捨棄。Web 編輯器比對其他旅伴姓名，同名須改名或勾選保留同名。此提示不改變工具授權或直接寫入流程。
+4. 一次處理一位旅伴。用 `get_draft_status` 確認為 `applied` 後，重新呼叫 `list_members` 取得最新 ID 與版本，再新增下一位或提出分帳。共用舊名單版本的草稿會衝突，請重新提案。
 
 ```json
 {
