@@ -109,12 +109,12 @@ export default function ChecklistCard({
                   if (e.key === 'Enter') saveTitle();
                   if (e.key === 'Escape') cancelTitle();
                 }}
-                className="h-8 min-w-0 flex-[1_1_9rem]"
+                className="h-11 min-w-0 flex-[1_1_9rem]"
               />
               <Button
                 size="icon"
                 variant="ghost"
-                className="h-8 w-8 shrink-0"
+                className="size-11 shrink-0"
                 onClick={saveTitle}
                 aria-label={tCommon('save')}
               >
@@ -123,7 +123,7 @@ export default function ChecklistCard({
               <Button
                 size="icon"
                 variant="ghost"
-                className="h-8 w-8 shrink-0"
+                className="size-11 shrink-0"
                 onClick={cancelTitle}
                 aria-label={tCommon('cancel')}
               >
@@ -135,7 +135,7 @@ export default function ChecklistCard({
               <h3 className="break-words text-lg font-semibold">{checklist.title}</h3>
               <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                 <span>{KIND_EMOJI[checklist.kind]}</span>
-                {t(`kinds.${checklist.kind}`)}
+                {checklist.title !== t('kinds.' + checklist.kind) && t('kinds.' + checklist.kind)}
                 {isPacking && <span>· {t('myProgress')}</span>}
               </span>
             </div>
@@ -149,7 +149,7 @@ export default function ChecklistCard({
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="h-7 w-7 text-muted-foreground"
+                  className="size-11 text-muted-foreground"
                   onClick={() => {
                     setTitleDraft(checklist.title);
                     setEditingTitle(true);
@@ -161,7 +161,7 @@ export default function ChecklistCard({
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                  className="size-11 text-muted-foreground hover:text-destructive"
                   onClick={onDelete}
                   aria-label={t('deleteList')}
                 >
@@ -172,7 +172,7 @@ export default function ChecklistCard({
           </div>
         </div>
         {busy && (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p role="status" className="sr-only">
             {t('pendingSave')}
           </p>
         )}
@@ -221,11 +221,11 @@ export default function ChecklistCard({
                 }
               }}
               placeholder={t('itemPlaceholder')}
-              className="h-9 min-w-0 flex-[1_1_9rem]"
+              className="h-11 min-w-0 flex-[1_1_9rem]"
             />
             <Button
               size="icon"
-              className="h-9 w-9 shrink-0"
+              className="size-11 shrink-0"
               onClick={submitItem}
               disabled={!newItem.trim()}
               aria-label={t('addItem')}

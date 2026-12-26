@@ -224,15 +224,8 @@
     container: checklist-kinds / inline-size;
   }
 
-  /* Each column needs 5rem for a four-character label and its checkmark. */
-  @container checklist-kinds (max-width: 16rem) {
+  @container checklist-kinds (max-width: 13rem) {
     .checklist-kinds > div {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  @container checklist-kinds (max-width: 20rem) {
-    .checklist-kinds:lang(en) > div {
       grid-template-columns: minmax(0, 1fr);
     }
   }

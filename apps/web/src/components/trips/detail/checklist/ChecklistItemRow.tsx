@@ -28,7 +28,7 @@ interface ChecklistItemRowProps {
   onToggle: (done: boolean) => void;
   onAssign: (assigneeId: string | null) => void;
   onRemove: () => void;
-  /** shopping 清單專用：勾選後浮出「記一筆」，帶品名開支出表單（無則不顯示）。 */
+  /** shopping 清單專用：勾選後浮出「記支出」，帶品名開支出表單（無則不顯示）。 */
   onLogExpense?: () => void;
 }
 
@@ -58,7 +58,7 @@ export default function ChecklistItemRow({
   const pending = item.id.startsWith('optimistic-');
   const locked = !canEdit || busy || pending;
   const packedCount = item.done_by.length;
-  // 購物清單勾選（買到了）後浮出「記一筆」——把清單接上記帳。
+  // 購物清單勾選（買到了）後浮出「記支出」——把清單接上記帳。
   const showLogExpense = kind === 'shopping' && checked && !!onLogExpense;
 
   return (
@@ -82,12 +82,12 @@ export default function ChecklistItemRow({
         </span>
       </label>
       {pending && canEdit && (
-        <span role="status" className="text-xs text-muted-foreground">
+        <span role="status" className="sr-only">
           {t('pendingSave')}
         </span>
       )}
 
-      {/* shopping：勾選後浮出「記一筆」，帶品名開支出表單 */}
+      {/* shopping：勾選後浮出「記支出」，帶品名開支出表單 */}
       {showLogExpense && (
         <Button
           variant="ghost"
@@ -128,7 +128,7 @@ export default function ChecklistItemRow({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 shrink-0 text-muted-foreground"
+              className="size-11 shrink-0 text-muted-foreground"
               disabled={busy || pending}
               aria-label={t('itemActions')}
             >

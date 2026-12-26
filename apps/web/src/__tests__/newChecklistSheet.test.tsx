@@ -32,29 +32,35 @@ function mount() {
   return { create, user: userEvent.setup() };
 }
 
-it('names a packing list and keeps the selection when returning from the copy menu', async () => {
+it('keeps an optional name across the copy menu and creates the selected kind in one step', async () => {
   const { create, user } = mount();
-  expect(screen.getByRole('radio', { name: 'kinds.todo' })).toBeChecked();
   await user.type(screen.getByRole('textbox', { name: 'blankListName' }), '  Documents  ');
-  await user.click(screen.getByText('kinds.packing'));
-  expect(screen.getByText('packingNote')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'copyFromTrip' }));
   await user.click(screen.getByRole('button', { name: 'back' }));
-  expect(screen.getByRole('radio', { name: 'kinds.packing' })).toBeChecked();
+  expect(screen.getByText('quickKindHint')).toBeVisible();
   expect(create).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button', { name: 'createBlankList' }));
+  await user.click(screen.getByRole('button', { name: 'kinds.packing' }));
   expect(create).toHaveBeenCalledExactlyOnceWith('Documents', 'packing', []);
 });
-it('supports shared shopping lists without a custom name', async () => {
-  const { create, user } = mount();
-  await user.click(screen.getByText('kinds.shopping'));
-  expect(screen.getByText('sharedNote')).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'createBlankList' }));
-  expect(create).toHaveBeenCalledExactlyOnceWith('blankListTitle', 'shopping', []);
+it.each(['todo', 'packing', 'shopping'])(
+  'uses a localized type name for quick creation of %s',
+  async (kind) => {
+    const { create, user } = mount();
+    await user.type(screen.getByRole('textbox', { name: 'blankListName' }), '  {Enter}');
+    expect(create).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'kinds.' + kind }));
+    expect(create).toHaveBeenCalledExactlyOnceWith('kinds.' + kind, kind, []);
+  }
+);
+it('does not create while a previous list is pending', async () => {
+  const create = vi.fn();
+  render(<NewChecklistSheet tripId="trip" open pending onCreate={create} onOpenChange={vi.fn()} />);
+  for (const button of screen.getAllByRole('button', { name: /^kinds/ }))
+    expect(button).toBeDisabled();
+  expect(create).not.toHaveBeenCalled();
 });
 it('keeps template and cross-trip copy semantics separate from the blank list', async () => {
   const { create, user } = mount();
-  await user.click(screen.getByText('kinds.shopping'));
   await user.click(screen.getByText('templates.packing.title'));
   expect(create).toHaveBeenCalledWith('templates.packing.title', 'packing', [
     'passport',
@@ -125,6 +131,7 @@ it('does not offer a temporary checklist item for updates before the server conf
   );
   const view = render(row('optimistic-01'));
   expect(screen.getByRole('status')).toHaveTextContent('pendingSave');
+  expect(screen.getByRole('status')).toHaveClass('sr-only');
   expect(screen.getByRole('checkbox')).toBeDisabled();
   expect(screen.getByRole('button', { name: 'itemActions' })).toBeDisabled();
   await user.click(screen.getByText('Station ticket'));

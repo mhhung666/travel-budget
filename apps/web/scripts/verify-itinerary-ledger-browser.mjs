@@ -205,17 +205,25 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   await page.setViewportSize({ width: 320, height: 736 });
   await page.goto(`${origin}/trips/${trip.hashCode}/checklists`);
   await button(messages.checklist.addList).click();
-  const kinds = dialog.locator('.checklist-kinds label');
+  const kinds = dialog.locator('.checklist-kinds button');
   await kinds.first().waitFor();
   const sizes = () =>
     kinds.evaluateAll((labels) => labels.map((item) => [item.offsetWidth, item.offsetHeight]));
   const initial = await sizes();
   assert.equal(initial.length, 3);
   assert(initial.every(([w, h]) => Math.abs(w - initial[0][0]) <= 1 && w >= 44 && h >= 44));
-  for (const label of await kinds.all()) {
-    await label.click();
-    assert.deepEqual(await sizes(), initial, 'Changing list type moved the controls');
-  }
+  await kinds.nth(1).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page
+    .getByRole('heading', { name: messages.checklist.kinds.packing, exact: true })
+    .waitFor();
+  await button(messages.checklist.renameList).waitFor();
+  assert.equal(
+    await page
+      .getByRole('heading', { name: messages.checklist.kinds.packing, exact: true })
+      .count(),
+    1
+  );
 }
 
 async function checkOfflineBooking(browser, origin, session, { hashCode }, now, eventually) {
