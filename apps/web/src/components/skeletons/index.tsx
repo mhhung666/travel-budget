@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { TripCardSkeleton } from '@/components/trips/TripCardLayout';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,18 +14,39 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
  * mirroring that page's real layout.
  */
 
+function PageSkeleton({
+  className,
+  label,
+  children,
+}: {
+  className: string;
+  label?: string;
+  children: ReactNode;
+}) {
+  const t = useTranslations('common');
+  return (
+    <div
+      className={'page-placeholder ' + className}
+      role="status"
+      aria-label={label ?? t('loading')}
+    >
+      <div aria-hidden="true">{children}</div>
+    </div>
+  );
+}
+
 /** A single expense-row placeholder. */
 function ExpenseRowSkeleton() {
   return (
     <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-3">
       <div className="flex items-center gap-3 min-w-0 flex-1">
-        <Skeleton className="h-10 w-10 rounded-full shrink-0" />
+        <Skeleton className="h-10 w-10 max-w-full rounded-full shrink-0" />
         <div className="space-y-2 min-w-0 flex-1">
           <Skeleton className="h-4 w-2/3" />
           <Skeleton className="h-3 w-1/3" />
         </div>
       </div>
-      <Skeleton className="h-5 w-20 shrink-0" />
+      <Skeleton className="h-5 w-20 max-w-full shrink-0" />
     </div>
   );
 }
@@ -32,66 +54,76 @@ function ExpenseRowSkeleton() {
 export function TripsPageSkeleton({ archived = false }: { archived?: boolean }) {
   const t = useTranslations('trips');
   return (
-    <div
-      className="container mx-auto max-w-6xl px-4 py-6"
-      role="status"
-      aria-label={t('card.loading')}
-    >
-      <div aria-hidden="true">
-        <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
-          <h1 className="text-2xl font-bold">{t('title')}</h1>
-          <Skeleton className="col-start-2 row-start-1 h-12 w-28 max-w-full animate-none md:col-start-3" />
-          <Skeleton className="col-span-2 h-12 w-28 animate-none md:col-span-1 md:col-start-2 md:row-start-1" />
-        </div>
-        <div className="mb-6 flex min-h-12 gap-2 border-b border-border">
-          <Skeleton className="h-12 w-28 animate-none" />
-          <Skeleton className="h-12 w-28 animate-none" />
-        </div>
-        <Skeleton className="mb-4 h-7 w-28 animate-none" />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <TripCardSkeleton key={i} archived={archived} />
-          ))}
-        </div>
+    <PageSkeleton className="container mx-auto max-w-6xl px-4 py-6" label={t('card.loading')}>
+      <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <Skeleton className="col-start-2 row-start-1 h-12 w-28 max-w-full animate-none md:col-start-3" />
+        <Skeleton className="col-span-2 h-12 w-28 max-w-full animate-none md:col-span-1 md:col-start-2 md:row-start-1" />
       </div>
-    </div>
+      <div className="mb-6 flex min-h-12 gap-2 border-b border-border">
+        <Skeleton className="h-12 w-28 max-w-full animate-none" />
+        <Skeleton className="h-12 w-28 max-w-full animate-none" />
+      </div>
+      <Skeleton className="mb-4 h-7 w-28 max-w-full animate-none" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }, (_, i) => (
+          <TripCardSkeleton key={i} archived={archived} />
+        ))}
+      </div>
+    </PageSkeleton>
   );
 }
 
 // The trip shell already supplies the title, tabs and budget.
 export function TripDetailSkeleton() {
-  const common = useTranslations('common');
   return (
-    <div
-      className="container mx-auto max-w-3xl px-4 py-4 sm:px-6"
-      role="status"
-      aria-label={common('loading')}
-    >
-      <div aria-hidden="true">
-        <div className="mb-5 flex items-center gap-2">
-          <Skeleton className="h-11 min-w-0 flex-1" />
-          <Skeleton className="size-11" />
-          <Skeleton className="size-11" />
-        </div>
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-32" />
-          {Array.from({ length: 5 }, (_, index) => (
-            <ExpenseRowSkeleton key={index} />
-          ))}
+    <PageSkeleton className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
+      <div className="mb-5 flex items-center gap-2">
+        <Skeleton className="h-11 min-w-0 flex-1" />
+        <Skeleton className="size-11" />
+        <Skeleton className="size-11" />
+      </div>
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-32 max-w-full" />
+        {Array.from({ length: 5 }, (_, index) => (
+          <ExpenseRowSkeleton key={index} />
+        ))}
+      </div>
+    </PageSkeleton>
+  );
+}
+
+/** The notes composer and two compact notes, with no itinerary card chrome. */
+export function NotesSkeleton() {
+  return (
+    <PageSkeleton className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
+      <div className="mb-4 space-y-4 rounded-lg border p-3">
+        <Skeleton className="h-4 w-2/5" />
+        <div className="flex justify-between">
+          <Skeleton className="size-8" />
+          <Skeleton className="size-8 rounded-full" />
         </div>
       </div>
-    </div>
+      <div className="space-y-3">
+        {['w-2/3', 'w-1/2'].map((width) => (
+          <div key={width} className="space-y-2 rounded-lg border p-3">
+            <Skeleton className={'h-4 ' + width} />
+            <Skeleton className="h-3 w-1/3" />
+          </div>
+        ))}
+      </div>
+    </PageSkeleton>
   );
 }
 
 export function SettlementSkeleton() {
   return (
-    <div className="container mx-auto max-w-6xl py-4 px-4 sm:px-6">
+    <PageSkeleton className="container mx-auto max-w-6xl py-4 px-4 sm:px-6">
       {/* Summary */}
       <Card className="mb-6">
         <CardContent className="py-6 flex flex-col items-center gap-3">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-8 w-40" />
+          <Skeleton className="h-4 w-24 max-w-full" />
+          <Skeleton className="h-8 w-40 max-w-full" />
         </CardContent>
       </Card>
 
@@ -99,38 +131,38 @@ export function SettlementSkeleton() {
         {Array.from({ length: 2 }).map((_, i) => (
           <Card key={i}>
             <CardHeader>
-              <Skeleton className="h-6 w-32" />
+              <Skeleton className="h-6 w-32 max-w-full" />
             </CardHeader>
             <CardContent className="space-y-3">
               {Array.from({ length: 4 }).map((_, j) => (
                 <div key={j} className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
                     <Skeleton className="h-8 w-8 rounded-full" />
-                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-4 w-24 max-w-full" />
                   </div>
-                  <Skeleton className="h-4 w-16" />
+                  <Skeleton className="h-4 w-16 max-w-full" />
                 </div>
               ))}
             </CardContent>
           </Card>
         ))}
       </div>
-    </div>
+    </PageSkeleton>
   );
 }
 
 export function ItinerarySkeleton() {
   return (
-    <div className="container mx-auto max-w-4xl py-4 px-4 sm:px-6">
+    <PageSkeleton className="container mx-auto max-w-4xl py-4 px-4 sm:px-6">
       <div className="mb-4 flex items-center justify-end">
-        <Skeleton className="h-9 w-24" />
+        <Skeleton className="h-9 w-24 max-w-full" />
       </div>
 
       <div className="space-y-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <Card key={i}>
             <CardHeader className="flex flex-row items-center justify-between">
-              <Skeleton className="h-6 w-40" />
+              <Skeleton className="h-6 w-40 max-w-full" />
               <Skeleton className="h-8 w-8 rounded-md" />
             </CardHeader>
             <CardContent className="space-y-2">
@@ -141,72 +173,72 @@ export function ItinerarySkeleton() {
           </Card>
         ))}
       </div>
-    </div>
+    </PageSkeleton>
   );
 }
 
 export function TripSettingsSkeleton() {
   return (
-    <div className="container mx-auto max-w-3xl py-4 px-4 sm:px-6">
-      <Skeleton className="h-6 w-24 mb-6" />
+    <PageSkeleton className="container mx-auto max-w-3xl py-4 px-4 sm:px-6">
+      <Skeleton className="h-6 w-24 max-w-full mb-6" />
       <div className="space-y-6">
         {Array.from({ length: 3 }).map((_, i) => (
           <Card key={i}>
             <CardHeader className="space-y-2">
-              <Skeleton className="h-6 w-40" />
-              <Skeleton className="h-4 w-64" />
+              <Skeleton className="h-6 w-40 max-w-full" />
+              <Skeleton className="h-4 w-64 max-w-full" />
             </CardHeader>
             <CardContent className="space-y-3">
               <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-32" />
+              <Skeleton className="h-10 w-32 max-w-full" />
             </CardContent>
           </Card>
         ))}
       </div>
-    </div>
+    </PageSkeleton>
   );
 }
 
 export function AccountSettingsSkeleton() {
   return (
-    <div className="py-6 container mx-auto px-4 max-w-2xl">
-      <Skeleton className="h-9 w-28 mb-6" />
+    <PageSkeleton className="py-6 container mx-auto px-4 max-w-2xl">
+      <Skeleton className="h-9 w-28 max-w-full mb-6" />
       <div className="space-y-6">
         {Array.from({ length: 2 }).map((_, i) => (
           <Card key={i}>
             <CardHeader className="space-y-2">
-              <Skeleton className="h-6 w-40" />
-              <Skeleton className="h-4 w-56" />
+              <Skeleton className="h-6 w-40 max-w-full" />
+              <Skeleton className="h-4 w-56 max-w-full" />
             </CardHeader>
             <CardContent className="space-y-4">
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-32" />
+              <Skeleton className="h-10 w-32 max-w-full" />
             </CardContent>
           </Card>
         ))}
       </div>
-    </div>
+    </PageSkeleton>
   );
 }
 
 /** Content-area skeleton for the stats dashboard. */
 export function StatsDashboardSkeleton() {
   return (
-    <div className="container mx-auto px-4 py-6 pb-12 max-w-7xl">
+    <PageSkeleton className="container mx-auto px-4 py-6 pb-12 max-w-7xl">
       <div className="space-y-6">
         <div className="space-y-2">
-          <Skeleton className="h-8 w-36" />
+          <Skeleton className="h-8 w-36 max-w-full" />
           <Skeleton className="h-4 w-64 max-w-full" />
         </div>
 
         {/* Date filter */}
         <Card>
           <CardContent className="space-y-3 p-5">
-            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-5 w-28 max-w-full" />
             <div className="flex flex-wrap gap-2">
               {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-11 w-20" />
+                <Skeleton key={i} className="h-11 w-20 max-w-full" />
               ))}
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -221,7 +253,7 @@ export function StatsDashboardSkeleton() {
           {Array.from({ length: 4 }).map((_, i) => (
             <Card key={i}>
               <CardContent className="space-y-4 p-4 sm:p-5">
-                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-24 max-w-full" />
                 <Skeleton className="h-8 w-32 max-w-full" />
               </CardContent>
             </Card>
@@ -231,11 +263,11 @@ export function StatsDashboardSkeleton() {
         {/* Full-width chart */}
         <Card>
           <CardContent className="space-y-4 p-5">
-            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-6 w-40 max-w-full" />
             <Skeleton className="h-80 w-full" />
           </CardContent>
         </Card>
       </div>
-    </div>
+    </PageSkeleton>
   );
 }

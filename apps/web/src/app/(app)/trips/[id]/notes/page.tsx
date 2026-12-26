@@ -12,7 +12,7 @@ import type { TripNote, ExpenseAttachment } from '@/types';
 import { useNotes, useNoteMutations, useTripMembership } from '@/hooks/queries';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { ItinerarySkeleton } from '@/components/skeletons';
+import { NotesSkeleton } from '@/components/skeletons';
 import { ConfirmDialog, EmptyState } from '@/components/common';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
 import { NoteComposer, NoteCard } from '@/components/trips/detail/notes';
@@ -94,7 +94,7 @@ export default function NotesPage() {
   };
 
   if (loading) {
-    return <ItinerarySkeleton />;
+    return <NotesSkeleton />;
   }
 
   const feedback = (

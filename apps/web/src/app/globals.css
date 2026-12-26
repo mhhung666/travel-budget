@@ -626,6 +626,18 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Reserve space and announce loading immediately, but skip the visual flash on
+ * a cache hit. Only the delay matters, including with reduced motion enabled. */
+@keyframes defer-placeholder {
+  from {
+    opacity: 0;
+  }
+}
+
+.page-placeholder {
+  animation: defer-placeholder 0s 300ms backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

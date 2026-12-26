@@ -143,7 +143,7 @@ export async function verifyItineraryLedgerBrowser({
     }
   }
   await runIsolated('zh', 'dark', 390, 844, 100, true);
-  pass('Touch viewport, creation with a friend, activity times and double submit');
+  pass('Touch viewport, friend, activity, double submit, quick checklist and delayed notes');
 }
 
 async function checkTripCreation(page, db, origin, messages, companion) {
@@ -224,6 +224,33 @@ async function checkTripCreation(page, db, origin, messages, companion) {
       .count(),
     1
   );
+
+  // Hold the first notes read. The status must be present immediately, but
+  // the placeholders stay transparent for 300 ms, even with reduced motion.
+  const notes = origin + '/trips/' + trip.hashCode + '/notes';
+  const pending = Promise.withResolvers();
+  await page.route(notes, async (route) => {
+    if (route.request().method() === 'POST') await pending.promise;
+    await route.fallback();
+  });
+  try {
+    await page.goto(notes);
+    const status = page.locator('.page-placeholder[role=status]');
+    await status.waitFor({ state: 'attached' });
+    const timing = await status.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.animationDelay, style.animationFillMode];
+    });
+    assert.deepEqual(timing, ['0.3s', 'backwards']);
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.page-placeholder[role=status]');
+      return el && getComputedStyle(el).opacity === '1';
+    });
+  } finally {
+    pending.resolve();
+    await page.unroute(notes);
+  }
+  await page.getByRole('textbox', { name: messages.notes.inputLabel }).waitFor();
 }
 
 async function checkOfflineBooking(browser, origin, session, { hashCode }, now, eventually) {

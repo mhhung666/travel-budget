@@ -29,7 +29,6 @@ vi.mock('@/components/common', () => ({
   ConfirmDialog: () => null,
   EmptyState: () => <p>empty-resource</p>,
 }));
-vi.mock('@/components/skeletons', () => ({ ItinerarySkeleton: () => <p>resource-skeleton</p> }));
 vi.mock('@/components/trips/detail/notes', () => ({
   NoteComposer: () => null,
   NoteCard: ({ note }: { note: { text: string } }) => <p>{note.text}</p>,
@@ -136,7 +135,7 @@ describe.each(cases)('$name query feedback', ({ Page, action, key, rows, text, e
     mount();
     await screen.findByText('queryRefreshing');
     expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.queryByText('resource-skeleton')).not.toBeInTheDocument();
+    expect(document.querySelector('.page-placeholder')).toBeNull();
     await act(async () => reject(new Error('network failed')));
     await screen.findByText('queryRefreshFailed');
     expect(screen.getByText(text)).toBeInTheDocument();
@@ -157,6 +156,19 @@ describe.each(cases)('$name query feedback', ({ Page, action, key, rows, text, e
     expect(action).not.toHaveBeenCalled();
     expect(screen.queryByText(empty)).not.toBeInTheDocument();
   });
+});
+
+it('announces a cold notes query without rendering itinerary cards or fake controls', () => {
+  mocks.notes.mockReturnValueOnce(new Promise(() => {}));
+  render(
+    <QueryClientProvider client={client}>
+      <NotesPage />
+    </QueryClientProvider>
+  );
+  const loading = screen.getByRole('status', { name: 'loading' });
+  expect(loading).toHaveClass('page-placeholder');
+  expect(loading.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+  expect(loading.querySelector('button, textarea, [data-slot="card"]')).toBeNull();
 });
 
 it('renders historical itinerary_imported activity logs cleanly', async () => {
