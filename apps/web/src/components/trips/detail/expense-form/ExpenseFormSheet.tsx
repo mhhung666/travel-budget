@@ -683,15 +683,18 @@ export default function ExpenseFormSheet({
             />
             {preparation ? (
               <div id="expense-preparation">
-                {preparation.isError ||
-                preparation.isPaused ||
-                (preparation.data !== undefined && !preparation.isFetching) ? (
+                {preparation.isPaused ||
+                (!preparation.isFetching &&
+                  (preparation.isError || preparation.data !== undefined)) ? (
                   <QueryFeedback
                     hasData={false}
                     isError={!preparation.isPaused}
                     isFetching={!!preparation.isFetching}
                     isPaused={preparation.isPaused}
-                    onRetry={() => void preparation.refetch()}
+                    onRetry={() => {
+                      focusAmount();
+                      void preparation.refetch();
+                    }}
                   />
                 ) : (
                   <p role="status" className="text-sm text-muted-foreground">

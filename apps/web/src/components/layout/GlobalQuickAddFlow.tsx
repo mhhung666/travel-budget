@@ -157,7 +157,9 @@ export function GlobalExpenseForm({
   } = useTripSpace(tripId, open);
 
   const authorized = isMember && trip?.ledger && !shellQuery.isError;
-  if (!authorized && (trip || !shellQuery.isFetching)) {
+  // An unsuccessful first read still has no trip. Keep the same unsaved
+  // amount field through retry. A resolved public or missing trip is blocked.
+  if (trip !== undefined && !authorized) {
     return <QueryReadDialog query={formQuery} onClose={onClose} />;
   }
 

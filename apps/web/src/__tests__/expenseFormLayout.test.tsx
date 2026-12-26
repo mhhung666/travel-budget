@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ExpenseFormSheet from '@/components/trips/detail/expense-form/ExpenseFormSheet';
 import type { Member } from '@/types';
@@ -86,7 +86,9 @@ it('keeps the live amount, calculation and focus through a slow roster, failure 
   await user.click(screen.getByRole('button', { name: 'retry' }));
   expect(query.refetch).toHaveBeenCalledOnce();
   expect(localStorage.length).toBe(0);
-  amount.focus();
+  expect(amount).toHaveFocus();
+  view.rerender(<ExpenseFormSheet {...props} preparation={{ ...query, isError: true }} />);
+  expect(screen.getByText('form.loadingSplit')).toBeVisible();
   view.rerender(<ExpenseFormSheet {...props} members={members} />);
   expect(screen.getByLabelText('amount')).toBe(amount);
   expect(amount).toHaveFocus();
@@ -133,7 +135,9 @@ it('leaves an existing scoped draft untouched on early cancellation, and restore
   const amount = screen.getByLabelText('amount');
   expect(amount).toHaveValue('24');
   await user.type(amount, '0');
-  third.rerender(<ExpenseFormSheet {...props} />);
+  await act(async () => {
+    third.rerender(<ExpenseFormSheet {...props} />);
+  });
   expect(amount).toHaveValue('240');
   expect(screen.getByLabelText('form.description')).toHaveValue('Hotel');
 });
@@ -183,7 +187,9 @@ it('pins a localized preset for one account without applying it to the draft', a
     'form.quick.flight'
   );
   mine.unmount();
-  renderForm({ currentUser: { id: 'ben' } });
+  await act(async () => {
+    renderForm({ currentUser: { id: 'ben' } });
+  });
   expect(document.querySelector('.expense-shortcuts button')).toHaveTextContent(
     'form.quick.breakfast'
   );
