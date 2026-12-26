@@ -1,4 +1,9 @@
 import { mongo } from 'mongoose';
+import {
+  withMongoTransaction,
+  mongoOperationLimits,
+  type TransactionOperation,
+} from './mongoDeadline';
 import { expenseDeliveryEventSchema, expenseEventRecipients } from './expenseDeliveryEvent';
 
 /** Descriptors only: no production index creation until rollout migration is approved. */
@@ -24,7 +29,7 @@ export async function createExpenseEventStore(db: mongo.Db) {
   for (const definition of EXPENSE_EVENT_INDEXES) {
     const indexes = await db
       .collection(definition.collection)
-      .listIndexes({ timeoutMS: 2_000 })
+      .listIndexes(mongoOperationLimits(2_000))
       .toArray();
     const index = indexes.find((candidate) => candidate.name === definition.name);
     if (
@@ -58,14 +63,15 @@ export async function createExpenseEventStore(db: mongo.Db) {
       };
       try {
         return await db.client.withSession(async (session) =>
-          session.withTransaction(
-            async () => {
+          withMongoTransaction(
+            session,
+            async (_, options) => {
               const expense = await db
                 .collection('expenses')
                 .findOneAndUpdate(
                   leaseFilter,
                   { $inc: { 'expenseDelivery.recordFence': 1 } },
-                  { session, returnDocument: 'after', includeResultMetadata: false }
+                  { ...options(), returnDocument: 'after', includeResultMetadata: false }
                 );
               if (!expense)
                 return { status: 'skipped' as const, reason: 'missing_or_inactive' as const };
@@ -81,7 +87,7 @@ export async function createExpenseEventStore(db: mongo.Db) {
                 { _id: new mongo.ObjectId(event.tripId), expenseDeliveryDeleting: { $ne: true } },
                 { $inc: { expenseDeliveryFence: 1 } },
                 {
-                  session,
+                  ...options(),
                   returnDocument: 'after',
                   includeResultMetadata: false,
                   projection: { members: 1 },
@@ -100,10 +106,10 @@ export async function createExpenseEventStore(db: mongo.Db) {
               };
               await db
                 .collection('users')
-                .updateMany(userFilter, { $inc: { expenseDeliveryFence: 1 } }, { session });
+                .updateMany(userFilter, { $inc: { expenseDeliveryFence: 1 } }, options());
               const users = await db
                 .collection('users')
-                .find(userFilter, { session, projection: { isVirtual: 1 } })
+                .find(userFilter, { ...options(), projection: { isVirtual: 1 } })
                 .toArray();
               const eligible = expenseEventRecipients(
                 event,
@@ -139,7 +145,7 @@ export async function createExpenseEventStore(db: mongo.Db) {
                   db.collection('activitylogs'),
                   { deliveryEventKey: event.eventKey },
                   common,
-                  session
+                  options()
                 );
                 for (const recipient of recipients) {
                   const user = new mongo.ObjectId(recipient);
@@ -152,7 +158,7 @@ export async function createExpenseEventStore(db: mongo.Db) {
                       tripName: event.tripName,
                       read: false,
                     },
-                    session
+                    options()
                   );
                 }
               }
@@ -171,7 +177,7 @@ export async function createExpenseEventStore(db: mongo.Db) {
                     },
                   },
                 ],
-                { session }
+                options()
               );
               if (finalized.matchedCount !== 1) throw new ExpenseEventLeaseExpired();
               return { status: 'persisted' as const, recipients };
@@ -180,7 +186,7 @@ export async function createExpenseEventStore(db: mongo.Db) {
               readConcern: { level: 'snapshot' },
               writeConcern: { w: 'majority' },
               readPreference: 'primary',
-              timeoutMS: 10_000,
+              budgetMS: 10_000,
             }
           )
         );
@@ -199,8 +205,8 @@ async function insertOnce(
   collection: mongo.Collection,
   filter: mongo.Filter<mongo.Document>,
   document: mongo.Document,
-  session: mongo.ClientSession
+  options: TransactionOperation
 ) {
   // Never swallow errors in an aborted transaction; withTransaction handles retryable conflicts.
-  await collection.updateOne(filter, { $setOnInsert: document }, { upsert: true, session });
+  await collection.updateOne(filter, { $setOnInsert: document }, { upsert: true, ...options });
 }

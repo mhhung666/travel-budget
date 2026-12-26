@@ -106,6 +106,9 @@ describe('MongoDB connection pool bounds', () => {
       bufferCommands: false,
       maxPoolSize: 10,
       maxIdleTimeMS: 60_000,
+      serverSelectionTimeoutMS: 20_000,
+      waitQueueTimeoutMS: 20_000,
+      socketTimeoutMS: 20_000,
     });
     const globalForMongoose = globalThis as typeof globalThis & {
       _mongoose?: { conn: typeof mongoose | null; promise: Promise<typeof mongoose> | null };
@@ -236,11 +239,29 @@ describe('read-only receipt lookups without write fences', () => {
     const terminal = await withLedgerV2(() => readTripMutation(db, USER_ID, uuid));
     expect(terminal).toMatchObject({ status: 'committed', operation: 'trip.update' });
     expect(tripSnapshotFindOne).toHaveBeenCalledOnce();
+    const receiptOptions = receiptFindOne.mock.calls[0][1];
+    expect(receiptOptions.session).toBe(fakeSession);
+    expect(receiptOptions.signal).toBeInstanceOf(AbortSignal);
+    expect(tripSnapshotFindOne).toHaveBeenCalledWith(
+      {
+        _id: new mongo.ObjectId(TRIP_ID),
+        'members.user': new mongo.ObjectId(USER_ID),
+        expenseDeliveryDeleting: { $ne: true },
+      },
+      {
+        session: fakeSession,
+        signal: receiptOptions.signal,
+        maxTimeMS: expect.any(Number),
+      }
+    );
+    expect(tripSnapshotFindOne.mock.calls[0][1].maxTimeMS).toBeLessThanOrEqual(
+      receiptOptions.maxTimeMS
+    );
     expect(tripFindOneAndUpdate).not.toHaveBeenCalled();
     expect(capturedTxOptions).toEqual({
       readConcern: { level: 'snapshot' },
       readPreference: 'primary',
-      timeoutMS: 20_000,
+      maxCommitTimeMS: 20_000,
     });
   });
 

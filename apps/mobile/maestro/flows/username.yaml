@@ -16,3 +16,11 @@ appId: ${MAESTRO_APP_ID}
 - eraseText
 - inputText: ${USERNAME}
 - assertVisible: ${USERNAME}
+# On Android the resized viewport can end just below the username field.
+- runFlow:
+    when:
+      platform: Android
+      notVisible:
+        id: login-password
+    commands:
+      - pressKey: Enter

@@ -8,6 +8,20 @@ import * as contracts from '../src/index.ts';
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '../src');
 
 describe('@travel-budget/contracts platform independence and public surface', () => {
+  it('preserves v2 UTC timestamp precision and rejects local, offset and impossible dates', () => {
+    for (const value of ['2024-02-29T23:59Z', '2024-02-29T23:59:00Z', '2024-02-29T23:59:00.123Z']) {
+      assert.equal(contracts.utcTimestampSchema.parse(value), value);
+    }
+    for (const value of [
+      '2025-02-29T23:59Z',
+      '2024-02-29T23:59',
+      '2024-02-29T23:59+08:00',
+      '2024-02-29T23:59:60Z',
+    ]) {
+      assert.equal(contracts.utcTimestampSchema.safeParse(value).success, false);
+    }
+  });
+
   it('keeps one shared category per quick item and covers every ledger category', () => {
     const all = [...contracts.quickExpenseItems, ...contracts.travelExpenseItems];
     assert.equal(new Set(all.map(([item]) => item)).size, all.length);

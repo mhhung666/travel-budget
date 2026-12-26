@@ -18,6 +18,7 @@ import {
   type MemberMutationResult,
   type MutationRequest,
 } from '@travel-budget/contracts';
+import type { TransactionOptions } from './mongoDeadline';
 import { withTripWriteInDatabase } from './tripWriteTransaction';
 import { TripEntryError, MUTATION_REQUESTS } from './tripEntry';
 
@@ -28,20 +29,25 @@ type Parent = {
 type Person = { _id: mongo.ObjectId; displayName: string; isVirtual?: boolean };
 export async function roster(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   actorId: string,
   tripId: string,
   secret: string
 ): Promise<TripMembers> {
-  const trip = await db
-    .collection<Parent>('trips')
-    .findOne({ _id: new mongo.ObjectId(tripId) }, { session });
+  const trip = await db.collection<Parent>('trips').findOne(
+    {
+      _id: new mongo.ObjectId(tripId),
+      'members.user': new mongo.ObjectId(actorId),
+      expenseDeliveryDeleting: { $ne: true },
+    },
+    options()
+  );
   if (!trip) throw new TripEntryError('NOT_FOUND');
   const users = await db
     .collection<Person>('users')
     .find(
       { _id: { $in: trip.members.map((m) => m.user) } },
-      { session, projection: { displayName: 1, isVirtual: 1 } }
+      { ...options(), projection: { displayName: 1, isVirtual: 1 } }
     )
     .toArray();
   const byId = new Map(users.map((u) => [u._id.toString(), u]));
@@ -65,14 +71,14 @@ export async function roster(
   });
 }
 export function readTripMembers(db: mongo.Db, actorId: string, tripId: string, secret: string) {
-  return withTripWriteInDatabase(db, tripId, actorId, (session) =>
-    roster(db, session, actorId, tripId, secret)
+  return withTripWriteInDatabase(db, tripId, actorId, (_, options) =>
+    roster(db, options, actorId, tripId, secret)
   );
 }
 /** Shared Web/Mobile virtual creation. No effects in a retryable transaction. */
 async function createVirtual(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   tripId: string,
   displayName: string
 ) {
@@ -91,14 +97,14 @@ async function createVirtual(
       locale: 'zh',
       createdAt: joinedAt,
     },
-    { session }
+    options()
   );
   await db
     .collection<Parent>('trips')
     .updateOne(
       { _id: new mongo.ObjectId(tripId) },
       { $push: { members: { user: id, role: 'member', joinedAt } } },
-      { session }
+      options()
     );
   return {
     id: id.toString(),
@@ -121,7 +127,7 @@ export function createVirtualMemberForActor(
     db,
     tripId,
     actorId,
-    (session) => createVirtual(db, session, tripId, displayName),
+    (_, options) => createVirtual(db, options, tripId, displayName),
     'admin'
   );
 }
@@ -141,7 +147,7 @@ export async function manageMember(
   body: VirtualMemberCreateInput,
   secret: string,
   memberId?: string,
-  onReceipt?: (session: mongo.ClientSession, committed: boolean, revision?: string) => Promise<void>
+  onReceipt?: (options: TransactionOptions, committed: boolean, revision?: string) => Promise<void>
 ): Promise<MemberMutationResult> {
   actorId = actorId.toLowerCase();
   tripId = tripId.toLowerCase();
@@ -155,16 +161,16 @@ export async function manageMember(
   const key = `${actorId.toLowerCase()}:${input.client_request_id}`;
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
-      const terminal = await withTripWriteInDatabase(db, tripId, actorId, async (session) => {
+      const terminal = await withTripWriteInDatabase(db, tripId, actorId, async (_, opts) => {
         const receipts = db.collection<Receipt>(MUTATION_REQUESTS);
-        const previous = await receipts.findOne({ _id: key }, { session });
+        const previous = await receipts.findOne({ _id: key }, opts());
         if (previous) {
           checkReceiptVersion(previous);
           if (previous.fingerprint !== fingerprint)
             throw new TripEntryError('IDEMPOTENCY_CONFLICT');
           return previous.terminal;
         }
-        const current = await roster(db, session, actorId, tripId, secret);
+        const current = await roster(db, opts, actorId, tripId, secret);
         const reject = (code: 'FORBIDDEN' | 'RESOURCE_CHANGED' | 'RESOURCE_GONE'): Terminal => ({
           status: 'rejected',
           operation,
@@ -181,7 +187,7 @@ export async function manageMember(
         else {
           let changedId: string;
           if (operation === 'member.create')
-            changedId = (await createVirtual(db, session, tripId, input.display_name)).id;
+            changedId = (await createVirtual(db, opts, tripId, input.display_name)).id;
           else {
             changedId = target!.id;
             // The user write also serializes a claim/conversion from another trip.
@@ -190,11 +196,11 @@ export async function manageMember(
               .updateOne(
                 { _id: new mongo.ObjectId(changedId), isVirtual: true },
                 { $set: { displayName: input.display_name }, $inc: { expenseDeliveryFence: 1 } },
-                { session }
+                opts()
               );
             if (changed.matchedCount !== 1) throw new TripEntryError('RESOURCE_GONE');
           }
-          const next = await roster(db, session, actorId, tripId, secret);
+          const next = await roster(db, opts, actorId, tripId, secret);
           appliedRevision = next.revision;
           outcome = {
             status: 'committed',
@@ -213,12 +219,12 @@ export async function manageMember(
             terminal: stored,
             createdAt: new Date(),
           },
-          { session }
+          opts()
         );
         // A reviewed draft must be finalized atomically with its mutation and receipt.
         if (onReceipt) {
           if (current.role !== 'admin') throw new TripEntryError('FORBIDDEN');
-          await onReceipt(session, outcome.status === 'committed', appliedRevision);
+          await onReceipt(opts, outcome.status === 'committed', appliedRevision);
         }
         return stored;
       });

@@ -17,6 +17,7 @@ import {
   type MutationRequest,
 } from '@travel-budget/contracts';
 import { withTripWriteInDatabase } from './tripWriteTransaction';
+import type { TransactionOptions } from './mongoDeadline';
 import { roster } from './memberManagement';
 import { removeMemberInTransaction } from './memberRemoval';
 import { deleteTripInTransaction, TRIP_CHILD_COLLECTIONS } from './tripDeletion';
@@ -33,14 +34,14 @@ type Receipt = {
 /** Include every deleted document in the opaque confirmation revision. Never return private data. */
 async function context(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   actorId: string,
   tripId: string,
   secret: string
 ): Promise<TripAccessContext> {
-  const members = await roster(db, session, actorId, tripId, secret);
+  const members = await roster(db, options, actorId, tripId, secret);
   const trip = new mongo.ObjectId(tripId);
-  const parent = await db.collection('trips').findOne({ _id: trip }, { session });
+  const parent = await db.collection('trips').findOne({ _id: trip }, options());
   if (!parent) throw new TripEntryError('NOT_FOUND');
   const { expenseDeliveryFence: _fence, ...fields } = parent;
   const hash = createHmac('sha256', secret).update(
@@ -51,7 +52,7 @@ async function context(
   for (const name of [...TRIP_CHILD_COLLECTIONS, 'flightrecords', 'stayrecords']) {
     const documents = await db
       .collection(name)
-      .find({ trip }, { session })
+      .find({ trip }, options())
       .sort({ _id: 1 })
       .toArray();
     hash.update(JSON.stringify({ name, documents }));
@@ -72,14 +73,14 @@ async function context(
   };
 }
 export function readTripAccess(db: mongo.Db, actorId: string, tripId: string, secret: string) {
-  return withTripWriteInDatabase(db, tripId, actorId, (session) =>
-    context(db, session, actorId, tripId, secret)
+  return withTripWriteInDatabase(db, tripId, actorId, (_, options) =>
+    context(db, options, actorId, tripId, secret)
   );
 }
 /** Also used by Web. Changing one's own role remains forbidden. */
 export async function roleInTransaction(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   tripId: string,
   actorId: string,
   memberId: string,
@@ -94,7 +95,7 @@ export async function roleInTransaction(
     .updateOne(
       { _id: new mongo.ObjectId(tripId), 'members.user': new mongo.ObjectId(memberId) },
       { $set: { 'members.$.role': role } },
-      { session }
+      options()
     );
   if (result.matchedCount !== 1) throw new TripEntryError('RESOURCE_GONE');
 }
@@ -109,7 +110,7 @@ export function changeRoleForActor(
     db,
     tripId,
     actorId,
-    (session) => roleInTransaction(db, session, tripId, actorId, memberId, role),
+    (_, options) => roleInTransaction(db, options, tripId, actorId, memberId, role),
     'admin'
   );
 }
@@ -144,15 +145,15 @@ export async function manageTripAccess(
     return replay(previous);
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
-      const terminal = await withTripWriteInDatabase(db, tripId, actorId, async (session) => {
+      const terminal = await withTripWriteInDatabase(db, tripId, actorId, async (_, opts) => {
         const receipts = db.collection<Receipt>(MUTATION_REQUESTS);
-        const existing = await receipts.findOne({ _id: key }, { session });
+        const existing = await receipts.findOne({ _id: key }, opts());
         if (existing) {
           checkReceiptVersion(existing);
           replay(existing);
           return existing.terminal;
         }
-        const current = await context(db, session, actorId, tripId, secret);
+        const current = await context(db, opts, actorId, tripId, secret);
         const target =
           'member_id' in input ? current.members.find((m) => m.id === input.member_id) : undefined;
         let rejection:
@@ -169,18 +170,18 @@ export async function manageTripAccess(
         else {
           const trip = new mongo.ObjectId(tripId);
           if (input.action === 'role')
-            await roleInTransaction(db, session, tripId, actorId, input.member_id, input.role);
+            await roleInTransaction(db, opts, tripId, actorId, input.member_id, input.role);
           if (input.action === 'remove' || input.action === 'leave') {
-            const parent = await db.collection('trips').findOne({ _id: trip }, { session });
+            const parent = await db.collection('trips').findOne({ _id: trip }, opts());
             await removeMemberInTransaction(
               db,
-              session,
+              opts,
               trip,
               new mongo.ObjectId(input.action === 'leave' ? actorId : input.member_id),
               parent!.members
             );
           }
-          if (input.action === 'delete') await deleteTripInTransaction(db, session, trip);
+          if (input.action === 'delete') await deleteTripInTransaction(db, opts, trip);
           outcome = {
             status: 'committed',
             operation: 'trip.access',
@@ -200,7 +201,7 @@ export async function manageTripAccess(
             terminal: terminalWithLedger(outcome),
             createdAt: new Date(),
           },
-          { session }
+          opts()
         );
         return outcome;
       });

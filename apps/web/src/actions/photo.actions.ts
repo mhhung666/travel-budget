@@ -173,12 +173,12 @@ export const addTripPhotos = withAuth(
         mongoose.connection.db!,
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (transactionSession, options) => {
           // 軟上限：擋住失控成長，但不動既有相片（R2 超額是 $0.015/GB/月，真正的風險是
           // 失控而非單價）。回 CONFLICT 而非 VALIDATION_ERROR，前端才能把「相簿滿了」
           // 對應到專屬訊息而不是通用的「輸入有誤」。
-          const existing = await Photo.countDocuments({ trip: membership.tripId }).session(
-            transactionSession
+          const existing = await Photo.countDocuments({ trip: membership.tripId }).setOptions(
+            options()
           );
           if (existing + items.length > PHOTO_LIMIT_PER_TRIP) {
             throw new PhotoUpdateError('CONFLICT');
@@ -186,12 +186,12 @@ export const addTripPhotos = withAuth(
 
           // 去正規化上傳者名稱（上傳當下快照，讀取免 populate，比照 note.actions.ts）
           const uploader = await User.findById(session.userId)
-            .session(transactionSession)
+            .setOptions(options())
             .select('displayName')
             .lean<{ displayName: string } | null>();
 
           const trip = await Trip.findById(membership.tripId)
-            .session(transactionSession)
+            .setOptions(options())
             .select('albumShareCode startDate endDate')
             .lean<{
               albumShareCode?: string | null;
@@ -205,7 +205,7 @@ export const addTripPhotos = withAuth(
           const itineraryDays =
             trip.startDate && items.some((item) => item.taken_local_date)
               ? await ItineraryDay.find({ trip: membership.tripId })
-                  .session(transactionSession)
+                  .setOptions(options())
                   .sort({ dayNumber: 1 })
                   .select('_id dayNumber location')
                   .lean<PhotoItineraryDay[]>()
@@ -251,9 +251,10 @@ export const addTripPhotos = withAuth(
           await assertBlobsAvailable(
             mongoose.connection.db!,
             transactionSession,
-            docs.flatMap((d) => [d.key, d.thumbKey])
+            docs.flatMap((d) => [d.key, d.thumbKey]),
+            options
           );
-          const created = await Photo.insertMany(docs, { session: transactionSession });
+          const created = await Photo.insertMany(docs, options());
           return { created, trip };
         }
       );
@@ -350,7 +351,7 @@ export const updatePhoto = withAuth(
         mongoose.connection.db!,
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (_, options) => {
           const { caption, itinerary_day_id, location } = validation.data;
           const set: Record<string, unknown> = {};
           if (caption !== undefined) set.caption = caption;
@@ -370,7 +371,7 @@ export const updatePhoto = withAuth(
                 _id: itinerary_day_id,
                 trip: membership.tripId,
               })
-                .session(transactionSession)
+                .setOptions(options())
                 .select('location')
                 .lean<{ location?: { lat?: number | null; lon?: number | null } | null } | null>();
               if (!day) {
@@ -388,7 +389,7 @@ export const updatePhoto = withAuth(
                 location === null
                   ? null
                   : await Photo.findOne({ _id: photoId, trip: membership.tripId })
-                      .session(transactionSession)
+                      .setOptions(options())
                       .select('location')
                       .lean<{ location?: { source?: string | null } | null } | null>();
               if (location === undefined && !current) {
@@ -402,7 +403,7 @@ export const updatePhoto = withAuth(
           const updated = await Photo.findOneAndUpdate(
             { _id: photoId, trip: membership.tripId },
             { $set: set },
-            { new: true, session: transactionSession }
+            { returnDocument: 'after', ...options() }
           ).lean<(TripPhotoDtoInput & { key: string; thumbKey: string }) | null>();
           if (!updated) {
             throw new PhotoUpdateError('NOT_FOUND');
@@ -464,20 +465,21 @@ export const deletePhotos = withAuth(
         mongoose.connection.db!,
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (transactionSession, options) => {
           // trip 條件是歸屬把關：別團的 id 混進來只會查不到，不會被刪。
           const filter = { _id: { $in: photo_ids }, trip: membership.tripId };
           const docs = await Photo.find(filter)
-            .session(transactionSession)
+            .setOptions(options())
             .select('key thumbKey')
             .lean<{ key: string; thumbKey: string }[]>();
           if (docs.length === 0) throw new PhotoUpdateError('NOT_FOUND');
-          await Photo.deleteMany(filter, { session: transactionSession });
+          await Photo.deleteMany(filter, options());
           await retireUnreferencedBlobs(
             mongoose.connection.db!,
             transactionSession,
             membership.tripId,
-            docs.flatMap((d) => [d.key, d.thumbKey, sanitizedPhotoKey(d.key)])
+            docs.flatMap((d) => [d.key, d.thumbKey, sanitizedPhotoKey(d.key)]),
+            options
           );
           return docs;
         }

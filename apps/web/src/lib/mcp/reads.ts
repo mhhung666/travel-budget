@@ -194,132 +194,126 @@ function localSchedule(
 // in the same authorized snapshot, including those whose start falls outside a 14-day page.
 export function getItinerary(db: mongo.Db, actorId: string, range: DayRange, grant?: OAuthGrant) {
   const { tripId } = range;
-  return withTripReadInDatabase(
-    db,
-    tripId,
-    actorId,
-    async (session, options) => {
-      const needed: ('itinerary:attachments:read' | 'itinerary:confirmation:write')[] = [];
-      if (range.includeAttachments) needed.push('itinerary:attachments:read');
-      if (range.includeConfirmationStatus) needed.push('itinerary:confirmation:write');
-      if (
-        needed.length &&
-        (!grant ||
-          grant.actorId !== actorId ||
-          !(await canReadItineraryDetails(db, grant, tripId, needed, session)))
-      )
-        throw new TripWriteError('FORBIDDEN');
-      const details = {
-        tripId,
-        ticketGrantId: range.includeAttachments ? grant?.grantId : undefined,
-        confirmation: range.includeConfirmationStatus,
-      };
-      const trip = new mongo.ObjectId(tripId);
-      const parent = await db.collection('trips').findOne(
-        { _id: trip },
-        {
-          ...options(),
-          projection: {
-            startDate: 1,
-            endDate: 1,
-            ...(range.today && { 'members.user': 1, 'members.archivedAt': 1 }),
-          },
-        }
-      );
-      const startDate = toDateOnly(parent?.startDate);
-      const endDate = toDateOnly(parent?.endDate);
-      if (!startDate && range.from) return { error: 'TRIP_START_DATE_REQUIRED' } as const;
-      const collection = db.collection<
-        Omit<LeanDay, '_id' | 'trip'> & { _id: mongo.ObjectId; trip: mongo.ObjectId }
-      >('itinerarydays');
-      const projection = {
-        dayNumber: 1,
-        title: 1,
-        revision: 1,
-        'activities._id': 1,
-        'activities.title': 1,
-        'activities.revision': 1,
-        'activities.type': 1,
-        'activities.time': 1,
-        'activities.endTime': 1,
-        'activities.endDayOffset': 1,
-        'activities.locationName': 1,
-        'activities.travelTime.mode': 1,
-        'activities.travelTime.minutes': 1,
-        ...(details.ticketGrantId && ticketProjection),
-        ...(details.confirmation && { 'activities.confirmationCode': 1 }),
-      };
-      const { today, localTime } = range;
-      if (today && localTime) {
-        const me = parent?.members?.find(
-          (m: { user: mongo.ObjectId }) => m.user.toString() === actorId
-        );
-        const base = { tripId, startDate, endDate, nextAfterDay: null };
-        if (
-          !startDate ||
-          !endDate ||
-          today < startDate ||
-          today > endDate ||
-          me?.archivedAt != null
-        ) {
-          return { ...base, days: [], today: null };
-        }
-        const n = dayNumberForDate(startDate, today);
-        const matching = await collection
-          .find(
-            {
-              trip,
-              $or: [
-                { dayNumber: n },
-                {
-                  dayNumber: { $gte: 1, $lt: n },
-                  'activities.endDayOffset': { $gt: 0 },
-                  $expr: {
-                    $gte: [{ $max: '$activities.endDayOffset' }, { $subtract: [n, '$dayNumber'] }],
-                  },
-                },
-              ],
-            },
-            { ...options(), projection }
-          )
-          .sort({ dayNumber: 1 })
-          .toArray();
-        const days = matching.map((d) => assistantDay(d, startDate, details));
-        return {
-          ...base,
-          days: days.filter((d) => d.dayNumber === n),
-          today: localSchedule(days, startDate, endDate, today, localTime),
-        };
+  return withTripReadInDatabase(db, tripId, actorId, async (_, options) => {
+    const needed: ('itinerary:attachments:read' | 'itinerary:confirmation:write')[] = [];
+    if (range.includeAttachments) needed.push('itinerary:attachments:read');
+    if (range.includeConfirmationStatus) needed.push('itinerary:confirmation:write');
+    if (
+      needed.length &&
+      (!grant ||
+        grant.actorId !== actorId ||
+        !(await canReadItineraryDetails(db, grant, tripId, needed, options)))
+    )
+      throw new TripWriteError('FORBIDDEN');
+    const details = {
+      tripId,
+      ticketGrantId: range.includeAttachments ? grant?.grantId : undefined,
+      confirmation: range.includeConfirmationStatus,
+    };
+    const trip = new mongo.ObjectId(tripId);
+    const parent = await db.collection('trips').findOne(
+      { _id: trip },
+      {
+        ...options(),
+        projection: {
+          startDate: 1,
+          endDate: 1,
+          ...(range.today && { 'members.user': 1, 'members.archivedAt': 1 }),
+        },
       }
-      const days = await collection
+    );
+    const startDate = toDateOnly(parent?.startDate);
+    const endDate = toDateOnly(parent?.endDate);
+    if (!startDate && range.from) return { error: 'TRIP_START_DATE_REQUIRED' } as const;
+    const collection = db.collection<
+      Omit<LeanDay, '_id' | 'trip'> & { _id: mongo.ObjectId; trip: mongo.ObjectId }
+    >('itinerarydays');
+    const projection = {
+      dayNumber: 1,
+      title: 1,
+      revision: 1,
+      'activities._id': 1,
+      'activities.title': 1,
+      'activities.revision': 1,
+      'activities.type': 1,
+      'activities.time': 1,
+      'activities.endTime': 1,
+      'activities.endDayOffset': 1,
+      'activities.locationName': 1,
+      'activities.travelTime.mode': 1,
+      'activities.travelTime.minutes': 1,
+      ...(details.ticketGrantId && ticketProjection),
+      ...(details.confirmation && { 'activities.confirmationCode': 1 }),
+    };
+    const { today, localTime } = range;
+    if (today && localTime) {
+      const me = parent?.members?.find(
+        (m: { user: mongo.ObjectId }) => m.user.toString() === actorId
+      );
+      const base = { tripId, startDate, endDate, nextAfterDay: null };
+      if (
+        !startDate ||
+        !endDate ||
+        today < startDate ||
+        today > endDate ||
+        me?.archivedAt != null
+      ) {
+        return { ...base, days: [], today: null };
+      }
+      const n = dayNumberForDate(startDate, today);
+      const matching = await collection
         .find(
           {
             trip,
-            dayNumber: {
-              $gt: range.afterDay ?? 0,
-              ...(startDate && range.from && range.to
-                ? {
-                    $gte: dayNumberForDate(startDate, range.from),
-                    $lte: dayNumberForDate(startDate, range.to),
-                  }
-                : {}),
-            },
+            $or: [
+              { dayNumber: n },
+              {
+                dayNumber: { $gte: 1, $lt: n },
+                'activities.endDayOffset': { $gt: 0 },
+                $expr: {
+                  $gte: [{ $max: '$activities.endDayOffset' }, { $subtract: [n, '$dayNumber'] }],
+                },
+              },
+            ],
           },
           { ...options(), projection }
         )
         .sort({ dayNumber: 1 })
-        .limit(pageSize + 1)
         .toArray();
+      const days = matching.map((d) => assistantDay(d, startDate, details));
       return {
-        tripId,
-        startDate,
-        endDate,
-        nextAfterDay: days.length > pageSize ? days[pageSize - 1].dayNumber : null,
-        days: days.slice(0, pageSize).map((day) => assistantDay(day, startDate, details)),
+        ...base,
+        days: days.filter((d) => d.dayNumber === n),
+        today: localSchedule(days, startDate, endDate, today, localTime),
       };
-    },
-    true
-  );
+    }
+    const days = await collection
+      .find(
+        {
+          trip,
+          dayNumber: {
+            $gt: range.afterDay ?? 0,
+            ...(startDate && range.from && range.to
+              ? {
+                  $gte: dayNumberForDate(startDate, range.from),
+                  $lte: dayNumberForDate(startDate, range.to),
+                }
+              : {}),
+          },
+        },
+        { ...options(), projection }
+      )
+      .sort({ dayNumber: 1 })
+      .limit(pageSize + 1)
+      .toArray();
+    return {
+      tripId,
+      startDate,
+      endDate,
+      nextAfterDay: days.length > pageSize ? days[pageSize - 1].dayNumber : null,
+      days: days.slice(0, pageSize).map((day) => assistantDay(day, startDate, details)),
+    };
+  });
 }
 
 export async function getMyBudget(db: mongo.Db, actorId: string, tripId: string, today?: string) {

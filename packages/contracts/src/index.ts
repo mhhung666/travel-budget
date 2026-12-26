@@ -71,6 +71,7 @@ export {
   ledgerSchema,
   originalExpenseAmount,
   resourceRevisionSchema,
+  utcTimestampSchema,
   type Ledger,
 } from './primitives.ts';
 export { COMMON_CURRENCY_CODES, CURRENCY_SYMBOLS, formatLedgerAmount } from './currencyDisplay.ts';

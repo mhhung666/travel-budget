@@ -237,7 +237,11 @@ it('binds a first-trip draft to the owner, lets them edit it, and resolves statu
   });
   expect(trips.size).toBe(1);
   expect(receipts.size).toBe(1);
-  expect(fence).toHaveBeenCalledWith(expect.anything(), { $inc: { draftFence: 1 } }, { session });
+  expect(fence).toHaveBeenCalledWith(
+    expect.anything(),
+    { $inc: { draftFence: 1 } },
+    { session, signal: expect.any(AbortSignal), maxTimeMS: expect.any(Number) }
+  );
 });
 it('replays direct writes, guards partial dates, and preserves omitted settings', async () => {
   const { auth, tripId, update } = await setup();

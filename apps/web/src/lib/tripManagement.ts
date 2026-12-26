@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { ledgerRevision } from './ledger';
 import type { LedgerMutationRequest } from '@travel-budget/contracts';
 import {
@@ -110,21 +111,21 @@ function currencyContext(trip: Parent, actorId: string, secret: string) {
 }
 export function readTripCurrency(db: mongo.Db, actorId: string, tripId: string, secret: string) {
   actorId = actorId.toLowerCase();
-  return withTripWriteInDatabase(db, tripId, actorId, async (session) =>
-    currencyContext(await parent(db, session, tripId), actorId, secret)
+  return withTripWriteInDatabase(db, tripId, actorId, async (_, options) =>
+    currencyContext(await parent(db, options, tripId), actorId, secret)
   );
 }
-async function parent(db: mongo.Db, session: mongo.ClientSession, tripId: string) {
+async function parent(db: mongo.Db, options: TransactionOptions, tripId: string) {
   const trip = await db
     .collection<Parent>('trips')
-    .findOne({ _id: new mongo.ObjectId(tripId) }, { session });
+    .findOne({ _id: new mongo.ObjectId(tripId) }, options());
   if (!trip) throw new TripEntryError('NOT_FOUND');
   return trip;
 }
 /** Also used by the Web adapter; merge partial dates under the same parent fence. */
 async function applyChanges(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   trip: Parent,
   changes: {
     name?: string;
@@ -156,15 +157,15 @@ async function applyChanges(
   if (changes.destination_location !== undefined)
     set.destinationLocation = changes.destination_location ?? null;
   if (Object.keys(set).length)
-    await db.collection<Parent>('trips').updateOne({ _id: trip._id }, { $set: set }, { session });
+    await db.collection<Parent>('trips').updateOne({ _id: trip._id }, { $set: set }, options());
   Object.assign(trip, set);
   if (changes.start_date !== undefined || changes.end_date !== undefined)
-    await rebindAutoPhotosInTransaction(db, session, trip._id, trip, new Date());
+    await rebindAutoPhotosInTransaction(db, options().session, trip._id, trip, new Date(), options);
   return trip;
 }
 async function applyArchive(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   trip: Parent,
   actorId: string,
   archived: boolean
@@ -175,14 +176,14 @@ async function applyArchive(
     .updateOne(
       { _id: trip._id, 'members.user': new mongo.ObjectId(actorId) },
       { $set: { 'members.$.archivedAt': archivedAt } },
-      { session }
+      options()
     );
   trip.members.find((m) => m.user.toString() === actorId)!.archivedAt = archivedAt;
   return trip;
 }
 export function readTripSettings(db: mongo.Db, actorId: string, tripId: string, secret: string) {
-  return withTripReadInDatabase(db, tripId, actorId, async (session) =>
-    context(await parent(db, session, tripId), actorId, secret)
+  return withTripReadInDatabase(db, tripId, actorId, async (_, options) =>
+    context(await parent(db, options, tripId), actorId, secret)
   );
 }
 type Terminal = Exclude<MutationRequest | LedgerMutationRequest, { status: 'not_found' }>;
@@ -200,11 +201,7 @@ export async function manageTrip(
   operation: 'trip.update' | 'trip.archive' | 'trip.currency',
   body: unknown,
   secret: string,
-  onDecision?: (
-    session: mongo.ClientSession,
-    committed: boolean,
-    revision?: string
-  ) => Promise<void>
+  onDecision?: (options: TransactionOptions, committed: boolean, revision?: string) => Promise<void>
 ): Promise<TripManagementResult> {
   actorId = actorId.toLowerCase();
   tripId = tripId.toLowerCase();
@@ -220,16 +217,16 @@ export async function manageTrip(
     .digest('hex');
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
-      const terminal = await withTripWriteInDatabase(db, tripId, actorId, async (session) => {
+      const terminal = await withTripWriteInDatabase(db, tripId, actorId, async (_, options) => {
         const receipts = db.collection<Receipt>(MUTATION_REQUESTS);
-        const previous = await receipts.findOne({ _id: key }, { session });
+        const previous = await receipts.findOne({ _id: key }, options());
         if (previous) {
           checkReceiptVersion(previous);
           if (previous.fingerprint !== fingerprint)
             throw new TripEntryError('IDEMPOTENCY_CONFLICT');
           return previous.terminal;
         }
-        const trip = await parent(db, session, tripId);
+        const trip = await parent(db, options, tripId);
         const current = context(trip, actorId, secret);
         const currency =
           operation === 'trip.currency' ? currencyContext(trip, actorId, secret) : null;
@@ -258,12 +255,12 @@ export async function manageTrip(
           try {
             if (operation === 'trip.currency') {
               const normalized = normalizeCurrencySettings((input as TripCurrencyInput).settings);
-              await applyCurrencySettings(db, session, trip._id, normalized);
+              await applyCurrencySettings(db, options, trip._id, normalized);
               trip.currencySettings = normalized;
             } else if (operation === 'trip.update')
-              await applyChanges(db, session, trip, (input as TripUpdateInput).changes);
+              await applyChanges(db, options, trip, (input as TripUpdateInput).changes);
             else
-              await applyArchive(db, session, trip, actorId, (input as TripArchiveInput).archived);
+              await applyArchive(db, options, trip, actorId, (input as TripArchiveInput).archived);
             const next = context(trip, actorId, secret);
             appliedRevision = next.revision;
             outcome = {
@@ -293,9 +290,9 @@ export async function manageTrip(
             terminal: stored,
             createdAt: new Date(),
           },
-          { session }
+          options()
         );
-        await onDecision?.(session, outcome.status === 'committed', appliedRevision);
+        await onDecision?.(options, outcome.status === 'committed', appliedRevision);
         return stored;
       });
       if (terminal.status === 'rejected') throw new TripEntryError(terminal.code);
@@ -318,7 +315,7 @@ export function updateTripForActor(
     db,
     tripId,
     actorId,
-    async (session) => applyChanges(db, session, await parent(db, session, tripId), changes),
+    async (_, options) => applyChanges(db, options, await parent(db, options, tripId), changes),
     'admin'
   );
 }
@@ -328,7 +325,7 @@ export function archiveTripForActor(
   tripId: string,
   archived: boolean
 ) {
-  return withTripWriteInDatabase(db, tripId, actorId, async (session) =>
-    applyArchive(db, session, await parent(db, session, tripId), actorId, archived)
+  return withTripWriteInDatabase(db, tripId, actorId, async (_, options) =>
+    applyArchive(db, options, await parent(db, options, tripId), actorId, archived)
   );
 }

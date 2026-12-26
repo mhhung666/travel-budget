@@ -160,7 +160,8 @@ describe.skipIf(!uri || !allowed)('G4b authorized full-trip search snapshot', ()
       );
       const commands: mongo.CommandStartedEvent[] = [];
       const monitor = (event: mongo.CommandStartedEvent) => {
-        if (event.databaseName === db.databaseName) commands.push(event);
+        if (event.databaseName === db.databaseName || event.commandName === 'commitTransaction')
+          commands.push(event);
       };
       client.on('commandStarted', monitor);
       try {
@@ -200,6 +201,9 @@ describe.skipIf(!uri || !allowed)('G4b authorized full-trip search snapshot', ()
           expect(command.command.lsid).toBeDefined();
         }
         expect(commands.some((c) => c.command.readConcern?.level === 'snapshot')).toBe(true);
+        const commits = commands.filter((c) => c.commandName === 'commitTransaction');
+        expect(commits).toHaveLength(timings.length);
+        for (const commit of commits) expect(commit.command.maxTimeMS).toBe(20_000);
         expect(
           commands
             .filter((c) => c.commandName === 'find')

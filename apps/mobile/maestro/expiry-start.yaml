@@ -9,23 +9,19 @@ name: Start a real fifteen minute access JWT
 - runFlow:
     when:
       visible:
-        id: logout
-    commands:
-      - tapOn:
-          id: logout
+        id: 'nav-me|global-navigation-menu'
+    file: flows/logout.yaml
 - runFlow:
     file: flows/login.yaml
     env:
       USERNAME: mobile-a
-- tapOn:
-    id: trip-${MAESTRO_SHARED_TRIP}
-- runFlow: flows/show-overview.yaml
+- runFlow: flows/open-shared-overview.yaml
 - scrollUntilVisible:
     element:
       id: trip-budget
 - assertVisible:
     id: trip-budget
-    text: 'TWD[ \u00a0]1,000'
+    text: 'NT[$]1,000'
 - scrollUntilVisible:
     element:
       id: trip-refresh

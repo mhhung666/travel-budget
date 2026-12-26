@@ -114,9 +114,9 @@ export const createComment = withAuth(
       const { expense, created } = await withTripWrite(
         tripId,
         session.userId,
-        async (transactionSession) => {
+        async (_, options) => {
           const expense = await Expense.findOne({ _id: expenseId, trip: tripId })
-            .session(transactionSession)
+            .setOptions(options())
             .select('description')
             .lean<{ description: string } | null>();
           if (!expense) {
@@ -125,11 +125,11 @@ export const createComment = withAuth(
 
           // 去正規化留言者名稱（事件當下快照，讀取免 populate，比照 lib/activity.ts）
           const author = await User.findById(session.userId)
-            .session(transactionSession)
+            .setOptions(options())
             .select('displayName')
             .lean<{ displayName: string } | null>();
 
-          const [created] = await Comment.create(
+          const [created] = await Comment.insertMany(
             [
               {
                 trip: tripId,
@@ -139,7 +139,7 @@ export const createComment = withAuth(
                 body,
               },
             ],
-            { session: transactionSession }
+            options()
           );
 
           return { expense, created };
@@ -190,13 +190,13 @@ export const deleteComment = withAuth(
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
 
-      await withTripWrite(membership.tripId, session.userId, async (transactionSession) => {
+      await withTripWrite(membership.tripId, session.userId, async (_, options) => {
         const comment = await Comment.findOne({
           _id: commentId,
           expense: expenseId,
           trip: membership.tripId,
         })
-          .session(transactionSession)
+          .setOptions(options())
           .select('author')
           .lean<{ author: { toString(): string } } | null>();
         if (!comment) {
@@ -209,14 +209,14 @@ export const deleteComment = withAuth(
           !(await Trip.exists({
             _id: membership.tripId,
             members: { $elemMatch: { user: session.userId, role: 'admin' } },
-          }).session(transactionSession))
+          }).setOptions(options()))
         ) {
           throw new TripWriteError('FORBIDDEN');
         }
 
         await Comment.deleteOne(
           { _id: commentId, trip: membership.tripId, expense: expenseId },
-          { session: transactionSession }
+          options()
         );
       });
       return { success: true, data: { message: 'Comment deleted' } };

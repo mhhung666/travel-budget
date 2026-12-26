@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
+import { withMongoTransaction, type TransactionOptions } from './mongoDeadline';
 import {
   avatarWriteInput,
   type AvatarWriteInput,
@@ -64,28 +65,29 @@ async function ownedUser(db: mongo.Db, actor: string, session?: mongo.ClientSess
 async function write<T>(
   db: mongo.Db,
   actor: string,
-  work: (s: mongo.ClientSession, user: AvatarUser) => Promise<T>
+  work: (options: TransactionOptions, user: AvatarUser) => Promise<T>
 ): Promise<T> {
   return db.client.withSession((s) =>
-    s.withTransaction(
-      async () => {
+    withMongoTransaction(
+      s,
+      async (_, options) => {
         const user = await db.collection<AvatarUser>('users').findOneAndUpdate(
           userFilter(actor),
           { $inc: { avatarWriteFence: 1 } },
           {
-            session: s,
+            ...options(),
             returnDocument: 'after',
             projection: { _id: 1, avatarUrl: 1, avatarRevision: 1 },
           }
         );
         if (!user) throw new AvatarWriteError('NOT_FOUND');
-        return work(s, user);
+        return work(options, user);
       },
       {
         readConcern: { level: 'snapshot' },
         writeConcern: { w: 'majority' },
         readPreference: 'primary',
-        timeoutMS: 5000,
+        budgetMS: 5000,
       }
     )
   );
@@ -104,7 +106,7 @@ export async function avatarWriteStatus(db: mongo.Db, actor: string, uuid: strin
 }
 async function retire(
   db: mongo.Db,
-  s: mongo.ClientSession,
+  options: TransactionOptions,
   actor: string,
   key: string,
   notBefore = Date.now() + GRACE_MS
@@ -117,12 +119,12 @@ async function retire(
       $max: { availableAt: new Date(notBefore) },
       $unset: { token: '' },
     },
-    { upsert: true, session: s }
+    { upsert: true, ...options() }
   );
 }
 async function apply(
   db: mongo.Db,
-  s: mongo.ClientSession,
+  options: TransactionOptions,
   actor: string,
   user: AvatarUser,
   url: string | null
@@ -132,14 +134,14 @@ async function apply(
     if (
       !key ||
       !isAvatarKeyForUser(actor, key) ||
-      (await cleanup(db).findOne({ _id: key, retired: true }, { session: s }))
+      (await cleanup(db).findOne({ _id: key, retired: true }, options()))
     )
       throw new AvatarWriteError('CONFLICT');
     // Successful references stop the staging cleanup; retired keys can never become live again.
     await cleanup(db).updateOne(
       { _id: key },
       { $unset: { availableAt: '', token: '' } },
-      { session: s }
+      options()
     );
   }
   await db.collection('users').updateOne(
@@ -148,11 +150,11 @@ async function apply(
       $inc: { avatarRevision: 1 },
       ...(url ? { $set: { avatarUrl: url } } : { $unset: { avatarUrl: '' } }),
     },
-    { session: s }
+    options()
   );
   if (user.avatarUrl && user.avatarUrl !== url) {
     const old = avatarKeyFromUrl(user.avatarUrl);
-    if (old) await retire(db, s, actor, old);
+    if (old) await retire(db, options, actor, old);
   }
   return context({
     ...user,
@@ -168,9 +170,9 @@ export async function beginAvatarWrite(
   const input = avatarWriteInput.parse(raw);
   const objectKey =
     input.action === 'replace' ? buildObjectKey('avatar', actor, input.contentType) : undefined;
-  return write(db, actor, async (s, user) => {
+  return write(db, actor, async (options, user) => {
     const _id = keyOf(actor, input.client_request_id),
-      previous = await jobs(db).findOne({ _id }, { session: s });
+      previous = await jobs(db).findOne({ _id }, options());
     if (previous) {
       if (JSON.stringify(previous.input) !== JSON.stringify(input))
         throw new AvatarWriteError('IDEMPOTENCY_CONFLICT');
@@ -182,7 +184,10 @@ export async function beginAvatarWrite(
     if (context(user).revision !== input.expectedRevision)
       Object.assign(state, { status: 'rejected', code: 'RESOURCE_CHANGED' });
     else if (input.action === 'remove')
-      Object.assign(state, { status: 'committed', avatar: await apply(db, s, actor, user, null) });
+      Object.assign(state, {
+        status: 'committed',
+        avatar: await apply(db, options, actor, user, null),
+      });
     if (objectKey && state.status === 'pending')
       await cleanup(db).insertOne(
         {
@@ -192,12 +197,9 @@ export async function beginAvatarWrite(
           requestId: _id,
           availableAt: new Date(expiresAt.getTime() + GRACE_MS),
         },
-        { session: s }
+        options()
       );
-    await jobs(db).insertOne(
-      { _id, actor, input, key: objectKey, expiresAt, state },
-      { session: s }
-    );
+    await jobs(db).insertOne({ _id, actor, input, key: objectKey, expiresAt, state }, options());
     return state;
   });
 }
@@ -211,8 +213,8 @@ export async function commandAvatarWrite(
   const before = await jobs(db).findOne({ _id: keyOf(actor, uuid) });
   if (!before) {
     if (action !== 'cancel') throw new AvatarWriteError('REQUEST_NOT_FOUND');
-    return write(db, actor, async (s, user) => {
-      const existing = await jobs(db).findOne({ _id: keyOf(actor, uuid) }, { session: s });
+    return write(db, actor, async (options, user) => {
+      const existing = await jobs(db).findOne({ _id: keyOf(actor, uuid) }, options());
       if (existing) {
         if (existing.state.status !== 'pending') return existing.state;
         const state: AvatarWriteState = {
@@ -221,8 +223,8 @@ export async function commandAvatarWrite(
           code: 'CANCELLED',
         };
         if (existing.key)
-          await retire(db, s, actor, existing.key, existing.expiresAt.getTime() + GRACE_MS);
-        await jobs(db).updateOne({ _id: existing._id }, { $set: { state } }, { session: s });
+          await retire(db, options, actor, existing.key, existing.expiresAt.getTime() + GRACE_MS);
+        await jobs(db).updateOne({ _id: existing._id }, { $set: { state } }, options());
         return state;
       }
       const state: AvatarWriteState = {
@@ -242,7 +244,7 @@ export async function commandAvatarWrite(
           expiresAt: new Date(),
           state,
         },
-        { session: s }
+        options()
       );
       return state;
     });
@@ -252,8 +254,8 @@ export async function commandAvatarWrite(
     action === 'finish' && before.key
       ? await headObject('avatars', before.key, { strict: true })
       : null;
-  const result = await write(db, actor, async (s, user) => {
-    const job = (await jobs(db).findOne({ _id: before._id }, { session: s }))!;
+  const result = await write(db, actor, async (options, user) => {
+    const job = (await jobs(db).findOne({ _id: before._id }, options()))!;
     if (job.state.status !== 'pending') return job.state;
     const state = { ...job.state };
     if (action === 'cancel') Object.assign(state, { status: 'rejected', code: 'CANCELLED' });
@@ -273,13 +275,13 @@ export async function commandAvatarWrite(
       else
         Object.assign(state, {
           status: 'committed',
-          avatar: await apply(db, s, actor, user, avatarPublicUrl(job.key!)),
+          avatar: await apply(db, options, actor, user, avatarPublicUrl(job.key!)),
         });
     }
     if (state.status !== 'pending') {
       if (state.status === 'rejected' && job.key)
-        await retire(db, s, actor, job.key, job.expiresAt.getTime() + GRACE_MS);
-      await jobs(db).updateOne({ _id: job._id }, { $set: { state } }, { session: s });
+        await retire(db, options, actor, job.key, job.expiresAt.getTime() + GRACE_MS);
+      await jobs(db).updateOne({ _id: job._id }, { $set: { state } }, options());
     }
     return state;
   });
@@ -308,10 +310,10 @@ export async function createWebAvatarUpload(
   if (!validateUpload('avatar', contentType, size).ok)
     throw new AvatarWriteError('VALIDATION_ERROR');
   const key = buildObjectKey('avatar', actor, contentType);
-  await write(db, actor, async (s) => {
+  await write(db, actor, async (options) => {
     await cleanup(db).insertOne(
       { _id: key, actor, retired: false, availableAt: new Date(Date.now() + LEASE_MS + GRACE_MS) },
-      { session: s }
+      options()
     );
   });
   // Preserve existing Web ticket headers for cached clients; native tickets are immutable.
@@ -322,10 +324,10 @@ export async function setWebAvatar(db: mongo.Db, actor: string, key: string) {
   const head = await headObject('avatars', key, { strict: true });
   if (!head || !validateUpload('avatar', head.contentType, head.size).ok)
     throw new AvatarWriteError('VALIDATION_ERROR');
-  return write(db, actor, (s, user) => apply(db, s, actor, user, avatarPublicUrl(key)));
+  return write(db, actor, (options, user) => apply(db, options, actor, user, avatarPublicUrl(key)));
 }
 export async function removeWebAvatar(db: mongo.Db, actor: string) {
-  return write(db, actor, (s, user) => apply(db, s, actor, user, null));
+  return write(db, actor, (options, user) => apply(db, options, actor, user, null));
 }
 /** Bounded worker, persistent tombstones, delayed second sweep catches late in-flight PUTs. */
 export async function runAvatarCleanup(
@@ -344,41 +346,42 @@ export async function runAvatarCleanup(
     if (options.deadline && Date.now() >= options.deadline) break;
     const token = randomUUID();
     const claimed = await db.client.withSession((s) =>
-      s.withTransaction(
-        async () => {
+      withMongoTransaction(
+        s,
+        async (_, operation) => {
           await db
             .collection('users')
             .updateOne(
               { _id: new mongo.ObjectId(candidate.actor) },
               { $inc: { avatarWriteFence: 1 } },
-              { session: s }
+              operation()
             );
           const job = await cleanup(db).findOne(
             { _id: candidate._id, availableAt: { $lte: now } },
-            { session: s }
+            operation()
           );
           if (!job) return false;
           if (
             await db
               .collection('users')
-              .findOne({ avatarUrl: avatarPublicUrl(job._id) }, { session: s })
+              .findOne({ avatarUrl: avatarPublicUrl(job._id) }, operation())
           ) {
             await cleanup(db).updateOne(
               { _id: job._id },
               { $unset: { availableAt: '', token: '' } },
-              { session: s }
+              operation()
             );
             return false;
           }
           await cleanup(db).updateOne(
             { _id: job._id },
             { $set: { retired: true, token, availableAt: new Date(now.getTime() + GRACE_MS) } },
-            { session: s }
+            operation()
           );
           if (job.requestId) {
             const p = await jobs(db).findOne(
               { _id: job.requestId, 'state.status': 'pending' },
-              { session: s }
+              operation()
             );
             if (p)
               await jobs(db).updateOne(
@@ -392,12 +395,12 @@ export async function runAvatarCleanup(
                     },
                   },
                 },
-                { session: s }
+                operation()
               );
           }
           return true;
         },
-        { timeoutMS: 5000 }
+        { budgetMS: 5000 }
       )
     );
     if (!claimed) continue;

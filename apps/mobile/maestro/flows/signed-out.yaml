@@ -11,3 +11,5 @@ appId: ${MAESTRO_APP_ID}
 - assertNotVisible: TEST mobile-a
 - assertNotVisible:
     id: logout
+- assertNotVisible:
+    id: 'nav-me|global-navigation-menu'

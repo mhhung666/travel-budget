@@ -235,8 +235,7 @@ export async function deleteActivities(
       );
       return { terminal, cleanupKeys };
     },
-    'admin',
-    true
+    'admin'
   ).catch(async (error: unknown) => {
     if ((error as { code?: number })?.code !== 11000) throw error;
     return readItineraryAdmin(db, actorId, tripId, async (_s, _p, options) => {

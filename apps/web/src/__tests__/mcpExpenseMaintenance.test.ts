@@ -78,7 +78,13 @@ it('keeps hidden fields private but includes them in revision checks and closes 
     /PRIVATE|attachments|tags|itineraryDays|currencySettings|capabilities/
   );
   expect(before.expense.itineraryDayIds).toEqual([raw.itineraryDays[0].toString()]);
-  const finish = vi.fn(async () => {});
+  const finish = vi.fn(async (options: () => { session: unknown }) => {
+    expect(options()).toEqual({
+      session,
+      signal: expect.any(AbortSignal),
+      maxTimeMS: expect.any(Number),
+    });
+  });
   function run(revision: string) {
     const change = prepareProposal(
       {
@@ -113,7 +119,7 @@ it('keeps hidden fields private but includes them in revision checks and closes 
   const stale = run(before.revision);
   await expect(stale()).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
   await expect(stale()).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
-  expect(finish).toHaveBeenCalledExactlyOnceWith(session, false);
+  expect(finish).toHaveBeenCalledExactlyOnceWith(expect.any(Function), false);
   expect(updateOne).not.toHaveBeenCalled();
   const current = (await read())!;
   const apply = run(current.revision);
@@ -124,7 +130,7 @@ it('keeps hidden fields private but includes them in revision checks and closes 
   expect(log).toHaveBeenCalledTimes(1);
   expect(finish).toHaveBeenCalledTimes(2);
   expect(finish).toHaveBeenLastCalledWith(
-    session,
+    expect.any(Function),
     true,
     expect.objectContaining({
       revision: expect.any(String),

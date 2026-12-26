@@ -1,4 +1,5 @@
 import { mongo } from 'mongoose';
+import { withMongoTransaction } from '@/lib/mongoDeadline';
 import { assertBlobsAvailable, retireUnreferencedBlobs } from '@/lib/blobReferences';
 import { getObjectHeadBytes, headObject, presignGet, presignPut } from '@/lib/storage';
 import { buildObjectKey, RECEIPT_CONTENT_TYPES, validateUpload } from '@/lib/uploads';
@@ -271,7 +272,7 @@ export async function insertDraftWithUploads<T extends AttachmentDraft>(
   draft: T,
   target: AttachmentTarget,
   uploadIds: readonly string[],
-  insert: (value: T, session?: mongo.ClientSession) => Promise<unknown>,
+  insert: (value: T, options?: mongo.InsertOneOptions) => Promise<unknown>,
   load: () => Promise<T | null>
 ): Promise<T | { error: string }> {
   if (!uploadIds.length) return insertOnce(draft, insert, load);
@@ -286,9 +287,10 @@ export async function insertDraftWithUploads<T extends AttachmentDraft>(
       candidate,
       (value) =>
         db.client.withSession((session) =>
-          session.withTransaction(
-            async () => {
-              await insert(value, session);
+          withMongoTransaction(
+            session,
+            async (_, operation) => {
+              await insert(value, operation());
               const claimed = await uploads(db).updateMany(
                 {
                   _id: { $in: [...uploadIds] },
@@ -298,14 +300,14 @@ export async function insertDraftWithUploads<T extends AttachmentDraft>(
                   expiresAt: { $gt: new Date() },
                 },
                 { $set: { status: 'reserved', draftId: draft._id, expiresAt: draft.expiresAt } },
-                { session }
+                operation()
               );
               if (claimed.modifiedCount !== uploadIds.length) throw new UploadConflict();
             },
             {
               readConcern: { level: 'snapshot' },
               writeConcern: { w: 'majority' },
-              timeoutMS: 20_000,
+              budgetMS: 20_000,
             }
           )
         ),
@@ -373,14 +375,15 @@ export async function expireMcpAttachmentUploads(
   for (const candidate of candidates) {
     if (options.deadline && Date.now() >= options.deadline) break;
     const changed = await db.client.withSession((session) =>
-      session.withTransaction(
-        async () => {
+      withMongoTransaction(
+        session,
+        async (_, operation) => {
           await db
             .collection('trips')
             .updateOne(
               { _id: new mongo.ObjectId(candidate.tripId) },
               { $inc: { expenseDeliveryFence: 1 } },
-              { session }
+              operation()
             );
           const row = await collection.findOne(
             {
@@ -388,18 +391,18 @@ export async function expireMcpAttachmentUploads(
               status: { $in: ['pending', 'reserved'] },
               expiresAt: { $lte: now },
             },
-            { session }
+            operation()
           );
           if (!row) return false;
-          await retireUnreferencedBlobs(db, session, row.tripId, [row.key]);
+          await retireUnreferencedBlobs(db, session, row.tripId, [row.key], operation);
           await collection.updateOne(
             { _id: row._id },
             { $set: { status: 'retired', purgeAt: new Date(now.getTime() + 31 * dayMs) } },
-            { session }
+            operation()
           );
           return true;
         },
-        { writeConcern: { w: 'majority' }, readConcern: { level: 'snapshot' }, timeoutMS: 20_000 }
+        { writeConcern: { w: 'majority' }, readConcern: { level: 'snapshot' }, budgetMS: 20_000 }
       )
     );
     if (changed) retired++;

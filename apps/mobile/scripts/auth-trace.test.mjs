@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import { test } from 'node:test';
-import { createAuthTrace, verifyNaturalRefresh } from './auth-trace.mjs';
+import { createAuthTrace, verifyColdStartRefresh, verifyNaturalRefresh } from './auth-trace.mjs';
 
 test('auth evidence contains no bearer, refresh token or response body', () => {
   const trace = createAuthTrace();
@@ -53,6 +53,7 @@ test('natural expiry requires backend rejection, one refresh and replay with a n
     method: 'GET',
     path: '/api/v1/trips',
     fingerprint: 'old',
+    userId: 'account-a',
     issuedAt: 1000,
     expiresAt: 901000,
     status: 200,
@@ -72,6 +73,13 @@ test('natural expiry requires backend rejection, one refresh and replay with a n
     [original, refresh, replay],
     [original, { ...denied, at: 900000 }, refresh, replay],
     [original, denied, { ...refresh, status: 401 }, replay],
+    [original, { ...denied, injected: true }, refresh, replay],
+    [original, denied, { ...refresh, dropped: true }, replay],
+    [original, denied, { ...refresh, method: 'GET' }, replay],
+    [original, denied, { ...replay, at: refresh.at }, refresh],
+    [original, denied, refresh, { ...refresh, path: '/api/v2/auth/login' }, replay],
+    [original, denied, refresh, { ...replay, userId: 'account-b' }],
+    [original, denied, refresh, { ...replay, dropped: true }],
     [original, denied, refresh, refresh, replay],
     [original, denied, refresh, { ...replay, fingerprint: 'old' }],
     [original, denied, refresh, { ...replay, path: '/api/v1/other' }],
@@ -80,6 +88,39 @@ test('natural expiry requires backend rejection, one refresh and replay with a n
   assert.throws(() =>
     verifyNaturalRefresh([denied, refresh, replay], { ...original, issuedAt: 900000 })
   );
+});
+
+test('cold start requires one successful rotation and a read for the same account after restart', () => {
+  const original = { userId: 'account-a', fingerprint: 'old', expiresAt: 901000 };
+  const refresh = { method: 'POST', path: '/api/v2/auth/refresh', status: 200 };
+  const read = {
+    ...original,
+    method: 'GET',
+    path: '/api/v2/me',
+    status: 200,
+    fingerprint: 'renewed',
+    expiresAt: 1801000,
+  };
+  const before = [{ ...refresh, status: 401 }, refresh, read];
+  const check = (...after) =>
+    verifyColdStartRefresh([...before, ...after], before.length, original);
+  check(refresh, read);
+  check({ ...refresh, path: '/api/v1/auth/refresh' }, read);
+  for (const events of [
+    [read],
+    [refresh, refresh, read],
+    [{ ...refresh, status: 401 }, read],
+    [{ ...refresh, dropped: true }, read],
+    [{ ...refresh, injected: true }, read],
+    [refresh, { ...refresh, path: '/api/v2/auth/login' }, read],
+    [read, refresh],
+    [refresh, { ...read, userId: 'account-b' }],
+    [refresh, { ...read, injected: true }],
+    [refresh, { ...read, dropped: true }],
+    [refresh, { ...read, fingerprint: 'old' }],
+    [refresh, { ...read, expiresAt: original.expiresAt }],
+  ])
+    assert.throws(() => check(...events));
 });
 
 test('B4 confirmed-mutation evidence keeps only UUID/fingerprint and validates their shape', () => {

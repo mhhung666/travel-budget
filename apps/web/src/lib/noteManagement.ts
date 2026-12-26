@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { createHmac } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { withTripReadInDatabase } from './tripWriteTransaction';
@@ -92,7 +93,7 @@ export function readTripNotes(db: mongo.Db, actorId: string, tripId: string, sec
 
 export async function applyNoteProposalInTransaction(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   actorId: string,
   tripId: string,
   proposal: NoteProposal,
@@ -104,7 +105,7 @@ export async function applyNoteProposalInTransaction(
 
   if (!('noteId' in proposal)) {
     const docs = await col
-      .find({ trip: tripObj }, { session, projection: { _id: 1, pinned: 1, updatedAt: 1 } })
+      .find({ trip: tripObj }, { ...options(), projection: { _id: 1, pinned: 1, updatedAt: 1 } })
       .toArray();
     if (notesCollectionRevision(secret, tripId, docs) !== proposal.expectedRevision)
       return 'conflict';
@@ -112,7 +113,7 @@ export async function applyNoteProposalInTransaction(
 
     const author = await db
       .collection<{ displayName?: string }>('users')
-      .findOne({ _id: actorObj }, { session, projection: { displayName: 1 } });
+      .findOne({ _id: actorObj }, { ...options(), projection: { displayName: 1 } });
     const now = new Date();
     await col.insertOne(
       {
@@ -128,7 +129,7 @@ export async function applyNoteProposalInTransaction(
         createdAt: now,
         updatedAt: now,
       },
-      { session }
+      options()
     );
     return 'applied';
   }
@@ -137,7 +138,7 @@ export async function applyNoteProposalInTransaction(
   const current = await col.findOne(
     { _id: targetObj, trip: tripObj },
     {
-      session,
+      ...options(),
       projection: {
         text: 1,
         pinned: 1,
@@ -153,6 +154,6 @@ export async function applyNoteProposalInTransaction(
   const set: Record<string, unknown> = { updatedAt: new Date() };
   if (proposal.text !== undefined) set.text = proposal.text;
   if (proposal.pinned !== undefined) set.pinned = proposal.pinned;
-  await col.updateOne({ _id: targetObj, trip: tripObj }, { $set: set }, { session });
+  await col.updateOne({ _id: targetObj, trip: tripObj }, { $set: set }, options());
   return 'applied';
 }

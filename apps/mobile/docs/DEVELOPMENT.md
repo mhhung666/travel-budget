@@ -2,7 +2,7 @@
 
 ## 環境與日常流程
 
-Node.js 主版本固定於 repository 根目錄 `.node-version`，pnpm 版本由根目錄 `package.json.packageManager` 決定。從 `travel-budget` 根目錄安裝所有 workspace 的依賴，提交唯一的 `pnpm-lock.yaml`；CI 使用 `pnpm install --frozen-lockfile`。
+Node.js 版本固定於 repository 根目錄 `.node-version`，pnpm 版本由根目錄 `package.json.packageManager` 決定。從 `travel-budget` 根目錄安裝所有 workspace 的依賴，提交唯一的 `pnpm-lock.yaml`；CI 使用 `pnpm install --frozen-lockfile`。
 
 ```bash
 pnpm install
@@ -22,6 +22,15 @@ Mobile 文件也受 App 的 Prettier 規則檢查。根目錄 `.prettierignore` 
 新增 Native／Expo 套件時，從 `apps/mobile` 使用 `pnpm exec expo install <package>`，再執行 `pnpm exec expo install --check`。CI 的相容性檢查若列出同 SDK 的 patch 差異，使用 Expo CLI 對齊列出的套件並更新根 lockfile，再核對 root frozen install、check／測試與三平台匯出；不略過相容性檢查或跨 SDK 升級。`expo-sqlite` 的 config plugin 只設定 FTS／SQLCipher 等選填建置屬性，預設用法不必加入 `app.config.ts`；它的 Web 版需要額外的 wasm 打包設定，所以資料庫入口以 `.web.ts` 檔案在 Web 預覽中換成不引入它的版本。一般純 JS 套件從根目錄用 `pnpm --filter travel-budget-mobile add <package>`；不要為了跟網站相同而強改 React 版本。
 
 Expo 的建議版本清單會隨同 SDK patch 更新，交付時須重新執行相容性檢查，不能沿用先前通過紀錄。pnpm 若為這批新發布版本產生 `minimumReleaseAgeExclude`，核對並保留根 workspace 內的確切套件／版本例外，讓 frozen install 可重現；同套件多個版本合併成單筆精確 `版本 || 版本`，避免 pnpm 只採用第一筆同名規則；不擴成套件通配或全域停用發布等待期。
+
+### SDK 58 的間接相依修補
+
+上游的版本範圍尚未涵蓋以下安全修補。根目錄 `pnpm-workspace.yaml` 只針對指定版本的父套件覆寫，不改 Expo SDK、React Native 或其他消費者的相依版本。
+
+- `@expo/fingerprint@0.22.0` 的建置工具使用 [minimatch](https://github.com/advisories/GHSA-c859-jr93-m5j4)。指定 11.0.23 後，49 個規則在 4,518 條路徑上的比對結果一致，iOS／Android 專案指紋和輸入清單也一致。
+- `react-native-svg@15.16.0` 的 CSS 處理改用 [css-select 7.0.0](https://github.com/fb55/css-select/releases/tag/v7.0.0)，由它帶入 [css-what 8.1.0](https://github.com/advisories/GHSA-4x64-245j-54h4) 和 [domutils 4.1.2](https://github.com/advisories/GHSA-42h4-gpjh-8xhf)。已比對 192 個 CSS 案例，在 iOS、Android Expo Go 與瀏覽器驗證 `SvgCss` 和 `SvgXml`。產品的[地圖明信片](../src/features/travelMap/PostcardViewer.tsx) 僅用 `SvgXml` 顯示內部產生的 SVG。
+
+升級父套件時，先移除對應覆寫，用 `pnpm -r why minimatch css-select css-what domutils` 和 `pnpm audit` 確認解析結果，再重驗 Expo 指紋、三平台匯出與 SVG 顯示。
 
 共用契約透過 `@travel-budget/contracts` 引用，領域模組位於 `packages/contracts/src/` 並由 `packages/contracts/src/index.ts` 統一匯出。更動 schema 後從根目錄執行 `pnpm contracts:generate` 更新 `packages/contracts/openapi.json`，並以 `pnpm contracts:check` 檢查產物同步。
 

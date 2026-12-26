@@ -10,9 +10,5 @@ appId: ${MAESTRO_APP_ID}
     point: '95%,50%'
 - eraseText
 - inputText: ${MAESTRO_PASSWORD}
-- runFlow: submit-visible.yaml
-- tapOn:
-    id: login-submit
-- extendedWaitUntil:
-    visible: TEST ${USERNAME}
-    timeout: 30000
+- runFlow: submit-login.yaml
+- runFlow: check-account.yaml

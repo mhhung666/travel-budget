@@ -33,12 +33,12 @@ export async function readReceiptAttachments(
   if (![actor, trip, expense].every((id) => idSchema.safeParse(id).success))
     throw new ReceiptReadError('NOT_FOUND');
   try {
-    return await withTripReadInDatabase(db, trip, actor, async (session) => {
+    return await withTripReadInDatabase(db, trip, actor, async (_, options) => {
       const row = await db
         .collection('expenses')
         .findOne(
           { _id: new mongo.ObjectId(expense), trip: new mongo.ObjectId(trip) },
-          { session, projection: { attachments: 1 } }
+          { ...options(), projection: { attachments: 1 } }
         );
       if (!row) throw new ReceiptReadError('EXPENSE_NOT_FOUND');
       const raw: unknown = row.attachments ?? [];

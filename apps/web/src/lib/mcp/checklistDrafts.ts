@@ -233,7 +233,7 @@ export async function checklistDraftTool(
         db,
         tripId,
         actorId,
-        async (session) => (await roster(db, session, actorId, tripId, secret)).members
+        async (_, options) => (await roster(db, options, actorId, tripId, secret)).members
       );
       const byId = new Map(members.map((m) => [m.id, m.displayName]));
       for (const id of assigneeIds) {
@@ -371,14 +371,14 @@ export async function decideChecklist(db: mongo.Db, identity: Identity, form: Fo
     return 'invalid';
 
   return withLedgerV2(() =>
-    withTripWriteInDatabase(db, tripId, actorId, async (session) => {
+    withTripWriteInDatabase(db, tripId, actorId, async (_, options) => {
       // A competing decision may have committed while waiting for the trip lock.
       const key = { _id: id, actorId, tripId, operationId };
-      const draft = await drafts(db).findOne(key, { session });
+      const draft = await drafts(db).findOne(key, options());
       if (
         !draft ||
         !!draft.direct !== (form === null) ||
-        !(await draftGrant(db, config, 'checklists', draft, session))
+        !(await draftGrant(db, config, 'checklists', draft, options))
       )
         throw new TripWriteError('FORBIDDEN');
       const current = status(draft);
@@ -403,7 +403,7 @@ export async function decideChecklist(db: mongo.Db, identity: Identity, form: Fo
         if (!reviewed) return 'invalid';
         const outcome = await applyChecklistProposalInTransaction(
           db,
-          session,
+          options,
           actorId,
           tripId,
           reviewed,
@@ -416,7 +416,7 @@ export async function decideChecklist(db: mongo.Db, identity: Identity, form: Fo
       const saved = await drafts(db).updateOne(
         { ...key, status: 'pending', expiresAt: { $gt: new Date() } },
         { $set: { status: next, decidedAt: new Date(), ...(audit && { audit }) } },
-        { session }
+        options()
       );
       if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
       return next;

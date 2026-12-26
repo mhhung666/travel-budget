@@ -173,9 +173,9 @@ export const addFriendsToTrip = withAuth(
       const { added, memberIds } = await withTripWrite(
         tripId,
         session.userId,
-        async (transactionSession) => {
+        async (_, options) => {
           const trip = await Trip.findById(tripId)
-            .session(transactionSession)
+            .setOptions(options())
             .select('members.user')
             .lean<{ members: { user: { toString(): string } }[] } | null>();
           if (!trip) {
@@ -186,7 +186,7 @@ export const addFriendsToTrip = withAuth(
           // 僅允許「已成立好友」：用排序 pair 鍵一次查回 accepted 關係，取出對方 id
           const pairKeys = requested.map((id) => friendshipPairKey(session.userId, id));
           const accepted = await Friendship.find({ pairKey: { $in: pairKeys }, status: 'accepted' })
-            .session(transactionSession)
+            .setOptions(options())
             .select('requester recipient')
             .lean<{ requester: { toString(): string }; recipient: { toString(): string } }[]>();
           const acceptedFriendIds = new Set(
@@ -208,7 +208,7 @@ export const addFriendsToTrip = withAuth(
             const result = await Trip.updateOne(
               { _id: tripId, 'members.user': { $ne: id } },
               { $push: { members: { user: id, role: 'member', joinedAt } } },
-              { session: transactionSession }
+              options()
             );
             if (result.modifiedCount > 0) added.push(id);
           }

@@ -4,15 +4,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const getSession = vi.fn();
 const getTripMembership = vi.fn();
 const checklistFindOne = vi.fn();
+const populate = vi.fn();
 const checklistUpdateOne = vi.fn();
 const checklistDeleteOne = vi.fn();
 const tripFindById = vi.fn();
 
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
+const transaction = { session: {}, signal: new AbortController().signal, maxTimeMS: 20_000 };
 vi.mock('@/lib/tripWriteTransaction', async (original) => ({
   ...(await original<typeof import('@/lib/tripWriteTransaction')>()),
-  withTripWrite: (_trip: string, _actor: string, write: (session: unknown) => Promise<unknown>) =>
-    write(undefined),
+  withTripWrite: (
+    _trip: string,
+    _actor: string,
+    write: (session: unknown, options: () => typeof transaction) => Promise<unknown>
+  ) => write(transaction.session, () => transaction),
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -48,9 +53,12 @@ function queueFindOne(...leanResults: unknown[]) {
   const queue = [...leanResults];
   checklistFindOne.mockImplementation(() => {
     const chain = {
-      session: () => chain,
+      setOptions: () => chain,
       select: () => chain,
-      populate: () => chain,
+      populate: (options: unknown) => {
+        populate(options);
+        return chain;
+      },
       lean: () => Promise.resolve(queue.shift()),
     };
     return chain;
@@ -84,6 +92,11 @@ describe('updateChecklistItem — per-member doneBy toggle', () => {
     const [, update] = checklistUpdateOne.mock.calls[0];
     expect(update.$addToSet).toEqual({ 'items.$[el].doneBy': VIEWER });
     expect(update.$pull).toBeUndefined();
+    expect(populate).toHaveBeenCalledWith({
+      path: 'items.assignee',
+      select: 'username displayName',
+      options: transaction,
+    });
     expect(update.$set).toBeUndefined();
   });
 
@@ -149,9 +162,6 @@ describe('deleteChecklist', () => {
     const res = await deleteChecklist(TRIP_ID, LIST_ID);
 
     expect(res.success).toBe(true);
-    expect(checklistDeleteOne).toHaveBeenCalledWith(
-      { _id: LIST_ID, trip: TRIP_ID },
-      { session: undefined }
-    );
+    expect(checklistDeleteOne).toHaveBeenCalledWith({ _id: LIST_ID, trip: TRIP_ID }, transaction);
   });
 });

@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { createHmac } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { withTripReadInDatabase } from './tripWriteTransaction';
@@ -126,7 +127,7 @@ export function readTripChecklists(db: mongo.Db, actorId: string, tripId: string
 
 export async function applyChecklistProposalInTransaction(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   actorId: string,
   tripId: string,
   proposal: ChecklistProposal,
@@ -137,7 +138,7 @@ export async function applyChecklistProposalInTransaction(
   const col = db.collection<RawChecklist>('checklists');
 
   if (!('checklistId' in proposal)) {
-    const docs = await col.find({ trip: tripObj }, { session }).toArray();
+    const docs = await col.find({ trip: tripObj }, options()).toArray();
     if (checklistsCollectionRevision(secret, tripId, docs) !== proposal.expectedRevision)
       return 'conflict';
     if (docs.length >= MAX_CHECKLISTS_PER_TRIP) return 'invalid';
@@ -157,12 +158,12 @@ export async function applyChecklistProposalInTransaction(
       createdAt: now,
       updatedAt: now,
     };
-    await col.insertOne(doc, { session });
+    await col.insertOne(doc, options());
     return 'applied';
   }
 
   const targetObj = new mongo.ObjectId(proposal.checklistId);
-  const current = await col.findOne({ _id: targetObj, trip: tripObj }, { session });
+  const current = await col.findOne({ _id: targetObj, trip: tripObj }, options());
   if (!current || checklistRevision(secret, tripId, current) !== proposal.expectedRevision)
     return 'conflict';
 
@@ -188,7 +189,7 @@ export async function applyChecklistProposalInTransaction(
   if (requestedAssignees.length > 0) {
     const trip = await db
       .collection<{ members?: { user: mongo.ObjectId }[] }>('trips')
-      .findOne({ _id: tripObj }, { session, projection: { members: 1 } });
+      .findOne({ _id: tripObj }, { ...options(), projection: { members: 1 } });
     const memberIds = new Set((trip?.members ?? []).map((m) => m.user.toString()));
     if (requestedAssignees.some((id) => !memberIds.has(id.toLowerCase()))) return 'invalid';
   }
@@ -238,7 +239,7 @@ export async function applyChecklistProposalInTransaction(
   await col.updateOne(
     { _id: targetObj, trip: tripObj },
     { $set: { title: nextTitle, items: currentItems, updatedAt: new Date() } },
-    { session }
+    options()
   );
   return 'applied';
 }

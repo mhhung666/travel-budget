@@ -1,4 +1,5 @@
 // @vitest-environment node
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -589,11 +590,11 @@ describe('P19 expense itinerary-day linking across MCP reads, writes, drafts, un
       async (
         cmd: { input: CreateExpenseInput },
         _after: unknown,
-        onReceipt?: (s: mongo.ClientSession, committed: boolean) => Promise<void>
+        onReceipt?: (options: TransactionOptions, committed: boolean) => Promise<void>
       ) => {
         capturedInputs.push(cmd.input);
-        await withTripWriteInDatabase(db, tripId, actorId, async (s) => {
-          await onReceipt?.(s, true);
+        await withTripWriteInDatabase(db, tripId, actorId, async (_, options) => {
+          await onReceipt?.(options, true);
         });
         return { replayed: false, data: { id: new mongo.ObjectId().toString() } };
       }

@@ -9,7 +9,12 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startNetworkProxy } from './network-proxy.mjs';
-import { createAuthTrace, isRefreshPath, verifyNaturalRefresh } from './auth-trace.mjs';
+import {
+  createAuthTrace,
+  isRefreshPath,
+  verifyColdStartRefresh,
+  verifyNaturalRefresh,
+} from './auth-trace.mjs';
 import {
   entryFlows,
   entryReceiptExpectations,
@@ -117,7 +122,8 @@ if (usesWriterTrip) {
       `Invalid writerMembers.${key}; restart dev:mobile-api`
     );
 }
-const response = await fetch(`${api}/me`, { signal: AbortSignal.timeout(5000) });
+// The fixture retains /api/v1 as its storage identity. HTTP is v2 only.
+const response = await fetch(new URL('/api/v2/me', api), { signal: AbortSignal.timeout(5000) });
 assert.equal(response.status, 401, 'Start dev:mobile-api before native acceptance');
 if (needsControl) {
   assert(fixture.controlUrl, 'Restart dev:mobile-api to enable session acceptance');
@@ -162,6 +168,7 @@ function localizedEnv(locale) {
     MAESTRO_NETWORK_ERROR: t.networkError,
     MAESTRO_RESTORE_ERROR: t.restoreError,
     MAESTRO_EXPENSES: t.expenses,
+    MAESTRO_LEDGER_DATE: locale === 'en' ? 'Aug 22, 2026' : '2026年8月22日',
     MAESTRO_CATEGORY_SHOPPING: t.categoryShopping,
     MAESTRO_SETTLEMENT_OUTSTANDING: t.settlementOutstanding,
     MAESTRO_SETTLEMENT_SETTLED: t.settlementSettled,
@@ -1346,13 +1353,10 @@ try {
     await runFlow('expiry-refresh');
     verifyNaturalRefresh(authTrace.events, original);
     console.log('Verified expired JWT → backend 401 → one refresh → successful replay.');
-    const refreshCount = authTrace.events.filter((e) => isRefreshPath(e.path)).length;
+    const restoreFrom = authTrace.events.length;
     await runFlow('expiry-restore');
-    assert.equal(
-      authTrace.events.filter((e) => isRefreshPath(e.path) && e.status === 200).length,
-      refreshCount + 1,
-      'Cold start must restore the rotated SecureStore credential'
-    );
+    verifyColdStartRefresh(authTrace.events, restoreFrom, original);
+    console.log('Verified cold start with one successful refresh and the same account.');
   } else if (values.suite === 'lifecycle') {
     await runFlow('lifecycle-background');
     // The production cache is fresh for 30 seconds. Wait on the host while the

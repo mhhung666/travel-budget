@@ -154,19 +154,20 @@ export const createNote = withAuth(
       const created = await withTripWrite(
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (transactionSession, options) => {
           // 去正規化作者名稱（事件當下快照，讀取免 populate，比照 comment.actions.ts）
           const author = await User.findById(session.userId)
-            .session(transactionSession)
+            .setOptions(options())
             .select('displayName')
             .lean<{ displayName: string } | null>();
 
           await assertBlobsAvailable(
             mongoose.connection.db!,
             transactionSession,
-            attachments.map((a) => a.key)
+            attachments.map((a) => a.key),
+            options
           );
-          const [created] = await Note.create(
+          const [created] = await Note.insertMany(
             [
               {
                 trip: membership.tripId,
@@ -176,7 +177,7 @@ export const createNote = withAuth(
                 attachments,
               },
             ],
-            { session: transactionSession }
+            options()
           );
 
           return created;
@@ -244,7 +245,7 @@ export const updateNote = withAuth(
       const { updated, removedKeys } = await withTripWrite(
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (transactionSession, options) => {
           const set: Record<string, unknown> = {};
           if (text !== undefined) set.text = text;
           if (pinned !== undefined) set.pinned = pinned;
@@ -252,7 +253,7 @@ export const updateNote = withAuth(
           let removedKeys: string[] = [];
           if (attachments !== undefined) {
             const current = await Note.findOne({ _id: noteId, trip: membership.tripId })
-              .session(transactionSession)
+              .setOptions(options())
               .select('attachments')
               .lean<{ attachments?: NoteAttachmentDoc[] } | null>();
             if (!current) throw new TripWriteError('NOT_FOUND');
@@ -270,12 +271,13 @@ export const updateNote = withAuth(
             await assertBlobsAvailable(
               mongoose.connection.db!,
               transactionSession,
-              attachments.map((a) => a.key)
+              attachments.map((a) => a.key),
+              options
             );
           const updated = await Note.findOneAndUpdate(
             { _id: noteId, trip: membership.tripId },
             { $set: set },
-            { new: true, session: transactionSession }
+            { returnDocument: 'after', ...options() }
           ).lean<TripNoteDtoInput | null>();
           if (!updated) {
             throw new TripWriteError('NOT_FOUND');
@@ -285,7 +287,8 @@ export const updateNote = withAuth(
             mongoose.connection.db!,
             transactionSession,
             membership.tripId,
-            removedKeys
+            removedKeys,
+            options
           );
           return { updated, removedKeys };
         }
@@ -323,23 +326,21 @@ export const deleteNote = withAuth(
       const doc = await withTripWrite(
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (transactionSession, options) => {
           // 先讀附件 key 以便刪 R2 物件（attachments 內嵌，隨文件一併移除）
           const doc = await Note.findOne({ _id: noteId, trip: membership.tripId })
-            .session(transactionSession)
+            .setOptions(options())
             .select('attachments.key')
             .lean<{ attachments?: { key: string }[] } | null>();
 
-          await Note.deleteOne(
-            { _id: noteId, trip: membership.tripId },
-            { session: transactionSession }
-          );
+          await Note.deleteOne({ _id: noteId, trip: membership.tripId }, options());
 
           await retireUnreferencedBlobs(
             mongoose.connection.db!,
             transactionSession,
             membership.tripId,
-            (doc?.attachments ?? []).map((a) => a.key)
+            (doc?.attachments ?? []).map((a) => a.key),
+            options
           );
           return doc;
         }
@@ -395,10 +396,8 @@ export const planNote = withAuth(
         mongoose.connection.db!,
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
-          const note = await Note.findOne({ _id: noteId, trip: membership.tripId }, null, {
-            session: transactionSession,
-          })
+        async (_, options) => {
+          const note = await Note.findOne({ _id: noteId, trip: membership.tripId }, null, options())
             .select('text plannedAt')
             .lean<{ text: string; plannedAt: Date | null } | null>();
           if (!note) {
@@ -433,7 +432,7 @@ export const planNote = withAuth(
                 },
               },
             },
-            { session: transactionSession }
+            options()
           ).select('dayNumber');
           if (!day) {
             const exists = await ItineraryDay.findOne(
@@ -442,7 +441,7 @@ export const planNote = withAuth(
                 trip: membership.tripId,
               },
               { _id: 1 },
-              { session: transactionSession }
+              options()
             );
             const code = exists ? 'ACTIVITY_LIMIT' : 'NOT_FOUND';
             throw new NotePlanningError(code);
@@ -451,7 +450,7 @@ export const planNote = withAuth(
           const updated = await Note.findOneAndUpdate(
             { _id: noteId, trip: membership.tripId, plannedAt: null },
             { $set: { plannedAt: new Date(), plannedDayNumber: day.dayNumber } },
-            { new: true, session: transactionSession }
+            { returnDocument: 'after', ...options() }
           ).lean<TripNoteDtoInput | null>();
           if (!updated) {
             throw new NotePlanningError('NOT_FOUND');

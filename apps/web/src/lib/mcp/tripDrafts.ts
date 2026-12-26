@@ -2,6 +2,7 @@ import { auditChanges, type ActivityChange, type Audit } from './activityChanges
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { mongo } from 'mongoose';
+import { withMongoTransaction, type TransactionOptions } from '@/lib/mongoDeadline';
 import { z } from 'zod';
 import {
   clientRequestIdSchema,
@@ -293,12 +294,12 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
     return 'invalid' as const;
 
   async function finish(
-    session: mongo.ClientSession,
+    options: TransactionOptions,
     next: Exclude<Draft['status'], 'pending'>,
     target = tripId,
     audit?: Audit
   ) {
-    if (!(await draftGrant(db, config, draft.kind, draft, session)))
+    if (!(await draftGrant(db, config, draft.kind, draft, options)))
       throw new TripWriteError('FORBIDDEN');
     const saved = await drafts(db).updateOne(
       {
@@ -311,7 +312,7 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
         expiresAt: { $gt: new Date() },
       },
       { $set: { status: next, decidedAt: new Date(), tripId: target, ...(audit && { audit }) } },
-      { session }
+      options()
     );
     if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
   }
@@ -323,15 +324,15 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
             db,
             tripId,
             actorId,
-            (s) => finish(s, 'discarded'),
+            (_, options) => finish(options, 'discarded'),
             'admin'
           );
         else
           await db.client.withSession((s) =>
-            s.withTransaction(() => finish(s, 'discarded'), {
+            withMongoTransaction(s, (_, options) => finish(options, 'discarded'), {
               readConcern: { level: 'snapshot' },
               writeConcern: { w: 'majority' },
-              timeoutMS: 20_000,
+              budgetMS: 20_000,
             })
           );
       } else {
@@ -404,9 +405,9 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
               },
             },
             getEnv().JWT_SECRET,
-            (session, committed, revision) =>
+            (options, committed, revision) =>
               finish(
-                session,
+                options,
                 committed ? 'applied' : 'conflict',
                 tripId,
                 committed ? auditChanges(changesForHistory, previous, revision) : undefined
@@ -424,8 +425,8 @@ export async function decideTrip(db: mongo.Db, identity: Identity, form: FormDat
             },
             undefined,
             destination,
-            (session, created) =>
-              finish(session, 'applied', created, auditChanges(changesForHistory))
+            (options, created) =>
+              finish(options, 'applied', created, auditChanges(changesForHistory))
           );
         }
       }

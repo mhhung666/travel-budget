@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ trip: vi.fn(), users: vi.fn(), insert: vi.fn(), push: vi.fn() }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
+const transaction = { session: {}, signal: new AbortController().signal, maxTimeMS: 20_000 };
 vi.mock('@/lib/tripWriteTransaction', async (original) => ({
   ...(await original<typeof import('@/lib/tripWriteTransaction')>()),
-  withTripWrite: (_trip: string, _actor: string, write: (session: unknown) => Promise<unknown>) =>
-    write(undefined),
+  withTripWrite: (
+    _trip: string,
+    _actor: string,
+    write: (session: unknown, options: () => typeof transaction) => Promise<unknown>
+  ) => write(transaction.session, () => transaction),
 }));
 vi.mock('@/models', () => ({
   Trip: { findById: mocks.trip },
@@ -25,7 +29,7 @@ const snapshot = {
   memberIds: ['actor', 'real', 'virtual', 'real'],
 };
 const query = (value: unknown) => {
-  const q = { session: () => q, select: () => ({ lean: async () => value }) };
+  const q = { setOptions: () => q, select: () => ({ lean: async () => value }) };
   return q;
 };
 
@@ -64,7 +68,7 @@ describe('notification trip snapshot', () => {
           actorName: 'Actor',
         }),
       ],
-      { session: undefined }
+      transaction
     );
     expect(mocks.push).toHaveBeenCalledWith(
       expect.objectContaining({ recipients: ['real'], tripHashCode: 'fresh' })
@@ -76,9 +80,10 @@ describe('notification trip snapshot', () => {
     async (tripSnapshot) => {
       await notify({ tripId: 'trip', actorId: 'actor', type: 'expense_added', tripSnapshot });
       expect(mocks.trip).toHaveBeenCalledWith('trip');
-      expect(mocks.insert).toHaveBeenCalledWith([expect.objectContaining({ tripName: 'Fresh' })], {
-        session: undefined,
-      });
+      expect(mocks.insert).toHaveBeenCalledWith(
+        [expect.objectContaining({ tripName: 'Fresh' })],
+        transaction
+      );
     }
   );
 

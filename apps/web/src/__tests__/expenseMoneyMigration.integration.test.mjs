@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { roundMoney, normalizeShares } from '../lib/money';
 import * as settlementReadLib from '../lib/settlementRead';
 import * as tripShellReadLib from '../lib/tripShellRead';
@@ -72,6 +72,7 @@ afterAll(async () => {
     await mongoose.disconnect();
   }
 });
+afterEach(() => log?.mockRestore());
 beforeEach(async () => {
   if (!db) return;
   log = vi.spyOn(console, 'warn').mockImplementation(() => {});

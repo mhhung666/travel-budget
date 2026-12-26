@@ -18,6 +18,7 @@ import {
   originalExpenseAmount,
   originalShare,
   resourceRevisionSchema,
+  utcTimestampSchema,
   validBaseRate,
 } from './primitives.ts';
 import { currencySettingsSchema } from './trips.ts';
@@ -140,7 +141,7 @@ export const settlementSchema = z.object({
       toIsVirtual: z.boolean().optional(),
       amount: z.number(),
       note: z.string().nullable(),
-      createdAt: z.iso.datetime(),
+      createdAt: utcTimestampSchema,
     })
   ),
 });

@@ -1,3 +1,4 @@
+import type { TransactionOptions } from './mongoDeadline';
 import { ledgerRevision, currentLedger } from './ledger';
 import type { LedgerMutationRequest } from '@travel-budget/contracts';
 import {
@@ -123,24 +124,19 @@ const expenseFields = [
   'tags',
   'itineraryDays',
 ] as const;
-async function snapshot(
-  db: mongo.Db,
-  session: mongo.ClientSession,
-  tripId: string,
-  secret: string
-) {
+async function snapshot(db: mongo.Db, options: TransactionOptions, tripId: string, secret: string) {
   const trip = await db
     .collection<Parent>('trips')
-    .findOne({ _id: new mongo.ObjectId(tripId) }, { session });
+    .findOne({ _id: new mongo.ObjectId(tripId) }, options());
   if (!trip) throw new TripEntryError('NOT_FOUND');
   const base = authorizeLedger(trip).baseCurrency;
   const expenses = await db
     .collection<RawExpense>('expenses')
-    .find({ trip: trip._id }, { session })
+    .find({ trip: trip._id }, options())
     .toArray();
   const payments = await db
     .collection<RawPayment>('payments')
-    .find({ trip: trip._id }, { session })
+    .find({ trip: trip._id }, options())
     .sort({ createdAt: -1 })
     .toArray();
   for (const record of [...expenses, ...payments]) assertUnit(record, base);
@@ -153,7 +149,7 @@ async function snapshot(
         },
       },
       {
-        session,
+        ...options(),
         projection: { displayName: 1, isVirtual: 1, email: 1, notifyByEmail: 1, locale: 1 },
       }
     )
@@ -213,7 +209,7 @@ export function readPaymentContext(
     db,
     tripId,
     actorId,
-    async (session) => (await snapshot(db, session, tripId, secret)).context
+    async (_, options) => (await snapshot(db, options, tripId, secret)).context
   );
 }
 /** Read closing figures from the very same settlement as the revision. No second trip,
@@ -225,8 +221,8 @@ export function readTripClosingContext(
   secret: string,
   includeBudget: boolean
 ) {
-  return withTripReadInDatabase(db, tripId, actorId, async (session) => {
-    const { context, trip, expenseCount } = await snapshot(db, session, tripId, secret);
+  return withTripReadInDatabase(db, tripId, actorId, async (_, options) => {
+    const { context, trip, expenseCount } = await snapshot(db, options, tripId, secret);
     return {
       ...context,
       closing: {
@@ -246,8 +242,8 @@ export function readWebPaymentContext(
   tripId: string,
   secret: string
 ) {
-  return withTripReadInDatabase(db, tripId, actorId, async (session) => {
-    const state = await snapshot(db, session, tripId, secret);
+  return withTripReadInDatabase(db, tripId, actorId, async (_, options) => {
+    const state = await snapshot(db, options, tripId, secret);
     return {
       ...state.settlement,
       ledger: currentLedger(),
@@ -269,8 +265,8 @@ export function readPaymentRevokeContext(
   paymentId: string,
   secret: string
 ): Promise<PaymentRevokeContext> {
-  return withTripReadInDatabase(db, tripId, actorId, async (session) => {
-    const state = await snapshot(db, session, tripId, secret);
+  return withTripReadInDatabase(db, tripId, actorId, async (_, options) => {
+    const state = await snapshot(db, options, tripId, secret);
     const raw = state.payments.find((p) => p._id.toString() === paymentId);
     if (!raw) throw new TripEntryError('RESOURCE_GONE');
     return paymentRevokeContextSchema.parse({
@@ -289,7 +285,7 @@ export async function writePayment(
   secret: string,
   paymentId?: string,
   deliver: (event: PaymentDelivery) => Promise<unknown> = async () => undefined,
-  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
+  onReceipt?: (options: TransactionOptions, committed: boolean) => Promise<void>
 ): Promise<{ result: PaymentMutationResult; payment?: PaymentRecord }> {
   const input =
     operation === 'payment.create'
@@ -301,16 +297,16 @@ export async function writePayment(
     .digest('hex');
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
-      const accepted = await withTripWriteInDatabase(db, tripId, actorId, async (session) => {
+      const accepted = await withTripWriteInDatabase(db, tripId, actorId, async (_, opts) => {
         const receipts = db.collection<Receipt>(MUTATION_REQUESTS);
-        const existing = await receipts.findOne({ _id: key }, { session });
+        const existing = await receipts.findOne({ _id: key }, opts());
         if (existing) {
           checkReceiptVersion(existing);
           if (existing.fingerprint !== fingerprint)
             throw new TripEntryError('IDEMPOTENCY_CONFLICT');
           return { terminal: existing.terminal, payment: existing.payment, delivery: undefined };
         }
-        const state = await snapshot(db, session, tripId, secret);
+        const state = await snapshot(db, opts, tripId, secret);
         let terminal: Terminal;
         let payment: PaymentRecord | undefined;
         let delivery: PaymentDelivery | undefined;
@@ -345,7 +341,7 @@ export async function writePayment(
               createdBy: new mongo.ObjectId(actorId),
               createdAt: new Date(),
             };
-            await db.collection<RawPayment>('payments').insertOne(raw, { session });
+            await db.collection<RawPayment>('payments').insertOne(raw, opts());
             const from = state.context.members.find((m) => m.id === fields.from_id)!;
             const to = state.context.members.find((m) => m.id === fields.to_id)!;
             payment = {
@@ -373,7 +369,7 @@ export async function writePayment(
               createdAt: raw.createdAt,
             };
             // The driver adds _id to its input; keep the notification template untouched.
-            await db.collection('activitylogs').insertOne({ ...common }, { session });
+            await db.collection('activitylogs').insertOne({ ...common }, opts());
             const recipients = [...new Set([fields.from_id, fields.to_id])].filter(
               (id) => id !== actorId && !state.byId.get(id)?.isVirtual
             );
@@ -385,7 +381,7 @@ export async function writePayment(
                   tripName: state.trip.name,
                   read: false,
                 })),
-                { session }
+                opts()
               );
             delivery = {
               recipients,
@@ -415,7 +411,7 @@ export async function writePayment(
           else {
             await db
               .collection('payments')
-              .deleteOne({ _id: raw._id, trip: state.trip._id }, { session });
+              .deleteOne({ _id: raw._id, trip: state.trip._id }, opts());
             // Preserve the Web behavior: revoking does not create new notifications or activities.
             terminal = {
               status: 'committed',
@@ -436,9 +432,9 @@ export async function writePayment(
             ...(payment ? { payment } : {}),
             createdAt: new Date(),
           },
-          { session }
+          opts()
         );
-        await onReceipt?.(session, stored.status === 'committed');
+        await onReceipt?.(opts, stored.status === 'committed');
         return { terminal: stored, payment, delivery };
       });
       if (accepted.terminal.status === 'rejected') throw new TripEntryError(accepted.terminal.code);

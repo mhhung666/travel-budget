@@ -9,10 +9,10 @@ import { webSettingsRevision } from './webSettingsWrite';
 
 /** One authorized snapshot. All expense shares use the same calculator as the Web budget view. */
 export async function readBudget(db: mongo.Db, actorId: string, tripId: string, today?: string) {
-  return withTripReadInDatabase(db, tripId, actorId, async (session) => {
+  return withTripReadInDatabase(db, tripId, actorId, async (_, options) => {
     const trip = await db
       .collection('trips')
-      .findOne({ _id: new mongo.ObjectId(tripId) }, { session });
+      .findOne({ _id: new mongo.ObjectId(tripId) }, options());
     const stored = trip!.members.find(
       (m: { user: mongo.ObjectId }) => m.user.toString() === actorId
     )?.budget;
@@ -30,7 +30,7 @@ export async function readBudget(db: mongo.Db, actorId: string, tripId: string, 
       .find(
         { trip: trip!._id },
         {
-          session,
+          ...options(),
           projection: { category: 1, amount: 1, splits: 1, ...(today && { date: 1 }) },
         }
       )

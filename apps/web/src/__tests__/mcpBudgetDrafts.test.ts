@@ -327,7 +327,7 @@ it('creates a private proposal once and applies only the reviewed JPY category, 
       _id: actorId + ':' + review.operationId,
       terminal: expect.objectContaining({ operation: 'budget.set', status: 'committed' }),
     }),
-    { session }
+    { session, signal: expect.any(AbortSignal), maxTimeMS: expect.any(Number) }
   );
   expect((await budgetReview(db, actorId, review.id))?.status).toBe('applied');
   const status = await callTool(grant, 'get_draft_status', { tripId, draftId: review.id });

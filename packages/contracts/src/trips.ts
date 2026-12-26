@@ -3,6 +3,7 @@ import {
   clientRequestIdSchema,
   currencyCodeSchema,
   dateSchema,
+  utcTimestampSchema,
   idSchema,
   ledgerFields,
   ledgerInputFields,
@@ -208,7 +209,7 @@ export const tripMembersSchema = z.object({
       displayName: z.string(),
       isVirtual: z.boolean(),
       role: z.enum(['admin', 'member']),
-      joinedAt: z.iso.datetime().nullable(),
+      joinedAt: utcTimestampSchema.nullable(),
     })
   ),
 });

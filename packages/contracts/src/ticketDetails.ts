@@ -180,6 +180,7 @@ const source = z.strictObject({
     .describe('Public official HTTPS page without credentials, query or fragment'),
   checkedAt: z.iso
     .datetime({ offset: true })
+    .or(z.iso.datetime({ offset: true, precision: -1 }))
     .refine((value) => Number.isFinite(Date.parse(value)))
     .describe('Actual lookup time with a timezone'),
 });

@@ -244,7 +244,7 @@ describe('admin-only trip mutations', () => {
         members: { $elemMatch: { user: USER, role: 'admin' } },
       },
       { $set: { hashCode: 'newcode1' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(revalidatePath).toHaveBeenCalledWith('/trips');
     expect(revalidatePath).toHaveBeenCalledWith(`/trips/${TRIP}`);

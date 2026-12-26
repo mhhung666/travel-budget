@@ -15,7 +15,7 @@ import { approve, selection, pendingUpgrade, approveUpgrade } from '@/lib/mcp/oa
 import { ConsentForm } from './ConsentForm';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { referrer: 'same-origin', robots: { index: false, follow: false } };
+export const metadata = { robots: { index: false, follow: false } };
 
 export default async function Authorize({
   searchParams,

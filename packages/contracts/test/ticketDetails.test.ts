@@ -19,6 +19,13 @@ const publicFields = {
 };
 const flight = { kind: 'flight', fields: publicFields, source: lookup };
 
+test('previously saved lookups may specify minutes with a timezone, independently of local flight times', () => {
+  for (const checkedAt of ['2026-01-01T08:30+08:00', '2026-01-01T00:30Z']) {
+    const result = ticketSuggestionSchema.parse({ ...flight, source: { ...lookup, checkedAt } });
+    assert.equal(result.source.checkedAt, checkedAt);
+  }
+});
+
 test('public lookup and private terms use separate, non-empty allowlists for each kind', () => {
   assert.equal(ticketSuggestionSchema.parse(flight).fields.flightNumber, 'CX489');
   for (const [kind, fields, privateTerms] of [

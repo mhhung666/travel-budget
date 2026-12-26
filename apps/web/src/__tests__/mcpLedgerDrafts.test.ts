@@ -103,6 +103,11 @@ const repayment = {
 const redirectUri = 'https://muse.ai/api/hatch/oauth/callback';
 const issuer = 'https://budget.example';
 const session = { inTransaction: () => true, withTransaction: (f: () => unknown) => f() };
+const transactionOptions = () => ({
+  session,
+  signal: new AbortController().signal,
+  maxTimeMS: 20_000,
+});
 const parent = {
   _id: new mongo.ObjectId(tripId),
   name: 'Trip',
@@ -174,7 +179,7 @@ beforeEach(() => {
   stored.clear();
   allowDirect = true;
   parent.members[0].role = 'admin';
-  mocks.manageMember.mockImplementation(async (...args) => args.at(-1)(session, true));
+  mocks.manageMember.mockImplementation(async (...args) => args.at(-1)(transactionOptions, true));
   revoked = false;
   vi.stubEnv('APP_URL', issuer);
   vi.mocked(dbConnect).mockResolvedValue({ connection: { db } } as unknown as Awaited<
@@ -188,7 +193,7 @@ beforeEach(() => {
     members,
     expense: { id: expenseId, description: 'Original', amount: 50 },
   });
-  mocks.maintain.mockImplementation(async (...args) => args.at(-1)(session, true));
+  mocks.maintain.mockImplementation(async (...args) => args.at(-1)(transactionOptions, true));
   mocks.readSettlement.mockImplementation(() => {
     authorizeLedger(parent);
     return {
@@ -202,8 +207,10 @@ beforeEach(() => {
       },
     };
   });
-  mocks.expense.mockImplementation(async (_cmd, _after, finish) => finish(session, true));
-  mocks.payment.mockImplementation(async (...args) => args.at(-1)(session, true));
+  mocks.expense.mockImplementation(async (_cmd, _after, finish) =>
+    finish(transactionOptions, true)
+  );
+  mocks.payment.mockImplementation(async (...args) => args.at(-1)(transactionOptions, true));
 });
 afterEach(() => {
   vi.resetAllMocks();
@@ -442,7 +449,7 @@ it('never converts a pending proposal to a write even with full permission', asy
 it('requires live permission in the expense transaction and retries an interrupted request with the original operation ID', async () => {
   mocks.expense.mockImplementationOnce(async (_cmd, _after, finish) => {
     allowDirect = false;
-    await finish(session, true);
+    await finish(transactionOptions, true);
   });
   const run = () => callTool(grant, 'create_expense', expense, vi.fn());
   expect(await run()).toMatchObject({ structuredContent: { error: 'NOT_FOUND' } });
@@ -565,7 +572,7 @@ it.each(['demoted', 'revoked', 'expired', 'discarded', 'conflict'])(
     } else if (reason === 'revoked') {
       mocks.manageMember.mockImplementationOnce(async (...args) => {
         revoked = true;
-        await args.at(-1)(session, true);
+        await args.at(-1)(transactionOptions, true);
       });
       await expect(decideMember(db, identity, form)).rejects.toMatchObject({ code: 'FORBIDDEN' });
       expect(stored.get(identity.id)?.status).toBe('pending');
@@ -574,7 +581,7 @@ it.each(['demoted', 'revoked', 'expired', 'discarded', 'conflict'])(
       if (reason === 'expired') stored.get(identity.id)!.expiresAt = new Date(0);
       if (reason === 'conflict')
         mocks.manageMember.mockImplementationOnce(async (...args) => {
-          await args.at(-1)(session, false);
+          await args.at(-1)(transactionOptions, false);
           throw Error('RESOURCE_CHANGED');
         });
       expect(await decideMember(db, identity, form)).toBe(reason);
@@ -645,7 +652,7 @@ it('binds the original settlement revision and records a rejected receipt as a c
   const { decide } = await propose(repayment);
   expect(parseEdit(repaymentProposal.parse(repayment), expense)).toBeNull();
   mocks.payment.mockImplementationOnce(async (...args) => {
-    await args.at(-1)(session, false);
+    await args.at(-1)(transactionOptions, false);
     throw new Error('SETTLEMENT_CHANGED');
   });
   expect(await decide({ ...repayment, expectedRevision: revision, amount: 12 })).toBe('conflict');
@@ -659,7 +666,7 @@ it('binds the original settlement revision and records a rejected receipt as a c
 it('recovers a lost repayment response without replaying the payment or exposing edits', async () => {
   const { id, decide } = await propose(repayment);
   mocks.payment.mockImplementationOnce(async (...args) => {
-    await args.at(-1)(session, true);
+    await args.at(-1)(transactionOptions, true);
     throw new Error('connection lost');
   });
   expect(await decide({ ...repayment, note: 'PRIVATE', amount: 12 })).toBe('applied');
@@ -673,7 +680,7 @@ it('aborts the transaction if the grant was revoked while the reviewer submitted
   const { id, decide } = await propose();
   mocks.expense.mockImplementationOnce(async (_cmd, _after, finish) => {
     revoked = true;
-    await finish(session, true);
+    await finish(transactionOptions, true);
   });
   await expect(decide()).rejects.toThrow('FORBIDDEN');
   expect(stored.get(id)?.status).toBe('pending');
@@ -794,7 +801,7 @@ it.each([
   'replays %s even if the expense disappeared and the commit response was lost',
   async (name, input, operation) => {
     mocks.maintain.mockImplementationOnce(async (...args) => {
-      await args.at(-1)(session, true);
+      await args.at(-1)(transactionOptions, true);
       throw new Error('lost response');
     });
     const run = () => callTool(grant, name, input, vi.fn());
@@ -916,7 +923,7 @@ it('requires explicit Web confirmation to delete and checks live permission insi
   expect(mocks.maintain).not.toHaveBeenCalled();
   mocks.maintain.mockImplementationOnce(async (...args) => {
     allowDirect = false;
-    await args.at(-1)(session, true);
+    await args.at(-1)(transactionOptions, true);
   });
   await expect(decide({ acceptDeletion: 'on' })).rejects.toThrow('FORBIDDEN');
   expect(row.status).toBe('pending');
@@ -931,7 +938,7 @@ it('requires explicit Web confirmation to delete and checks live permission insi
 });
 it('persists a terminal conflict instead of retrying against a newer expense', async () => {
   mocks.maintain.mockImplementationOnce(async (...args) => {
-    await args.at(-1)(session, false);
+    await args.at(-1)(transactionOptions, false);
     throw new Error('RESOURCE_CHANGED');
   });
   for (let i = 0; i < 2; i++)
@@ -946,7 +953,7 @@ it('restores the prior virtual name with the post-write roster revision and a ne
   const target = { source: 'member', id: identity.id };
   const committed = 'c'.repeat(64);
   mocks.manageMember.mockImplementationOnce(async (...args) =>
-    args.at(-1)(session, true, committed)
+    args.at(-1)(transactionOptions, true, committed)
   );
   await decideMember(db, identity, form);
   expect(await activityDetail(db, actorId, target)).toMatchObject({
@@ -1154,7 +1161,7 @@ it('rejects invalid envelopes, duplicate IDs and missing write permission before
 });
 it('rechecks live grants between operations and never silently downgrades writes to drafts', async () => {
   mocks.expense.mockImplementationOnce(async (_cmd, _after, finish) => {
-    await finish(session, true);
+    await finish(transactionOptions, true);
     revoked = true;
   });
   const result = await callTool(grant, 'create_expenses', expenseBatch(), vi.fn());

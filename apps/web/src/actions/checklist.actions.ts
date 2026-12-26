@@ -3,7 +3,8 @@
 import { readChecklists } from '@/lib/checklistRead';
 import { revalidatePath } from 'next/cache';
 import { withTripWrite, TripWriteError } from '@/lib/tripWriteTransaction';
-import { isValidObjectId, type mongo } from 'mongoose';
+import type { TransactionOptions } from '@/lib/mongoDeadline';
+import { isValidObjectId } from 'mongoose';
 import { Checklist, Trip } from '@/models';
 import { getTripMembership } from '@/lib/permissions';
 import {
@@ -32,17 +33,16 @@ import { toChecklistDto, type ChecklistDtoInput } from '@/lib/dto';
  * 每個讀寫都把 items.assignee 一併 populate，交給共用的 `toChecklistDto` 轉成前端 DTO。
  */
 
-const ITEM_POPULATE = { path: 'items.assignee', select: 'username displayName' } as const;
-
 /** 讀回一份（已 populate assignee 的）清單並轉 DTO；查不到回 null。 */
 async function findChecklistDto(
   checklistId: string,
   tripId: string,
-  transactionSession: mongo.ClientSession
+  options: TransactionOptions
 ): Promise<ChecklistDto | null> {
   const doc = await Checklist.findOne({ _id: checklistId, trip: tripId })
-    .session(transactionSession)
-    .populate(ITEM_POPULATE)
+    .setOptions(options())
+    // Mongoose forwards the session to populate, but not the cancellation signal.
+    .populate({ path: 'items.assignee', select: 'username displayName', options: options() })
     .lean<ChecklistDtoInput | null>();
   return doc ? toChecklistDto(doc) : null;
 }
@@ -51,9 +51,9 @@ async function findChecklistDto(
 async function assigneeIsMember(
   tripId: string,
   assigneeId: string,
-  transactionSession: mongo.ClientSession
+  options: TransactionOptions
 ): Promise<boolean> {
-  const trip = await Trip.findById(tripId).session(transactionSession).select('members').lean<{
+  const trip = await Trip.findById(tripId).setOptions(options()).select('members').lean<{
     members: { user: { toString(): string } }[];
   } | null>();
   return (trip?.members || []).some((m) => m.user.toString() === assigneeId);
@@ -105,8 +105,8 @@ export const createChecklist = withAuth(
       const created = await withTripWrite(
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
-          const [created] = await Checklist.create(
+        async (_session, options) => {
+          const [created] = await Checklist.insertMany(
             [
               {
                 trip: membership.tripId,
@@ -115,7 +115,7 @@ export const createChecklist = withAuth(
                 createdBy: session.userId,
               },
             ],
-            { session: transactionSession }
+            options()
           );
 
           return created;
@@ -166,8 +166,8 @@ export const createChecklistWithItems = withAuth(
       const created = await withTripWrite(
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
-          const [created] = await Checklist.create(
+        async (_session, options) => {
+          const [created] = await Checklist.insertMany(
             [
               {
                 trip: membership.tripId,
@@ -177,7 +177,7 @@ export const createChecklistWithItems = withAuth(
                 createdBy: session.userId,
               },
             ],
-            { session: transactionSession }
+            options()
           );
 
           return created;
@@ -295,17 +295,17 @@ export const updateChecklist = withAuth(
       const dto = await withTripWrite(
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (_session, options) => {
           const res = await Checklist.updateOne(
             { _id: checklistId, trip: membership.tripId },
             { $set: { title: validation.data.title } },
-            { session: transactionSession }
+            options()
           );
           if (res.matchedCount === 0) {
             throw new TripWriteError('NOT_FOUND');
           }
 
-          const dto = await findChecklistDto(checklistId, membership.tripId, transactionSession);
+          const dto = await findChecklistDto(checklistId, membership.tripId, options);
           if (!dto) throw new TripWriteError('NOT_FOUND');
 
           return dto;
@@ -346,10 +346,10 @@ export const deleteChecklist = withAuth(
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
 
-      await withTripWrite(membership.tripId, session.userId, async (transactionSession) => {
+      await withTripWrite(membership.tripId, session.userId, async (_session, options) => {
         const result = await Checklist.deleteOne(
           { _id: checklistId, trip: membership.tripId },
-          { session: transactionSession }
+          options()
         );
         if (result.deletedCount === 0) {
           throw new TripWriteError('NOT_FOUND');
@@ -397,25 +397,22 @@ export const addChecklistItem = withAuth(
       const dto = await withTripWrite(
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (_session, options) => {
           const { text, assignee_id } = validation.data;
-          if (
-            assignee_id &&
-            !(await assigneeIsMember(membership.tripId, assignee_id, transactionSession))
-          ) {
+          if (assignee_id && !(await assigneeIsMember(membership.tripId, assignee_id, options))) {
             throw new TripWriteError('VALIDATION_ERROR');
           }
 
           const res = await Checklist.updateOne(
             { _id: checklistId, trip: membership.tripId },
             { $push: { items: { text, doneBy: [], assignee: assignee_id ?? null } } },
-            { session: transactionSession }
+            options()
           );
           if (res.matchedCount === 0) {
             throw new TripWriteError('NOT_FOUND');
           }
 
-          const dto = await findChecklistDto(checklistId, membership.tripId, transactionSession);
+          const dto = await findChecklistDto(checklistId, membership.tripId, options);
           if (!dto) throw new TripWriteError('NOT_FOUND');
 
           return dto;
@@ -462,18 +459,15 @@ export const updateChecklistItem = withAuth(
       const dto = await withTripWrite(
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (_session, options) => {
           const { text, done, assignee_id } = validation.data;
-          if (
-            assignee_id &&
-            !(await assigneeIsMember(membership.tripId, assignee_id, transactionSession))
-          ) {
+          if (assignee_id && !(await assigneeIsMember(membership.tripId, assignee_id, options))) {
             throw new TripWriteError('VALIDATION_ERROR');
           }
 
           // 勾選語意隨清單類型不同（見 model）：需先知道 kind 才能決定 doneBy 的寫法。
           const checklist = await Checklist.findOne({ _id: checklistId, trip: membership.tripId })
-            .session(transactionSession)
+            .setOptions(options())
             .select('kind')
             .lean<{ kind?: 'todo' | 'packing' | 'shopping' } | null>();
           if (!checklist) {
@@ -502,7 +496,7 @@ export const updateChecklistItem = withAuth(
             { _id: checklistId, trip: membership.tripId },
             update,
             {
-              session: transactionSession,
+              ...options(),
               arrayFilters: [{ 'el._id': itemId }],
             }
           );
@@ -510,7 +504,7 @@ export const updateChecklistItem = withAuth(
             throw new TripWriteError('NOT_FOUND');
           }
 
-          const dto = await findChecklistDto(checklistId, membership.tripId, transactionSession);
+          const dto = await findChecklistDto(checklistId, membership.tripId, options);
           if (!dto) throw new TripWriteError('NOT_FOUND');
 
           return dto;
@@ -547,17 +541,17 @@ export const removeChecklistItem = withAuth(
       const dto = await withTripWrite(
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (_session, options) => {
           const res = await Checklist.updateOne(
             { _id: checklistId, trip: membership.tripId },
             { $pull: { items: { _id: itemId } } },
-            { session: transactionSession }
+            options()
           );
           if (res.matchedCount === 0) {
             throw new TripWriteError('NOT_FOUND');
           }
 
-          const dto = await findChecklistDto(checklistId, membership.tripId, transactionSession);
+          const dto = await findChecklistDto(checklistId, membership.tripId, options);
           if (!dto) throw new TripWriteError('NOT_FOUND');
 
           return dto;

@@ -15,7 +15,7 @@ import { BatchReview } from './BatchReview';
 import { DayReview, type Feedback } from './DayReview';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { referrer: 'same-origin', robots: { index: false, follow: false } };
+export const metadata = { robots: { index: false, follow: false } };
 
 export default async function ItineraryReviewPage({
   params,

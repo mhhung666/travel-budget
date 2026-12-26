@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import bcrypt from 'bcryptjs';
 import { createHmac, randomUUID } from 'node:crypto';
 import { errors, SignJWT, jwtVerify } from 'jose';
@@ -77,7 +78,7 @@ export async function memberTrips(
   db: mongo.Db,
   actorId: string,
   ids?: string[],
-  session?: mongo.ClientSession
+  options?: TransactionOptions
 ) {
   const rows = await db
     .collection('trips')
@@ -88,7 +89,7 @@ export async function memberTrips(
         ...(ids ? { _id: { $in: ids.map((id) => new mongo.ObjectId(id)) } } : {}),
       },
       {
-        session,
+        ...options?.(),
         projection: {
           name: 1,
           startDate: 1,
@@ -279,7 +280,7 @@ async function activeGrant(
   config: OAuthConfig,
   id: string,
   identity: string | { actorId: string },
-  session?: mongo.ClientSession,
+  options?: TransactionOptions,
   trace?: OAuthDiagnostic
 ) {
   trace?.refreshPhase('grant');
@@ -291,7 +292,7 @@ async function activeGrant(
       revokedAt: null,
       expiresAt: { $gt: new Date() },
     },
-    { session }
+    options?.()
   );
   if (!row) return rejected(trace, 'grant_inactive');
   if (trace) trace.grantGeneration = row.generation;
@@ -310,7 +311,7 @@ async function activeGrant(
     .collection('users')
     .findOne(
       { _id: new mongo.ObjectId(row.actorId), isVirtual: { $ne: true } },
-      { session, projection: { authVersion: 1 } }
+      { ...options?.(), projection: { authVersion: 1 } }
     );
   if (!user) return rejected(trace, 'user_unavailable');
   if ((user.authVersion ?? 0) !== row.authVersion) return rejected(trace, 'auth_version_changed');
@@ -323,18 +324,18 @@ export async function canReadItineraryDetails(
   grant: OAuthGrant,
   tripId: string,
   needed: readonly ('itinerary:attachments:read' | 'itinerary:confirmation:write')[],
-  session?: mongo.ClientSession
+  options?: TransactionOptions
 ) {
   const requestScopes = grant.trips.find((t) => t.tripId === tripId)?.scopes;
   if (!requestScopes || !needed.every((s) => hasScope(requestScopes, s))) return false;
   const config = oauthConfig();
   if (!config) return false;
-  const row = await activeGrant(db, config, grant.grantId, grant.clientId, session);
+  const row = await activeGrant(db, config, grant.grantId, grant.clientId, options);
   if (!row?.generation || row.actorId !== grant.actorId) return false;
   const current = row.allTripScopes ?? row.trips.find((t) => t.tripId === tripId)?.scopes;
   const ceiling = row.scope.split(' ');
   if (!current || !needed.every((s) => ceiling.includes(s) && hasScope(current, s))) return false;
-  const [member] = await memberTrips(db, grant.actorId, [tripId], session);
+  const [member] = await memberTrips(db, grant.actorId, [tripId], options);
   return !!member && (member.isAdmin || !needed.some(requiresAdmin));
 }
 // A write to the same authorization document serializes confirmation with revocation.
@@ -349,27 +350,28 @@ export async function draftGrant(
     tripId: string | null;
     direct?: boolean;
   },
-  session?: mongo.ClientSession,
+  options?: TransactionOptions,
   extra?: ExtraScope | readonly ExtraScope[]
 ) {
-  const row = await activeGrant(db, config, ref.grantId, ref.clientId, session);
+  const row = await activeGrant(db, config, ref.grantId, ref.clientId, options);
   if (!row || !row.generation || row.actorId !== ref.actorId) return null;
   if (!coversMutation(row, kind, ref, extra)) return null;
   if (kind === 'trip-create') {
     // A pending creation has no parent. Replaying the result still requires membership.
-    if (ref.tripId && !(await memberTrips(db, row.actorId, [ref.tripId], session)).length)
+    if (ref.tripId && !(await memberTrips(db, row.actorId, [ref.tripId], options)).length)
       return null;
-  } else if (row.allTripScopes !== undefined || kind === 'trip-settings') {
+  } else {
+    // Legacy per-trip consent is a scope ceiling, not proof of current membership.
     if (!ref.tripId) return null;
-    const [membership] = await memberTrips(db, row.actorId, [ref.tripId], session);
+    const [membership] = await memberTrips(db, row.actorId, [ref.tripId], options);
     if (!membership || (requiresAdmin(mutationScope(kind, ref.direct)) && !membership.isAdmin))
       return null;
   }
-  if (session) {
+  if (options) {
     const result = await grants(db).updateOne(
       { _id: row._id, revokedAt: null, expiresAt: { $gt: new Date() } },
       { $inc: { draftFence: 1 } },
-      { session }
+      options()
     );
     if (!result.matchedCount) return null;
   }
@@ -746,17 +748,17 @@ export async function resolveAccess(
       clientId: row.clientId,
     };
   }
-  const ids = row.trips.filter((t) => t.scopes.some(requiresAdmin)).map((t) => t.tripId);
-  if (ids.length) {
-    const admins = new Set(
-      (await memberTrips(db, row.actorId, ids)).filter((t) => t.isAdmin).map((t) => t.id)
-    );
-    for (const t of row.trips)
-      if (!admins.has(t.tripId)) t.scopes = t.scopes.filter((s) => !requiresAdmin(s));
-  }
+  const ids = row.trips.map((t) => t.tripId);
+  const memberships = await memberTrips(db, row.actorId, ids);
+  const roles = new Map(memberships.map((m) => [m.id, m.isAdmin]));
   return {
     actorId: row.actorId,
-    trips: row.trips,
+    trips: row.trips
+      .filter(({ tripId }) => roles.has(tripId))
+      .map(({ tripId, scopes }) => ({
+        tripId,
+        scopes: roles.get(tripId) ? scopes : scopes.filter((scope) => !requiresAdmin(scope)),
+      })),
     grantId: row._id,
     clientId: row.clientId,
   };

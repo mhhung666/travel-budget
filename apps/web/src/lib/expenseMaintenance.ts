@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { activityBelongsToDay } from './activityExpenses';
 import { z } from 'zod';
 import { confirmedExpenseShares } from './expenseSplitConfirmation';
@@ -172,7 +173,7 @@ export function webExpenseRevision(
 }
 async function contextInSnapshot(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  opts: TransactionOptions,
   tripId: string,
   expenseId: string,
   secret: string
@@ -187,10 +188,10 @@ async function contextInSnapshot(
 > {
   const parent = await db
     .collection<Parent>('trips')
-    .findOne({ _id: new mongo.ObjectId(tripId) }, { session });
+    .findOne({ _id: new mongo.ObjectId(tripId) }, opts());
   const raw = await db
     .collection<RawExpense>('expenses')
-    .findOne({ _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) }, { session });
+    .findOne({ _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) }, opts());
   if (!raw || !parent) return null;
   const base = authorizeLedger(parent).baseCurrency;
   assertUnit(raw, base);
@@ -206,7 +207,7 @@ async function contextInSnapshot(
           ],
         },
       },
-      { session, projection: { displayName: 1, isVirtual: 1 } }
+      { ...opts(), projection: { displayName: 1, isVirtual: 1 } }
     )
     .toArray();
   const virtual = new Map(users.map((u) => [u._id.toString(), u.isVirtual === true]));
@@ -348,8 +349,8 @@ export function readAssistantExpense(
   secret: string,
   includeActivity = false
 ) {
-  return withTripReadInDatabase(db, tripId, actorId, async (session) => {
-    const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
+  return withTripReadInDatabase(db, tripId, actorId, async (_, opts) => {
+    const current = await contextInSnapshot(db, opts, tripId, expenseId, secret);
     if (!current) return null;
     return {
       tripId,
@@ -371,8 +372,8 @@ export function readExpenseEditContext(
   expenseId: string,
   secret: string
 ) {
-  return withTripWriteInDatabase(db, tripId, actorId, async (session) => {
-    const context = await contextInSnapshot(db, session, tripId, expenseId, secret);
+  return withTripWriteInDatabase(db, tripId, actorId, async (_, opts) => {
+    const context = await contextInSnapshot(db, opts, tripId, expenseId, secret);
     if (!context) throw new TripEntryError('NOT_FOUND');
     const {
       activityId,
@@ -477,7 +478,7 @@ export async function maintainExpense(
   secret: string,
   cleanup = cleanupRetiredBlobs,
   onReceipt?: (
-    session: mongo.ClientSession,
+    options: TransactionOptions,
     committed: boolean,
     meta?: {
       revision?: string;
@@ -516,14 +517,14 @@ export async function maintainExpense(
   );
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
-      const accepted = await withTripWriteInDatabase(db, tripId, actorId, (session) =>
-        withExpenseReceipt(db, session, request, async () => {
-          const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
+      const accepted = await withTripWriteInDatabase(db, tripId, actorId, (_, opts) =>
+        withExpenseReceipt(db, opts, request, async () => {
+          const current = await contextInSnapshot(db, opts, tripId, expenseId, secret);
           const reject = async (
             code:
               'RESOURCE_GONE' | 'RESOURCE_CHANGED' | 'VALIDATION_ERROR' | 'LEDGER_CURRENCY_MISMATCH'
           ) => {
-            await onReceipt?.(session, false);
+            await onReceipt?.(opts, false);
             return {
               terminal: { status: 'rejected' as const, operation, tripId, code },
               keys: [],
@@ -543,14 +544,14 @@ export async function maintainExpense(
                   _id: { $in: nextItineraryDayIds.map((id) => new mongo.ObjectId(id)) },
                   trip: new mongo.ObjectId(tripId),
                 },
-                { session }
+                opts()
               );
               if (matchedDays !== nextItineraryDayIds.length) return reject('VALIDATION_ERROR');
             }
             const link = basicEmpty
               ? undefined
               : (input as ExpenseUpdateV2Input).changes.itinerary_activity;
-            if (link && !(await activityBelongsToDay(db, tripId, link, session)))
+            if (link && !(await activityBelongsToDay(db, tripId, link, opts())))
               return reject('RESOURCE_CHANGED');
             let set: Record<string, unknown> | null;
             if (basicEmpty) {
@@ -574,12 +575,12 @@ export async function maintainExpense(
               .updateOne(
                 { _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) },
                 { $set: set, ...(link === null ? { $unset: { itineraryActivity: '' } } : {}) },
-                { session }
+                opts()
               );
           } else {
-            keys = await deleteExpenseRecords(db, session, tripId, expenseId);
+            keys = await deleteExpenseRecords(db, opts, tripId, expenseId);
           }
-          await recordExpenseActivity(db, session, {
+          await recordExpenseActivity(db, opts, {
             tripId,
             actorId,
             actorName: current.options.members.find((m) => m.id === actorId)?.displayName ?? '',
@@ -588,9 +589,9 @@ export async function maintainExpense(
           });
           const next =
             operation === 'expense.update'
-              ? await contextInSnapshot(db, session, tripId, expenseId, secret)
+              ? await contextInSnapshot(db, opts, tripId, expenseId, secret)
               : null;
-          await onReceipt?.(session, true, {
+          await onReceipt?.(opts, true, {
             revision: next?.revision,
             before: current.expense,
             beforeItineraryDayIds: current.itineraryDayIds,
@@ -681,7 +682,7 @@ export async function restoreExpense(
   expenseId: string,
   body: unknown,
   secret: string,
-  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
+  onReceipt?: (options: TransactionOptions, committed: boolean) => Promise<void>
 ): Promise<ExpenseMutationResult> {
   const parsed = restoreExpenseInputSchema.safeParse(body);
   if (!parsed.success) throw new TripEntryError('VALIDATION_ERROR');
@@ -692,11 +693,11 @@ export async function restoreExpense(
   );
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
-      const accepted = await withTripWriteInDatabase(db, tripId, actorId, (session) =>
-        withExpenseReceipt(db, session, request, async () => {
+      const accepted = await withTripWriteInDatabase(db, tripId, actorId, (_, opts) =>
+        withExpenseReceipt(db, opts, request, async () => {
           if (ledgerMismatch() || currentLedger().baseCurrency !== input.base_currency)
             throw new TripEntryError('LEDGER_CURRENCY_MISMATCH');
-          const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
+          const current = await contextInSnapshot(db, opts, tripId, expenseId, secret);
           if (!current) throw new TripEntryError('RESOURCE_GONE');
           if (current.revision !== input.expected_revision)
             throw new TripEntryError('RESOURCE_CHANGED');
@@ -766,7 +767,7 @@ export async function restoreExpense(
           }
           const link = input.previous.itineraryActivity;
           if (link) {
-            if (!(await activityBelongsToDay(db, tripId, link, session)))
+            if (!(await activityBelongsToDay(db, tripId, link, opts())))
               throw new TripEntryError('RESOURCE_CHANGED');
             set.itineraryActivity = new mongo.ObjectId(link.activityId);
           }
@@ -777,7 +778,7 @@ export async function restoreExpense(
                   _id: { $in: input.previous.itineraryDayIds.map((id) => new mongo.ObjectId(id)) },
                   trip: new mongo.ObjectId(tripId),
                 },
-                { session }
+                opts()
               );
               if (matchedDays !== input.previous.itineraryDayIds.length)
                 throw new TripEntryError('VALIDATION_ERROR');
@@ -790,17 +791,17 @@ export async function restoreExpense(
             .updateOne(
               { _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) },
               { $set: set, ...(link === null ? { $unset: { itineraryActivity: '' } } : {}) },
-              { session }
+              opts()
             );
-          await recordExpenseActivity(db, session, {
+          await recordExpenseActivity(db, opts, {
             tripId,
             actorId,
             actorName: current.options.members.find((m) => m.id === actorId)?.displayName ?? '',
             type: 'expense_updated',
             meta: { expense_id: expenseId, description },
           });
-          const next = await contextInSnapshot(db, session, tripId, expenseId, secret);
-          await onReceipt?.(session, true);
+          const next = await contextInSnapshot(db, opts, tripId, expenseId, secret);
+          await onReceipt?.(opts, true);
           return {
             terminal: {
               status: 'committed' as const,
@@ -840,7 +841,7 @@ export async function attachExpenseReceipts(
     attachments: { key: string; contentType: string; size: number }[];
   },
   secret: string,
-  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
+  onReceipt?: (options: TransactionOptions, committed: boolean) => Promise<void>
 ): Promise<ExpenseMutationResult> {
   if (!input.attachments.length || input.attachments.length > 10)
     throw new TripEntryError('VALIDATION_ERROR');
@@ -851,14 +852,14 @@ export async function attachExpenseReceipts(
   );
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
-      const accepted = await withTripWriteInDatabase(db, tripId, actorId, (session) =>
-        withExpenseReceipt(db, session, request, async () => {
-          const current = await contextInSnapshot(db, session, tripId, expenseId, secret);
+      const accepted = await withTripWriteInDatabase(db, tripId, actorId, (session, opts) =>
+        withExpenseReceipt(db, opts, request, async () => {
+          const current = await contextInSnapshot(db, opts, tripId, expenseId, secret);
           const reject = async (
             code:
               'RESOURCE_GONE' | 'RESOURCE_CHANGED' | 'VALIDATION_ERROR' | 'LEDGER_CURRENCY_MISMATCH'
           ) => {
-            await onReceipt?.(session, false);
+            await onReceipt?.(opts, false);
             return {
               terminal: {
                 status: 'rejected' as const,
@@ -879,7 +880,7 @@ export async function attachExpenseReceipts(
             .collection<RawExpense>('expenses')
             .findOne(
               { _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) },
-              { session, projection: { attachments: 1 } }
+              { ...opts(), projection: { attachments: 1 } }
             );
           if (!raw) return reject('RESOURCE_GONE');
           const existingKeys = new Set((raw.attachments ?? []).map((a) => a.key));
@@ -888,7 +889,8 @@ export async function attachExpenseReceipts(
           await assertBlobsAvailable(
             db,
             session,
-            toAdd.map((a) => a.key)
+            toAdd.map((a) => a.key),
+            opts
           );
           if (toAdd.length) {
             await db
@@ -896,18 +898,18 @@ export async function attachExpenseReceipts(
               .updateOne(
                 { _id: new mongo.ObjectId(expenseId), trip: new mongo.ObjectId(tripId) },
                 { $push: { attachments: { $each: toAdd } } } as mongo.Document,
-                { session }
+                opts()
               );
           }
-          await recordExpenseActivity(db, session, {
+          await recordExpenseActivity(db, opts, {
             tripId,
             actorId,
             actorName: current.options.members.find((m) => m.id === actorId)?.displayName ?? '',
             type: 'expense_updated',
             meta: { expense_id: expenseId, description: current.expense.description },
           });
-          const next = await contextInSnapshot(db, session, tripId, expenseId, secret);
-          await onReceipt?.(session, true);
+          const next = await contextInSnapshot(db, opts, tripId, expenseId, secret);
+          await onReceipt?.(opts, true);
           return {
             terminal: {
               status: 'committed' as const,
@@ -991,7 +993,7 @@ export const updateExpenseForActor = async (
         mongoose.connection.db!,
         tripId,
         actorId,
-        (session) => readExpenseReceipt(mongoose.connection.db!, session, request)
+        (_, opts) => readExpenseReceipt(mongoose.connection.db!, opts, request)
       );
       if (previous?.status === 'rejected')
         return { success: false, error: previous.code, code: previous.code };
@@ -1017,11 +1019,11 @@ export const updateExpenseForActor = async (
             attachments.filter((a) => !initialKeys.has(a.key))
           );
     if (!verified) return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
-    const { keys, terminal } = await withTripWrite(tripId, actorId, (transactionSession) =>
-      withExpenseReceipt(mongoose.connection.db!, transactionSession, request, async () => {
+    const { keys, terminal } = await withTripWrite(tripId, actorId, (transactionSession, opts) =>
+      withExpenseReceipt(mongoose.connection.db!, opts, request, async () => {
         // 讀取目前值（同時作為 existence check）
         const current = await Expense.findOne({ _id: expenseId, trip: tripId })
-          .session(transactionSession)
+          .setOptions(opts())
           .select(revisionProjection)
           .lean<{
             originalAmount: number;
@@ -1040,7 +1042,7 @@ export const updateExpenseForActor = async (
         const unit = validation.data.base_currency!;
         const body = validation.data;
         const parent = await Trip.findById(tripId)
-          .session(transactionSession)
+          .setOptions(opts())
           .select('members baseCurrency')
           .lean();
         const revision = current
@@ -1055,7 +1057,7 @@ export const updateExpenseForActor = async (
               mongoose.connection.db!,
               tripId,
               itinerary_activity,
-              transactionSession
+              opts()
             )))
         ) {
           return {
@@ -1124,7 +1126,7 @@ export const updateExpenseForActor = async (
 
         // 關聯行程日（可複選）：欄位出現才處理；傳空陣列可清除關聯，傳的 id 須全屬本 trip。
         if (itinerary_day_ids !== undefined) {
-          if (!(await itineraryDaysBelongToTrip(tripId, itinerary_day_ids, transactionSession))) {
+          if (!(await itineraryDaysBelongToTrip(tripId, itinerary_day_ids, opts))) {
             throw new TripWriteError('VALIDATION_ERROR');
           }
           set.itineraryDays = [...new Set(itinerary_day_ids)];
@@ -1183,7 +1185,8 @@ export const updateExpenseForActor = async (
           await assertBlobsAvailable(
             mongoose.connection.db!,
             transactionSession,
-            attachments.map((a) => a.key)
+            attachments.map((a) => a.key),
+            opts
           );
         await Expense.updateOne(
           { _id: expenseId, trip: tripId },
@@ -1191,10 +1194,16 @@ export const updateExpenseForActor = async (
             $set: set,
             ...(itinerary_activity === null ? { $unset: { itineraryActivity: '' } } : {}),
           },
-          { session: transactionSession }
+          opts()
         );
 
-        await retireUnreferencedBlobs(mongoose.connection.db!, transactionSession, tripId, removed);
+        await retireUnreferencedBlobs(
+          mongoose.connection.db!,
+          transactionSession,
+          tripId,
+          removed,
+          opts
+        );
         const terminal: Terminal = {
           status: 'committed',
           operation: 'expense.update',
@@ -1206,7 +1215,7 @@ export const updateExpenseForActor = async (
               getEnv().JWT_SECRET,
               tripId,
               (await Expense.findOne({ _id: expenseId, trip: tripId })
-                .session(transactionSession)
+                .setOptions(opts())
                 .select(revisionProjection)
                 .lean())!,
               parent!.members
@@ -1214,7 +1223,7 @@ export const updateExpenseForActor = async (
           },
         };
         const db = mongoose.connection.db!;
-        await recordExpenseActivity(db, transactionSession, {
+        await recordExpenseActivity(db, opts, {
           tripId,
           actorId,
           type: 'expense_updated',
@@ -1254,7 +1263,7 @@ export const deleteExpenseForActor = async (
   confirmation?: { client_request_id: string; expected_revision: string; base_currency: string }
 ): Promise<ActionResult<{ message: string }>> => {
   try {
-    const { terminal, keys } = await withTripWrite(tripId, actorId, async (transactionSession) => {
+    const { terminal, keys } = await withTripWrite(tripId, actorId, async (_, opts) => {
       if (
         !confirmation ||
         !z.string().uuid().safeParse(confirmation.client_request_id).success ||
@@ -1272,14 +1281,14 @@ export const deleteExpenseForActor = async (
           input: confirmation,
         }
       );
-      return withExpenseReceipt(db, transactionSession, request, async () => {
+      return withExpenseReceipt(db, opts, request, async () => {
         const doc = await Expense.findOne({ _id: expenseId, trip: tripId })
-          .session(transactionSession)
+          .setOptions(opts())
           .select(revisionProjection)
           .lean<{ attachments?: { key: string }[]; description?: string }>();
 
         const parent = await Trip.findById(tripId)
-          .session(transactionSession)
+          .setOptions(opts())
           .select('members baseCurrency')
           .lean();
         const code =
@@ -1296,8 +1305,8 @@ export const deleteExpenseForActor = async (
             keys: [],
             terminal: { status: 'rejected', operation: 'expense.delete', tripId, code },
           };
-        const keys = await deleteExpenseRecords(db, transactionSession, tripId, expenseId);
-        await recordExpenseActivity(db, transactionSession, {
+        const keys = await deleteExpenseRecords(db, opts, tripId, expenseId);
+        await recordExpenseActivity(db, opts, {
           tripId,
           actorId,
           type: 'expense_deleted',

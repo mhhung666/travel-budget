@@ -35,7 +35,9 @@ const withSerwist = withSerwistInit({
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
-  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  // Same-origin monitoring requests must not carry invite, trip or OAuth URLs.
+  // Preserve Origin for form POSTs, which is required for consent and Server Actions.
+  { key: 'Referrer-Policy', value: 'strict-origin' },
   { key: 'X-DNS-Prefetch-Control', value: 'on' },
   { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
 ];

@@ -10,10 +10,14 @@ const friendshipFind = vi.fn();
 const notify = vi.fn();
 const logActivity = vi.fn();
 
+const transaction = { session: {}, signal: new AbortController().signal, maxTimeMS: 20_000 };
 vi.mock('@/lib/tripWriteTransaction', async (original) => ({
   ...(await original<typeof import('@/lib/tripWriteTransaction')>()),
-  withTripWrite: (_trip: string, _actor: string, write: (session: unknown) => Promise<unknown>) =>
-    write(undefined),
+  withTripWrite: (
+    _trip: string,
+    _actor: string,
+    write: (session: unknown, options: () => typeof transaction) => Promise<unknown>
+  ) => write(transaction.session, () => transaction),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
@@ -67,7 +71,7 @@ const TRIP_ID = '507f1f77bcf86cd799439021';
 
 function chainSelectLean(returnValue: unknown) {
   const query = {
-    session: () => query,
+    setOptions: () => query,
     select: () => ({ lean: () => Promise.resolve(returnValue) }),
   };
   return query;

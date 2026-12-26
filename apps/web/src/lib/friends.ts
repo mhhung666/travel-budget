@@ -127,7 +127,7 @@ export async function acceptFriend(actorId: string, friendshipId: string) {
   const updated = await Friendship.findOneAndUpdate(
     { _id: friendshipId, recipient: actorId, status: 'pending' },
     { $set: { status: 'accepted' } },
-    { new: true }
+    { returnDocument: 'after' }
   )
     .select('requester')
     .lean<{ requester: { toString(): string } } | null>();

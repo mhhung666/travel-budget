@@ -1,13 +1,12 @@
 import type { Metadata, Viewport } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getLocale } from 'next-intl/server';
-import { SpeedInsights } from '@vercel/speed-insights/next';
-import { Analytics } from '@vercel/analytics/next';
 import { Inter } from 'next/font/google';
 import { ThemeProvider } from '@/components/theme-provider';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 import { Toaster } from '@/components/ui/toaster';
 import { OfflineBanner } from '@/components/OfflineBanner';
+import { WebVitals } from '@/components/WebVitals';
 import { SwUpdateToast } from '@/components/pwa/SwUpdateToast';
 import { getSession } from '@/lib/auth';
 import './globals.css';
@@ -79,8 +78,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </ThemeProvider>
           </QueryProvider>
         </NextIntlClientProvider>
-        <SpeedInsights />
-        <Analytics />
+        <WebVitals />
       </body>
     </html>
   );

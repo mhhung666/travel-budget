@@ -15,7 +15,7 @@ import { TripWriteError } from '@/lib/tripWriteTransaction';
 import { UndoForm, type Feedback } from './UndoForm';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { referrer: 'same-origin', robots: { index: false, follow: false } };
+export const metadata = { robots: { index: false, follow: false } };
 
 type Props = {
   params: Promise<{ source: string; id: string }>;

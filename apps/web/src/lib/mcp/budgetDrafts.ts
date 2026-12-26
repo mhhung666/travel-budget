@@ -251,13 +251,13 @@ export async function decideBudget(db: mongo.Db, identity: ReviewIdentity, data:
   )
     return 'invalid';
   return withLedgerV2(() =>
-    withTripWriteInDatabase(db, tripId, actorId, async (session) => {
+    withTripWriteInDatabase(db, tripId, actorId, async (_, options) => {
       const key = { _id: id, actorId, tripId, operationId };
-      const draft = await drafts(db).findOne(key, { session });
+      const draft = await drafts(db).findOne(key, options());
       if (
         !draft ||
         !!draft.direct !== (data === null) ||
-        !(await draftGrant(db, config, 'budget', draft, session))
+        !(await draftGrant(db, config, 'budget', draft, options))
       )
         throw new TripWriteError('FORBIDDEN');
       // The receipt, budget and final status commit together. A retry always observes the same outcome.
@@ -274,7 +274,7 @@ export async function decideBudget(db: mongo.Db, identity: ReviewIdentity, data:
           expected_revision: draft.proposal.expectedRevision,
           base_currency: draft.proposal.baseCurrency,
         });
-        const terminal = await writeBudgetInTripTransaction(db, session, actorId, tripId, body);
+        const terminal = await writeBudgetInTripTransaction(db, options, actorId, tripId, body);
         next = terminal.status === 'committed' ? 'applied' : 'conflict';
         if (next === 'applied') {
           const currency = draft.proposal.baseCurrency;
@@ -305,7 +305,7 @@ export async function decideBudget(db: mongo.Db, identity: ReviewIdentity, data:
       const result = await drafts(db).updateOne(
         { ...key, status: 'pending', expiresAt: { $gt: new Date() } },
         { $set: { status: next, decidedAt: new Date(), ...(audit && { audit }) } },
-        { session }
+        options()
       );
       if (!result.matchedCount) throw new TripWriteError('CONFLICT');
       return next;

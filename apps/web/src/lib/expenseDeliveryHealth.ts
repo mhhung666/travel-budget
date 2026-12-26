@@ -1,3 +1,4 @@
+import { mongoOperationLimits } from './mongoDeadline';
 import type { mongo } from 'mongoose';
 
 /** Bounded-time aggregate for operators. Never return event contents, recipients or raw errors. */
@@ -19,7 +20,7 @@ export async function expenseDeliveryHealth(db: mongo.Db) {
           },
         },
       ],
-      { readPreference: 'primary', maxTimeMS: 2_000, timeoutMS: 2_000 }
+      { readPreference: 'primary', ...mongoOperationLimits(2_000) }
     )
     .toArray();
   const counts = { pending: 0, leased: 0, done: 0, dead: 0 };

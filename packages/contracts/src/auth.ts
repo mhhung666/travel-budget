@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { clientRequestIdSchema, currencyCodeSchema, idSchema } from './primitives.ts';
+import {
+  clientRequestIdSchema,
+  currencyCodeSchema,
+  idSchema,
+  utcTimestampSchema,
+} from './primitives.ts';
 
 export const loginInput = z
   .object({ username: z.string().min(1).max(200), password: z.string().min(1).max(1024) })
@@ -113,7 +118,7 @@ export const friendItemSchema = z
     status: z.enum(['pending', 'accepted']),
     requestedByMe: z.boolean(),
     user: userSchema.extend({ avatarUrl: z.string().nullable() }).strict(),
-    createdAt: z.iso.datetime(),
+    createdAt: utcTimestampSchema,
   })
   .strict();
 export const friendsSchema = z

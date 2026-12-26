@@ -1,10 +1,6 @@
 appId: ${MAESTRO_APP_ID}
 ---
-- tapOn:
-    id: trip-${MAESTRO_SHARED_TRIP}
-    # The top of a large-text card is visible before its off-screen center.
-    point: '50%,10%'
-- runFlow: show-overview.yaml
+- runFlow: open-shared-overview.yaml
 - scrollUntilVisible:
     element:
       id: trip-my-spent
@@ -17,16 +13,18 @@ appId: ${MAESTRO_APP_ID}
 - assertVisible: ${BALANCE_LABEL}
 - assertVisible:
     id: trip-balance
-    text: 'TWD[ \u00a0]50\.01'
+    text: 'NT[$]50\.01'
 - scrollUntilVisible:
     element:
       id: trip-group-spent
 - assertVisible:
     id: trip-group-spent
-    text: 'TWD[ \u00a0]100\.01'
+    text: 'NT[$]100\.01'
+# At the largest iOS text size, the details section is several screens below the totals.
 - scrollUntilVisible:
     element:
       id: trip-budget
+    timeout: 60000
 - assertVisible:
     id: trip-budget
     text: ${BUDGET}

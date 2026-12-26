@@ -27,6 +27,10 @@ export const MONGO_POOL_OPTIONS = {
   bufferCommands: false,
   maxPoolSize: 10,
   maxIdleTimeMS: 60_000,
+  // Driver 7.8 removed client-side operation timeouts. Bound each network stage.
+  serverSelectionTimeoutMS: 20_000,
+  waitQueueTimeoutMS: 20_000,
+  socketTimeoutMS: 20_000,
 } as const;
 
 /**

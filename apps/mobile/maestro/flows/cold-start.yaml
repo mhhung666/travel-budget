@@ -12,5 +12,5 @@ appId: ${MAESTRO_APP_ID}
 - openLink: ${MAESTRO_EXPO_URL}
 - extendedWaitUntil:
     visible:
-      id: 'logout|login-username'
+      id: 'nav-me|global-navigation-menu|login-username'
     timeout: 60000

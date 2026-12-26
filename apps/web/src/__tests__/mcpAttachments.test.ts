@@ -372,9 +372,9 @@ beforeEach(() => {
     async (
       _cmd: unknown,
       _after: unknown,
-      onReceipt?: (s: typeof session, ok: boolean) => Promise<void>
+      onReceipt?: (options: () => { session: typeof session }, ok: boolean) => Promise<void>
     ) => {
-      await onReceipt?.(session, true);
+      await onReceipt?.(() => ({ session }), true);
       return { replayed: false, data: { id: expenseId } };
     }
   );
@@ -386,9 +386,9 @@ beforeEach(() => {
       _expense: unknown,
       _input: unknown,
       _secret: unknown,
-      onReceipt?: (s: typeof session, ok: boolean) => Promise<void>
+      onReceipt?: (options: () => { session: typeof session }, ok: boolean) => Promise<void>
     ) => {
-      await onReceipt?.(session, true);
+      await onReceipt?.(() => ({ session }), true);
       return { tripId, expenseId, revision: 'c'.repeat(64) };
     }
   );
@@ -1156,12 +1156,26 @@ describe('itinerary attachments and expiry cleanup', () => {
       expiresAt: new Date(now.getTime() + 1800_000),
       purgeAt: new Date(now.getTime() + 86400_000),
     });
+    mocks.retireUnreferencedBlobs.mockImplementationOnce(
+      async (_db, _session, _trip, _keys, operation) => {
+        const limits = operation();
+        expect(limits.session).toBe(session);
+        expect(limits.signal).toBeInstanceOf(AbortSignal);
+        expect(limits.maxTimeMS).toBeGreaterThan(0);
+        expect(limits.maxTimeMS).toBeLessThanOrEqual(20_000);
+        return [];
+      }
+    );
     expect(await expireMcpAttachmentUploads(db, { now })).toBe(1);
     expect(uploadDocs.get(expiredId)?.status).toBe('retired');
     expect(uploadDocs.get(liveId)?.status).toBe('pending');
-    expect(mocks.retireUnreferencedBlobs).toHaveBeenCalledWith(db, session, tripId, [
-      `receipts/${tripId}/stale.jpg`,
-    ]);
+    expect(mocks.retireUnreferencedBlobs).toHaveBeenCalledWith(
+      db,
+      session,
+      tripId,
+      [`receipts/${tripId}/stale.jpg`],
+      expect.any(Function)
+    );
   });
 });
 

@@ -1,0 +1,12 @@
+appId: ${MAESTRO_APP_ID}
+---
+# A partially visible card may be behind the bottom navigation or its Add shortcut.
+- scrollUntilVisible:
+    element:
+      id: trip-${MAESTRO_SHARED_TRIP}
+    visibilityPercentage: 50
+    centerElement: true
+- tapOn:
+    id: trip-${MAESTRO_SHARED_TRIP}
+    point: '30%,40%'
+- runFlow: show-overview.yaml

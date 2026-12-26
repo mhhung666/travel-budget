@@ -1,3 +1,4 @@
+import { mongoOperationLimits } from './mongoDeadline';
 import { randomUUID } from 'node:crypto';
 import type { mongo } from 'mongoose';
 import type { ExpensePushSweep } from './expensePushSweep';
@@ -40,7 +41,10 @@ export function initialExpenseDeliveryState(): ExpenseDeliveryState {
  * lease 只保護 DB 狀態，不能阻止已失去 lease 的程序完成外部 HTTP 請求。
  */
 export function createExpenseDeliveryQueue(collection: mongo.Collection<ExpenseDeliveryRecord>) {
-  const options = { maxTimeMS: 2_000, timeoutMS: 2_000, writeConcern: { w: 'majority' as const } };
+  const options = () => ({
+    ...mongoOperationLimits(2_000),
+    writeConcern: { w: 'majority' as const },
+  });
   const activeLease = (_id: mongo.ObjectId, token: string) => ({
     _id,
     'expenseDelivery.status': 'leased' as const,
@@ -69,7 +73,7 @@ export function createExpenseDeliveryQueue(collection: mongo.Collection<ExpenseD
           },
         ],
         {
-          ...options,
+          ...options(),
           returnDocument: 'after',
           includeResultMetadata: false,
           sort: { 'expenseDelivery.availableAt': 1, _id: 1 },
@@ -89,7 +93,7 @@ export function createExpenseDeliveryQueue(collection: mongo.Collection<ExpenseD
             },
           },
         ],
-        options
+        options()
       );
       return result.matchedCount === 1;
     },
@@ -107,7 +111,7 @@ export function createExpenseDeliveryQueue(collection: mongo.Collection<ExpenseD
             },
           },
         ],
-        options
+        options()
       );
       return result.matchedCount === 1;
     },
@@ -168,7 +172,7 @@ export function createExpenseDeliveryQueue(collection: mongo.Collection<ExpenseD
             },
           },
         ],
-        options
+        options()
       );
       return result.matchedCount === 1;
     },
@@ -194,7 +198,7 @@ export function createExpenseDeliveryQueue(collection: mongo.Collection<ExpenseD
             },
           },
         ],
-        options
+        options()
       );
       return result.matchedCount === 1;
     },
@@ -214,7 +218,7 @@ export function createExpenseDeliveryQueue(collection: mongo.Collection<ExpenseD
             },
           },
         ],
-        options
+        options()
       );
       return result.matchedCount === 1;
     },
@@ -238,7 +242,7 @@ export function createExpenseDeliveryQueue(collection: mongo.Collection<ExpenseD
           },
         ],
         {
-          ...options,
+          ...options(),
           returnDocument: 'after',
           includeResultMetadata: false,
           sort: { 'expenseDelivery.availableAt': 1, _id: 1 },

@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { activityBelongsToDay } from './activityExpenses';
 import { confirmedExpenseShares } from './expenseSplitConfirmation';
 import { isSupportedCurrency } from '@/constants/currencies';
@@ -8,7 +9,7 @@ import {
   LedgerError,
   parseLedgerInput,
 } from './ledger';
-import mongoose, { Types, type mongo } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import { MAX_EXPENSE_AMOUNT, isCentShare } from '@travel-budget/contracts';
 import { assertBlobsAvailable } from '@/lib/blobReferences';
 import { allocateMoney, roundMoney, SPLIT_TOLERANCE } from '@/lib/money';
@@ -79,13 +80,14 @@ export function allocateShares(splits: { share_amount: number }[], amount: numbe
 export async function itineraryDaysBelongToTrip(
   tripId: string,
   dayIds: string[] | null | undefined,
-  transactionSession: mongo.ClientSession
+  options: TransactionOptions
 ): Promise<boolean> {
   const unique = [...new Set(dayIds ?? [])];
   if (unique.length === 0) return true;
-  const count = await ItineraryDay.countDocuments({ _id: { $in: unique }, trip: tripId }).session(
-    transactionSession
-  );
+  const count = await ItineraryDay.countDocuments({
+    _id: { $in: unique },
+    trip: tripId,
+  }).setOptions(options());
   return count === unique.length;
 }
 
@@ -184,7 +186,7 @@ export async function createExpenseForActor(
   { tripId, actorId, input }: CreateExpenseCommand,
   afterResponse: AfterResponse,
   // Optional linked review must commit or abort with the receipt.
-  onReceipt?: (session: mongo.ClientSession, committed: boolean) => Promise<void>
+  onReceipt?: (options: TransactionOptions, committed: boolean) => Promise<void>
 ): Promise<CreateExpenseResult> {
   input = parseLedgerInput(createExpenseSchema, input);
   if (!input.base_currency) throw new TripWriteError('VALIDATION_ERROR');
@@ -221,10 +223,10 @@ export async function createExpenseForActor(
   }
 
   const background = await prepareExpenseBackgroundWrite();
-  const result = await withTripWrite(tripId, actorId, async (transactionSession) => {
+  const result = await withTripWrite(tripId, actorId, async (transactionSession, opts) => {
     const saved = await withExpenseCreateRequest(
       mongoose.connection.db!,
-      transactionSession,
+      opts,
       request,
       async () => {
         if (ledgerMismatch()) return { rejected: 'LEDGER_CURRENCY_MISMATCH' as const };
@@ -238,7 +240,7 @@ export async function createExpenseForActor(
             throw new TripWriteError('VALIDATION_ERROR');
           // Validate payer and split members are trip members
           trip = await Trip.findById(tripId)
-            .session(transactionSession)
+            .setOptions(opts())
             .select('name hashCode members expenseDeliveryDeleting')
             .lean<{
               name: string;
@@ -268,7 +270,7 @@ export async function createExpenseForActor(
           }
           if (input.split) {
             const people = await User.find({ _id: { $in: [...memberIds] } })
-              .session(transactionSession)
+              .setOptions(opts())
               .select('_id')
               .lean<{ _id: Types.ObjectId }[]>();
             const existing = new Set(people.map((p) => p._id.toString()));
@@ -292,12 +294,12 @@ export async function createExpenseForActor(
               mongoose.connection.db!,
               tripId,
               itinerary_activity,
-              transactionSession
+              opts()
             ))
           )
             throw new TripWriteError('VALIDATION_ERROR');
           // 關聯行程日（可複選，若有）須全部屬本 trip
-          if (!(await itineraryDaysBelongToTrip(tripId, itinerary_day_ids, transactionSession))) {
+          if (!(await itineraryDaysBelongToTrip(tripId, itinerary_day_ids, opts))) {
             throw new TripWriteError('VALIDATION_ERROR');
           }
         } catch (error) {
@@ -314,7 +316,7 @@ export async function createExpenseForActor(
             $in: [...new Set([actorId, payer_id, ...splits.map((split) => split.user_id)])],
           },
         })
-          .session(transactionSession)
+          .setOptions(opts())
           .select('username displayName')
           .lean<
             {
@@ -342,9 +344,12 @@ export async function createExpenseForActor(
         await assertBlobsAvailable(
           mongoose.connection.db!,
           transactionSession,
-          attachmentDocs.map((a) => a.key)
+          attachmentDocs.map((a) => a.key),
+          opts
         );
-        const [created] = await Expense.create(
+        // Mongoose create/save drops the signal. insertMany keeps validation
+        // and passes the deadline to the driver. Expense has no save hooks.
+        const [created] = await Expense.insertMany(
           [
             {
               ...(background
@@ -375,7 +380,7 @@ export async function createExpenseForActor(
               tags: [...new Set(tags ?? [])],
             },
           ],
-          { session: transactionSession }
+          opts()
         );
 
         const person = (id: string) =>
@@ -398,7 +403,7 @@ export async function createExpenseForActor(
         return { data, trip, memberIds };
       }
     );
-    if (!saved.replayed) await onReceipt?.(transactionSession, !('rejected' in saved));
+    if (!saved.replayed) await onReceipt?.(opts, !('rejected' in saved));
     return saved;
   });
   if ('rejected' in result && result.rejected) throw new LedgerError(result.rejected);

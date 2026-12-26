@@ -49,7 +49,7 @@ target 為嚴格互斥的 `{ date, expected_start_date, expected_end_date }` 或
 
 2B／2C 已透過既有 TripEntry／pending_mutation 接入日及活動恢復：確認後先持久保存環境／帳號／旅行／原 UUID／凍結 body，再送出；結果不明先查同 UUID，只有 not_found 可重送原 body，不能換 UUID、捨棄未知操作或從目前資料推論成功。not_found 不證明從未送出；查詢與尚在執行的提交可能交錯，但原 UUID 再送由交易 fence／receipt 唯一 `_id = actor:UUID` 保證一次。已提交／拒絕結果不 TTL 到期，重播先讀 receipt，再看活動是否仍存在；終局只保存結果 ID／revision，不保存私人成文內容。帳號／旅行不符不會取得他人的 receipt；換帳號／登出／429 仍須沿用既有隔離與等待守衛。
 
-編輯 context 與影響摘要採同一授權 snapshot，按三個 collection 批次讀取、無逐日 N+1；查詢與寫入的完整游標使用 per-operation CSOT 共用 20 秒期限（包括重試與 commit），避免 MongoDB driver 7.2 在非 awaitData getMore 帶 maxTimeMS 的相容性錯誤。新寫入仍共用 trip fence，和既有 Web 管理、相片／支出關聯寫入協調。
+編輯 context 與影響摘要採同一授權 snapshot，按三個 collection 批次讀取、無逐日 N+1。查詢與寫入的游標及交易重試共用 20 秒期限，提交另有伺服器端時限，詳見 [Web API 說明](../../web/docs/MOBILE_API.md#g4b-搜尋與分析)。新寫入仍共用 trip fence，和既有 Web 管理、相片／支出關聯寫入協調。
 
 ## CD0 跨日相容契約
 

@@ -1,4 +1,5 @@
 import { mongo } from 'mongoose';
+import { withMongoTransaction } from './mongoDeadline';
 import type { TripTransactionOptions } from './tripWriteTransaction';
 
 export type ItineraryWriteContext = {
@@ -23,15 +24,17 @@ export async function withItineraryDayUpdateTransaction<T>(
   actorId: string,
   update: (
     session: mongo.ClientSession,
-    parent: { startDate?: Date; endDate?: Date }
+    parent: { startDate?: Date; endDate?: Date },
+    options: ItineraryWriteContext['options']
   ) => Promise<T>,
   context?: ItineraryWriteContext
 ): Promise<T> {
-  if (context) return update(context.session, context.parent);
+  if (context) return update(context.session, context.parent, context.options);
   const trip = new mongo.ObjectId(tripId);
   return db.client.withSession((session) =>
-    session.withTransaction(
-      async () => {
+    withMongoTransaction(
+      session,
+      async (_, options) => {
         const parent = await db.collection('trips').findOneAndUpdate(
           {
             _id: trip,
@@ -39,16 +42,16 @@ export async function withItineraryDayUpdateTransaction<T>(
             expenseDeliveryDeleting: { $ne: true },
           },
           { $inc: { expenseDeliveryFence: 1 } },
-          { session }
+          options()
         );
         if (!parent) throw new ItineraryDayUpdateError('FORBIDDEN');
-        return update(session, { startDate: parent.startDate, endDate: parent.endDate });
+        return update(session, { startDate: parent.startDate, endDate: parent.endDate }, options);
       },
       {
         readConcern: { level: 'snapshot' },
         writeConcern: { w: 'majority' },
         readPreference: 'primary',
-        timeoutMS: 20_000,
+        budgetMS: 20_000,
       }
     )
   );

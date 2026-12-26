@@ -15,7 +15,7 @@ import { noteDraftId } from '@/lib/mcp/noteProposal';
 import { NoteReviewForm, type ReviewFeedback } from './NoteReviewForm';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { referrer: 'same-origin', robots: { index: false, follow: false } };
+export const metadata = { robots: { index: false, follow: false } };
 
 export default async function NoteDraftPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

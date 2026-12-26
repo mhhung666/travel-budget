@@ -5,45 +5,36 @@ name: Read-only expense list, detail, settlement and account isolation
     file: fixture-command.js
     env:
       COMMAND: reset-limits
-- stopApp
-# Start the Expo Go container before opening a project link on Android.
+- runFlow: flows/cold-start.yaml
 - runFlow:
     when:
-      platform: Android
-    commands:
-      - launchApp:
-          clearState: false
-          stopApp: false
-- openLink: ${MAESTRO_EXPO_URL}
-# The Expo Go splash shows the app name too; the login subtitle only exists once the app has loaded.
-- extendedWaitUntil:
-    visible: '${MAESTRO_SUBTITLE}|TEST mobile-.*'
-    timeout: 60000
+      visible:
+        id: 'nav-me|global-navigation-menu'
+    file: flows/logout.yaml
 - runFlow:
-    when:
-      visible: 'TEST mobile-.*'
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: logout
-      - tapOn:
-          id: logout
-- runFlow:
-    file: flows/login-scrolling.yaml
+    file: flows/login.yaml
     env:
       USERNAME: mobile-ledger
 - scrollUntilVisible:
     element:
       id: trip-${MAESTRO_LEDGER_TRIP}
-    visibilityPercentage: 30
+    visibilityPercentage: 50
+    centerElement: true
     timeout: 60000
 - tapOn:
     id: trip-${MAESTRO_LEDGER_TRIP}
-    point: '50%,10%'
-- scrollUntilVisible:
-    element:
-      id: trip-expenses
+    point: '30%,40%'
+- extendedWaitUntil:
+    visible:
+      id: 'trip-expenses|trip-navigation-menu'
     timeout: 60000
+- runFlow:
+    when:
+      notVisible:
+        id: trip-expenses
+    commands:
+      - tapOn:
+          id: trip-navigation-menu
 - tapOn:
     id: trip-expenses
 - extendedWaitUntil:
@@ -51,7 +42,7 @@ name: Read-only expense list, detail, settlement and account isolation
     timeout: 30000
 # Newest rows first: the 45th bulk row is the newest date, createdAt and id.
 - scrollUntilVisible:
-    element: 'TEST bulk 45,.*TWD[ \u00a0]144.*'
+    element: 'TEST bulk 45,.*NT[$]144.*'
     visibilityPercentage: 30
     timeout: 30000
     speed: 80
@@ -66,12 +57,12 @@ name: Read-only expense list, detail, settlement and account isolation
     speed: 90
 - tapOn:
     id: expenses-load-more
-# The footer keeps its id while loading. Wait for a row from page two before seeking it again.
+# The first new row is just below the footer. A fast Android fling can skip the entire page.
 - scrollUntilVisible:
     element: 'TEST bulk 25,.*'
     visibilityPercentage: 30
     timeout: 120000
-    speed: 90
+    speed: 20
 - scrollUntilVisible:
     element:
       id: expenses-load-more
@@ -84,7 +75,7 @@ name: Read-only expense list, detail, settlement and account isolation
     visibilityPercentage: 30
     timeout: 120000
     speed: 90
-- assertVisible: 'TEST foreign currency.*TWD[ \u00a0]99\.9.*JPY[ \u00a0]3,000.*'
+- assertVisible: 'TEST foreign currency.*NT[$]99\.9.*JPY · ¥3,000.*'
 - assertNotVisible:
     id: expenses-load-more
 - takeScreenshot: ledger-expenses-end
@@ -101,7 +92,7 @@ name: Read-only expense list, detail, settlement and account isolation
     timeout: 60000
 - assertVisible:
     id: expense-date
-    text: '2026-08-22'
+    text: ${MAESTRO_LEDGER_DATE}
 - scrollUntilVisible:
     element:
       id: expense-category
@@ -115,14 +106,14 @@ name: Read-only expense list, detail, settlement and account isolation
     timeout: 60000
 - assertVisible:
     id: expense-amount
-    text: 'TWD[ \u00a0]99\.9'
+    text: 'NT[$]99\.9'
 - scrollUntilVisible:
     element:
       id: expense-original
     timeout: 60000
 - assertVisible:
     id: expense-original
-    text: 'JPY[ \u00a0]3,000'
+    text: 'JPY · ¥3,000'
 - scrollUntilVisible:
     element:
       id: expense-rate
@@ -136,14 +127,14 @@ name: Read-only expense list, detail, settlement and account isolation
     timeout: 60000
 - assertVisible:
     id: expense-split-0
-    text: 'TWD[ \u00a0]60'
+    text: 'NT[$]60'
 - scrollUntilVisible:
     element:
       id: expense-split-1
     timeout: 60000
 - assertVisible:
     id: expense-split-1
-    text: 'TWD[ \u00a0]39\.9'
+    text: 'NT[$]39\.9'
 - takeScreenshot: ledger-expense-detail
 - scrollUntilVisible:
     element:
@@ -157,18 +148,20 @@ name: Read-only expense list, detail, settlement and account isolation
     visible:
       id: expenses-list
     timeout: 30000
+# The list and settlement share the trip tab bar. Compact layouts use its menu.
 - scrollUntilVisible:
     element:
-      id: expenses-back
+      id: trip-navigation-menu
     direction: UP
     timeout: 120000
     speed: 90
-- tapOn:
-    id: expenses-back
-- scrollUntilVisible:
-    element:
-      id: trip-settlement
-    timeout: 60000
+- runFlow:
+    when:
+      notVisible:
+        id: trip-settlement
+    commands:
+      - tapOn:
+          id: trip-navigation-menu
 - tapOn:
     id: trip-settlement
 - scrollUntilVisible:
@@ -179,13 +172,6 @@ name: Read-only expense list, detail, settlement and account isolation
 - assertVisible:
     id: settlement-status
     text: ${MAESTRO_SETTLEMENT_OUTSTANDING}
-- scrollUntilVisible:
-    element:
-      id: settlement-total
-    timeout: 60000
-- assertVisible:
-    id: settlement-total
-    text: 'TWD[ \u00a0]5,819\.9'
 - takeScreenshot: ledger-settlement
 - scrollUntilVisible:
     element:
@@ -196,12 +182,19 @@ name: Read-only expense list, detail, settlement and account isolation
     element: ${MAESTRO_UNPAID}
     timeout: 60000
 - scrollUntilVisible:
-    element: 'TWD[ \u00a0]20\.5'
+    element: 'NT[$]20\.5'
     timeout: 60000
 - scrollUntilVisible:
     element: 'TEST cash'
     timeout: 60000
 - takeScreenshot: ledger-settlement-payments
+- scrollUntilVisible:
+    element:
+      id: settlement-total
+    timeout: 60000
+- assertVisible:
+    id: settlement-total
+    text: 'NT[$]5,819\.9'
 # Settled and empty trips are different states, not just empty lists.
 - openLink: ${MAESTRO_EXPO_URL}/--/trips/${MAESTRO_SETTLED_LEDGER_TRIP}/settlement
 - scrollUntilVisible:
@@ -211,12 +204,12 @@ name: Read-only expense list, detail, settlement and account isolation
     timeout: 30000
     speed: 80
 - takeScreenshot: ledger-settled
-# A deep link has no history: back must fall back to the trip overview.
+# Back from a trip tab opened via a deep link must reach the trips list.
 - tapOn:
-    id: settlement-back
+    id: trip-back
 - extendedWaitUntil:
     visible:
-      id: trip-back
+      id: trips-list
     timeout: 30000
 - openLink: ${MAESTRO_EXPO_URL}/--/trips/${MAESTRO_EMPTY_LEDGER_TRIP}/settlement
 - scrollUntilVisible:
@@ -227,15 +220,11 @@ name: Read-only expense list, detail, settlement and account isolation
     speed: 80
 - takeScreenshot: ledger-empty
 # A signed-in non-member, and the same trip after switching accounts, see nothing.
-- openLink: ${MAESTRO_EXPO_URL}/--/trips
-- scrollUntilVisible:
-    element:
-      id: logout
-    timeout: 60000
 - tapOn:
-    id: logout
+    id: trip-back
+- runFlow: flows/logout.yaml
 - runFlow:
-    file: flows/login-scrolling.yaml
+    file: flows/login.yaml
     env:
       USERNAME: mobile-a
 - openLink: ${MAESTRO_EXPO_URL}/--/trips/${MAESTRO_LEDGER_TRIP}/expenses
@@ -252,12 +241,8 @@ name: Read-only expense list, detail, settlement and account isolation
     speed: 80
 - assertNotVisible:
     id: settlement-total
-- openLink: ${MAESTRO_EXPO_URL}/--/trips
-- scrollUntilVisible:
-    element:
-      id: logout
-    timeout: 60000
 - tapOn:
-    id: logout
+    id: trip-back
+- runFlow: flows/logout.yaml
 - assertVisible:
     id: login-submit

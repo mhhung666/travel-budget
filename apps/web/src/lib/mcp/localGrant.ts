@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { idSchema } from '@travel-budget/contracts';
+import { idSchema, utcTimestampSchema } from '@travel-budget/contracts';
 
 import { tripAccess, type ReadGrant } from './access';
 const localGrant = z.strictObject({
   tokenHash: z.string().regex(/^[a-f0-9]{64}$/),
-  expiresAt: z.iso.datetime(),
+  expiresAt: utcTimestampSchema,
   actorId: idSchema.toLowerCase(),
   trips: tripAccess.refine(
     (trips) =>

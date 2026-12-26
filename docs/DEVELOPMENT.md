@@ -2,9 +2,9 @@
 
 ## 環境與指令
 
-Node.js 使用根目錄 `.node-version`，pnpm 使用根 `package.json.packageManager`。從根目錄執行 `pnpm install`；CI 用 `pnpm install --frozen-lockfile`。只提交根目錄的 workspace 設定與 lockfile，不在應用內建立第二份 lockfile。
+本機及 CI 的 Node.js 修補版以根目錄 `.node-version` 為準，根目錄與兩個應用的 `packageManager` 須指定同一版 pnpm。從根目錄執行 `pnpm install`；CI 用 `pnpm install --frozen-lockfile`。只提交根目錄的 workspace 設定與 lockfile，不在應用內建立第二份 lockfile。
 
-Web 與 Mobile 各自保留 React、TypeScript、Vitest 和平台相容的依賴；根目錄不安裝 React 或原生模組。共用契約使用同一版 Zod，workspace 相依以 `workspace:*` 宣告。React runtime 保持各自版本；根 workspace 固定同一個相容的 `@types/react` patch，避免 ambient 型別分裂。`packageExtensions` 補齊 jest-dom 的 Vitest peer，以及 React PDF、next-themes、cmdk、React Leaflet／core 宣告檔缺少的型別相依。這些套件的 `.d.ts` 必須能從自己的隔離目錄找到 React／Leaflet 型別；只在 App 安裝型別並不足夠，不透過全域 hoisting 或型別斷言掩蓋錯誤。
+Web 與 Mobile 各自保留 React、TypeScript、Vitest 和平台相容的依賴；根目錄不安裝 React 或原生模組。共用契約使用同一版 Zod，workspace 相依以 `workspace:*` 宣告。Web 的 React 與型別維持 19.2，Expo SDK 58 使用 19.3。Web Vitest 4 配 Vite 7，Mobile Vitest 5 明列 Vite 8，避免自動採用 Web 的 peer。`packageExtensions` 補齊 jest-dom 的 Vitest peer，以及 React PDF、next-themes、cmdk、React Leaflet／core 宣告檔缺少的型別相依。這些套件的 `.d.ts` 必須能從自己的隔離目錄找到 React／Leaflet 型別；只在 App 安裝型別並不足夠，不透過全域 hoisting 或型別斷言掩蓋錯誤。
 
 ```bash
 pnpm dev:web
@@ -20,6 +20,10 @@ pnpm export:check
 環境檔分別在 `apps/web` 和 `apps/mobile`。Web 的資料庫、JWT、AI／R2 設定不得放入 `EXPO_PUBLIC_*` 或共用套件。所有本機環境檔、Native 簽章、產物與私人 photo audit 報告由 gitignore 排除。
 
 `pnpm-workspace.yaml` 的 `supportedArchitectures` 明確包含 macOS 與 Linux、arm64 與 x64、glibc 與 musl，保留建置需要的各平台原生套件。不要跨平台複製 `node_modules`，或在 CI／Vercel 使用 `--no-optional`。若 lockfile 缺少 SWC、Parcel watcher、Rollup 等原生相依，用 `pnpm install --lockfile-only --fix-lockfile --no-frozen-lockfile --no-prefer-frozen-lockfile` 重新解析後，檢查版本差異並提交完整 lockfile；部署仍使用 frozen install。
+
+`@serwist/next` 9.6.0 固定依賴有 [ReDoS 公告](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) 的 semver 7.8.5。根 workspace 僅對這條相依指定 7.8.6，已通過 webpack 正式建置、Service Worker 更新及離線重送測試。上游解除固定後移除此規則，再用 `pnpm why -r semver` 和 `pnpm audit` 核對。
+
+Expo 指紋與 SVG 的限定覆寫、相容性驗證及移除條件見 [Mobile 開發規範](../apps/mobile/docs/DEVELOPMENT.md#sdk-58-的間接相依修補)。
 
 ## 契約與驗證
 

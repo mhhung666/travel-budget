@@ -22,7 +22,11 @@ import { idSchema, type TravelTime } from '@travel-budget/contracts';
 import { ROUTES } from '@/constants/routes';
 import { withLedgerV2 } from '@/lib/ledger';
 import { dayNumberForDate, toDateOnly } from '@/lib/itineraryDayTarget';
-import { withTripWriteInDatabase, TripWriteError } from '@/lib/tripWriteTransaction';
+import {
+  withTripWriteInDatabase,
+  TripWriteError,
+  type TripTransactionOptions,
+} from '@/lib/tripWriteTransaction';
 import { hash, oauthConfig } from './oauth/config';
 import { ticketsForReview, ticketReceipts, type TicketReceipt } from './itineraryTickets';
 import { hasMisplacedCode, transformDraftCodes } from './itineraryConfirmation';
@@ -411,7 +415,7 @@ export async function itineraryDraftTool(
     draft,
     'itinerary',
     uploadIds,
-    (value, session) => drafts(db).insertOne(value, { session }),
+    (value, options) => drafts(db).insertOne(value, options),
     () => drafts(db).findOne({ _id, ...ref })
   );
   return 'error' in stored ? stored : response(stored);
@@ -549,7 +553,7 @@ export async function decideItinerary(
         if (
           !draft ||
           !!draft.direct !== (form === null) ||
-          !(await draftGrant(db, config, 'itinerary', draft, session, extraScopes(draft.proposal)))
+          !(await draftGrant(db, config, 'itinerary', draft, options, extraScopes(draft.proposal)))
         )
           throw new TripWriteError('FORBIDDEN');
         const index = draft.rows.findIndex((r) => r.date === date);
@@ -755,8 +759,7 @@ export async function decideItinerary(
         );
         return next;
       },
-      'admin',
-      true
+      'admin'
     )
   );
 }
@@ -766,7 +769,7 @@ async function reschedule(
   identity: ItineraryIdentity,
   day: Extract<DayProposal, { kind: 'reschedule' }>,
   session: mongo.ClientSession,
-  options: () => { session: mongo.ClientSession; timeoutMS?: number }
+  options: () => TripTransactionOptions
 ) {
   const { actorId, tripId, operationId } = identity;
   const dayId = day.expectedDay.id.toLowerCase(),

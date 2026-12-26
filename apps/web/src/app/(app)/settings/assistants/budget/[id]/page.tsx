@@ -14,7 +14,7 @@ import { budgetReview, decideBudget, draftIdSchema } from '@/lib/mcp/budgetDraft
 import { BudgetReviewForm, type ReviewFeedback } from './BudgetReviewForm';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { referrer: 'same-origin', robots: { index: false, follow: false } };
+export const metadata = { robots: { index: false, follow: false } };
 
 export default async function BudgetDraftPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

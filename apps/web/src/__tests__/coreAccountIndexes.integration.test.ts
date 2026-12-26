@@ -42,9 +42,12 @@ describe.skipIf(!uri || !allowed)('core indexes: real MongoDB account actions', 
     // Never use the app connection or the database named by the supplied URI.
     await mongoose.connect(uri!, {
       dbName: `tb_account_verify_${randomUUID().replaceAll('-', '')}`,
+      // The migration owns collection creation after the empty-database check.
+      autoCreate: false,
       autoIndex: false,
       serverSelectionTimeoutMS: 5000,
     });
+    await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
     const db = mongoose.connection.db!;
     expect(await db.listCollections().toArray()).toHaveLength(0);
     await db.createCollection('verification_owner');

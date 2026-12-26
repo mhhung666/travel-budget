@@ -1,0 +1,19 @@
+appId: ${MAESTRO_APP_ID}
+---
+- runFlow:
+    file: global-tab.yaml
+    env:
+      TAB: nav-me
+- scrollUntilVisible:
+    element:
+      id: logout
+    timeout: 60000
+# XCTest can report the bottom row as visible behind the fixed tab bar.
+- scroll
+- tapOn:
+    id: logout
+- extendedWaitUntil:
+    visible:
+      id: 'login-username|login-submit'
+    timeout: 30000
+- runFlow: submit-visible.yaml

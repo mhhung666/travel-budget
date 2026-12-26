@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { trackProductEvent } from '@/lib/productEvents';
+import { clearSessionResponseCaches } from '@/lib/sessionCaches';
 
 interface LoginFormProps {
   hideBackToHome?: boolean;
@@ -49,6 +50,9 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
     setLoading(true);
 
     try {
+      // The previous account may have expired without logging out. Clear its
+      // shared pages before the Server Action can start a new navigation.
+      await clearSessionResponseCaches();
       const result = isLogin
         ? await login({ username: formData.username, password: formData.password })
         : await register({

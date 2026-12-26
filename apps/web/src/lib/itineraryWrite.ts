@@ -147,25 +147,19 @@ export async function readItineraryAdmin<T>(
     options: () => mongo.FindOptions
   ) => Promise<T>
 ) {
-  return withTripReadInDatabase(
-    db,
-    tripId,
-    actorId,
-    async (session, options) => {
-      const trip = await db
-        .collection('trips')
-        .findOne({ _id: new mongo.ObjectId(tripId) }, options());
-      if (
-        !trip?.members.some(
-          (m: { user: mongo.ObjectId; role: string }) =>
-            m.user.toString() === actorId && m.role === 'admin'
-        )
+  return withTripReadInDatabase(db, tripId, actorId, async (session, options) => {
+    const trip = await db
+      .collection('trips')
+      .findOne({ _id: new mongo.ObjectId(tripId) }, options());
+    if (
+      !trip?.members.some(
+        (m: { user: mongo.ObjectId; role: string }) =>
+          m.user.toString() === actorId && m.role === 'admin'
       )
-        throw new TripWriteError('FORBIDDEN');
-      return read(session, trip, options);
-    },
-    true
-  );
+    )
+      throw new TripWriteError('FORBIDDEN');
+    return read(session, trip, options);
+  });
 }
 export async function readItineraryEditContext(db: mongo.Db, actorId: string, tripId: string) {
   return readItineraryAdmin(db, actorId, tripId, async (_session, trip, options) => {
@@ -411,7 +405,7 @@ export async function writeItinerary(db: mongo.Db, actorId: string, tripId: stri
   actorId = actorId.toLowerCase();
   tripId = tripId.toLowerCase();
   const { input, fingerprint, execute } = prepareItineraryWrite(db, actorId, tripId, body);
-  const delivery = await withTripWriteInDatabase(db, tripId, actorId, execute, 'admin', true).catch(
+  const delivery = await withTripWriteInDatabase(db, tripId, actorId, execute, 'admin').catch(
     async (error: unknown) => {
       // Different trips have different fences; their simultaneous actor/UUID collision
       // is resolved by the receipt primary key. The losing transaction was rolled back.

@@ -235,6 +235,9 @@ export function CurrencySearchPanel({
                     id={`${id}-${option.code}`}
                     key={option.code}
                     role="option"
+                    aria-label={
+                      option.label === option.code ? option.code : `${option.code} ${option.label}`
+                    }
                     aria-selected={value === option.code}
                     aria-disabled={disabled || undefined}
                     onPointerMove={() => !disabled && setActiveCode(option.code)}

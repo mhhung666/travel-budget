@@ -1,0 +1,13 @@
+appId: ${MAESTRO_APP_ID}
+---
+# Standard login can dismiss Gboard. The dedicated keyboard checks scroll with it open.
+- runFlow:
+    when:
+      platform: Android
+      notVisible:
+        id: login-submit
+    commands:
+      - hideKeyboard
+- runFlow: submit-visible.yaml
+- tapOn:
+    id: login-submit

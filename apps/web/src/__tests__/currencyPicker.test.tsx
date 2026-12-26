@@ -244,7 +244,11 @@ it('outside dismissal and Escape restore focus without selecting a currency', as
   await user.click(trigger);
   // DismissableLayer registers the outside pointer listener after opening.
   await new Promise((resolve) => setTimeout(resolve, 0));
+  // Radix defers primary-button dismissal until a complete outside click.
   fireEvent.pointerDown(document.body, { pointerType: 'mouse', button: 0 });
+  expect(screen.getByRole('listbox')).toBeVisible();
+  fireEvent.pointerUp(document.body, { pointerType: 'mouse', button: 0 });
+  fireEvent.click(document.body);
   expect(screen.queryByRole('listbox')).toBeNull();
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(select).not.toHaveBeenCalled();

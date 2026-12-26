@@ -21,6 +21,7 @@ import {
 import { expenseCreateMutationKey, registerOfflineMutationDefaults } from '@/lib/offlineMutations';
 import { bindExpenseOutbox, clearExpenseOutbox, expenseOutboxQueryKey } from '@/lib/expenseOutbox';
 import { clearWebTickets } from '@/lib/ticketStorage';
+import { clearSessionResponseCaches } from '@/lib/sessionCaches';
 import { clearTripAccessModes, TripNotFoundError } from '@/hooks/queries/fetcher';
 
 interface QueryPersistenceControls {
@@ -51,16 +52,18 @@ export async function clearQueryState(
   queryClient: QueryClient,
   persister: Persister
 ): Promise<void> {
-  if ('stop' in persister && typeof persister.stop === 'function') persister.stop();
-  await queryClient.cancelQueries();
-  stopConfirmedWebWrites(queryClient);
-  queryClient.clear();
-  await clearExpenseOutbox(queryClient);
-  clearTripAccessModes();
-  await clearWebTickets();
-  await persister.removeClient();
-  if (typeof caches !== 'undefined') {
-    await caches.delete('r2-images').catch(() => false);
+  const cleared = clearSessionResponseCaches();
+  try {
+    if ('stop' in persister && typeof persister.stop === 'function') persister.stop();
+    await queryClient.cancelQueries();
+    stopConfirmedWebWrites(queryClient);
+    queryClient.clear();
+    await clearExpenseOutbox(queryClient);
+    clearTripAccessModes();
+    await clearWebTickets();
+    await persister.removeClient();
+  } finally {
+    await cleared;
   }
 }
 

@@ -1,4 +1,5 @@
 import { mongo } from 'mongoose';
+import { withMongoTransaction } from './mongoDeadline';
 
 export class MemberIdentityError extends Error {
   constructor(
@@ -25,9 +26,9 @@ export async function changeMemberIdentity(
   const trip = new mongo.ObjectId(input.tripId);
   const virtual = new mongo.ObjectId(input.virtualUserId);
   return db.client.withSession((session) =>
-    session.withTransaction(
-      async () => {
-        const options = { session };
+    withMongoTransaction(
+      session,
+      async (_, options) => {
         // A real parent write serializes claims, removal and background delivery; recheck the
         // capability too, so a link revoked while hashing credentials cannot claim membership.
         const parent = await db.collection('trips').findOneAndUpdate(
@@ -38,7 +39,7 @@ export async function changeMemberIdentity(
             expenseDeliveryDeleting: { $ne: true },
           },
           { $inc: { expenseDeliveryFence: 1 } },
-          { ...options, returnDocument: 'after' }
+          { ...options(), returnDocument: 'after' }
         );
         if (!parent) throw new MemberIdentityError('NOT_TRIP_MEMBER', 400);
         const user = await db
@@ -46,7 +47,7 @@ export async function changeMemberIdentity(
           .findOneAndUpdate(
             { _id: virtual, isVirtual: true },
             { $inc: { expenseDeliveryFence: 1 } },
-            options
+            options()
           );
         if (!user) throw new MemberIdentityError('NOT_VIRTUAL', 400);
         if (input.kind === 'register') {
@@ -61,7 +62,7 @@ export async function changeMemberIdentity(
                 isVirtual: false,
               },
             },
-            options
+            options()
           );
           return;
         }
@@ -73,7 +74,7 @@ export async function changeMemberIdentity(
           .updateOne(
             { _id: real, isVirtual: { $ne: true }, password: input.passwordHash },
             { $inc: { expenseDeliveryFence: 1 } },
-            options
+            options()
           );
         if (authenticated.matchedCount !== 1)
           throw new MemberIdentityError('INVALID_CREDENTIALS', 401);
@@ -82,7 +83,7 @@ export async function changeMemberIdentity(
           .updateOne(
             { _id: trip, 'members.user': virtual },
             { $set: { 'members.$.user': real } },
-            options
+            options()
           );
         for (const [collection, field] of [
           ['expenses', 'payer'],
@@ -91,21 +92,21 @@ export async function changeMemberIdentity(
         ] as const) {
           await db
             .collection(collection)
-            .updateMany({ trip, [field]: virtual }, { $set: { [field]: real } }, options);
+            .updateMany({ trip, [field]: virtual }, { $set: { [field]: real } }, options());
         }
         await db
           .collection('expenses')
           .updateMany(
             { trip, 'splits.user': virtual },
             { $set: { 'splits.$[item].user': real } },
-            { ...options, arrayFilters: [{ 'item.user': virtual }] }
+            { ...options(), arrayFilters: [{ 'item.user': virtual }] }
           );
         await db
           .collection('checklists')
           .updateMany(
             { trip, 'items.assignee': virtual },
             { $set: { 'items.$[item].assignee': real } },
-            { ...options, arrayFilters: [{ 'item.assignee': virtual }] }
+            { ...options(), arrayFilters: [{ 'item.assignee': virtual }] }
           );
         await db.collection('checklists').updateMany(
           { trip, 'items.doneBy': virtual },
@@ -140,9 +141,9 @@ export async function changeMemberIdentity(
               },
             },
           ],
-          options
+          options()
         );
-        await db.collection('notifications').deleteMany({ trip, user: virtual }, options);
+        await db.collection('notifications').deleteMany({ trip, user: virtual }, options());
         // Keep the virtual identity for historical authorship and references in other trips.
         // Deleting it based on a snapshot of references races writers outside this transaction.
       },
@@ -150,7 +151,7 @@ export async function changeMemberIdentity(
         readConcern: { level: 'snapshot' },
         writeConcern: { w: 'majority' },
         readPreference: 'primary',
-        timeoutMS: 15_000,
+        budgetMS: 15_000,
       }
     )
   );

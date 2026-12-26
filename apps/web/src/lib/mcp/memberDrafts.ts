@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { auditChanges, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
 import type { mongo } from 'mongoose';
@@ -230,16 +231,16 @@ export async function decideMember(db: mongo.Db, identity: Identity, form: FormD
   )
     return 'invalid';
   async function finish(
-    session: mongo.ClientSession,
+    options: TransactionOptions,
     next: Exclude<Draft['status'], 'pending'>,
     audit?: Audit
   ) {
-    if (!(await draftGrant(db, config, 'members', draft, session)))
+    if (!(await draftGrant(db, config, 'members', draft, options)))
       throw new TripWriteError('FORBIDDEN');
     const saved = await drafts(db).updateOne(
       { _id: id, actorId, tripId, operationId, status: 'pending', expiresAt: { $gt: new Date() } },
       { $set: { status: next, decidedAt: new Date(), ...(audit && { audit }) } },
-      { session }
+      options()
     );
     if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
   }
@@ -249,7 +250,7 @@ export async function decideMember(db: mongo.Db, identity: Identity, form: FormD
         db,
         tripId,
         actorId,
-        (session) => finish(session, 'discarded'),
+        (_, options) => finish(options, 'discarded'),
         'admin'
       );
       return 'discarded';
@@ -278,9 +279,9 @@ export async function decideMember(db: mongo.Db, identity: Identity, form: FormD
         },
         getEnv().JWT_SECRET,
         memberId,
-        (session, committed, revision) =>
+        (options, committed, revision) =>
           finish(
-            session,
+            options,
             committed ? 'applied' : 'conflict',
             committed
               ? auditChanges(

@@ -2,6 +2,7 @@ import { unlinkActivityExpenses } from '@/lib/activityExpenses';
 import type { ItineraryWriteContext } from './itineraryDayUpdate';
 import { retireUnreferencedBlobs } from './blobReferences';
 import { mongo } from 'mongoose';
+import { withMongoTransaction, type TransactionOptions } from './mongoDeadline';
 import { rebindAutoPhotosInTransaction } from '@/lib/photoItineraryTransaction';
 
 export class ItineraryDayDeletionError extends Error {
@@ -20,7 +21,7 @@ export async function deleteItineraryDayAtomically(
 ): Promise<string[]> {
   const trip = new mongo.ObjectId(tripId);
   const day = new mongo.ObjectId(dayId);
-  const write = async (session: mongo.ClientSession) => {
+  const write = async (session: mongo.ClientSession, options: TransactionOptions) => {
     const now = new Date();
     const parent =
       context?.parent ??
@@ -31,18 +32,18 @@ export async function deleteItineraryDayAtomically(
           expenseDeliveryDeleting: { $ne: true },
         },
         { $inc: { expenseDeliveryFence: 1 } },
-        context?.options() ?? { session }
+        options()
       ));
     if (!parent) throw new ItineraryDayDeletionError('FORBIDDEN');
     const removed = await db
       .collection('itinerarydays')
-      .findOneAndDelete({ _id: day, trip }, context?.options() ?? { session });
+      .findOneAndDelete({ _id: day, trip }, options());
     if (!removed) throw new ItineraryDayDeletionError('NOT_FOUND');
     await unlinkActivityExpenses(
       db,
       tripId,
       (removed.activities ?? []).map((a: { _id: mongo.ObjectId }) => a._id.toString()),
-      context?.options() ?? { session }
+      options()
     );
     await db
       .collection<{
@@ -53,21 +54,21 @@ export async function deleteItineraryDayAtomically(
       .updateMany(
         { trip, itineraryDays: day },
         { $pull: { itineraryDays: day }, $max: { updatedAt: now } },
-        context?.options() ?? { session }
+        options()
       );
     await db
       .collection('photos')
       .updateMany(
         { trip, itineraryDay: day, 'location.source': 'itinerary' },
         { $set: { location: null }, $max: { updatedAt: now } },
-        context?.options() ?? { session }
+        options()
       );
     await db
       .collection('photos')
       .updateMany(
         { trip, itineraryDay: day },
         { $set: { itineraryDay: null }, $max: { updatedAt: now } },
-        context?.options() ?? { session }
+        options()
       );
     // 不重新編號：Day N 代表出發後第 N 天，刪掉中間一天不該讓後續行程的日期前移。
     // 空出的 dayNumber 重新成為可新增的目標（見 lib/itineraryDayTarget.ts）。
@@ -77,7 +78,7 @@ export async function deleteItineraryDayAtomically(
       trip,
       { startDate: parent.startDate, endDate: parent.endDate },
       now,
-      context?.options
+      options
     );
     const keys = [
       ...new Set<string>(
@@ -86,16 +87,16 @@ export async function deleteItineraryDayAtomically(
         )
       ),
     ];
-    await retireUnreferencedBlobs(db, session, tripId, keys, context?.options);
+    await retireUnreferencedBlobs(db, session, tripId, keys, options);
     return keys;
   };
-  if (context) return write(context.session);
+  if (context) return write(context.session, context.options);
   return db.client.withSession((session) =>
-    session.withTransaction(write, {
+    withMongoTransaction(session, write, {
       readConcern: { level: 'snapshot' },
       writeConcern: { w: 'majority' },
       readPreference: 'primary',
-      timeoutMS: 20_000,
+      budgetMS: 20_000,
     })
   );
 }

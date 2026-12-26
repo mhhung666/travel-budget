@@ -1,4 +1,5 @@
 import { mongo } from 'mongoose';
+import { withMongoTransaction } from './mongoDeadline';
 import { withPhotoUpdateTransaction, PhotoUpdateError } from './photoUpdateTransaction';
 import { assertBlobsAvailable, retireUnreferencedBlobs } from './blobReferences';
 import { buildPhotoObjectKeys, sanitizedPhotoKey } from './uploads';
@@ -53,9 +54,9 @@ export async function beginPhotoUploadJob(
   userId: string,
   input: BeginPhotoUploadInput
 ): Promise<UploadState> {
-  return withPhotoUpdateTransaction(db, tripId, userId, async (session) => {
+  return withPhotoUpdateTransaction(db, tripId, userId, async (session, operation) => {
     const jobs = photoUploadJobs(db);
-    const previous = await jobs.findOne({ _id: input.uploadId }, { session });
+    const previous = await jobs.findOne({ _id: input.uploadId }, operation());
     if (previous) {
       owned(previous, tripId, userId);
       if (
@@ -68,13 +69,13 @@ export async function beginPhotoUploadJob(
       const result = state(previous);
       if (result.status !== 'pending') return result;
       const expiresAt = new Date(Date.now() + PHOTO_UPLOAD_LEASE_MS);
-      await jobs.updateOne({ _id: previous._id }, { $set: { expiresAt } }, { session });
+      await jobs.updateOne({ _id: previous._id }, { $set: { expiresAt } }, operation());
       return { status: 'pending', job: { ...previous, expiresAt } };
     }
     const trip = new mongo.ObjectId(tripId);
     const duplicate = await db
       .collection('photos')
-      .findOne({ trip, sourceHash: input.sourceHash }, { session });
+      .findOne({ trip, sourceHash: input.sourceHash }, operation());
     const now = new Date();
     const keys = buildPhotoObjectKeys(tripId);
     const job: PhotoUploadJob = {
@@ -94,10 +95,10 @@ export async function beginPhotoUploadJob(
     };
     if (
       !duplicate &&
-      (await db.collection('photos').countDocuments({ trip }, { session })) >= PHOTO_LIMIT_PER_TRIP
+      (await db.collection('photos').countDocuments({ trip }, operation())) >= PHOTO_LIMIT_PER_TRIP
     )
       return { status: 'full' };
-    await jobs.insertOne(job, { session });
+    await jobs.insertOne(job, operation());
     return state(job);
   });
 }
@@ -122,9 +123,9 @@ export async function finalizePhotoUploadJob(
   userId: string,
   uploadId: string
 ): Promise<UploadState> {
-  return withPhotoUpdateTransaction(db, tripId, userId, async (session) => {
+  return withPhotoUpdateTransaction(db, tripId, userId, async (session, operation) => {
     const jobs = photoUploadJobs(db);
-    const job = await jobs.findOne({ _id: uploadId }, { session });
+    const job = await jobs.findOne({ _id: uploadId }, operation());
     if (!job) return { status: 'missing' };
     owned(job, tripId, userId);
     const current = state(job);
@@ -133,42 +134,44 @@ export async function finalizePhotoUploadJob(
     const photos = db.collection('photos');
     const duplicate = await photos.findOne(
       { trip: job.trip, sourceHash: job.sourceHash },
-      { session }
+      operation()
     );
     if (duplicate) {
       await jobs.updateOne(
         { _id: uploadId },
         { $set: { status: 'duplicate', photoId: duplicate._id } },
-        { session }
+        operation()
       );
       // Delay physical deletion until the last issued URL and any in-flight PUT have expired.
-      await retireUnreferencedBlobs(db, session, tripId, [
-        job.key,
-        job.thumbKey,
-        sanitizedPhotoKey(job.key),
-      ]);
+      await retireUnreferencedBlobs(
+        db,
+        session,
+        tripId,
+        [job.key, job.thumbKey, sanitizedPhotoKey(job.key)],
+        operation
+      );
       await db
         .collection<{ _id: string }>('blobcleanupjobs')
         .updateMany(
           { _id: { $in: [job.key, job.thumbKey, sanitizedPhotoKey(job.key)] } },
           { $max: { availableAt: job.expiresAt } },
-          { session }
+          operation()
         );
       return { status: 'duplicate', photoId: duplicate._id };
     }
-    if ((await photos.countDocuments({ trip: job.trip }, { session })) >= PHOTO_LIMIT_PER_TRIP)
+    if ((await photos.countDocuments({ trip: job.trip }, operation())) >= PHOTO_LIMIT_PER_TRIP)
       return { status: 'full' };
-    await assertBlobsAvailable(db, session, [job.key, job.thumbKey]);
-    const trip = await db.collection('trips').findOne({ _id: job.trip }, { session });
+    await assertBlobsAvailable(db, session, [job.key, job.thumbKey], operation);
+    const trip = await db.collection('trips').findOne({ _id: job.trip }, operation());
     const uploader = await db
       .collection('users')
-      .findOne({ _id: job.user }, { session, projection: { displayName: 1 } });
+      .findOne({ _id: job.user }, { ...operation(), projection: { displayName: 1 } });
     const item = job.item;
     const days =
       trip?.startDate && item.taken_local_date
         ? await db
             .collection<PhotoItineraryDay>('itinerarydays')
-            .find({ trip: job.trip }, { session })
+            .find({ trip: job.trip }, operation())
             .sort({ dayNumber: 1 })
             .toArray()
         : [];
@@ -214,9 +217,9 @@ export async function finalizePhotoUploadJob(
         createdAt: now,
         updatedAt: now,
       },
-      { session }
+      operation()
     );
-    await jobs.updateOne({ _id: uploadId }, { $set: { status: 'saved', photoId } }, { session });
+    await jobs.updateOne({ _id: uploadId }, { $set: { status: 'saved', photoId } }, operation());
     return { status: 'saved', photoId };
   });
 }
@@ -238,33 +241,36 @@ export async function expirePhotoUploadJobs(
   for (const candidate of due) {
     if (options.deadline && Date.now() >= options.deadline) break;
     const changed = await db.client.withSession((session) =>
-      session.withTransaction(
-        async () => {
+      withMongoTransaction(
+        session,
+        async (_, operation) => {
           await db
             .collection('trips')
             .findOneAndUpdate(
               { _id: candidate.trip },
               { $inc: { expenseDeliveryFence: 1 } },
-              { session }
+              operation()
             );
           const job = await jobs.findOne(
             { _id: candidate._id, status: 'pending', expiresAt: { $lte: now } },
-            { session }
+            operation()
           );
           if (!job) return false;
-          await retireUnreferencedBlobs(db, session, job.trip.toHexString(), [
-            job.key,
-            job.thumbKey,
-            sanitizedPhotoKey(job.key),
-          ]);
-          await jobs.updateOne({ _id: job._id }, { $set: { status: 'expired' } }, { session });
+          await retireUnreferencedBlobs(
+            db,
+            session,
+            job.trip.toHexString(),
+            [job.key, job.thumbKey, sanitizedPhotoKey(job.key)],
+            operation
+          );
+          await jobs.updateOne({ _id: job._id }, { $set: { status: 'expired' } }, operation());
           return true;
         },
         {
           readConcern: { level: 'snapshot' },
           writeConcern: { w: 'majority' },
           readPreference: 'primary',
-          timeoutMS: 5000,
+          budgetMS: 5000,
         }
       )
     );

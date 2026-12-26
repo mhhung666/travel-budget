@@ -1,3 +1,4 @@
+import { mongoOperationLimits } from './mongoDeadline';
 import { randomUUID } from 'node:crypto';
 import type { mongo } from 'mongoose';
 import { z } from 'zod';
@@ -34,7 +35,7 @@ export type ExpensePushSweep = z.infer<typeof sweepSchema>;
 
 /** Dormant persistence only. No HTTP, scheduling, retry reset or queue completion. */
 export function createExpensePushSweep(collection: mongo.Collection<ExpenseDeliveryRecord>) {
-  const options = { maxTimeMS: 2_000, timeoutMS: 2_000 };
+  const options = () => mongoOperationLimits(2_000);
   const active = (_id: mongo.ObjectId, token: string) => ({
     _id,
     'expenseDelivery.status': 'leased' as const,
@@ -49,7 +50,7 @@ export function createExpensePushSweep(collection: mongo.Collection<ExpenseDeliv
       token: string
     ): Promise<{ status: 'stop' | 'missing' } | { status: 'ready'; sweep: ExpensePushSweep }> {
       const record = await collection.findOne(active(_id, token), {
-        ...options,
+        ...options(),
         readPreference: 'primary',
         projection: { 'expenseDelivery.pushSweep': 1 },
       });
@@ -109,7 +110,7 @@ export function createExpensePushSweep(collection: mongo.Collection<ExpenseDeliv
         },
         { $set: { 'expenseDelivery.pushSweep': sweep } },
         {
-          ...options,
+          ...options(),
           writeConcern: { w: 'majority' },
         }
       );
@@ -168,7 +169,7 @@ export function createExpensePushSweep(collection: mongo.Collection<ExpenseDeliv
         },
         { $set: { 'expenseDelivery.pushSweep': next } },
         {
-          ...options,
+          ...options(),
           writeConcern: { w: 'majority' },
         }
       );

@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { ledgerChanges, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
@@ -53,7 +54,7 @@ async function linkedActivity(
   db: mongo.Db,
   tripId: string,
   activityId: string,
-  session?: mongo.ClientSession
+  options?: TransactionOptions
 ): Promise<LinkedActivity | undefined> {
   const day = await db
     .collection<{
@@ -64,7 +65,7 @@ async function linkedActivity(
     .findOne(
       { trip: new mongo.ObjectId(tripId), 'activities._id': new mongo.ObjectId(activityId) },
       {
-        session,
+        ...options?.(),
         projection: {
           dayNumber: 1,
           'activities._id': 1,
@@ -341,7 +342,7 @@ export async function ledgerDraftTool(
     draft,
     'receipt',
     uploadIds,
-    (value, session) => drafts(db).insertOne(value, { session }),
+    (value, options) => drafts(db).insertOne(value, options),
     () => drafts(db).findOne({ _id, ...ref })
   );
   return 'error' in stored ? stored : response(stored);
@@ -447,19 +448,19 @@ export async function decideLedger(
   // This runs inside the existing ledger transaction, before its receipt becomes visible.
   // A concurrent revoke/discard or a changed roster must abort all effects, including notifications.
   async function finish(
-    session: mongo.ClientSession,
+    options: TransactionOptions,
     next: Exclude<Draft['status'], 'pending'>,
     audit?: Audit
   ) {
-    if (!(await draftGrant(db, config, draft.kind, draft, session, expenseScopes(draft.proposal))))
+    if (!(await draftGrant(db, config, draft.kind, draft, options, expenseScopes(draft.proposal))))
       throw new TripWriteError('FORBIDDEN');
     if (next === 'applied') {
-      const current = await roster(db, session, actorId, tripId, getEnv().JWT_SECRET);
+      const current = await roster(db, options, actorId, tripId, getEnv().JWT_SECRET);
       if (current.revision !== draft.rosterRevision) throw new DraftContextChanged();
       // A move/rename can leave the expense revision unchanged while invalidating the review.
       for (const stop of [draft.beforeActivity, draft.activity]) {
         if (!stop) continue;
-        const now = await linkedActivity(db, tripId, stop.activityId, session);
+        const now = await linkedActivity(db, tripId, stop.activityId, options);
         if (
           !now ||
           now.dayId !== stop.dayId ||
@@ -473,21 +474,22 @@ export async function decideLedger(
     const saved = await drafts(db).updateOne(
       { _id: id, actorId, tripId, operationId, status: 'pending', expiresAt: { $gt: new Date() } },
       { $set: { status: next, decidedAt: new Date(), ...(audit && { audit }) } },
-      { session }
+      options()
     );
     if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
     await finalizeDraftUploads(
       db,
-      session,
+      options().session,
       tripId,
       id,
       draft.attachments,
-      next === 'applied' ? 'committed' : 'retired'
+      next === 'applied' ? 'committed' : 'retired',
+      options
     );
   }
   const close = (next: 'discarded' | 'conflict') =>
-    withTripWriteInDatabase(db, tripId, actorId, async (session) => {
-      await finish(session, next);
+    withTripWriteInDatabase(db, tripId, actorId, async (_, options) => {
+      await finish(options, next);
       return next;
     });
   return withLedgerV2(async () => {
@@ -518,7 +520,7 @@ export async function decideLedger(
       reviewed && prepareProposal(reviewed, draft.members, operationId, draft.attachments);
     if (!reviewed || !prepared || prepared.kind !== draft.kind) return 'invalid';
     const onReceipt = (
-      session: mongo.ClientSession,
+      options: TransactionOptions,
       committed: boolean,
       meta?: {
         revision?: string;
@@ -528,7 +530,7 @@ export async function decideLedger(
       }
     ) =>
       finish(
-        session,
+        options,
         committed ? 'applied' : 'conflict',
         committed
           ? ledgerChanges(

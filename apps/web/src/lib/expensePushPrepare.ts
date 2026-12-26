@@ -1,3 +1,4 @@
+import { mongoOperationLimits } from './mongoDeadline';
 import { mongo } from 'mongoose';
 import { expenseDeliveryEventSchema } from './expenseDeliveryEvent';
 import type { ExpensePushExecutorDependencies } from './expensePushExecutor';
@@ -26,7 +27,10 @@ export function createExpensePushPrepare(
   const buildPayload = options.buildPayload ?? buildPushPayload;
   const sendDevice = options.sendDevice ?? sendExpensePushDevice;
   // Bound both server execution and driver operation time; no transaction spans external HTTP.
-  const queryOptions = { maxTimeMS: 2_000, timeoutMS: 2_000, readPreference: 'primary' as const };
+  const queryOptions = () => ({
+    ...mongoOperationLimits(2_000),
+    readPreference: 'primary' as const,
+  });
   return async (subscriptionId) => {
     if (!/^[a-f0-9]{24}$/.test(subscriptionId)) throw new Error('Invalid subscription ID');
     const config = options.config;
@@ -40,7 +44,7 @@ export function createExpensePushPrepare(
         $expr: { $gt: ['$expenseDelivery.availableAt', '$$NOW'] },
       },
       {
-        ...queryOptions,
+        ...queryOptions(),
         projection: {
           trip: 1,
           createdBy: 1,
@@ -68,7 +72,7 @@ export function createExpensePushPrepare(
       .collection('trips')
       .findOne(
         { _id: new mongo.ObjectId(event.tripId), expenseDeliveryDeleting: { $ne: true } },
-        { ...queryOptions, projection: { 'members.user': 1 } }
+        { ...queryOptions(), projection: { 'members.user': 1 } }
       );
     if (!trip) return { status: 'stop' };
     const currentMembers = new Set(
@@ -84,7 +88,7 @@ export function createExpensePushPrepare(
         _id: new mongo.ObjectId(subscriptionId),
         user: { $in: eligible.map((id) => new mongo.ObjectId(id)) },
       },
-      { ...queryOptions, projection: { user: 1, endpoint: 1, keys: 1 } }
+      { ...queryOptions(), projection: { user: 1, endpoint: 1, keys: 1 } }
     );
     if (!subscription) return { status: 'skip' };
     if (
@@ -97,7 +101,7 @@ export function createExpensePushPrepare(
       .collection('users')
       .findOne(
         { _id: subscription.user, isVirtual: { $ne: true } },
-        { ...queryOptions, projection: { locale: 1 } }
+        { ...queryOptions(), projection: { locale: 1 } }
       );
     if (!user) return { status: 'skip' };
     const payload = await buildPayload({
@@ -147,8 +151,7 @@ export function createExpensePushPrepare(
         if (!expired || cleanupAttempted) return;
         cleanupAttempted = true;
         await db.collection('pushsubscriptions').deleteOne(original, {
-          maxTimeMS: 2_000,
-          timeoutMS: 2_000,
+          ...mongoOperationLimits(2_000),
           collation: { locale: 'simple' },
         });
       },

@@ -53,11 +53,11 @@ export async function mobileMemberClaimInvitation(actorId: string, id: string, m
       mongoose.connection.db!,
       tripId,
       actorId,
-      async (session) => {
+      async (_, options) => {
         const db = mongoose.connection.db!;
         const parent = await db
           .collection('trips')
-          .findOne({ _id: new mongoose.mongo.ObjectId(tripId) }, { session });
+          .findOne({ _id: new mongoose.mongo.ObjectId(tripId) }, options());
         if (
           !parent?.members.some(
             (m: { user: mongoose.mongo.ObjectId; role?: string }) =>
@@ -75,7 +75,7 @@ export async function mobileMemberClaimInvitation(actorId: string, id: string, m
           .collection('users')
           .findOne(
             { _id: new mongoose.mongo.ObjectId(memberId), isVirtual: true },
-            { session, projection: { username: 1 } }
+            { ...options(), projection: { username: 1 } }
           );
         if (!user) throw new TripEntryError('RESOURCE_GONE');
         const web = new URL(getEnv().APP_URL ?? '');

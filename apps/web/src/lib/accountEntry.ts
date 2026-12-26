@@ -2,6 +2,7 @@ import { createHash, createHmac, randomInt, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import bcrypt from 'bcryptjs';
 import { mongo } from 'mongoose';
+import { withMongoTransaction, type TransactionOptions } from './mongoDeadline';
 import {
   registerInput,
   passwordResetRequestInput,
@@ -89,7 +90,7 @@ export async function claimAccountLimit(
   context: AccountContext,
   kind: keyof Policy,
   identity: string,
-  session?: mongo.ClientSession
+  options?: TransactionOptions
 ) {
   const now = (context.now ?? Date.now)();
   const { windowMs, maximum, gapMs } = (context.policy ?? accountPolicy)[kind];
@@ -143,11 +144,11 @@ export async function claimAccountLimit(
     record = await collection.findOneAndUpdate({ _id }, pipeline, {
       upsert: true,
       returnDocument: 'after',
-      session,
+      ...options?.(),
     });
   } catch (error) {
     // Concurrent first upserts may race on _id; retry only that collision, without inserting.
-    if (session || !(error instanceof mongo.MongoServerError) || error.code !== 11000) throw error;
+    if (options || !(error instanceof mongo.MongoServerError) || error.code !== 11000) throw error;
     record = await collection.findOneAndUpdate({ _id }, pipeline, { returnDocument: 'after' });
   }
   if (!record) throw new Error('Account limit unavailable');
@@ -213,8 +214,9 @@ export async function requestAccountReset(
     .findOne({ email: input.email, isVirtual: { $ne: true } }, { collation: CI });
   const issueCode = () =>
     db.client.withSession((session) =>
-      session.withTransaction(
-        async () => {
+      withMongoTransaction(
+        session,
+        async (_, options) => {
           const codes = db.collection<ResetCode>('passwordresetcodes');
           // Serialize issuance with email changes and recheck the mailbox after the initial lookup.
           const currentUser = user
@@ -223,18 +225,18 @@ export async function requestAccountReset(
                 .findOneAndUpdate(
                   { _id: user._id, email: input.email, isVirtual: { $ne: true } },
                   { $inc: { emailChangeFence: 1 } },
-                  { session, collation: CI, returnDocument: 'after' }
+                  { ...options(), collation: CI, returnDocument: 'after' }
                 )
             : null;
           const prior = currentUser
-            ? await codes.findOne({ user: currentUser._id }, { session })
+            ? await codes.findOne({ user: currentUser._id }, options())
             : null;
           // A delayed request for the old mailbox must not protect a code from a different address.
           const previous = prior?.email && prior.email !== input.email ? null : prior;
           const now = (context.now ?? Date.now)();
           const sends = db.collection<Attempt>(ACCOUNT_ATTEMPTS);
           const sendKey = attemptKey(context, 'send', input.email);
-          const sendState = await sends.findOne({ _id: sendKey }, { session });
+          const sendState = await sends.findOne({ _id: sendKey }, options());
           const protectedUntil =
             previous?.expiresAt ?? (!currentUser ? sendState?.resetExpiresAt : undefined);
           const failures = previous?.attempts ?? (!currentUser ? sendState?.resetFailures : 0) ?? 0;
@@ -267,14 +269,14 @@ export async function requestAccountReset(
             },
             'send',
             input.email,
-            session
+            options
           );
           await sends.updateOne(
             { _id: sendKey },
             {
               $set: { resetFailures: 0, resetExpiresAt: new Date(now + RESET_CODE_LIFETIME) },
             },
-            { session }
+            options()
           );
           if (!currentUser) return null;
           let next: string;
@@ -292,7 +294,7 @@ export async function requestAccountReset(
               },
               $setOnInsert: { createdAt: new Date(now) },
             },
-            { upsert: true, session }
+            { upsert: true, ...options() }
           );
           return next;
         },
@@ -300,7 +302,7 @@ export async function requestAccountReset(
           readConcern: { level: 'snapshot' },
           writeConcern: { w: 'majority' },
           readPreference: 'primary',
-          timeoutMS: 20_000,
+          budgetMS: 20_000,
         }
       )
     );
@@ -331,27 +333,28 @@ export async function confirmAccountReset(
   await claimAccountLimit(db, context, 'verify', input.email);
   const password = await bcrypt.hash(input.new_password, 10);
   const result = await db.client.withSession((session) =>
-    session.withTransaction(
-      async () => {
+    withMongoTransaction(
+      session,
+      async (_, options) => {
         const users = db.collection<Account>('users');
         const codes = db.collection<ResetCode>('passwordresetcodes');
         const user = await users.findOne(
           { email: input.email, isVirtual: { $ne: true } },
-          { session, collation: CI }
+          { ...options(), collation: CI }
         );
-        const record = user ? await codes.findOne({ user: user._id }, { session }) : null;
+        const record = user ? await codes.findOne({ user: user._id }, options()) : null;
         const sends = db.collection<Attempt>(ACCOUNT_ATTEMPTS);
         const sendKey = attemptKey(context, 'send', input.email);
         const failedAttempt = () =>
           sends.updateOne(
             { _id: sendKey, resetExpiresAt: { $gt: new Date((context.now ?? Date.now)()) } },
             { $inc: { resetFailures: 1 } },
-            { session }
+            options()
           );
         if (!user || !record || (record.email !== undefined && record.email !== input.email)) {
           // Unknown emails follow the same failed-code/reissue lifecycle. Otherwise the
           // early-resend exception would distinguish registered addresses after five guesses.
-          const state = await sends.findOne({ _id: sendKey }, { session });
+          const state = await sends.findOne({ _id: sendKey }, options());
           if (
             state?.resetExpiresAt &&
             state.resetExpiresAt.getTime() <= (context.now ?? Date.now)()
@@ -367,15 +370,15 @@ export async function confirmAccountReset(
         if ((record.attempts ?? 0) >= RESET_CODE_MAX_ATTEMPTS) return 'TOO_MANY_ATTEMPTS' as const;
         if (record.codeHash !== hashCode(input.code)) {
           // Committed with the transaction; concurrent failures retry and cannot lose increments.
-          await codes.updateOne({ _id: record._id }, { $inc: { attempts: 1 } }, { session });
+          await codes.updateOne({ _id: record._id }, { $inc: { attempts: 1 } }, options());
           await failedAttempt();
           return 'INVALID_CODE' as const;
         }
-        await codes.deleteOne({ _id: record._id }, { session });
+        await codes.deleteOne({ _id: record._id }, options());
         await users.updateOne(
           { _id: user._id },
           { $set: { password }, $inc: { authVersion: 1 } },
-          { session }
+          options()
         );
         return null;
       },
@@ -383,7 +386,7 @@ export async function confirmAccountReset(
         readConcern: { level: 'snapshot' },
         writeConcern: { w: 'majority' },
         readPreference: 'primary',
-        timeoutMS: 20_000,
+        budgetMS: 20_000,
       }
     )
   );

@@ -11,6 +11,8 @@ import type { TravelTime } from '@travel-budget/contracts';
 import { activitySchema } from '@/lib/validation';
 import mongoose from 'mongoose';
 
+type AppendOptions = () => { session: mongoose.mongo.ClientSession };
+
 export type ItineraryImportDayStatus = 'success' | 'already_imported' | 'failed';
 export type ItineraryImportDayErrorCode =
   | 'FORBIDDEN'
@@ -104,18 +106,20 @@ export function failed(
   return { date, status: 'failed', addedActivities: 0, errorCode };
 }
 
-async function appendToExistingDay(input: {
-  tripId: string;
-  dayNumber: number;
-  date: string;
-  key: string;
-  activities: Record<string, unknown>[];
-  session: mongoose.mongo.ClientSession;
-}): Promise<ItineraryImportDayResult> {
+async function appendToExistingDay(
+  input: {
+    tripId: string;
+    dayNumber: number;
+    date: string;
+    key: string;
+    activities: Record<string, unknown>[];
+  },
+  options: AppendOptions
+): Promise<ItineraryImportDayResult> {
   const current = await ItineraryDay.findOne(
     { trip: input.tripId, dayNumber: input.dayNumber },
     null,
-    { session: input.session }
+    options()
   )
     .select('_id activities appliedImportKeys')
     .lean<ExistingDay | null>();
@@ -141,7 +145,7 @@ async function appendToExistingDay(input: {
       $push: { activities: { $each: input.activities } },
       $addToSet: { appliedImportKeys: input.key },
     },
-    { new: true, session: input.session }
+    { returnDocument: 'after', ...options() }
   ).lean<ExistingDay | null>();
 
   if (updated) {
@@ -152,9 +156,11 @@ async function appendToExistingDay(input: {
     };
   }
 
-  const raced = await ItineraryDay.findOne({ _id: current._id, trip: input.tripId }, null, {
-    session: input.session,
-  })
+  const raced = await ItineraryDay.findOne(
+    { _id: current._id, trip: input.tripId },
+    null,
+    options()
+  )
     .select('activities appliedImportKeys')
     .lean<ExistingDay | null>();
   if ((raced?.appliedImportKeys ?? []).includes(input.key)) {
@@ -163,14 +169,17 @@ async function appendToExistingDay(input: {
   return failed(input.date, 'ACTIVITY_LIMIT');
 }
 
-async function applyDay(input: {
-  tripId: string;
-  operationId: string;
-  startDate: string;
-  endDate: string | null;
-  day: ItineraryAppendDay;
-  session: mongoose.mongo.ClientSession;
-}): Promise<ItineraryImportDayResult> {
+async function applyDay(
+  input: {
+    tripId: string;
+    operationId: string;
+    startDate: string;
+    endDate: string | null;
+    day: ItineraryAppendDay;
+    session: mongoose.mongo.ClientSession;
+  },
+  options: AppendOptions
+): Promise<ItineraryImportDayResult> {
   const date = input.day.date;
   if (!date) return failed('', 'MISSING_DATE');
   if (date < input.startDate || (input.endDate && date > input.endDate)) {
@@ -189,24 +198,24 @@ async function applyDay(input: {
 
   const dayNumber = dayNumberForDate(input.startDate, date);
   const key = importKey(input.tripId, input.operationId, date);
-  const existing = await ItineraryDay.findOne({ trip: input.tripId, dayNumber }, null, {
-    session: input.session,
-  })
+  const existing = await ItineraryDay.findOne({ trip: input.tripId, dayNumber }, null, options())
     .select('_id')
     .lean<{ _id: unknown } | null>();
   if (existing) {
-    return appendToExistingDay({
-      tripId: input.tripId,
-      dayNumber,
-      date,
-      key,
-      activities,
-      session: input.session,
-    });
+    return appendToExistingDay(
+      {
+        tripId: input.tripId,
+        dayNumber,
+        date,
+        key,
+        activities,
+      },
+      options
+    );
   }
   if (!input.day.title?.trim()) return failed(date, 'MISSING_DAY_TITLE');
 
-  await ItineraryDay.create(
+  await ItineraryDay.insertMany(
     [
       {
         trip: input.tripId,
@@ -218,7 +227,7 @@ async function applyDay(input: {
         appliedImportKeys: [key],
       },
     ],
-    { session: input.session }
+    options()
   );
   return { date, status: 'success', addedActivities: activities.length };
 }
@@ -227,9 +236,9 @@ export async function appendImportDay(
   db: mongoose.mongo.Db,
   input: Parameters<typeof applyDay>[0],
   parent: { startDate?: Date; endDate?: Date },
-  options?: () => mongoose.mongo.FindOptions
+  options: AppendOptions = () => ({ session: input.session })
 ) {
-  const result = await applyDay(input);
+  const result = await applyDay(input, options);
   if (result.status === 'success') {
     await rebindAutoPhotosInTransaction(
       db,

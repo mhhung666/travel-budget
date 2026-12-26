@@ -1,4 +1,5 @@
 import { mongo } from 'mongoose';
+import { withMongoTransaction } from './mongoDeadline';
 import {
   receiptWriteInput,
   type ReceiptWriteInput,
@@ -36,10 +37,10 @@ function checkScope(job: Job, trip: string, expense: string) {
     throw new ReceiptWriteError('IDEMPOTENCY_CONFLICT');
 }
 async function load(db: mongo.Db, actor: string, trip: string, expense: string, uuid: string) {
-  return withTripReadInDatabase(db, trip, actor, async (session) => {
+  return withTripReadInDatabase(db, trip, actor, async (_, operation) => {
     const job = await db
       .collection<Job>(RECEIPT_WRITES)
-      .findOne({ _id: keyOf(actor, uuid) }, { session });
+      .findOne({ _id: keyOf(actor, uuid) }, operation());
     if (job) checkScope(job, trip, expense);
     return job;
   });
@@ -68,17 +69,17 @@ export async function beginReceiptWrite(
   // Generate once outside retryable transactions. Never accept storage keys from the client.
   const objectKey =
     input.action === 'add' ? buildObjectKey('receipt', trip, input.contentType) : undefined;
-  return withTripWriteInDatabase(db, trip, actor, async (session) => {
+  return withTripWriteInDatabase(db, trip, actor, async (session, operation) => {
     const jobs = db.collection<Job>(RECEIPT_WRITES);
     const _id = keyOf(actor, input.client_request_id);
-    const prior = await jobs.findOne({ _id }, { session });
+    const prior = await jobs.findOne({ _id }, operation());
     if (prior) {
       checkScope(prior, trip, expense);
       if (JSON.stringify(prior.input) !== JSON.stringify(input))
         throw new ReceiptWriteError('IDEMPOTENCY_CONFLICT');
       return prior.state;
     }
-    const row = await db.collection('expenses').findOne(filter(trip, expense), { session });
+    const row = await db.collection('expenses').findOne(filter(trip, expense), operation());
     const state: ReceiptWriteState = {
       ledger: currentLedger(),
       clientRequestId: input.client_request_id,
@@ -100,13 +101,14 @@ export async function beginReceiptWrite(
             attachments: items.filter((a) => receiptAttachmentId(a.key) !== input.attachmentId),
           },
         },
-        { session }
+        operation()
       );
       await retireUnreferencedBlobs(
         db,
         session,
         trip,
-        removed.map((a) => a.key)
+        removed.map((a) => a.key),
+        operation
       );
       state.status = 'committed';
     }
@@ -121,7 +123,7 @@ export async function beginReceiptWrite(
         expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
         state,
       },
-      { session }
+      operation()
     );
     return state;
   });
@@ -150,13 +152,13 @@ export async function commandReceiptWrite(
   }
   const object =
     action === 'finish' ? await headObject('receipts', before.key, { strict: true }) : null;
-  return withTripWriteInDatabase(db, trip, actor, async (session) => {
+  return withTripWriteInDatabase(db, trip, actor, async (session, operation) => {
     const jobs = db.collection<Job>(RECEIPT_WRITES);
-    const job = (await jobs.findOne({ _id: before._id }, { session }))!;
+    const job = (await jobs.findOne({ _id: before._id }, operation()))!;
     if (job.state.status !== 'pending') return job.state;
     const input = job.input;
     if (input.action !== 'add' || !job.key) throw new ReceiptWriteError('VALIDATION_ERROR');
-    const row = await db.collection('expenses').findOne(filter(trip, expense), { session });
+    const row = await db.collection('expenses').findOne(filter(trip, expense), operation());
     const code =
       action === 'cancel'
         ? 'CANCELLED'
@@ -169,11 +171,11 @@ export async function commandReceiptWrite(
               : null;
     if (code) {
       job.state = { ...job.state, status: 'rejected', code };
-      await retireUnreferencedBlobs(db, session, trip, [job.key]);
+      await retireUnreferencedBlobs(db, session, trip, [job.key], operation);
     } else {
       if (!object || object.size !== input.size || object.contentType !== input.contentType)
         throw new ReceiptWriteError('UPLOAD_INCOMPLETE');
-      await assertBlobsAvailable(db, session, [job.key]);
+      await assertBlobsAvailable(db, session, [job.key], operation);
       await db.collection('expenses').updateOne(
         filter(trip, expense),
         {
@@ -181,11 +183,11 @@ export async function commandReceiptWrite(
             attachments: { key: job.key, contentType: input.contentType, size: input.size },
           },
         } as mongo.Document,
-        { session }
+        operation()
       );
       job.state = { ...job.state, status: 'committed' };
     }
-    await jobs.updateOne({ _id: job._id }, { $set: { state: job.state } }, { session });
+    await jobs.updateOne({ _id: job._id }, { $set: { state: job.state } }, operation());
     return job.state;
   });
 }
@@ -204,28 +206,29 @@ export async function expireReceiptWrites(
   for (const candidate of candidates) {
     if (options.deadline && Date.now() >= options.deadline) break;
     await db.client.withSession((session) =>
-      session.withTransaction(
-        async () => {
+      withMongoTransaction(
+        session,
+        async (_, operation) => {
           await db
             .collection('trips')
             .updateOne(
               { _id: new mongo.ObjectId(candidate.trip) },
               { $inc: { expenseDeliveryFence: 1 } },
-              { session }
+              operation()
             );
           const job = await jobs.findOne(
             { _id: candidate._id, 'state.status': 'pending' },
-            { session }
+            operation()
           );
           if (!job) return;
-          if (job.key) await retireUnreferencedBlobs(db, session, job.trip, [job.key]);
+          if (job.key) await retireUnreferencedBlobs(db, session, job.trip, [job.key], operation);
           await jobs.updateOne(
             { _id: job._id },
             { $set: { state: { ...job.state, status: 'rejected', code: 'UPLOAD_EXPIRED' } } },
-            { session }
+            operation()
           );
         },
-        { writeConcern: { w: 'majority' }, readConcern: { level: 'snapshot' }, timeoutMS: 20_000 }
+        { writeConcern: { w: 'majority' }, readConcern: { level: 'snapshot' }, budgetMS: 20_000 }
       )
     );
     retired++;

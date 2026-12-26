@@ -110,7 +110,7 @@ describe('dormant expense push preparation', () => {
         'keys.p256dh': 'key',
         'keys.auth': 'auth',
       },
-      { maxTimeMS: 2_000, timeoutMS: 2_000, collation: { locale: 'simple' } }
+      { maxTimeMS: 2_000, signal: expect.any(AbortSignal), collation: { locale: 'simple' } }
     );
   });
 
@@ -219,7 +219,7 @@ describe('dormant expense push preparation', () => {
     for (const query of Object.values(f.queries))
       expect(query.mock.calls[0][1]).toMatchObject({
         maxTimeMS: 2000,
-        timeoutMS: 2000,
+        signal: expect.any(AbortSignal),
         readPreference: 'primary',
         projection: expect.any(Object),
       });

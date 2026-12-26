@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema } from './primitives.ts';
+import { idSchema, utcTimestampSchema } from './primitives.ts';
 
 export const tripNotificationTypes = [
   'expense_added',
@@ -13,7 +13,7 @@ const summary = z.object({
   id: idSchema,
   actorName: z.string(),
   read: z.boolean(),
-  createdAt: z.iso.datetime(),
+  createdAt: utcTimestampSchema,
 });
 // Only event summaries. Keep comment bodies, amounts, delivery metadata and URLs out.
 export const inboxItemSchema = z.discriminatedUnion('type', [

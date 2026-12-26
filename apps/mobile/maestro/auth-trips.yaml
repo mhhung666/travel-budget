@@ -2,27 +2,12 @@ appId: ${MAESTRO_APP_ID}
 name: Local login, trips and account isolation
 ---
 # Preserve SecureStore; signing out through the UI makes repeated runs safe.
-- stopApp
-# Start the Expo Go container before opening a project link on Android.
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - launchApp:
-          clearState: false
-          stopApp: false
-- openLink: ${MAESTRO_EXPO_URL}
-- extendedWaitUntil:
-    visible:
-      id: 'logout|login-username'
-    timeout: 60000
+- runFlow: flows/cold-start.yaml
 - runFlow:
     when:
       visible:
-        id: logout
-    commands:
-      - tapOn:
-          id: logout
+        id: 'nav-me|global-navigation-menu'
+    file: flows/logout.yaml
 - extendedWaitUntil:
     visible:
       id: login-submit
@@ -39,9 +24,7 @@ name: Local login, trips and account isolation
     id: login-password
     point: '95%,50%'
 - inputText: incorrect-fixture-password
-- runFlow: flows/submit-visible.yaml
-- tapOn:
-    id: login-submit
+- runFlow: flows/submit-login.yaml
 - assertVisible: ${MAESTRO_INVALID}
 - runFlow:
     file: flows/login.yaml
@@ -50,23 +33,15 @@ name: Local login, trips and account isolation
 - runFlow:
     file: flows/summary.yaml
     env:
-      SPENT: 'TWD[ \u00a0]50'
-      BUDGET: 'TWD[ \u00a0]1,000'
+      SPENT: 'NT[$]50'
+      BUDGET: 'NT[$]1,000'
       BALANCE_LABEL: ${MAESTRO_RECEIVABLE}
 # Cold start must restore the real SecureStore refresh credential.
-- stopApp
-# Start the Expo Go container before opening a project link on Android.
+- runFlow: flows/cold-start.yaml
 - runFlow:
-    when:
-      platform: Android
-    commands:
-      - launchApp:
-          clearState: false
-          stopApp: false
-- openLink: ${MAESTRO_EXPO_URL}
-- extendedWaitUntil:
-    visible: TEST mobile-a
-    timeout: 60000
+    file: flows/check-account.yaml
+    env:
+      USERNAME: mobile-a
 - assertNotVisible:
     id: login-submit
 - scrollUntilVisible:
@@ -76,8 +51,23 @@ name: Local login, trips and account isolation
     speed: 90
 - tapOn:
     id: trips-load-more
+# Page two contains the last of the 20 upcoming trips, after the ongoing trip.
 - scrollUntilVisible:
-    element: TEST Archived
+    element: 'TEST Upcoming 20(,.*)?'
+    timeout: 30000
+- assertNotVisible:
+    id: trips-load-more
+# Archived trips are now a separate, server-filtered list.
+- scrollUntilVisible:
+    element:
+      id: trips-archived
+    direction: UP
+    timeout: 120000
+    speed: 90
+- tapOn:
+    id: trips-archived
+- extendedWaitUntil:
+    visible: 'TEST Archived(,.*)?'
     timeout: 30000
 - assertNotVisible:
     id: trips-load-more
@@ -87,8 +77,7 @@ name: Local login, trips and account isolation
     id: trip-budget
 - tapOn:
     id: trip-back
-- tapOn:
-    id: logout
+- runFlow: flows/logout.yaml
 - runFlow:
     file: flows/login.yaml
     env:
@@ -97,11 +86,10 @@ name: Local login, trips and account isolation
 - runFlow:
     file: flows/summary.yaml
     env:
-      SPENT: 'TWD[ \u00a0]50\.01'
-      BUDGET: 'TWD[ \u00a0]9,000'
+      SPENT: 'NT[$]50\.01'
+      BUDGET: 'NT[$]9,000'
       BALANCE_LABEL: ${MAESTRO_PAYABLE}
-- tapOn:
-    id: logout
+- runFlow: flows/logout.yaml
 - runFlow:
     file: flows/login.yaml
     env:
@@ -111,7 +99,6 @@ name: Local login, trips and account isolation
 - assertNotVisible: TEST mobile-b
 - assertNotVisible:
     id: trip-${MAESTRO_SHARED_TRIP}
-- tapOn:
-    id: logout
+- runFlow: flows/logout.yaml
 - assertVisible:
     id: login-submit

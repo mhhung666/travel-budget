@@ -1,6 +1,7 @@
 import type { ItineraryWriteContext } from './itineraryDayUpdate';
 import { assertBlobsAvailable } from './blobReferences';
 import { mongo } from 'mongoose';
+import { withMongoTransaction, type TransactionOptions } from './mongoDeadline';
 import { ItineraryDay } from '@/models';
 import { rebindAutoPhotosInTransaction } from '@/lib/photoItineraryTransaction';
 import {
@@ -69,7 +70,7 @@ export async function createItineraryDayAtomically(
 ) {
   const trip = new mongo.ObjectId(tripId);
   const { target, ...dayInput } = input;
-  const write = async (session: mongo.ClientSession) => {
+  const write = async (session: mongo.ClientSession, options: TransactionOptions) => {
     const parent =
       context?.parent ??
       (await db.collection('trips').findOneAndUpdate(
@@ -79,7 +80,7 @@ export async function createItineraryDayAtomically(
           expenseDeliveryDeleting: { $ne: true },
         },
         { $inc: { expenseDeliveryFence: 1 } },
-        { session }
+        options()
       ));
     if (!parent) throw new ItineraryDayCreationError('FORBIDDEN');
 
@@ -93,7 +94,7 @@ export async function createItineraryDayAtomically(
       const last = await db.collection('itinerarydays').findOne(
         { trip },
         {
-          ...(context?.options() ?? { session }),
+          ...options(),
           sort: { dayNumber: -1 },
           projection: { dayNumber: 1 },
         }
@@ -112,10 +113,7 @@ export async function createItineraryDayAtomically(
 
     const taken = await db
       .collection('itinerarydays')
-      .findOne(
-        { trip, dayNumber },
-        { ...(context?.options() ?? { session }), projection: { _id: 1 } }
-      );
+      .findOne({ trip, dayNumber }, { ...options(), projection: { _id: 1 } });
     if (taken) throw new ItineraryDayCreationError('DAY_ALREADY_EXISTS');
 
     // Construct anew on retries; retain Mongoose casting, validation and subdocument defaults.
@@ -124,10 +122,10 @@ export async function createItineraryDayAtomically(
       db,
       session,
       created.activities.flatMap((a) => (a.attachments ?? []).map((at) => at.key)),
-      context?.options
+      options
     );
     try {
-      await created.save({ session, ...(context?.options() ?? {}) });
+      await ItineraryDay.insertMany([created], options());
     } catch (error) {
       // 兩位管理員同時新增同一天：唯一索引是最後防線，轉成可辨識的提示。
       if ((error as { code?: number }).code === 11000) {
@@ -141,17 +139,17 @@ export async function createItineraryDayAtomically(
       trip,
       { startDate: parent.startDate, endDate: parent.endDate },
       new Date(),
-      context?.options
+      options
     );
     return created.toObject();
   };
-  if (context) return write(context.session);
+  if (context) return write(context.session, context.options);
   return db.client.withSession((session) =>
-    session.withTransaction(write, {
+    withMongoTransaction(session, write, {
       readConcern: { level: 'snapshot' },
       writeConcern: { w: 'majority' },
       readPreference: 'primary',
-      timeoutMS: 20_000,
+      budgetMS: 20_000,
     })
   );
 }

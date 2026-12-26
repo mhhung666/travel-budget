@@ -186,6 +186,29 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     return { apply, read: (actor: OAuthGrant) => review(db, actor.actorId, id) };
   }
 
+  it('limits legacy per-trip consent to live roles and denies pending drafts after removal', async () => {
+    const { actorId, grantId, clientId, trips } = alice;
+    await db
+      .collection<mongo.Document & { _id: string }>('mcpoauthgrants')
+      .updateOne({ _id: grantId }, { $unset: { allTripScopes: '' }, $set: { trips } });
+    const ref = { actorId, grantId, clientId, tripId };
+    const itineraryGrant = () => grants.draftGrant(db, oauthConfig()!, 'itinerary', ref);
+    expect(await itineraryGrant()).not.toBeNull();
+    const note = await pending(alice, 'note');
+    const user = new mongo.ObjectId(actorId);
+    const parents = db.collection<{ members: { user: mongo.ObjectId; role: string }[] }>('trips');
+    await parents.updateOne(
+      { _id: trip, 'members.user': user },
+      { $set: { 'members.$.role': 'member' } }
+    );
+    expect(await itineraryGrant()).toBeNull();
+    expect(await note.read(alice)).not.toBeNull();
+    await parents.updateOne({ _id: trip }, { $pull: { members: { user } } });
+    expect(await note.read(alice)).toBeNull();
+    await expect(note.apply()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await db.collection('notes').countDocuments({ trip })).toBe(0);
+  });
+
   it('lists only the signed-in member’s actionable drafts in this trip and rechecks access', async () => {
     const hashCode = tripId.slice(-8);
     await db.collection('trips').updateOne({ _id: trip }, { $set: { hashCode } });

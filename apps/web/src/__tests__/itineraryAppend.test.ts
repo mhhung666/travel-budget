@@ -7,7 +7,7 @@ import { appendImportDay } from '@/lib/itineraryAppend';
 const mocks = vi.hoisted(() => ({
   findOne: vi.fn(),
   findOneAndUpdate: vi.fn(),
-  create: vi.fn(),
+  insertMany: vi.fn(),
   rebind: vi.fn(),
 }));
 
@@ -15,7 +15,7 @@ vi.mock('@/models', () => ({
   ItineraryDay: {
     findOne: (...args: unknown[]) => mocks.findOne(...args),
     findOneAndUpdate: (...args: unknown[]) => mocks.findOneAndUpdate(...args),
-    create: (...args: unknown[]) => mocks.create(...args),
+    insertMany: (...args: unknown[]) => mocks.insertMany(...args),
   },
 }));
 
@@ -40,7 +40,7 @@ beforeEach(() => {
 describe('appendImportDay', () => {
   it('creates a new day with appliedImportKeys and rebinds auto photos', async () => {
     mocks.findOne.mockReturnValueOnce(leanQuery(null));
-    mocks.create.mockResolvedValueOnce([{}]);
+    mocks.insertMany.mockResolvedValueOnce([{}]);
 
     const result = await appendImportDay(
       db,
@@ -60,7 +60,7 @@ describe('appendImportDay', () => {
     );
 
     expect(result).toEqual({ date: '2027-01-11', status: 'success', addedActivities: 1 });
-    expect(mocks.create).toHaveBeenCalledWith(
+    expect(mocks.insertMany).toHaveBeenCalledWith(
       [
         expect.objectContaining({
           trip: tripId,

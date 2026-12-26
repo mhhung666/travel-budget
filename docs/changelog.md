@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 2026-12-27 套件安全修補與相容性
+
+- 更新 Node.js 24、pnpm、Web 框架、圖片處理與測試工具。Web、Mobile 和 Contracts 統一 Zod 並保留分鐘格式的時間戳。
+- MongoDB 交易重試共用期限，提交另設時限。修正舊版 MCP 的退團與降權檢查、支出重送授權及無效邀請紀錄的帳本隔離。
+- 修補 Expo 指紋與 SVG 的 11 筆公告。遮蔽 Vercel 監測與來源標頭的敏感路徑，PWA 排除監測腳本、清理登入轉址與前一帳號的頁面快取。
+
 ### 2026-12-26 Web 手機瀏覽器體驗
 
 - 依 [Muse 複測](../apps/web/docs/archive/history/UX_IMPROVEMENTS.md#muse-窄版評估與驗收)統一旅行卡高度，改名後同步更新標題與列表。切頁保留內容，結算首次載入有骨架，手機可將旅行按鈕移到底部。

@@ -14,7 +14,7 @@ import { memberDraftId, memberReview, decideMember } from '@/lib/mcp/memberDraft
 import { MemberReviewForm, type ReviewFeedback } from './MemberReviewForm';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { referrer: 'same-origin', robots: { index: false, follow: false } };
+export const metadata = { robots: { index: false, follow: false } };
 
 export default async function MemberDraftPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

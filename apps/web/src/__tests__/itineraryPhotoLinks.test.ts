@@ -34,8 +34,8 @@ vi.mock('@/lib/itineraryDayUpdate', async (original) => ({
     _db: unknown,
     _trip: string,
     _actor: string,
-    update: (session: undefined, parent: object) => unknown
-  ) => update(undefined, {}),
+    update: (session: undefined, parent: object, options: () => object) => unknown
+  ) => update(undefined, {}, () => ({ session: undefined })),
 }));
 const getSession = vi.fn();
 const getTripMembership = vi.fn();
@@ -600,7 +600,7 @@ describe('mutateItineraryActivity', () => {
     expect(update.$inc).toEqual({ revision: 1 });
     expect(update.$set['activities.$']).toMatchObject({ _id: activityId, title: 'Edited' });
     expect(update.$set).not.toHaveProperty('activities');
-    expect(options).toEqual({ new: true, timestamps: false });
+    expect(options).toEqual({ returnDocument: 'after', timestamps: false });
     expect(deleteObjects).toHaveBeenCalledWith('receipts', ['removed']);
     expect(photoUpdateMany).not.toHaveBeenCalled();
   });

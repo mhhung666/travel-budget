@@ -460,6 +460,10 @@ describe('all-trip assistant permissions', () => {
     additional = [new mongo.ObjectId()];
     const read = () => resolveAccess(db, config, pair.access_token);
     expect(await read()).toMatchObject({ trips: [{ tripId, scopes: ['itinerary:read'] }] });
+    joined = false;
+    expect(await read()).toMatchObject({ trips: [] });
+    joined = true;
+    expect(await read()).toMatchObject({ trips: [{ tripId, scopes: ['itinerary:read'] }] });
     const edit = (revision: number, scopes: string[]) => {
       const data = permissions(scopes);
       data.set('password', password);
@@ -1063,8 +1067,14 @@ it('requires admin approval and drops itinerary and virtual member drafts on dem
   expect(await offered()).toEqual(
     expect.arrayContaining(['propose_itinerary', 'propose_virtual_member', 'propose_rename_member'])
   );
+  const ref = { actorId: actor.userId, grantId, clientId: client_id, tripId };
+  expect(await draftGrant(db, config, 'itinerary', ref)).toBeTruthy();
   role = 'member';
+  expect(await draftGrant(db, config, 'itinerary', ref)).toBeNull();
+  expect(await draftGrant(db, config, 'members', ref)).toBeNull();
   expect(await offered()).toEqual(['list_trips', 'get_itinerary', 'list_members']);
+  joined = false;
+  expect(await offered()).toEqual(['list_trips']);
 });
 
 it('separates account creation from admin settings and offers creation before the first trip', async () => {

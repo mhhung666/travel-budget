@@ -38,8 +38,8 @@ vi.mock('@/lib/photoUpdateTransaction', async (original) => ({
     _db: unknown,
     _trip: string,
     _actor: string,
-    update: (session: unknown) => Promise<unknown>
-  ) => update(undefined),
+    update: (session: undefined, options: () => object) => Promise<unknown>
+  ) => update(undefined, () => ({ session: undefined })),
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -109,7 +109,7 @@ function chainSortLean(returnValue: unknown) {
 /** Mongoose 的 find(...).sort(...).select(...).lean() 鏈式呼叫。 */
 function chainSortSelectLean(returnValue: unknown) {
   const query = {
-    session: (_session: unknown) => query,
+    setOptions: () => query,
     sort: () => ({ select: () => ({ lean: () => Promise.resolve(returnValue) }) }),
   };
   return query;
@@ -118,7 +118,7 @@ function chainSortSelectLean(returnValue: unknown) {
 /** Mongoose 的 findOne(...).select(...).lean() 鏈式呼叫。 */
 function chainSelectLean(returnValue: unknown) {
   const query = {
-    session: (_session: unknown) => query,
+    setOptions: () => query,
     select: () => ({ lean: () => Promise.resolve(returnValue) }),
   };
   return query;
@@ -180,7 +180,7 @@ function leanPhoto(overrides: Record<string, unknown> = {}) {
 }
 
 function countQuery(value: number) {
-  return { session: () => Promise.resolve(value) };
+  return { setOptions: () => Promise.resolve(value) };
 }
 
 beforeEach(() => {
@@ -553,7 +553,7 @@ describe('updatePhoto', () => {
     expect(photoFindOneAndUpdate).toHaveBeenCalledWith(
       { _id: PHOTO_ID, trip: TRIP_ID },
       { $set: { location: { lat: 35.6, lon: 139.7, source: 'manual' } } },
-      { new: true, session: undefined }
+      { returnDocument: 'after', session: undefined }
     );
   });
 

@@ -110,9 +110,21 @@ function fakeDb(...existing: { _id: string }[]) {
       store.set(doc._id, doc);
     }),
   };
-  return { store, collection, db: { collection: () => collection } as unknown as mongo.Db };
+  const db = {
+    client: { withSession: (run: (session: unknown) => unknown) => run(session) },
+    collection: (name: string) =>
+      name === 'expensecreaterequests'
+        ? collection
+        : {
+            findOne: async () => (name === 'trips' ? { _id: TRIP } : null),
+          },
+  } as unknown as mongo.Db;
+  return { store, collection, db };
 }
-const session = {} as mongo.ClientSession;
+const session = {
+  withTransaction: (run: () => Promise<unknown>) => run(),
+} as unknown as mongo.ClientSession;
+const options = () => ({ session, maxTimeMS: 20_000, signal: new AbortController().signal });
 
 // A UUID made of letters wherever the format allows one: about a billion spellings.
 const LETTERS = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
@@ -133,7 +145,7 @@ describe('expense create receipts', () => {
     const { db, store } = fakeDb();
     const created = vi.fn(async () => ({ data: accepted('e1') }));
 
-    expect(await withExpenseCreateRequest(db, session, request(key), created)).toMatchObject({
+    expect(await withExpenseCreateRequest(db, options, request(key), created)).toMatchObject({
       replayed: false,
     });
 
@@ -149,7 +161,7 @@ describe('expense create receipts', () => {
       const { db, collection } = fakeDb(earlierReceipt(stored, accepted('e1')));
       const created = vi.fn(async () => ({ data: accepted('e2') }));
 
-      expect(await withExpenseCreateRequest(db, session, request(retried), created)).toEqual({
+      expect(await withExpenseCreateRequest(db, options, request(retried), created)).toEqual({
         replayed: true,
         data: accepted('e1'),
       });
@@ -166,7 +178,7 @@ describe('expense create receipts', () => {
     const { db, collection } = fakeDb(v1);
     const created = vi.fn(async () => ({ data: accepted('e2') }));
     await expect(
-      withExpenseCreateRequest(db, session, request(retried), created)
+      withExpenseCreateRequest(db, options, request(retried), created)
     ).rejects.toMatchObject({ code: 'CLIENT_UPGRADE_REQUIRED' });
     await expect(
       readExpenseCreateReceipt(db, { tripId: TRIP, actorId: ACTOR, clientRequestId: retried })
@@ -208,7 +220,7 @@ describe('expense create receipts', () => {
     'answers a retry in any other case once a new receipt was stored for %s',
     async (first) => {
       const { db, store, collection } = fakeDb();
-      await withExpenseCreateRequest(db, session, request(first), async () => ({
+      await withExpenseCreateRequest(db, options, request(first), async () => ({
         data: accepted('e1'),
       }));
       // New receipts keep the spelling that was sent.
@@ -216,7 +228,7 @@ describe('expense create receipts', () => {
 
       for (const retried of SPELLINGS) {
         const created = vi.fn(async () => ({ data: accepted('e2') }));
-        expect(await withExpenseCreateRequest(db, session, request(retried), created)).toEqual({
+        expect(await withExpenseCreateRequest(db, options, request(retried), created)).toEqual({
           replayed: true,
           data: accepted('e1'),
         });
@@ -227,7 +239,7 @@ describe('expense create receipts', () => {
             actorId: ACTOR,
             clientRequestId: retried,
           })
-        ).toEqual(accepted('e1'));
+        ).toEqual({ data: accepted('e1') });
         await expect(
           readExpenseCreateResult(db, request(retried, { description: 'Different' }))
         ).rejects.toMatchObject({ code: 'CONFLICT' });
@@ -247,12 +259,12 @@ describe('expense create receipts', () => {
     for (const [index, stored] of spellings.entries()) {
       const retried = spellings[(index + 1) % spellings.length];
       const { db, store } = fakeDb();
-      await withExpenseCreateRequest(db, session, request(stored), async () => ({
+      await withExpenseCreateRequest(db, options, request(stored), async () => ({
         data: accepted(`e${index}`),
       }));
       const created = vi.fn(async () => ({ data: accepted('again') }));
 
-      expect(await withExpenseCreateRequest(db, session, request(retried), created)).toEqual({
+      expect(await withExpenseCreateRequest(db, options, request(retried), created)).toEqual({
         replayed: true,
         data: accepted(`e${index}`),
       });
@@ -284,7 +296,7 @@ describe('expense create receipts', () => {
     ).toBeUndefined();
     await withExpenseCreateRequest(
       db,
-      session,
+      options,
       { tripId: TRIP, actorId: ACTOR, input },
       async () => ({
         data: accepted('e1'),
@@ -360,7 +372,7 @@ describe('expense create receipts', () => {
             actorId: ACTOR,
             clientRequestId: written,
           })
-        ).toEqual(accepted('e1'));
+        ).toEqual({ data: accepted('e1') });
       }
     );
 

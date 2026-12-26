@@ -35,6 +35,18 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 | [src/i18n](../src/i18n/)             | 繁中、簡中、英文、日文                |
 | [migrations](../migrations/)         | 資料結構、索引與回填遷移              |
 
+## 瀏覽器效能回報
+
+根 layout 只掛載一次 [WebVitals](../src/components/WebVitals.tsx)。Speed Insights 和 Web Analytics 共用 `beforeSend`，清理 `url` 及可能出現的 `route`，只保留已知頁面範本或第一層路徑。未知區段不回報。[全站標頭](../next.config.ts) 採 `strict-origin`，避免同源監測請求的 `Referer` 帶出邀請碼、OAuth 參數或旅行 ID，並保留表單驗證需要的 `Origin`。頁面不另設 `same-origin` 覆蓋這項政策。
+
+[Service Worker](../src/sw.ts) 讓預設與 [Vercel 建置時產生的監測腳本](https://vercel.com/docs/speed-insights/troubleshooting) 走網路，避免讀到舊版 JS。回報採 POST，現行 CSP 的 `frame-ancestors` 不限制腳本或連線。
+
+OAuth 登入會經過 `/login?redirect=…` 及 `/?redirect=…`，兩處都可能含完整授權參數或邀請碼。這些請求只走網路，新版 Service Worker 啟用時也會從頁面快取移除舊的登入轉址，保留一般首頁、離線帳本及待送支出。
+
+伺服器產生的 HTML 與 RSC 回應可能含有帳號資料。登出、成功變更密碼及送出登入或註冊表單前，[清理共用回應](../src/lib/sessionCaches.ts)，避免前一個帳號的頁面在離線時重現。這項清理不碰其他帳號的 IndexedDB 待送支出、靜態資源、匯率或地圖圖磚。升級 Serwist 時需核對 `defaultCache` 的快取名稱。若瀏覽器拒絕存取儲存空間，會記錄警告並允許重新登入。
+
+驗證手機瀏覽器時，在正式模式確認兩支監測腳本各載入一次，操作頁面後切換分頁或移到背景，觀察同源 `vitals` 請求。網路中斷或內容阻擋器可能使資料缺漏，PWA 不補送監測資料。
+
 ## 主要資料關係
 
 - **旅程**：包含成員、角色、幣別設定及每位成員的私人預算；行程日、支出、還款、相簿、清單與筆記歸屬旅程。
@@ -44,10 +56,13 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 
 ## 維護時必須保留的契約
 
-- JWT 搭配 httpOnly cookie 驗證身分；`proxy.ts` 僅對需認證導向的路由查驗 session，`getSession` 以 cookie 為鍵透過 `React.cache` 去重同次請求的資料庫讀取，Mongoose 連線池限制 `maxPoolSize: 10`／`maxIdleTimeMS: 60_000`。每個旅程操作自行檢查成員與角色（非帳務操作與緊接進入快照交易的寫入可略過重複的子集合帳本掃描）；Server Actions 回傳 `ActionResult<T>`，輸入由 Zod 驗證。
+- JWT 搭配 httpOnly cookie 驗證身分；`proxy.ts` 僅對需認證導向的路由查驗 session，`getSession` 以 cookie 為鍵透過 `React.cache` 去重同次請求的資料庫讀取，[Mongoose 連線池](../src/lib/mongodb.ts)限制 `maxPoolSize: 10`／`maxIdleTimeMS: 60_000`。選擇伺服器、等待可用連線及 socket 無活動各限 20 秒。[交易期限與提交時限](MOBILE_API.md#g4b-搜尋與分析)分開計算。每個旅程操作自行檢查成員與角色（非帳務操作與緊接進入快照交易的寫入可略過重複的子集合帳本掃描）；Server Actions 回傳 `ActionResult<T>`，輸入由 Zod 驗證。
 - 公開分享採獨立資料邊界：不輸出私人預算、收據或成員限定筆記；公開相簿不輸出位置、EXIF 或內部 key。
 - [活動記帳](../../../docs/design/README.md#從活動記帳)使用 `expenseCreate` 原交易，核對來源日及活動後保存 `Expense.itineraryActivity`。成員專用的 `getActivityExpenses` 與手機行程共用 `lib/activityExpenses.ts`。單筆、整日覆寫、多選、刪日與 MCP 刪除都在交易中解除活動關聯。
 - 行程與跨資料集合的寫入使用交易及衝突檢查，需要支援交易的 MongoDB replica set 或 sharded cluster。刪除相關資料須明確處理，外部檔案清理由持久化工作補送。
+- [MongoDB 交易](../src/lib/mongoDeadline.ts)的重試共用同一個回呼期限。每次查詢或寫入前呼叫 `options()` 取得同一個 session、取消訊號與剩餘的 `maxTimeMS`。逾期不提交回呼結果。已開始提交的交易由 driver 依獨立的 `maxCommitTimeMS` 處理，回覆逾時可能已寫入，應以原請求 ID 查詢或重送。
+- Mongoose 的 `create`／`save` 不會傳遞取消訊號。交易內新增資料時，沒有 `save` 鉤子的模型使用 [insertMany](https://mongoosejs.com/docs/api/model.html#Model.insertMany())，保留型別轉換、驗證與預設值。新增鉤子前需確認這條寫入路徑。使用 `populate` 時也要明確傳入 `options`。
+- 新舊 MCP 授權都以目前成員資格及角色限制可用範圍。退團即失去該旅行的存取權，降權即失去管理員工具。核准時在寫入交易內重驗。
 - [外部 MCP 助理](plans/EXTERNAL_AI.md#p10-行程批次編輯與刪除)可經 Web 分項授權直接寫入，行程批次交易會重驗管理員身分、版本及刪除權限。[支出修改、分帳調整與刪除](plans/EXTERNAL_AI.md#p11-支出修改分帳調整與刪除)沿用 `maintainExpense`，變更、授權重驗、草稿狀態與操作收據在同一交易提交。
 - Web 內建 AI 匯入（行程匯入、文字記帳、收據掃描）已於 [P23](plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫) 移除；[行程按日追加服務](../src/lib/itineraryAppend.ts)與[容量／長度上限](../src/lib/itineraryLimits.ts)保留供 MCP 使用。資料庫保留 `ActivityLog.itinerary_imported` 歷史事件、`ItineraryDay.appliedImportKeys` 與 `tripDeletion.ts` 的遺留 `aiimportusages` 清理，確保既有紀錄正常顯示與刪除；退場說明見 [AI 退場與轉換指南](AI.md)。
 - Service worker 快取頁面與資源；查詢快取及離線新增支出保存於 IndexedDB，登出時一併清除查詢快取、離線佇列與 SW 的 `'r2-images'` 快取。不可快取 Server Action POST 或 API 寫入；改變持久化快取格式時須更新 `PERSIST_BUSTER`。
@@ -90,7 +105,7 @@ Web 寫入回饋分開處理本機保存與伺服器確認。正常送出中的�
 
 `src/app/api/v2` 是原生用戶端入口（`/api/v1` 已於 B5d-2 刪除），`src/lib/mobile` 管理獨立 bearer session、錯誤 envelope 與 DTO 組裝；輸入與回應 schema 由 `@travel-budget/contracts` 匯入。`credentials.ts`、`tripListRead.ts` 同時供 Web Server Actions 與手機呼叫；摘要重用成員權限及 `tripShellRead`／`tripListSummary`。支出清單／明細（`lib/mobile/expenses.ts`）重用 `toExpenseDto` 與 `Expense` 索引，結算（`lib/mobile/settlement.ts`）重用 `readSettlementDetail`（`readSettlement` 的成員 id 版本，原回傳不變）；兩者先經 `lib/mobile/access.ts` 驗證成員 ObjectId，再讀資料。手機簽章與 Web cookie 隔離，MongoDB 儲存 refresh 雜湊與撤銷狀態。`/api/v2` 帳本 route 經 `lib/mobile/ledgerHttp.ts` 回應，每個 method 明確宣告輸出 schema 與單位模式（`trip` 注入目前旅行 ledger、`service` 保留服務的逐列／receipt ledger、`none` 為無 ledger 的身分／行程回應），不依 URL 推斷。auth／me 入口經 `lib/mobile/auth.ts`；同一 session、限流與單次 refresh 輪替。會員業務 route 只選 v2 輸出 schema，登入驗證、讀參數與服務呼叫集中在 `lib/mobile/operations.ts` 的具名操作；`lib/mobile` 不再有 v1 分支，B5e 已移除無呼叫服務與舊公開路徑，共用 `lib/*` 的非 v2 分支保留作後續整理。詳細安全邊界及 OpenAPI 見 [手機 API](MOBILE_API.md)。
 
-新增支出只有一個寫入服務：`lib/expenseCreate.ts#createExpenseForActor` 接受已授權的旅行與操作者及 `createExpenseSchema` 的輸出，內含 `withTripWrite` 交易、成員／分攤／金額驗證、收據驗證、與支出同交易提交的冪等 receipt（`expenseCreateRequest.ts`）及通知／outbox 副作用；v2 合法請求的業務驗證拒絕也在 parent fence 交易內保存終局 receipt，已有提交／拒絕優先重播，未知故障仍回滾，不改 v1。且不 import `next/*`。Web Server Action（`expense.actions.ts#createLedgerExpense`，cookie）與手機 HTTP（`lib/mobile/expenseWrite.ts`，bearer）是它的兩個 adapter：各自驗證登入、解析旅行與輸入、處理自己的快取／排程並對照錯誤碼。成員順序（`lib/mobile/expenseOptions.ts`）與 Web 成員清單相同，四模式預覽重用 `computeLedgerSplits`，HTTP 先以共用契約嚴格驗證數值，手機不複製金額演算法；進階確認在 create／maintenance 的原交易內透過 `expenseSplitConfirmation.ts` 核對同一引擎，基本編輯不動歷史份額；完整預覽與歷史資料決策見 [G3a-1 契約](../../mobile/docs/BACKEND_CONTRACT.md#g3a-1-進階分攤預覽)。
+新增支出只有一個寫入服務：`lib/expenseCreate.ts#createExpenseForActor` 接受已授權的旅行與操作者及 `createExpenseSchema` 的輸出，內含 `withTripWrite` 交易、成員／分攤／金額驗證、收據驗證、與支出同交易提交的冪等 receipt（`expenseCreateRequest.ts`）及通知／outbox 副作用；v2 合法請求的業務驗證拒絕也在 parent fence 交易內保存終局 receipt，命中舊 receipt 時先在讀取快照重驗成員與帳本，再回傳結果或衝突。Mobile 以同一快照查詢提交與拒絕結果。服務不 import `next/*`。Web Server Action（`expense.actions.ts#createLedgerExpense`，cookie）與手機 HTTP（`lib/mobile/expenseWrite.ts`，bearer）是它的兩個 adapter：各自驗證登入、解析旅行與輸入、處理自己的快取／排程並對照錯誤碼。成員順序（`lib/mobile/expenseOptions.ts`）與 Web 成員清單相同，四模式預覽重用 `computeLedgerSplits`，HTTP 先以共用契約嚴格驗證數值，手機不複製金額演算法；進階確認在 create／maintenance 的原交易內透過 `expenseSplitConfirmation.ts` 核對同一引擎，基本編輯不動歷史份額；完整預覽與歷史資料決策見 [G3a-1 契約](../../mobile/docs/BACKEND_CONTRACT.md#g3a-1-進階分攤預覽)。
 
 [packages/contracts/openapi.json](../../../packages/contracts/openapi.json) 是共用契約產物；在 repository 根目錄執行 `pnpm contracts:generate` 更新、`pnpm contracts:check` 檢查同步。Vercel 使用 Root Directory `apps/web`，啟用 outside-root source files 以建置共享契約；本目錄 `vercel.json` 保留既有 cron。
 

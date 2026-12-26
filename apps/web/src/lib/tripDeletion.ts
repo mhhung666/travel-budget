@@ -1,4 +1,5 @@
 import { mongo } from 'mongoose';
+import { withMongoTransaction, type TransactionOptions } from './mongoDeadline';
 
 export class TripDeletionError extends Error {}
 
@@ -21,41 +22,42 @@ export const TRIP_CHILD_COLLECTIONS = [
 export async function clearTripChildren(
   db: mongo.Db,
   trip: mongo.ObjectId,
-  session?: mongo.ClientSession
+  options?: TransactionOptions
 ) {
   for (const name of TRIP_CHILD_COLLECTIONS)
-    await db.collection(name).deleteMany({ trip }, { session });
+    await db.collection(name).deleteMany({ trip }, options?.());
   for (const name of ['flightrecords', 'stayrecords'])
-    await db.collection(name).updateMany({ trip }, { $set: { trip: null } }, { session });
+    await db.collection(name).updateMany({ trip }, { $set: { trip: null } }, options?.());
   const tripId = trip.toHexString();
-  await db.collection('receiptwrites').deleteMany({ trip: tripId }, { session });
+  await db.collection('receiptwrites').deleteMany({ trip: tripId }, options?.());
   // Clean up any legacy Web AI quota rows within their TTL.
   await db
     .collection('aiimportusages')
-    .deleteMany({ scope: 'trip', scopeKey: tripId }, { session });
+    .deleteMany({ scope: 'trip', scopeKey: tripId }, options?.());
 }
 
 export async function deleteTripAtomically(db: mongo.Db, tripId: string, actorId: string) {
   const trip = new mongo.ObjectId(tripId);
   const actor = new mongo.ObjectId(actorId);
   await db.client.withSession((session) =>
-    session.withTransaction(
-      async () => {
+    withMongoTransaction(
+      session,
+      async (_, options) => {
         const parent = await db
           .collection('trips')
           .findOneAndUpdate(
             { _id: trip, members: { $elemMatch: { user: actor, role: 'admin' } } },
             { $set: { expenseDeliveryDeleting: true }, $inc: { expenseDeliveryFence: 1 } },
-            { session }
+            options()
           );
         if (!parent) throw new TripDeletionError('FORBIDDEN');
-        await deleteTripInTransaction(db, session, trip);
+        await deleteTripInTransaction(db, options, trip);
       },
       {
         readConcern: { level: 'snapshot' },
         writeConcern: { w: 'majority' },
         readPreference: 'primary',
-        timeoutMS: 20_000,
+        budgetMS: 20_000,
       }
     )
   );
@@ -63,7 +65,7 @@ export async function deleteTripAtomically(db: mongo.Db, tripId: string, actorId
 
 export async function deleteTripInTransaction(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   trip: mongo.ObjectId
 ) {
   // The job survives the parent. No external storage operation runs before commit.
@@ -77,8 +79,8 @@ export async function deleteTripInTransaction(
         prefixIndex: 0,
       },
     },
-    { session, upsert: true }
+    { ...options(), upsert: true }
   );
-  await clearTripChildren(db, trip, session);
-  await db.collection('trips').deleteOne({ _id: trip }, { session });
+  await clearTripChildren(db, trip, options);
+  await db.collection('trips').deleteOne({ _id: trip }, options());
 }

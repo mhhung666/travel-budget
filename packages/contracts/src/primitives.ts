@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const idSchema = z.string().regex(/^[a-f\d]{24}$/i);
 export const dateSchema = z.iso.date();
+// Zod 4.6 requires seconds by default. Existing v2 payloads also allow HH:mmZ.
+export const utcTimestampSchema = z.iso.datetime().or(z.iso.datetime({ precision: -1 }));
 // One UUID per user-confirmed submission, reused by every retry of that submission.
 export const clientRequestIdSchema = z.uuid();
 export const currencyCodeSchema = z.string().regex(/^[A-Z]{3}$/);

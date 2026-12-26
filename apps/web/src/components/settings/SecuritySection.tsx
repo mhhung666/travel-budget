@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { ROUTES } from '@/constants/routes';
+import { clearSessionResponseCaches } from '@/lib/sessionCaches';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { newPasswordSchema } from '@travel-budget/contracts';
@@ -93,6 +95,7 @@ export function SecuritySection() {
         return;
       }
 
+      await clearSessionResponseCaches();
       setTerminal('changed');
       setSuccess(t('password.reauthenticate'));
       // 清空密碼欄位
@@ -128,7 +131,7 @@ export function SecuritySection() {
 
       <p className="mb-4 text-sm text-muted-foreground">{t('password.sessionHint')}</p>
       {terminal && (
-        <Button className="mb-4" onClick={() => window.location.assign('/login')}>
+        <Button className="mb-4" onClick={() => window.location.assign(ROUTES.LOGIN)}>
           {t('password.login')}
         </Button>
       )}

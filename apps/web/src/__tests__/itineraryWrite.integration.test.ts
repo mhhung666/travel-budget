@@ -926,7 +926,7 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
               // The two reads consume the remaining budget; the write must check it again.
               if (++operations > 2)
                 throw new mongo.MongoOperationTimeoutError('Shared deadline expired');
-              return { session, timeoutMS: 1000 };
+              return { session, maxTimeMS: 1000, signal: AbortSignal.timeout(1000) };
             }
           )
         )

@@ -48,7 +48,7 @@ describe('dormant persisted push sweep', () => {
         projection: { 'expenseDelivery.pushSweep': 1 },
         readPreference: 'primary',
         maxTimeMS: 2000,
-        timeoutMS: 2000,
+        signal: expect.any(AbortSignal),
       }
     );
   });
@@ -67,7 +67,11 @@ describe('dormant persisted push sweep', () => {
       status: 'running',
       hadFailures: false,
     });
-    expect(options).toEqual({ maxTimeMS: 2000, timeoutMS: 2000, writeConcern: { w: 'majority' } });
+    expect(options).toEqual({
+      maxTimeMS: 2000,
+      signal: expect.any(AbortSignal),
+      writeConcern: { w: 'majority' },
+    });
   });
   it.each([{ list: [] }, { list: ids }])(
     'supports empty and nonempty fixed lists',

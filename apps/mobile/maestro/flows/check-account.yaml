@@ -1,0 +1,20 @@
+appId: ${MAESTRO_APP_ID}
+---
+# The account name is on Me, not on the trips tab.
+- extendedWaitUntil:
+    visible:
+      id: 'nav-me|global-navigation-menu'
+    timeout: 30000
+- runFlow:
+    file: global-tab.yaml
+    env:
+      TAB: nav-me
+- assertVisible: TEST ${USERNAME}
+- runFlow:
+    file: global-tab.yaml
+    env:
+      TAB: nav-trips
+- extendedWaitUntil:
+    visible:
+      id: trips-list
+    timeout: 30000

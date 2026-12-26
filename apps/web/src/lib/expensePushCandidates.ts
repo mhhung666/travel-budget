@@ -1,3 +1,4 @@
+import { mongoOperationLimits } from './mongoDeadline';
 import { mongo } from 'mongoose';
 import { expenseDeliveryEventSchema } from './expenseDeliveryEvent';
 import { EXPENSE_PUSH_CHECKPOINT_LIMIT } from './expensePushCheckpoint';
@@ -11,7 +12,10 @@ export type ExpensePushCandidatesResult =
  * registrations may change during/after discovery. prepare must recheck current eligibility.
  */
 export function createExpensePushCandidates(db: mongo.Db) {
-  const queryOptions = { readPreference: 'primary' as const, maxTimeMS: 2_000, timeoutMS: 2_000 };
+  const queryOptions = () => ({
+    readPreference: 'primary' as const,
+    ...mongoOperationLimits(2_000),
+  });
   return async (expenseId: mongo.ObjectId, token: string): Promise<ExpensePushCandidatesResult> => {
     const active = {
       _id: expenseId,
@@ -22,7 +26,7 @@ export function createExpensePushCandidates(db: mongo.Db) {
     };
     const expenses = db.collection('expenses');
     const expense = await expenses.findOne(active, {
-      ...queryOptions,
+      ...queryOptions(),
       projection: {
         trip: 1,
         createdBy: 1,
@@ -58,7 +62,7 @@ export function createExpensePushCandidates(db: mongo.Db) {
           .collection('pushsubscriptions')
           .find(
             { user: { $in: users }, _id: { $nin: completed.map((id) => new mongo.ObjectId(id)) } },
-            { ...queryOptions, projection: { _id: 1 } }
+            { ...queryOptions(), projection: { _id: 1 } }
           )
           .sort({ _id: 1 })
           .limit(remaining + 1)
@@ -66,7 +70,7 @@ export function createExpensePushCandidates(db: mongo.Db) {
       : [];
     // Even an empty result must not turn an expired/deleted job into apparent success.
     const latest = await expenses.findOne(active, {
-      ...queryOptions,
+      ...queryOptions(),
       projection: { 'expenseDelivery.pushCheckpoints': 1 },
     });
     if (!latest) return { status: 'stop' };

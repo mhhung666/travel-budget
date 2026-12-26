@@ -8,14 +8,12 @@ const mocks = vi.hoisted(() => ({
   findTrip: vi.fn(),
   create: vi.fn(),
   receipt: vi.fn(),
-  rejection: vi.fn(),
 }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
 vi.mock('@/models', () => ({ Trip: { findById: mocks.findTrip }, Expense: {} }));
 vi.mock('@/lib/expenseCreate', () => ({ createExpenseForActor: mocks.create }));
 vi.mock('@/lib/expenseCreateRequest', () => ({
   readExpenseCreateReceipt: mocks.receipt,
-  readExpenseCreateRejection: mocks.rejection,
 }));
 vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
@@ -581,7 +579,7 @@ describe('expense write error contract', () => {
 
 describe('expense request lookup', () => {
   it('reports a committed result as the mobile detail and nothing else', async () => {
-    mocks.receipt.mockResolvedValueOnce(webDto());
+    mocks.receipt.mockResolvedValueOnce({ data: webDto() });
     const result = await mobileExpenseRequest(AMY, TRIP, KEY);
     expect(result).toEqual({
       status: 'committed',
@@ -592,6 +590,14 @@ describe('expense request lookup', () => {
       tripId: TRIP,
       actorId: AMY,
       clientRequestId: KEY,
+    });
+  });
+
+  it('returns 404 if the authorized receipt snapshot no longer includes the caller', async () => {
+    mocks.receipt.mockRejectedValueOnce(new TripWriteError('FORBIDDEN'));
+    await expect(mobileExpenseRequest(AMY, TRIP, KEY)).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
     });
   });
 

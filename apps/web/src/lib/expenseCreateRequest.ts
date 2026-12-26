@@ -1,9 +1,10 @@
+import type { TransactionOptions } from './mongoDeadline';
 import { receiptStamp, checkReceiptVersion, ledgerFingerprint, LedgerError } from './ledger';
 import { createHash } from 'node:crypto';
 import { mongo } from 'mongoose';
 import type { CreateExpenseInput } from './validation';
 import type { Expense } from '@/types';
-import { TripWriteError } from './tripWriteTransaction';
+import { TripWriteError, withTripReadInDatabase } from './tripWriteTransaction';
 
 export const EXPENSE_CREATE_REQUESTS = 'expensecreaterequests';
 interface Receipt {
@@ -65,47 +66,52 @@ async function findReceipt(
   db: mongo.Db,
   scope: Scope,
   key: string,
-  session?: mongo.ClientSession
+  options?: TransactionOptions
 ): Promise<Receipt | undefined> {
   const receipts = db.collection<Receipt>(EXPENSE_CREATE_REQUESTS);
-  const exact = await receipts.findOne({ _id: receiptId(scope, key) }, { session });
+  const exact = await receipts.findOne({ _id: receiptId(scope, key) }, options?.());
   if (exact) return exact;
   return (
-    (await receipts.findOne(receiptSearch(scope, key), { session, sort: { _id: 1 } })) ?? undefined
+    (await receipts.findOne(receiptSearch(scope, key), { ...options?.(), sort: { _id: 1 } })) ??
+    undefined
   );
 }
 
-/**
- * The accepted result of this actor's earlier request, regardless of what has happened to the
- * expense or the trip membership since. Callers must authorize the actor for the trip first.
- */
+/** Return an immutable receipt only after checking the actor and ledger in a fresh snapshot. */
 export async function readExpenseCreateReceipt(
   db: mongo.Db,
   { tripId, actorId, clientRequestId }: Scope & { clientRequestId: string }
-): Promise<Expense | undefined> {
-  const receipt = await findReceipt(db, { tripId, actorId }, clientRequestId);
-  if (receipt) checkReceiptVersion(receipt);
-  return receipt?.data;
+) {
+  return withTripReadInDatabase(db, tripId, actorId, async (_, options) => {
+    const receipt = await findReceipt(db, { tripId, actorId }, clientRequestId, options);
+    if (!receipt) return;
+    checkReceiptVersion(receipt);
+    return receipt.rejected ? { rejected: receipt.rejected } : { data: receipt.data };
+  });
 }
 
 export async function readExpenseCreateResult(
   db: mongo.Db,
   request: Request,
-  session?: mongo.ClientSession
+  options?: TransactionOptions
 ): Promise<Expense | undefined> {
   const key = request.input.client_request_id;
   if (!key) return;
-  const receipt = await findReceipt(db, request, key, session);
+  const receipt = await findReceipt(db, request, key, options);
   if (!receipt) return;
-  checkReceiptVersion(receipt);
-  // The stored fingerprint covers the spelling of the key the receipt was stored under (the end
-  // of its `_id`), which may differ from the spelling of this retry.
-  const stored = receipt._id.slice(receiptId(request, '').length);
-  if (receipt.fingerprint !== fingerprintOf(request.input, stored)) {
-    throw new TripWriteError('CONFLICT');
-  }
-  if (receipt.rejected) throw new LedgerError(receipt.rejected);
-  return receipt.data;
+  const replay = async () => {
+    checkReceiptVersion(receipt);
+    // The fingerprint covers the spelling stored in the receipt, even for a mixed-case retry.
+    const stored = receipt._id.slice(receiptId(request, '').length);
+    if (receipt.fingerprint !== fingerprintOf(request.input, stored)) {
+      throw new TripWriteError('CONFLICT');
+    }
+    if (receipt.rejected) throw new LedgerError(receipt.rejected);
+    return receipt.data;
+  };
+  // New submissions enter the write fence below. Only a preflight hit needs a
+  // read snapshot, since the actor may have been removed while reading the body.
+  return options ? replay() : withTripReadInDatabase(db, request.tripId, request.actorId, replay);
 }
 
 type Rejection = { rejected: NonNullable<Receipt['rejected']> };
@@ -117,15 +123,15 @@ type Rejection = { rejected: NonNullable<Receipt['rejected']> };
  */
 export async function withExpenseCreateRequest<T extends { data: Expense } | Rejection>(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   request: Request,
   create: () => Promise<T>
 ): Promise<({ replayed: false } & T) | { replayed: true; data: Expense }> {
-  const existing = await readExpenseCreateResult(db, request, session);
+  const existing = await readExpenseCreateResult(db, request, options);
   if (existing) return { replayed: true, data: existing };
   const result = await create();
   if ('rejected' in result) {
-    await rejectExpenseCreateRequest(db, session, request, result.rejected);
+    await rejectExpenseCreateRequest(db, options, request, result.rejected);
     return { ...result, replayed: false };
   }
   const key = request.input.client_request_id;
@@ -138,24 +144,15 @@ export async function withExpenseCreateRequest<T extends { data: Expense } | Rej
         ...receiptStamp(),
         data: result.data,
       },
-      { session }
+      options()
     );
   }
   return { ...result, replayed: false };
 }
 
-export async function readExpenseCreateRejection(
-  db: mongo.Db,
-  scope: Scope & { clientRequestId: string }
-) {
-  const receipt = await findReceipt(db, scope, scope.clientRequestId);
-  if (receipt) checkReceiptVersion(receipt);
-  return receipt?.rejected;
-}
-
 export async function rejectExpenseCreateRequest(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   request: Request,
   code: NonNullable<Receipt['rejected']> = 'LEDGER_CURRENCY_MISMATCH'
 ) {
@@ -169,6 +166,6 @@ export async function rejectExpenseCreateRequest(
       ...receiptStamp(),
       rejected: code,
     },
-    { session }
+    options()
   );
 }

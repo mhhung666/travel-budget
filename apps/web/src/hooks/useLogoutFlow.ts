@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
+import { ROUTES } from '@/constants/routes';
 import { logout } from '@/actions';
 import { useQueryPersistenceControls } from '@/components/providers/QueryProvider';
 
@@ -19,7 +20,7 @@ export function useLogoutFlow(pendingMutationMessage: string) {
     } finally {
       // The server session is already gone. Never leave private UI mounted if
       // IndexedDB cleanup itself fails; the guest scope cannot restore it.
-      window.location.assign('/login');
+      window.location.assign(ROUTES.LOGIN);
     }
     return true;
   }, [clearForLogout, hasPausedMutations, pendingMutationMessage]);

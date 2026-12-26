@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { createHash, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mongo } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -15,7 +16,8 @@ import { writeWebSettings, webSettingsRevision } from '@/lib/webSettingsWrite';
 import { manageTrip, readTripCurrency } from '@/lib/tripManagement';
 import { readTripAccess, manageTripAccess } from '@/lib/tripAccess';
 import { tripCreateInput } from '@travel-budget/contracts';
-import { withTripWriteInDatabase } from '@/lib/tripWriteTransaction';
+import { withMongoTransaction } from '@/lib/mongoDeadline';
+import { withTripReadInDatabase, withTripWriteInDatabase } from '@/lib/tripWriteTransaction';
 
 vi.mock('@/lib/env', () => ({
   getEnv: () => ({ JWT_SECRET: 'b1-owned-test-secret-with-at-least-32-characters' }),
@@ -113,6 +115,57 @@ describe.skipIf(!uri || !allowed)('B1 isolated ledger transactions', () => {
       splits: [actor, peer, third].map((user) => ({ user, shareAmount: 6.7 })),
     });
   });
+  it('rolls back an acknowledged write when the transaction deadline expires before commit', async () => {
+    const payments = db.collection('payments');
+    const _id = new mongo.ObjectId();
+    let acknowledged = false;
+    await expect(
+      client.withSession((session) =>
+        withMongoTransaction(
+          session,
+          async (_, operation) => {
+            const options = operation();
+            acknowledged = (await payments.insertOne({ _id, trip }, options)).acknowledged;
+            if (!options.signal.aborted) await once(options.signal, 'abort');
+          },
+          { budgetMS: 500, writeConcern: { w: 'majority' } }
+        )
+      )
+    ).rejects.toBeInstanceOf(mongo.MongoOperationTimeoutError);
+    expect(acknowledged).toBe(true);
+    expect(await payments.findOne({ _id })).toBeNull();
+  });
+
+  it('rechecks membership before a retried snapshot can expose another ledger read', async () => {
+    const read = vi.fn(async () => {
+      // An independent writer removes the reader while the first snapshot is still active.
+      await db
+        .collection<{ members: { user: mongo.ObjectId }[] }>('trips')
+        .updateOne({ _id: trip }, { $pull: { members: { user: peer } } });
+      const retry = new mongo.MongoServerError({ message: 'retry the snapshot' });
+      retry.addErrorLabel('TransientTransactionError');
+      throw retry;
+    });
+    await expect(withTripReadInDatabase(db, trip.toString(), ids[1], read)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it('requires the same member to hold the admin role and rejects a deleting trip', async () => {
+    const write = vi.fn(async () => 'written');
+    const run = (id: string) => withTripWriteInDatabase(db, trip.toString(), id, write, 'admin');
+    await expect(run(ids[1])).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await db
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { expenseDeliveryDeleting: true } });
+    await expect(run(ids[0])).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(write).not.toHaveBeenCalled();
+    expect(await db.collection('trips').findOne({ _id: trip })).not.toHaveProperty(
+      'expenseDeliveryFence'
+    );
+  });
+
   it('preserves a rejection saved by an older release instead of creating another trip', async () => {
     const uuid = randomUUID();
     const fingerprint = withLedgerV2(() => {
@@ -167,6 +220,34 @@ describe.skipIf(!uri || !allowed)('B1 isolated ledger transactions', () => {
       ).rejects.toThrow('IDEMPOTENCY_CONFLICT');
     }
   );
+  it('never attaches a previously authorized ledger to an invalid invitation receipt', async () => {
+    const body = { client_request_id: randomUUID(), invite_code: 'bad123' };
+    await withLedgerV2(async () => {
+      await paymentContext();
+      await expect(enterTrip(db, ids[0], 'trip.join', body)).rejects.toThrow('INVITATION_INVALID');
+    });
+    const receipt = await db.collection(MUTATION_REQUESTS).findOne({});
+    expect(receipt).not.toHaveProperty('ledger');
+    expect(await withLedgerV2(() => readTripMutation(db, ids[0], body.client_request_id))).toEqual({
+      operation: 'trip.join',
+      status: 'rejected',
+      code: 'INVITATION_INVALID',
+    });
+  });
+
+  it('omits stale ledger fields when reading a stored invalid invitation receipt', async () => {
+    const key = randomUUID();
+    const ledger = { baseCurrency: 'USD', moneyScale: 2 };
+    const rejection = { operation: 'trip.join', status: 'rejected', code: 'INVITATION_INVALID' };
+    await db.collection<{ _id: string } & mongo.Document>(MUTATION_REQUESTS).insertOne({
+      _id: ids[0] + ':' + key,
+      contractVersion: 2,
+      ledger,
+      terminal: { ...rejection, ledger },
+    });
+    expect(await withLedgerV2(() => readTripMutation(db, ids[0], key))).toEqual(rejection);
+  });
+
   it('joins a USD trip once when the v2 request is replayed', async () => {
     await db
       .collection('trips')
@@ -185,6 +266,9 @@ describe.skipIf(!uri || !allowed)('B1 isolated ledger transactions', () => {
     await expect(
       withLedgerV2(() => readTripMutation(db, ids[2], body.client_request_id))
     ).rejects.toThrow('NOT_FOUND');
+    await expect(withLedgerV2(() => enterTrip(db, ids[2], 'trip.join', body))).rejects.toThrow(
+      'NOT_FOUND'
+    );
   });
   it('records and revokes a partial USD payment exactly once', async () =>
     withLedgerV2(async () => {

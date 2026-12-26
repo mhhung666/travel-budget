@@ -1,5 +1,4 @@
 import { ledgerOutput, currentLedger } from '@/lib/ledger';
-import { readExpenseCreateRejection } from '@/lib/expenseCreateRequest';
 import mongoose from 'mongoose';
 import { RetiredBlobError } from '@/lib/blobReferences';
 import { createExpenseForActor, type AfterResponse } from '@/lib/expenseCreate';
@@ -80,21 +79,24 @@ export async function mobileCreateExpense(
  * scoped to caller and trip, and an expense deleted since still counts as committed.
  */
 export async function mobileExpenseRequest(userId: string, id: string, clientRequestId: string) {
-  const tripId = await requireTripMember(userId, id);
+  const tripId = await requireTripMember(userId, id, { validateChildren: false });
   const key = clientRequestIdSchema.safeParse(clientRequestId);
   if (!key.success) throw new ApiError(400, 'VALIDATION_ERROR');
-  const accepted = await readExpenseCreateReceipt(mongoose.connection.db!, {
-    tripId,
-    actorId: userId,
-    clientRequestId: key.data,
-  });
-  const rejected = await readExpenseCreateRejection(mongoose.connection.db!, {
-    tripId,
-    actorId: userId,
-    clientRequestId: key.data,
-  });
-  if (rejected) return { status: 'rejected' as const, code: rejected, ledger: currentLedger() };
-  if (accepted)
-    return { status: 'committed' as const, expense: ledgerOutput(toMobileExpenseDetail(accepted)) };
-  return { status: 'not_found' as const };
+  try {
+    const receipt = await readExpenseCreateReceipt(mongoose.connection.db!, {
+      tripId,
+      actorId: userId,
+      clientRequestId: key.data,
+    });
+    if (receipt?.rejected)
+      return { status: 'rejected' as const, code: receipt.rejected, ledger: currentLedger() };
+    if (receipt?.data)
+      return {
+        status: 'committed' as const,
+        expense: ledgerOutput(toMobileExpenseDetail(receipt.data)),
+      };
+    return { status: 'not_found' as const };
+  } catch (error) {
+    throw toExpenseWriteError(error);
+  }
 }

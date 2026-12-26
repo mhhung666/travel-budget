@@ -149,7 +149,9 @@ export async function verifyWebLedgerBrowser({
         'B2 response lost edit',
     'B2 metadata edit did not commit upstream'
   );
-  await page.unroute(url);
+  // MongoDB can show the commit before route.fetch() resolves. Finish dropping
+  // that response before reload cancels the in-flight request.
+  await page.unrouteAll({ behavior: 'wait' });
   await page.reload();
   await page.getByRole('button', { name: en.ledger.recover, exact: true }).click();
   const journalKey = `travel-budget-confirmed-v2:${encodeURIComponent(`user:${userId}`)}`;

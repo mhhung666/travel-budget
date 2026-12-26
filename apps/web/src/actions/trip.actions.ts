@@ -234,7 +234,7 @@ export const regenerateHashCode = withAuth(
           members: { $elemMatch: { user: session.userId, role: 'admin' } },
         },
         { $set: { hashCode } },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean<LeanTrip>();
 
       if (!trip) {

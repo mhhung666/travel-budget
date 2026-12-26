@@ -248,14 +248,14 @@ export async function decideNote(db: mongo.Db, identity: Identity, form: FormDat
     return 'invalid';
 
   return withLedgerV2(() =>
-    withTripWriteInDatabase(db, tripId, actorId, async (session) => {
+    withTripWriteInDatabase(db, tripId, actorId, async (_, options) => {
       // A competing decision may have committed while waiting for the trip lock.
       const key = { _id: id, actorId, tripId, operationId };
-      const draft = await drafts(db).findOne(key, { session });
+      const draft = await drafts(db).findOne(key, options());
       if (
         !draft ||
         !!draft.direct !== (form === null) ||
-        !(await draftGrant(db, config, 'notes', draft, session))
+        !(await draftGrant(db, config, 'notes', draft, options))
       )
         throw new TripWriteError('FORBIDDEN');
       const current = status(draft);
@@ -280,7 +280,7 @@ export async function decideNote(db: mongo.Db, identity: Identity, form: FormDat
         if (!reviewed) return 'invalid';
         const outcome = await applyNoteProposalInTransaction(
           db,
-          session,
+          options,
           actorId,
           tripId,
           reviewed,
@@ -293,7 +293,7 @@ export async function decideNote(db: mongo.Db, identity: Identity, form: FormDat
       const saved = await drafts(db).updateOne(
         { ...key, status: 'pending', expiresAt: { $gt: new Date() } },
         { $set: { status: next, decidedAt: new Date(), ...(audit && { audit }) } },
-        { session }
+        options()
       );
       if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
       return next;

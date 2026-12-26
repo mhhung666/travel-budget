@@ -3,6 +3,7 @@ import {
   itineraryEndDayOffsetSchema,
   ticketInputSchema,
   travelTimeSchema,
+  utcTimestampSchema,
 } from '@travel-budget/contracts';
 import { newPasswordSchema } from '@travel-budget/contracts';
 import { displayNameInputSchema } from '@travel-budget/contracts';
@@ -578,21 +579,18 @@ const photoExifFieldsSchema = z.object({
 });
 
 /**
- * 拍攝時間。**`z.string().datetime()` 只驗格式、不驗範圍**——`9999-01-01` 是合法的
+ * 拍攝時間。**`utcTimestampSchema` 只驗格式、不驗範圍**——`9999-01-01` 是合法的
  * ISO 字串，放行的話偽造一次呼叫就能讓一張相片永遠置頂於相簿（主排序是 takenAt）。
  * 故這裡自己夾範圍，與 exif.ts 的 client 端正規化同界。
  */
-const photoTakenAtSchema = z
-  .string()
-  .datetime()
-  .refine((s) => {
-    const ms = Date.parse(s);
-    return (
-      Number.isFinite(ms) &&
-      ms >= PHOTO_TAKEN_AT_MIN_MS &&
-      ms <= Date.now() + PHOTO_TAKEN_AT_FUTURE_TOLERANCE_MS
-    );
-  }, '拍攝時間不在合理範圍');
+const photoTakenAtSchema = utcTimestampSchema.refine((s) => {
+  const ms = Date.parse(s);
+  return (
+    Number.isFinite(ms) &&
+    ms >= PHOTO_TAKEN_AT_MIN_MS &&
+    ms <= Date.now() + PHOTO_TAKEN_AT_FUTURE_TOLERANCE_MS
+  );
+}, '拍攝時間不在合理範圍');
 
 const photoTakenLocalDateSchema = z
   .string()

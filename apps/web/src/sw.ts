@@ -23,6 +23,7 @@
  */
 import { defaultCache } from '@serwist/next/worker';
 import { expensePushDisplayOptions } from './lib/expensePushDisplay';
+import { sessionPageCaches } from './lib/sessionCaches';
 import type { PrecacheEntry, RuntimeCaching, SerwistGlobalConfig } from 'serwist';
 import {
   CacheableResponsePlugin,
@@ -41,11 +42,31 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
+// Both steps of a login redirect can carry the entire OAuth request or an invite.
+function isLoginRedirect(url: URL) {
+  return (
+    (url.pathname === '/' || url.pathname === '/login' || url.pathname === '/login/') &&
+    url.searchParams.has('redirect')
+  );
+}
+
 const runtimeCaching: RuntimeCaching[] = [
+  // Both Vercel SDKs may use a deployment-specific /<path>/script.js.
+  // Bypass Serwist for those and their default scripts. Events use POST.
   {
     matcher: ({ sameOrigin, url }) =>
       sameOrigin &&
-      (url.pathname.startsWith('/oauth/') ||
+      (url.pathname.endsWith('/speed-insights/script.js') ||
+        url.pathname.endsWith('/insights/script.js') ||
+        /^\/[^/]+\/script\.js$/.test(url.pathname)),
+    method: 'GET',
+    handler: new NetworkOnly(),
+  },
+  {
+    matcher: ({ sameOrigin, url }) =>
+      sameOrigin &&
+      (isLoginRedirect(url) ||
+        url.pathname.startsWith('/oauth/') ||
         url.pathname === '/settings/assistants' ||
         url.pathname.startsWith('/settings/assistants/') ||
         url.pathname.startsWith('/.well-known/oauth-')),
@@ -149,6 +170,30 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+// Previous workers cached login redirects under Next's page and catch-all strategies.
+// Delete only the matching requests, preserving offline pages and pending work.
+async function removeCachedLoginRedirects() {
+  for (const name of await caches.keys()) {
+    if (!sessionPageCaches.includes(name)) continue;
+    const cache = await caches.open(name);
+    for (const request of await cache.keys()) {
+      const url = new URL(request.url);
+      if (url.origin === self.location.origin && isLoginRedirect(url)) {
+        await cache.delete(request, { ignoreVary: true });
+      }
+    }
+  }
+}
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    removeCachedLoginRedirects().catch(() => {
+      // Storage can be unavailable. Still activate the worker that stops caching these URLs.
+      console.warn('Could not clear cached login redirects');
+    })
+  );
+});
 
 // 使用者在更新提示（SwUpdateToast）按下「更新」→ 讓 waiting 的新 SW 立即接管。
 self.addEventListener('message', (event) => {

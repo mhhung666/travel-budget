@@ -31,8 +31,8 @@ export async function getExpense(
   return readAssistantExpense(db, actorId, tripId, expenseId, getEnv().JWT_SECRET, includeActivity);
 }
 export function listMembers(db: mongo.Db, actorId: string, tripId: string) {
-  return withTripReadInDatabase(db, tripId, actorId, async (session) => {
-    const { members, revision } = await roster(db, session, actorId, tripId, getEnv().JWT_SECRET);
+  return withTripReadInDatabase(db, tripId, actorId, async (_, options) => {
+    const { members, revision } = await roster(db, options, actorId, tripId, getEnv().JWT_SECRET);
     return {
       tripId,
       ledger: currentLedger(),

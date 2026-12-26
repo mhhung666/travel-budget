@@ -23,8 +23,11 @@ vi.mock('@/lib/blobCleanup', () => ({
 }));
 vi.mock('@/lib/tripWriteTransaction', async (original) => ({
   ...(await original<typeof import('@/lib/tripWriteTransaction')>()),
-  withTripWrite: (_trip: string, _actor: string, write: (session: unknown) => Promise<unknown>) =>
-    write(undefined),
+  withTripWrite: (
+    _trip: string,
+    _actor: string,
+    write: (session: undefined, options: () => object) => Promise<unknown>
+  ) => write(undefined, () => ({ session: undefined })),
 }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
 vi.mock('@/lib/notePlanningTransaction', async (original) => ({
@@ -33,8 +36,8 @@ vi.mock('@/lib/notePlanningTransaction', async (original) => ({
     _db: unknown,
     _trip: string,
     _actor: string,
-    update: (session: undefined) => unknown
-  ) => update(undefined),
+    update: (session: undefined, options: () => object) => unknown
+  ) => update(undefined, () => ({ session: undefined })),
 }));
 const userFindById = vi.fn();
 const headObject = vi.fn();
@@ -62,7 +65,7 @@ vi.mock('@/models', () => ({
     find: (...args: unknown[]) => noteFind(...args),
     findOne: (...args: unknown[]) => noteFindOne(...args),
     findOneAndUpdate: (...args: unknown[]) => noteFindOneAndUpdate(...args),
-    create: async (docs: unknown[]) => [await noteCreate(docs[0])],
+    insertMany: async (docs: unknown[]) => [await noteCreate(docs[0])],
     deleteOne: (...args: unknown[]) => noteDeleteOne(...args),
   },
   ItineraryDay: {
@@ -91,7 +94,7 @@ const DAY_ID = '507f1f77bcf86cd799439013';
 /** Mongoose 的 findOne(...).select(...).lean() 鏈式呼叫。 */
 function chainSelectLean(returnValue: unknown) {
   const query = {
-    session: () => query,
+    setOptions: () => query,
     select: () => ({ lean: () => Promise.resolve(returnValue) }),
   };
   return query;
@@ -243,7 +246,7 @@ describe('updateNote', () => {
     expect(noteFindOneAndUpdate).toHaveBeenCalledWith(
       { _id: NOTE_ID, trip: TRIP_ID },
       { $set: { pinned: true } },
-      { new: true }
+      { returnDocument: 'after' }
     );
   });
 });
@@ -495,7 +498,7 @@ describe('planNote', () => {
     expect(noteFindOneAndUpdate).toHaveBeenCalledWith(
       { _id: NOTE_ID, trip: TRIP_ID, plannedAt: null },
       { $set: expect.objectContaining({ plannedDayNumber: 3, plannedAt: expect.any(Date) }) },
-      { new: true, session: undefined }
+      { returnDocument: 'after', session: undefined }
     );
   });
 

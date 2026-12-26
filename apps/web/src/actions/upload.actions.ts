@@ -183,7 +183,7 @@ export const createPhotoUploadUrls = withAuth(
         mongoose.connection.db!,
         membership.tripId,
         session.userId,
-        async (transactionSession) => {
+        async (_, options) => {
           const now = new Date();
           await photoUploadJobs(mongoose.connection.db!).insertOne(
             {
@@ -198,7 +198,7 @@ export const createPhotoUploadUrls = withAuth(
               createdAt: now,
               expiresAt: new Date(now.getTime() + PHOTO_UPLOAD_LEASE_MS),
             },
-            { session: transactionSession }
+            options()
           );
         }
       );

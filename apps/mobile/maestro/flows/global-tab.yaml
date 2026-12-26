@@ -1,0 +1,20 @@
+appId: ${MAESTRO_APP_ID}
+---
+# In large text mode, global tabs move into the scrollable menu at the top.
+- scrollUntilVisible:
+    element:
+      id: '${TAB}|global-navigation-menu'
+    direction: UP
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: global-navigation-menu
+    commands:
+      - tapOn:
+          id: global-navigation-menu
+      - scrollUntilVisible:
+          element:
+            id: ${TAB}
+- tapOn:
+    id: ${TAB}

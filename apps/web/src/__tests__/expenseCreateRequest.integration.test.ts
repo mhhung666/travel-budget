@@ -61,12 +61,12 @@ describe.skipIf(!uri || !allowed)('expense request transactions on isolated Mong
       .insertOne({ _id: trip, members: [{ user: actor, role: 'admin' }] });
   });
   function create(fail = false, override = request) {
-    return withTripWrite(override.tripId, override.actorId, (session) =>
-      withExpenseCreateRequest(db, session, override, async () => {
+    return withTripWrite(override.tripId, override.actorId, (_, options) =>
+      withExpenseCreateRequest(db, options, override, async () => {
         const id = new mongo.ObjectId();
         await db
           .collection('expenses')
-          .insertOne({ _id: id, trip, description: input.description }, { session });
+          .insertOne({ _id: id, trip, description: input.description }, options());
         if (fail) throw new Error('abort after insert');
         return {
           data: {

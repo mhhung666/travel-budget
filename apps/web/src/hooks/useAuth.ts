@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { ROUTES } from '@/constants/routes';
 import { useTranslations } from 'next-intl';
 import type { User } from '@/types';
 import { logger } from '@/lib/logger';
@@ -110,7 +111,7 @@ export function useRequireAuth() {
 
   useEffect(() => {
     if (!auth.loading && !auth.error && !auth.isAuthenticated) {
-      window.location.assign('/login');
+      window.location.assign(ROUTES.LOGIN);
     }
   }, [auth.loading, auth.error, auth.isAuthenticated]);
 

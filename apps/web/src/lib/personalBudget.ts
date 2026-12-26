@@ -61,46 +61,40 @@ export async function readPersonalBudget(
   const user = new mongo.ObjectId(actor);
   const trip = new mongo.ObjectId(tripId);
   const access = { _id: trip, 'members.user': user, expenseDeliveryDeleting: { $ne: true } };
-  const snapshot = await withTripReadInDatabase(
-    db,
-    tripId,
-    actor,
-    async (_session, options) => {
-      const parent = await db.collection('trips').findOne(access, {
-        ...options(),
-        projection: { startDate: 1, endDate: 1, 'members.$': 1 },
-      });
-      if (!parent) throw new TripWriteError('FORBIDDEN');
-      const total: number | null = parent.members[0].budget?.total ?? null;
-      const ledger = currentLedger();
-      const rows = db
-        .collection<ShareRow & { trip: mongo.ObjectId }>('expenses')
-        .find(
-          { trip, 'splits.user': splitMemberFilter(user) },
-          { ...options(), projection: { amount: 1, baseCurrency: 1, date: 1, splits: 1 } }
-        );
-      const shares: LedgerShare[] = [];
-      for await (const row of rows) shares.push(personalShare(row, actor));
-      const spent = moneyTotal(shares.map((row) => row.shareAmount));
-      const todaySpent = moneyTotal(
-        shares.filter((row) => row.date === day).map((row) => row.shareAmount)
+  const snapshot = await withTripReadInDatabase(db, tripId, actor, async (_session, options) => {
+    const parent = await db.collection('trips').findOne(access, {
+      ...options(),
+      projection: { startDate: 1, endDate: 1, 'members.$': 1 },
+    });
+    if (!parent) throw new TripWriteError('FORBIDDEN');
+    const total: number | null = parent.members[0].budget?.total ?? null;
+    const ledger = currentLedger();
+    const rows = db
+      .collection<ShareRow & { trip: mongo.ObjectId }>('expenses')
+      .find(
+        { trip, 'splits.user': splitMemberFilter(user) },
+        { ...options(), projection: { amount: 1, baseCurrency: 1, date: 1, splits: 1 } }
       );
-      return {
-        shares,
-        base: {
-          tripId,
-          day,
-          ledger,
-          total,
-          spent,
-          todaySpent,
-          startDate: parent.startDate?.toISOString().slice(0, 10) ?? null,
-          endDate: parent.endDate?.toISOString().slice(0, 10) ?? null,
-        },
-      };
-    },
-    true
-  );
+    const shares: LedgerShare[] = [];
+    for await (const row of rows) shares.push(personalShare(row, actor));
+    const spent = moneyTotal(shares.map((row) => row.shareAmount));
+    const todaySpent = moneyTotal(
+      shares.filter((row) => row.date === day).map((row) => row.shareAmount)
+    );
+    return {
+      shares,
+      base: {
+        tripId,
+        day,
+        ledger,
+        total,
+        spent,
+        todaySpent,
+        startDate: parent.startDate?.toISOString().slice(0, 10) ?? null,
+        endDate: parent.endDate?.toISOString().slice(0, 10) ?? null,
+      },
+    };
+  });
   // Provider calls must not hold a transaction open.
   const { preferredCurrency } = await readCurrencyPreference(actor);
   const { base, shares } = snapshot;

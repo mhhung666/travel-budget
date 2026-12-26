@@ -305,7 +305,7 @@ export async function updateItineraryDayForActor(
       mongoose.connection.db!,
       membership.tripId,
       actorId,
-      async (transactionSession, parent) => {
+      async (transactionSession, parent, options) => {
         // 只在真的換天時驗證：舊資料原本就超出旅程範圍時，仍可純編輯內容不被擋。
         if (movedTo !== null) {
           const startDate = toDateOnly(parent.startDate);
@@ -313,14 +313,13 @@ export async function updateItineraryDayForActor(
           if (startDate && endDate && dayNumberForDate(startDate, endDate) < movedTo) {
             throw new ItineraryDayUpdateError('DATE_OUTSIDE_TRIP');
           }
-          const takenQuery = ItineraryDay.findOne({
+          const taken = await ItineraryDay.findOne({
             trip: membership.tripId,
             dayNumber: movedTo,
           })
             .select('_id')
-            .session(transactionSession)
+            .setOptions(options())
             .lean<{ _id: mongoose.Types.ObjectId } | null>();
-          const taken = await (context ? takenQuery.setOptions(context.options()) : takenQuery);
           if (taken) throw new ItineraryDayUpdateError('DAY_ALREADY_EXISTS');
         }
 
@@ -328,10 +327,9 @@ export async function updateItineraryDayForActor(
           { _id: dayId, trip: membership.tripId, revision: validated.expected_revision },
           { $set: set, $inc: { revision: 1 } },
           {
-            new: true,
+            returnDocument: 'after',
             timestamps: false,
-            session: transactionSession,
-            ...(context?.options() ?? {}),
+            ...options(),
           }
         )
           .lean<LeanDay | null>()
@@ -348,13 +346,13 @@ export async function updateItineraryDayForActor(
           mongoose.connection.db!,
           membership.tripId,
           removedActivityIds,
-          context?.options() ?? { session: transactionSession }
+          options()
         );
         await assertBlobsAvailable(
           mongoose.connection.db!,
           transactionSession,
           [...attachmentsByKey(day.activities).keys()],
-          context?.options
+          options
         );
         // 當日地點換了（或被清掉）→ 跟著更新「借」這天座標的相片。借來的座標必須跟著來源走，
         // 否則改了地點之後相片會停在舊城市、清了地點之後相片會留著無來源的座標。
@@ -377,7 +375,7 @@ export async function updateItineraryDayForActor(
                 : { 'location.source': 'itinerary' }),
             },
             { $set: { location: borrowed } },
-            { session: transactionSession, ...(context?.options() ?? {}) }
+            options()
           );
         }
 
@@ -388,7 +386,7 @@ export async function updateItineraryDayForActor(
             new mongoose.mongo.ObjectId(membership.tripId),
             parent,
             new Date(),
-            context?.options
+            options
           );
         }
         await retireUnreferencedBlobs(
@@ -396,7 +394,7 @@ export async function updateItineraryDayForActor(
           transactionSession,
           membership.tripId,
           removedKeys,
-          context?.options
+          options
         );
         return day;
       },
@@ -492,7 +490,7 @@ export async function mutateItineraryActivityForActor(
       mongoose.connection.db!,
       membership.tripId,
       actorId,
-      async (transactionSession) => {
+      async (transactionSession, _parent, options) => {
         const day = await ItineraryDay.findOneAndUpdate(
           {
             _id: dayId,
@@ -510,10 +508,9 @@ export async function mutateItineraryActivityForActor(
           },
           update,
           {
-            new: true,
+            returnDocument: 'after',
             timestamps: false,
-            session: transactionSession,
-            ...(context?.options() ?? {}),
+            ...options(),
           }
         ).lean<LeanDay | null>();
         if (!day) throw new ItineraryDayUpdateError('CONFLICT');
@@ -521,13 +518,13 @@ export async function mutateItineraryActivityForActor(
           mongoose.connection.db!,
           membership.tripId,
           data.operation === 'delete' ? [data.activity_id] : [],
-          context?.options() ?? { session: transactionSession }
+          options()
         );
         await assertBlobsAvailable(
           mongoose.connection.db!,
           transactionSession,
           [...attachmentsByKey(day.activities).keys()],
-          context?.options
+          options
         );
         await retireUnreferencedBlobs(
           mongoose.connection.db!,
@@ -536,7 +533,7 @@ export async function mutateItineraryActivityForActor(
           [...existingAttachments.keys()].filter(
             (key) => !attachmentsByKey(day.activities).has(key)
           ),
-          context?.options
+          options
         );
         return day;
       },

@@ -1,4 +1,5 @@
 import { mongo } from 'mongoose';
+import { withMongoTransaction, type TransactionOptions } from './mongoDeadline';
 
 export class PhotoUpdateError extends Error {
   constructor(public readonly code: 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT') {
@@ -11,12 +12,13 @@ export async function withPhotoUpdateTransaction<T>(
   db: mongo.Db,
   tripId: string,
   actorId: string,
-  update: (session: mongo.ClientSession) => Promise<T>
+  update: (session: mongo.ClientSession, options: TransactionOptions) => Promise<T>
 ): Promise<T> {
   const trip = new mongo.ObjectId(tripId);
   return db.client.withSession((session) =>
-    session.withTransaction(
-      async () => {
+    withMongoTransaction(
+      session,
+      async (_, options) => {
         const parent = await db.collection('trips').findOneAndUpdate(
           {
             _id: trip,
@@ -24,16 +26,16 @@ export async function withPhotoUpdateTransaction<T>(
             expenseDeliveryDeleting: { $ne: true },
           },
           { $inc: { expenseDeliveryFence: 1 } },
-          { session }
+          options()
         );
         if (!parent) throw new PhotoUpdateError('FORBIDDEN');
-        return update(session);
+        return update(session, options);
       },
       {
         readConcern: { level: 'snapshot' },
         writeConcern: { w: 'majority' },
         readPreference: 'primary',
-        timeoutMS: 20_000,
+        budgetMS: 20_000,
       }
     )
   );

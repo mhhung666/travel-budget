@@ -54,7 +54,7 @@ describe('dormant expense push candidate discovery', () => {
         projection: { _id: 1 },
         readPreference: 'primary',
         maxTimeMS: 2000,
-        timeoutMS: 2000,
+        signal: expect.any(AbortSignal),
       }
     );
     expect(f.cursor.sort).toHaveBeenCalledWith({ _id: 1 });
@@ -71,7 +71,7 @@ describe('dormant expense push candidate discovery', () => {
       expect(options).toMatchObject({
         readPreference: 'primary',
         maxTimeMS: 2000,
-        timeoutMS: 2000,
+        signal: expect.any(AbortSignal),
       });
     }
   });

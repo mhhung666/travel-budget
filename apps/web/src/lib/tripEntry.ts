@@ -9,6 +9,7 @@ import {
 } from './ledger';
 import { createHash, randomInt } from 'node:crypto';
 import { mongo } from 'mongoose';
+import { withMongoTransaction, type TransactionOptions } from './mongoDeadline';
 import {
   tripCreateInput,
   tripJoinInput,
@@ -69,17 +70,17 @@ const txOptions = {
   readConcern: { level: 'snapshot' as const },
   writeConcern: { w: 'majority' as const },
   readPreference: 'primary' as const,
-  timeoutMS: 20_000,
+  budgetMS: 20_000,
 };
 const readTxOptions = {
   readConcern: { level: 'snapshot' as const },
   readPreference: 'primary' as const,
-  timeoutMS: 20_000,
+  budgetMS: 20_000,
 };
 
 async function authorizeReceipt(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   actorId: string,
   terminal: Terminal
 ) {
@@ -100,7 +101,7 @@ async function authorizeReceipt(
         : terminal.resourceId;
   const trip = await db
     .collection<Parent>('trips')
-    .findOne({ _id: new mongo.ObjectId(tripId), ...memberFilter(actorId) }, { session });
+    .findOne({ _id: new mongo.ObjectId(tripId), ...memberFilter(actorId) }, options());
   if (!trip) throw new TripEntryError('NOT_FOUND');
   authorizeLedger(trip);
 }
@@ -112,15 +113,30 @@ export async function readTripMutation(
   key: string
 ): Promise<MutationRequest | LedgerMutationRequest> {
   return db.client.withSession((session) =>
-    session.withTransaction(async () => {
-      const receipt = await db
-        .collection<Receipt>(MUTATION_REQUESTS)
-        .findOne({ _id: keyOf(actorId, key) }, { session });
-      if (!receipt) return { status: 'not_found' as const };
-      await authorizeReceipt(db, session, actorId, receipt.terminal);
-      checkReceiptVersion(receipt);
-      return receipt.terminal;
-    }, readTxOptions)
+    withMongoTransaction(
+      session,
+      async (_, options) => {
+        const receipt = await db
+          .collection<Receipt>(MUTATION_REQUESTS)
+          .findOne({ _id: keyOf(actorId, key) }, options());
+        if (!receipt) return { status: 'not_found' as const };
+        const { terminal } = receipt;
+        await authorizeReceipt(db, options, actorId, terminal);
+        checkReceiptVersion(receipt);
+        // Older failed joins could retain the unit of an earlier, aborted attempt.
+        // A rejected creation, in contrast, records the unit the actor requested.
+        if (
+          terminal.status === 'rejected' &&
+          terminal.operation === 'trip.join' &&
+          !terminal.tripId
+        ) {
+          const { status, operation, code } = terminal;
+          return { status, operation, code };
+        }
+        return terminal;
+      },
+      readTxOptions
+    )
   );
 }
 
@@ -135,7 +151,7 @@ export interface JoinDelivery {
 }
 async function persistJoinEffects(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   trip: Parent,
   actorId: string
 ): Promise<JoinDelivery> {
@@ -151,7 +167,7 @@ async function persistJoinEffects(
     .find(
       { _id: { $in: trip.members.map((m) => m.user) } },
       {
-        session,
+        ...options(),
         projection: { displayName: 1, isVirtual: 1, email: 1, notifyByEmail: 1, locale: 1 },
       }
     )
@@ -167,11 +183,11 @@ async function persistJoinEffects(
     createdAt: new Date(),
   };
   // The driver adds _id to its input; keep the notification template untouched.
-  await db.collection('activitylogs').insertOne({ ...common }, { session });
+  await db.collection('activitylogs').insertOne({ ...common }, options());
   if (recipients.length)
     await db.collection('notifications').insertMany(
       recipients.map((u) => ({ ...common, user: u._id, tripName: trip.name, read: false })),
-      { session }
+      options()
     );
   return {
     recipients: recipients.map((u) => u._id.toString()),
@@ -192,7 +208,7 @@ export async function enterTrip(
   body: unknown,
   deliver: (event: JoinDelivery) => Promise<unknown> = async () => undefined,
   webDestination?: unknown,
-  onCreated?: (session: mongo.ClientSession, tripId: string) => Promise<void>
+  onCreated?: (options: TransactionOptions, tripId: string) => Promise<void>
 ): Promise<TripMutationResult> {
   const input =
     operation === 'trip.create'
@@ -204,102 +220,110 @@ export async function enterTrip(
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
       const accepted = await db.client.withSession((session) =>
-        session.withTransaction(async () => {
-          const receipts = db.collection<Receipt>(MUTATION_REQUESTS);
-          const existing = await receipts.findOne({ _id: id }, { session });
-          if (existing) {
-            checkReceiptVersion(existing);
-            await authorizeReceipt(db, session, actorId, existing.terminal);
-            if (existing.fingerprint !== hash) throw new TripEntryError('IDEMPOTENCY_CONFLICT');
-            return { terminal: existing.terminal, delivery: undefined };
-          }
-          let terminal: Terminal;
-          let delivery: JoinDelivery | undefined;
-          if (operation === 'trip.create') {
-            const fields = input as TripCreateInput;
-            const requestedBase = (input as TripCreateInput & { base_currency: string })
-              .base_currency;
-            authorizeLedger({ baseCurrency: requestedBase });
-            const tripId = new mongo.ObjectId();
-            await db.collection('trips').insertOne(
-              {
-                _id: tripId,
-                baseCurrency: requestedBase,
-                name: fields.name,
-                description: fields.description,
-                ...(fields.start_date ? { startDate: new Date(fields.start_date) } : {}),
-                ...(fields.end_date ? { endDate: new Date(fields.end_date) } : {}),
-                ...(webDestination ? { destinationLocation: webDestination } : {}),
-                hashCode: code(),
-                members: [
-                  {
-                    user: new mongo.ObjectId(actorId),
-                    role: 'admin',
-                    joinedAt: new Date(),
-                    archivedAt: null,
-                    budget: null,
-                  },
-                ],
-                legacyBudget: null,
-                currencySettings: null,
-                createdAt: new Date(),
-              },
-              { session }
-            );
-            await onCreated?.(session, tripId.toHexString());
-            terminal = {
-              status: 'committed',
-              operation,
-              resourceId: tripId.toHexString(),
-              result: { tripId: tripId.toHexString() },
-            };
-          } else {
-            const trip = await db.collection<Parent>('trips').findOneAndUpdate(
-              {
-                hashCode: (input as TripJoinInput).invite_code,
-                expenseDeliveryDeleting: { $ne: true },
-              },
-              { $inc: { expenseDeliveryFence: 1 } },
-              { session }
-            );
-            if (!trip) terminal = { status: 'rejected', operation, code: 'INVITATION_INVALID' };
-            else {
-              authorizeLedger(trip);
-              const alreadyMember = trip.members.some((m) => m.user.toString() === actorId);
-              if (!alreadyMember) {
-                const member = {
-                  user: new mongo.ObjectId(actorId),
-                  role: 'member',
-                  joinedAt: new Date(),
-                  archivedAt: null,
-                  budget: null,
-                };
-                await db
-                  .collection<Parent>('trips')
-                  .updateOne({ _id: trip._id }, { $push: { members: member } }, { session });
-                trip.members.push(member);
-                delivery = await persistJoinEffects(db, session, trip, actorId);
-              }
+        withMongoTransaction(
+          session,
+          async (_, options) => {
+            const receipts = db.collection<Receipt>(MUTATION_REQUESTS);
+            const existing = await receipts.findOne({ _id: id }, options());
+            if (existing) {
+              await authorizeReceipt(db, options, actorId, existing.terminal);
+              checkReceiptVersion(existing);
+              if (existing.fingerprint !== hash) throw new TripEntryError('IDEMPOTENCY_CONFLICT');
+              return { terminal: existing.terminal, delivery: undefined };
+            }
+            let terminal: Terminal;
+            let delivery: JoinDelivery | undefined;
+            if (operation === 'trip.create') {
+              const fields = input as TripCreateInput;
+              const requestedBase = (input as TripCreateInput & { base_currency: string })
+                .base_currency;
+              authorizeLedger({ baseCurrency: requestedBase });
+              const tripId = new mongo.ObjectId();
+              await db.collection('trips').insertOne(
+                {
+                  _id: tripId,
+                  baseCurrency: requestedBase,
+                  name: fields.name,
+                  description: fields.description,
+                  ...(fields.start_date ? { startDate: new Date(fields.start_date) } : {}),
+                  ...(fields.end_date ? { endDate: new Date(fields.end_date) } : {}),
+                  ...(webDestination ? { destinationLocation: webDestination } : {}),
+                  hashCode: code(),
+                  members: [
+                    {
+                      user: new mongo.ObjectId(actorId),
+                      role: 'admin',
+                      joinedAt: new Date(),
+                      archivedAt: null,
+                      budget: null,
+                    },
+                  ],
+                  legacyBudget: null,
+                  currencySettings: null,
+                  createdAt: new Date(),
+                },
+                options()
+              );
+              await onCreated?.(options, tripId.toHexString());
               terminal = {
                 status: 'committed',
                 operation,
-                resourceId: trip._id.toHexString(),
-                result: { tripId: trip._id.toHexString(), alreadyMember },
+                resourceId: tripId.toHexString(),
+                result: { tripId: tripId.toHexString() },
               };
+            } else {
+              const trip = await db.collection<Parent>('trips').findOneAndUpdate(
+                {
+                  hashCode: (input as TripJoinInput).invite_code,
+                  expenseDeliveryDeleting: { $ne: true },
+                },
+                { $inc: { expenseDeliveryFence: 1 } },
+                options()
+              );
+              if (!trip) terminal = { status: 'rejected', operation, code: 'INVITATION_INVALID' };
+              else {
+                authorizeLedger(trip);
+                const alreadyMember = trip.members.some((m) => m.user.toString() === actorId);
+                if (!alreadyMember) {
+                  const member = {
+                    user: new mongo.ObjectId(actorId),
+                    role: 'member',
+                    joinedAt: new Date(),
+                    archivedAt: null,
+                    budget: null,
+                  };
+                  await db
+                    .collection<Parent>('trips')
+                    .updateOne({ _id: trip._id }, { $push: { members: member } }, options());
+                  trip.members.push(member);
+                  delivery = await persistJoinEffects(db, options, trip, actorId);
+                }
+                terminal = {
+                  status: 'committed',
+                  operation,
+                  resourceId: trip._id.toHexString(),
+                  result: { tripId: trip._id.toHexString(), alreadyMember },
+                };
+              }
             }
-          }
-          await receipts.insertOne(
-            {
-              _id: id,
-              fingerprint: hash,
-              ...receiptStamp(),
-              terminal: terminalWithLedger(terminal),
-              createdAt: new Date(),
-            },
-            { session }
-          );
-          return { terminal, delivery };
-        }, txOptions)
+            // A failed invitation has no authorized parent. A previous read or
+            // aborted attempt in this request may still have set a ledger.
+            const stamp = receiptStamp();
+            const authorized = terminal.status === 'committed';
+            await receipts.insertOne(
+              {
+                _id: id,
+                fingerprint: hash,
+                ...(authorized ? stamp : { contractVersion: stamp.contractVersion }),
+                terminal: authorized ? terminalWithLedger(terminal) : terminal,
+                createdAt: new Date(),
+              },
+              options()
+            );
+            return { terminal, delivery };
+          },
+          txOptions
+        )
       );
       if (accepted.terminal.status === 'rejected') throw new TripEntryError(accepted.terminal.code);
       // External failure never changes committed success, and a replay never schedules again.

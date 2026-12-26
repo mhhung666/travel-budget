@@ -18,7 +18,7 @@ describe('safe expense delivery inspection', () => {
     expect(aggregate).toHaveBeenCalledWith(expect.any(Array), {
       readPreference: 'primary',
       maxTimeMS: 2000,
-      timeoutMS: 2000,
+      signal: expect.any(AbortSignal),
     });
   });
   it('does not report a database error as zero pending jobs', async () => {

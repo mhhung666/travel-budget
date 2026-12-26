@@ -57,30 +57,63 @@ export function createAuthTrace() {
   };
 }
 
+const delivered = (event) => !event.injected && !event.dropped;
+
+function afterRefresh(events) {
+  const refreshes = events.filter((event) => isRefreshPath(event.path));
+  assert.equal(refreshes.length, 1, 'Expected exactly one refresh');
+  const [refresh] = refreshes;
+  assert(
+    refresh.method === 'POST' && refresh.status === 200 && delivered(refresh),
+    'Expected successful refresh from the backend'
+  );
+  assert(!events.some((event) => /^\/api\/v[12]\/auth\/login$/.test(event.path)));
+  return events.slice(events.indexOf(refresh) + 1);
+}
+
+function renewed(event, original) {
+  return (
+    delivered(event) &&
+    event.status === 200 &&
+    original.userId &&
+    event.userId === original.userId &&
+    event.fingerprint &&
+    event.fingerprint !== original.fingerprint &&
+    event.expiresAt > original.expiresAt
+  );
+}
+
 export function verifyNaturalRefresh(events, original) {
   assert(
-    original.status === 200 && original.at < original.expiresAt,
+    delivered(original) &&
+      original.status === 200 &&
+      original.fingerprint &&
+      original.at < original.expiresAt,
     'Missing valid pre-expiry request'
   );
   assert.equal(original.expiresAt - original.issuedAt, 900_000, 'Expected real 15-minute JWT');
   const deniedIndex = events.findIndex(
-    (e) => e.status === 401 && e.fingerprint === original.fingerprint && e.at >= original.expiresAt
+    (e) =>
+      delivered(e) &&
+      e.status === 401 &&
+      e.fingerprint === original.fingerprint &&
+      e.at >= original.expiresAt
   );
   assert(deniedIndex >= 0, 'Missing backend 401 for the naturally expired access JWT');
   const denied = events[deniedIndex];
-  const after = events.slice(deniedIndex + 1);
-  const refreshes = after.filter((e) => isRefreshPath(e.path));
-  assert.equal(refreshes.length, 1, 'Expected exactly one refresh after expiry');
-  assert.equal(refreshes[0].status, 200, 'Refresh failed');
-  const replay = after.find(
-    (e) =>
-      e.path === denied.path &&
-      e.method === denied.method &&
-      e.status === 200 &&
-      e.at >= refreshes[0].at &&
-      e.fingerprint &&
-      e.fingerprint !== original.fingerprint &&
-      e.expiresAt > original.expiresAt
+  assert(
+    afterRefresh(events.slice(deniedIndex + 1)).some(
+      (e) => e.path === denied.path && e.method === denied.method && renewed(e, original)
+    ),
+    'Missing successful replay with a renewed JWT for the same account'
   );
-  assert(replay, 'Missing successful replay with the refreshed JWT');
+}
+
+export function verifyColdStartRefresh(events, from, original) {
+  // An old SecureStore entry can fail before the fixture login. Only the cold
+  // start after rotation can establish that the new credential was persisted.
+  assert(
+    afterRefresh(events.slice(from)).some((e) => e.method === 'GET' && renewed(e, original)),
+    'Cold start must read the same account with a renewed JWT'
+  );
 }

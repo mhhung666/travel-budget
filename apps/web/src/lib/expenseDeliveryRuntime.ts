@@ -1,3 +1,4 @@
+import { mongoOperationLimits } from './mongoDeadline';
 import type { mongo } from 'mongoose';
 import { dbConnect } from './mongodb';
 import { getEnv, getWebPushConfig } from './env';
@@ -14,7 +15,9 @@ export async function assertExpenseDeliveryReady(db: mongo.Db) {
   let check = ready.get(db);
   if (!check) {
     check = (async () => {
-      const hello = await db.admin().command({ hello: 1 }, { timeoutMS: 2_000 });
+      const hello = await db
+        .admin()
+        .command({ hello: 1, maxTimeMS: 2_000 }, { signal: AbortSignal.timeout(2_000) });
       if (!hello.setName && hello.msg !== 'isdbgrid') throw new Error('Transactions unavailable');
       await createExpenseEventStore(db);
       for (const definition of [
@@ -27,7 +30,7 @@ export async function assertExpenseDeliveryReady(db: mongo.Db) {
       ]) {
         const indexes = await db
           .collection(definition.collection)
-          .listIndexes({ timeoutMS: 2_000 })
+          .listIndexes(mongoOperationLimits(2_000))
           .toArray();
         const index = indexes.find((i) => i.name === definition.name);
         if (

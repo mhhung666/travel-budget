@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { mongo } from 'mongoose';
 import { dateSchema } from '@travel-budget/contracts';
 import { z } from 'zod';
@@ -125,8 +126,8 @@ export async function undoActivity(db: mongo.Db, actorId: string, input: unknown
   if (found.restoredAt) return;
   const { id: tripId } = trip;
   const identity = { client_request_id: undo.requestId, expected_revision: undo.revision };
-  async function finish(session: mongo.ClientSession, committed: boolean) {
-    if (!(await draftGrant(db, config, kind, row, session, extras)))
+  async function finish(options: TransactionOptions, committed: boolean) {
+    if (!(await draftGrant(db, config, kind, row, options, extras)))
       throw new TripWriteError('FORBIDDEN');
     if (!committed) throw new TripWriteError('CONFLICT');
     const saved = await collection.updateOne(
@@ -141,14 +142,14 @@ export async function undoActivity(db: mongo.Db, actorId: string, input: unknown
         'audit.undo.requestId': identity.client_request_id,
       },
       { $set: { restoredAt: new Date() } },
-      { session }
+      options()
     );
     if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
   }
   await withLedgerV2(async () => {
     switch (undo.kind) {
       case 'budget':
-        await withTripWriteInDatabase(db, tripId, actorId, async (session) => {
+        await withTripWriteInDatabase(db, tripId, actorId, async (_, options) => {
           // A concurrent restore may have committed while this transaction waited for the trip.
           const latest = await collection.findOne(
             {
@@ -158,16 +159,16 @@ export async function undoActivity(db: mongo.Db, actorId: string, input: unknown
               operationId: row.operationId,
               purgeAt: { $gt: new Date() },
             },
-            { session, projection: { restoredAt: 1 } }
+            { ...options(), projection: { restoredAt: 1 } }
           );
           if (!latest) throw new TripWriteError('FORBIDDEN');
           if (latest.restoredAt) return;
-          const result = await writeBudgetInTripTransaction(db, session, actorId, tripId, {
+          const result = await writeBudgetInTripTransaction(db, options, actorId, tripId, {
             ...identity,
             base_currency: undo.currency,
             ...(undo.previous ?? { total: null, categories: [] }),
           });
-          await finish(session, result.status === 'committed');
+          await finish(options, result.status === 'committed');
         });
         break;
       case 'member':
@@ -214,7 +215,7 @@ export async function undoActivity(db: mongo.Db, actorId: string, input: unknown
             if (!latest || !targetRow || targetRow.status !== 'applied')
               throw new TripWriteError('FORBIDDEN');
             if (targetRow.restoredAt || latest.restoredAt) return;
-            if (!(await draftGrant(db, config, 'itinerary', row, session, extras)))
+            if (!(await draftGrant(db, config, 'itinerary', row, options, extras)))
               throw new TripWriteError('FORBIDDEN');
 
             const tripObjectId = new mongo.ObjectId(tripId);
@@ -350,8 +351,7 @@ export async function undoActivity(db: mongo.Db, actorId: string, input: unknown
             );
             if (!saved.matchedCount) throw new TripWriteError('CONFLICT');
           },
-          'admin',
-          true
+          'admin'
         );
         break;
       case 'ledger':

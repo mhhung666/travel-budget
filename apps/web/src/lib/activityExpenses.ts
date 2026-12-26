@@ -81,7 +81,7 @@ export async function activityBelongsToDay(
   db: mongo.Db,
   tripId: string,
   link: ActivityLink,
-  session: mongo.ClientSession
+  options: TripTransactionOptions
 ) {
   return Boolean(
     await db.collection('itinerarydays').findOne(
@@ -90,7 +90,7 @@ export async function activityBelongsToDay(
         trip: new mongo.ObjectId(tripId),
         'activities._id': new mongo.ObjectId(link.activityId),
       },
-      { session, projection: { _id: 1 } }
+      { ...options, projection: { _id: 1 } }
     )
   );
 }

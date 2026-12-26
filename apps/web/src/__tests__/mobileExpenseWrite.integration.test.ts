@@ -1286,6 +1286,33 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
       });
     });
 
+    it('rechecks membership if the actor is removed while the replay body is being read', async () => {
+      const payload = body({ payer_id: hex(bob) });
+      await create(payload, bob);
+      const request = jsonRequest(payload);
+      const bytes = new Uint8Array(await request.clone().arrayBuffer());
+      // No prefetch. The first read happens after the HTTP adapter checks membership.
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          async pull(controller) {
+            await Trip.updateOne({ _id: tripId }, { $pull: { members: { user: bob } } });
+            controller.enqueue(bytes);
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 }
+      );
+      Object.defineProperty(request, 'body', { value: stream });
+      await expect(
+        mobileCreateExpense(request, hex(bob), tripId, mocks.after)
+      ).rejects.toMatchObject({
+        status: 404,
+        code: 'NOT_FOUND',
+      });
+      expect(await count('expenses')).toBe(1);
+      expect(await count('expensecreaterequests')).toBe(1);
+    });
+
     it('gives a removed member nothing, neither a replay nor a lookup nor a new expense', async () => {
       const payload = body({ payer_id: hex(bob) });
       await create(payload, bob);
@@ -1305,6 +1332,22 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
   });
 
   describe('atomicity', () => {
+    it('passes the transaction deadline through Mongoose to the expense insert', async () => {
+      const single = vi.spyOn(Expense.collection, 'insertOne');
+      const batch = vi.spyOn(Expense.collection, 'insertMany');
+      await create(body());
+      const writes = [...single.mock.calls, ...batch.mock.calls];
+      expect(writes).toHaveLength(1);
+      const options = writes[0][1];
+      expect(options).toMatchObject({
+        session: expect.any(mongo.ClientSession),
+        signal: expect.any(AbortSignal),
+        maxTimeMS: expect.any(Number),
+      });
+      expect(options?.maxTimeMS).toBeGreaterThan(0);
+      expect(options?.maxTimeMS).toBeLessThanOrEqual(20_000);
+    });
+
     it('leaves neither expense nor receipt nor side effect when the receipt cannot be stored', async () => {
       const original = mongo.Collection.prototype.insertOne;
       const insert = vi
@@ -1330,7 +1373,7 @@ describe.skipIf(!uri || !allowed)('mobile expense write against an isolated repl
     });
 
     it('leaves nothing behind when the expense itself fails to insert', async () => {
-      vi.spyOn(Expense, 'create').mockRejectedValueOnce(new Error('injected insert failure'));
+      vi.spyOn(Expense, 'insertMany').mockRejectedValueOnce(new Error('injected insert failure'));
       const payload = body();
       await expect(create(payload)).rejects.toThrow('injected insert failure');
       expect(await count('expenses')).toBe(0);

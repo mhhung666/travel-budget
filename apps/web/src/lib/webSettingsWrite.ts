@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { createHmac, createHash } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { z } from 'zod';
@@ -40,11 +41,12 @@ export async function writeWebSettings(
   kind: 'budget' | 'currency',
   body: unknown
 ) {
+  const write = prepareSettingsWrite(db, actorId, tripId, kind, body);
   return withTripWriteInDatabase(
     db,
     tripId,
     actorId,
-    prepareSettingsWrite(db, actorId, tripId, kind, body),
+    (_, options) => write(options),
     kind === 'currency' ? 'admin' : undefined
   );
 }
@@ -52,13 +54,14 @@ export async function writeWebSettings(
 // Only for callers already inside withTripWriteInDatabase for this actor and trip.
 export function writeBudgetInTripTransaction(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   actorId: string,
   tripId: string,
   body: unknown
 ) {
-  if (!session.inTransaction()) throw new Error('Budget write requires an active transaction');
-  return prepareSettingsWrite(db, actorId, tripId, 'budget', body)(session);
+  if (!options().session.inTransaction())
+    throw new Error('Budget write requires an active transaction');
+  return prepareSettingsWrite(db, actorId, tripId, 'budget', body)(options);
 }
 
 function prepareSettingsWrite(
@@ -79,9 +82,9 @@ function prepareSettingsWrite(
   const fingerprint = createHash('sha256')
     .update(JSON.stringify(canonical({ version: 2, kind, tripId, input })))
     .digest('hex');
-  return async (session: mongo.ClientSession) => {
+  return async (options: TransactionOptions) => {
     const collection = db.collection(WEB_SETTINGS_RECEIPTS);
-    const existing = await collection.findOne({ _id: key as never }, { session });
+    const existing = await collection.findOne({ _id: key as never }, options());
     if (existing) {
       checkReceiptVersion({ contractVersion: existing.contractVersion, ledger: existing.ledger });
       if (existing.webSettingsKind !== kind) throw new LedgerError('VALIDATION_ERROR');
@@ -90,7 +93,7 @@ function prepareSettingsWrite(
     }
     const trip = await db
       .collection('trips')
-      .findOne({ _id: new mongo.ObjectId(tripId) }, { session });
+      .findOne({ _id: new mongo.ObjectId(tripId) }, options());
     const budget = trip!.members.find(
       (m: { user: mongo.ObjectId }) => m.user.toString() === actorId
     )?.budget;
@@ -115,12 +118,12 @@ function prepareSettingsWrite(
           .updateOne(
             { _id: trip!._id, 'members.user': new mongo.ObjectId(actorId) },
             { $set: { 'members.$.budget': next } },
-            { session }
+            options()
           );
       } else
         await applyCurrencySettings(
           db,
-          session,
+          options,
           trip!._id,
           normalizeCurrencySettings(setCurrencySettingsSchema.parse(input))
         );
@@ -143,7 +146,7 @@ function prepareSettingsWrite(
         trip: new mongo.ObjectId(tripId),
         createdAt: new Date(),
       },
-      { session }
+      options()
     );
     return terminal;
   };

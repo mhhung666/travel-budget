@@ -13,7 +13,7 @@ import { connections, memberTrips } from '@/lib/mcp/oauth/grants';
 import { Button } from '@/components/ui/button';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { referrer: 'same-origin', robots: { index: false, follow: false } };
+export const metadata = { robots: { index: false, follow: false } };
 
 type Params = Record<string, string | string[] | undefined>;
 export default async function History({ searchParams }: { searchParams: Promise<Params> }) {

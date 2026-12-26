@@ -9,23 +9,19 @@ name: Revoked and expired native sessions
 - runFlow:
     when:
       visible:
-        id: logout
-    commands:
-      - tapOn:
-          id: logout
+        id: 'nav-me|global-navigation-menu'
+    file: flows/logout.yaml
 - runFlow:
     file: flows/login.yaml
     env:
       USERNAME: mobile-a
-- tapOn:
-    id: trip-${MAESTRO_SHARED_TRIP}
-- runFlow: flows/show-overview.yaml
+- runFlow: flows/open-shared-overview.yaml
 - scrollUntilVisible:
     element:
       id: trip-budget
 - assertVisible:
     id: trip-budget
-    text: 'TWD[ \u00a0]1,000'
+    text: 'NT[$]1,000'
 - scrollUntilVisible:
     element:
       id: trip-refresh
@@ -49,11 +45,10 @@ name: Revoked and expired native sessions
 - runFlow:
     file: flows/summary.yaml
     env:
-      SPENT: 'TWD[ \u00a0]50\.01'
-      BUDGET: 'TWD[ \u00a0]9,000'
+      SPENT: 'NT[$]50\.01'
+      BUDGET: 'NT[$]9,000'
       BALANCE_LABEL: ${MAESTRO_PAYABLE}
-- tapOn:
-    id: logout
+- runFlow: flows/logout.yaml
 - runFlow:
     file: flows/login.yaml
     env:
@@ -77,9 +72,8 @@ name: Revoked and expired native sessions
 - runFlow:
     file: flows/summary.yaml
     env:
-      SPENT: 'TWD[ \u00a0]50'
-      BUDGET: 'TWD[ \u00a0]1,000'
+      SPENT: 'NT[$]50'
+      BUDGET: 'NT[$]1,000'
       BALANCE_LABEL: ${MAESTRO_RECEIVABLE}
-- tapOn:
-    id: logout
+- runFlow: flows/logout.yaml
 - runFlow: flows/signed-out.yaml

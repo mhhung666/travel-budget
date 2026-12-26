@@ -29,6 +29,12 @@ afterAll(() => {
   if (originalDbDescriptor) Object.defineProperty(mongoose.connection, 'db', originalDbDescriptor);
   else Reflect.deleteProperty(mongoose.connection, 'db');
 });
+const transactionSession = {};
+const transactionOptions = () => ({
+  session: transactionSession,
+  maxTimeMS: 20_000,
+  signal: new AbortController().signal,
+});
 const receipts = new Map<string, { _id: string }>();
 const receiptFind = vi.fn();
 const receiptInsert = vi.fn();
@@ -47,8 +53,17 @@ vi.mock('@/lib/blobCleanup', () => ({
 vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
 vi.mock('@/lib/tripWriteTransaction', async (original) => ({
   ...(await original<typeof import('@/lib/tripWriteTransaction')>()),
-  withTripWrite: (_trip: string, _actor: string, write: (session: unknown) => Promise<unknown>) =>
-    write(undefined),
+  withTripWrite: (
+    _trip: string,
+    _actor: string,
+    write: (session: unknown, options: typeof transactionOptions) => Promise<unknown>
+  ) => write(transactionSession, transactionOptions),
+  withTripReadInDatabase: (
+    _db: unknown,
+    _trip: string,
+    _actor: string,
+    read: (session: unknown, options: typeof transactionOptions) => Promise<unknown>
+  ) => read(transactionSession, transactionOptions),
 }));
 vi.mock('next/server', () => ({ after: (...args: unknown[]) => after(...args) }));
 vi.mock('@/lib/expenseDeliveryRuntime', () => ({
@@ -90,14 +105,16 @@ vi.mock('@/models', () => ({
   Trip: { findById: (...args: unknown[]) => tripFindById(...args) },
   User: { find: (...args: unknown[]) => userFind(...args) },
   Expense: {
-    create: async (docs: unknown[]) => [await expenseCreate(docs[0])],
+    insertMany: async (docs: unknown[]) => [await expenseCreate(docs[0])],
     findOne: (...args: unknown[]) => expenseFindOne(...args),
     updateOne: (...args: unknown[]) => expenseUpdateOne(...args),
     deleteOne: (...args: unknown[]) => expenseDeleteOne(...args),
     distinct: (...args: unknown[]) => expenseDistinct(...args),
   },
   ItineraryDay: {
-    countDocuments: (...args: unknown[]) => ({ session: () => itineraryCountDocuments(...args) }),
+    countDocuments: (...args: unknown[]) => ({
+      setOptions: () => itineraryCountDocuments(...args),
+    }),
   },
   Comment: { deleteMany: (...args: unknown[]) => commentDeleteMany(...args) },
 }));
@@ -149,7 +166,7 @@ const member = (tripId: string) => async () => {
 };
 
 function selectLean(value: unknown) {
-  const query = { session: () => query, select: () => ({ lean: () => Promise.resolve(value) }) };
+  const query = { setOptions: () => query, select: () => ({ lean: () => Promise.resolve(value) }) };
   return query;
 }
 

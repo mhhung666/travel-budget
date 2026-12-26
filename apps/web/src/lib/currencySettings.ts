@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { mongo } from 'mongoose';
 import { currentLedger } from './ledger';
 import { isSupportedCurrency } from '@/constants/currencies';
@@ -31,9 +32,9 @@ export function normalizeCurrencySettings(input: SettingsInput) {
 }
 export async function applyCurrencySettings(
   db: mongo.Db,
-  session: mongo.ClientSession,
+  options: TransactionOptions,
   id: mongo.ObjectId,
   currencySettings: ReturnType<typeof normalizeCurrencySettings>
 ) {
-  await db.collection('trips').updateOne({ _id: id }, { $set: { currencySettings } }, { session });
+  await db.collection('trips').updateOne({ _id: id }, { $set: { currencySettings } }, options());
 }

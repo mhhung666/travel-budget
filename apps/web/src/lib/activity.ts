@@ -31,14 +31,14 @@ export async function logActivity({
   meta = {},
 }: LogActivityInput): Promise<void> {
   try {
-    await withTripWrite(tripId, actorId, async (transactionSession) => {
+    await withTripWrite(tripId, actorId, async (_, options) => {
       // 去正規化觸發者名稱（事件當下快照，讀取免 populate）
       const actor = await User.findById(actorId)
-        .session(transactionSession)
+        .setOptions(options())
         .select('displayName')
         .lean<{ displayName: string } | null>();
 
-      await ActivityLog.create(
+      await ActivityLog.insertMany(
         [
           {
             trip: tripId,
@@ -48,7 +48,7 @@ export async function logActivity({
             meta,
           },
         ],
-        { session: transactionSession }
+        options()
       );
     });
   } catch (error) {

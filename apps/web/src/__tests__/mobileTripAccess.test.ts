@@ -54,7 +54,11 @@ const request = (input: unknown) =>
 beforeEach(() => {
   vi.resetAllMocks();
   h.member.mockResolvedValue(trip);
-  h.fence.mockImplementation(async (_db, _trip, _actor, task) => task({}));
+  h.fence.mockImplementation(async (_db, _trip, _actor, task) => {
+    const session = {};
+    const signal = new AbortController().signal;
+    return task(session, () => ({ session, signal, maxTimeMS: 20_000 }));
+  });
   h.trip.mockResolvedValue({
     hashCode: 'capability',
     members: [
@@ -101,6 +105,11 @@ it('claim capability reveals only URL, uses share code and virtual login identif
     url: 'https://web.test/link-virtual/capability/virtual_unique',
   });
   expect(h.fence.mock.calls[0][2]).toBe(actor);
+  expect(h.user.mock.calls[0][1]).toEqual({
+    ...h.trip.mock.calls[0][1],
+    projection: { username: 1 },
+  });
+  expect(h.user.mock.calls[0][1].signal).toBe(h.trip.mock.calls[0][1].signal);
 });
 it('demotion during claim read is forbidden without claiming loss of trip membership', async () => {
   h.trip.mockResolvedValue({

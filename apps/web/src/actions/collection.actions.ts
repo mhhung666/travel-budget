@@ -1,7 +1,8 @@
 'use server';
 
 import { withTripWrite, TripWriteError } from '@/lib/tripWriteTransaction';
-import { isValidObjectId, Types, type mongo } from 'mongoose';
+import type { TransactionOptions } from '@/lib/mongoDeadline';
+import { isValidObjectId, Types } from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
 import { FlightRecord, StayRecord, Trip, ItineraryDay } from '@/models';
 import type { FlightRecordDoc, StayRecordDoc } from '@/models';
@@ -101,14 +102,14 @@ async function resolveTripLink(
 async function validateSourceActivity(
   tripId: string | null,
   sourceActivityId: string | null | undefined,
-  transactionSession?: mongo.ClientSession
+  options?: TransactionOptions
 ): Promise<boolean> {
   if (!sourceActivityId) return true;
   if (!tripId) return false;
   const exists = await ItineraryDay.exists({
     trip: tripId,
     'activities._id': sourceActivityId,
-  }).session(transactionSession ?? null);
+  }).setOptions(options?.() ?? { session: null });
   return exists !== null;
 }
 
@@ -246,30 +247,26 @@ export const createFlightRecord = withAuth(
       if (tripId === undefined) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
-      const write = async (transactionSession?: mongo.ClientSession) => {
-        if (
-          !(await validateSourceActivity(
-            tripId,
-            parsed.data.source_activity_id,
-            transactionSession
-          ))
-        ) {
+      const write = async (options?: TransactionOptions) => {
+        if (!(await validateSourceActivity(tripId, parsed.data.source_activity_id, options))) {
           throw new TripWriteError('VALIDATION_ERROR');
         }
 
-        const [doc] = await FlightRecord.create(
+        const [doc] = await FlightRecord.insertMany(
           [
             {
               user: session.userId,
               ...flightFields(parsed.data, tripId),
             },
           ],
-          { session: transactionSession }
+          options?.() ?? {}
         );
 
         return doc;
       };
-      const doc = tripId ? await withTripWrite(tripId, session.userId, write) : await write();
+      const doc = tripId
+        ? await withTripWrite(tripId, session.userId, (_, options) => write(options))
+        : await write();
       return { success: true, data: toFlightRecordItem(doc.toObject() as LeanFlight) };
     } catch (error) {
       if (error instanceof TripWriteError)
@@ -301,14 +298,8 @@ export const updateFlightRecord = withAuth(
       if (tripId === undefined) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
-      const write = async (transactionSession?: mongo.ClientSession) => {
-        if (
-          !(await validateSourceActivity(
-            tripId,
-            parsed.data.source_activity_id,
-            transactionSession
-          ))
-        ) {
+      const write = async (options?: TransactionOptions) => {
+        if (!(await validateSourceActivity(tripId, parsed.data.source_activity_id, options))) {
           throw new TripWriteError('VALIDATION_ERROR');
         }
 
@@ -316,7 +307,7 @@ export const updateFlightRecord = withAuth(
         const updated = await FlightRecord.findOneAndUpdate(
           { _id: recordId, user: session.userId },
           { $set: flightFields(parsed.data, tripId) },
-          { new: true, session: transactionSession }
+          { returnDocument: 'after', ...options?.() }
         ).lean<LeanFlight | null>();
         if (!updated) {
           throw new TripWriteError('NOT_FOUND');
@@ -324,7 +315,9 @@ export const updateFlightRecord = withAuth(
 
         return updated;
       };
-      const updated = tripId ? await withTripWrite(tripId, session.userId, write) : await write();
+      const updated = tripId
+        ? await withTripWrite(tripId, session.userId, (_, options) => write(options))
+        : await write();
       return { success: true, data: toFlightRecordItem(updated) };
     } catch (error) {
       if (error instanceof TripWriteError)
@@ -393,30 +386,26 @@ export const createStayRecord = withAuth(
       if (tripId === undefined) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
-      const write = async (transactionSession?: mongo.ClientSession) => {
-        if (
-          !(await validateSourceActivity(
-            tripId,
-            parsed.data.source_activity_id,
-            transactionSession
-          ))
-        ) {
+      const write = async (options?: TransactionOptions) => {
+        if (!(await validateSourceActivity(tripId, parsed.data.source_activity_id, options))) {
           throw new TripWriteError('VALIDATION_ERROR');
         }
 
-        const [doc] = await StayRecord.create(
+        const [doc] = await StayRecord.insertMany(
           [
             {
               user: session.userId,
               ...stayFields(parsed.data, tripId),
             },
           ],
-          { session: transactionSession }
+          options?.() ?? {}
         );
 
         return doc;
       };
-      const doc = tripId ? await withTripWrite(tripId, session.userId, write) : await write();
+      const doc = tripId
+        ? await withTripWrite(tripId, session.userId, (_, options) => write(options))
+        : await write();
       return { success: true, data: toStayRecordItem(doc.toObject() as LeanStay) };
     } catch (error) {
       if (error instanceof TripWriteError)
@@ -448,21 +437,15 @@ export const updateStayRecord = withAuth(
       if (tripId === undefined) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
-      const write = async (transactionSession?: mongo.ClientSession) => {
-        if (
-          !(await validateSourceActivity(
-            tripId,
-            parsed.data.source_activity_id,
-            transactionSession
-          ))
-        ) {
+      const write = async (options?: TransactionOptions) => {
+        if (!(await validateSourceActivity(tripId, parsed.data.source_activity_id, options))) {
           throw new TripWriteError('VALIDATION_ERROR');
         }
 
         const updated = await StayRecord.findOneAndUpdate(
           { _id: recordId, user: session.userId },
           { $set: stayFields(parsed.data, tripId) },
-          { new: true, session: transactionSession }
+          { returnDocument: 'after', ...options?.() }
         ).lean<LeanStay | null>();
         if (!updated) {
           throw new TripWriteError('NOT_FOUND');
@@ -470,7 +453,9 @@ export const updateStayRecord = withAuth(
 
         return updated;
       };
-      const updated = tripId ? await withTripWrite(tripId, session.userId, write) : await write();
+      const updated = tripId
+        ? await withTripWrite(tripId, session.userId, (_, options) => write(options))
+        : await write();
       return { success: true, data: toStayRecordItem(updated) };
     } catch (error) {
       if (error instanceof TripWriteError)

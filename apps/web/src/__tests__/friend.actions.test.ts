@@ -334,7 +334,7 @@ describe('acceptFriendRequest', () => {
     expect(friendshipFindOneAndUpdate).toHaveBeenCalledWith(
       { _id: FRIENDSHIP_ID, recipient: ME, status: 'pending' },
       { $set: { status: 'accepted' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     // 通知原邀請者他的邀請被接受
     expect(notify).toHaveBeenCalledWith({
