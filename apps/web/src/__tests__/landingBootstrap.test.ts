@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
-import { bootstrapLanding } from '@/hooks/queries/landingBootstrap';
+import { bootstrapLanding, discardTripLanding } from '@/hooks/queries/landingBootstrap';
 import { tripKeys } from '@/hooks/queries/keys';
 import type { TripLanding } from '@/types/tripLanding';
 
@@ -69,6 +69,28 @@ describe('cold landing bootstrap', () => {
     await query;
     await Promise.resolve();
     expect(client.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  it('does not reuse or seed a pre-edit landing that finishes after an edit', async () => {
+    const client = new QueryClient();
+    const first = Promise.withResolvers<TripLanding>();
+    const key = tripKeys.detail('trip');
+    const old = client
+      .fetchQuery({
+        queryKey: key,
+        queryFn: () => bootstrapLanding(client, 'trip', 'trip', () => first.promise, vi.fn()),
+      })
+      .catch(() => null);
+    discardTripLanding(client, 'trip');
+    await client.cancelQueries({ queryKey: key });
+    const latest = { ...data.trip, name: 'Updated' };
+    client.setQueryData(key, latest);
+    const fresh = bootstrapLanding(client, 'trip', 'trip', vi.fn(), async () => latest);
+    first.resolve(data);
+    await old;
+    await expect(fresh).resolves.toEqual(latest);
+    expect(client.getQueryData(tripKeys.shell('trip'))).toBeUndefined();
+    client.clear();
   });
 
   it('shares failures without populating empty data and permits retry', async () => {

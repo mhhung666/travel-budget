@@ -16,6 +16,11 @@ export function isColdLanding(client: QueryClient, id: string) {
   return landingKeys(id).every((key) => client.getQueryData(key) === undefined);
 }
 
+/** A pre-edit landing must neither seed empty keys nor be reused by the next read. */
+export function discardTripLanding(client: QueryClient, id: string) {
+  flights.get(client)?.delete(id);
+}
+
 export async function bootstrapLanding<K extends 'trip' | 'shell' | 'itinerary'>(
   client: QueryClient,
   id: string,
@@ -38,7 +43,10 @@ export async function bootstrapLanding<K extends 'trip' | 'shell' | 'itinerary'>
   const promise = load().then((data) => {
     // Never overwrite a cache entry populated by a concurrent mutation or refetch.
     // Removed queries (e.g. logout) must not be resurrected by a late response.
-    if (anchors.some((query) => query && client.getQueryCache().get(query.queryHash) === query)) {
+    if (
+      pending.get(id) === promise &&
+      anchors.some((query) => query && client.getQueryCache().get(query.queryHash) === query)
+    ) {
       const entries = [
         [tripKeys.detail(id), data.trip],
         [tripKeys.shell(id), data.shell],

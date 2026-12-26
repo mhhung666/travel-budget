@@ -2,14 +2,52 @@ import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { getTrips } from '@/actions';
 import { unwrapActionResult } from '@/lib/actionQuery';
 import { requireWebLedger } from '@/lib/webLedger';
-import type { TripShell, TripWithMembers } from '@/types';
+import type { Trip, TripShell, TripWithMembers } from '@/types';
 import { tripKeys } from './keys';
+import { discardTripLanding } from './landingBootstrap';
 
 export const tripListQuery = {
   queryKey: tripKeys.list,
   queryFn: async (): Promise<TripWithMembers[]> =>
     requireWebLedger(unwrapActionResult(await getTrips())),
 };
+
+/** Publish the server-confirmed edit before the dialog closes. A shell and a
+ * list card have independent balances, permissions and pending projections. */
+export async function publishTripEdit(client: QueryClient, route: string, trip: Trip) {
+  const routes = new Set([route, trip.id, trip.hash_code].filter(Boolean));
+  for (const id of routes) discardTripLanding(client, id);
+  const reads = [...routes].flatMap((id) => [tripKeys.shell(id), tripKeys.detail(id)]);
+  await Promise.all(
+    [tripKeys.list, ...reads].map((queryKey) => client.cancelQueries({ queryKey, exact: true }))
+  );
+
+  const header = { name: trip.name, start_date: trip.start_date, end_date: trip.end_date };
+  for (const id of routes) {
+    const shell = tripKeys.shell(id);
+    const detail = tripKeys.detail(id);
+    // Never seed an absent, denied or cleared route with a member response.
+    if (client.getQueryState(shell)?.status === 'success') {
+      client.setQueryData<TripShell>(shell, (old) =>
+        old?.id === trip.id ? { ...old, ...header } : undefined
+      );
+    }
+    if (client.getQueryState(detail)?.status === 'success') {
+      client.setQueryData<Trip>(detail, (old) => {
+        if (old?.id !== trip.id) return;
+        return id === route ? trip : { ...old, ...header };
+      });
+    }
+  }
+  if (client.getQueryState(tripKeys.list)?.status === 'success') {
+    client.setQueryData<TripWithMembers[]>(tripKeys.list, (rows) =>
+      rows?.map((row) => (row.id === trip.id ? { ...row, ...header } : row))
+    );
+  }
+  for (const queryKey of reads) void client.invalidateQueries({ queryKey, exact: true });
+  void refreshTripList(client);
+  return routes;
+}
 
 /** The quick-add picker can be the only (disabled) observer while a trip is open.
  * invalidateQueries alone won't reload that list, even with refetchType: 'all'.

@@ -178,7 +178,15 @@ export default function TripsPage() {
     }
   };
 
-  if (!hydrated || needsInitialPlaceholder(tripsQuery, online)) {
+  // A restored empty snapshot has no usable rows yet. Keep the list layout
+  // while verifying it, instead of a blank page or premature onboarding.
+  const verifyingEmpty =
+    online &&
+    tripsQuery.isFetching &&
+    tripsQuery.data?.length === 0 &&
+    !showCreateModal &&
+    !showJoinModal;
+  if (!hydrated || needsInitialPlaceholder(tripsQuery, online) || verifyingEmpty) {
     return <TripsPageSkeleton archived={tab === 'archived'} />;
   }
 

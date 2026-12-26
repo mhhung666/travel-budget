@@ -133,7 +133,8 @@ describe.each(cases)('$name query feedback', ({ Page, action, key, rows, text, e
       })
     );
     mount();
-    await screen.findByText('queryRefreshing');
+    await waitFor(() => expect(action).toHaveBeenCalledOnce());
+    expect(screen.queryByText('queryRefreshing')).toBeNull();
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(document.querySelector('.page-placeholder')).toBeNull();
     await act(async () => reject(new Error('network failed')));

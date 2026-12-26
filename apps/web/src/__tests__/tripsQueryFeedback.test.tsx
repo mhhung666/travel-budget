@@ -145,7 +145,8 @@ describe('trip list query feedback', () => {
       })
     );
     mount();
-    await screen.findByText('queryRefreshing');
+    await waitFor(() => expect(mocks.getTrips).toHaveBeenCalledOnce());
+    expect(screen.queryByText('queryRefreshing')).toBeNull();
     expect(screen.getByText('Cached trip')).toBeInTheDocument();
     expect(screen.queryByText('trip-skeleton')).not.toBeInTheDocument();
     await act(async () => reject(new Error('offline')));
@@ -162,7 +163,8 @@ describe('trip list query feedback', () => {
       })
     );
     mount();
-    await screen.findByText('queryRefreshing');
+    await screen.findByText('trip-skeleton');
+    expect(screen.queryByText('queryRefreshing')).toBeNull();
     expect(screen.queryByText('empty-trips')).not.toBeInTheDocument();
     await act(async () =>
       resolve({

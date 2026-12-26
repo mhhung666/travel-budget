@@ -27,10 +27,10 @@ export function TripRefreshIndicator({ tripId }: { tripId: string }) {
   return (
     <div
       role="status"
+      aria-label={t('queryRefreshing')}
       className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary/25"
     >
       <span aria-hidden className="block h-full w-full bg-primary motion-safe:animate-pulse" />
-      <span className="sr-only">{t('queryRefreshing')}</span>
     </div>
   );
 }
