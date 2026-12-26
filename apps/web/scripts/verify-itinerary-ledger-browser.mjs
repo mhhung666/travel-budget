@@ -144,7 +144,7 @@ export async function verifyItineraryLedgerBrowser({
   }
   await runIsolated('zh', 'dark', 390, 844, 100, true);
   pass(
-    'Touch viewport, friend, activity, double submit, quick checklist, delayed notes and amount-only entry'
+    'Touch viewport, friend, activity, double submit, quick checklist, delayed notes and preloaded splits'
   );
 }
 
@@ -279,6 +279,10 @@ async function checkTripCreation(page, db, origin, messages, companion) {
   const ledger = origin + '/trips/' + trip._id + '/expenses';
   await page.goto(ledger);
   await page.getByText(messages.expense.noExpenses, { exact: true }).waitFor();
+  await button(messages.expense.addFirst).waitFor();
+  await page.locator('.trip-members-link').waitFor();
+  // Hold all new POSTs. A confirmed member can already review both shares
+  // and enter an amount without waiting for tags or the switch-trip picker.
   const resumeForm = await pauseActions(ledger);
   const amount = dialog.locator('#expense-amount');
   const add = dialog.getByRole('button', { name: messages.expense.add, exact: true });
@@ -294,11 +298,17 @@ async function checkTripCreation(page, db, origin, messages, companion) {
         .locator('[value="another"]')
         .evaluate((el) => getComputedStyle(el).backgroundColor)
     );
+    assert.equal(
+      await dialog.getByText(messages.expense.form.loadingSplit, { exact: true }).count(),
+      0
+    );
+    assert(await dialog.locator('#expense-description').isVisible());
+    await dialog
+      .locator('button[aria-expanded]')
+      .filter({ has: page.locator('time') })
+      .waitFor();
     await amount.fill('130');
-    await dialog.getByText(messages.expense.form.loadingSplit, { exact: true }).waitFor();
-    assert(await add.isDisabled());
-    await amount.press('Enter');
-    assert(await dialog.isVisible());
+    assert(await add.isEnabled());
   } finally {
     await resumeForm();
   }

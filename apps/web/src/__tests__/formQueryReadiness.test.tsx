@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it.each(['shell', 'user', 'members', 'days', 'tags'] as const)(
+it.each(['shell', 'user', 'members'] as const)(
   'does not open a form when %s fails, even with cached data',
   (key) => {
     const successful = mocks[key]();
@@ -63,14 +63,48 @@ it('requires the current user in the roster before calculating default shares', 
   expect(result.current.formReady).toBe(false);
 });
 
-it('keeps form reads disabled when closed or not a member', () => {
-  const { rerender } = renderHook(() => useTripSpace('trip'));
-  expect(mocks.user).toHaveBeenLastCalledWith(false);
-  expect(mocks.members).toHaveBeenLastCalledWith('trip', false);
-  mocks.shell.mockReturnValue(read({ role: null }));
-  rerender();
+it('warms only the current member roster and shares it with both entry points', () => {
+  const { result, rerender } = renderHook(({ id, open }) => useTripSpace(id, open), {
+    initialProps: { id: 'trip', open: false },
+  });
+  expect(mocks.user).toHaveBeenLastCalledWith(true);
+  expect(mocks.members).toHaveBeenLastCalledWith('trip', true);
+  expect(result.current.formReady).toBe(true);
   expect(mocks.days).toHaveBeenLastCalledWith('trip', false);
   expect(mocks.tags).toHaveBeenLastCalledWith('trip', false);
+  rerender({ id: 'trip', open: true });
+  expect(mocks.days).toHaveBeenLastCalledWith('trip', true);
+  expect(mocks.tags).toHaveBeenLastCalledWith('trip', true);
+  mocks.members.mockReturnValue(read(undefined));
+  rerender({ id: 'another', open: false });
+  expect(mocks.members).toHaveBeenLastCalledWith('another', true);
+  expect(result.current.formReady).toBe(false);
+});
+
+it.each([read(undefined), read({ role: null }), { ...read({ role: 'member' }), isError: true }])(
+  'never starts private form reads for unresolved or denied access',
+  (shell) => {
+    mocks.shell.mockReturnValue(shell);
+    const { result } = renderHook(() => useTripSpace('trip', true));
+    expect(result.current.formReady).toBe(false);
+    expect(mocks.user).toHaveBeenCalledWith(false);
+    expect(mocks.members).toHaveBeenCalledWith('trip', false);
+    expect(mocks.days).toHaveBeenCalledWith('trip', false);
+    expect(mocks.tags).toHaveBeenCalledWith('trip', false);
+  }
+);
+
+it.each(['days', 'tags'] as const)('isolates %s failures from the basic split', async (key) => {
+  const failed = { ...read([]), isError: true };
+  mocks[key].mockReturnValue(failed);
+  const { result } = renderHook(() => useTripSpace('trip', true));
+  expect(result.current.formReady).toBe(true);
+  expect(result.current.optionsPreparation?.isError).toBe(true);
+  expect(result.current.optionsPreparation?.needsDays).toBe(key === 'days');
+  await result.current.optionsPreparation?.refetch();
+  expect(failed.refetch).toHaveBeenCalledOnce();
+  expect(mocks[key === 'tags' ? 'days' : 'tags']().refetch).not.toHaveBeenCalled();
+  expect(mocks.members().refetch).not.toHaveBeenCalled();
 });
 
 it('aggregates only supplied reads and retries all dependencies', async () => {

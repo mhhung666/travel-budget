@@ -157,12 +157,13 @@ export function useExpenseForm({
       ? `${typeof location === 'undefined' ? 'server' : location.origin}:${currentUser?.id ?? 'anonymous'}:${tripId}:${baseCurrency}:v2`
       : null;
   const continued = useRef(false);
-  // Before the roster arrives only the amount is editable. Keep it separate
-  // from the unedited defaults and never persist an incomplete split.
-  const earlyAmount = useRef<string | undefined>(undefined);
-  const changeAmount = (value: string) => {
-    if (preparing) earlyAmount.current = value;
-    setForm((prev) => ({ ...prev, original_amount: value }));
+  // Preserve only fields the user touched before the roster arrived. In
+  // particular, an explicitly cleared description overrides a saved draft.
+  type EarlyFields = Pick<typeof form, 'original_amount' | 'category' | 'description'>;
+  const earlyEdits = useRef<Partial<EarlyFields>>({});
+  const changeEntry = (field: keyof EarlyFields, value: string) => {
+    if (preparing) earlyEdits.current[field] = value;
+    setForm((prev) => ({ ...prev, [field]: value }));
   };
   const [draftRestored, setDraftRestored] = useState(false);
   // 開啟當下的「原始內容」，用來判斷使用者有沒有改過（新增＝預設值，編輯＝該筆支出）。
@@ -266,18 +267,22 @@ export function useExpenseForm({
   useEffect(() => {
     if (!open) {
       continued.current = false;
-      earlyAmount.current = undefined;
+      earlyEdits.current = {};
     }
     if (open && preparing) {
       if (currentUser && draftTripId && !baselineRef.current) {
         const draft = loadExpenseDraft(draftTripId, Date.now(), baseCurrency);
-        const original_amount = earlyAmount.current ?? draft?.form.original_amount ?? '';
-        const currency = draft?.form.currency ?? buildAddDefaults().form.currency;
-        setForm((prev) =>
-          prev.original_amount === original_amount && prev.currency === currency
-            ? prev
-            : { ...prev, original_amount, currency }
-        );
+        const { original_amount, category, description, currency } =
+          draft?.form ?? buildAddDefaults().form;
+        const edits = earlyEdits.current;
+        setForm((prev) => ({
+          ...prev,
+          original_amount,
+          category,
+          description,
+          currency,
+          ...edits,
+        }));
       }
       return;
     }
@@ -366,14 +371,9 @@ export function useExpenseForm({
           ? alignDraft(loadExpenseDraft(draftTripId, Date.now(), baseCurrency), members, defaults)
           : null;
         const snapshot = draft ?? defaults;
-        const amount = earlyAmount.current;
-        earlyAmount.current = undefined;
-        applySnapshot(
-          amount === undefined
-            ? snapshot
-            : { ...snapshot, form: { ...snapshot.form, original_amount: amount } },
-          draft != null
-        );
+        const edits = earlyEdits.current;
+        earlyEdits.current = {};
+        applySnapshot({ ...snapshot, form: { ...snapshot.form, ...edits } }, draft != null);
         setDraftRestored(draft != null);
       }
 
@@ -647,8 +647,8 @@ export function useExpenseForm({
   return {
     form,
     setForm,
-    changeAmount,
-    hasEarlyEdits: () => earlyAmount.current !== undefined,
+    changeEntry,
+    hasEarlyEdits: () => Object.keys(earlyEdits.current).length > 0,
     error,
     setError,
     splitMode,

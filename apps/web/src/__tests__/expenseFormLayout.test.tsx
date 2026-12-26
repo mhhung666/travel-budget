@@ -77,6 +77,8 @@ it('keeps the live amount, calculation and focus through a slow roster, failure 
   const amount = screen.getByLabelText('amount');
   expect(amount).toHaveFocus();
   await user.type(amount, '10+20');
+  await user.type(screen.getByLabelText('form.description'), 'Station');
+  await user.click(screen.getByRole('button', { name: 'category.tickets' }));
   expect(screen.getByRole('button', { name: 'add' })).toBeDisabled();
   fireEvent.submit(amount.closest('form')!);
   expect(props.onSubmit).not.toHaveBeenCalled();
@@ -93,10 +95,17 @@ it('keeps the live amount, calculation and focus through a slow roster, failure 
   expect(screen.getByLabelText('amount')).toBe(amount);
   expect(amount).toHaveFocus();
   expect(amount).toHaveValue('10+20');
+  expect(screen.getByLabelText('form.description')).toHaveValue('Station');
+  expect(screen.getByRole('button', { name: 'category.tickets' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
   await user.click(screen.getByRole('button', { name: 'add' }));
   expect(props.onSubmit).toHaveBeenCalledWith(
     expect.objectContaining({
       original_amount: '30',
+      description: 'Station',
+      category: 'tickets',
       payer_id: 'me',
       splits: [
         { user_id: 'me', share_amount: 15 },
@@ -140,6 +149,15 @@ it('leaves an existing scoped draft untouched on early cancellation, and restore
   });
   expect(amount).toHaveValue('240');
   expect(screen.getByLabelText('form.description')).toHaveValue('Hotel');
+  await user.click(screen.getByRole('button', { name: 'cancel' }));
+  third.unmount();
+  const fourth = renderForm(preparing);
+  const description = screen.getByLabelText('form.description');
+  expect(description).toHaveValue('Hotel');
+  await user.clear(description);
+  fourth.rerender(<ExpenseFormSheet {...props} />);
+  expect(description).toHaveValue('');
+  expect(screen.getByLabelText('amount')).toHaveValue('240');
 });
 
 it('calculates the full expression and shows only the signed-in share against the budget', async () => {
@@ -629,6 +647,68 @@ it('prefills an activity and restores the original activity and amount even when
       description: 'Night train',
       category: 'transportation',
     })
+  );
+});
+
+it('allows a basic split while optional fields load but never drops a pending activity', async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  const optionsPreparation = {
+    data: undefined,
+    isFetching: true,
+    refetch: vi.fn(),
+    needsDays: true,
+  };
+  const ordinary = renderForm({ optionsPreparation, onSubmit });
+  await user.type(screen.getByLabelText('amount'), '36');
+  expect(screen.queryByText('form.loadingSplit')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ original_amount: '36' }));
+  ordinary.unmount();
+  onSubmit.mockClear();
+  const link = { dayId: 'a'.repeat(24), activityId: 'b'.repeat(24) };
+  const props = {
+    mode: 'add' as const,
+    tripId: 'trip',
+    open: true,
+    members,
+    currentUser: { id: 'me' },
+    onSubmit,
+    onClose: vi.fn(),
+    initialActivity: { link, date: null, description: 'Coffee', category: 'food' as const },
+  };
+  const view = renderForm({ ...props, optionsPreparation });
+  await user.type(screen.getByLabelText('amount'), '40');
+  expect(screen.getByRole('button', { name: 'add' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'detach' })).toBeNull();
+  fireEvent.submit(screen.getByLabelText('amount').closest('form')!);
+  expect(onSubmit).not.toHaveBeenCalled();
+  view.rerender(
+    <ExpenseFormSheet
+      {...props}
+      optionsPreparation={{ ...optionsPreparation, isFetching: false, isError: true }}
+    />
+  );
+  await user.click(screen.getByRole('button', { name: 'retry' }));
+  expect(optionsPreparation.refetch).toHaveBeenCalledOnce();
+  const itineraryDays = [
+    {
+      id: link.dayId,
+      day_number: 1,
+      title: 'Day',
+      activities: [{ id: link.activityId, title: 'Coffee' }],
+    },
+  ] as import('@/types').ItineraryDay[];
+  view.rerender(
+    <ExpenseFormSheet
+      {...props}
+      itineraryDays={itineraryDays}
+      optionsPreparation={{ ...optionsPreparation, needsDays: false }}
+    />
+  );
+  await user.click(screen.getByRole('button', { name: 'add' }));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({ itinerary_activity: link, original_amount: '40' })
   );
 });
 

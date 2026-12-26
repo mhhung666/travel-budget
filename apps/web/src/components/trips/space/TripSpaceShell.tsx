@@ -97,6 +97,7 @@ export function TripSpaceShell({
     isMember: hasMembership,
     formQuery,
     formReady,
+    optionsPreparation,
     shellQuery,
     itineraryDays,
     existingTags,
@@ -509,6 +510,7 @@ export function TripSpaceShell({
                 tripId={tripId}
                 open
                 preparation={formReady ? undefined : formQuery}
+                optionsPreparation={optionsPreparation}
                 onClose={closeAddExpense}
                 onSubmit={handleAddExpense}
                 members={members}

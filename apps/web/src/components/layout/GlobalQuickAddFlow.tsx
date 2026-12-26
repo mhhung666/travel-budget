@@ -151,6 +151,7 @@ export function GlobalExpenseForm({
     isMember,
     formQuery,
     formReady,
+    optionsPreparation,
     itineraryDays,
     existingTags,
     handleAddExpense,
@@ -163,8 +164,8 @@ export function GlobalExpenseForm({
     return <QueryReadDialog query={formQuery} onClose={onClose} />;
   }
 
-  // The expense list can paint before the shell. Accept only an unsaved
-  // amount until membership and the ledger currency are known.
+  // An early tap can precede the roster. Keep unconfirmed fields in memory
+  // until membership and the ledger currency are known.
   return (
     <ExpenseFormSheet
       key={tripId}
@@ -177,6 +178,7 @@ export function GlobalExpenseForm({
       tripId={tripId}
       open={open}
       preparation={authorized && formReady ? undefined : formQuery}
+      optionsPreparation={optionsPreparation}
       onClose={onClose}
       onSubmit={async (data) => {
         const submission = await handleAddExpense(data);

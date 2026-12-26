@@ -25,11 +25,11 @@ describe('lightweight trip shell loading contracts', () => {
     expect(landing).toContain('shell?.today_spent');
   });
 
-  it('enables expense-form metadata only after the form is requested', () => {
+  it('reserves itinerary and tag reads for an explicit expense form request', () => {
     const controller = readSource('hooks', 'useTripSpace.ts');
 
     expect(controller).toContain('loadExpenseForm || addExpenseDialog.open');
-    expect(controller).toContain('useMembers(tripId, shouldLoadForm)');
+    expect(controller).toContain('useMembers(tripId, isMember)');
     expect(controller).toMatch(/useExpenseTags\(\s*tripId,\s*shouldLoadForm/);
     expect(controller).toMatch(/useItinerary\([\s\S]*shouldLoadForm/);
   });

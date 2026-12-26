@@ -38,8 +38,10 @@ interface ExpenseFormSheetProps {
   tripId: string;
   defaultsTripId?: string;
   open: boolean;
-  /** Only the amount is editable until this trip's member and form reads succeed. */
+  /** Only the three unscoped fields are editable until the roster is ready. */
   preparation?: ReadState;
+  /** Days and tag suggestions are independent of payer and split defaults. */
+  optionsPreparation?: ReadState & { needsDays: boolean };
   onClose: () => void;
   onSubmit: (data: ExpenseFormData) => Promise<void | ExpenseSubmission>;
   members: Member[];
@@ -60,6 +62,36 @@ interface ExpenseFormSheetProps {
   /** 提供時在表單頂端顯示「切換旅行」（全域快速記帳有多趟可選時）。 */
   onSwitchTrip?: () => void;
   onViewActivity?: (activityId: string) => void;
+}
+
+function FormReadStatus({
+  query,
+  label,
+  onRetry,
+}: {
+  query: ReadState;
+  label: string;
+  onRetry?: () => void;
+}) {
+  if (query.isPaused || (!query.isFetching && (query.isError || query.data !== undefined))) {
+    return (
+      <QueryFeedback
+        hasData={false}
+        isError={!query.isPaused}
+        isFetching={!!query.isFetching}
+        isPaused={query.isPaused}
+        onRetry={() => {
+          onRetry?.();
+          void query.refetch();
+        }}
+      />
+    );
+  }
+  return (
+    <p role="status" className="text-sm text-muted-foreground">
+      {label}
+    </p>
+  );
 }
 
 const FORM_ID = 'expense-form';
@@ -91,6 +123,7 @@ export default function ExpenseFormSheet({
   defaultsTripId,
   open,
   preparation,
+  optionsPreparation,
   onClose,
   onSubmit,
   members,
@@ -140,7 +173,7 @@ export default function ExpenseFormSheet({
   const {
     form,
     setForm,
-    changeAmount,
+    changeEntry,
     hasEarlyEdits,
     error,
     setError,
@@ -261,9 +294,11 @@ export default function ExpenseFormSheet({
         : day.id === activityLink.dayId
     );
   const source = sourceDay?.activities.find((activity) => activity.id === activityLink?.activityId);
+  const resolvingLink =
+    optionsPreparation?.needsDays && (!!activityLink || itineraryDayIds.length > 0);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (preparation || sending.current || uploadingReceipt) return;
+    if (preparation || resolvingLink || sending.current || uploadingReceipt) return;
     const again =
       draftEnabled && (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'another';
     setError('');
@@ -411,6 +446,7 @@ export default function ExpenseFormSheet({
   // repeating split, rate and activity errors in the sticky footer.
   function getBlockedReason() {
     if (preparation) return 'expense-preparation';
+    if (resolvingLink) return 'expense-link-preparation';
     if (activityLink && !source) {
       return mode === 'edit' ? 'expense-activity-hint' : 'expense-activity-status';
     }
@@ -592,7 +628,12 @@ export default function ExpenseFormSheet({
                   </p>
                 </div>
               )}
-            {mode !== 'edit' && activityLink && (
+            {resolvingLink && (
+              <div id="expense-link-preparation">
+                <FormReadStatus query={optionsPreparation} label={tCommon('loading')} />
+              </div>
+            )}
+            {mode !== 'edit' && activityLink && !resolvingLink && (
               <div className="flex flex-wrap items-center justify-between gap-x-2 rounded-lg bg-muted px-3 text-sm">
                 <span
                   id="expense-activity-status"
@@ -673,7 +714,7 @@ export default function ExpenseFormSheet({
               currency={preparation && !currentUser ? '' : form.currency}
               preparing={!!preparation}
               emptyHint={!preparation ? tExpense('error.amountRequired') : undefined}
-              onAmountChange={changeAmount}
+              onAmountChange={(value) => changeEntry('original_amount', value)}
               onCurrencyChange={handleCurrencyChange}
               currencyOptions={getTripExpenseCurrencies(
                 currencySettings,
@@ -681,28 +722,7 @@ export default function ExpenseFormSheet({
                 baseCurrency
               )}
             />
-            {preparation ? (
-              <div id="expense-preparation">
-                {preparation.isPaused ||
-                (!preparation.isFetching &&
-                  (preparation.isError || preparation.data !== undefined)) ? (
-                  <QueryFeedback
-                    hasData={false}
-                    isError={!preparation.isPaused}
-                    isFetching={!!preparation.isFetching}
-                    isPaused={preparation.isPaused}
-                    onRetry={() => {
-                      focusAmount();
-                      void preparation.refetch();
-                    }}
-                  />
-                ) : (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {tExpense('form.loadingSplit')}
-                  </p>
-                )}
-              </div>
-            ) : (
+            {!preparation && (
               <>
                 <ExchangeRateField
                   currency={form.currency}
@@ -746,30 +766,41 @@ export default function ExpenseFormSheet({
                     {conversionSummary}
                   </p>
                 )}
+              </>
+            )}
+            {/* 2. 分類 */}
+            <CategoryPicker
+              value={form.category}
+              onChange={(category) => changeEntry('category', category)}
+            />
 
-                {/* 2. 分類 */}
-                <CategoryPicker
-                  value={form.category}
-                  onChange={(category) => setForm((prev) => ({ ...prev, category }))}
+            {/* 3. 描述 */}
+            <div className="space-y-1">
+              <Label htmlFor="expense-description" className="text-sm text-muted-foreground">
+                {tExpense('form.description')}
+              </Label>
+              <Input
+                id="expense-description"
+                placeholder={
+                  mode === 'add'
+                    ? tExpense('form.optionalDescription', { category: suggestedDescription })
+                    : tExpense('form.descriptionPlaceholder')
+                }
+                value={form.description}
+                onChange={(e) => changeEntry('description', e.target.value)}
+                required={mode === 'edit'}
+              />
+            </div>
+            {preparation ? (
+              <div id="expense-preparation" className="rounded-lg border px-3 py-3">
+                <FormReadStatus
+                  query={preparation}
+                  label={tExpense('form.loadingSplit')}
+                  onRetry={focusAmount}
                 />
-
-                {/* 3. 描述 */}
-                <div className="space-y-1">
-                  <Label htmlFor="expense-description" className="text-sm text-muted-foreground">
-                    {tExpense('form.description')}
-                  </Label>
-                  <Input
-                    id="expense-description"
-                    placeholder={
-                      mode === 'add'
-                        ? tExpense('form.optionalDescription', { category: suggestedDescription })
-                        : tExpense('form.descriptionPlaceholder')
-                    }
-                    value={form.description}
-                    onChange={(e) => setForm({ ...form, description: e.target.value })}
-                    required={mode === 'edit'}
-                  />
-                </div>
+              </div>
+            ) : (
+              <>
                 {draftEnabled && !activityLink && (
                   <ExpenseShortcuts
                     key={currentUser?.id}
@@ -866,6 +897,9 @@ export default function ExpenseFormSheet({
 
                 {showAdvanced && (
                   <div className="space-y-4 rounded-lg bg-muted/30 p-4 animate-in fade-in slide-in-from-top-2">
+                    {optionsPreparation && !resolvingLink && (
+                      <FormReadStatus query={optionsPreparation} label={tCommon('loading')} />
+                    )}
                     <AdvancedFields
                       itineraryDays={itineraryDays}
                       itineraryDayIds={itineraryDayIds}

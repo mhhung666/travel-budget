@@ -22,8 +22,8 @@ import {
  * The shell owns the cross-tab pieces of the trip space: the persistent
  * budget/total summary bar, the always-available "add expense" flow (FAB on
  * mobile, toolbar button on the expenses tab) and the budget dialog reached
- * from the "more" menu. The always-mounted path only reads the compact shell
- * DTO; form-specific member/day/tag data is enabled after the form opens.
+ * from the "more" menu. Warm the signed-in member's split roster once the
+ * shell grants access. Days and tag suggestions are only needed on demand.
  */
 export function useTripSpace(tripId: string, loadExpenseForm = false) {
   const online = useOnlineStatus();
@@ -37,11 +37,11 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
 
   const shellQuery = useTripShell(tripId);
   const { data: shell, isLoading } = shellQuery;
-  const isMember = shell?.role != null;
+  const isMember = shell?.role != null && (!online || !shellQuery.isError);
   const shouldLoadForm = (loadExpenseForm || addExpenseDialog.open) && isMember;
-  const userQuery = useCurrentUser(shouldLoadForm);
+  const userQuery = useCurrentUser(isMember);
   const { data: currentUser = null } = userQuery;
-  const membersQuery = useMembers(tripId, shouldLoadForm);
+  const membersQuery = useMembers(tripId, isMember);
   const { data: members = [] } = membersQuery;
   const itineraryQuery = useItinerary(tripId, shouldLoadForm);
   const tagsQuery = useExpenseTags(tripId, shouldLoadForm);
@@ -49,14 +49,29 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
   const { data: itineraryDays = [] } = itineraryQuery;
   const { data: existingTags = [] } = tagsQuery;
   const formQuery = combineReadStates(
-    shouldLoadForm ? [shellQuery, userQuery, membersQuery, itineraryQuery, tagsQuery] : [shellQuery]
+    isMember ? [shellQuery, userQuery, membersQuery] : [shellQuery]
   );
   const formReady =
-    shouldLoadForm &&
+    isMember &&
     formQuery.data !== undefined &&
     (!online || !formQuery.isError) &&
     currentUser !== null &&
     members.some((member) => member.id === currentUser.id);
+
+  // A basic split doesn't need tags or the full itinerary. Never infer that a
+  // linked activity disappeared just because those reads are still pending.
+  const needsDays = itineraryQuery.data === undefined || (online && !!itineraryQuery.isError);
+  const needsTags = tagsQuery.data === undefined || (online && !!tagsQuery.isError);
+  const optionsPreparation =
+    shouldLoadForm && (needsDays || needsTags)
+      ? {
+          ...combineReadStates([
+            ...(needsDays ? [itineraryQuery] : []),
+            ...(needsTags ? [tagsQuery] : []),
+          ]),
+          needsDays,
+        }
+      : undefined;
 
   const expenseMutations = useExpenseMutations(tripId);
   const tripMutations = useTripMutations(tripId);
@@ -101,6 +116,7 @@ export function useTripSpace(tripId: string, loadExpenseForm = false) {
   return {
     formQuery,
     formReady,
+    optionsPreparation,
     shellQuery,
     trip: shell,
     shell,
