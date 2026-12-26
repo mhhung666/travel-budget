@@ -6,7 +6,8 @@ import { memo, useId, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { Plus, ReceiptText, Search, SearchX, SlidersHorizontal, X } from 'lucide-react';
 import { EmptyState } from '@/components/common';
 import { intlLocale } from '@/lib/relativeTime';
-import { dateFromLocalDateKey } from '@/lib/tripStatus';
+import { dateFromLocalDateKey, localDateKey } from '@/lib/tripStatus';
+import { useLocalMinute } from '@/hooks/useLocalMinute';
 import { useLocale, useTranslations } from 'next-intl';
 import { CategoryIcon } from '@/components/TravelIcon';
 import { CATEGORY_CODES } from '@/constants/categories';
@@ -97,6 +98,11 @@ export default function TripExpenses({
   const [showFilters, setShowFilters] = useState(false);
   // 本 trip 內出現過的所有標籤（供標籤篩選下拉）。
   const allTags = useMemo(() => [...new Set(expenses.flatMap((e) => e.tags))].sort(), [expenses]);
+  const categories = useMemo(() => {
+    const used = new Set(expenses.map((expense) => expense.category));
+    return CATEGORY_CODES.filter((code) => used.has(code));
+  }, [expenses]);
+  const today = localDateKey(useLocalMinute());
 
   const activeCount = countActiveFilters(filters);
   const deferredFilters = useDeferredValue(filters);
@@ -106,6 +112,32 @@ export default function TripExpenses({
     onFiltersChange({ ...filters, ...patch });
 
   const clearFilters = () => onFiltersChange(EMPTY_EXPENSE_FILTERS);
+  const quickFilter = (
+    label: string,
+    field: 'today' | 'payerId' | 'participantId' | 'category',
+    value: string
+  ) => {
+    const active =
+      field === 'today'
+        ? filters.dateFrom === value && filters.dateTo === value
+        : filters[field] === value;
+    const patch =
+      field === 'today'
+        ? { dateFrom: active ? '' : value, dateTo: active ? '' : value }
+        : { [field]: active ? 'all' : value };
+    return (
+      <Button
+        key={field + value}
+        type="button"
+        variant="outline"
+        aria-pressed={active}
+        className="min-h-11 shrink-0 rounded-full px-3 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        onClick={() => updateFilters(patch)}
+      >
+        {label}
+      </Button>
+    );
+  };
 
   // 手機篩選區展開後佔滿首屏：提供「查看 N 筆結果」收合面板並捲回列表（條件保留）。
   const sectionRef = useRef<HTMLElement>(null);
@@ -228,6 +260,35 @@ export default function TripExpenses({
           </div>
         </div>
 
+        {(expenses.length > 0 || activeCount > 0) && (
+          <div
+            role="group"
+            aria-label={tExpense('quickFilters')}
+            className="flex gap-1.5 overflow-x-auto p-1 [scrollbar-width:thin] md:flex-wrap"
+          >
+            {activeCount > 0 && !showFilters && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={clearFilters}
+                className="min-h-11 shrink-0 rounded-full px-2"
+              >
+                <X className="mr-1 h-4 w-4" aria-hidden />
+                {tExpense('filterClear')}
+              </Button>
+            )}
+            {quickFilter(tExpense('today'), 'today', today)}
+            {isCurrentUserMember && currentUserId && members.length > 1 && (
+              <>
+                {quickFilter(tExpense('paidByMe'), 'payerId', currentUserId)}
+                {quickFilter(tExpense('includesMe'), 'participantId', currentUserId)}
+              </>
+            )}
+            {categories.length > 1 &&
+              categories.map((category) => quickFilter(tCategory(category), 'category', category))}
+          </div>
+        )}
+
         {!isSearchPending && !filtered.length && (
           <p id={noExportHint} className="text-sm text-muted-foreground">
             {tExpense('noExportResults')}
@@ -237,7 +298,7 @@ export default function TripExpenses({
         {/* Advanced filter panel */}
         {showFilters && (
           <div className="space-y-3 rounded-lg border bg-muted/30 p-[min(0.75rem,3vw)] sm:p-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3 [&>div]:min-w-0">
               <div className="space-y-1.5">
                 <Label htmlFor="filter-category">{tExpense('filterCategory')}</Label>
                 <Select
@@ -301,25 +362,27 @@ export default function TripExpenses({
                 </Select>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="filter-tag">{tExpense('filterTag')}</Label>
-                <Select
-                  value={filters.tag}
-                  onValueChange={(value) => updateFilters({ tag: value })}
-                >
-                  <SelectTrigger id="filter-tag">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{tExpense('filterAll')}</SelectItem>
-                    {allTags.map((tag) => (
-                      <SelectItem key={tag} value={tag}>
-                        {tag}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {(allTags.length > 0 || filters.tag !== 'all') && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="filter-tag">{tExpense('filterTag')}</Label>
+                  <Select
+                    value={filters.tag}
+                    onValueChange={(value) => updateFilters({ tag: value })}
+                  >
+                    <SelectTrigger id="filter-tag">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">{tExpense('filterAll')}</SelectItem>
+                      {allTags.map((tag) => (
+                        <SelectItem key={tag} value={tag}>
+                          {tag}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">

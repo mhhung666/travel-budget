@@ -83,10 +83,7 @@ export default function ExpenseListItem({
         type="button"
         aria-expanded={expanded}
         onClick={onToggle}
-        className={cn(
-          'grid min-h-[3.5rem] w-full grid-cols-[2.25rem_minmax(0,1fr)_fit-content(43%)_1rem] items-center gap-2 px-3 py-2.5 text-left [overflow-wrap:anywhere]',
-          expanded && 'max-sm:grid-cols-[2.25rem_minmax(0,1fr)_1rem] max-sm:items-start'
-        )}
+        className="grid min-h-[3.5rem] w-full grid-cols-[2.25rem_minmax(0,1fr)_1rem] items-start gap-x-2 gap-y-1 px-3 py-2.5 text-left [overflow-wrap:anywhere] sm:grid-cols-[2.25rem_minmax(0,1fr)_fit-content(43%)_1rem] sm:items-center"
       >
         <span
           aria-hidden
@@ -96,24 +93,16 @@ export default function ExpenseListItem({
         </span>
 
         <span className="min-w-0 flex-1">
-          <span className={cn('block font-medium', !expanded && 'line-clamp-2')}>
-            {expense.description}
-          </span>
+          <span className="block font-medium">{expense.description}</span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <span className={expanded ? 'min-w-0' : 'truncate'}>
+            <span className="min-w-0">
               {expense.payer_name} {tExpense('paidBy')}
             </span>
             {pending && <PendingExpense />}
           </span>
         </span>
 
-        <span
-          className={cn(
-            'min-w-0 text-right',
-            expanded &&
-              'max-sm:col-start-2 max-sm:row-start-2 max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2'
-          )}
-        >
+        <span className="min-w-0 text-right max-sm:col-start-2 max-sm:row-start-2 max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2">
           <span className="block font-semibold tabular-nums text-primary">
             {formatCurrency(expense.amount, baseCurrency, locale)}
           </span>
@@ -128,8 +117,8 @@ export default function ExpenseListItem({
         <ChevronDown
           aria-hidden
           className={cn(
-            'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
-            expanded && 'rotate-180 max-sm:col-start-3 max-sm:row-start-1 max-sm:mt-1'
+            'h-4 w-4 shrink-0 text-muted-foreground transition-transform max-sm:col-start-3 max-sm:row-start-1 max-sm:mt-1',
+            expanded && 'rotate-180'
           )}
         />
       </button>
