@@ -227,14 +227,24 @@ async function checkTripCreation(page, db, origin, messages, companion) {
     1
   );
 
+  // This isolated page owns one intercept at a time. Drain it after opening
+  // the gate so a suspended POST cannot resume under the next handler.
+  async function pauseActions(url) {
+    const gate = Promise.withResolvers();
+    await page.route(url, async (route) => {
+      if (route.request().method() === 'POST') await gate.promise;
+      await route.continue();
+    });
+    return async () => {
+      gate.resolve();
+      await page.unrouteAll({ behavior: 'wait' });
+    };
+  }
+
   // Hold the first notes read. The status must be present immediately, but
   // the placeholders stay transparent for 300 ms, even with reduced motion.
   const notes = origin + '/trips/' + trip.hashCode + '/notes';
-  const pending = Promise.withResolvers();
-  await page.route(notes, async (route) => {
-    if (route.request().method() === 'POST') await pending.promise;
-    await route.continue();
-  });
+  const resumeNotes = await pauseActions(notes);
   try {
     await page.goto(notes);
     const status = page.locator('.page-placeholder[role=status]');
@@ -254,20 +264,15 @@ async function checkTripCreation(page, db, origin, messages, companion) {
       return el && getComputedStyle(el.firstElementChild).opacity === '1';
     });
   } finally {
-    pending.resolve();
+    await resumeNotes();
   }
   await page.getByRole('textbox', { name: messages.notes.inputLabel }).waitFor();
-  await page.unroute(notes);
 
   // Newly created trips use the database ID until reopened from their list card.
   const ledger = origin + '/trips/' + trip._id + '/expenses';
   await page.goto(ledger);
   await page.getByText(messages.expense.noExpenses, { exact: true }).waitFor();
-  const metadata = Promise.withResolvers();
-  await page.route(ledger, async (route) => {
-    if (route.request().method() === 'POST') await metadata.promise;
-    await route.continue();
-  });
+  const resumeForm = await pauseActions(ledger);
   const amount = dialog.locator('#expense-amount');
   const add = dialog.getByRole('button', { name: messages.expense.add, exact: true });
   try {
@@ -288,19 +293,14 @@ async function checkTripCreation(page, db, origin, messages, companion) {
     await amount.press('Enter');
     assert(await dialog.isVisible());
   } finally {
-    metadata.resolve();
+    await resumeForm();
   }
-  await page.unroute(ledger);
   assert.equal(await dialog.locator('#expense-description').inputValue(), '');
   assert(await amount.evaluate((el) => document.activeElement === el));
   assert.equal(await amount.inputValue(), '130');
   assert.equal(await dialog.locator('#expense-date').count(), 0);
   const selected = await dialog.locator('.expense-ticket[aria-pressed="true"]').innerText();
-  const save = Promise.withResolvers();
-  await page.route(ledger, async (route) => {
-    if (route.request().method() === 'POST') await save.promise;
-    await route.continue();
-  });
+  const resumeSave = await pauseActions(ledger);
   try {
     await add.click();
     await dialog.waitFor({ state: 'hidden' });
@@ -310,10 +310,9 @@ async function checkTripCreation(page, db, origin, messages, companion) {
     assert(await page.locator('#expense-search').isVisible());
     assert.equal(await page.getByText(messages.offline.savedExpense, { exact: true }).count(), 0);
   } finally {
-    save.resolve();
+    await resumeSave();
   }
   await page.getByText(messages.offline.savedExpense, { exact: true }).first().waitFor();
-  await page.unroute(ledger);
   assert.match(await page.locator('.trip-summary').innerText(), /65/);
   const expenses = await db.collection('expenses').find({ trip: trip._id }).toArray();
   assert.equal(expenses.length, 1);
