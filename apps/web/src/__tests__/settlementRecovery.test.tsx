@@ -64,6 +64,22 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it('shows the settlement layout immediately on a cold read and keeps matching cached balances during a refresh', () => {
+  reads.count = 2;
+  reads.spent = 80;
+  reads.member = reads.fetching = true;
+  reads.recovered = false;
+  const page = render(<SettlementPage />);
+  const status = screen.getByRole('status', { name: 'loading' });
+  expect(status).toHaveAttribute('data-immediate', 'true');
+  expect(status.querySelector('[aria-hidden]')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'recordPayment' })).toBeNull();
+  reads.recovered = true;
+  page.rerender(<SettlementPage />);
+  expect(status).not.toBeInTheDocument();
+  expect(screen.getByText('perPerson')).toBeVisible();
+});
+
 it('never offers stale transfer targets or a second invitation during a roster change', () => {
   reads.count = 2;
   reads.spent = 80;

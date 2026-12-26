@@ -218,6 +218,22 @@ async function checkTripOpening(page, origin, { hashCode }) {
   assert.equal(await header.locator('h1').getAttribute('title'), 'TEST 東京自由行');
   assert.equal(await header.locator('nav a').count(), 6);
   assert.deepEqual(await measure(), slots, 'Resolving membership moved the active tab');
+
+  const settlement = `${origin}/trips/${hashCode}/settlement`;
+  const resumeSettlement = await pauseActions(page, settlement);
+  const status = page.locator('.page-placeholder[role=status]');
+  try {
+    await page.goto(settlement);
+    await status.waitFor();
+    const initial = await status.evaluate((el) => {
+      const layout = getComputedStyle(el.firstElementChild);
+      return [layout.opacity, layout.animationDelay, getComputedStyle(el, '::after').content];
+    });
+    assert.deepEqual(initial, ['1', '0s', 'none'], 'Show settlement rows without a second delay');
+  } finally {
+    await resumeSettlement();
+  }
+  await status.waitFor({ state: 'hidden' });
 }
 
 async function checkCardAmounts(card) {

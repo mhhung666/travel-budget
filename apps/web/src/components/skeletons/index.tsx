@@ -17,16 +17,19 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 function PageSkeleton({
   className,
   label,
+  immediate,
   children,
 }: {
   className: string;
   label?: string;
+  immediate?: boolean;
   children: ReactNode;
 }) {
   const t = useTranslations('common');
   return (
     <div
       className={'page-placeholder ' + className}
+      data-immediate={immediate || undefined}
       role="status"
       aria-label={label ?? t('loading')}
     >
@@ -187,31 +190,42 @@ export function NotesSkeleton() {
 }
 
 export function SettlementSkeleton() {
+  // Tab navigation has already held the previous page for the initial read.
+  // Show the settlement layout as soon as this pane actually mounts.
   return (
-    <PageSkeleton className="container mx-auto max-w-6xl py-4 px-4 sm:px-6">
-      {/* Summary */}
+    <PageSkeleton immediate className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
+      <Skeleton className="mb-4 ml-auto h-11 w-20 max-w-full" />
       <Card className="mb-6">
-        <CardContent className="py-6 flex flex-col items-center gap-3">
-          <Skeleton className="h-4 w-24 max-w-full" />
-          <Skeleton className="h-8 w-40 max-w-full" />
+        <CardContent className="flex flex-col gap-4 px-[min(1.5rem,5vw)] pt-6 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex min-w-0 flex-col items-center gap-2 sm:items-start">
+            <Skeleton className="h-6 w-20 max-w-full" />
+            <Skeleton className="h-10 w-32 max-w-full" />
+            <Skeleton className="h-5 w-48 max-w-full" />
+          </div>
+          <div className="flex min-w-0 flex-col items-center gap-1 sm:items-end">
+            <Skeleton className="h-4 w-16 max-w-full" />
+            <Skeleton className="h-7 w-24 max-w-full" />
+          </div>
         </CardContent>
       </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {Array.from({ length: 2 }).map((_, i) => (
-          <Card key={i}>
-            <CardHeader>
+          <Card key={i} className="min-w-0">
+            <CardHeader className="p-4">
               <Skeleton className="h-6 w-32 max-w-full" />
             </CardHeader>
-            <CardContent className="space-y-3">
-              {Array.from({ length: 4 }).map((_, j) => (
+            <CardContent className="space-y-5 px-4">
+              {Array.from({ length: 2 }).map((_, j) => (
                 <div
                   key={j}
                   className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,0.6fr)] items-center gap-2"
                 >
-                  <Skeleton className="size-8 rounded-full" />
+                  <Skeleton className="size-9 rounded-full" />
                   <Skeleton className="h-4 w-24 max-w-full" />
-                  <Skeleton className="ml-auto h-4 w-16 max-w-full" />
+                  <Skeleton className="ml-auto h-6 w-16 max-w-full" />
+                  <Skeleton className="col-span-full h-4 w-full" />
+                  <Skeleton className="col-span-full h-11 w-full" />
                 </div>
               ))}
             </CardContent>
