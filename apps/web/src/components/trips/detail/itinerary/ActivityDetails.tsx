@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { ChevronRight, Ticket } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
@@ -24,6 +24,7 @@ export function ActivityDetails({
   dayNumber,
   date,
   timing,
+  onActions,
   children,
 }: {
   activity: Activity;
@@ -31,6 +32,7 @@ export function ActivityDetails({
   dayNumber: number;
   date?: string | null;
   timing: Pick<ReturnType<typeof activityTimingText>, 'startSummary' | 'endSummary'>;
+  onActions?: () => void;
   children: ReactNode;
 }) {
   const t = useTranslations('itinerary.activities');
@@ -41,6 +43,10 @@ export function ActivityDetails({
     ? pickLocalizedName(activity.location.names, locale, activity.location.name)
     : activity.location_name;
   const details = activity.ticket_details;
+  // Android dispatches contextmenu while the finger is down. Some touch
+  // browsers send only a click on release. Scrolling cancels the pointer.
+  const touchStart = useRef<number | null>(null);
+  const openedMenu = useRef(false);
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -48,7 +54,30 @@ export function ActivityDetails({
         <button
           type="button"
           aria-label={t('viewActivity', { title: activity.title })}
-          className="max-w-full text-left font-medium hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          onPointerDown={(event) => {
+            openedMenu.current = false;
+            touchStart.current = event.pointerType === 'touch' ? event.timeStamp : null;
+          }}
+          onPointerCancel={() => {
+            touchStart.current = null;
+          }}
+          onContextMenu={(event) => {
+            if (!onActions) return;
+            event.preventDefault();
+            openedMenu.current = true;
+            onActions();
+          }}
+          onClick={(event) => {
+            const start = touchStart.current;
+            touchStart.current = null;
+            if (!onActions || event.detail === 0) return;
+            if (openedMenu.current) event.preventDefault();
+            else if (start !== null && event.timeStamp - start >= 500) {
+              event.preventDefault();
+              onActions();
+            }
+          }}
+          className="max-w-full select-none text-left font-medium hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
         >
           {children}
           <ChevronRight

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { formatCurrency } from '@/constants/currencies';
 import {
@@ -121,6 +122,7 @@ export default function ItineraryDayCard({
   const tBatch = useTranslations('itinerary.batch');
   const batch = useActivityBatchSelection();
   const selecting = batch?.dayId === day.id;
+  const [menuId, setMenuId] = useState<string | null>(null);
 
   const activities = sortActivities(day.activities);
   const next = currentTime && activities.find((a) => a.time && a.time >= currentTime);
@@ -354,6 +356,7 @@ export default function ItineraryDayCard({
                     <ActivityDetails
                       activity={activity}
                       timing={timing}
+                      onActions={isAdmin || canImport ? () => setMenuId(activity.id) : undefined}
                       dayNumber={day.day_number}
                       date={date}
                       tripId={tripId}
@@ -482,7 +485,10 @@ export default function ItineraryDayCard({
                     </span>
                   )}
                   {(isAdmin || canImport) && (
-                    <DropdownMenu>
+                    <DropdownMenu
+                      open={menuId === activity.id}
+                      onOpenChange={(open) => setMenuId(open ? activity.id : null)}
+                    >
                       <DropdownMenuTrigger asChild>
                         <Button
                           data-itinerary-activity-menu

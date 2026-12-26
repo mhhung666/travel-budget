@@ -368,6 +368,31 @@ describe('itinerary day card actions', () => {
     expect(handlers.onDeleteActivity).toHaveBeenCalledOnce();
   });
 
+  it('opens the same menu on a touch hold without also opening details', async () => {
+    const user = userEvent.setup();
+    const handlers = renderCard(true);
+    const trigger = screen.getByRole('button', { name: 'viewActivity' });
+    const touch = new Event('pointerdown', { bubbles: true });
+    Object.defineProperties(touch, { pointerType: { value: 'touch' }, timeStamp: { value: 1 } });
+    fireEvent(trigger, touch);
+    fireEvent.click(trigger, { detail: 1 });
+    await user.click(await screen.findByRole('menuitem', { name: 'edit' }));
+    expect(handlers.onEditActivity).toHaveBeenCalledOnce();
+    expect(handlers.onDeleteActivity).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('handles the native context menu without granting edit access or opening details', async () => {
+    renderCard(false, new Set(), booking, { isMember: true });
+    const trigger = screen.getByRole('button', { name: 'viewActivity' });
+    fireEvent.contextMenu(trigger);
+    fireEvent.click(trigger, { detail: 1 });
+    expect(await screen.findByRole('menuitem', { name: 'importToCollections' })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: 'edit' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'remove' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('keeps collection import available to non-admin members', async () => {
     const user = userEvent.setup();
     const handlers = renderCard(false);
