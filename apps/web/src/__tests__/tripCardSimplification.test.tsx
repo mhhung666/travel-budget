@@ -145,6 +145,7 @@ it('skeletons use the card slots, retain page chrome, hide unknown counts and ha
   const { container } = render(<TripsPageSkeleton archived />);
   expect(screen.getAllByRole('status')).toHaveLength(1);
   expect(screen.getByRole('status')).toHaveAccessibleName('card.loading');
+  expect(screen.getByRole('status')).toHaveAttribute('data-immediate');
   expect(container.querySelector('h1')).toHaveTextContent('title');
   expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(6);
   expect(container.querySelectorAll('[data-trip-summary]')).toHaveLength(6);

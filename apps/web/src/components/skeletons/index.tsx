@@ -66,7 +66,11 @@ function ExpenseRowSkeleton() {
 export function TripsPageSkeleton({ archived = false }: { archived?: boolean }) {
   const t = useTranslations('trips');
   return (
-    <PageSkeleton className="container mx-auto max-w-6xl px-4 py-6" label={t('card.loading')}>
+    <PageSkeleton
+      immediate
+      className="container mx-auto max-w-6xl px-4 py-6"
+      label={t('card.loading')}
+    >
       <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
         <h1 className="text-2xl font-bold">{t('title')}</h1>
         <Skeleton className="col-start-2 row-start-1 h-12 w-28 max-w-full animate-none md:col-start-3" />

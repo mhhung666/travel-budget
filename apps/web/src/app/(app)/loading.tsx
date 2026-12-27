@@ -10,11 +10,13 @@ import {
   SettlementSkeleton,
   StatsDashboardSkeleton,
   TripDetailSkeleton,
+  TripsPageSkeleton,
 } from '@/components/skeletons';
 
 /** A direct visit can stream the app fallback before the page's own loading state. */
 export default function Loading() {
   const path = usePathname().replace(/\/$/, '');
+  if (path === ROUTES.TRIPS) return <TripsPageSkeleton />;
   if (path === ROUTES.MAP) return <MapSkeleton />;
   if (path === ROUTES.STATS) return <StatsDashboardSkeleton />;
   const tripId = tripIdFromPath(path);

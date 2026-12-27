@@ -28,7 +28,15 @@ it.each([
   expect(screen.queryByRole('button')).toBeNull();
 });
 
-it.each(['/trips', '/trips/test/stats', '/trips/test/notes'])(
+it.each(['/trips', '/trips/'])('shows trip cards immediately on return to %s', (pathname) => {
+  path.mockReturnValue(pathname);
+  const { container } = render(<Loading />);
+  expect(screen.getByRole('status', { name: 'card.loading' })).toHaveAttribute('data-immediate');
+  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(6);
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+it.each(['/trips/test/stats', '/trips/test/notes'])(
   'keeps the usual delayed fallback for %s',
   (pathname) => {
     path.mockReturnValue(pathname);
