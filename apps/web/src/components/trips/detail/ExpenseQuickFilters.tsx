@@ -7,6 +7,10 @@ import { useTranslations } from 'next-intl';
 // Room for a 44px scroll button and the focus outline on either edge.
 const inset = 48;
 
+// Cover only the edges. A mask on the scrolling layer can obscure every chip.
+const scrollButton =
+  'absolute inset-y-0 z-10 grid w-[44px] place-items-center bg-background text-foreground focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-[44px] [&>svg]:rounded-full [&>svg]:p-[12px] hover:[&>svg]:bg-muted';
+
 function reveal(row: HTMLElement, chip: HTMLElement) {
   const left = chip.offsetLeft - row.scrollLeft;
   if (left < inset || left + chip.offsetWidth > row.clientWidth - inset) {
@@ -88,22 +92,16 @@ export function ExpenseQuickFilters({ children }: { children: ReactNode }) {
           type="button"
           aria-controls={id}
           aria-label={t('previousFilters')}
-          className="absolute inset-y-1 left-0 z-10 grid w-[44px] place-items-center rounded-full text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          className={`${scrollButton} left-0`}
           onClick={() => advance(false)}
         >
-          <ChevronLeft aria-hidden className="size-5" />
+          <ChevronLeft aria-hidden />
         </button>
       )}
       <div
         ref={viewport}
         id={id}
         className="relative flex min-w-0 gap-1.5 overflow-x-auto overscroll-x-contain p-1 [scrollbar-width:thin] md:flex-wrap [&>button]:h-auto [&>button]:max-w-[calc(100%-96px)] [&>button]:whitespace-normal [&>button]:[overflow-wrap:anywhere]"
-        style={{
-          maskImage:
-            before || after
-              ? `linear-gradient(to right, ${before ? 'transparent 40px, black 48px' : 'black'}, ${after ? 'black calc(100% - 48px), transparent calc(100% - 40px)' : 'black'})`
-              : undefined,
-        }}
         onClickCapture={(event) => {
           clicked.current = (event.target as Element).closest('button');
         }}
@@ -132,10 +130,10 @@ export function ExpenseQuickFilters({ children }: { children: ReactNode }) {
           type="button"
           aria-controls={id}
           aria-label={t('nextFilters')}
-          className="absolute inset-y-1 right-0 z-10 grid w-[44px] place-items-center rounded-full text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          className={`${scrollButton} right-0`}
           onClick={() => advance(true)}
         >
-          <ChevronRight aria-hidden className="size-5" />
+          <ChevronRight aria-hidden />
         </button>
       )}
     </div>

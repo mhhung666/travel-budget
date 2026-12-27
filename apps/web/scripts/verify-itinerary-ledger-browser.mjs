@@ -997,7 +997,15 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
     return row.scrollWidth > row.clientWidth + 1;
   });
   if (overflow) {
-    await quick.getByRole('button', { name: messages.expense.nextFilters }).waitFor();
+    const next = quick.getByRole('button', { name: messages.expense.nextFilters });
+    await next.waitFor();
+    assert.equal(
+      await choices.first().evaluate((chip) => getComputedStyle(chip.parentElement).maskImage),
+      'none',
+      'Keep the quick filters visible without compositing a mask over the entire row'
+    );
+    await next.click();
+    assert(await choices.evaluateAll((chips) => chips.includes(document.activeElement)));
     await choices.first().press('End');
     await eventually(
       () =>
