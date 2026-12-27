@@ -219,19 +219,27 @@ async function checkTripOpening(page, origin, { hashCode }) {
   assert.equal(await header.locator('nav a').count(), 6);
   assert.deepEqual(await measure(), slots, 'Resolving membership moved the active tab');
 
-  const settlement = `${origin}/trips/${hashCode}/settlement`;
-  const resumeSettlement = await pauseActions(page, settlement);
+  await checkImmediateLayout(page, `${origin}/trips/${hashCode}/settlement`);
+}
+
+async function checkImmediateLayout(page, url) {
+  const resume = await pauseActions(page, url);
   const status = page.locator('.page-placeholder[role=status]');
   try {
-    await page.goto(settlement);
+    await page.goto(url);
     await status.waitFor();
     const initial = await status.evaluate((el) => {
       const layout = getComputedStyle(el.firstElementChild);
-      return [layout.opacity, layout.animationDelay, getComputedStyle(el, '::after').content];
+      return [
+        layout.opacity,
+        layout.animationDelay,
+        getComputedStyle(el, '::after').content,
+        el.scrollWidth <= el.clientWidth,
+      ];
     });
-    assert.deepEqual(initial, ['1', '0s', 'none'], 'Show settlement rows without a second delay');
+    assert.deepEqual(initial, ['1', '0s', 'none', true], `Show the layout immediately at ${url}`);
   } finally {
-    await resumeSettlement();
+    await resume();
   }
   await status.waitFor({ state: 'hidden' });
 }
@@ -437,7 +445,7 @@ async function checkTripCreation(page, db, origin, messages, companion, fixture)
   await checkLargeCardAmounts(other);
 
   await page.setViewportSize({ width: 320, height: 736 });
-  await page.goto(`${origin}/trips/${trip.hashCode}`);
+  await checkImmediateLayout(page, `${origin}/trips/${trip.hashCode}`);
   await checkBottomControls(page, messages);
   await page.goto(`${origin}/trips/${trip.hashCode}/checklists`);
   await button(messages.checklist.addList).click();

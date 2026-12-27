@@ -69,7 +69,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it('streams the correct immediate skeleton for settlement and expenses only', () => {
+it('streams the matching immediate layout for itinerary, settlement and expenses', () => {
   reads.path = '/trips/test/settlement';
   const view = render(<Loading />);
   const settlement = screen.getByRole('status');
@@ -80,6 +80,13 @@ it('streams the correct immediate skeleton for settlement and expenses only', ()
   const expenses = screen.getByRole('status');
   expect(expenses).toHaveAttribute('data-immediate', 'true');
   expect(expenses).toHaveClass('max-w-3xl');
+  for (const path of ['/trips/test', '/trips/test/']) {
+    reads.path = path;
+    view.rerender(<Loading />);
+    const itinerary = screen.getByRole('status');
+    expect(itinerary).toHaveAttribute('data-immediate', 'true');
+    expect(itinerary).toHaveClass('max-w-4xl');
+  }
   reads.path = '/trips/test/stats';
   view.rerender(<Loading />);
   expect(screen.getByRole('status')).not.toHaveAttribute('data-immediate');
