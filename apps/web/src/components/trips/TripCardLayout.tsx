@@ -38,7 +38,7 @@ export function TripCardLayout({
   shortcut?: ReactNode;
 }) {
   return (
-    <div className="pointer-events-none flex h-full min-w-0 flex-col gap-2 px-4 pb-3 pt-2 [overflow-wrap:anywhere]">
+    <div className="pointer-events-none flex h-full min-w-0 flex-col gap-2 px-[min(1rem,16px)] pb-3 pt-2 [overflow-wrap:anywhere]">
       <div className="flex min-h-12 items-center gap-2">
         <div className="flex min-w-0 grow items-center gap-1">
           {title}
@@ -51,10 +51,10 @@ export function TripCardLayout({
         {dates && <div>{dates}</div>}
         <div>{members}</div>
       </div>
-      <div className="mt-auto flex min-w-0 flex-wrap items-center gap-3 pt-1">
-        <div className="trip-card-amounts min-w-0 flex-[1_1_10rem]">{summary}</div>
+      <div className="mt-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pt-1">
+        <div className="trip-card-amounts min-w-0 flex-[1_1_18rem]">{summary}</div>
         {shortcut && (
-          <div className="pointer-events-auto relative z-10 ml-auto w-28 min-w-0 max-w-full [&:not(:lang(zh))]:w-32 [&>*]:w-full">
+          <div className="pointer-events-auto relative z-10 w-28 min-w-0 max-w-full grow [&:lang(ja)]:w-32 [&:lang(en)]:w-44 [&>*]:w-full">
             {shortcut}
           </div>
         )}
@@ -66,11 +66,11 @@ export function TripCardLayout({
 /** Align amounts to the same edge before the shortcut. At large text sizes
  * a value can take its own line without pushing the label or action out. */
 export function TripCardSummary({ share, balance }: { share: ReactNode; balance?: ReactNode }) {
-  const row = 'flex min-w-0 flex-wrap items-baseline gap-x-2';
+  const row = 'flex min-w-0 items-center gap-x-2';
   return (
     <dl
       data-trip-summary
-      className="grid min-w-0 content-center gap-y-1 text-xl tabular-nums [&_dd]:ml-auto [&_dd]:min-w-0 [&_dd]:max-w-full [&_dd]:text-right [&_dd]:[overflow-wrap:anywhere]"
+      className="grid min-w-0 gap-y-1 text-xl tabular-nums [&_dt]:min-w-0 [&_dt]:text-balance [&_dt]:leading-4 [&_dd]:ml-auto [&_dd]:min-w-0 [&_dd]:text-right [&_dd]:[overflow-wrap:anywhere]"
     >
       <div className={row}>{share}</div>
       {balance && <div className={row}>{balance}</div>}

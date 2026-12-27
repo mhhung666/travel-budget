@@ -306,6 +306,37 @@ async function checkCardAmounts(card) {
   assert(aligned, 'Share and balance must end at the same right edge of the amount column');
 }
 
+async function checkLargeCardAmounts(card) {
+  // Exercise the same layout with larger amounts without changing the shared ledger fixture.
+  const fits = await card.evaluate((original) => {
+    const probe = original.cloneNode(true);
+    const { width, height } = original.getBoundingClientRect();
+    Object.assign(probe.style, { position: 'absolute', width: width + 'px', height: 'auto' });
+    const amounts = [...probe.querySelectorAll('[data-trip-summary] dd')];
+    amounts[0].firstChild.data = '27,897.92 TWD';
+    amounts[1].firstChild.data = '12,879.72 TWD';
+    original.after(probe);
+    try {
+      return (
+        probe.getBoundingClientRect().height === height &&
+        amounts.every((value) => {
+          const label = value.previousElementSibling.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(value.firstChild);
+          const amount = range.getBoundingClientRect();
+          return (
+            amount.top < label.bottom &&
+            amount.height <= parseFloat(getComputedStyle(value).lineHeight)
+          );
+        })
+      );
+    } finally {
+      probe.remove();
+    }
+  });
+  assert(fits, 'Larger share and balance should stay beside their labels without growing the card');
+}
+
 async function checkTripCreation(page, db, origin, messages, companion, fixture) {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
@@ -377,6 +408,7 @@ async function checkTripCreation(page, db, origin, messages, companion, fixture)
   assert.equal(await card.locator('[data-trip-summary] dd').count(), 1);
   await checkCardAmounts(other);
   assert.equal((await card.boundingBox()).height, (await other.boundingBox()).height);
+  await checkLargeCardAmounts(other);
 
   await page.setViewportSize({ width: 320, height: 736 });
   await page.goto(`${origin}/trips/${trip.hashCode}`);

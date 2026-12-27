@@ -613,16 +613,23 @@
   }
 
   [data-trip-summary] {
-    min-height: 3.5rem;
+    /* 沒有待收付時仍保留第二列，讓第一列的金額對齊。 */
+    grid-template-rows: minmax(2rem, auto) minmax(1.5rem, auto);
+  }
+
+  [data-trip-summary] dd {
+    /* 金額優先保留完整寬度，標籤與間距至少留 3.5rem。 */
+    flex-shrink: 0;
+    max-width: calc(100% - 3.5rem);
   }
 
   @container trip-amounts (width < 14rem) {
-    [data-trip-summary] {
-      min-height: 4.75rem;
+    [data-trip-summary] > div {
+      flex-wrap: wrap;
     }
 
-    [data-trip-summary]:lang(ja) {
-      min-height: 6rem;
+    [data-trip-summary] dd {
+      max-width: 100%;
     }
   }
 
