@@ -1728,6 +1728,8 @@
     "updateErrorTitle": "統計更新失敗",
     "updateErrorDescription": "目前仍顯示上一次成功載入的資料，你可以繼續瀏覽或重新嘗試。",
     "retry": "重試",
+    "emptyTripTitle": "這趟旅行還沒有支出",
+    "emptyTripDescription": "記帳後即可查看花費趨勢和分類統計。",
     "emptyPeriodTitle": "這段期間還沒有支出",
     "emptyPeriodDescription": "調整查詢期間，或記下第一筆支出後再回來查看趨勢。",
     "emptyAllTimeTitle": "還沒有個人支出",

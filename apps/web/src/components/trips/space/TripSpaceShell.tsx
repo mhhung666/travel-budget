@@ -49,7 +49,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { NotificationBell, type InboxLauncher } from '@/components/notifications/NotificationBell';
-import { TripSpaceProvider, type AddExpensePrefill } from './TripSpaceContext';
+import {
+  TripSpaceProvider,
+  type AddExpensePrefill,
+  type TripSpaceActions,
+} from './TripSpaceContext';
 import { usePersonalBudget } from './usePersonalBudget';
 import { tripEstimate } from '../tripCardFormat';
 
@@ -272,9 +276,17 @@ export function TripSpaceShell({
       }
     });
   };
+  // The shell can predict a short report without fetching a second copy of
+  // the expenses. A longer trip can have a distinct per-day average.
+  let statsLayout: TripSpaceActions['statsLayout'];
+  if (isMember && !shellQuery.isError && trip?.member_count === 1) {
+    if (trip.expense_count === 0) statsLayout = 'empty';
+    else if (trip.expense_count === 1 && trip.start_date === trip.end_date) statsLayout = 'single';
+  }
   const contextValue = useMemo(
     () => ({
       openBudget,
+      statsLayout,
       memberId: isMember ? currentUser?.id : undefined,
       openAddExpense: (prefill?: AddExpensePrefill) => {
         const focused = document.activeElement;
@@ -283,7 +295,7 @@ export function TripSpaceShell({
         openAddExpense(prefill);
       },
     }),
-    [openAddExpense, openBudget, currentUser?.id, isMember]
+    [openAddExpense, openBudget, currentUser?.id, isMember, statsLayout]
   );
 
   // PWA「記支出」捷徑（/quick-add → /trips/[id]?add=expense）：成員身分確認後
@@ -624,7 +636,7 @@ export function TripSpaceShell({
           <div className="relative flex-1">
             <NavigationPreview
               tripTab
-              preview={pendingHref && tripTabSkeleton(tripId, pendingHref)}
+              preview={pendingHref && tripTabSkeleton(tripId, pendingHref, statsLayout)}
             >
               <QueryFeedbackGroup>
                 <QueryStatus

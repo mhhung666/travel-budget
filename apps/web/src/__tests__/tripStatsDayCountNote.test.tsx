@@ -24,6 +24,28 @@ const base: TripStatsData = {
 };
 
 describe('TripStatsView', () => {
+  it('replaces two empty charts with one hint without dropping zero-spend itinerary days', () => {
+    const stats = {
+      ...base,
+      memberCount: 1,
+      totalExpenses: 0,
+      totalAmount: 0,
+      avgPerPersonPerDay: 0,
+      dailySpend: [{ dayId: 'day', dayNumber: 1, title: 'Rest day', count: 0, total: 0 }],
+    };
+    const view = render(<TripStatsView stats={stats} />);
+    expect(screen.getByRole('heading', { name: 'emptyTripTitle' })).toBeVisible();
+    expect(screen.getByText('emptyTripDescription')).toBeVisible();
+    expect(screen.getByText(/Rest day/)).toBeVisible();
+    expect(screen.queryByText('chart')).toBeNull();
+    expect(screen.queryByText('categoryStats')).toBeNull();
+    // A zero total with a recorded entry is still data.
+    view.rerender(<TripStatsView stats={{ ...stats, totalExpenses: 1 }} />);
+    expect(screen.queryByText('emptyTripTitle')).toBeNull();
+    expect(screen.getByText('chart')).toBeVisible();
+    expect(screen.getByText('categoryStats')).toBeVisible();
+  });
+
   it('collapses only equivalent solo metrics and retains a distinct daily average', () => {
     const solo = {
       ...base,

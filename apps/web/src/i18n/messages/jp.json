@@ -1728,6 +1728,8 @@
     "updateErrorTitle": "統計を更新できませんでした",
     "updateErrorDescription": "前回正常に読み込んだデータを表示しています。そのまま確認するか、再試行できます。",
     "retry": "再試行",
+    "emptyTripTitle": "この旅行にはまだ支出がありません",
+    "emptyTripDescription": "支出を記録すると、支出の傾向とカテゴリー別の集計が表示されます。",
     "emptyPeriodTitle": "この期間には支出がありません",
     "emptyPeriodDescription": "期間を変更するか、最初の支出を記録してから傾向を確認してください。",
     "emptyAllTimeTitle": "個人の支出はまだありません",

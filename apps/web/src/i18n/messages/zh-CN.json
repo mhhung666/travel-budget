@@ -1728,6 +1728,8 @@
     "updateErrorTitle": "统计更新失败",
     "updateErrorDescription": "当前仍显示上一次成功加载的数据，你可以继续浏览或重试。",
     "retry": "重试",
+    "emptyTripTitle": "这次旅行还没有支出",
+    "emptyTripDescription": "记账后即可查看花费趋势和分类统计。",
     "emptyPeriodTitle": "这段期间还没有支出",
     "emptyPeriodDescription": "调整查询期间，或记下第一笔支出后再回来查看趋势。",
     "emptyAllTimeTitle": "还没有个人支出",

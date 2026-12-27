@@ -160,29 +160,36 @@ export default function TripStatsView({ stats }: TripStatsViewProps) {
         </div>
       )}
 
-      {/* 趨勢圖 + 分類統計並排 */}
-      <div className={onePaymentDate ? 'space-y-4' : 'grid grid-cols-1 gap-6 lg:grid-cols-2'}>
-        {onePaymentDate ? (
-          <details className="rounded-xl border">
-            <summary className="min-h-11 cursor-pointer rounded-xl px-4 py-3 text-sm font-medium">
-              {t('expenseHistogram')} · <time dateTime={firstDate}>{formatDate(firstDate)}</time>
-            </summary>
-            {histogram}
-          </details>
-        ) : (
-          <div>{histogram}</div>
-        )}
-        <div>
-          <CategoryStats
-            categoryStats={stats.categoryStats}
-            formatCurrency={formatCurrency}
-            formatDate={formatDate}
-            t={t}
-            tCategory={tCategory}
-            cardGradient=""
-          />
+      {/* Keep any actual itinerary days above, including days with no entries. */}
+      {stats.totalExpenses === 0 ? (
+        <div className="space-y-1 rounded-xl border border-dashed bg-muted/30 px-4 py-6 text-center">
+          <h2 className="font-semibold">{t('emptyTripTitle')}</h2>
+          <p className="text-sm text-muted-foreground">{t('emptyTripDescription')}</p>
         </div>
-      </div>
+      ) : (
+        <div className={onePaymentDate ? 'space-y-4' : 'grid grid-cols-1 gap-6 lg:grid-cols-2'}>
+          {onePaymentDate ? (
+            <details className="rounded-xl border">
+              <summary className="min-h-11 cursor-pointer rounded-xl px-4 py-3 text-sm font-medium">
+                {t('expenseHistogram')} · <time dateTime={firstDate}>{formatDate(firstDate)}</time>
+              </summary>
+              {histogram}
+            </details>
+          ) : (
+            <div>{histogram}</div>
+          )}
+          <div>
+            <CategoryStats
+              categoryStats={stats.categoryStats}
+              formatCurrency={formatCurrency}
+              formatDate={formatDate}
+              t={t}
+              tCategory={tCategory}
+              cardGradient=""
+            />
+          </div>
+        </div>
+      )}
 
       {stats.tagStats.length > 0 && (
         <TagStats

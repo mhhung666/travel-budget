@@ -1732,6 +1732,8 @@
     "updateErrorTitle": "Statistics could not be updated",
     "updateErrorDescription": "The last successfully loaded data is still shown. You can keep exploring or try again.",
     "retry": "Retry",
+    "emptyTripTitle": "No expenses on this trip yet",
+    "emptyTripDescription": "Spending trends and categories will appear after the first expense.",
     "emptyPeriodTitle": "No expenses in this period",
     "emptyPeriodDescription": "Try another date range, or log your first expense and return to see the trend.",
     "emptyAllTimeTitle": "No personal expenses yet",

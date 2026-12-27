@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { TripStatsSkeleton } from '@/components/skeletons';
 import { TripSpaceShell } from '@/components/trips/space/TripSpaceShell';
 import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
 import { useDialog } from '@/hooks/useDialog';
@@ -228,12 +229,13 @@ function renderMemberShell(
   formReady: boolean,
   isMember = true,
   memberCount = 2,
-  total: number | null = null
+  total: number | null = null,
+  summary?: { expense_count: number; start_date?: string; end_date?: string }
 ) {
   const queryClient = new QueryClient();
   vi.mocked(useTripSpace).mockImplementation(function useTripFixture() {
     return {
-      trip: { name: 'Trip', member_count: memberCount },
+      trip: { name: 'Trip', member_count: memberCount, ...summary },
       isMember,
       formQuery: { data: undefined, isFetching: true, refetch: vi.fn() },
       formReady,
@@ -253,6 +255,32 @@ function renderMemberShell(
 
   return { view, queryClient };
 }
+
+it.each([
+  [true, 1, { expense_count: 0 }, 'empty'],
+  [true, 1, { expense_count: 1, start_date: '2028-02-29', end_date: '2028-02-29' }, 'single'],
+  [true, 1, { expense_count: 1, start_date: '2028-02-28', end_date: '2028-02-29' }, undefined],
+  [true, 1, { expense_count: 2 }, undefined],
+  [true, 2, { expense_count: 1 }, undefined],
+  [false, 1, { expense_count: 1 }, undefined],
+] as const)(
+  'previews the right analysis layout for membership %s, %i travelers, %o',
+  (member, count, summary, layout) => {
+    const navigation = vi.spyOn(tripNavigation, 'useTripTabNavigation');
+    navigation.mockReturnValue({ navigate: vi.fn(), pendingHref: '/trips/t1/stats' });
+    const { view, queryClient } = renderMemberShell(false, member, count, null, summary);
+    const expected = render(<TripStatsSkeleton layout={layout} />);
+    try {
+      const pane = view.container.querySelector('.page-placeholder');
+      expect(pane?.isEqualNode(expected.container.firstChild)).toBe(true);
+    } finally {
+      expected.unmount();
+      view.unmount();
+      queryClient.clear();
+      navigation.mockRestore();
+    }
+  }
+);
 
 it.each(['stats', 'settlement', 'expenses', 'album', 'checklists', 'notes'])(
   'immediately previews the requested %s pane without unmounting the previous one',

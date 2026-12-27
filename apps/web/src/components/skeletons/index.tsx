@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { ROUTES } from '@/constants/routes';
+import type { TripSpaceActions } from '@/components/trips/space/TripSpaceContext';
 import { TripCardSkeleton } from '@/components/trips/TripCardLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -109,9 +110,43 @@ export function TripDetailSkeleton() {
   );
 }
 
-export function TripStatsSkeleton() {
+type StatsLayout = TripSpaceActions['statsLayout'];
+
+export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
+  const className = 'container mx-auto max-w-6xl px-4 py-4 sm:px-6';
+  if (layout) {
+    return (
+      <PageSkeleton immediate className={className}>
+        <div className="mb-4 space-y-2 rounded-2xl border p-5 sm:p-6">
+          <Skeleton className="h-5 w-24 max-w-full" />
+          <Skeleton className="h-10 w-44 max-w-full sm:h-9" />
+          <Skeleton className="h-5 w-20 max-w-full" />
+        </div>
+        {layout === 'empty' ? (
+          <div className="space-y-1 rounded-xl border border-dashed px-4 py-6">
+            <Skeleton className="mx-auto h-6 w-40 max-w-full" />
+            <Skeleton className="mx-auto h-5 w-60 max-w-full" />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="rounded-xl border px-4 py-3">
+              <Skeleton className="h-5 w-48 max-w-full" />
+            </div>
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-9" />
+              <Skeleton className="h-6 w-1/4" />
+            </div>
+            <div className="flex justify-between rounded-xl border p-4">
+              <Skeleton className="h-7 w-1/3" />
+              <Skeleton className="h-7 w-1/4" />
+            </div>
+          </div>
+        )}
+      </PageSkeleton>
+    );
+  }
   return (
-    <PageSkeleton immediate className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className={className}>
       <div className="grid gap-4 md:grid-cols-12">
         <div className="space-y-3 rounded-2xl border p-5 md:col-span-5">
           <Skeleton className="h-4 w-1/3" />
@@ -280,7 +315,7 @@ export function ItinerarySkeleton() {
 }
 
 // Keep the first click, route fallback and data-read placeholders in sync.
-export function tripTabSkeleton(id: string, path: string) {
+export function tripTabSkeleton(id: string, path: string, statsLayout?: StatsLayout) {
   switch (path) {
     case ROUTES.TRIP_DETAIL(id):
       return <ItinerarySkeleton />;
@@ -289,7 +324,7 @@ export function tripTabSkeleton(id: string, path: string) {
     case ROUTES.TRIP_EXPENSES(id):
       return <TripDetailSkeleton />;
     case ROUTES.TRIP_STATS(id):
-      return <TripStatsSkeleton />;
+      return <TripStatsSkeleton layout={statsLayout} />;
     case ROUTES.TRIP_ALBUM(id):
       return <AlbumSkeleton />;
     case ROUTES.TRIP_SETTLEMENT(id):
