@@ -146,6 +146,7 @@ it.each([
     isMember: false,
     isLoading: true,
     members: [],
+    itineraryDays: [],
     currentUser: null,
     shellQuery: { data: undefined, isFetching: false, refetch: vi.fn() },
     budgetProgress: { total: null, totalSpent: 0 },
@@ -230,12 +231,14 @@ function renderMemberShell(
   isMember = true,
   memberCount = 2,
   total: number | null = null,
-  summary?: { expense_count: number; start_date?: string; end_date?: string }
+  summary?: { expense_count: number; start_date?: string; end_date?: string },
+  dayCount = 0
 ) {
   const queryClient = new QueryClient();
   vi.mocked(useTripSpace).mockImplementation(function useTripFixture() {
     return {
       trip: { name: 'Trip', member_count: memberCount, ...summary },
+      itineraryDays: Array.from({ length: dayCount }, (_, i) => ({ id: String(i) })),
       isMember,
       formQuery: { data: undefined, isFetching: true, refetch: vi.fn() },
       formReady,
@@ -257,22 +260,35 @@ function renderMemberShell(
 }
 
 it.each([
-  [true, 1, { expense_count: 0 }, 'empty'],
-  [true, 1, { expense_count: 1, start_date: '2028-02-29', end_date: '2028-02-29' }, 'single'],
-  [true, 1, { expense_count: 1, start_date: '2028-02-28', end_date: '2028-02-29' }, undefined],
-  [true, 1, { expense_count: 2 }, undefined],
-  [true, 2, { expense_count: 1 }, undefined],
-  [false, 1, { expense_count: 1 }, undefined],
+  [true, 1, { expense_count: 0 }, 0, { kind: 'empty', dayCount: 0 }],
+  [true, 1, { expense_count: 0 }, 1, { kind: 'empty', dayCount: 1 }],
+  [true, 1, { expense_count: 0 }, 60, { kind: 'empty', dayCount: 4 }],
+  [
+    true,
+    1,
+    { expense_count: 1, start_date: '2028-02-29', end_date: '2028-02-29' },
+    0,
+    { kind: 'single' },
+  ],
+  [true, 1, { expense_count: 1, start_date: '2028-02-28', end_date: '2028-02-29' }, 0, undefined],
+  [true, 1, { expense_count: 2 }, 0, undefined],
+  [true, 2, { expense_count: 1 }, 0, undefined],
+  [false, 1, { expense_count: 1 }, 0, undefined],
+  [false, 1, { expense_count: 0 }, 2, undefined],
 ] as const)(
-  'previews the right analysis layout for membership %s, %i travelers, %o',
-  (member, count, summary, layout) => {
+  'previews the right analysis layout for membership %s, %i travelers, %o, %i cached days',
+  (member, count, summary, days, layout) => {
     const navigation = vi.spyOn(tripNavigation, 'useTripTabNavigation');
     navigation.mockReturnValue({ navigate: vi.fn(), pendingHref: '/trips/t1/stats' });
-    const { view, queryClient } = renderMemberShell(false, member, count, null, summary);
+    const { view, queryClient } = renderMemberShell(false, member, count, null, summary, days);
     const expected = render(<TripStatsSkeleton layout={layout} />);
     try {
       const pane = view.container.querySelector('.page-placeholder');
       expect(pane?.isEqualNode(expected.container.firstChild)).toBe(true);
+      expect(pane?.querySelectorAll('li')).toHaveLength(
+        layout?.kind === 'empty' ? layout.dayCount : 0
+      );
+      expect(queryClient.isFetching()).toBe(0);
     } finally {
       expected.unmount();
       view.unmount();

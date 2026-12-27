@@ -23,7 +23,7 @@ export interface AddExpensePrefill {
 export interface TripSpaceActions {
   memberId?: string;
   /** A layout hint only. The report owns the actual totals and empty state. */
-  statsLayout?: 'empty' | 'single';
+  statsLayout?: { kind: 'empty'; dayCount: number } | { kind: 'single' };
   openBudget?: () => void;
   openAddExpense: (prefill?: AddExpensePrefill) => void;
 }

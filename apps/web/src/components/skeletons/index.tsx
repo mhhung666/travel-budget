@@ -122,7 +122,26 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
           <Skeleton className="h-10 w-44 max-w-full sm:h-9" />
           <Skeleton className="h-5 w-20 max-w-full" />
         </div>
-        {layout === 'empty' ? (
+        {layout.kind === 'empty' && layout.dayCount > 0 && (
+          <Card className="mb-6">
+            <CardHeader className="pb-3">
+              <Skeleton className="h-7 w-28 max-w-full" />
+              <Skeleton className="h-4 w-60 max-w-full" />
+            </CardHeader>
+            <CardContent>
+              <ul className="space-y-3">
+                {Array.from({ length: layout.dayCount }, (_, i) => (
+                  <li key={i} className="space-y-1">
+                    <Skeleton className="h-5 w-2/5" />
+                    <Skeleton className="h-2 w-full" />
+                    <Skeleton className="h-4 w-12 max-w-full" />
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+        {layout.kind === 'empty' ? (
           <div className="space-y-1 rounded-xl border border-dashed px-4 py-6">
             <Skeleton className="mx-auto h-6 w-40 max-w-full" />
             <Skeleton className="mx-auto h-5 w-60 max-w-full" />
