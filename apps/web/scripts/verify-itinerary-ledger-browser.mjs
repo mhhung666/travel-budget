@@ -148,7 +148,7 @@ export async function verifyItineraryLedgerBrowser({
   }
   await runIsolated('zh', 'dark', 390, 844, 100, true);
   pass(
-    'Touch viewport, friend, activity, double submit, quick checklist, delayed notes and preloaded splits'
+    'Touch viewport, friend, activity, double submit, quick checklist, immediate notes, delayed trip settings and preloaded splits'
   );
 }
 
@@ -359,6 +359,19 @@ async function checkPendingSettlement(page) {
     assert.equal(layout.progress, '3px');
     assert.equal(await current.getAttribute('href'), from);
     assert(layout.below && layout.inset >= 8, 'Pending settlement must clear the text and edges');
+    // The action and the handoff timer are still blocked. Verify the preview,
+    // not just the route's eventual loading state.
+    const preview = page.locator('.trip-space .page-placeholder[data-immediate]');
+    assert.deepEqual(
+      await preview.evaluate((el) => [
+        getComputedStyle(el.firstElementChild).opacity,
+        getComputedStyle(el, '::before').display,
+        el.parentElement.getAttribute('aria-hidden'),
+        el.parentElement.nextElementSibling.inert,
+        getComputedStyle(el.parentElement.nextElementSibling).opacity,
+      ]),
+      ['1', 'none', 'true', true, '0']
+    );
   } finally {
     await page.clock.resume();
     await resume();
@@ -542,14 +555,14 @@ async function checkTripCreation(page, db, origin, messages, companion, fixture)
     1
   );
 
-  // Hold the first notes read. The status must be present immediately, but
-  // the placeholders stay transparent for 300 ms, even with reduced motion.
-  const notes = origin + '/trips/' + trip.hashCode + '/notes';
-  const resumeNotes = await pauseActions(page, notes);
+  // Secondary routes still show the label first and delay shapes by 300 ms,
+  // even with reduced motion. Use a trip ID not yet cached in this context.
+  const settings = origin + '/trips/' + fixture.tripId + '/settings';
+  const resumeSettings = await pauseActions(page, settings);
   try {
-    await page.goto(notes);
-    const status = page.locator('.page-placeholder[role=status]');
-    await status.waitFor({ state: 'attached' });
+    await page.goto(settings);
+    const status = page.locator('.page-placeholder[role=status]:visible');
+    await status.waitFor();
     const timing = await status.evaluate((el) => {
       const layout = getComputedStyle(el.firstElementChild);
       const label = getComputedStyle(el, '::after');
@@ -572,8 +585,12 @@ async function checkTripCreation(page, db, origin, messages, companion, fixture)
       );
     });
   } finally {
-    await resumeNotes();
+    await resumeSettings();
   }
+  await page.getByRole('heading', { name: messages.trip.settings, exact: true }).waitFor();
+
+  // The notes tab, unlike trip settings, shows the destination layout immediately.
+  await checkImmediateLayout(page, origin + '/trips/' + trip.hashCode + '/notes');
   await page.getByRole('textbox', { name: messages.notes.inputLabel }).waitFor();
 
   // Newly created trips use the database ID until reopened from their list card.
