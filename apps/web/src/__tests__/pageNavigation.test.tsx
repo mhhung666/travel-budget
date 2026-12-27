@@ -1,0 +1,104 @@
+import { use, useState, Suspense } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import SettingsPage from '@/app/(app)/settings/page';
+import { pageLink, usePageNavigation } from '@/components/layout/PageNavigation';
+import { ROUTES } from '@/constants/routes';
+
+const mocks = vi.hoisted(() => ({ push: vi.fn(), user: vi.fn(), online: true }));
+vi.mock('@/i18n/navigation', () => ({
+  useRouter: () => ({ push: mocks.push }),
+  Link: 'a',
+}));
+vi.mock('@/components/settings/CurrencyPreferenceRow', () => ({
+  CurrencyPreferenceRow: () => <span>currency</span>,
+}));
+vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => mocks.online }));
+vi.mock('@/hooks/useLogoutFlow', () => ({ useLogoutFlow: () => vi.fn() }));
+vi.mock('@/hooks/queries', () => ({ useCurrentUser: mocks.user }));
+vi.mock('@/lib/navigationEvents', () => ({ trackNavigation: vi.fn() }));
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+  mocks.online = true;
+});
+
+it.each([
+  [ROUTES.STATS, 'max-w-7xl'],
+  [ROUTES.SETTINGS, 'max-w-2xl'],
+])('previews %s while the destination suspends and retires it on commit', async (href, width) => {
+  const destination = Promise.withResolvers<string>();
+  function Page() {
+    const [navigating, navigate] = useState(false);
+    const { open, preview } = usePageNavigation();
+    mocks.push.mockImplementation(() => navigate(true));
+    return (
+      <>
+        <button onClick={pageLink(open, ROUTES.TRIPS, href)}>go</button>
+        {preview}
+        {navigating ? use(destination.promise) : 'start'}
+      </>
+    );
+  }
+
+  render(
+    <Suspense fallback="fallback">
+      <Page />
+    </Suspense>
+  );
+  await act(async () => screen.getByRole('button').click());
+  expect(mocks.push).toHaveBeenCalledExactlyOnceWith(href);
+  const status = screen.getByRole('status');
+  expect(status).toHaveAttribute('data-immediate');
+  expect(status).toHaveClass(width);
+  await act(async () => destination.resolve('ready'));
+  expect(screen.getByText('ready')).toBeVisible();
+  expect(screen.queryByRole('status')).toBeNull();
+});
+
+it('does not take over active links or nested settings pages', () => {
+  expect(pageLink(mocks.push, ROUTES.STATS, ROUTES.STATS)).toBeUndefined();
+  expect(pageLink(mocks.push, ROUTES.SETTINGS, ROUTES.SETTINGS_ACCOUNT)).toBeUndefined();
+  expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it('uses the menu layout through restore and network read, then retains cached details', () => {
+  const refetch = vi.fn();
+  mocks.user.mockReturnValue({ data: undefined, isPending: true, refetch });
+  const view = render(<SettingsPage />);
+  const status = screen.getByRole('status');
+  expect(status).toHaveAttribute('data-immediate');
+  expect(status.querySelector('.rounded-full')).not.toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByText('currency')).toBeNull();
+  mocks.user.mockReturnValue({ data: undefined, isFetching: true, refetch });
+  view.rerender(<SettingsPage />);
+  expect(screen.getByRole('status')).toBe(status);
+  mocks.user.mockReturnValue({
+    data: { id: 'u', username: 'ux', display_name: 'Traveler' },
+    isFetching: true,
+    refetch,
+  });
+  view.rerender(<SettingsPage />);
+  expect(screen.getByText('Traveler')).toBeVisible();
+  expect(screen.getByText('currency')).toBeVisible();
+  expect(view.container.querySelector('.page-placeholder')).toBeNull();
+  mocks.user.mockReturnValue({ data: null, refetch });
+  view.rerender(<SettingsPage />);
+  expect(screen.queryByText('Traveler')).toBeNull();
+  expect(screen.getByRole('link', { name: 'login' })).toHaveAttribute('href', ROUTES.LOGIN);
+});
+
+it('leaves a retry or offline explanation when there is no profile to display', () => {
+  const refetch = vi.fn();
+  mocks.user.mockReturnValue({ data: undefined, isError: true, refetch });
+  const view = render(<SettingsPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+  expect(refetch).toHaveBeenCalledOnce();
+  mocks.online = false;
+  mocks.user.mockReturnValue({ data: undefined, isPaused: true, refetch });
+  view.rerender(<SettingsPage />);
+  expect(screen.getByText('queryOfflineMissing')).toBeVisible();
+  expect(view.container.querySelector('.page-placeholder')).toBeNull();
+});

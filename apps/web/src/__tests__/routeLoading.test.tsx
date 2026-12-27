@@ -19,6 +19,8 @@ it.each([
   ['/trips/test/settlement', 'max-w-6xl'],
   ['/stats', 'max-w-7xl'],
   ['/stats/', 'max-w-7xl'],
+  ['/settings', 'max-w-2xl'],
+  ['/settings/', 'max-w-2xl'],
 ])('streams the immediate layout for %s', (pathname, width) => {
   path.mockReturnValue(pathname);
   render(<Loading />);
@@ -36,7 +38,7 @@ it.each(['/trips', '/trips/'])('shows trip cards immediately on return to %s', (
   expect(screen.queryByRole('link')).toBeNull();
 });
 
-it.each(['/trips/test/stats', '/trips/test/notes'])(
+it.each(['/trips/test/stats', '/trips/test/notes', '/settings/assistants'])(
   'keeps the usual delayed fallback for %s',
   (pathname) => {
     path.mockReturnValue(pathname);

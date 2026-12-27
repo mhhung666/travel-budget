@@ -303,6 +303,36 @@ export function TripSettingsSkeleton() {
   );
 }
 
+export function SettingsMenuSkeleton() {
+  const t = useTranslations('settings');
+  return (
+    <PageSkeleton immediate className="container mx-auto max-w-2xl px-4 py-6 pb-8">
+      <h1 className="mb-6 text-2xl font-bold">{t('title')}</h1>
+      <div className="mb-6 flex items-center gap-4 rounded-xl border bg-card p-4">
+        <Skeleton className="size-14 shrink-0 rounded-full" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-5 w-32 max-w-full" />
+          <Skeleton className="h-4 w-24 max-w-full" />
+        </div>
+      </div>
+      {[7, 4].map((rows) => (
+        <Card key={rows} className="mb-6 divide-y p-2">
+          {Array.from({ length: rows }, (_, i) => (
+            <div
+              key={i}
+              className={`flex items-center gap-3 px-3 ${i === 0 && rows === 7 ? 'h-16' : 'h-12'}`}
+            >
+              <Skeleton className="size-4 shrink-0" />
+              <Skeleton className={i % 2 ? 'h-4 w-1/4' : 'h-4 w-1/3'} />
+              <Skeleton className="ml-auto size-4 shrink-0" />
+            </div>
+          ))}
+        </Card>
+      ))}
+    </PageSkeleton>
+  );
+}
+
 export function AccountSettingsSkeleton() {
   return (
     <PageSkeleton className="py-6 container mx-auto px-4 max-w-2xl">
@@ -328,6 +358,7 @@ export function AccountSettingsSkeleton() {
 
 /** Keep the period controls in place once the user and URL filters are ready. */
 export function StatsDashboardSkeleton({ resultsOnly = false }: { resultsOnly?: boolean }) {
+  const t = useTranslations('stats');
   return (
     <PageSkeleton
       immediate
@@ -335,7 +366,7 @@ export function StatsDashboardSkeleton({ resultsOnly = false }: { resultsOnly?: 
     >
       {!resultsOnly && (
         <>
-          <Skeleton className="mb-1 hidden h-8 w-48 max-w-full md:block" />
+          <h1 className="mb-1 hidden text-2xl font-bold tracking-tight md:block">{t('title')}</h1>
           <Skeleton className="mb-3 h-5 w-72 max-w-full" />
           <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex w-64 max-w-full gap-1">

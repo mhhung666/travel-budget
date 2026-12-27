@@ -23,6 +23,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { BottomTabBar } from './BottomTabBar';
+import { PageNavigation, usePageNavigation, pageLink } from './PageNavigation';
 import { QUICK_ADD_LAST_TRIP_KEY, tripIdFromPath } from '@/lib/quickAdd';
 import { lazyDialog } from '@/components/common/lazyDialog';
 import { ExpenseFormSheet } from '@/components/trips/DeferredDialogs';
@@ -59,6 +60,7 @@ export function AppShell({
   user: ShellUser | null;
   children: React.ReactNode;
 }) {
+  const { open, preview, pending } = usePageNavigation();
   const t = useTranslations('nav');
   const tCommon = useTranslations('common');
   const router = useRouter();
@@ -78,9 +80,9 @@ export function AppShell({
   };
 
   const primaryNavLinks = [
-    { href: '/trips', label: t('trips'), icon: 'trips', target: 'trips' },
-    { href: '/map', label: t('map'), icon: 'map', target: 'map' },
-    { href: '/stats', label: t('stats'), icon: 'stats', target: 'stats' },
+    { href: ROUTES.TRIPS, label: t('trips'), icon: 'trips', target: 'trips' },
+    { href: ROUTES.MAP, label: t('map'), icon: 'map', target: 'map' },
+    { href: ROUTES.STATS, label: t('stats'), icon: 'stats', target: 'stats' },
   ] as const;
 
   const personalNavLinks = [
@@ -125,6 +127,8 @@ export function AppShell({
 
   // 行動端頂列標題：目前所在分頁（行程空間內的行程名稱標題屬 Phase 2 分頁殼）。
   const mobileTitle = (() => {
+    if (pending === ROUTES.STATS) return t('stats');
+    if (pending === ROUTES.SETTINGS) return t('me');
     if (isActive('/map')) return t('map');
     if (isActive('/stats')) return t('stats');
     if (isActive('/collections')) return t('collections');
@@ -142,7 +146,7 @@ export function AppShell({
       <header
         className={cn(
           'app-header sticky top-[var(--offline-inset,0px)] z-50 border-b pt-[max(0px,env(safe-area-inset-top)-var(--offline-inset,0px))]',
-          inTripSpace && 'hidden md:block'
+          inTripSpace && !preview && 'hidden md:block'
         )}
       >
         <div
@@ -184,6 +188,7 @@ export function AppShell({
                   href={link.href}
                   aria-current={isActive(link.href) ? 'page' : undefined}
                   onClick={() => trackNavigation(link.target, 'desktop_header')}
+                  onNavigate={pageLink(open, pathname, link.href)}
                 >
                   <TravelIcon
                     name={link.icon}
@@ -261,7 +266,7 @@ export function AppShell({
                       <DropdownMenuItem
                         onClick={() => {
                           trackNavigation('settings', 'me_menu');
-                          router.push('/settings');
+                          open(ROUTES.SETTINGS);
                         }}
                       >
                         <Settings className="mr-2 h-4 w-4" />
@@ -282,13 +287,29 @@ export function AppShell({
       </header>
 
       {/* 內容區：底部預留 TabBar 高度 + safe-area（桌機無 TabBar） */}
-      <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8">
-        {user && <ExpenseDraftRecovery />}
-        {children}
-      </main>
+      <PageNavigation value={open}>
+        <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8">
+          {user && <ExpenseDraftRecovery />}
+          {preview && (
+            <div className="sticky top-[calc(3.5rem+max(var(--offline-inset,0px),env(safe-area-inset-top)))] z-10 h-0 md:top-[calc(4rem+var(--offline-inset,0px))]">
+              {preview}
+            </div>
+          )}
+          {/* Keep scroll geometry and form state until the router commits.
+              Opacity on the whole layer avoids inherited visibility transitions. */}
+          <div
+            inert={!!preview}
+            className={
+              preview ? 'pointer-events-none opacity-0 transition-none' : 'contents transition-none'
+            }
+          >
+            {children}
+          </div>
+        </main>
 
-      {/* 底部分頁列的分頁皆需登入，訪客不顯示。 */}
-      {user && <BottomTabBar onQuickAdd={openQuickAdd} onQuickAddIntent={warmQuickAdd} />}
+        {/* 底部分頁列的分頁皆需登入，訪客不顯示。 */}
+        {user && <BottomTabBar onQuickAdd={openQuickAdd} onQuickAddIntent={warmQuickAdd} />}
+      </PageNavigation>
 
       {user && quickAddVisible && (
         <GlobalQuickAddFlow

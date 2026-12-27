@@ -1,6 +1,9 @@
 'use client';
+import { useContext } from 'react';
+import { PageNavigation } from '@/components/layout/PageNavigation';
+import { usePageLoading } from '@/hooks/usePageLoading';
 import { QueryStatus } from '@/components/common/QueryStatus';
-import { AccountSettingsSkeleton } from '@/components/skeletons';
+import { SettingsMenuSkeleton } from '@/components/skeletons';
 import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
 
 import {
@@ -29,7 +32,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * 「我的」（UI/UX 重設計 5.5）：由 588 行單頁平鋪改為列表式選單，
@@ -38,6 +40,7 @@ import { Skeleton } from '@/components/ui/skeleton';
  */
 export default function SettingsPage() {
   const router = useRouter();
+  const open = useContext(PageNavigation) ?? router.push;
   const t = useTranslations('settings');
   const tAssistants = useTranslations('assistants');
   const tNav = useTranslations('nav');
@@ -46,7 +49,8 @@ export default function SettingsPage() {
   const logout = useLogoutFlow(tCommon('pendingOfflineLogout'));
 
   const userQuery = useCurrentUser(true, { refreshPreference: true });
-  const { data: user, isLoading } = userQuery;
+  const { data: user } = userQuery;
+  const loading = usePageLoading(userQuery);
 
   const handleLogout = async () => {
     try {
@@ -58,11 +62,19 @@ export default function SettingsPage() {
 
   const openPersonalPage = (target: NavigationTarget, href: string) => {
     trackNavigation(target, 'me_menu');
-    router.push(href);
+    open(href);
   };
 
-  if (userQuery.isError) return <QueryStatus query={userQuery} />;
-  if (isLoading && userQuery.data === undefined) return <AccountSettingsSkeleton />;
+  if (loading) return <SettingsMenuSkeleton />;
+  if (userQuery.isError || user === undefined) return <QueryStatus query={userQuery} />;
+  if (!user)
+    return (
+      <div className="container mx-auto max-w-2xl px-4 py-6">
+        <Button asChild>
+          <Link href={ROUTES.LOGIN}>{tNav('login')}</Link>
+        </Button>
+      </div>
+    );
 
   const items: { icon: LucideIcon; label: string; href: string }[] = [
     { icon: User, label: t('profile.title'), href: ROUTES.SETTINGS_ACCOUNT },
@@ -82,39 +94,25 @@ export default function SettingsPage() {
         href={ROUTES.SETTINGS_ACCOUNT}
         className="mb-6 flex items-center gap-4 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50"
       >
-        {isLoading ? (
-          <>
-            <Skeleton className="h-14 w-14 rounded-full" />
-            <div className="space-y-2">
-              <Skeleton className="h-5 w-32" />
-              <Skeleton className="h-4 w-24" />
-            </div>
-          </>
-        ) : (
-          <>
-            <Avatar className="h-14 w-14">
-              <AvatarImage src={user?.avatar_url ?? ''} alt={user?.display_name ?? ''} />
-              <AvatarFallback className="bg-primary text-lg text-primary-foreground">
-                {(user?.display_name || user?.username || '?').charAt(0).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <span className="min-w-0">
-              <span className="block truncate text-base font-medium text-foreground">
-                {user?.display_name}
-              </span>
-              <span className="block truncate text-sm text-muted-foreground">
-                @{user?.username}
-              </span>
-            </span>
-            <ChevronRight className="ml-auto h-5 w-5 shrink-0 text-muted-foreground" />
-          </>
-        )}
+        <Avatar className="h-14 w-14">
+          <AvatarImage src={user.avatar_url ?? ''} alt={user.display_name ?? ''} />
+          <AvatarFallback className="bg-primary text-lg text-primary-foreground">
+            {(user.display_name || user.username || '?').charAt(0).toUpperCase()}
+          </AvatarFallback>
+        </Avatar>
+        <span className="min-w-0">
+          <span className="block truncate text-base font-medium text-foreground">
+            {user.display_name}
+          </span>
+          <span className="block truncate text-sm text-muted-foreground">@{user.username}</span>
+        </span>
+        <ChevronRight className="ml-auto h-5 w-5 shrink-0 text-muted-foreground" />
       </Link>
 
       {/* 設定選單 */}
       <Card>
         <CardContent className="p-2">
-          <CurrencyPreferenceRow key={user?.id} />
+          <CurrencyPreferenceRow key={user.id} />
           <Separator />
           {items.map((item, i) => (
             <div key={item.href}>

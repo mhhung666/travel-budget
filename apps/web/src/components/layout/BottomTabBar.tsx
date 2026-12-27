@@ -1,5 +1,7 @@
 'use client';
 
+import { useContext } from 'react';
+import { pageLink, PageNavigation } from './PageNavigation';
 import { ReceiptText, UserRound } from 'lucide-react';
 import { ROUTES } from '@/constants/routes';
 import { TravelIcon } from '@/components/TravelIcon';
@@ -23,6 +25,7 @@ export function BottomTabBar({
 }) {
   const t = useTranslations('nav');
   const pathname = usePathname();
+  const open = useContext(PageNavigation);
 
   const tabs = [
     {
@@ -34,14 +37,14 @@ export function BottomTabBar({
     },
     { href: '/map', label: t('map'), icon: 'map', match: ['/map'], target: 'map' },
     {
-      href: '/stats',
+      href: ROUTES.STATS,
       label: t('stats'),
       icon: 'stats',
       match: ['/stats'],
       target: 'stats',
     },
     {
-      href: '/settings',
+      href: ROUTES.SETTINGS,
       label: t('me'),
       icon: 'me',
       match: ['/settings', '/wrapped', '/collections'],
@@ -65,6 +68,7 @@ export function BottomTabBar({
         <Link
           key={tab.href}
           href={tab.href}
+          onNavigate={pageLink(open, pathname, tab.href)}
           onClick={() => trackNavigation(tab.target, 'mobile_tab')}
           aria-current={active ? 'page' : undefined}
           className={cn(
