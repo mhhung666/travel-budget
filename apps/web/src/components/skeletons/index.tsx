@@ -86,10 +86,10 @@ export function TripsPageSkeleton({ archived = false }: { archived?: boolean }) 
   );
 }
 
-// The trip shell already supplies the title, tabs and budget.
+// Tab navigation already held the previous pane during the initial read.
 export function TripDetailSkeleton() {
   return (
-    <PageSkeleton className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className="container mx-auto max-w-3xl px-[min(1rem,5vw)] py-4 sm:px-6">
       <div className="mb-5 flex items-center gap-2">
         <Skeleton className="h-11 min-w-0 flex-1" />
         <Skeleton className="size-11" />

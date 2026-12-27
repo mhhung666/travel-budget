@@ -69,13 +69,21 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it('uses the same immediate layout for a streamed settlement route only', () => {
+it('streams the correct immediate skeleton for settlement and expenses only', () => {
   reads.path = '/trips/test/settlement';
   const view = render(<Loading />);
-  expect(screen.getByRole('status')).toHaveAttribute('data-immediate', 'true');
-  reads.path = '/trips/test/expenses';
+  const settlement = screen.getByRole('status');
+  expect(settlement).toHaveAttribute('data-immediate', 'true');
+  expect(settlement).toHaveClass('max-w-6xl');
+  reads.path = '/trips/test/expenses/';
+  view.rerender(<Loading />);
+  const expenses = screen.getByRole('status');
+  expect(expenses).toHaveAttribute('data-immediate', 'true');
+  expect(expenses).toHaveClass('max-w-3xl');
+  reads.path = '/trips/test/stats';
   view.rerender(<Loading />);
   expect(screen.getByRole('status')).not.toHaveAttribute('data-immediate');
+  reads.path = '/trips/test/settlement';
 });
 
 it('shows the settlement layout immediately on a cold read and keeps matching cached balances during a refresh', () => {

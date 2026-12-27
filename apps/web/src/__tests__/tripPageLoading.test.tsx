@@ -90,9 +90,14 @@ it.each([
   ['expense', ExpensePage],
   ['trip analysis', TripStatsPage],
   ['map', MapPage],
-] as const)('keeps the %s skeleton through restore and shows retry on failure', (_, Page) => {
+] as const)('keeps the %s skeleton through restore and shows retry on failure', (tab, Page) => {
   const view = render(<Page />);
-  expect(screen.getByRole('status', { name: 'loading' })).toBeVisible();
+  const placeholder = screen.getByRole('status', { name: 'loading' });
+  expect(placeholder).toBeVisible();
+  if (tab === 'expense') {
+    expect(placeholder).toHaveAttribute('data-immediate', 'true');
+    expect(placeholder.querySelector('[aria-hidden]')).toBeVisible();
+  }
   reads.rows.mockReturnValue({
     data: undefined,
     isFetching: true,
