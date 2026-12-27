@@ -23,6 +23,7 @@ import { mobileBudget } from '@/lib/mobile/budget';
 import { mobileExpense } from '@/lib/mobile/expenses';
 import { mobileItinerary, mobileTickets } from '@/lib/mobile/itinerary';
 import { mobileSettlement } from '@/lib/mobile/settlement';
+import * as storage from '@/lib/storage';
 import { ItineraryDay } from '@/models';
 
 const session = vi.hoisted(() => ({ userId: '' }));
@@ -157,6 +158,38 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     const response = await callTool(grant, name, { tripId, ...args }, vi.fn());
     if (!response) throw new Error('Unexpected unavailable tool: ' + name);
     return response.structuredContent;
+  }
+  // Both callers miss the initial request lookup. Let one finish before the
+  // other checks its quota and reads the resource. Keep real writes and limits.
+  async function duringRetry<T>(retry: () => Promise<T>, commit: () => Promise<void>) {
+    const limit = grants.withinLimit;
+    let committing: Promise<void> | undefined;
+    const overlap = vi.spyOn(grants, 'withinLimit').mockImplementationOnce(async (...args) => {
+      committing = commit();
+      await committing;
+      return limit(...args);
+    });
+    try {
+      const result = await retry();
+      expect(overlap).toHaveBeenCalled();
+      // Tool errors are serialized, so surface any failed assertion inside the writer too.
+      await committing;
+      return result;
+    } finally {
+      overlap.mockRestore();
+    }
+  }
+  async function withLastSlot(kind: 'itinerary' | 'upload', run: () => Promise<void>) {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const maximum = kind === 'upload' ? 30 : 20;
+      const key = kind + ':' + alice.actorId + ':' + alice.clientId;
+      for (let i = 1; i < maximum; i++)
+        expect(await grants.withinLimit(db, key, maximum)).toBe(true);
+      await run();
+    } finally {
+      clock.mockRestore();
+    }
   }
   const history = (grant: OAuthGrant) =>
     recentActivity(db, grant.actorId, [grant.grantId], { tripId });
@@ -569,6 +602,149 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
   });
   const readTickets = async (actor = alice) =>
     ticketList.parse(await invoke(actor, 'get_itinerary', { includeAttachments: true })).days[0];
+  function requestTicket(requestId: string, size = 128) {
+    return invoke(alice, 'prepare_attachment_upload', {
+      requestId,
+      target: 'itinerary',
+      contentType: 'application/pdf',
+      size,
+    });
+  }
+
+  it('withholds a renewed upload URL if consent is revoked during signing', async () => {
+    const requestId = randomUUID();
+    expect(await requestTicket(requestId)).toHaveProperty('upload');
+    const sign = vi.spyOn(storage, 'presignPut').mockImplementationOnce(async () => {
+      await grants.revokeGrant(db, alice.actorId, alice.grantId);
+      return 'https://storage.invalid/revoked-put';
+    });
+    try {
+      const result = await requestTicket(requestId);
+      expect(sign).toHaveBeenCalledOnce();
+      expect(result).toMatchObject({ error: 'NOT_FOUND' });
+      expect(result).not.toHaveProperty('upload');
+    } finally {
+      sign.mockRestore();
+    }
+  });
+
+  it.each(['active', 'revoked'] as const)(
+    'rechecks ticket access after losing the commit acknowledgement (%s)',
+    async (consent) => {
+      const commit = mongo.ClientSession.prototype.commitTransaction;
+      const fault = vi
+        .spyOn(mongo.ClientSession.prototype, 'commitTransaction')
+        .mockImplementationOnce(async function (this: mongo.ClientSession, ...args) {
+          await commit.apply(this, args);
+          if (consent === 'revoked') await grants.revokeGrant(db, alice.actorId, alice.grantId);
+          throw new Error('Lost ticket acknowledgement');
+        });
+      const requestId = randomUUID();
+      const send = () => requestTicket(requestId);
+      try {
+        const result = await send();
+        expect(fault).toHaveBeenCalledOnce();
+        if (consent === 'revoked') {
+          expect(result).toMatchObject({ error: 'NOT_FOUND' });
+          expect(result).not.toHaveProperty('upload');
+        } else {
+          const { uploadId } = z.object({ uploadId: z.string() }).parse(result);
+          expect(await send()).toMatchObject({ uploadId });
+        }
+        expect(await db.collection('mcpattachmentuploads').countDocuments({ tripId })).toBe(1);
+      } finally {
+        fault.mockRestore();
+      }
+    }
+  );
+
+  it('serializes an upload ticket with revocation even when the last grant read succeeded', async () => {
+    const original = mongo.Collection.prototype.findOne;
+    let armed = false,
+      revoked = false;
+    const race = vi.spyOn(mongo.Collection.prototype, 'findOne').mockImplementation(async function (
+      this: mongo.Collection,
+      ...args
+    ) {
+      const result = await original.apply(this, args);
+      if (armed && !revoked && this.collectionName === 'mcpoauthgrants' && result) {
+        revoked = true;
+        await grants.revokeGrant(db, alice.actorId, alice.grantId);
+      }
+      return result;
+    });
+    try {
+      const result = await duringRetry(
+        () => requestTicket(randomUUID()),
+        async () => {
+          armed = true;
+        }
+      );
+      expect(revoked).toBe(true);
+      expect(result).toMatchObject({ error: 'NOT_FOUND' });
+      expect(await db.collection('mcpattachmentuploads').countDocuments({ tripId })).toBe(0);
+    } finally {
+      race.mockRestore();
+    }
+  });
+  it.each([
+    ['attachment', 'first'],
+    ['attachment', 'duplicate'],
+    ['draft', 'first'],
+    ['draft', 'duplicate'],
+  ] as const)(
+    'hides the %s when consent is revoked before the %s insert',
+    async (kind, attempt) => {
+      const requestId = randomUUID();
+      const [day] = itineraryBatch().days;
+      const send = () =>
+        kind === 'attachment'
+          ? requestTicket(requestId)
+          : invoke(alice, 'propose_itinerary_batch', { ...dates, days: [day] });
+      const result = await duringRetry(send, async () => {
+        if (attempt === 'duplicate') {
+          const original = await send();
+          if (kind === 'attachment') expect(original).toHaveProperty('uploadId');
+          else expect(original).toMatchObject({ status: 'pending' });
+        }
+        await grants.revokeGrant(db, alice.actorId, alice.grantId);
+      });
+      if (kind === 'attachment') expect(result).toMatchObject({ error: 'NOT_FOUND' });
+      else expect(result).toMatchObject({ results: [{ error: 'NOT_FOUND' }] });
+      expect(JSON.stringify(result)).not.toMatch(/uploadId|reviewUrl|draftId/);
+      const collection = kind === 'attachment' ? 'mcpattachmentuploads' : 'mcpitinerarydrafts';
+      expect(await db.collection(collection).countDocuments({ tripId })).toBe(
+        attempt === 'first' ? 0 : 1
+      );
+    }
+  );
+
+  it.each(['identical', 'changed file', 'revoked'] as const)(
+    'checks the original attachment ticket after concurrent quota exhaustion (%s)',
+    async (scenario) => {
+      await withLastSlot('upload', async () => {
+        const requestId = randomUUID();
+        const send = (size: number) => requestTicket(requestId, size);
+        let uploadId: string | undefined;
+        const result = await duringRetry(
+          () => send(scenario === 'changed file' ? 129 : 128),
+          async () => {
+            uploadId = z.object({ uploadId: z.string() }).parse(await send(128)).uploadId;
+            if (scenario === 'revoked') await grants.revokeGrant(db, alice.actorId, alice.grantId);
+          }
+        );
+        if (scenario === 'identical')
+          expect(result).toMatchObject({ uploadId, upload: { method: 'PUT' } });
+        else {
+          expect(result).toMatchObject({
+            error: scenario === 'revoked' ? 'NOT_FOUND' : 'REQUEST_ID_REUSED',
+          });
+          expect(result).not.toHaveProperty('upload');
+        }
+        expect(await db.collection('mcpattachmentuploads').countDocuments({ tripId })).toBe(1);
+      });
+    }
+  );
   async function uploadTicket() {
     return z.object({ uploadId: z.string() }).parse(
       await invoke(alice, 'prepare_attachment_upload', {
@@ -666,7 +842,9 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect(await decide()).toBe('invalid');
     form.set('ticketValue:0:0:flightNumber', 'CX489');
     form.set('takeTicket:0:0:gate', 'on');
-    form.set('ticketValue:0:0:gate', 'B5');
+    // A short gate like B5 can occur in an opaque base64url draft ID.
+    const gate = 'B5 North';
+    form.set('ticketValue:0:0:gate', gate);
     form.set('takeTicket:0:0:seat', 'on');
     form.set('ticketValue:0:0:seat', '12A');
     form.set('ticketValue:0:0:to', 'HKG');
@@ -675,7 +853,7 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect(await decide()).toBe('applied');
     const details = {
       kind: 'flight',
-      fields: { flightNumber: 'CX489', gate: 'B5' },
+      fields: { flightNumber: 'CX489', gate },
       sources: [{ ...source, date: start, fields: ['flightNumber'] }],
     };
     const saved = (await webDays())[0].activities[0];
@@ -689,14 +867,18 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     const next = await ticketReview(
       ticketChange(after, { ticketDetails: { ...suggestion, fields: { gate: 'NEW' } } })
     );
-    expect(JSON.stringify(next.review?.days)).toContain('B5');
+    expect(JSON.stringify(next.review?.days)).toContain(gate);
     expect(JSON.stringify(next.review?.days)).not.toMatch(/CX489|Q2XZ91/);
     const result = await status();
     expect(result).toMatchObject({ status: 'applied' });
     expect(await invoke(alice, 'propose_itinerary_edits', input)).toMatchObject(result);
-    expect(
-      JSON.stringify([await invoke(alice, 'get_itinerary'), result, await history(alice)])
-    ).not.toMatch(/ticketDetails|ticketFields|CX489|air\.example|Q2XZ91|B5/);
+    const replies = JSON.stringify([
+      await invoke(alice, 'get_itinerary'),
+      result,
+      await history(alice),
+    ]);
+    expect(replies).not.toMatch(/ticketDetails|ticketFields|"gate":|CX489|air\.example|Q2XZ91/);
+    expect(replies).not.toContain(gate);
   });
 
   it.each([
@@ -1200,9 +1382,11 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
 
   it.each([
     ['identical', { status: 'applied' }],
+    ['trip dates changed after commit', { status: 'applied' }],
     ['changed input', { status: 'failed', error: 'REQUEST_ID_REUSED' }],
     ['different request', { status: 'conflict', error: 'RESOURCE_CHANGED' }],
     ['revoked grant', { status: 'failed', error: 'NOT_FOUND' }],
+    ['reset password', { status: 'failed', error: 'NOT_FOUND' }],
     ['lost admin role', { status: 'failed', error: 'NOT_FOUND' }],
   ] as const)(
     'checks an itinerary commit between lookup and preview (%s)',
@@ -1210,32 +1394,102 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       const [day] = itineraryBatch().days;
       const send = (item: typeof day) =>
         invoke(alice, 'append_itinerary_batch', { ...dates, days: [item] });
-      const limit = grants.withinLimit;
-      // Let the first writer finish after the retry missed the request but before it reads the day.
-      const overlap = vi.spyOn(grants, 'withinLimit').mockImplementationOnce(async (...args) => {
-        expect(await send(day)).toMatchObject({ status: 'applied' });
-        if (scenario === 'revoked grant')
-          await grants.revokeGrant(db, alice.actorId, alice.grantId);
-        if (scenario === 'lost admin role')
-          await db
-            .collection('trips')
-            .updateOne({ _id: trip }, { $set: { 'members.0.role': 'member' } });
-        return limit(...args);
-      });
-      try {
-        const result = await send({
+      const retry = () =>
+        send({
           ...day,
           ...(scenario === 'changed input' && { dayTitle: 'Changed' }),
           ...(scenario === 'different request' && { requestId: randomUUID() }),
         });
-        expect(result).toMatchObject({ results: [expected] });
-      } finally {
-        overlap.mockRestore();
-      }
+      const result = await duringRetry(retry, async () => {
+        expect(await send(day)).toMatchObject({ status: 'applied' });
+        if (scenario === 'trip dates changed after commit')
+          await db
+            .collection('trips')
+            .updateOne({ _id: trip }, { $set: { endDate: new Date('2027-03-03') } });
+        if (scenario === 'revoked grant')
+          await grants.revokeGrant(db, alice.actorId, alice.grantId);
+        if (scenario === 'reset password')
+          await db
+            .collection('users')
+            .updateOne({ _id: new mongo.ObjectId(alice.actorId) }, { $inc: { authVersion: 1 } });
+        if (scenario === 'lost admin role')
+          await db
+            .collection('trips')
+            .updateOne({ _id: trip }, { $set: { 'members.0.role': 'member' } });
+      });
+      expect(result).toMatchObject({ results: [expected] });
       expect(await webDays()).toMatchObject([{ activities: [{ title: 'Flight' }] }]);
       expect(await db.collection('mcpitinerarydrafts').countDocuments({ tripId })).toBe(1);
     }
   );
+
+  it.each([true, false])(
+    'never switches an in-flight request between review and direct mode (direct first: %s)',
+    async (direct) => {
+      const [day] = itineraryBatch().days;
+      const send = (apply: boolean) =>
+        invoke(alice, apply ? 'append_itinerary_batch' : 'propose_itinerary_batch', {
+          ...dates,
+          days: [day],
+        });
+      const result = await duringRetry(
+        () => send(!direct),
+        async () => {
+          expect(await send(direct)).toMatchObject({ status: direct ? 'applied' : 'pending' });
+        }
+      );
+      expect(result).toMatchObject({ results: [{ status: 'failed', error: 'REQUEST_ID_REUSED' }] });
+      expect(await db.collection('mcpitinerarydrafts').countDocuments({ tripId })).toBe(1);
+      expect(await webDays()).toHaveLength(direct ? 1 : 0);
+    }
+  );
+
+  it('recovers the last admitted itinerary request at the quota boundary without admitting a new one', async () => {
+    await withLastSlot('itinerary', async () => {
+      const [first, second] = itineraryBatch().days;
+      const send = () => invoke(alice, 'append_itinerary_batch', { ...dates, days: [first] });
+      const result = await duringRetry(send, async () => {
+        expect(await send()).toMatchObject({ status: 'applied' });
+      });
+      expect(result).toMatchObject({
+        results: [{ status: 'applied', requestId: first.requestId }],
+      });
+      expect(
+        await invoke(alice, 'append_itinerary_batch', { ...dates, days: [second] })
+      ).toMatchObject({
+        results: [{ status: 'failed', error: 'RATE_LIMITED' }],
+      });
+      expect(await webDays()).toHaveLength(1);
+      expect(await history(alice)).toHaveLength(1);
+    });
+  });
+
+  it('never reports success for an unsaved request at the limit and recovers it after commit', async () => {
+    await withLastSlot('itinerary', async () => {
+      const [day] = itineraryBatch().days;
+      const send = () => invoke(alice, 'append_itinerary_batch', { ...dates, days: [day] });
+      const limit = grants.withinLimit;
+      let whilePending: unknown;
+      const paused = vi.spyOn(grants, 'withinLimit').mockImplementationOnce(async (...args) => {
+        const admitted = await limit(...args);
+        // The last slot is taken, but no unique draft or result exists yet.
+        whilePending = await send();
+        return admitted;
+      });
+      try {
+        const applied = await send();
+        expect(applied).toMatchObject({ status: 'applied' });
+        expect(whilePending).toMatchObject({
+          results: [{ status: 'failed', error: 'RATE_LIMITED' }],
+        });
+        expect(await send()).toEqual(applied);
+      } finally {
+        paused.mockRestore();
+      }
+      expect(await webDays()).toMatchObject([{ activities: [{ title: 'Flight' }] }]);
+      expect(await history(alice)).toHaveLength(1);
+    });
+  });
 
   it('recovers a partial overnight batch, then restores one reschedule for both readers', async () => {
     const input = itineraryBatch();
@@ -1252,11 +1506,18 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       results: [{ status: 'applied' }, { status: 'conflict', error: 'ITINERARY_OVERLAP' }],
     });
     expect(await webDays()).toHaveLength(1);
-    for (const result of await Promise.all([submit(input.days), submit(input.days)]))
-      expect(result).toMatchObject({
+    for (const result of await Promise.all([submit(input.days), submit(input.days)])) {
+      expect(result).toEqual({
+        tripId,
         status: 'applied',
-        results: [{ status: 'applied' }, { status: 'applied' }],
+        results: input.days.map(({ date, requestId }) => ({
+          tripId,
+          date,
+          requestId,
+          status: 'applied',
+        })),
       });
+    }
     const days = await webDays();
     expect(days).toMatchObject([
       { activities: [{ title: 'Flight', end_day_offset: 1 }] },
@@ -1794,7 +2055,11 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
   });
 
   it('rolls back both the note and the grant write when the review receipt cannot commit', async () => {
+    const grant = () => db.collection('mcpoauthgrants').findOne({ actorId: bob.actorId });
+    expect(await grant()).not.toHaveProperty('draftFence');
     const pendingNote = await pending(bob, 'note');
+    const beforeReview = await grant();
+    expect(beforeReview).toHaveProperty('draftFence', 1);
     const original = mongo.Collection.prototype.updateOne;
     const fault = vi.spyOn(mongo.Collection.prototype, 'updateOne').mockImplementation(function (
       this: mongo.Collection,
@@ -1809,12 +2074,11 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       fault.mockRestore();
     }
     expect(await db.collection('notes').countDocuments({ trip })).toBe(0);
-    expect(
-      await db.collection('mcpoauthgrants').findOne({ actorId: bob.actorId })
-    ).not.toHaveProperty('draftFence');
+    expect(await grant()).toEqual(beforeReview);
     expect(await pendingNote.read(bob)).toMatchObject({ status: 'pending' });
     expect(await history(bob)).toHaveLength(0);
     expect(await pendingNote.apply()).toBe('applied');
+    expect(await grant()).toHaveProperty('draftFence', 2);
     expect(await db.collection('notes').countDocuments({ trip })).toBe(1);
   });
 
@@ -2433,17 +2697,10 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       const requestId = randomUUID();
       const send = () =>
         invoke(bob, 'create_' + kind, { requestId, expectedRevision, ...proposal });
-      // Both calls miss the initial request lookup. Let one commit before the other reads the list.
-      const limit = grants.withinLimit;
-      const overlap = vi.spyOn(grants, 'withinLimit').mockImplementationOnce(async (...args) => {
+      const result = await duringRetry(send, async () => {
         expect(await send()).toMatchObject({ requestId, status: 'applied' });
-        return limit(...args);
       });
-      try {
-        expect(await send()).toMatchObject({ requestId, status: 'applied' });
-      } finally {
-        overlap.mockRestore();
-      }
+      expect(result).toMatchObject({ requestId, status: 'applied' });
       const changed = kind === 'note' ? { text: 'Bus' } : { title: 'Trip', items: ['Camera'] };
       expect(
         await invoke(bob, 'create_' + kind, { requestId, expectedRevision, ...changed })
@@ -2452,6 +2709,62 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       expect(await history(bob)).toMatchObject([{ source: kind, status: 'applied', direct: true }]);
     }
   );
+
+  it.each([
+    'set_my_budget',
+    'create_virtual_member',
+    'update_trip',
+    'update_expense',
+    'record_repayment',
+  ] as const)('replays a direct %s committed before the revision check', async (tool) => {
+    const version = async (read: string) => revision.parse(await invoke(alice, read)).revision;
+    const requestId = randomUUID();
+    const baseCurrency = 'TWD';
+    async function input() {
+      switch (tool) {
+        case 'set_my_budget':
+          return {
+            requestId,
+            expectedRevision: await version('get_my_budget'),
+            baseCurrency,
+            setTotal: 1200,
+          };
+        case 'create_virtual_member':
+          return {
+            requestId,
+            expectedRevision: await version('list_members'),
+            displayName: 'Charlie',
+          };
+        case 'update_trip':
+          return {
+            requestId,
+            expectedRevision: await version('get_trip_settings'),
+            changes: { name: 'Kyoto winter' },
+          };
+        case 'update_expense':
+          return (await linkedExpense()).update({ mode: 'basic', description: 'New pass' });
+        case 'record_repayment':
+          await sharedPurchase(80);
+          return {
+            requestId,
+            expectedRevision: await version('get_settlement'),
+            baseCurrency,
+            fromId: bob.actorId,
+            toId: alice.actorId,
+            amount: 40,
+          };
+      }
+    }
+    const args = await input();
+    const send = () => invoke(alice, tool, args);
+    const initial = await history(alice);
+    const expected = { requestId: args.requestId, status: 'applied', tripId };
+    const result = await duringRetry(send, async () => {
+      expect(await send()).toEqual(expected);
+    });
+    expect(result).toEqual(expected);
+    expect(await history(alice)).toHaveLength(initial.length + 1);
+  });
 
   it('rechecks the grant when a revocation commits during a checklist confirmation', async () => {
     const list = await pending(bob, 'checklist');

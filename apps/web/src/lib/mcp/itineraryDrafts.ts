@@ -1,8 +1,10 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { dayChanges, batchChanges, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
+import { requestGuard } from './insertOnce';
 import {
   editScope,
   editScopes,
@@ -183,12 +185,13 @@ async function calendar(
     )
     .toArray();
 }
+type Preview = { rows: Row[] } | { error: string };
 export function inspectProposal(
   proposal: ItineraryProposal,
   dates: DayDates,
   days: CalendarDay[],
   previewDays = proposal.days
-) {
+): Preview {
   if (!datesMatch(proposal, dates)) return { error: 'TRIP_DATES_CHANGED' } as const;
   const rows: Row[] = [];
   for (const day of proposal.days) {
@@ -224,9 +227,9 @@ function previewEdits(
   dates: DayDates,
   calendar: EditSource[],
   grantId: string
-) {
+): Preview {
   const plan = planEdits(proposal, dates, calendar, undefined, grantId);
-  if ('error' in plan) return { error: plan.error };
+  if (!('days' in plan) || !plan.days) return { error: plan.error };
   const rows: Row[] = plan.days.map((day) => ({
     date: day.edit.date,
     updateId: randomUUID(),
@@ -306,8 +309,10 @@ export async function itineraryDraftTool(
     )
   )
     return hidden;
-  const access = await draftGrant(db, config, 'itinerary', { ...ref, direct }, undefined, extras);
-  if (!access || !(await memberTrips(db, actorId, [tripId]))[0]?.isAdmin) return hidden;
+  const authorize = (options?: TransactionOptions) =>
+    draftGrant(db, config, 'itinerary', { ...ref, direct }, options, extras);
+  const access = await authorize();
+  if (!access) return hidden;
   async function receipts(row: Draft) {
     if (
       !row.ticketReceipts?.length ||
@@ -379,8 +384,9 @@ export async function itineraryDraftTool(
   const lookup = () => drafts(db).findOne({ _id, ...ref });
   const previous = await lookup();
   if (previous) return response(previous);
+  const guard = requestGuard(db, lookup, authorize, response);
   if (!(await withinLimit(db, 'itinerary:' + actorId + ':' + clientId, 20)))
-    return { error: 'RATE_LIMITED' };
+    return guard.recover('RATE_LIMITED');
   const { readItineraryAdmin } = await import('@/lib/itineraryWrite');
   const preview = await readItineraryAdmin(db, actorId, tripId, async (_, parent, options) => {
     const days = await calendar(
@@ -393,16 +399,8 @@ export async function itineraryDraftTool(
       ? previewEdits(proposal, datesOf(parent), days, grantId)
       : inspectProposal(proposal, datesOf(parent), days, previewDays);
   });
-  if (!('rows' in preview) || !preview.rows) {
-    if (direct && preview.error === 'RESOURCE_CHANGED') {
-      // An identical write may have committed since lookup. Reuse the normal
-      // input check and transaction-local authorization before returning its result.
-      const concurrent = await lookup();
-      if (concurrent) return response(concurrent);
-    }
-    return { error: preview.error };
-  }
-  if (direct && preview.rows.some((r) => r.overlap)) return { error: 'ITINERARY_OVERLAP' };
+  if ('error' in preview) return guard.recover(preview.error);
+  if (direct && preview.rows.some((r) => r.overlap)) return guard.recover('ITINERARY_OVERLAP');
   const now = Date.now();
   const expiresAt = new Date(Math.min(now + dayMs, access.expiresAt.getTime()));
   const uploadIds = proposalUploadIds(proposal);
@@ -425,7 +423,7 @@ export async function itineraryDraftTool(
     'itinerary',
     uploadIds,
     (value, options) => drafts(db).insertOne(value, options),
-    lookup
+    guard
   );
   return 'error' in stored ? stored : response(stored);
 }

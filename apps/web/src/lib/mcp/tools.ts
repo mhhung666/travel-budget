@@ -723,8 +723,8 @@ export async function callTool(
       });
       if ('error' in data && data.error) return toolError(data.error);
       return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
-    } catch {
-      return toolError('DRAFT_FAILED');
+    } catch (error) {
+      return toolError(mutationFailure(error, false));
     }
   }
   if (

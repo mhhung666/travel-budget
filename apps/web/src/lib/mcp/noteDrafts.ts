@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { mongo } from 'mongoose';
@@ -10,7 +11,7 @@ import { hasScope, mutationScope, type OAuthGrant } from './access';
 import { auditChanges, type ActivityChange, type Audit } from './activityChanges';
 import { directResult, operationIdentity } from './direct';
 import { collectionPage } from './collectionPage';
-import { insertOnce } from './insertOnce';
+import { requestGuard } from './insertOnce';
 import {
   MAX_NOTES_PER_TRIP,
   noteCreateProposal,
@@ -115,8 +116,10 @@ export async function noteDraftTool(
   const needed = mutationScope('notes', direct);
   if (!config || !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, needed)))
     return hidden;
-  const access = await draftGrant(db, config, 'notes', { ...ref, direct });
-  if (!access || !(await memberTrips(db, actorId, [tripId])).length) return hidden;
+  const authorize = (options?: TransactionOptions) =>
+    draftGrant(db, config, 'notes', { ...ref, direct }, options);
+  const access = await authorize();
+  if (!access) return hidden;
 
   if ('draftId' in input) {
     const found = await drafts(db).findOne({ ...ref, _id: input.draftId });
@@ -131,25 +134,21 @@ export async function noteDraftTool(
     return summary(row, config.issuer);
   };
   const lookup = () => drafts(db).findOne({ _id, ...ref });
-  // An identical write may commit between the initial lookup and the resource read.
-  const onRevisionMismatch = async () => {
-    const stored = await lookup();
-    return stored ? response(stored) : { error: 'RESOURCE_CHANGED' };
-  };
   const previous = await lookup();
   if (previous) return response(previous);
+  const guard = requestGuard(db, lookup, authorize, response);
   if (!(await withinLimit(db, 'notes:' + actorId + ':' + clientId, 20)))
-    return { error: 'RATE_LIMITED' };
+    return guard.recover('RATE_LIMITED');
 
   const current = await readTripNotes(db, actorId, tripId, getEnv().JWT_SECRET);
   let before: BeforeNote | null = null;
   if (!('noteId' in input)) {
-    if (current.revision !== input.expectedRevision) return onRevisionMismatch();
+    if (current.revision !== input.expectedRevision) return guard.recover('RESOURCE_CHANGED');
     if (current.notes.length >= MAX_NOTES_PER_TRIP) return { error: 'INVALID_ARGUMENTS' };
   } else {
     const target = current.notes.find((n) => n.id === input.noteId);
     if (!target) return hidden;
-    if (target.revision !== input.expectedRevision) return onRevisionMismatch();
+    if (target.revision !== input.expectedRevision) return guard.recover('RESOURCE_CHANGED');
     const textChanged = input.text !== undefined && input.text !== target.text;
     const pinnedChanged = input.pinned !== undefined && input.pinned !== target.pinned;
     if (!textChanged && !pinnedChanged) return { error: 'NO_CHANGES' };
@@ -169,7 +168,9 @@ export async function noteDraftTool(
     expiresAt: new Date(Math.min(now + day, access.expiresAt.getTime())),
     purgeAt: new Date(now + 31 * day),
   };
-  const stored = await insertOnce<Draft>(draft, (value) => drafts(db).insertOne(value), lookup);
+  const stored = await guard.insert(draft, (value, options) =>
+    drafts(db).insertOne(value, options())
+  );
   return response(stored);
 }
 

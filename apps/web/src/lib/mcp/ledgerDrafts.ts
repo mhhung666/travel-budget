@@ -3,6 +3,7 @@ import { ledgerChanges, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
+import { requestGuard } from './insertOnce';
 import { ROUTES } from '@/constants/routes';
 import { getEnv } from '@/lib/env';
 import { withLedgerV2 } from '@/lib/ledger';
@@ -198,8 +199,10 @@ export async function ledgerDraftTool(
         required.every((s) => hasScope(t.scopes, s))
     );
   if (!config || !allowed(extras)) return hidden;
-  const access = await draftGrant(db, config, kind, { ...ref, direct }, undefined, extras);
-  if (!access || !(await memberTrips(db, actorId, [tripId])).length) return hidden;
+  const authorize = (options?: TransactionOptions) =>
+    draftGrant(db, config, kind, { ...ref, direct }, options, extras);
+  const access = await authorize();
+  if (!access) return hidden;
   if ('draftId' in input) {
     const found = await drafts(db).findOne({ ...ref, kind, _id: input.draftId });
     if (!found || found.direct) return hidden;
@@ -232,13 +235,15 @@ export async function ledgerDraftTool(
         ?.preview,
     };
   };
-  const previous = await drafts(db).findOne({ _id, ...ref });
+  const lookup = () => drafts(db).findOne({ _id, ...ref });
+  const previous = await lookup();
   if (previous) return response(previous);
+  const guard = requestGuard(db, lookup, authorize, response);
   if (!(await withinLimit(db, 'ledger:' + actorId + ':' + clientId, 20)))
-    return { error: 'RATE_LIMITED' };
+    return guard.recover('RATE_LIMITED');
   const context = await listMembers(db, actorId, tripId);
   if (context.ledger.baseCurrency !== input.baseCurrency)
-    return { error: 'LEDGER_CURRENCY_MISMATCH' };
+    return guard.recover('LEDGER_CURRENCY_MISMATCH');
   let before: Draft['before'];
   let beforeItineraryDayIds: string[] | undefined;
   const requestedActivity = proposalActivity(input);
@@ -252,27 +257,27 @@ export async function ledgerDraftTool(
       input.expenseId,
       requestedActivity !== undefined
     );
-    if (!current) return hidden;
+    if (!current) return guard.recover('NOT_FOUND');
     if (current.ledger.baseCurrency !== input.baseCurrency)
-      return { error: 'LEDGER_CURRENCY_MISMATCH' };
-    if (current.revision !== input.expectedRevision) return { error: 'RESOURCE_CHANGED' };
+      return guard.recover('LEDGER_CURRENCY_MISMATCH');
+    if (current.revision !== input.expectedRevision) return guard.recover('RESOURCE_CHANGED');
     const { itineraryDayIds: existingDayIds, activityId, ...beforeExpense } = current.expense;
     if (activityId && requestedActivity !== undefined) {
       beforeActivity = await linkedActivity(db, tripId, activityId);
-      if (!beforeActivity) return { error: 'RESOURCE_CHANGED' };
+      if (!beforeActivity) return guard.recover('RESOURCE_CHANGED');
     }
     before = beforeExpense;
     beforeItineraryDayIds = existingDayIds ?? [];
     participants = current.members.map((m) => ({ ...m, isVirtual: m.isVirtual === true }));
   } else if (expense) {
-    if (input.expectedRevision !== context.revision) return { error: 'RESOURCE_CHANGED' };
+    if (input.expectedRevision !== context.revision) return guard.recover('RESOURCE_CHANGED');
   } else {
     const latest = await settlement(db, actorId, tripId);
     if (
       latest.revision !== input.expectedRevision ||
       latest.ledger.baseCurrency !== input.baseCurrency
     )
-      return { error: 'SETTLEMENT_CHANGED' };
+      return guard.recover('SETTLEMENT_CHANGED');
   }
   const operationId = randomUUID();
   const members = participants.map(({ id, displayName, isVirtual }) => ({
@@ -284,13 +289,13 @@ export async function ledgerDraftTool(
     ? await linkedActivity(db, tripId, requestedActivity.activityId)
     : undefined;
   if (requestedActivity && activity?.dayId !== requestedActivity.dayId)
-    return { error: 'RESOURCE_CHANGED' };
+    return guard.recover('RESOURCE_CHANGED');
   const requestedDayIds = proposalItineraryDayIds(input);
   let itineraryDays: StoredDraftItineraryDay[] | undefined;
   let beforeItineraryDays: StoredDraftItineraryDay[] | undefined;
   if (requestedDayIds !== undefined) {
     const resolved = await resolveTripItineraryDays(db, tripId, requestedDayIds, true);
-    if (!resolved) return { error: 'ITINERARY_DAY_NOT_FOUND' };
+    if (!resolved) return guard.recover('ITINERARY_DAY_NOT_FOUND');
     itineraryDays = resolved;
     if (beforeItineraryDayIds?.length) {
       beforeItineraryDays =
@@ -309,7 +314,7 @@ export async function ledgerDraftTool(
       existingExpense &&
       (existingExpense.attachments?.length ?? 0) + uploadIds.length > MAX_ATTACHMENTS_PER_ITEM
     )
-      return { error: 'ATTACHMENT_LIMIT' };
+      return guard.recover('ATTACHMENT_LIMIT');
   }
   if (!prepareProposal(input, members, operationId)) return { error: 'INVALID_ARGUMENTS' };
   const now = Date.now();
@@ -343,7 +348,7 @@ export async function ledgerDraftTool(
     'receipt',
     uploadIds,
     (value, options) => drafts(db).insertOne(value, options),
-    () => drafts(db).findOne({ _id, ...ref })
+    guard
   );
   return 'error' in stored ? stored : response(stored);
 }

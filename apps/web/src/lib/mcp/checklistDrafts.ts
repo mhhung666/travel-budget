@@ -1,3 +1,4 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { mongo } from 'mongoose';
@@ -15,7 +16,7 @@ import { hasScope, mutationScope, type OAuthGrant } from './access';
 import { auditChanges, type ActivityChange, type Audit } from './activityChanges';
 import { directResult, operationIdentity } from './direct';
 import { collectionPage } from './collectionPage';
-import { insertOnce } from './insertOnce';
+import { requestGuard } from './insertOnce';
 import {
   assigneeChange,
   checklistCreateProposal,
@@ -179,8 +180,10 @@ export async function checklistDraftTool(
   const needed = mutationScope('checklists', direct);
   if (!config || !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, needed)))
     return hidden;
-  const access = await draftGrant(db, config, 'checklists', { ...ref, direct });
-  if (!access || !(await memberTrips(db, actorId, [tripId])).length) return hidden;
+  const authorize = (options?: TransactionOptions) =>
+    draftGrant(db, config, 'checklists', { ...ref, direct }, options);
+  const access = await authorize();
+  if (!access) return hidden;
 
   if ('draftId' in input) {
     const found = await drafts(db).findOne({ ...ref, _id: input.draftId });
@@ -195,15 +198,11 @@ export async function checklistDraftTool(
     return summary(row, config.issuer);
   };
   const lookup = () => drafts(db).findOne({ _id, ...ref });
-  // An identical write may commit between the initial lookup and the resource read.
-  const onRevisionMismatch = async () => {
-    const stored = await lookup();
-    return stored ? response(stored) : { error: 'RESOURCE_CHANGED' };
-  };
   const previous = await lookup();
   if (previous) return response(previous);
+  const guard = requestGuard(db, lookup, authorize, response);
   if (!(await withinLimit(db, 'checklists:' + actorId + ':' + clientId, 20)))
-    return { error: 'RATE_LIMITED' };
+    return guard.recover('RATE_LIMITED');
 
   const secret = getEnv().JWT_SECRET;
   const current = await readTripChecklists(db, actorId, tripId, secret);
@@ -212,13 +211,13 @@ export async function checklistDraftTool(
   const memberNames: Record<string, string> = {};
 
   if (!('checklistId' in input)) {
-    if (current.revision !== input.expectedRevision) return onRevisionMismatch();
+    if (current.revision !== input.expectedRevision) return guard.recover('RESOURCE_CHANGED');
     if (current.checklists.length >= MAX_CHECKLISTS_PER_TRIP) return { error: 'INVALID_ARGUMENTS' };
     kind = input.kind;
   } else {
     const target = current.checklists.find((c) => c.id === input.checklistId);
     if (!target) return hidden;
-    if (target.revision !== input.expectedRevision) return onRevisionMismatch();
+    if (target.revision !== input.expectedRevision) return guard.recover('RESOURCE_CHANGED');
     kind = target.kind;
     if (target.items.length + (input.addItems?.length ?? 0) > MAX_CHECKLIST_ITEMS)
       return { error: 'INVALID_ARGUMENTS' };
@@ -289,7 +288,9 @@ export async function checklistDraftTool(
     expiresAt: new Date(Math.min(now + day, access.expiresAt.getTime())),
     purgeAt: new Date(now + 31 * day),
   };
-  const stored = await insertOnce<Draft>(draft, (value) => drafts(db).insertOne(value), lookup);
+  const stored = await guard.insert(draft, (value, options) =>
+    drafts(db).insertOne(value, options())
+  );
   return response(stored);
 }
 

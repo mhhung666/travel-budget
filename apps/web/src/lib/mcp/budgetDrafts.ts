@@ -1,7 +1,8 @@
+import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { randomUUID } from 'node:crypto';
 import type { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
-import { insertOnce } from './insertOnce';
+import { requestGuard } from './insertOnce';
 import { z } from 'zod';
 import {
   budgetV2Input,
@@ -142,8 +143,10 @@ export async function budgetDraftTool(
   const needed = mutationScope('budget', direct);
   if (!config || !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, needed)))
     return hidden;
-  const access = await draftGrant(db, config, 'budget', { ...ref, direct });
-  if (!access || !(await memberTrips(db, actorId, [tripId])).length) return hidden;
+  const authorize = (options?: TransactionOptions) =>
+    draftGrant(db, config, 'budget', { ...ref, direct }, options);
+  const access = await authorize();
+  if (!access) return hidden;
   if ('draftId' in input) {
     const draft = await drafts(db).findOne({ _id: input.draftId, ...ref });
     return draft && !draft.direct ? summary(draft, config.issuer) : hidden;
@@ -160,16 +163,18 @@ export async function budgetDraftTool(
       changes: budgetChanges(row.before, proposal),
     };
   };
-  const existing = await drafts(db).findOne({ _id, ...ref });
+  const lookup = () => drafts(db).findOne({ _id, ...ref });
+  const existing = await lookup();
   if (existing) return response(existing);
+  const guard = requestGuard(db, lookup, authorize, response);
   if (!(await withinLimit(db, 'propose:' + actorId + ':' + clientId, 20)))
-    return { error: 'RATE_LIMITED' };
+    return guard.recover('RATE_LIMITED');
   const context = await readBudget(db, actorId, tripId);
   if (context.ledger.baseCurrency !== proposal.baseCurrency)
-    return { error: 'LEDGER_CURRENCY_MISMATCH' };
-  if (context.revision !== proposal.expectedRevision) return { error: 'RESOURCE_CHANGED' };
+    return guard.recover('LEDGER_CURRENCY_MISMATCH');
+  if (context.revision !== proposal.expectedRevision) return guard.recover('RESOURCE_CHANGED');
   if (!budgetChanges(context.budget, proposal).some((c) => c.from !== c.to))
-    return { error: 'NO_CHANGES' };
+    return guard.recover('NO_CHANGES');
   const now = Date.now();
   const draft: Draft = {
     _id,
@@ -183,10 +188,8 @@ export async function budgetDraftTool(
     expiresAt: new Date(Math.min(now + day, access.expiresAt.getTime())),
     purgeAt: new Date(now + 31 * day),
   };
-  const stored = await insertOnce<Draft>(
-    draft,
-    (value) => drafts(db).insertOne(value),
-    () => drafts(db).findOne({ _id, ...ref })
+  const stored = await guard.insert(draft, (value, options) =>
+    drafts(db).insertOne(value, options())
   );
   return response(stored);
 }

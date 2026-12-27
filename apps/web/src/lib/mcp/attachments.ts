@@ -1,5 +1,5 @@
 import { mongo } from 'mongoose';
-import { withMongoTransaction } from '@/lib/mongoDeadline';
+import { withMongoTransaction, type TransactionOptions } from '@/lib/mongoDeadline';
 import { assertBlobsAvailable, retireUnreferencedBlobs } from '@/lib/blobReferences';
 import { getObjectHeadBytes, headObject, presignGet, presignPut } from '@/lib/storage';
 import { buildObjectKey, RECEIPT_CONTENT_TYPES, validateUpload } from '@/lib/uploads';
@@ -16,9 +16,9 @@ import {
   type AttachmentTarget,
   type StoredDraftAttachment,
 } from './attachmentSchemas';
-import { insertOnce } from './insertOnce';
+import { requestGuard, type RequestGuard } from './insertOnce';
 import { hash, oauthConfig } from './oauth/config';
-import { draftGrant, memberTrips, withinLimit } from './oauth/grants';
+import { draftGrant, withinLimit } from './oauth/grants';
 
 export {
   MAX_ATTACHMENTS_PER_ITEM,
@@ -114,12 +114,13 @@ async function uploadAccess(
   )
     return null;
 
-  const access = await draftGrant(db, config, kind, ref, undefined, attachScope);
-  const [membership] = access ? await memberTrips(db, actorId, [tripId]) : [];
-  if (!access || !membership || (input.target === 'itinerary' && !membership.isAdmin)) return null;
+  const authorize = (options?: TransactionOptions) =>
+    draftGrant(db, config, kind, ref, options, attachScope);
+  const access = await authorize();
+  if (!access) return null;
 
   const _id = 'u_' + hash(JSON.stringify([grantId, tripId, input.target, input.requestId]));
-  return { _id, ref, access };
+  return { _id, ref, access, authorize };
 }
 
 function ticket(row: UploadDoc) {
@@ -143,7 +144,7 @@ export async function prepareAttachmentUpload(db: mongo.Db, grant: OAuthGrant, a
 
   const context = await uploadAccess(db, grant, input);
   if (!context) return hidden;
-  const { _id, ref, access } = context;
+  const { _id, ref, access, authorize } = context;
   const { tripId, actorId, clientId } = ref;
   const issueUrl = async (row: UploadDoc) => {
     if (
@@ -157,9 +158,15 @@ export async function prepareAttachmentUpload(db: mongo.Db, grant: OAuthGrant, a
     if (row.status === 'retired') return { error: 'UPLOAD_EXPIRED' };
     if (row.status !== 'pending') return { error: 'UPLOAD_ALREADY_USED' };
     // Leave two minutes for the PUT before expiry cleanup can retire the key.
-    if (Date.now() + presignLifetimeMs >= row.expiresAt.getTime())
-      return { error: 'UPLOAD_EXPIRED' };
+    const expiresAt = new Date(Date.now() + presignLifetimeMs);
+    if (expiresAt >= row.expiresAt) return { error: 'UPLOAD_EXPIRED' };
     const url = await presignPut('receipts', row.key, row.contentType, { immutable: true });
+    // Signing is asynchronous and outside MongoDB. Do not hand out a new
+    // capability if access was revoked or shortened while we were signing.
+    const current = await authorize();
+    if (!current) return hidden;
+    if (expiresAt >= current.expiresAt || expiresAt.getTime() <= Date.now())
+      return { error: 'UPLOAD_EXPIRED' };
     return {
       ...ticket(row),
       upload: {
@@ -169,16 +176,18 @@ export async function prepareAttachmentUpload(db: mongo.Db, grant: OAuthGrant, a
           'Content-Type': row.contentType,
           'If-None-Match': '*',
         },
-        expiresAt: new Date(Date.now() + presignLifetimeMs).toISOString(),
+        expiresAt: expiresAt.toISOString(),
       },
     };
   };
 
-  const existing = await uploads(db).findOne({ _id, ...ref });
+  const lookup = () => uploads(db).findOne({ _id, ...ref });
+  const existing = await lookup();
   if (existing) return issueUrl(existing);
 
+  const guard = requestGuard(db, lookup, authorize, issueUrl);
   if (!(await withinLimit(db, 'upload:' + actorId + ':' + clientId, 30)))
-    return { error: 'RATE_LIMITED' };
+    return guard.recover('RATE_LIMITED');
 
   const now = Date.now();
   const expiresAt = new Date(Math.min(now + ticketLifetimeMs, access.expiresAt.getTime()));
@@ -198,10 +207,8 @@ export async function prepareAttachmentUpload(db: mongo.Db, grant: OAuthGrant, a
     createdAt: new Date(now),
     expiresAt,
   };
-  const stored = await insertOnce<UploadDoc>(
-    doc,
-    (value) => uploads(db).insertOne(value),
-    () => uploads(db).findOne({ _id, ...ref })
+  const stored = await guard.insert(doc, (value, options) =>
+    uploads(db).insertOne(value, options())
   );
   return issueUrl(stored);
 }
@@ -272,47 +279,33 @@ export async function insertDraftWithUploads<T extends AttachmentDraft>(
   draft: T,
   target: AttachmentTarget,
   uploadIds: readonly string[],
-  insert: (value: T, options?: mongo.InsertOneOptions) => Promise<unknown>,
-  load: () => Promise<T | null>
+  insert: (value: T, options: mongo.InsertOneOptions) => Promise<unknown>,
+  guard: RequestGuard<T>
 ): Promise<T | { error: string }> {
-  if (!uploadIds.length) return insertOnce(draft, insert, load);
+  if (!uploadIds.length)
+    return guard.insert(draft, (value, operation) => insert(value, operation()));
   const { actorId, grantId, clientId, tripId } = draft;
   const ref = { actorId, grantId, clientId, tripId };
   const verified = await verifyUploads(db, ref, target, uploadIds);
   // The original request may have completed since the caller's first lookup.
-  if ('error' in verified) return (await load()) ?? verified;
+  if ('error' in verified) return (await guard.reload()) ?? verified;
   const candidate = { ...draft, attachments: verified.attachments };
   try {
-    return await insertOnce<T>(
-      candidate,
-      (value) =>
-        db.client.withSession((session) =>
-          withMongoTransaction(
-            session,
-            async (_, operation) => {
-              await insert(value, operation());
-              const claimed = await uploads(db).updateMany(
-                {
-                  _id: { $in: [...uploadIds] },
-                  ...ref,
-                  target,
-                  status: 'pending',
-                  expiresAt: { $gt: new Date() },
-                },
-                { $set: { status: 'reserved', draftId: draft._id, expiresAt: draft.expiresAt } },
-                operation()
-              );
-              if (claimed.modifiedCount !== uploadIds.length) throw new UploadConflict();
-            },
-            {
-              readConcern: { level: 'snapshot' },
-              writeConcern: { w: 'majority' },
-              budgetMS: 20_000,
-            }
-          )
-        ),
-      load
-    );
+    return await guard.insert(candidate, async (value, operation) => {
+      await insert(value, operation());
+      const claimed = await uploads(db).updateMany(
+        {
+          _id: { $in: [...uploadIds] },
+          ...ref,
+          target,
+          status: 'pending',
+          expiresAt: { $gt: new Date() },
+        },
+        { $set: { status: 'reserved', draftId: draft._id, expiresAt: draft.expiresAt } },
+        operation()
+      );
+      if (claimed.modifiedCount !== uploadIds.length) throw new UploadConflict();
+    });
   } catch (error) {
     if (error instanceof UploadConflict) return { error: 'UPLOAD_ALREADY_USED' };
     throw error;

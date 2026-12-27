@@ -21,7 +21,7 @@ import { manageTrip, readTripSettings } from '@/lib/tripManagement';
 import { TripWriteError, withTripWriteInDatabase } from '@/lib/tripWriteTransaction';
 import { hasScope, mutationScope, type OAuthGrant } from './access';
 import { directResult } from './direct';
-import { insertOnce } from './insertOnce';
+import { requestGuard } from './insertOnce';
 import { hash, oauthConfig } from './oauth/config';
 import { draftGrant, withinLimit } from './oauth/grants';
 
@@ -174,7 +174,9 @@ export async function tripDraftTool(
   const kind = 'tripId' in input ? 'trip-settings' : 'trip-create';
   const tripId = 'tripId' in input ? input.tripId : null;
   if (!allowed(kind, tripId)) return hidden;
-  const access = await draftGrant(db, config, kind, { ...ref, tripId, direct });
+  const authorize = (options?: TransactionOptions) =>
+    draftGrant(db, config, kind, { ...ref, tripId, direct }, options);
+  const access = await authorize();
   if (!access) return hidden;
   // The request key must survive allocation of a new trip ID.
   const _id = 't_' + hash(JSON.stringify([grantId, input.requestId]));
@@ -193,14 +195,15 @@ export async function tripDraftTool(
   };
   const previous = await load();
   if (previous) return respond(previous);
+  const guard = requestGuard(db, load, authorize, respond);
   if (!(await withinLimit(db, 'trip:' + actorId + ':' + clientId, 20)))
-    return { error: 'RATE_LIMITED' };
+    return guard.recover('RATE_LIMITED');
   let before: Fields | null = null;
   let baseCurrency: string;
   if ('tripId' in input) {
     const current = await getTripSettings(db, actorId, input.tripId);
     if (!current) return hidden;
-    if (current.revision !== input.expectedRevision) return { error: 'RESOURCE_CHANGED' };
+    if (current.revision !== input.expectedRevision) return guard.recover('RESOURCE_CHANGED');
     baseCurrency = current.baseCurrency;
     const { name, description, startDate, endDate, destination } = current;
     before = { name, description, startDate, endDate, destination };
@@ -223,7 +226,10 @@ export async function tripDraftTool(
     expiresAt: new Date(Math.min(now + day, access.expiresAt.getTime())),
     purgeAt: new Date(now + 31 * day),
   };
-  return respond(await insertOnce<Draft>(draft, (value) => drafts(db).insertOne(value), load));
+  const stored = await guard.insert(draft, (value, options) =>
+    drafts(db).insertOne(value, options())
+  );
+  return respond(stored);
 }
 
 export async function pendingTripDrafts(

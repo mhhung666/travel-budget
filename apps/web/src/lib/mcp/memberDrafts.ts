@@ -3,7 +3,7 @@ import { auditChanges, type Audit } from './activityChanges';
 import { randomUUID } from 'node:crypto';
 import type { mongo } from 'mongoose';
 import { directResult, operationIdentity } from './direct';
-import { insertOnce } from './insertOnce';
+import { requestGuard } from './insertOnce';
 import { z } from 'zod';
 import {
   clientRequestIdSchema,
@@ -89,8 +89,10 @@ export async function memberDraftTool(
   const needed = mutationScope('members', direct);
   if (!config || !grant.trips.some((t) => t.tripId === tripId && hasScope(t.scopes, needed)))
     return hidden;
-  const access = await draftGrant(db, config, 'members', { ...ref, direct });
-  if (!access || !(await memberTrips(db, actorId, [tripId]))[0]?.isAdmin) return hidden;
+  const authorize = (options?: TransactionOptions) =>
+    draftGrant(db, config, 'members', { ...ref, direct }, options);
+  const access = await authorize();
+  if (!access) return hidden;
   if ('draftId' in input) {
     const found = await drafts(db).findOne({ ...ref, _id: input.draftId });
     return found && !found.direct ? summary(found, config.issuer) : hidden;
@@ -104,18 +106,20 @@ export async function memberDraftTool(
     if (direct) return directResult(row, await decideMember(db, operationIdentity(row), null));
     return summary(row, config.issuer);
   };
-  const previous = await drafts(db).findOne({ _id, ...ref });
+  const lookup = () => drafts(db).findOne({ _id, ...ref });
+  const previous = await lookup();
   if (previous) return response(previous);
+  const guard = requestGuard(db, lookup, authorize, response);
   if (!(await withinLimit(db, 'members:' + actorId + ':' + clientId, 20)))
-    return { error: 'RATE_LIMITED' };
+    return guard.recover('RATE_LIMITED');
   const context = await listMembers(db, actorId, tripId);
-  if (context.revision !== input.expectedRevision) return { error: 'RESOURCE_CHANGED' };
+  if (context.revision !== input.expectedRevision) return guard.recover('RESOURCE_CHANGED');
   let previousName = null;
   if ('memberId' in input) {
     const target = context.members.find((m) => m.id === input.memberId && m.isVirtual);
     if (!target) return hidden;
     previousName = target.displayName;
-    if (previousName === input.displayName) return { error: 'NO_CHANGES' };
+    if (previousName === input.displayName) return guard.recover('NO_CHANGES');
   }
   const now = Date.now();
   const draft: Draft = {
@@ -130,10 +134,8 @@ export async function memberDraftTool(
     expiresAt: new Date(Math.min(now + day, access.expiresAt.getTime())),
     purgeAt: new Date(now + 31 * day),
   };
-  const stored = await insertOnce<Draft>(
-    draft,
-    (value) => drafts(db).insertOne(value),
-    () => drafts(db).findOne({ _id, ...ref })
+  const stored = await guard.insert(draft, (value, options) =>
+    drafts(db).insertOne(value, options())
   );
   return response(stored);
 }
