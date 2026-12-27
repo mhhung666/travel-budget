@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import { ROUTES } from '@/constants/routes';
 import { TripCardSkeleton } from '@/components/trips/TripCardLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -90,7 +91,6 @@ export function TripsPageSkeleton({ archived = false }: { archived?: boolean }) 
   );
 }
 
-// Tab navigation already held the previous pane during the initial read.
 export function TripDetailSkeleton() {
   return (
     <PageSkeleton immediate className="container mx-auto max-w-3xl px-[min(1rem,5vw)] py-4 sm:px-6">
@@ -111,7 +111,7 @@ export function TripDetailSkeleton() {
 
 export function TripStatsSkeleton() {
   return (
-    <PageSkeleton className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
       <div className="grid gap-4 md:grid-cols-12">
         <div className="space-y-3 rounded-2xl border p-5 md:col-span-5">
           <Skeleton className="h-4 w-1/3" />
@@ -145,7 +145,7 @@ export function TripStatsSkeleton() {
 
 export function AlbumSkeleton() {
   return (
-    <PageSkeleton className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
       <Skeleton className="mb-4 h-11 w-1/3" />
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
         {Array.from({ length: 6 }, (_, i) => (
@@ -158,7 +158,7 @@ export function AlbumSkeleton() {
 
 export function ChecklistsSkeleton() {
   return (
-    <PageSkeleton className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
       <Skeleton className="mb-4 ml-auto h-11 w-1/3" />
       <div className="space-y-3 rounded-xl border p-4">
         <Skeleton className="h-5 w-1/2" />
@@ -173,7 +173,7 @@ export function ChecklistsSkeleton() {
 /** The notes composer and two compact notes, with no itinerary card chrome. */
 export function NotesSkeleton() {
   return (
-    <PageSkeleton className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
       <div className="mb-4 space-y-4 rounded-lg border p-3">
         <Skeleton className="h-4 w-2/5" />
         <div className="flex justify-between">
@@ -194,8 +194,6 @@ export function NotesSkeleton() {
 }
 
 export function SettlementSkeleton() {
-  // Tab navigation has already held the previous page for the initial read.
-  // Show the settlement layout as soon as this pane actually mounts.
   return (
     <PageSkeleton immediate className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
       <Skeleton className="mb-4 ml-auto h-11 w-20 max-w-full" />
@@ -279,6 +277,28 @@ export function ItinerarySkeleton() {
       </div>
     </PageSkeleton>
   );
+}
+
+// Keep the first click, route fallback and data-read placeholders in sync.
+export function tripTabSkeleton(id: string, path: string) {
+  switch (path) {
+    case ROUTES.TRIP_DETAIL(id):
+      return <ItinerarySkeleton />;
+    case ROUTES.TRIP_CHECKLISTS(id):
+      return <ChecklistsSkeleton />;
+    case ROUTES.TRIP_EXPENSES(id):
+      return <TripDetailSkeleton />;
+    case ROUTES.TRIP_STATS(id):
+      return <TripStatsSkeleton />;
+    case ROUTES.TRIP_ALBUM(id):
+      return <AlbumSkeleton />;
+    case ROUTES.TRIP_SETTLEMENT(id):
+      return <SettlementSkeleton />;
+    case ROUTES.TRIP_NOTES(id):
+      return <NotesSkeleton />;
+    default:
+      return null;
+  }
 }
 
 export function TripSettingsSkeleton() {

@@ -17,6 +17,10 @@ it.each([
   ['/trips/test/', 'max-w-4xl'],
   ['/trips/test/expenses/', 'max-w-3xl'],
   ['/trips/test/settlement', 'max-w-6xl'],
+  ['/trips/test/stats', 'max-w-6xl'],
+  ['/trips/test/notes', 'max-w-3xl'],
+  ['/trips/test/checklists', 'max-w-3xl'],
+  ['/trips/test/album', 'max-w-6xl'],
   ['/stats', 'max-w-7xl'],
   ['/stats/', 'max-w-7xl'],
   ['/settings', 'max-w-2xl'],
@@ -38,7 +42,7 @@ it.each(['/trips', '/trips/'])('shows trip cards immediately on return to %s', (
   expect(screen.queryByRole('link')).toBeNull();
 });
 
-it.each(['/trips/test/stats', '/trips/test/notes', '/settings/assistants'])(
+it.each(['/trips/test/activity', '/trips/test/settings', '/settings/assistants'])(
   'keeps the usual delayed fallback for %s',
   (pathname) => {
     path.mockReturnValue(pathname);

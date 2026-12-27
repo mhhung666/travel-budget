@@ -5,12 +5,10 @@ import { ROUTES } from '@/constants/routes';
 import { tripIdFromPath } from '@/lib/quickAdd';
 import { MapSkeleton } from '@/components/map/MapSkeleton';
 import {
-  ItinerarySkeleton,
+  tripTabSkeleton,
   RouteSkeleton,
   SettingsMenuSkeleton,
-  SettlementSkeleton,
   StatsDashboardSkeleton,
-  TripDetailSkeleton,
   TripsPageSkeleton,
 } from '@/components/skeletons';
 
@@ -22,10 +20,6 @@ export default function Loading() {
   if (path === ROUTES.SETTINGS) return <SettingsMenuSkeleton />;
   if (path === ROUTES.STATS) return <StatsDashboardSkeleton />;
   const tripId = tripIdFromPath(path);
-  if (tripId) {
-    if (path === ROUTES.TRIP_DETAIL(tripId)) return <ItinerarySkeleton />;
-    if (path === ROUTES.TRIP_EXPENSES(tripId)) return <TripDetailSkeleton />;
-    if (path === ROUTES.TRIP_SETTLEMENT(tripId)) return <SettlementSkeleton />;
-  }
+  if (tripId) return tripTabSkeleton(tripId, path) ?? <RouteSkeleton />;
   return <RouteSkeleton />;
 }

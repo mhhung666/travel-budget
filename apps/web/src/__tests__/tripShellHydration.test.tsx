@@ -8,6 +8,7 @@ import { expect, it, vi } from 'vitest';
 import { TripSpaceShell } from '@/components/trips/space/TripSpaceShell';
 import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
 import { useDialog } from '@/hooks/useDialog';
+import * as tripNavigation from '@/hooks/queries/useTripTabNavigation';
 import { useTripSpace } from '@/hooks/useTripSpace';
 import { usePathname } from '@/i18n/navigation';
 import { tripKeys } from '@/hooks/queries/keys';
@@ -252,6 +253,46 @@ function renderMemberShell(
 
   return { view, queryClient };
 }
+
+it.each(['stats', 'settlement', 'expenses', 'album', 'checklists', 'notes'])(
+  'immediately previews the requested %s pane without unmounting the previous one',
+  (tab) => {
+    const navigation = vi.spyOn(tripNavigation, 'useTripTabNavigation');
+    navigation.mockReturnValue({ navigate: vi.fn(), pendingHref: '/trips/t1/' + tab });
+    const { view, queryClient } = renderMemberShell(true, true, 1);
+    try {
+      expect(!!view.container.querySelector('.trip-summary')).toBe(tab !== 'stats');
+      const previous = screen.getByText('Record Tokyo');
+      expect(previous.closest('[inert]')).toHaveClass('opacity-0');
+      const preview = view.container.querySelector('.page-placeholder');
+      expect(preview).toHaveAttribute('data-immediate');
+      expect(preview?.parentElement).toHaveAttribute('aria-hidden', 'true');
+      const pending = view.container.querySelector('.trip-tab-pending');
+      expect(pending?.closest('a')).toHaveAttribute('href', '/trips/t1/' + tab);
+      expect(view.container.querySelector('[aria-current="page"]')).toHaveAttribute(
+        'href',
+        '/trips/t1'
+      );
+
+      navigation.mockReturnValue({ navigate: vi.fn(), pendingHref: undefined });
+      view.rerender(
+        <QueryClientProvider client={queryClient}>
+          <TripSpaceShell tripId="t1">
+            <ActivityTrigger />
+          </TripSpaceShell>
+        </QueryClientProvider>
+      );
+      expect(view.container.querySelector('.page-placeholder')).toBeNull();
+      expect(view.container.querySelector('.trip-summary')).toBeVisible();
+      expect(screen.getByText('Record Tokyo')).toBe(previous);
+      expect(previous.closest('[inert]')).toBeNull();
+    } finally {
+      view.unmount();
+      queryClient.clear();
+      navigation.mockRestore();
+    }
+  }
+);
 
 it.each([
   [1, null, false],

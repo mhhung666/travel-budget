@@ -98,11 +98,8 @@ it.each([
   const name = tab === 'map' ? 'loadingData' : 'loading';
   const placeholder = screen.getByRole('status', { name });
   expect(placeholder).toBeVisible();
-  if (tab === 'map') expect(placeholder).toHaveAttribute('data-immediate', 'true');
-  if (tab === 'expense') {
-    expect(placeholder).toHaveAttribute('data-immediate', 'true');
-    expect(placeholder.querySelector('[aria-hidden]')).toBeVisible();
-  }
+  expect(placeholder).toHaveAttribute('data-immediate', 'true');
+  expect(placeholder.querySelector('[aria-hidden]')).toBeVisible();
   reads.rows.mockReturnValue({
     data: undefined,
     isFetching: true,

@@ -1,10 +1,12 @@
 'use client';
+import { NavigationPreview } from '@/components/common/NavigationPreview';
+import { tripTabSkeleton } from '@/components/skeletons';
 import { TripRefreshIndicator } from './TripRefreshIndicator';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { QueryFeedbackGroup } from '@/components/common/QueryFeedback';
 import { QueryReadDialog } from '@/components/common/QueryReadDialog';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLinkStatus } from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
@@ -193,10 +195,12 @@ export function TripSpaceShell({
   const [isCompact, setIsCompact] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const compactAt = useRef(64);
+  // Size the summary for the visible pane before the route commits.
+  const visiblePane = pendingHref ?? pathname;
   const isFinancialContext =
-    pathname.startsWith(ROUTES.TRIP_EXPENSES(tripId)) ||
-    pathname.startsWith(ROUTES.TRIP_SETTLEMENT(tripId)) ||
-    pathname.startsWith(ROUTES.TRIP_STATS(tripId));
+    visiblePane.startsWith(ROUTES.TRIP_EXPENSES(tripId)) ||
+    visiblePane.startsWith(ROUTES.TRIP_SETTLEMENT(tripId)) ||
+    visiblePane.startsWith(ROUTES.TRIP_STATS(tripId));
 
   useEffect(() => {
     // 進出門檻差需大於收合高度，避免短頁在捲動位置被夾回來時反覆切換。
@@ -214,7 +218,9 @@ export function TripSpaceShell({
   // 例如行程頁的日期快速切換，讓它貼在頁首下緣。
   const rootRef = useRef<HTMLDivElement>(null);
   const stickyHeaderRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // A pending tab may add or remove the summary. Measure it before paint,
+  // with ResizeObserver covering subsequent changes within the same pane.
+  useLayoutEffect(() => {
     const root = rootRef.current;
     const header = stickyHeaderRef.current;
     if (!root || !header || typeof ResizeObserver === 'undefined') return;
@@ -248,7 +254,7 @@ export function TripSpaceShell({
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, []);
+  }, [visiblePane]);
 
   const openAddExpense = addExpenseDialog.openDialog;
   const openBudget = isMember ? budgetDialog.openDialog : undefined;
@@ -298,7 +304,7 @@ export function TripSpaceShell({
   // On solo Analysis the headline already includes the share. Budget
   // progress and a second currency still have their own meaning.
   const hideRepeatedShare =
-    pathname === ROUTES.TRIP_STATS(tripId) && memberCount === 1 && estimate?.spent == null;
+    visiblePane === ROUTES.TRIP_STATS(tripId) && memberCount === 1 && estimate?.spent == null;
   const showBudgetSummary =
     !hideRepeatedShare || total !== null || !!trip?.budget?.categories?.length;
   const overBudget = total !== null && totalSpent > total;
@@ -616,22 +622,27 @@ export function TripSpaceShell({
           </div>
 
           <div className="relative flex-1">
-            <QueryFeedbackGroup>
-              <QueryStatus
-                query={
-                  mounted
-                    ? shellQuery
-                    : {
-                        data: undefined,
-                        isFetching: true,
-                        refetch: shellQuery.refetch,
-                      }
-                }
-              />
-              {/* The shell and the itinerary can fail on the same cold read.
+            <NavigationPreview
+              tripTab
+              preview={pendingHref && tripTabSkeleton(tripId, pendingHref)}
+            >
+              <QueryFeedbackGroup>
+                <QueryStatus
+                  query={
+                    mounted
+                      ? shellQuery
+                      : {
+                          data: undefined,
+                          isFetching: true,
+                          refetch: shellQuery.refetch,
+                        }
+                  }
+                />
+                {/* The shell and the itinerary can fail on the same cold read.
                   Offer a single retry, keeping cached pages visible on refresh. */}
-              {(!mounted || !shellQuery.isError || !!trip || shellQuery.isPaused) && children}
-            </QueryFeedbackGroup>
+                {(!mounted || !shellQuery.isError || !!trip || shellQuery.isPaused) && children}
+              </QueryFeedbackGroup>
+            </NavigationPreview>
           </div>
 
           {/* 空間層級 Dialogs：新增支出（旅行內 CTA／工具列共用）、預算 */}

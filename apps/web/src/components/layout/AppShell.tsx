@@ -1,5 +1,6 @@
 'use client';
 
+import { NavigationPreview } from '@/components/common/NavigationPreview';
 import { TravelIcon } from '@/components/TravelIcon';
 import { ExpenseDraftRecovery } from '@/components/expenses/ExpenseDraftRecovery';
 import { useState } from 'react';
@@ -290,21 +291,7 @@ export function AppShell({
       <PageNavigation value={open}>
         <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8">
           {user && <ExpenseDraftRecovery />}
-          {preview && (
-            <div className="sticky top-[calc(3.5rem+max(var(--offline-inset,0px),env(safe-area-inset-top)))] z-10 h-0 md:top-[calc(4rem+var(--offline-inset,0px))]">
-              {preview}
-            </div>
-          )}
-          {/* Keep scroll geometry and form state until the router commits.
-              Opacity on the whole layer avoids inherited visibility transitions. */}
-          <div
-            inert={!!preview}
-            className={
-              preview ? 'pointer-events-none opacity-0 transition-none' : 'contents transition-none'
-            }
-          >
-            {children}
-          </div>
+          <NavigationPreview preview={preview}>{children}</NavigationPreview>
         </main>
 
         {/* 底部分頁列的分頁皆需登入，訪客不顯示。 */}
