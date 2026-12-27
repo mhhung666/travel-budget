@@ -14,7 +14,8 @@ type MapStep = 'loadingData' | 'loadingTrips' | 'loadingLayer' | 'loadingCanvas'
 export function MapCanvasSkeleton({ step = 'loadingCanvas' }: { step?: MapStep }) {
   const t = useTranslations('map');
   const online = useOnlineStatus();
-  const { track, slow } = useContext(MapWait);
+  const { track, slow, reloading, reload } = useContext(MapWait);
+  const canReload = slow && online && !reloading;
   const stage = step === 'loadingData' ? 1 : step === 'loadingCanvas' ? 3 : 2;
 
   return (
@@ -47,9 +48,9 @@ export function MapCanvasSkeleton({ step = 'loadingCanvas' }: { step?: MapStep }
             ))}
           </div>
           <p className="font-medium">{t(step)}</p>
-          {slow && online && <p className="text-muted-foreground">{t('slowLoading')}</p>}
+          {canReload && <p className="text-muted-foreground">{t('slowLoading')}</p>}
         </div>
-        {slow && online && (
+        {canReload && (
           <Button
             type="button"
             variant="outline"
@@ -60,7 +61,7 @@ export function MapCanvasSkeleton({ step = 'loadingCanvas' }: { step?: MapStep }
                 event.currentTarget.scrollIntoView({ block: 'center', behavior: 'instant' });
               }
             }}
-            onClick={() => window.location.reload()}
+            onClick={reload}
           >
             {t('reloadMap')}
           </Button>

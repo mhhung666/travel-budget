@@ -19,20 +19,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = result.success ? result.data : null;
 
   return (
-    <AppShell
-      user={
-        user
-          ? {
-              id: user.id,
-              username: user.username,
-              display_name: user.display_name,
-              email: user.email,
-              avatar_url: user.avatar_url,
-            }
-          : null
-      }
-    >
-      <MapLoadingBoundary>{children}</MapLoadingBoundary>
-    </AppShell>
+    <MapLoadingBoundary>
+      <AppShell
+        user={
+          user
+            ? {
+                id: user.id,
+                username: user.username,
+                display_name: user.display_name,
+                email: user.email,
+                avatar_url: user.avatar_url,
+              }
+            : null
+        }
+      >
+        {children}
+      </AppShell>
+    </MapLoadingBoundary>
   );
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { useContext } from 'react';
+import { MapWait } from '@/components/map/MapLoadingBoundary';
 import { ClientQueryBoundary } from '@/components/common/ClientQueryBoundary';
 import { MapSkeleton } from '@/components/map/MapSkeleton';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -11,6 +13,10 @@ import { QueryFeedback, QueryFeedbackGroup } from '@/components/common/QueryFeed
 
 // 登入守衛與 user 注入由 (app)/layout.tsx 的 App Shell 處理。
 export default function MapPage() {
+  // Detach query observers on explicit reload. Otherwise a cancelled action
+  // can retry in WebKit before the replacement document has arrived.
+  const { reloading } = useContext(MapWait);
+  if (reloading) return <MapSkeleton />;
   return (
     <ClientQueryBoundary fallback={<MapSkeleton />}>
       <MapContent />
@@ -33,7 +39,14 @@ function MapContent() {
         isPaused={query.isPaused}
         onRetry={() => void query.refetch()}
       />
-      {(hasTrips || loading) && <TripMapView trips={query.data ?? []} loading={loading} error="" />}
+      {(hasTrips || loading) && (
+        <TripMapView
+          trips={query.data ?? []}
+          loading={loading}
+          refreshingTrips={query.isFetching}
+          error=""
+        />
+      )}
     </QueryFeedbackGroup>
   );
 }

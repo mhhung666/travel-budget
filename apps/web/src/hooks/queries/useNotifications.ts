@@ -1,7 +1,9 @@
 'use client';
 import { unwrapActionResult } from '@/lib/actionQuery';
 
-import { useDeferredValue, useEffect } from 'react';
+import { useContext, useDeferredValue, useEffect } from 'react';
+import { MapWait } from '@/components/map/MapLoadingBoundary';
+import { ROUTES } from '@/constants/routes';
 import {
   useIsFetching,
   useIsRestoring,
@@ -31,20 +33,25 @@ import { notificationKeys, tripKeys } from './keys';
 export function useUnreadNotificationCount(enabled = true) {
   // The first trip read resolves membership before the remaining tab reads
   // can start. Let those reads enter the serial action queue before the badge.
-  const tripId = tripIdFromPath(usePathname());
+  const path = usePathname();
+  const tripId = tripIdFromPath(path);
+  const map = useContext(MapWait);
   const openingTrip =
     useIsFetching({
       queryKey: tripKeys.shell(tripId ?? ''),
       predicate: (query) => query.state.data === undefined,
     }) > 0;
   const ready = useDeferredValue(!useIsRestoring(), false);
+  // During a slow map read a queued badge request could start in an
+  // unloading document. Explicitly opening the inbox is still independent.
+  const openingMap = path === ROUTES.MAP && (!ready || map.waiting);
   return useQuery({
     queryKey: notificationKeys.unreadCount,
     queryFn: async (): Promise<number> => {
       const res = await getUnreadNotificationCount();
       return unwrapActionResult(res).count;
     },
-    enabled: enabled && (!tripId || (ready && !openingTrip)),
+    enabled: enabled && !openingMap && (!tripId || (ready && !openingTrip)),
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     staleTime: 30_000,

@@ -64,10 +64,11 @@ function MapLayout({
 interface TripMapViewProps {
   trips: TripWithMembers[];
   loading: boolean;
+  refreshingTrips?: boolean;
   error: string;
 }
 
-export default function TripMapView({ trips, loading, error }: TripMapViewProps) {
+export default function TripMapView({ trips, loading, refreshingTrips, error }: TripMapViewProps) {
   const t = useTranslations('map');
   const tCollections = useTranslations('collections');
   const locale = useLocale();
@@ -90,14 +91,17 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   // 行程日地點同時用於足跡、國家與行程日分布。
   // 目的地與行程地點用同一個「今天」判斷計畫中（伺服器收到的也是這個值）。
   const today = localDateKey();
+  // A server action queued behind a stalled list would start in the old
+  // document during a manual reload. Disabled queries still serve cached data.
+  const canLoadLayer = !loading && !refreshingTrips;
   const visitedQuery = useVisitedPlaces(
-    requested !== 'photos' && requested !== 'flights',
+    canLoadLayer && requested !== 'photos' && requested !== 'flights',
     selectedYear,
     today
   );
   const { data: visited = [] } = visitedQuery;
   // 相片釘點：只在相片模式才查（含 $lookup 關聯行程日，較重）。年份篩選連動。
-  const photosQuery = useMapPhotos(requested === 'photos', selectedYear);
+  const photosQuery = useMapPhotos(canLoadLayer && requested === 'photos', selectedYear);
   // The list and layers can refresh independently. Never keep a removed
   // trip's points, thumbnails or an already-open photo group on screen.
   const tripIds = useMemo(() => new Set(trips.map((trip) => trip.id)), [trips]);
@@ -106,7 +110,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
     [photosQuery.data, tripIds]
   );
   // 飛行航線（旅行成就）：紀錄＋機場目錄都只在飛行模式才抓；登入限定、不進公開分享。
-  const collectionsQuery = useCollections(requested === 'flights');
+  const collectionsQuery = useCollections(canLoadLayer && requested === 'flights');
   const { data: collections } = collectionsQuery;
   const airportsQuery = useAirports(requested === 'flights');
   const { data: airports } = airportsQuery;
@@ -329,7 +333,8 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
 
   // Warm the same chunk as next/dynamic while waiting for the data. Keep the
   // canvas unmounted so no layer, tile or photo requests start speculatively.
-  const waitingForData = loading || (query.data === undefined && query.isFetching);
+  const waitingForData =
+    loading || (query.data === undefined && (refreshingTrips || query.isFetching));
   useEffect(() => {
     if (!waitingForData) return;
     void import('./TripMapCanvas').catch(() => {
