@@ -168,6 +168,18 @@ it.each([
     expect(document.querySelector('.trip-space-header')).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('link', { name: 'tabs.album' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'tabs.notes' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'more' })).toBeEnabled();
+    if (authenticated) {
+      const album = screen.getByText('tabs.album');
+      expect(album).toBeVisible();
+      expect(album).not.toHaveClass('text-transparent');
+      expect(album.closest('[aria-hidden="true"]')).not.toBeNull();
+      expect(album.closest('a,button,[tabindex]')).toBeNull();
+      expect(screen.getByText('tabs.notes')).not.toHaveClass('text-transparent');
+    } else {
+      expect(screen.queryByText('tabs.album')).toBeNull();
+      expect(screen.queryByText('tabs.notes')).toBeNull();
+    }
     expect(screen.queryByText(/452/)).toBeNull();
     expect(client.getQueryData(tripKeys.shell(id))).toBeUndefined();
 

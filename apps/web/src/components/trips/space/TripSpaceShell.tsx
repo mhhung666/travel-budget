@@ -73,13 +73,14 @@ function useBottomControls() {
   return { bottom, toggle };
 }
 
-/**
- * 行程空間殼（trips/[id]/layout.tsx 掛載，換分頁不重繪）：
- * - 手機版通知放在「更多」選單，未讀提示留在頁首。桌機共用 AppShell 的鈴鐺。
- * - 共用一層分頁，保留原網址與分享連結。成員可從標題列開隨手記與成員管理。
- * - 常駐摘要條：我的分攤支出（有個人預算時加進度條），跨分頁常駐。
- * - 新增支出表單留在 shell 層供旅行內操作；跨頁快速記帳由 AppShell 全域入口負責。
- */
+// The pending label and the link must occupy the same slot before and after authorization.
+const tabClass =
+  'relative flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 text-center text-sm font-medium [overflow-wrap:anywhere] md:px-4';
+
+// Two 20px lines plus vertical padding fit without shifting the first row of content.
+const summaryRow =
+  'container mx-auto flex min-h-12 w-full max-w-6xl items-center justify-between gap-x-3 px-4 py-1';
+
 function PendingLink() {
   const t = useTranslations('common');
   return (
@@ -90,6 +91,13 @@ function PendingLink() {
   );
 }
 
+/**
+ * 行程空間殼（trips/[id]/layout.tsx 掛載，換分頁不重繪）：
+ * - 手機版通知放在「更多」選單，未讀提示留在頁首。桌機共用 AppShell 的鈴鐺。
+ * - 共用一層分頁，保留原網址與分享連結。成員可從標題列開隨手記與成員管理。
+ * - 常駐摘要條：我的分攤支出（有個人預算時加進度條），跨分頁常駐。
+ * - 新增支出表單留在 shell 層供旅行內操作；跨頁快速記帳由 AppShell 全域入口負責。
+ */
 export function TripSpaceShell({
   tripId,
   children,
@@ -310,7 +318,7 @@ export function TripSpaceShell({
           ref={inbox?.triggerRef}
           variant="ghost"
           size="icon"
-          className="relative h-11 w-11"
+          className="relative size-11 shrink-0"
           aria-label={inbox?.unread ? tTrip('more') + ' · ' + inbox.label : tTrip('more')}
         >
           <MoreHorizontal className="size-5" />
@@ -425,18 +433,16 @@ export function TripSpaceShell({
                     <>
                       <div
                         aria-hidden
-                        className="trip-members-placeholder grid min-h-11 min-w-11 place-items-center"
+                        className="trip-members-placeholder grid min-h-11 min-w-12 place-items-center"
                       >
                         <Skeleton className="size-6 rounded-full" />
                       </div>
                       <div
                         aria-hidden
-                        className="trip-notes-placeholder flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 text-sm font-medium"
+                        className="trip-notes-placeholder flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 text-sm font-medium text-muted-foreground"
                       >
-                        <Skeleton className="size-5" />
-                        <span className="rounded-md bg-muted text-transparent">
-                          {tTrip('tabs.notes')}
-                        </span>
+                        <NotebookPen className="size-5 shrink-0" />
+                        <span>{tTrip('tabs.notes')}</span>
                       </div>
                     </>
                   )}
@@ -446,7 +452,7 @@ export function TripSpaceShell({
                       prefetch={false}
                       aria-label={membersLabel}
                       title={membersLabel}
-                      className="trip-members-link inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-1 text-sm font-medium hover:bg-muted"
+                      className="trip-members-link inline-flex min-h-11 min-w-12 items-center justify-center gap-1 rounded-full px-1 text-sm font-medium tabular-nums hover:bg-muted"
                     >
                       <UsersRound aria-hidden className="size-5 shrink-0" />
                       <span>{memberCount}</span>
@@ -478,13 +484,13 @@ export function TripSpaceShell({
                 {tabs.map((tab) => {
                   if ('placeholder' in tab && tab.placeholder) {
                     return (
-                      <div
+                      <span
                         key={tab.href}
                         aria-hidden
-                        className="grid min-h-11 min-w-11 place-items-center border-b-2 border-transparent px-2 text-center text-sm font-medium [overflow-wrap:anywhere] md:px-4"
+                        className={cn(tabClass, 'border-transparent text-muted-foreground')}
                       >
-                        <span className="rounded-md bg-muted text-transparent">{tab.label}</span>
-                      </div>
+                        {tab.label}
+                      </span>
                     );
                   }
                   const active =
@@ -498,7 +504,7 @@ export function TripSpaceShell({
                       onNavigate={(event) => navigate(event, tab.href)}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'relative flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 text-center text-sm font-medium [overflow-wrap:anywhere] md:px-4',
+                        tabClass,
                         active
                           ? 'border-primary text-foreground'
                           : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -521,18 +527,17 @@ export function TripSpaceShell({
                   isCompact && !isFinancialContext && 'hidden md:block'
                 )}
               >
-                <div className="container mx-auto flex min-h-11 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1">
-                  <Skeleton className="h-5 w-28 max-w-full bg-muted-foreground/15" />
-                  <Skeleton className="h-5 w-60 max-w-full bg-muted-foreground/15" />
+                <div className={summaryRow}>
+                  <Skeleton className="h-5 w-36 min-w-0 bg-muted-foreground/15" />
+                  <Skeleton className="h-5 w-28 min-w-0 bg-muted-foreground/15" />
                 </div>
-                <Skeleton className="mx-auto h-1 w-[calc(100%-2rem)] max-w-[70rem] bg-muted-foreground/15" />
               </div>
             )}
             {isMember && showBudgetSummary && (
               <div
                 ref={summaryRef}
                 className={cn(
-                  'trip-summary border-t bg-muted/40',
+                  'trip-summary relative border-t bg-muted/40',
                   isCompact && !isFinancialContext && 'hidden md:block'
                 )}
               >
@@ -540,7 +545,10 @@ export function TripSpaceShell({
                   type="button"
                   aria-haspopup="dialog"
                   onClick={() => openBudget?.()}
-                  className="container mx-auto flex min-h-11 w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 text-left text-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [overflow-wrap:anywhere]"
+                  className={cn(
+                    summaryRow,
+                    'flex-wrap text-left text-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [overflow-wrap:anywhere]'
+                  )}
                 >
                   {/* 口徑：每筆支出分攤給本人的金額，不含代墊他人的部分（見結算頁）。 */}
                   {!hideRepeatedShare && (
@@ -582,7 +590,7 @@ export function TripSpaceShell({
                     aria-valuemin={0}
                     aria-valuemax={total}
                     aria-valuenow={Math.min(totalSpent, total)}
-                    className="mx-auto h-1 w-[calc(100%-2rem)] max-w-[70rem] overflow-hidden rounded-full bg-muted"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto h-1 w-[calc(100%-2rem)] max-w-[70rem] overflow-hidden rounded-full bg-muted"
                   >
                     <div
                       className={cn('h-full', overBudget ? 'bg-destructive-text' : 'bg-primary')}
