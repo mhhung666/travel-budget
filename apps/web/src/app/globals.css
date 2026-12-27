@@ -636,8 +636,13 @@
   }
 
   [data-trip-summary] {
-    /* 沒有待收付時仍保留第二列，讓第一列的金額對齊。 */
-    grid-template-rows: minmax(2rem, auto) minmax(1.5rem, auto);
+    /* 分攤 28 + 非同步估算 16，待收付 24。空列也佔位，換行時仍可增高。 */
+    grid-template-rows: minmax(2.75rem, auto) minmax(1.5rem, auto);
+  }
+
+  [data-trip-summary] > div:first-child {
+    /* 估算出現時，第一行的標籤和原幣金額留在原位。 */
+    align-items: baseline;
   }
 
   [data-trip-summary] dd {

@@ -325,8 +325,14 @@ async function checkLargeCardAmounts(card) {
     amounts[1].firstChild.data = '12,879.72 TWD';
     original.after(probe);
     try {
+      const shareTop = amounts[0].getBoundingClientRect().top;
+      const estimate = document.createElement('span');
+      estimate.className = 'block text-xs font-normal';
+      estimate.textContent = '≈ 871.81 USD';
+      amounts[0].append(estimate);
       return (
         probe.getBoundingClientRect().height === height &&
+        amounts[0].getBoundingClientRect().top === shareTop &&
         amounts.every((value) => {
           const label = value.previousElementSibling.getBoundingClientRect();
           const range = document.createRange();
@@ -342,7 +348,7 @@ async function checkLargeCardAmounts(card) {
       probe.remove();
     }
   });
-  assert(fits, 'Larger share and balance should stay beside their labels without growing the card');
+  assert(fits, 'An estimate must not move the original amount or grow a card with a balance');
 }
 
 async function checkSavedToast(page, message) {
