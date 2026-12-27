@@ -228,6 +228,7 @@ async function checkImmediateLayout(page, url) {
   const resume = await pauseActions(page, url);
   // A streamed response can briefly include the next layout in a hidden segment.
   const status = page.locator('.page-placeholder[role=status]:visible');
+  let bounds;
   try {
     await page.goto(url);
     await status.waitFor();
@@ -241,10 +242,12 @@ async function checkImmediateLayout(page, url) {
       ];
     });
     assert.deepEqual(initial, ['1', '0s', 'none', true], `Show the layout immediately at ${url}`);
+    bounds = await status.boundingBox();
   } finally {
     await resume();
   }
   await status.waitFor({ state: 'hidden' });
+  return bounds;
 }
 
 async function checkBottomControls(page, messages) {
@@ -509,7 +512,12 @@ async function checkTripCreation(page, db, origin, messages, companion, fixture)
   await checkLargeCardAmounts(other);
 
   await page.setViewportSize({ width: 320, height: 736 });
-  await checkImmediateLayout(page, `${origin}/trips/${trip.hashCode}`);
+  const preview = await checkImmediateLayout(page, `${origin}/trips/${trip.hashCode}`);
+  const bottomTabs = await page.locator('.app-tabs').boundingBox();
+  assert(
+    preview.y + preview.height <= bottomTabs.y,
+    'The short itinerary preview should fit above the tabs'
+  );
   await checkBottomControls(page, messages);
   await checkPendingSettlement(page);
   await page.goto(`${origin}/trips/${trip.hashCode}/checklists`);

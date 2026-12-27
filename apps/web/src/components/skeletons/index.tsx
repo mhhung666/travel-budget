@@ -243,35 +243,31 @@ export function SettlementSkeleton() {
 export function ItinerarySkeleton() {
   return (
     <PageSkeleton immediate className="container mx-auto max-w-4xl py-4 px-4 sm:px-6">
-      <div className="mb-3 space-y-3 rounded-xl border bg-card px-[min(1rem,4vw)] py-3">
+      <div className="mb-3 space-y-2 rounded-xl border bg-card px-[min(1rem,4vw)] py-3">
         <div className="flex h-9 items-center justify-between gap-2">
           <Skeleton className="h-4 w-1/2" />
           <Skeleton className="h-6 w-1/4" />
         </div>
-        <div className="space-y-3 border-t pt-4">
-          <Skeleton className="h-5 w-2/5" />
-          <Skeleton className="h-4 w-3/4" />
-          <div className="grid grid-cols-2 gap-4 rounded-xl border p-3">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="space-y-2">
-                <Skeleton className="h-3 w-3/5" />
-                <Skeleton className="h-5 w-4/5" />
-              </div>
-            ))}
-            <Skeleton className="col-span-full h-2 rounded-full" />
-          </div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3 sm:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="space-y-1.5">
+              <Skeleton className="h-3 w-3/5" />
+              <Skeleton className="h-5 w-4/5" />
+            </div>
+          ))}
+          <Skeleton className="col-span-full h-1.5 rounded-full" />
         </div>
       </div>
 
       <Skeleton className="mb-2 ml-auto h-11 w-20 max-w-full" />
-      <div className="mb-4 flex gap-2 border-b py-2">
+      <div className="mb-3 flex gap-2 border-b py-2">
         {Array.from({ length: 3 }, (_, i) => (
           <Skeleton key={i} className="h-11 w-28 rounded-full" />
         ))}
       </div>
-      <div className="space-y-5 rounded-xl border bg-card p-4">
+      <div className="space-y-3 rounded-xl border bg-card p-4">
         <Skeleton className="h-6 w-2/5" />
-        {Array.from({ length: 3 }, (_, i) => (
+        {Array.from({ length: 2 }, (_, i) => (
           <div key={i} className="flex gap-3">
             <Skeleton className="h-4 w-1/5" />
             <div className="flex-1 space-y-2 border-l pl-3">
