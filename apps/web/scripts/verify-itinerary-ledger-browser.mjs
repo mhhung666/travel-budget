@@ -322,6 +322,15 @@ async function checkPendingSettlement(page) {
   await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
   await tab.scrollIntoViewIfNeeded();
   const before = await tab.boundingBox();
+  const background = () =>
+    tab.evaluate(async (el) => {
+      // Even reduced motion can leave a short CSS transition on the link.
+      await Promise.all(el.getAnimations().map((animation) => animation.finished));
+      return getComputedStyle(el).backgroundColor;
+    });
+  const initialBackground = await background();
+  const current = page.locator('.trip-main-tabs a[aria-current="page"]');
+  const from = await current.getAttribute('href');
   const resume = await pauseActions(page, page.url());
   // Hold the short tab transition as well as its first read.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
@@ -338,10 +347,14 @@ async function checkPendingSettlement(page) {
         height: box.height,
         below: indicator.top >= label.getBoundingClientRect().bottom,
         inset: Math.min(indicator.left - box.left, box.right - indicator.right),
+        progress: getComputedStyle(document.querySelector('.trip-tab-progress'), '::before').height,
       };
     });
     assert.equal(layout.width, before.width);
     assert.equal(layout.height, before.height);
+    assert.notEqual(await background(), initialBackground);
+    assert.equal(layout.progress, '3px');
+    assert.equal(await current.getAttribute('href'), from);
     assert(layout.below && layout.inset >= 8, 'Pending settlement must clear the text and edges');
   } finally {
     await page.clock.resume();
@@ -350,6 +363,13 @@ async function checkPendingSettlement(page) {
   await page.waitForURL('**/settlement');
   await tab.locator('[role=status]').waitFor({ state: 'hidden' });
   assert.equal(await tab.getAttribute('aria-current'), 'page');
+  assert.equal(await background(), initialBackground);
+  assert.equal(
+    await page
+      .locator('.trip-tab-progress')
+      .evaluate((el) => getComputedStyle(el, '::before').content),
+    'none'
+  );
 }
 
 async function checkLargeCardAmounts(card) {

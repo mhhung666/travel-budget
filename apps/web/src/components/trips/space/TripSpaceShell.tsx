@@ -5,6 +5,7 @@ import { QueryFeedbackGroup } from '@/components/common/QueryFeedback';
 import { QueryReadDialog } from '@/components/common/QueryReadDialog';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLinkStatus } from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
 import { useHydrated } from '@/hooks/usePageLoading';
@@ -80,19 +81,22 @@ const tabClass =
 const summaryRow =
   'container mx-auto flex min-h-12 w-full max-w-6xl items-center justify-between gap-x-3 px-4 py-1';
 
-function PendingLink() {
-  const t = useTranslations('common');
+function PendingLink({ preparing, label }: { preparing: boolean; label: string }) {
+  const t = useTranslations('trip.tabs');
+  const { pending } = useLinkStatus();
+  // A cold read holds navigation briefly. Cache hits go straight through Link.
+  if (!preparing && !pending) return null;
   return (
     <span
       role="status"
-      className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 text-primary"
+      className="trip-tab-pending pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
     >
       <span aria-hidden className="flex gap-[3px] motion-safe:animate-pulse">
         {[0, 1, 2].map((dot) => (
           <span key={dot} className="size-[3px] rounded-full bg-current" />
         ))}
       </span>
-      <span className="sr-only">{t('loading')}</span>
+      <span className="sr-only">{t('opening', { tab: label })}</span>
     </span>
   );
 }
@@ -475,7 +479,7 @@ export function TripSpaceShell({
                     >
                       <NotebookPen aria-hidden className="size-5 shrink-0" />
                       <span>{tTrip('tabs.notes')}</span>
-                      {pendingHref === notes && <PendingLink />}
+                      <PendingLink preparing={pendingHref === notes} label={tTrip('tabs.notes')} />
                     </Link>
                   )}
                   {isMember && !desktop ? <NotificationBell renderMenu={moreMenu} /> : moreMenu()}
@@ -517,7 +521,7 @@ export function TripSpaceShell({
                       )}
                     >
                       {tab.label}
-                      {pendingHref === tab.href && <PendingLink />}
+                      <PendingLink preparing={pendingHref === tab.href} label={tab.label} />
                     </Link>
                   );
                 })}
@@ -606,7 +610,7 @@ export function TripSpaceShell({
                 )}
               </div>
             )}
-            <div className="relative">
+            <div className="trip-tab-progress relative">
               <TripRefreshIndicator tripId={tripId} />
             </div>
           </div>

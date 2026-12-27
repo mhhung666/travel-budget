@@ -1876,6 +1876,7 @@
       "dailyItinerary": "Daily itinerary",
       "settlement": "Settle up",
       "stats": "Stats",
+      "opening": "Opening {tab}…",
       "spendingAnalysis": "Analysis",
       "checklists": "Lists"
     },

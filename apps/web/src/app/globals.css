@@ -762,7 +762,8 @@ html {
 
 /* Keep a slim progress track visible during restore. Delay only the layout
  * shapes so a fast tab switch never replaces the whole view with gray blocks. */
-.page-placeholder[role='status']::before {
+.page-placeholder[role='status']::before,
+.trip-space-header:has(.trip-tab-pending) .trip-tab-progress::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
@@ -775,8 +776,24 @@ html {
   );
 }
 
+/* The current underline stays with the visible pane until navigation commits. */
+.trip-space-header a:has(> .trip-tab-pending) {
+  background-color: hsl(var(--primary) / 0.15);
+  color: var(--ticket);
+}
+
+.trip-space-header:has(.trip-tab-pending) .trip-tab-progress::before {
+  height: 3px;
+  pointer-events: none;
+}
+
+.trip-space-header:has(.trip-tab-pending) .trip-tab-progress > [role='status'] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .page-placeholder[role='status']::before {
+  .page-placeholder[role='status']::before,
+  .trip-space-header:has(.trip-tab-pending) .trip-tab-progress::before {
     background-size: 180% 100%;
     animation: loading-track 1.4s ease-in-out infinite alternate;
   }

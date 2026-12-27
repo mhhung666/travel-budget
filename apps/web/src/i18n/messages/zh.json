@@ -1872,6 +1872,7 @@
       "dailyItinerary": "每日行程",
       "settlement": "結算",
       "stats": "統計",
+      "opening": "正在開啟「{tab}」…",
       "spendingAnalysis": "分析",
       "checklists": "清單"
     },
