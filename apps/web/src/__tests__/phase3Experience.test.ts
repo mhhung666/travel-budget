@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ROUTES } from '@/constants/routes';
 
 const readSource = (...parts: string[]) =>
   readFileSync(join(process.cwd(), 'src', ...parts), 'utf8');
@@ -63,7 +64,8 @@ describe('Phase 3 information architecture contracts', () => {
     expect(dialog).toContain('parseTripInviteInput');
     expect(dialog).toContain('onSuccess(joinedTrip)');
     expect(tripsPage).toContain('ROUTES.TRIP_DETAIL(trip.id)');
-    expect(login).toContain("window.location.assign(redirectTo ?? '/trips')");
+    expect(login).toContain('window.location.assign(redirectTo ?? ROUTES.TRIPS)');
+    expect(ROUTES.TRIPS).toBe('/trips');
   });
 
   it('preserves the no-trip to first-expense continuation from Phase 2B', () => {
