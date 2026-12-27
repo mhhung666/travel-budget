@@ -326,51 +326,49 @@ export function AccountSettingsSkeleton() {
   );
 }
 
-/** Content-area skeleton for the stats dashboard. */
-export function StatsDashboardSkeleton() {
+/** Keep the period controls in place once the user and URL filters are ready. */
+export function StatsDashboardSkeleton({ resultsOnly = false }: { resultsOnly?: boolean }) {
   return (
-    <PageSkeleton className="container mx-auto px-4 py-6 pb-12 max-w-7xl">
-      <div className="space-y-6">
-        <div className="space-y-2">
-          <Skeleton className="h-8 w-36 max-w-full" />
-          <Skeleton className="h-4 w-64 max-w-full" />
-        </div>
-
-        {/* Date filter */}
-        <Card>
-          <CardContent className="space-y-3 p-5">
-            <Skeleton className="h-5 w-28 max-w-full" />
-            <div className="flex flex-wrap gap-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-11 w-20 max-w-full" />
+    <PageSkeleton
+      immediate
+      className={resultsOnly ? 'w-full' : 'container mx-auto max-w-7xl px-4 py-6 pb-12'}
+    >
+      {!resultsOnly && (
+        <>
+          <Skeleton className="mb-1 hidden h-8 w-48 max-w-full md:block" />
+          <Skeleton className="mb-3 h-5 w-72 max-w-full" />
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex w-64 max-w-full gap-1">
+              {Array.from({ length: 4 }, (_, i) => (
+                <Skeleton key={i} className="h-11 flex-1 rounded-lg" />
               ))}
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-          </CardContent>
-        </Card>
+            <Skeleton className="h-11 w-72 max-w-full rounded-lg" />
+          </div>
+        </>
+      )}
 
-        {/* Summary cards */}
-        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i}>
-              <CardContent className="space-y-4 p-4 sm:p-5">
-                <Skeleton className="h-4 w-24 max-w-full" />
-                <Skeleton className="h-8 w-32 max-w-full" />
-              </CardContent>
-            </Card>
+      <div className="mb-3 grid overflow-hidden rounded-2xl border bg-card lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="space-y-3 bg-primary/5 p-5 sm:p-7">
+          <Skeleton className="h-5 w-1/3" />
+          <Skeleton className="h-9 w-3/5" />
+          <Skeleton className="h-4 w-2/5" />
+        </div>
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-5 p-5 sm:grid-cols-2 sm:p-7">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="space-y-1">
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-7 w-1/2" />
+            </div>
           ))}
         </div>
-
-        {/* Full-width chart */}
-        <Card>
-          <CardContent className="space-y-4 p-5">
-            <Skeleton className="h-6 w-40 max-w-full" />
-            <Skeleton className="h-80 w-full" />
-          </CardContent>
-        </Card>
+      </div>
+      <Skeleton className="mb-6 h-11 w-28 max-w-full" />
+      <Skeleton className="mb-3 h-5 w-1/3" />
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <Skeleton key={i} className="h-28 rounded-xl" />
+        ))}
       </div>
     </PageSkeleton>
   );

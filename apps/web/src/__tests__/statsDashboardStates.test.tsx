@@ -132,6 +132,22 @@ function renderDashboard(overrides: Partial<React.ComponentProps<typeof StatsDas
 }
 
 describe('personal statistics recovery states', () => {
+  it('keeps one date filter during the first read and the existing summary during refresh', () => {
+    const { props, rerender } = renderDashboard({ loading: true, stats: null });
+    const placeholder = screen.getByRole('status', { name: 'loading' });
+    expect(placeholder).toHaveAttribute('data-immediate', 'true');
+    expect(placeholder).not.toHaveClass('container');
+    const filter = screen.getByTestId('date-filter');
+    expect(screen.queryByRole('main')).toBeNull(); // AppShell owns the landmark.
+    expect(screen.queryByText('emptyPeriodTitle')).toBeNull();
+
+    rerender(<StatsDashboard {...props} stats={populatedStats} />);
+    expect(screen.getByTestId('date-filter')).toBe(filter);
+    expect(placeholder).not.toBeInTheDocument();
+    expect(screen.getByText('updating')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'statsSummary' })).toBeVisible();
+  });
+
   it.each([
     [0.5, 100],
     [0, 0],

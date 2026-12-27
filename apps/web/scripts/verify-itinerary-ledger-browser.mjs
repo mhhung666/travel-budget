@@ -220,11 +220,14 @@ async function checkTripOpening(page, origin, { hashCode }) {
   assert.deepEqual(await measure(), slots, 'Resolving membership moved the active tab');
 
   await checkImmediateLayout(page, `${origin}/trips/${hashCode}/settlement`);
+  await checkImmediateLayout(page, origin + '/stats');
+  assert.equal(await page.getByRole('main').count(), 1);
 }
 
 async function checkImmediateLayout(page, url) {
   const resume = await pauseActions(page, url);
-  const status = page.locator('.page-placeholder[role=status]');
+  // A streamed response can briefly include the next layout in a hidden segment.
+  const status = page.locator('.page-placeholder[role=status]:visible');
   try {
     await page.goto(url);
     await status.waitFor();

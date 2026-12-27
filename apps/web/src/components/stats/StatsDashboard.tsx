@@ -341,7 +341,7 @@ export default function StatsDashboard({
 
   if ((error || paused) && !stats) {
     return (
-      <main className="container mx-auto max-w-7xl px-4 py-6 pb-12">
+      <div className="container mx-auto max-w-7xl px-4 py-6 pb-12">
         {pageHeader}
         <div className="mb-3">{dateFilter}</div>
         {paused ? (
@@ -360,12 +360,12 @@ export default function StatsDashboard({
             retryText={t('retry')}
           />
         )}
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="container mx-auto max-w-7xl px-4 py-6 pb-12">
+    <div className="container mx-auto max-w-7xl px-4 py-6 pb-12">
       {pageHeader}
 
       {error && (
@@ -399,7 +399,7 @@ export default function StatsDashboard({
       )}
 
       {loading && !stats ? (
-        <StatsDashboardSkeleton />
+        <StatsDashboardSkeleton resultsOnly />
       ) : !hasExpenses ? (
         <EmptyState
           icon={ReceiptText}
@@ -851,6 +851,6 @@ export default function StatsDashboard({
           </section>
         </>
       )}
-    </main>
+    </div>
   );
 }

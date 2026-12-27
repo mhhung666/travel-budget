@@ -1,0 +1,32 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import Loading from '@/app/(app)/loading';
+
+const path = vi.hoisted(() => vi.fn());
+vi.mock('@/i18n/navigation', () => ({ usePathname: path }));
+afterEach(cleanup);
+
+it.each([
+  ['/trips/test', 'max-w-4xl'],
+  ['/trips/test/', 'max-w-4xl'],
+  ['/trips/test/expenses/', 'max-w-3xl'],
+  ['/trips/test/settlement', 'max-w-6xl'],
+  ['/stats', 'max-w-7xl'],
+  ['/stats/', 'max-w-7xl'],
+])('streams the immediate layout for %s', (pathname, width) => {
+  path.mockReturnValue(pathname);
+  render(<Loading />);
+  const status = screen.getByRole('status', { name: 'loading' });
+  expect(status).toHaveAttribute('data-immediate', 'true');
+  expect(status).toHaveClass(width);
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it.each(['/trips', '/trips/test/stats', '/trips/test/notes'])(
+  'keeps the usual delayed fallback for %s',
+  (pathname) => {
+    path.mockReturnValue(pathname);
+    render(<Loading />);
+    expect(screen.getByRole('status')).not.toHaveAttribute('data-immediate');
+  }
+);

@@ -1,11 +1,9 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import Loading from '@/app/(app)/loading';
 import SettlementPage from '@/app/(app)/trips/[id]/settlement/page';
 
 const reads = vi.hoisted(() => ({
-  path: '/trips/test/settlement',
   trip: vi.fn(),
   settlement: vi.fn(),
   membership: vi.fn(),
@@ -19,7 +17,7 @@ const reads = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'test' }),
-  usePathname: () => reads.path,
+  usePathname: () => '/trips/test/settlement',
 }));
 vi.mock('@/components/trips/space/TripSpaceContext', () => ({
   useTripSpaceActions: () => ({ openAddExpense: vi.fn() }),
@@ -67,30 +65,6 @@ afterEach(() => {
   reads.newMember = false;
   reads.fetching = false;
   vi.clearAllMocks();
-});
-
-it('streams the matching immediate layout for itinerary, settlement and expenses', () => {
-  reads.path = '/trips/test/settlement';
-  const view = render(<Loading />);
-  const settlement = screen.getByRole('status');
-  expect(settlement).toHaveAttribute('data-immediate', 'true');
-  expect(settlement).toHaveClass('max-w-6xl');
-  reads.path = '/trips/test/expenses/';
-  view.rerender(<Loading />);
-  const expenses = screen.getByRole('status');
-  expect(expenses).toHaveAttribute('data-immediate', 'true');
-  expect(expenses).toHaveClass('max-w-3xl');
-  for (const path of ['/trips/test', '/trips/test/']) {
-    reads.path = path;
-    view.rerender(<Loading />);
-    const itinerary = screen.getByRole('status');
-    expect(itinerary).toHaveAttribute('data-immediate', 'true');
-    expect(itinerary).toHaveClass('max-w-4xl');
-  }
-  reads.path = '/trips/test/stats';
-  view.rerender(<Loading />);
-  expect(screen.getByRole('status')).not.toHaveAttribute('data-immediate');
-  reads.path = '/trips/test/settlement';
 });
 
 it('shows the settlement layout immediately on a cold read and keeps matching cached balances during a refresh', () => {

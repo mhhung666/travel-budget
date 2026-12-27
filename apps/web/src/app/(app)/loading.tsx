@@ -1,19 +1,25 @@
 'use client';
 
 import { usePathname } from '@/i18n/navigation';
+import { ROUTES } from '@/constants/routes';
+import { tripIdFromPath } from '@/lib/quickAdd';
 import {
   ItinerarySkeleton,
   RouteSkeleton,
   SettlementSkeleton,
+  StatsDashboardSkeleton,
   TripDetailSkeleton,
 } from '@/components/skeletons';
 
-/** A direct visit can stream the app fallback before the trip layout arrives. */
+/** A direct visit can stream the app fallback before the page's own loading state. */
 export default function Loading() {
-  const path = usePathname();
-  if (/^\/trips\/[^/]+\/?$/.test(path)) return <ItinerarySkeleton />;
-  const tab = /^\/trips\/[^/]+\/(settlement|expenses)\/?$/.exec(path)?.[1];
-  if (tab === 'expenses') return <TripDetailSkeleton />;
-  if (tab === 'settlement') return <SettlementSkeleton />;
+  const path = usePathname().replace(/\/$/, '');
+  if (path === ROUTES.STATS) return <StatsDashboardSkeleton />;
+  const tripId = tripIdFromPath(path);
+  if (tripId) {
+    if (path === ROUTES.TRIP_DETAIL(tripId)) return <ItinerarySkeleton />;
+    if (path === ROUTES.TRIP_EXPENSES(tripId)) return <TripDetailSkeleton />;
+    if (path === ROUTES.TRIP_SETTLEMENT(tripId)) return <SettlementSkeleton />;
+  }
   return <RouteSkeleton />;
 }
