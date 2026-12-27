@@ -376,7 +376,8 @@ export async function itineraryDraftTool(
             })),
     };
   }
-  const previous = await drafts(db).findOne({ _id, ...ref });
+  const lookup = () => drafts(db).findOne({ _id, ...ref });
+  const previous = await lookup();
   if (previous) return response(previous);
   if (!(await withinLimit(db, 'itinerary:' + actorId + ':' + clientId, 20)))
     return { error: 'RATE_LIMITED' };
@@ -392,7 +393,15 @@ export async function itineraryDraftTool(
       ? previewEdits(proposal, datesOf(parent), days, grantId)
       : inspectProposal(proposal, datesOf(parent), days, previewDays);
   });
-  if (!('rows' in preview) || !preview.rows) return { error: preview.error };
+  if (!('rows' in preview) || !preview.rows) {
+    if (direct && preview.error === 'RESOURCE_CHANGED') {
+      // An identical write may have committed since lookup. Reuse the normal
+      // input check and transaction-local authorization before returning its result.
+      const concurrent = await lookup();
+      if (concurrent) return response(concurrent);
+    }
+    return { error: preview.error };
+  }
   if (direct && preview.rows.some((r) => r.overlap)) return { error: 'ITINERARY_OVERLAP' };
   const now = Date.now();
   const expiresAt = new Date(Math.min(now + dayMs, access.expiresAt.getTime()));
@@ -416,7 +425,7 @@ export async function itineraryDraftTool(
     'itinerary',
     uploadIds,
     (value, options) => drafts(db).insertOne(value, options),
-    () => drafts(db).findOne({ _id, ...ref })
+    lookup
   );
   return 'error' in stored ? stored : response(stored);
 }

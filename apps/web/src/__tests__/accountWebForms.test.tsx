@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PropsWithChildren } from 'react';
 const mocks = vi.hoisted(() => ({
@@ -7,9 +7,8 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   confirm: vi.fn(),
 }));
+vi.mock('@/lib/webSession', () => ({ login: mocks.login, register: mocks.register }));
 vi.mock('@/actions', () => ({
-  register: mocks.register,
-  login: mocks.login,
   requestPasswordReset: mocks.request,
   resetPassword: mocks.confirm,
 }));
@@ -39,7 +38,10 @@ import ForgotPasswordModal from '@/components/login/ForgotPasswordModal';
 beforeEach(() => {
   vi.resetAllMocks();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
 it('Web registration blocks a password beyond 72 UTF-8 bytes with localized help', () => {
   render(<LoginForm />);
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'register.registerButton' }), {
@@ -56,6 +58,26 @@ it('Web registration blocks a password beyond 72 UTF-8 bytes with localized help
   expect(mocks.register).not.toHaveBeenCalled();
   expect(screen.getByRole('alert')).toHaveTextContent('register.passwordHelp');
 });
+
+it('keeps failed logins retryable and navigates only on success', async () => {
+  mocks.login
+    .mockResolvedValueOnce({ success: false, error: 'Invalid credentials' })
+    .mockResolvedValueOnce({ success: true, data: null });
+  render(<LoginForm redirectTo="/#joined" />);
+  const password = screen.getByLabelText('login.password');
+  fireEvent.change(screen.getByLabelText('login.username'), { target: { value: 'tester' } });
+  fireEvent.change(password, { target: { value: 'Password123' } });
+  const form = password.closest('form')!;
+  fireEvent.submit(form);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Invalid credentials');
+  expect(window.location.hash).toBe('');
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  await waitFor(() => expect(window.location.hash).toBe('#joined'));
+  expect(mocks.login).toHaveBeenCalledTimes(2);
+  expect(form.querySelector('button[type=submit]')).toBeDisabled();
+});
+
 it('Web reset preserves leading-zero codes and blocks oversized new passwords before sending', async () => {
   mocks.request.mockResolvedValue({ success: true, data: { message: 'OK' } });
   render(<ForgotPasswordModal open onClose={() => {}} />);

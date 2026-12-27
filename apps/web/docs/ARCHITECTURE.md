@@ -43,6 +43,8 @@ Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新
 
 OAuth 登入會經過 `/login?redirect=…` 及 `/?redirect=…`，兩處都可能含完整授權參數或邀請碼。這些請求只走網路，新版 Service Worker 啟用時也會從頁面快取移除舊的登入轉址，保留一般首頁、離線帳本及待送支出。
 
+Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/route.ts>) 接收同源 JSON，檢查 Origin、Host、協定與瀏覽器提供的 Fetch Metadata，沿用現有帳號驗證、限流和 Cookie。成功只回傳 `204`，回應一律 `no-store`。這可避免導向時 WebKit 中斷變更 Cookie 後的頁面串流。登出立即移除私人畫面，清理結束後完整換頁，讓 Service Worker 取得離線重開需要的 HTML。[登入與離線驗收](../../../docs/DEVELOPMENT.md#契約與驗證)涵蓋這條流程。
+
 伺服器產生的 HTML 與 RSC 回應可能含有帳號資料。登出、成功變更密碼及送出登入或註冊表單前，[清理共用回應](../src/lib/sessionCaches.ts)，避免前一個帳號的頁面在離線時重現。這項清理不碰其他帳號的 IndexedDB 待送支出、靜態資源、匯率或地圖圖磚。升級 Serwist 時需核對 `defaultCache` 的快取名稱。若瀏覽器拒絕存取儲存空間，會記錄警告並允許重新登入。
 
 驗證手機瀏覽器時，在正式模式確認兩支監測腳本各載入一次，操作頁面後切換分頁或移到背景，觀察同源 `vitals` 請求。網路中斷或內容阻擋器可能使資料缺漏，PWA 不補送監測資料。

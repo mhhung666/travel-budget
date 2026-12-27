@@ -1198,6 +1198,45 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect(days[0].activities[0].confirmation_code).toBe('PNR602');
   });
 
+  it.each([
+    ['identical', { status: 'applied' }],
+    ['changed input', { status: 'failed', error: 'REQUEST_ID_REUSED' }],
+    ['different request', { status: 'conflict', error: 'RESOURCE_CHANGED' }],
+    ['revoked grant', { status: 'failed', error: 'NOT_FOUND' }],
+    ['lost admin role', { status: 'failed', error: 'NOT_FOUND' }],
+  ] as const)(
+    'checks an itinerary commit between lookup and preview (%s)',
+    async (scenario, expected) => {
+      const [day] = itineraryBatch().days;
+      const send = (item: typeof day) =>
+        invoke(alice, 'append_itinerary_batch', { ...dates, days: [item] });
+      const limit = grants.withinLimit;
+      // Let the first writer finish after the retry missed the request but before it reads the day.
+      const overlap = vi.spyOn(grants, 'withinLimit').mockImplementationOnce(async (...args) => {
+        expect(await send(day)).toMatchObject({ status: 'applied' });
+        if (scenario === 'revoked grant')
+          await grants.revokeGrant(db, alice.actorId, alice.grantId);
+        if (scenario === 'lost admin role')
+          await db
+            .collection('trips')
+            .updateOne({ _id: trip }, { $set: { 'members.0.role': 'member' } });
+        return limit(...args);
+      });
+      try {
+        const result = await send({
+          ...day,
+          ...(scenario === 'changed input' && { dayTitle: 'Changed' }),
+          ...(scenario === 'different request' && { requestId: randomUUID() }),
+        });
+        expect(result).toMatchObject({ results: [expected] });
+      } finally {
+        overlap.mockRestore();
+      }
+      expect(await webDays()).toMatchObject([{ activities: [{ title: 'Flight' }] }]);
+      expect(await db.collection('mcpitinerarydrafts').countDocuments({ tripId })).toBe(1);
+    }
+  );
+
   it('recovers a partial overnight batch, then restores one reschedule for both readers', async () => {
     const input = itineraryBatch();
     const [first, second] = input.days;

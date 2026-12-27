@@ -2,7 +2,7 @@
 
 import { useCallback } from 'react';
 import { ROUTES } from '@/constants/routes';
-import { logout } from '@/actions';
+import { logout } from '@/lib/webSession';
 import { useQueryPersistenceControls } from '@/components/providers/QueryProvider';
 
 /** Clear private client state before rebuilding the app with an anonymous cache scope. */

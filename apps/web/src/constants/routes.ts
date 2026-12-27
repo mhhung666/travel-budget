@@ -6,6 +6,7 @@ export const ROUTES = {
   // Public routes
   HOME: '/',
   LOGIN: '/login',
+  WEB_SESSION: '/session',
 
   // Protected routes
   TRIPS: '/trips',

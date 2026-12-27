@@ -7,7 +7,8 @@ import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
-import { chromium } from 'playwright';
+import { chromium, devices, webkit } from 'playwright';
+import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { SignJWT } from 'jose';
 import { verifyWebLedgerBrowser } from './verify-web-ledger-browser.mjs';
@@ -59,6 +60,79 @@ function pass(name) {
   results.push(name);
   console.log(`PASS ${name}`);
 }
+
+async function verifyWebKitLogin(port, password, userId) {
+  // WebKit accepts Secure cookies on localhost but not on the HTTP IP literal.
+  const home = `http://localhost:${port}/`;
+  const safari = await webkit.launch();
+  try {
+    const tab = await safari.newPage(devices['iPhone 15']);
+    await tab.context().addCookies([{ name: 'NEXT_LOCALE', value: 'en', url: home }]);
+    const errors = [];
+    const documents = [];
+    const changes = [];
+    const sessionUrl = new URL('/session', home).href;
+    const verifySessionChange = async (index) => {
+      assert.deepEqual(errors, []);
+      assert.equal(changes.length, index + 1);
+      const request = changes[index];
+      assert.equal(request.failure(), null, 'Navigation interrupted the session request');
+      const response = await request.response();
+      assert.equal(response?.status(), 204);
+      assert.equal(await response.finished(), null);
+      assert.match(response.headers()['cache-control'], /no-store/);
+      assert.equal(
+        await tab.evaluate(async (url) => !!(await caches.match(url)), sessionUrl),
+        false
+      );
+    };
+    tab.on('pageerror', (error) => errors.push(error.message));
+    await tab.goto(home);
+    await tab.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await tab.evaluate(async () => {
+      const pages = await caches.open('others');
+      await pages.put('/settings', new Response('previous account'));
+    });
+    tab.on('request', (request) => {
+      if (request.isNavigationRequest()) documents.push(request.url());
+      if (request.method() === 'POST' && request.url() === sessionUrl) changes.push(request);
+    });
+    await tab.locator('#username').fill('offline-fixture');
+    await tab.locator('#password').fill(password);
+    await tab.locator('form:has(#username) button[type=submit]').click();
+    await tab.waitForURL(home + 'trips');
+    await tab.getByText('Offline acceptance fixture', { exact: true }).first().waitFor();
+    await verifySessionChange(0);
+    assert.deepEqual(documents, [home + 'trips']);
+    const session = (await tab.context().cookies(home)).find((cookie) => cookie.name === 'session');
+    assert(session?.httpOnly && session.secure && session.sameSite === 'Lax');
+    await eventually(
+      () =>
+        tab.evaluate(async (id) => {
+          const response = await caches.match('/trips');
+          return (
+            response?.headers.get('content-type')?.includes('text/html') &&
+            (await response.text()).includes('user:' + id)
+          );
+        }, String(userId)),
+      'Login did not cache the authenticated document for offline reloads'
+    );
+    assert.equal(await tab.evaluate(async () => !!(await caches.match('/settings'))), false);
+    pass('WebKit login completes once and replaces the previous account’s offline HTML');
+
+    await tab.locator('.app-tabs a[href="/settings"]').click();
+    await tab.waitForURL(home + 'settings');
+    await tab.getByRole('button', { name: 'Logout', exact: true }).first().click();
+    await tab.locator('#username').waitFor();
+    await verifySessionChange(1);
+    assert(!(await tab.context().cookies(home)).some((cookie) => cookie.name === 'session'));
+    assert.equal(await tab.evaluate(async () => !!(await caches.match('/trips'))), false);
+    pass('WebKit logout returns to the guest form without a session or private document');
+  } finally {
+    await safari.close();
+  }
+}
+
 try {
   let uri;
   if (process.env.MONGOD_BINARY) {
@@ -151,12 +225,13 @@ try {
   const userId = new mongoose.Types.ObjectId();
   const tripId = new mongoose.Types.ObjectId();
   const now = new Date();
+  const password = randomBytes(24).toString('hex');
   await db.collection('users').insertOne({
     _id: userId,
     username: 'offline-fixture',
     displayName: 'Offline Tester',
     email: 'offline@example.invalid',
-    password: 'not-a-login-password',
+    password: await bcrypt.hash(password, 10),
     notifyByEmail: false,
     isVirtual: false,
     createdAt: now,
@@ -255,6 +330,7 @@ try {
     'Application did not start',
     60_000
   );
+  if (process.argv.includes('--webkit-login')) await verifyWebKitLogin(port, password, userId);
   browser = await chromium.launch({ headless: true, channel: 'chrome' });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },

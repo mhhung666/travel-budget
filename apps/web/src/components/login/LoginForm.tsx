@@ -6,7 +6,7 @@ import { JourneyDemo } from '@/components/trips/JourneyDemo';
 import { Link } from '@/i18n/navigation';
 import { ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { login, register } from '@/actions';
+import { login, register } from '@/lib/webSession';
 import ForgotPasswordModal from './ForgotPasswordModal';
 
 import { Button } from '@/components/ui/button';
@@ -42,6 +42,7 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
     if (!isLogin && !newPasswordSchema.safeParse(formData.password).success) {
       setError(t('register.passwordHelp'));
@@ -51,7 +52,7 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
 
     try {
       // The previous account may have expired without logging out. Clear its
-      // shared pages before the Server Action can start a new navigation.
+      // shared pages before the browser can adopt the next session.
       await clearSessionResponseCaches();
       const result = isLogin
         ? await login({ username: formData.username, password: formData.password })
@@ -76,13 +77,12 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
       // Rebuild RootLayout with the authenticated user's isolated query cache.
       window.location.assign(redirectTo ?? '/trips');
     } catch (err: unknown) {
+      setLoading(false);
       if (err instanceof Error) {
         setError(err.message);
       } else {
         setError(t('login.error'));
       }
-    } finally {
-      setLoading(false);
     }
   };
 

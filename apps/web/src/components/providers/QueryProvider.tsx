@@ -163,14 +163,18 @@ export function QueryProvider({
         ),
     [queryClient]
   );
-  const clearForLogout = useCallback(
-    () => clearQueryState(queryClient, persister),
-    [persister, queryClient]
-  );
+  const [signedOut, setSignedOut] = useState(false);
+  const clearForLogout = useCallback(() => {
+    // The cookie has already been removed. Hide private UI while storage drains.
+    setSignedOut(true);
+    return clearQueryState(queryClient, persister);
+  }, [persister, queryClient]);
   const controls = useMemo(
     () => ({ hasPausedMutations, clearForLogout }),
     [clearForLogout, hasPausedMutations]
   );
+
+  if (signedOut) return null;
 
   return (
     <AuthStateContext.Provider value={authenticated}>

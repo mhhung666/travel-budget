@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from 'react';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import {
   QueryClient,
   dehydrate,
@@ -92,6 +92,29 @@ afterEach(() => {
 });
 
 describe('QueryProvider offline startup', () => {
+  it('unmounts private UI before logout cleanup completes, even when cleanup fails', async () => {
+    const gate = Promise.withResolvers<void>();
+    const failed = vi.fn();
+    function Account() {
+      const { clearForLogout } = useQueryPersistenceControls();
+      return <button onClick={() => clearForLogout().catch(failed)}>Private account</button>;
+    }
+    const view = render(<Account />, { wrapper });
+    try {
+      vi.spyOn(QueryClient.prototype, 'cancelQueries').mockReturnValueOnce(gate.promise);
+      fireEvent.click(view.getByRole('button', { name: 'Private account' }));
+      expect(view.queryByText('Private account')).toBeNull();
+      const error = new Error('Cleanup unavailable');
+      await act(async () => {
+        gate.reject(error);
+      });
+      expect(failed).toHaveBeenCalledWith(error);
+      expect(view.queryByText('Private account')).toBeNull();
+    } finally {
+      view.unmount();
+    }
+  });
+
   it('does not persist personal budget estimates or AI draft links with the trip shell', async () => {
     const mounted = renderHook(useProbe, { wrapper });
     try {
