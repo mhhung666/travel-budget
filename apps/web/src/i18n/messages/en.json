@@ -2388,6 +2388,11 @@
   },
   "map": {
     "title": "Travel Map",
+    "loadingData": "Loading trips and places…",
+    "loadingLayer": "Loading map layer…",
+    "loadingCanvas": "Drawing the map…",
+    "slowLoading": "This is taking longer than usual. You can keep waiting or reload to return to the map overview.",
+    "reloadMap": "Reload map",
     "filterAll": "All",
     "overviewTitle": "Travel overview",
     "overviewPeriodAll": "Travel footprint across all years",

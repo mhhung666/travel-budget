@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ExpensePage from '@/app/(app)/trips/[id]/expenses/page';
 import TripStatsPage from '@/app/(app)/trips/[id]/stats/page';
 import MapPage from '@/app/(app)/map/page';
+import { MapCanvasSkeleton, MapSkeleton } from '@/components/map/MapSkeleton';
 import type { Expense } from '@/types';
 
 const reads = vi.hoisted(() => ({ trip: vi.fn(), rows: vi.fn(), retry: vi.fn(), online: true }));
@@ -83,6 +84,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -92,8 +94,10 @@ it.each([
   ['map', MapPage],
 ] as const)('keeps the %s skeleton through restore and shows retry on failure', (tab, Page) => {
   const view = render(<Page />);
-  const placeholder = screen.getByRole('status', { name: 'loading' });
+  const name = tab === 'map' ? 'loadingData' : 'loading';
+  const placeholder = screen.getByRole('status', { name });
   expect(placeholder).toBeVisible();
+  if (tab === 'map') expect(placeholder).toHaveAttribute('data-immediate', 'true');
   if (tab === 'expense') {
     expect(placeholder).toHaveAttribute('data-immediate', 'true');
     expect(placeholder.querySelector('[aria-hidden]')).toBeVisible();
@@ -105,11 +109,11 @@ it.each([
     refetch: reads.retry,
   });
   view.rerender(<Page />);
-  expect(screen.getByRole('status', { name: 'loading' })).toBeVisible();
+  expect(screen.getByRole('status', { name })).toBeVisible();
   expect(screen.queryByText('noExpenses')).toBeNull();
   reads.rows.mockReturnValue({ data: undefined, isError: true, refetch: reads.retry });
   view.rerender(<Page />);
-  expect(screen.queryByRole('status', { name: 'loading' })).toBeNull();
+  expect(screen.queryByRole('status', { name })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'retry' }));
   expect(reads.retry).toHaveBeenCalledOnce();
   reads.rows.mockReturnValue({ data: undefined, isPaused: true, refetch: reads.retry });
@@ -118,7 +122,34 @@ it.each([
   reads.online = false;
   view.rerender(<Page />);
   expect(screen.getByText('queryOfflineMissing')).toBeVisible();
-  expect(screen.queryByRole('status', { name: 'loading' })).toBeNull();
+  expect(screen.queryByRole('status', { name })).toBeNull();
+});
+
+it('identifies the pending map step and offers a manual reload only after a long online wait', () => {
+  vi.useFakeTimers();
+  const view = render(<MapSkeleton showToolbar={false} />);
+  expect(screen.getByRole('status', { name: 'loadingLayer' })).toBeVisible();
+  act(() => vi.advanceTimersByTime(9_999));
+  expect(screen.queryByRole('button')).toBeNull();
+  act(() => vi.advanceTimersByTime(1));
+  expect(screen.getByText('slowLoading')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'reloadMap' })).toBeVisible();
+  expect(reads.retry).not.toHaveBeenCalled();
+
+  view.rerender(<MapCanvasSkeleton />);
+  expect(screen.getByRole('status', { name: 'loadingCanvas' })).toBeVisible();
+  expect(screen.queryByRole('button')).toBeNull();
+  reads.online = false;
+  view.rerender(<MapCanvasSkeleton />);
+  act(() => vi.advanceTimersByTime(12_000));
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('leaves the cached map in place when refreshing trips', () => {
+  reads.rows.mockReturnValue({ data: [], isFetching: true, refetch: reads.retry });
+  render(<MapPage />);
+  expect(screen.getByText('map-ready')).toBeVisible();
+  expect(document.querySelector('.page-placeholder')).toBeNull();
 });
 
 it('keeps the analysis visible while a cached report refreshes or the refresh fails', () => {

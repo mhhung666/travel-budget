@@ -4,7 +4,7 @@ import { QueryStatus } from '@/components/common/QueryStatus';
 import { MapSkeleton, MapCanvasSkeleton } from './MapSkeleton';
 import { needsInitialPlaceholder, combineReadStates, type ReadState } from '@/lib/queryReadState';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -310,6 +310,16 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   >;
   const activeMeta = isOverview ? null : modeMeta[mode];
   const ActiveModeIcon = activeMeta?.icon;
+
+  // Warm the same chunk as next/dynamic while waiting for the data. Keep the
+  // canvas unmounted so no layer, tile or photo requests start speculatively.
+  const waitingForData = loading || (query.data === undefined && query.isFetching);
+  useEffect(() => {
+    if (!waitingForData) return;
+    void import('./TripMapCanvas').catch(() => {
+      // A missed warm-up is retried by next/dynamic when the canvas mounts.
+    });
+  }, [waitingForData]);
 
   if (loading) return <MapSkeleton />;
 

@@ -2377,6 +2377,11 @@
   },
   "map": {
     "title": "旅行地圖",
+    "loadingData": "正在讀取旅行與地點…",
+    "loadingLayer": "正在讀取圖層資料…",
+    "loadingCanvas": "正在繪製地圖…",
+    "slowLoading": "這次載入比平常久。可以繼續等候，或重新載入回到地圖總覽。",
+    "reloadMap": "重新載入地圖",
     "filterAll": "全部",
     "overviewTitle": "旅行總覽",
     "overviewPeriodAll": "所有年份的旅行足跡",

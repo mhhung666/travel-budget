@@ -2377,6 +2377,11 @@
   },
   "map": {
     "title": "旅行マップ",
+    "loadingData": "旅行とスポットを読み込んでいます…",
+    "loadingLayer": "地図のレイヤーを読み込んでいます…",
+    "loadingCanvas": "地図を描画しています…",
+    "slowLoading": "読み込みに時間がかかっています。このまま待つか、再読み込みして地図の全体表示に戻れます。",
+    "reloadMap": "地図を再読み込み",
     "filterAll": "すべて",
     "overviewTitle": "旅行の概要",
     "overviewPeriodAll": "全期間の旅の足跡",
