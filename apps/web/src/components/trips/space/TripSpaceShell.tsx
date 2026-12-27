@@ -20,7 +20,6 @@ import {
   Bell,
   ChevronRight,
   History,
-  LoaderCircle,
   MoreHorizontal,
   NotebookPen,
   UsersRound,
@@ -75,7 +74,7 @@ function useBottomControls() {
 
 // The pending label and the link must occupy the same slot before and after authorization.
 const tabClass =
-  'relative flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 text-center text-sm font-medium [overflow-wrap:anywhere] md:px-4';
+  'relative flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 py-[4px] text-center text-sm font-medium [overflow-wrap:anywhere] md:px-4';
 
 // Two 20px lines plus vertical padding fit without shifting the first row of content.
 const summaryRow =
@@ -84,8 +83,15 @@ const summaryRow =
 function PendingLink() {
   const t = useTranslations('common');
   return (
-    <span role="status" className="absolute right-0.5 top-0.5 text-primary">
-      <LoaderCircle aria-hidden className="size-2.5 motion-safe:animate-spin" />
+    <span
+      role="status"
+      className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 text-primary"
+    >
+      <span aria-hidden className="flex gap-[3px] motion-safe:animate-pulse">
+        {[0, 1, 2].map((dot) => (
+          <span key={dot} className="size-[3px] rounded-full bg-current" />
+        ))}
+      </span>
       <span className="sr-only">{t('loading')}</span>
     </span>
   );

@@ -317,6 +317,41 @@ async function checkCardAmounts(card) {
   assert(aligned, 'Share and balance must end at the same right edge of the amount column');
 }
 
+async function checkPendingSettlement(page) {
+  const tab = page.locator('.trip-main-tabs a[href$="/settlement"]');
+  await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
+  await tab.scrollIntoViewIfNeeded();
+  const before = await tab.boundingBox();
+  const resume = await pauseActions(page, page.url());
+  // Hold the short tab transition as well as its first read.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  try {
+    await tab.press('Enter');
+    const pending = tab.locator('[role=status]');
+    const layout = await pending.evaluate((el) => {
+      const box = el.parentElement.getBoundingClientRect();
+      const indicator = el.getBoundingClientRect();
+      const label = document.createRange();
+      label.selectNodeContents(el.parentElement.firstChild);
+      return {
+        width: box.width,
+        height: box.height,
+        below: indicator.top >= label.getBoundingClientRect().bottom,
+        inset: Math.min(indicator.left - box.left, box.right - indicator.right),
+      };
+    });
+    assert.equal(layout.width, before.width);
+    assert.equal(layout.height, before.height);
+    assert(layout.below && layout.inset >= 8, 'Pending settlement must clear the text and edges');
+  } finally {
+    await page.clock.resume();
+    await resume();
+  }
+  await page.waitForURL('**/settlement');
+  await tab.locator('[role=status]').waitFor({ state: 'hidden' });
+  assert.equal(await tab.getAttribute('aria-current'), 'page');
+}
+
 async function checkLargeCardAmounts(card) {
   // Exercise the same layout with larger amounts without changing the shared ledger fixture.
   const fits = await card.evaluate((original) => {
@@ -456,6 +491,7 @@ async function checkTripCreation(page, db, origin, messages, companion, fixture)
   await page.setViewportSize({ width: 320, height: 736 });
   await checkImmediateLayout(page, `${origin}/trips/${trip.hashCode}`);
   await checkBottomControls(page, messages);
+  await checkPendingSettlement(page);
   await page.goto(`${origin}/trips/${trip.hashCode}/checklists`);
   await button(messages.checklist.addList).click();
   const kinds = dialog.locator('.checklist-kinds button');
