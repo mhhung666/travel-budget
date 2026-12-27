@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { SwUpdateToast } from '@/components/pwa/SwUpdateToast';
 import { useToast } from '@/hooks/use-toast';
 import {
   Toast,
@@ -17,6 +18,7 @@ export function Toaster() {
 
   return (
     <ToastProvider label={t('title')}>
+      <SwUpdateToast paused={toasts.length > 0} />
       {toasts.map(function ({ id, title, description, action, ...props }) {
         return (
           // Radix announces a toast on mount. When an in-flight status resolves,

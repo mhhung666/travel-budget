@@ -1,18 +1,8 @@
 import { StrictMode } from 'react';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { SwUpdateToast } from '@/components/pwa/SwUpdateToast';
-
-const { toast, dismiss, update } = vi.hoisted(() => {
-  const dismiss = vi.fn();
-  const update = vi.fn();
-  const toast = vi.fn((_options: { action: { props: { onClick: (event: Event) => void } } }) => ({
-    dismiss,
-    update,
-  }));
-  return { toast, dismiss, update };
-});
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
+import { Toaster } from '@/components/ui/toaster';
+import { toast } from '@/hooks/use-toast';
 
 afterEach(() => {
   cleanup();
@@ -26,7 +16,7 @@ function worker() {
 }
 
 function browser({ online = true, first = false } = {}) {
-  const active = first ? null : worker();
+  const active = first ? null : Object.assign(worker(), { state: 'activated' });
   const next = worker();
   const registration = Object.assign(new EventTarget(), {
     active,
@@ -50,32 +40,37 @@ function browser({ online = true, first = false } = {}) {
   return { serviceWorker, registration, next, finish };
 }
 
+function viewport() {
+  return within(document.querySelector<HTMLElement>('.toast-viewport')!);
+}
+
 function clickUpdate() {
-  const event = new Event('click', { cancelable: true });
-  toast.mock.calls[0][0].action.props.onClick(event);
-  return event;
+  expect(fireEvent.click(viewport().getByRole('button', { name: 'updateAction' }))).toBe(false);
 }
 
 async function start() {
-  const view = render(<SwUpdateToast />);
+  const view = render(<Toaster />);
   await act(async () => {});
   return view;
 }
 
-it('observes an install that started before the first screen mounted and waits for approval', async () => {
+it('shows an in-flight update on the first screen and offers the action only once ready', async () => {
   const { registration, next, finish } = browser();
   registration.installing = next;
   await start();
   expect(registration.update).not.toHaveBeenCalled();
-  expect(toast).not.toHaveBeenCalled();
-  finish();
-  registration.dispatchEvent(new Event('updatefound'));
-  expect(toast).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ title: 'updateTitle', duration: Infinity })
-  );
+  expect(viewport().getByText('updateDownloading')).toBeVisible();
+  expect(viewport().queryByText('updateAction')).toBeNull();
+  act(() => {
+    finish();
+    registration.dispatchEvent(new Event('updatefound'));
+  });
+  expect(viewport().getByText('updateTitle')).toBeVisible();
+  expect(viewport().queryByText('updateDownloading')).toBeNull();
   expect(next.postMessage).not.toHaveBeenCalled();
-  expect(clickUpdate().defaultPrevented).toBe(true);
-  expect(update).toHaveBeenCalledWith(expect.objectContaining({ action: undefined }));
+  clickUpdate();
+  expect(viewport().getByText('updateApplying')).toBeVisible();
+  expect(viewport().queryByText('updateAction')).toBeNull();
   expect(next.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SKIP_WAITING' });
 });
 
@@ -84,36 +79,35 @@ it('checks once at online startup and still observes later updates if the check 
   registration.update.mockRejectedValueOnce(new Error('network lost'));
   const app = (
     <StrictMode>
-      <SwUpdateToast />
+      <Toaster />
     </StrictMode>
   );
   const view = render(app);
   await act(async () => {});
   view.rerender(
     <StrictMode>
-      <SwUpdateToast />
+      <Toaster />
     </StrictMode>
   );
   await act(async () => {});
   expect(registration.update).toHaveBeenCalledOnce();
-  expect(toast).not.toHaveBeenCalled();
+  expect(viewport().queryByText('updateTitle')).toBeNull();
   registration.installing = next;
-  registration.dispatchEvent(new Event('updatefound'));
-  finish();
-  expect(toast).toHaveBeenCalledOnce();
+  act(() => registration.dispatchEvent(new Event('updatefound')));
+  act(finish);
+  expect(viewport().getByText('updateTitle')).toBeVisible();
 });
 
 it('detects an already waiting update offline and retires the prompt when another tab applies it', async () => {
   const { registration, serviceWorker, next, finish } = browser({ online: false });
   finish();
   await start();
-  expect(toast).toHaveBeenCalledOnce();
+  expect(viewport().getByText('updateTitle')).toBeVisible();
   expect(registration.update).not.toHaveBeenCalled();
   registration.waiting = null;
   serviceWorker.controller = next;
-  serviceWorker.dispatchEvent(new Event('controllerchange'));
-  expect(dismiss).toHaveBeenCalledOnce();
-  clickUpdate();
+  act(() => serviceWorker.dispatchEvent(new Event('controllerchange')));
+  expect(viewport().queryByText('updateTitle')).toBeNull();
   expect(next.postMessage).not.toHaveBeenCalled();
 });
 
@@ -121,9 +115,10 @@ it('does not treat the first installation as an update', async () => {
   const { registration, next, finish } = browser({ first: true });
   registration.installing = next;
   await start();
-  finish();
+  expect(viewport().queryByText('updateDownloading')).toBeNull();
+  act(finish);
   expect(registration.update).not.toHaveBeenCalled();
-  expect(toast).not.toHaveBeenCalled();
+  expect(viewport().queryByText('updateTitle')).toBeNull();
 });
 
 it.each(['controller', 'activation'])(
@@ -166,31 +161,33 @@ it.each(['timeout', 'suspended timer', 'input'])(
     clickUpdate();
     if (reason === 'input') {
       const field = view.container.appendChild(document.createElement('input'));
-      const onEdit = vi.fn(() => update.mock.calls.length);
+      const onEdit = vi.fn(() => viewport().queryByText('updateApplying') !== null);
       field.addEventListener('input', onEdit);
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-      expect(onEdit).toHaveReturnedWith(1);
+      fireEvent.input(field);
+      expect(onEdit).toHaveReturnedWith(true);
     } else if (reason === 'timeout') {
-      vi.advanceTimersByTime(4_999);
-      expect(update).toHaveBeenCalledOnce();
-      vi.advanceTimersByTime(1);
+      act(() => vi.advanceTimersByTime(4_999));
+      expect(viewport().getByText('updateApplying')).toBeVisible();
+      act(() => vi.advanceTimersByTime(1));
     } else {
       vi.setSystemTime(Date.now() + 6_000);
     }
     const reload = vi.fn();
-    vi.stubGlobal('window', { location: { reload }, clearTimeout });
-    try {
-      serviceWorker.controller = next;
-      next.state = 'activated';
-      serviceWorker.dispatchEvent(new Event('controllerchange'));
-      next.dispatchEvent(new Event('statechange'));
+    act(() => {
+      const original = window;
+      vi.stubGlobal('window', { location: { reload }, clearTimeout });
+      try {
+        serviceWorker.controller = next;
+        next.state = 'activated';
+        serviceWorker.dispatchEvent(new Event('controllerchange'));
+        next.dispatchEvent(new Event('statechange'));
+      } finally {
+        vi.stubGlobal('window', original);
+      }
       vi.advanceTimersByTime(5_000);
-      expect(reload).not.toHaveBeenCalled();
-      expect(update).toHaveBeenCalledTimes(2);
-      expect(update.mock.calls[1][0].description.props.children).toBe('updateDeferred');
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    });
+    expect(reload).not.toHaveBeenCalled();
+    expect(viewport().getByText('updateDeferred')).toBeVisible();
   }
 );
 
@@ -200,9 +197,9 @@ it('observes later installs even when Serwist registers after the initial lookup
   await start();
   expect(registration.update).not.toHaveBeenCalled();
   registration.installing = next;
-  registration.dispatchEvent(new Event('updatefound'));
-  finish();
-  expect(toast).toHaveBeenCalledOnce();
+  act(() => registration.dispatchEvent(new Event('updatefound')));
+  act(finish);
+  expect(viewport().getByText('updateTitle')).toBeVisible();
 });
 
 it('leaves offline and unmounted pages alone', async () => {
@@ -210,15 +207,83 @@ it('leaves offline and unmounted pages alone', async () => {
   const view = await start();
   expect(registration.update).not.toHaveBeenCalled();
   registration.installing = next;
-  registration.dispatchEvent(new Event('updatefound'));
+  act(() => registration.dispatchEvent(new Event('updatefound')));
   view.unmount();
   finish();
-  expect(toast).not.toHaveBeenCalled();
+  expect(screen.queryByText('updateTitle')).toBeNull();
 });
 
 it('allows the page to start if the browser denies registration access', async () => {
   const { serviceWorker } = browser();
   serviceWorker.getRegistration.mockRejectedValueOnce(new DOMException('Denied', 'SecurityError'));
   await start();
-  expect(toast).not.toHaveBeenCalled();
+  expect(viewport().queryByText('updateTitle')).toBeNull();
+});
+
+it('resumes the same prompt after an expense message without resurrecting a dismissal', async () => {
+  vi.useFakeTimers();
+  const { registration, finish } = browser();
+  finish();
+  await start();
+  act(() => vi.advanceTimersByTime(15_000));
+  expect(viewport().getByText('updateTitle')).toBeVisible();
+  let message!: ReturnType<typeof toast>;
+  act(() => {
+    message = toast({ title: 'expenseSaved' });
+  });
+  expect(viewport().getByText('expenseSaved')).toBeVisible();
+  expect(viewport().queryByText('updateTitle')).toBeNull();
+  act(() => message.dismiss());
+  act(() => vi.advanceTimersByTime(501));
+  expect(viewport().getByText('updateTitle')).toBeVisible();
+  fireEvent.click(viewport().getByRole('button', { name: 'close' }));
+  act(() => registration.dispatchEvent(new Event('updatefound')));
+  expect(viewport().queryByText('updateTitle')).toBeNull();
+});
+
+it('drops a failed download and detects a new candidate when connectivity returns', async () => {
+  const { registration, next, serviceWorker } = browser({ online: false });
+  registration.installing = next;
+  await start();
+  expect(viewport().getByText('updateDownloading')).toBeVisible();
+  next.state = 'redundant';
+  registration.installing = null;
+  act(() => next.dispatchEvent(new Event('statechange')));
+  expect(viewport().queryByText('updateDownloading')).toBeNull();
+  vi.stubGlobal('navigator', { serviceWorker, onLine: true });
+  registration.update.mockImplementationOnce(async () => {
+    registration.waiting = Object.assign(worker(), { state: 'installed' });
+  });
+  await act(async () => {
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+  });
+  expect(registration.update).toHaveBeenCalledOnce();
+  expect(viewport().getByText('updateTitle')).toBeVisible();
+});
+
+it('rechecks a page restored from the back-forward cache without polling during navigation', async () => {
+  const { registration } = browser();
+  await start();
+  await act(async () => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow'));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  expect(registration.update).toHaveBeenCalledTimes(2);
+});
+
+it('only applies the current worker when another download replaces a waiting update', async () => {
+  const { registration, finish, next } = browser();
+  finish();
+  await start();
+  const newer = worker();
+  registration.installing = newer;
+  act(() => registration.dispatchEvent(new Event('updatefound')));
+  registration.installing = null;
+  registration.waiting = newer;
+  newer.state = 'installed';
+  act(() => newer.dispatchEvent(new Event('statechange')));
+  clickUpdate();
+  expect(next.postMessage).not.toHaveBeenCalled();
+  expect(newer.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SKIP_WAITING' });
 });

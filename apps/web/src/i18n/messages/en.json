@@ -2878,6 +2878,7 @@
     }
   },
   "pwa": {
+    "updateDownloading": "Downloading update…",
     "updateTitle": "Update available",
     "updateDescription": "Reload to get the latest features and fixes.",
     "updateAction": "Update",

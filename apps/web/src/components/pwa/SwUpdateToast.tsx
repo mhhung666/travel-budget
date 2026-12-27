@@ -1,9 +1,14 @@
 'use client';
 
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { useToast } from '@/hooks/use-toast';
-import { ToastAction } from '@/components/ui/toast';
+import {
+  Toast,
+  ToastAction,
+  ToastClose,
+  ToastDescription,
+  ToastTitle,
+} from '@/components/ui/toast';
 
 const RELOAD_WINDOW_MS = 5_000;
 
@@ -23,7 +28,7 @@ function applyUpdate(
   };
   const timer = window.setTimeout(defer, RELOAD_WINDOW_MS);
   signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
-  // Let the form handle its first edit before the toast re-renders subscribers.
+  // Give the form its first edit before changing the notice.
   document.addEventListener('input', defer, { signal, once: true });
 
   const reloadWhenReady = () => {
@@ -38,97 +43,152 @@ function applyUpdate(
   requested.postMessage({ type: 'SKIP_WAITING' });
 }
 
-export function SwUpdateToast() {
+type Notice = {
+  phase: 'downloading' | 'ready' | 'applying' | 'deferred';
+  apply?: () => void;
+  dismiss: () => void;
+};
+
+// Keep the update independent of the single transient toast slot. Recording
+// an expense can temporarily take priority without losing the waiting worker.
+export function SwUpdateToast({ paused }: { paused: boolean }) {
   const t = useTranslations('pwa');
-  const { toast } = useToast();
-  const showUpdate = useEffectEvent(
-    (
-      workers: ServiceWorkerContainer,
-      reg: ServiceWorkerRegistration,
-      listeners: AbortController
-    ) => {
-      let applying = false;
-      const notice = toast({
-        title: t('updateTitle'),
-        description: t('updateDescription'),
-        duration: Infinity,
-        action: (
-          <ToastAction
-            altText={t('updateAction')}
-            onClick={(event) => {
-              if (applying || listeners.signal.aborted || !reg.waiting) return;
-              event.preventDefault();
-              applying = true;
-              notice.update({
-                description: <span role="status">{t('updateApplying')}</span>,
-                action: undefined,
-              });
-              applyUpdate(workers, reg.waiting, listeners, () => {
-                notice.update({
-                  description: <span role="status">{t('updateDeferred')}</span>,
-                });
-              });
-            }}
-          >
-            {t('updateAction')}
-          </ToastAction>
-        ),
-      });
-      workers.addEventListener(
-        'controllerchange',
-        () => {
-          if (!applying) notice.dismiss();
-        },
-        { signal: listeners.signal, once: true }
-      );
-      return notice.dismiss;
-    }
-  );
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const listeners = new AbortController();
     const { signal } = listeners;
-    let dismiss: (() => void) | undefined;
 
     async function observeUpdates() {
       let workers: ServiceWorkerContainer;
+      let reg: ServiceWorkerRegistration;
       let existing: ServiceWorkerRegistration | undefined;
       try {
         workers = navigator.serviceWorker;
         existing = await workers.getRegistration();
+        if (signal.aborted) return;
+        // Serwist may register after hydration.
+        reg = existing ?? (await workers.ready);
       } catch {
         // Storage restrictions can deny service worker access entirely.
         return;
       }
       if (signal.aborted) return;
-      // Serwist may register after hydration.
-      const reg = existing ?? (await workers.ready);
-      if (signal.aborted) return;
 
-      const checkWaiting = () => {
-        if (!dismiss && reg.active && reg.waiting) dismiss = showUpdate(workers, reg, listeners);
-      };
-      // An updatefound event fired before hydration won't be delivered again.
-      const observeInstall = () => {
-        reg.installing?.addEventListener('statechange', checkWaiting, { signal });
-        checkWaiting();
-      };
-      reg.addEventListener('updatefound', observeInstall, { signal });
-      observeInstall();
-
-      if (existing?.active && !reg.installing && !reg.waiting && navigator.onLine) {
-        // A failed network check leaves the current worker and its listeners in place.
-        await reg.update().catch(() => {});
+      let dismissed: ServiceWorker | undefined;
+      let applying = false;
+      function sync() {
+        if (applying || signal.aborted) return;
+        // Observe both when a newer download replaces an already waiting version.
+        reg.installing?.addEventListener('statechange', sync, { signal });
+        reg.waiting?.addEventListener('statechange', sync, { signal });
+        const worker = reg.waiting ?? reg.installing;
+        if (!reg.active || !worker || worker === dismissed || worker.state === 'redundant') {
+          setNotice(null);
+          return;
+        }
+        const dismiss = () => {
+          dismissed = worker;
+          setNotice(null);
+        };
+        if (worker !== reg.waiting) {
+          setNotice({ phase: 'downloading', dismiss });
+          return;
+        }
+        setNotice({
+          phase: 'ready',
+          dismiss,
+          apply() {
+            if (applying || signal.aborted || reg.waiting !== worker) return;
+            applying = true;
+            setNotice({ phase: 'applying', dismiss });
+            applyUpdate(workers, worker, listeners, () => {
+              if (dismissed !== worker) setNotice({ phase: 'deferred', dismiss });
+            });
+          },
+        });
       }
+      let checking = false;
+      async function check() {
+        sync();
+        if (
+          checking ||
+          applying ||
+          !reg.active ||
+          reg.installing ||
+          reg.waiting ||
+          !navigator.onLine
+        )
+          return;
+        checking = true;
+        try {
+          await reg.update();
+        } catch {
+          // Keep listening and try again when connectivity returns.
+        } finally {
+          checking = false;
+          sync();
+        }
+      }
+      reg.addEventListener('updatefound', sync, { signal });
+      workers.addEventListener('controllerchange', sync, { signal });
+      window.addEventListener('online', check, { signal });
+      window.addEventListener(
+        'pageshow',
+        (event) => {
+          if (event.persisted) void check();
+        },
+        { signal }
+      );
+      if (existing?.active) void check();
+      else sync();
     }
 
     void observeUpdates();
-    return () => {
-      listeners.abort();
-      dismiss?.();
-    };
+    return () => listeners.abort();
   }, []);
 
-  return null;
+  if (!notice || paused) return null;
+  const { phase, apply, dismiss } = notice;
+  return (
+    <Toast
+      key={phase === 'downloading' ? 'download' : 'update'}
+      open
+      type="background"
+      duration={Infinity}
+      onOpenChange={(open) => {
+        if (!open) dismiss();
+      }}
+    >
+      <div className="grid min-w-0 flex-[1_1_10rem] gap-1">
+        <ToastTitle>
+          {phase === 'downloading' ? t('updateDownloading') : t('updateTitle')}
+        </ToastTitle>
+        {phase !== 'downloading' && (
+          <ToastDescription>
+            {phase === 'ready' ? (
+              t('updateDescription')
+            ) : (
+              <span role="status">
+                {phase === 'applying' ? t('updateApplying') : t('updateDeferred')}
+              </span>
+            )}
+          </ToastDescription>
+        )}
+      </div>
+      {apply && (
+        <ToastAction
+          altText={t('updateAction')}
+          onClick={(event) => {
+            event.preventDefault();
+            apply();
+          }}
+        >
+          {t('updateAction')}
+        </ToastAction>
+      )}
+      <ToastClose />
+    </Toast>
+  );
 }

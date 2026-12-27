@@ -2867,6 +2867,7 @@
     }
   },
   "pwa": {
+    "updateDownloading": "新しいバージョンをダウンロード中…",
     "updateTitle": "新しいバージョンがあります",
     "updateDescription": "更新すると最新の機能と修正が利用できます。",
     "updateAction": "更新",

@@ -7,7 +7,6 @@ import { QueryProvider } from '@/components/providers/QueryProvider';
 import { Toaster } from '@/components/ui/toaster';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { WebVitals } from '@/components/WebVitals';
-import { SwUpdateToast } from '@/components/pwa/SwUpdateToast';
 import { getSession } from '@/lib/auth';
 import './globals.css';
 
@@ -72,7 +71,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               disableTransitionOnChange
             >
               <OfflineBanner />
-              <SwUpdateToast />
               {children}
               <Toaster />
             </ThemeProvider>
