@@ -18,25 +18,17 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { localDateKey } from '@/lib/tripStatus';
 import {
   expenseCreateMutationKey,
   type CreateExpenseVars,
   type ExpenseCreateContext,
 } from '@/lib/offlineMutations';
 import { buildOptimisticExpense } from '@/lib/optimisticExpense';
-import {
-  getCurrentUser,
-  getTripShell,
-  getMembers,
-  getExpenseTags,
-  getCopyableChecklists,
-} from '@/actions';
-import type { AuthUserWithCreatedAt, CopyableChecklistSource } from '@/actions';
-import type { TripShell } from '@/types';
+import { getExpenseTags, getCopyableChecklists } from '@/actions';
+import type { CopyableChecklistSource } from '@/actions';
 import { useLandingRead } from './useLandingRead';
 import { tripKeys } from './keys';
-import { fetchWithPublicFallback } from './fetcher';
+import { currentUserQuery, membersQuery, shellQuery, warmSplit } from './tripFormReads';
 import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
 import { combineReadStates } from '@/lib/queryReadState';
 import { unwrapActionResult } from '@/lib/actionQuery';
@@ -53,17 +45,12 @@ import { unwrapActionResult } from '@/lib/actionQuery';
 /** Current logged-in user, or null when not authenticated (only successful auth-null means unauthenticated). */
 export function useCurrentUser(enabled = true, { refreshPreference = false } = {}) {
   return useQuery({
-    queryKey: tripKeys.currentUser,
+    ...currentUserQuery,
     // A display preference may have just been updated in the native app.
     ...(refreshPreference && {
       refetchOnWindowFocus: 'always' as const,
       refetchOnMount: 'always' as const,
     }),
-    queryFn: async (): Promise<AuthUserWithCreatedAt | null> => {
-      const res = await getCurrentUser();
-      return unwrapActionResult(res);
-    },
-    staleTime: 5 * 60_000,
     enabled,
   });
 }
@@ -92,28 +79,16 @@ export function useTripShell(tripId: string) {
   const authenticated = useAuthenticatedSession();
   const client = useQueryClient();
   const restoring = useIsRestoring();
-  const options = {
-    queryKey: tripKeys.shell(tripId),
-    queryFn: () => {
-      const viewerDate = localDateKey();
-      return landing('shell', () =>
-        fetchWithPublicFallback(
-          tripId,
-          (id) => getTripShell(id, viewerDate),
-          { path: 'shell', responseKey: 'shell' },
-          null as unknown as TripShell,
-          authenticated
-        )
-      );
-    },
-  };
+  const shell = shellQuery(tripId, authenticated);
+  const options = { ...shell, queryFn: () => landing('shell', shell.queryFn) };
   // Child query subscriptions normally run first. On a direct member visit
   // queue the header read first so currency, permissions and summary don't
   // sit behind every page-specific Server Action. Reuse the landing flight.
   const startShell = useEffectEvent(() => {
     const state = client.getQueryState(options.queryKey);
     if (state?.status === 'pending' && state.fetchStatus === 'idle' && onlineManager.isOnline()) {
-      void client.prefetchQuery(options);
+      // Give the roster a head start before children request photos, drafts and tags.
+      void client.prefetchQuery(options).then(() => warmSplit(client, tripId));
     }
   });
   useLayoutEffect(() => {
@@ -125,15 +100,7 @@ export function useTripShell(tripId: string) {
 export function useMembers(tripId: string, enabled = true) {
   const authenticated = useAuthenticatedSession();
   return useQuery({
-    queryKey: tripKeys.members(tripId),
-    queryFn: () =>
-      fetchWithPublicFallback(
-        tripId,
-        getMembers,
-        { path: 'members', responseKey: 'members' },
-        [],
-        authenticated
-      ),
+    ...membersQuery(tripId, authenticated),
     enabled: !!tripId && enabled,
   });
 }

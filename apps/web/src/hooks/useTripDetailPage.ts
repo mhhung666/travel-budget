@@ -37,6 +37,9 @@ export function useTripDetailPage(tripId: string, fromActivity = false) {
   const { toast } = useToast();
 
   // --- Data ---
+  // On direct entry the action queue follows subscription order. Share the
+  // shell's roster read before requesting the ledger rows and itinerary.
+  const membership = useTripMembership(tripId);
   const tripQuery = useTrip(tripId);
   const { data: trip } = tripQuery;
   const expensesQuery = useExpenses(tripId, true, fromActivity);
@@ -44,7 +47,6 @@ export function useTripDetailPage(tripId: string, fromActivity = false) {
   // 行程日供支出表單「關聯行程日」下拉與支出卡的 Day 標籤使用（React Query 快取，與行程頁共用）。
   const itineraryQuery = useItinerary(tripId, true, fromActivity);
   const { data: itineraryDays = EMPTY_ITINERARY } = itineraryQuery;
-  const membership = useTripMembership(tripId);
   const { currentUser, members, isMember, isAdmin } = membership;
   const query = combineReadStates([tripQuery, expensesQuery]);
   const formQuery = combineReadStates([membership.query, itineraryQuery]);

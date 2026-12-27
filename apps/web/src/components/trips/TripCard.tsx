@@ -34,6 +34,7 @@ export interface TripCardProps {
   onCopyCode: (code: string) => void;
   onToggleArchive?: (trip: TripWithMembers) => void;
   onQuickExpense?: (trip: TripWithMembers) => void;
+  onQuickExpenseIntent?: (trip: TripWithMembers) => void;
   disabled?: boolean;
   children?: ReactNode;
 }
@@ -45,6 +46,7 @@ export default function TripCard({
   onCopyCode,
   onToggleArchive,
   onQuickExpense,
+  onQuickExpenseIntent,
   disabled = false,
   children,
 }: TripCardProps) {
@@ -233,6 +235,8 @@ export default function TripCard({
               <Button
                 variant="outline"
                 className="min-h-12 h-auto max-w-full gap-[min(0.5rem,2vw)] rounded-xl whitespace-normal px-[min(1rem,3vw)] text-primary [overflow-wrap:anywhere]"
+                onPointerDown={() => onQuickExpenseIntent?.(trip)}
+                onFocus={() => onQuickExpenseIntent?.(trip)}
                 onClick={() => onQuickExpense?.(trip)}
               >
                 <ReceiptText className="h-4 w-4" />

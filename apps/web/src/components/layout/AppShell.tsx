@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { logger } from '@/lib/logger';
 import { useLogoutFlow } from '@/hooks/useLogoutFlow';
 import { useTripPagePosition } from '@/hooks/useTripPagePosition';
+import { useQuickExpenseIntent } from '@/hooks/queries/tripFormReads';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -35,10 +36,6 @@ const GlobalQuickAddFlow = lazyDialog(
   }),
   { delayFeedback: true }
 );
-function warmQuickAdd() {
-  GlobalQuickAddFlow.warm();
-  ExpenseFormSheet.warm();
-}
 
 export interface ShellUser {
   id: string;
@@ -97,6 +94,13 @@ export function AppShell({
   const currentTrip = tripIdFromPath(pathname);
   const hasExpenseToolbar = currentTrip && pathname === ROUTES.TRIP_EXPENSES(currentTrip);
   const quickAddVisible = user != null && (quickAddOpen || onQuickAddRoute);
+  const prepareQuickExpense = useQuickExpenseIntent();
+  const warmQuickAdd = () => {
+    GlobalQuickAddFlow.warm();
+    ExpenseFormSheet.warm();
+    // The open trip already owns the split reads under its exact URL key.
+    if (!currentTrip) prepareQuickExpense();
+  };
 
   const openQuickAdd = () => {
     warmQuickAdd();

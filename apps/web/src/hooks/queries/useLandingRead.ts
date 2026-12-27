@@ -2,6 +2,7 @@
 import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ROUTES } from '@/constants/routes';
 import { localDateKey } from '@/lib/tripStatus';
+import { warmSplit } from './tripFormReads';
 import { tripKeys } from './keys';
 import { usePathname } from '@/i18n/navigation';
 import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
@@ -27,10 +28,12 @@ export function startTripLanding(client: QueryClient, id: string) {
   if (!onlineManager.isOnline() || client.isFetching() || client.isMutating()) return;
   if (!isColdLanding(client, id)) return;
   const load = () => loadLanding(id, true);
-  return client.prefetchQuery({
-    queryKey: tripKeys.detail(id),
-    queryFn: () => bootstrapLanding(client, id, 'trip', load, async () => (await load()).trip),
-  });
+  return client
+    .prefetchQuery({
+      queryKey: tripKeys.detail(id),
+      queryFn: () => bootstrapLanding(client, id, 'trip', load, async () => (await load()).trip),
+    })
+    .then(() => warmSplit(client, id));
 }
 
 export function useLandingRead(id: string) {

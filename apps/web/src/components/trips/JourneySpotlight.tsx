@@ -30,7 +30,7 @@ import { TravelPass } from './TravelPass';
 
 type Props = Pick<
   TripCardProps,
-  'onCopyCode' | 'disabled' | 'onToggleArchive' | 'onOpenTrip' | 'estimate'
+  'onCopyCode' | 'disabled' | 'onToggleArchive' | 'onOpenTrip' | 'onQuickExpenseIntent' | 'estimate'
 > & {
   journey: Journey<TripWithMembers>;
   now: Date;
@@ -73,6 +73,7 @@ export function JourneySpotlight({ journey, now, version, online, onRecord, ...c
             version={version}
             online={online}
             onRecord={onRecord}
+            onQuickExpenseIntent={card.onQuickExpenseIntent}
             onOpenTrip={card.onOpenTrip}
           />
         )}
@@ -88,7 +89,11 @@ function Today({
   online,
   onOpenTrip,
   onRecord,
-}: Pick<Props, 'journey' | 'now' | 'version' | 'online' | 'onOpenTrip' | 'onRecord'>) {
+  onQuickExpenseIntent,
+}: Pick<
+  Props,
+  'journey' | 'now' | 'version' | 'online' | 'onOpenTrip' | 'onRecord' | 'onQuickExpenseIntent'
+>) {
   const t = useTranslations('journey');
   const today = useTranslations('trip.context.todayMode');
   const list = useTranslations('trips.card');
@@ -151,6 +156,8 @@ function Today({
           </Button>
         ) : null}
         <Button
+          onPointerDown={() => onQuickExpenseIntent?.(trip)}
+          onFocus={() => onQuickExpenseIntent?.(trip)}
           onClick={() =>
             onRecord(
               trip,

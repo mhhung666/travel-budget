@@ -15,6 +15,7 @@ interface TripListProps {
   onCopyCode: (code: string) => void;
   onToggleArchive?: (trip: TripWithMembers) => void;
   onQuickExpense?: (trip: TripWithMembers) => void;
+  onQuickExpenseIntent?: (trip: TripWithMembers) => void;
   disabled?: boolean;
 }
 
@@ -26,6 +27,7 @@ export default function TripList({
   onCopyCode,
   onToggleArchive,
   onQuickExpense,
+  onQuickExpenseIntent,
   disabled,
 }: TripListProps) {
   const t = useTranslations('trips');
@@ -76,6 +78,7 @@ export default function TripList({
                 onCopyCode={onCopyCode}
                 onToggleArchive={onToggleArchive}
                 onQuickExpense={onQuickExpense}
+                onQuickExpenseIntent={onQuickExpenseIntent}
                 disabled={disabled}
               />
             ))}

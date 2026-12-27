@@ -8,6 +8,7 @@ import { useRouter } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { useTrips, useTripArchiveMutations, tripKeys } from '@/hooks/queries';
 import { startTripLanding } from '@/hooks/queries/useLandingRead';
+import { useQuickExpenseIntent } from '@/hooks/queries/tripFormReads';
 import { useTripShareEstimates } from '@/hooks/queries/useTripShareEstimates';
 import {
   CreateTripDialog,
@@ -67,6 +68,7 @@ export default function TripsPage() {
   const t = useTranslations('trips');
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const prepareQuickExpense = useQuickExpenseIntent();
 
   const online = useOnlineStatus();
   const [tab, setTab] = useState('active');
@@ -209,6 +211,7 @@ export default function TripsPage() {
       : null;
   const cardActions = {
     onOpenTrip: openTrip,
+    onQuickExpenseIntent: prepareQuickExpense,
     onCopyCode: copyHashCode,
     onToggleArchive: requestArchive,
     disabled: !online || archiveSending,
