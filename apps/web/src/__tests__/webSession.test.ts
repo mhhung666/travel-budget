@@ -43,6 +43,12 @@ const foreignRequests: Record<string, string | null>[] = [
   { origin: 'https://budget.example.other.test' },
   { origin: 'https://attacker.test', 'x-forwarded-host': 'attacker.test' },
   { host: null },
+  { host: 'budget.example:8443' },
+  { host: 'member@budget.example' },
+  { host: 'budget.example/path' },
+  { host: 'budget.example, other.test' },
+  { origin: 'https://budget.example, https://other.test' },
+  { 'x-forwarded-proto': 'https, http' },
   { 'sec-fetch-site': 'cross-site' },
   { 'sec-fetch-site': 'same-site' },
 ];
@@ -66,7 +72,12 @@ it.each(foreignRequests)(
 );
 
 it('rejects non-JSON, malformed, oversized or ambiguous commands without processing credentials', async () => {
-  for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data']) {
+  for (const type of [
+    'text/plain',
+    'application/x-www-form-urlencoded',
+    'multipart/form-data',
+    'application/json; charset=utf-8, text/plain',
+  ]) {
     expect((await post({ action: 'logout' }, { 'content-type': type })).status).toBe(415);
   }
   expect((await post(' '.repeat(16385))).status).toBe(413);
@@ -85,10 +96,30 @@ it('rejects non-JSON, malformed, oversized or ambiguous commands without process
   expect(logout).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['https', 'BUDGET.example:443', 'https://budget.example'],
+  ['https', 'budget.example:8443', 'https://budget.example:8443'],
+  ['http', 'localhost:80', 'http://localhost'],
+  [null, '[::1]:3000', 'http://[::1]:3000'],
+] as const)('compares the full origin behind a proxy (%s %s)', async (proto, host, origin) => {
+  vi.mocked(logout).mockResolvedValueOnce({ success: true, data: { message: 'OK' } });
+  const response = await post(
+    { action: 'logout' },
+    {
+      host,
+      origin,
+      'x-forwarded-proto': proto,
+      'content-type': 'application/json; charset=UTF-8',
+    }
+  );
+  expect(response.status).toBe(204);
+  expect(logout).toHaveBeenCalledOnce();
+});
+
 it('uses the Web actions, returns no account or Flight data and accepts browsers without Fetch Metadata', async () => {
   const user = { id: 'private', username: input.username, display_name: 'Member' };
   vi.mocked(login).mockResolvedValue({ success: true, data: user });
-  vi.mocked(register).mockResolvedValue({ success: true, data: user });
+  vi.mocked(register).mockResolvedValue({ success: true, data: { ...user, sessionCreated: true } });
   vi.mocked(logout).mockResolvedValue({ success: true, data: { message: 'OK' } });
   const request = vi.fn(async (path: string, options: RequestInit) => {
     expect(path).toBe(ROUTES.WEB_SESSION);
@@ -114,6 +145,46 @@ it('uses the Web actions, returns no account or Flight data and accepts browsers
   expect(login).toHaveBeenCalledWith(input);
   expect(register).toHaveBeenCalledWith(signup);
   expect(logout).toHaveBeenCalledOnce();
+});
+
+it('distinguishes a committed registration without login from a completed session change', async () => {
+  vi.mocked(register).mockResolvedValueOnce({
+    success: true,
+    data: {
+      id: 'private',
+      username: input.username,
+      display_name: 'Member',
+      sessionCreated: false,
+    },
+  });
+  const response = await post({ action: 'register', input: signup });
+  expect(response.status).toBe(201);
+  expect(response.body).toBeNull();
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+  expect(await web.register(signup)).toEqual({ success: true, data: 'loginRequired' });
+  expect((await web.login(input)).success).toBe(false);
+  expect((await web.logout()).success).toBe(false);
+});
+
+it('does not forward arbitrary server or network errors to the form', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ success: false, error: 'proxy diagnostics' }, { status: 500 })
+    )
+    .mockResolvedValueOnce(
+      new Response('{', { status: 502, headers: { 'content-type': 'application/json' } })
+    )
+    .mockRejectedValueOnce(new TypeError('Load failed'));
+  vi.stubGlobal('fetch', request);
+  for (let i = 0; i < 3; i++) {
+    expect(await web.login(input)).toEqual({
+      success: false,
+      code: 'INTERNAL_ERROR',
+      error: 'INTERNAL_ERROR',
+    });
+  }
 });
 
 it('retains retry guidance and credentials errors and fails closed for unexpected responses', async () => {

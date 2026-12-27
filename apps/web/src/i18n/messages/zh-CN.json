@@ -1571,6 +1571,7 @@
       "username": "用户名",
       "password": "密码",
       "loginButton": "登录",
+      "invalidCredentials": "用户名或密码错误。",
       "noAccount": "还没有账号？",
       "registerLink": "立即注册",
       "error": "登录失败",
@@ -1590,6 +1591,8 @@
       "loginLink": "立即登录",
       "error": "注册失败",
       "passwordMismatch": "密码不符",
+      "conflict": "该用户名或电子邮箱已被使用。",
+      "loginRequired": "账号已创建，请登录后继续。",
       "passwordHelp": "至少 6 个字符，最多 72 UTF-8 bytes；空格也是密码的一部分",
       "rateLimited": "操作过于频繁，请等待 {seconds} 秒再试。"
     },

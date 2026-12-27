@@ -1571,6 +1571,7 @@
       "username": "用戶名",
       "password": "密碼",
       "loginButton": "登入",
+      "invalidCredentials": "使用者名稱或密碼錯誤。",
       "noAccount": "還沒有帳號？",
       "registerLink": "立即註冊",
       "error": "登入失敗",
@@ -1590,6 +1591,8 @@
       "loginLink": "立即登入",
       "error": "註冊失敗",
       "passwordMismatch": "密碼不符",
+      "conflict": "這個使用者名稱或電子郵件已有人使用。",
+      "loginRequired": "帳號已建立，請登入後繼續。",
       "passwordHelp": "至少 6 個字元，最多 72 UTF-8 bytes；空白也屬於密碼",
       "rateLimited": "操作過於頻繁，請等待 {seconds} 秒再試。"
     },

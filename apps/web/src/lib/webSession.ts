@@ -1,4 +1,4 @@
-import type { ActionResult } from '@/actions/types';
+import type { ActionResult, ErrorCode } from '@/actions/types';
 import { ROUTES } from '@/constants/routes';
 import type { LoginInput, RegisterInput } from '@/lib/validation';
 
@@ -7,7 +7,16 @@ type SessionCommand =
   | { action: 'register'; input: RegisterInput }
   | { action: 'logout' };
 
-async function changeSession(command: SessionCommand): Promise<ActionResult<null>> {
+const errors: Partial<Record<number, ErrorCode>> = {
+  400: 'VALIDATION_ERROR',
+  401: 'UNAUTHORIZED',
+  409: 'CONFLICT',
+  429: 'RATE_LIMITED',
+};
+
+async function changeSession(
+  command: SessionCommand
+): Promise<ActionResult<null | 'loginRequired'>> {
   const response = await fetch(ROUTES.WEB_SESSION, {
     method: 'POST',
     mode: 'same-origin',
@@ -16,17 +25,21 @@ async function changeSession(command: SessionCommand): Promise<ActionResult<null
     redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(command),
-  });
-  if (response.status === 204) return { success: true, data: null };
-  if (!response.ok && response.headers.get('content-type')?.startsWith('application/json')) {
-    const failure: ActionResult<null> = await response.json();
-    if (failure?.success === false) return failure;
-  }
-  // Never treat an unexpected response (e.g. an offline page) as a session change.
+  }).catch(() => null);
+  if (response?.status === 204) return { success: true, data: null };
+  if (response?.status === 201 && command.action === 'register')
+    return { success: true, data: 'loginRequired' };
+
+  // Never display raw network errors or bodies from intermediary/offline pages.
+  const code = errors[response?.status ?? 0] ?? 'INTERNAL_ERROR';
+  const retryAfter = Number(response?.headers.get('retry-after'));
   return {
     success: false,
-    error: '',
-    code: response.status === 400 ? 'VALIDATION_ERROR' : 'INTERNAL_ERROR',
+    error: code,
+    code,
+    ...(code === 'RATE_LIMITED' &&
+      Number.isSafeInteger(retryAfter) &&
+      retryAfter > 0 && { retryAfter }),
   };
 }
 

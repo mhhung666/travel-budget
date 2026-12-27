@@ -6,6 +6,7 @@ import { JourneyDemo } from '@/components/trips/JourneyDemo';
 import { Link } from '@/i18n/navigation';
 import { ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { ROUTES } from '@/constants/routes';
 import { login, register } from '@/lib/webSession';
 import ForgotPasswordModal from './ForgotPasswordModal';
 
@@ -64,25 +65,30 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
           });
 
       if (!result.success) {
-        throw new Error(
-          result.code === 'RATE_LIMITED'
-            ? t('register.rateLimited', { seconds: result.retryAfter ?? 60 })
-            : result.error || (isLogin ? t('login.error') : t('register.error'))
-        );
+        setLoading(false);
+        if (result.code === 'RATE_LIMITED')
+          setError(t('register.rateLimited', { seconds: result.retryAfter ?? 60 }));
+        else if (isLogin && result.code === 'UNAUTHORIZED') setError(t('login.invalidCredentials'));
+        else if (!isLogin && result.code === 'CONFLICT') setError(t('register.conflict'));
+        else setError(isLogin ? t('login.error') : t('register.error'));
+        return;
       }
 
       if (!isLogin) {
         trackProductEvent('activation_step', { step: 'registered' });
+        if (result.data === 'loginRequired') {
+          setIsLogin(true);
+          setFormData({ username: formData.username, password: '', display_name: '', email: '' });
+          setError(t('register.loginRequired'));
+          setLoading(false);
+          return;
+        }
       }
       // Rebuild RootLayout with the authenticated user's isolated query cache.
-      window.location.assign(redirectTo ?? '/trips');
-    } catch (err: unknown) {
+      window.location.assign(redirectTo ?? ROUTES.TRIPS);
+    } catch {
       setLoading(false);
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError(t('login.error'));
-      }
+      setError(isLogin ? t('login.error') : t('register.error'));
     }
   };
 
@@ -109,8 +115,12 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
           className="w-full mb-8"
         >
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="login">{t('login.loginButton')}</TabsTrigger>
-            <TabsTrigger value="register">{t('register.registerButton')}</TabsTrigger>
+            <TabsTrigger value="login" disabled={loading}>
+              {t('login.loginButton')}
+            </TabsTrigger>
+            <TabsTrigger value="register" disabled={loading}>
+              {t('register.registerButton')}
+            </TabsTrigger>
           </TabsList>
         </Tabs>
 

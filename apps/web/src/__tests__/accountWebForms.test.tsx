@@ -42,8 +42,8 @@ afterEach(() => {
   cleanup();
   window.history.replaceState(null, '', '/');
 });
-it('Web registration blocks a password beyond 72 UTF-8 bytes with localized help', () => {
-  render(<LoginForm />);
+function registerWith(password: string) {
+  render(<LoginForm redirectTo="/#joined" />);
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'register.registerButton' }), {
     button: 0,
     ctrlKey: false,
@@ -53,15 +53,47 @@ it('Web registration blocks a password beyond 72 UTF-8 bytes with localized help
   fireEvent.change(screen.getByLabelText('register.email'), {
     target: { value: 'test@example.com' },
   });
-  fireEvent.change(screen.getByLabelText('login.password'), { target: { value: '中'.repeat(25) } });
+  fireEvent.change(screen.getByLabelText('login.password'), { target: { value: password } });
   fireEvent.submit(screen.getByLabelText('login.password').closest('form')!);
+}
+
+it('Web registration blocks a password beyond 72 UTF-8 bytes with localized help', () => {
+  registerWith('中'.repeat(25));
   expect(mocks.register).not.toHaveBeenCalled();
   expect(screen.getByRole('alert')).toHaveTextContent('register.passwordHelp');
 });
 
+it('keeps the invitation and asks for sign-in once when the account exists without a session', async () => {
+  mocks.register.mockResolvedValueOnce({ success: true, data: 'loginRequired' });
+  mocks.login.mockResolvedValueOnce({ success: true, data: null });
+  registerWith('Password123');
+  expect(await screen.findByRole('alert')).toHaveTextContent('register.loginRequired');
+  expect(window.location.hash).toBe('');
+  expect(screen.getByLabelText('login.username')).toHaveValue('tester');
+  const password = screen.getByLabelText('login.password');
+  expect(password).toHaveValue('');
+  expect(mocks.login).not.toHaveBeenCalled();
+  fireEvent.change(password, { target: { value: 'Password123' } });
+  fireEvent.submit(password.closest('form')!);
+  await waitFor(() => expect(window.location.hash).toBe('#joined'));
+  expect(mocks.login).toHaveBeenCalledOnce();
+  expect(mocks.register).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['CONFLICT', 'register.conflict'],
+  ['RATE_LIMITED', 'register.rateLimited{"seconds":37}'],
+  ['INTERNAL_ERROR', 'register.error'],
+])('localizes registration errors without showing raw messages (%s)', async (code, message) => {
+  mocks.register.mockResolvedValueOnce({ success: false, code, retryAfter: 37, error: 'raw' });
+  registerWith('Password123');
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  expect(window.location.hash).toBe('');
+});
+
 it('keeps failed logins retryable and navigates only on success', async () => {
   mocks.login
-    .mockResolvedValueOnce({ success: false, error: 'Invalid credentials' })
+    .mockResolvedValueOnce({ success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' })
     .mockResolvedValueOnce({ success: true, data: null });
   render(<LoginForm redirectTo="/#joined" />);
   const password = screen.getByLabelText('login.password');
@@ -69,7 +101,7 @@ it('keeps failed logins retryable and navigates only on success', async () => {
   fireEvent.change(password, { target: { value: 'Password123' } });
   const form = password.closest('form')!;
   fireEvent.submit(form);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Invalid credentials');
+  expect(await screen.findByRole('alert')).toHaveTextContent('login.invalidCredentials');
   expect(window.location.hash).toBe('');
   fireEvent.submit(form);
   fireEvent.submit(form);

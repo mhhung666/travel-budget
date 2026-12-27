@@ -42,11 +42,23 @@ export async function decrypt(token: string): Promise<SessionPayload | null> {
   }
 }
 
-export async function createSession(userId: string, username: string, passwordHash?: string) {
+export async function createSession(
+  userId: string,
+  username: string,
+  credential: string | { authVersion: 0 }
+) {
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
   await dbConnect();
   const user = await User.findById(userId).select('authVersion isVirtual password').lean();
-  if (!user || user.isVirtual || (passwordHash !== undefined && passwordHash !== user.password))
+  // Registration starts at version zero. A password reset between the insert
+  // and this read must not turn an old registration into a new valid session.
+  if (
+    !user ||
+    user.isVirtual ||
+    (typeof credential === 'string'
+      ? credential !== user.password
+      : credential.authVersion !== (user.authVersion ?? 0))
+  )
     throw new Error('Account unavailable');
   const session = await encrypt({
     userId,

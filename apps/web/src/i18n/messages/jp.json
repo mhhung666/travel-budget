@@ -1571,6 +1571,7 @@
       "username": "ユーザー名",
       "password": "パスワード",
       "loginButton": "ログイン",
+      "invalidCredentials": "ユーザー名またはパスワードが正しくありません。",
       "noAccount": "アカウントをお持ちでないですか？",
       "registerLink": "新規登録",
       "error": "ログインに失敗しました",
@@ -1590,6 +1591,8 @@
       "loginLink": "ログイン",
       "error": "登録に失敗しました",
       "passwordMismatch": "パスワードが一致しません",
+      "conflict": "このユーザー名またはメールアドレスは既に使用されています。",
+      "loginRequired": "アカウントを作成しました。ログインして続けてください。",
       "passwordHelp": "6文字以上、UTF-8で72バイト以内。空白もパスワードに含まれます",
       "rateLimited": "リクエストが多すぎます。{seconds}秒後に再試行してください。"
     },

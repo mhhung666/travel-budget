@@ -11,7 +11,7 @@ const command = z.discriminatedUnion('action', [
 ]);
 
 const headers = { 'Cache-Control': 'private, no-store' };
-const reject = (status: number) => new Response(null, { status, headers });
+const empty = (status: number) => new Response(null, { status, headers });
 const statusByCode: Partial<Record<ErrorCode, number>> = {
   VALIDATION_ERROR: 400,
   UNAUTHORIZED: 401,
@@ -19,33 +19,36 @@ const statusByCode: Partial<Record<ErrorCode, number>> = {
   RATE_LIMITED: 429,
 };
 
+// Only normalize a host and optional port. URL parsers would otherwise accept
+// userinfo, paths or a list of forwarded hosts as part of the target.
+function sameOrigin(request: Request) {
+  const site = request.headers.get('sec-fetch-site');
+  if (site !== null && site !== 'same-origin') return false;
+  const host = request.headers.get('host');
+  if (!host || !/^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d{1,5})?$/i.test(host)) return false;
+  const protocol =
+    request.headers.get('x-forwarded-proto') ?? new URL(request.url).protocol.slice(0, -1);
+  if (protocol !== 'https' && protocol !== 'http') return false;
+  const target = URL.parse(protocol + '://' + host);
+  return target !== null && request.headers.get('origin') === target.origin;
+}
+
 // Route Handlers do not inherit Server Action origin checks. Require same-origin
 // JSON before reading credentials or touching the browser's session.
 export async function POST(request: Request) {
-  const host = request.headers.get('host');
-  const protocol =
-    request.headers.get('x-forwarded-proto') ?? new URL(request.url).protocol.slice(0, -1);
-  const site = request.headers.get('sec-fetch-site');
-  if (
-    !host ||
-    !['https', 'http'].includes(protocol) ||
-    request.headers.get('origin') !== protocol + '://' + host ||
-    (site !== null && site !== 'same-origin')
-  )
-    return reject(403);
-  if (
-    request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
-  )
-    return reject(415);
+  if (!sameOrigin(request)) return empty(403);
+  const type = request.headers.get('content-type');
+  if (type?.includes(',') || type?.split(';')[0].trim().toLowerCase() !== 'application/json')
+    return empty(415);
 
   let data: z.infer<typeof command>;
   try {
     const raw = await readText(request);
-    if (raw === 413) return reject(413);
-    if (!raw) return reject(400);
+    if (raw === 413) return empty(413);
+    if (!raw) return empty(400);
     data = command.parse(JSON.parse(raw));
   } catch {
-    return reject(400);
+    return empty(400);
   }
   const result =
     data.action === 'login'
@@ -54,7 +57,10 @@ export async function POST(request: Request) {
         ? await register(data.input)
         : await logout();
   // No streamed layout or user data. The next document loads the new identity.
-  if (result.success) return new Response(null, { status: 204, headers });
+  if (result.success) {
+    if ('sessionCreated' in result.data && !result.data.sessionCreated) return empty(201);
+    return empty(204);
+  }
   return Response.json(result, {
     status: statusByCode[result.code ?? 'INTERNAL_ERROR'] ?? 500,
     headers: { ...headers, ...(result.retryAfter && { 'Retry-After': String(result.retryAfter) }) },

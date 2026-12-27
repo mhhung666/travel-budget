@@ -11,13 +11,15 @@ import { changeAccountPassword } from '@/lib/accountPassword';
 import { confirmAccountReset } from '@/lib/accountEntry';
 import { loginMobile, refreshMobile, requireMobileUser } from '@/lib/mobile/session';
 import { POST } from '@/app/api/v2/me/password/route';
+import { POST as changeSession } from '@/app/(auth)/session/route';
 import { updateProfile } from '@/actions/auth.actions';
-const h = vi.hoisted(() => ({ cookie: '', failDelete: false }));
+const h = vi.hoisted(() => ({ cookie: '', failSet: false, failDelete: false }));
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(),
   cookies: async () => ({
     get: () => (h.cookie ? { value: h.cookie } : undefined),
     set: (_key: string, value: string) => {
+      if (h.failSet) throw new Error('cookie unavailable');
       h.cookie = value;
     },
     delete: () => {
@@ -74,7 +76,7 @@ describe.skipIf(!uri || !allowed)('M3a on an owned isolated database', () => {
       'passwordresetcodes',
     ])
       await db().collection(c).deleteMany({});
-    h.failDelete = false;
+    h.failSet = h.failDelete = false;
     const user = await User.create({
       username: 'alice',
       displayName: 'Alice',
@@ -85,6 +87,35 @@ describe.skipIf(!uri || !allowed)('M3a on an owned isolated database', () => {
     originalHash = user.password;
     token = await loginMobile('alice', 'old password');
     await createSession(id, 'alice', originalHash);
+  });
+  it('does not open the previous account when registration commits but cookie creation fails', async () => {
+    const send = (body: unknown) =>
+      changeSession(
+        new Request('https://example.invalid/session', {
+          method: 'POST',
+          headers: {
+            host: 'example.invalid',
+            origin: 'https://example.invalid',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        })
+      );
+    const credentials = { username: 'second', password: 'new password' };
+    expect((await getSession())?.userId).toBe(id);
+    h.failSet = true;
+    const created = await send({
+      action: 'register',
+      input: { ...credentials, display_name: 'Second', email: 'second@example.invalid' },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toBeNull();
+    expect(created.headers.get('cache-control')).toContain('no-store');
+    expect(await getSession()).toBeNull();
+    h.failSet = false;
+    expect((await send({ action: 'login', input: credentials })).status).toBe(204);
+    expect((await getSession())?.username).toBe('second');
+    expect(await User.countDocuments({ username: 'second' })).toBe(1);
   });
   it('HTTP changes atomically and revokes every old native session and Web cookie; new credentials work', async () => {
     const second = await loginMobile('alice', 'old password');
@@ -163,6 +194,10 @@ describe.skipIf(!uri || !allowed)('M3a on an owned isolated database', () => {
     );
     expect(await getSession()).toBeNull();
     await expect(createSession(id, 'alice', originalHash)).rejects.toThrow('Account unavailable');
+    // A delayed registration must not issue a session for a newer password either.
+    await expect(createSession(id, 'alice', { authVersion: 0 })).rejects.toThrow(
+      'Account unavailable'
+    );
     await expect(refreshMobile(token.refreshToken)).rejects.toMatchObject({ status: 401 });
   });
   it('requires bearer identity and rejects forged target, virtual/deleted accounts', async () => {

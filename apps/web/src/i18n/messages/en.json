@@ -1109,6 +1109,7 @@
       "username": "Username",
       "password": "Password",
       "loginButton": "Login",
+      "invalidCredentials": "Incorrect username or password.",
       "noAccount": "Don't have an account?",
       "registerLink": "Register now",
       "error": "Login failed",
@@ -1128,6 +1129,8 @@
       "loginLink": "Login now",
       "error": "Registration failed",
       "passwordMismatch": "Passwords do not match",
+      "conflict": "This username or email is already in use.",
+      "loginRequired": "Your account was created. Please sign in to continue.",
       "passwordHelp": "At least 6 characters, at most 72 UTF-8 bytes; spaces are part of the password",
       "rateLimited": "Too many requests. Wait {seconds} seconds and try again."
     },

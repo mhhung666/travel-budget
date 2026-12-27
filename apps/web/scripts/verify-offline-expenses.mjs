@@ -61,7 +61,7 @@ function pass(name) {
   console.log(`PASS ${name}`);
 }
 
-async function verifyWebKitLogin(port, password, userId) {
+async function verifyWebKitLogin(port, password, userId, db) {
   // WebKit accepts Secure cookies on localhost but not on the HTTP IP literal.
   const home = `http://localhost:${port}/`;
   const safari = await webkit.launch();
@@ -106,15 +106,16 @@ async function verifyWebKitLogin(port, password, userId) {
     assert.deepEqual(documents, [home + 'trips']);
     const session = (await tab.context().cookies(home)).find((cookie) => cookie.name === 'session');
     assert(session?.httpOnly && session.secure && session.sameSite === 'Lax');
+    const cachedTripsFor = (id) =>
+      tab.evaluate(async (owner) => {
+        const response = await caches.match('/trips');
+        return (
+          response?.headers.get('content-type')?.includes('text/html') &&
+          (await response.text()).includes('user:' + owner)
+        );
+      }, String(id));
     await eventually(
-      () =>
-        tab.evaluate(async (id) => {
-          const response = await caches.match('/trips');
-          return (
-            response?.headers.get('content-type')?.includes('text/html') &&
-            (await response.text()).includes('user:' + id)
-          );
-        }, String(userId)),
+      () => cachedTripsFor(userId),
       'Login did not cache the authenticated document for offline reloads'
     );
     assert.equal(await tab.evaluate(async () => !!(await caches.match('/settings'))), false);
@@ -128,6 +129,26 @@ async function verifyWebKitLogin(port, password, userId) {
     assert(!(await tab.context().cookies(home)).some((cookie) => cookie.name === 'session'));
     assert.equal(await tab.evaluate(async () => !!(await caches.match('/trips'))), false);
     pass('WebKit logout returns to the guest form without a session or private document');
+
+    await tab.getByRole('tab', { name: 'Register', exact: true }).click();
+    await tab.locator('#username').fill('second-fixture');
+    await tab.locator('#display_name').fill('Second Tester');
+    await tab.locator('#email').fill('second@example.invalid');
+    await tab.locator('#password').fill(randomBytes(24).toString('hex'));
+    await tab.locator('form:has(#username) button[type=submit]').click();
+    await tab.waitForURL(home + 'trips');
+    await verifySessionChange(2);
+    const second = await db
+      .collection('users')
+      .findOne({ username: 'second-fixture' }, { projection: { _id: 1 } });
+    assert(second);
+    await eventually(
+      () => cachedTripsFor(second._id),
+      'Registration did not cache the new account'
+    );
+    assert.equal(await cachedTripsFor(userId), false);
+    assert.equal(await tab.getByText('Offline acceptance fixture', { exact: true }).count(), 0);
+    pass('WebKit registration starts a separate session and isolates the offline document');
   } finally {
     await safari.close();
   }
@@ -330,7 +351,7 @@ try {
     'Application did not start',
     60_000
   );
-  if (process.argv.includes('--webkit-login')) await verifyWebKitLogin(port, password, userId);
+  if (process.argv.includes('--webkit-login')) await verifyWebKitLogin(port, password, userId, db);
   browser = await chromium.launch({ headless: true, channel: 'chrome' });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },

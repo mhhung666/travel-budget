@@ -165,7 +165,9 @@ export async function login(input: LoginInput): Promise<ActionResult<AuthUser>> 
 /**
  * Register new user
  */
-export async function register(input: RegisterInput): Promise<ActionResult<AuthUser>> {
+export async function register(
+  input: RegisterInput
+): Promise<ActionResult<AuthUser & { sessionCreated: boolean }>> {
   try {
     const validation = registerSchema.safeParse(input);
     if (!validation.success) {
@@ -178,11 +180,27 @@ export async function register(input: RegisterInput): Promise<ActionResult<AuthU
 
     const { db, context } = await accountEnvironment(await headers());
     const user = await registerAccount(db, validation.data, context);
-    // Cookie creation is an adapter concern; committed registration stays successful.
-    await createSession(user.id, user.username).catch(() => {});
+    // Keep the committed account even if the browser needs to sign in again.
+    let sessionCreated = false;
+    try {
+      await createSession(user.id, user.username, { authVersion: 0 });
+      sessionCreated = true;
+    } catch {
+      // A stale form may still carry another account's cookie.
+      try {
+        await deleteSession();
+      } catch {
+        logger.error('Could not clear the previous cookie after registration');
+      }
+    }
     return {
       success: true,
-      data: { id: user.id, username: user.username, display_name: user.displayName },
+      data: {
+        id: user.id,
+        username: user.username,
+        display_name: user.displayName,
+        sessionCreated,
+      },
     };
   } catch (error) {
     if (error instanceof AccountEntryError) {
