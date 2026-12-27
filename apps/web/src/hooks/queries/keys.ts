@@ -12,6 +12,8 @@ export const tripKeys = {
   currentUser: ['currentUser'] as const,
   list: ['trips'] as const,
   visitedPlaces: ['visitedPlaces'] as const,
+  visitedPlacesFor: (year: number | null, today: string) =>
+    ['visitedPlaces', year ?? 'all', today] as const,
   mapPhotos: ['mapPhotos'] as const,
   all: (tripId: string) => ['trip', tripId] as const,
   shell: (tripId: string) => ['trip', tripId, 'shell'] as const,

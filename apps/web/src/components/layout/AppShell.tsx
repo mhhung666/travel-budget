@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { useOverviewPrefetch } from './useOverviewPrefetch';
 import { BottomTabBar } from './BottomTabBar';
 import { PageNavigation, usePageNavigation, pageLink } from './PageNavigation';
 import { QUICK_ADD_LAST_TRIP_KEY, tripIdFromPath } from '@/lib/quickAdd';
@@ -67,6 +68,7 @@ export function AppShell({
   const router = useRouter();
   const pathname = usePathname();
   useTripPagePosition(pathname);
+  const prefetch = useOverviewPrefetch(user?.id);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [preferredQuickAddTrip, setPreferredQuickAddTrip] = useState<string | null>(null);
   const [quickAddCurrentTrip, setQuickAddCurrentTrip] = useState<string | null>(null);
@@ -81,9 +83,9 @@ export function AppShell({
   };
 
   const primaryNavLinks = [
-    { href: ROUTES.TRIPS, label: t('trips'), icon: 'trips', target: 'trips' },
-    { href: ROUTES.MAP, label: t('map'), icon: 'map', target: 'map' },
-    { href: ROUTES.STATS, label: t('stats'), icon: 'stats', target: 'stats' },
+    { href: '/trips', label: t('trips'), icon: 'trips', target: 'trips' },
+    { href: '/map', label: t('map'), icon: 'map', target: 'map' },
+    { href: '/stats', label: t('stats'), icon: 'stats', target: 'stats' },
   ] as const;
 
   const personalNavLinks = [
@@ -187,6 +189,7 @@ export function AppShell({
               >
                 <Link
                   href={link.href}
+                  prefetch={prefetch(link.href)}
                   aria-current={isActive(link.href) ? 'page' : undefined}
                   onClick={() => trackNavigation(link.target, 'desktop_header')}
                   onNavigate={pageLink(open, pathname, link.href)}
@@ -295,7 +298,13 @@ export function AppShell({
         </main>
 
         {/* 底部分頁列的分頁皆需登入，訪客不顯示。 */}
-        {user && <BottomTabBar onQuickAdd={openQuickAdd} onQuickAddIntent={warmQuickAdd} />}
+        {user && (
+          <BottomTabBar
+            onQuickAdd={openQuickAdd}
+            onQuickAddIntent={warmQuickAdd}
+            prefetch={prefetch}
+          />
+        )}
       </PageNavigation>
 
       {user && quickAddVisible && (

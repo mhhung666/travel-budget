@@ -14,6 +14,8 @@
 
 Next.js App Router 與 React 組成介面，TanStack Query 負責查詢、重新整理及瀏覽器快取。主要業務操作透過 Server Actions，資料由 Mongoose 存入 MongoDB；API routes 另處理 MCP、公開分享、匯率、排程與手機 `/api/v2` 等入口。
 
+[主導覽](../src/components/layout/useOverviewPrefetch.ts)只為目前帳號已讀取的旅行清單和地圖啟用完整路由預載。地圖還需當地今天的全部年份地點。頁面仍由原查詢讀取資料，依有效時間背景更新。快取還原中、已失效或離線時維持預設導覽，不延長查詢存活時間。
+
 成員點選旅行卡時，若已連線且沒有其他查詢或寫入進行中，[行程首頁](../src/hooks/queries/useLandingRead.ts)可在換頁時先讀取尚未快取的旅行。頁首與行程共用這次讀取。僅顯示卡片或滑鼠停留不會觸發這項查詢。
 
 直接開啟旅行時，登入者在快取還原後優先讀取頁首。開啟期間可先顯示列表快取內同一趟旅行的名稱，成員資格、幣別和預算以頁首資料為準。頁首或行程首頁確認成員資格後，[分帳資料](../src/hooks/queries/tripFormReads.ts)優先於相片、草稿和標籤開始讀取，表單與頁面共用帳號和成員名冊查詢。

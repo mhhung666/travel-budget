@@ -83,6 +83,26 @@ describe('trip list query feedback', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'finish creation' }));
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/trips/committed-trip');
   });
+  it.each(['FORBIDDEN', 'UNAUTHORIZED', 'NOT_FOUND'])(
+    'hides the previously loaded map and list after a %s response',
+    async (code) => {
+      client.setQueryData(tripKeys.list, [{ id: 'trip', name: 'Private trip', archived_at: null }]);
+      mocks.getTrips.mockResolvedValue({ success: false, code, error: code });
+      render(
+        <QueryClientProvider client={client}>
+          <MapPage />
+          <TripsPage />
+        </QueryClientProvider>
+      );
+      expect(screen.getByText('map-ready')).toBeVisible();
+      expect(screen.getByText('Private trip')).toBeVisible();
+      await waitFor(() => expect(screen.getAllByText('queryLoadFailed')).toHaveLength(2));
+      expect(screen.queryByText('Private trip')).toBeNull();
+      expect(screen.queryByText('map-ready')).toBeNull();
+      expect(screen.queryByText('empty-trips')).toBeNull();
+    }
+  );
+
   it('preserves the cached map on background failure', async () => {
     client.setQueryData(tripKeys.list, []);
     mocks.getTrips.mockResolvedValue({ success: false, error: 'INTERNAL_ERROR' });

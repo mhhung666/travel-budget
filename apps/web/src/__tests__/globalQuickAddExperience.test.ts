@@ -12,7 +12,7 @@ describe('Phase 2B global quick-add contracts', () => {
     expect(source).toContain('<GlobalQuickAddFlow');
     expect(source).toContain('quickAddOpen');
     expect(source).toContain('openQuickAdd();');
-    expect(source).toContain('<BottomTabBar onQuickAdd={openQuickAdd}');
+    expect(source).toMatch(/<BottomTabBar\s+onQuickAdd=\{openQuickAdd\}/);
   });
 
   it('keeps quick add centered alongside the personal stats tab', () => {

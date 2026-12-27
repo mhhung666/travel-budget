@@ -23,6 +23,11 @@ export function reportAccessChanged(error: unknown) {
   );
 }
 
+// Query records the first failed attempt before any automatic retry finishes.
+export function queryAccessChanged(read: { error: unknown; failureReason: unknown }) {
+  return reportAccessChanged(read.error) || reportAccessChanged(read.failureReason);
+}
+
 export function unwrapActionResult<T>(result: ActionResult<T>): T {
   if (!result.success) throw new ActionQueryError(result.error, result.code);
   return result.data;

@@ -28,7 +28,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import type { TripWithMembers } from '@/types';
-import { ActionQueryError } from '@/lib/actionQuery';
+import { queryAccessChanged } from '@/lib/actionQuery';
 import { useLocalMinute } from '@/hooks/useLocalMinute';
 import { needsInitialPlaceholder } from '@/lib/queryReadState';
 import { useHydrated } from '@/hooks/usePageLoading';
@@ -115,9 +115,7 @@ export default function TripsPage() {
     [activeTrips, archivedTrips, tab, view]
   );
 
-  const denied =
-    tripsQuery.error instanceof ActionQueryError &&
-    ['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(tripsQuery.error.code ?? '');
+  const denied = queryAccessChanged(tripsQuery);
   const estimates = useTripShareEstimates(
     denied ? [] : tab === 'archived' ? archivedTrips : activeTrips,
     tripsQuery.dataUpdatedAt

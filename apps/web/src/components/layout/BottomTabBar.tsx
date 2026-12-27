@@ -19,9 +19,11 @@ import { trackNavigation, type NavigationTarget } from '@/lib/navigationEvents';
 export function BottomTabBar({
   onQuickAdd,
   onQuickAddIntent,
+  prefetch,
 }: {
   onQuickAdd: () => void;
   onQuickAddIntent?: () => void;
+  prefetch?: (href: string) => true | undefined;
 }) {
   const t = useTranslations('nav');
   const pathname = usePathname();
@@ -37,14 +39,14 @@ export function BottomTabBar({
     },
     { href: '/map', label: t('map'), icon: 'map', match: ['/map'], target: 'map' },
     {
-      href: ROUTES.STATS,
+      href: '/stats',
       label: t('stats'),
       icon: 'stats',
       match: ['/stats'],
       target: 'stats',
     },
     {
-      href: ROUTES.SETTINGS,
+      href: '/settings',
       label: t('me'),
       icon: 'me',
       match: ['/settings', '/wrapped', '/collections'],
@@ -68,6 +70,7 @@ export function BottomTabBar({
         <Link
           key={tab.href}
           href={tab.href}
+          prefetch={prefetch?.(tab.href)}
           onNavigate={pageLink(open, pathname, tab.href)}
           onClick={() => trackNavigation(tab.target, 'mobile_tab')}
           aria-current={active ? 'page' : undefined}

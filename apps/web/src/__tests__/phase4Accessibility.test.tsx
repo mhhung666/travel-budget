@@ -102,7 +102,17 @@ describe('Phase 4 critical interaction accessibility', () => {
     const { container } = render(<BottomTabBar onQuickAdd={onQuickAdd} />);
 
     await expectNoSeriousAxeViolations(container);
-    await user.click(screen.getByRole('button', { name: 'quickAdd' }));
+    const links = screen.getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/trips',
+      '/map',
+      '/stats',
+      '/settings',
+    ]);
+    const add = screen.getByRole('button', { name: 'quickAdd' });
+    expect(links[1].nextElementSibling).toBe(add);
+    expect(links[2].previousElementSibling).toBe(add);
+    await user.click(add);
 
     expect(onQuickAdd).toHaveBeenCalledOnce();
     expect(trackNavigation).toHaveBeenCalledWith('quick_add', 'mobile_tab');

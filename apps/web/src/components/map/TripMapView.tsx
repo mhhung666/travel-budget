@@ -1,5 +1,6 @@
 'use client';
 import { Map as MapIcon, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { queryAccessChanged } from '@/lib/actionQuery';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { MapSkeleton, MapCanvasSkeleton } from './MapSkeleton';
 import { needsInitialPlaceholder, combineReadStates, type ReadState } from '@/lib/queryReadState';
@@ -97,21 +98,31 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
   const { data: visited = [] } = visitedQuery;
   // 相片釘點：只在相片模式才查（含 $lookup 關聯行程日，較重）。年份篩選連動。
   const photosQuery = useMapPhotos(requested === 'photos', selectedYear);
-  const { data: mapPhotos = [] } = photosQuery;
+  // The list and layers can refresh independently. Never keep a removed
+  // trip's points, thumbnails or an already-open photo group on screen.
+  const tripIds = useMemo(() => new Set(trips.map((trip) => trip.id)), [trips]);
+  const mapPhotos = useMemo(
+    () => photosQuery.data?.filter((photo) => tripIds.has(photo.trip_id)) ?? [],
+    [photosQuery.data, tripIds]
+  );
   // 飛行航線（旅行成就）：紀錄＋機場目錄都只在飛行模式才抓；登入限定、不進公開分享。
   const collectionsQuery = useCollections(requested === 'flights');
   const { data: collections } = collectionsQuery;
   const airportsQuery = useAirports(requested === 'flights');
   const { data: airports } = airportsQuery;
-  const query = combineReadStates(
+  const layers =
     requested === 'photos'
       ? [photosQuery]
       : requested === 'flights'
         ? [collectionsQuery, airportsQuery]
-        : [visitedQuery]
-  );
+        : [visitedQuery];
+  const query = combineReadStates(layers);
+  const denied = layers.some(queryAccessChanged);
   // 開啟中的相片釘點（gallery 對話框）。
   const [activePin, setActivePin] = useState<PhotoPin | null>(null);
+  if (activePin && (denied || activePin.photos.some((photo) => !tripIds.has(photo.trip_id)))) {
+    setActivePin(null);
+  }
   const photoPins = useMemo<PhotoPin[]>(
     () =>
       groupPhotoPins(
@@ -124,16 +135,21 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
 
   const visitsPoints = useMemo<HeatPoint[]>(
     () =>
-      visited.filter(validCoordinate).map((p) => ({
-        lat: p.lat,
-        lon: p.lon,
-        weight: p.weight,
-        tripIds: p.tripIds,
-        name: pickLocalizedName(p.names, locale, p.name),
-        countryCode: p.countryCode,
-        planned: p.planned,
-      })),
-    [visited, locale]
+      visited
+        // The weight and label belong to the whole group. A partial match
+        // cannot tell us the remaining members' share of either.
+        .filter((p) => p.tripIds?.length && p.tripIds.every((id) => tripIds.has(id)))
+        .filter(validCoordinate)
+        .map((p) => ({
+          lat: p.lat,
+          lon: p.lon,
+          weight: p.weight,
+          tripIds: p.tripIds,
+          name: pickLocalizedName(p.names, locale, p.name),
+          countryCode: p.countryCode,
+          planned: p.planned,
+        })),
+    [visited, tripIds, locale]
   );
   const heatPoints = useMemo(() => visitsPoints.filter((p) => !p.planned), [visitsPoints]);
   // 行程日分布依紀錄筆數排序。
@@ -321,6 +337,7 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
     });
   }, [waitingForData]);
 
+  if (denied) return <QueryStatus query={{ ...query, data: undefined }} />;
   if (loading)
     return <MapSkeleton step={query.data === undefined ? 'loadingData' : 'loadingTrips'} />;
 

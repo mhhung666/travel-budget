@@ -18,7 +18,7 @@ export function useVisitedPlaces(
   today: string = localDateKey()
 ) {
   return useQuery({
-    queryKey: [...tripKeys.visitedPlaces, year ?? 'all', today],
+    queryKey: tripKeys.visitedPlacesFor(year, today),
     queryFn: async (): Promise<VisitedPlace[]> => {
       const res = await getVisitedPlaces({ year, today });
       return unwrapActionResult(res);

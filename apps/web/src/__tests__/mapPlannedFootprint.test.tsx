@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { computeMapStats, plannedCountrySet, visitedCountrySet } from '@/components/map/stats';
 import type { TripDestinationPoint } from '@/components/map/types';
+import { ActionQueryError } from '@/lib/actionQuery';
 import { isPlannedTrip } from '@/lib/tripStatus';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import type { TripWithMembers } from '@/types';
@@ -19,25 +20,56 @@ const read = <T,>(data: T) => ({
   refetch: vi.fn(),
 });
 
-const state = vi.hoisted(() => ({ failPhotos: false, failPlaces: false, retryPhotos: vi.fn() }));
+const state = vi.hoisted(() => ({
+  failPhotos: false,
+  withPhoto: false,
+  failPlaces: false,
+  retryPhotos: vi.fn(),
+  denied: false,
+  tripIds: ['trip-1'],
+}));
 vi.mock('@/hooks/queries', () => ({
   useTrips: () => read([]),
   useVisitedPlaces: () =>
     state.failPlaces
       ? { ...read(undefined), isError: true }
-      : read([
-          { lat: 35.68, lon: 139.69, name: 'Tokyo', countryCode: 'JP', weight: 2, planned: true },
-        ]),
-  useMapPhotos: (enabled: boolean) =>
-    enabled && state.failPhotos
-      ? { ...read(undefined), isError: true, refetch: state.retryPhotos }
-      : read([]),
+      : {
+          ...read([
+            {
+              lat: 35.68,
+              lon: 139.69,
+              name: 'Tokyo',
+              countryCode: 'JP',
+              weight: 2,
+              planned: true,
+              tripIds: state.tripIds,
+            },
+          ]),
+          isError: state.denied,
+          error: state.denied ? new ActionQueryError('FORBIDDEN', 'FORBIDDEN') : null,
+        },
+  useMapPhotos: (enabled: boolean) => {
+    if (enabled && state.failPhotos) {
+      return { ...read(undefined), isError: true, refetch: state.retryPhotos };
+    }
+    const photo = {
+      id: 'p1',
+      trip_id: 'trip-1',
+      name: 'Private album',
+      thumb_url: '/private.jpg',
+      location: { lat: 35.68, lon: 139.69 },
+    };
+    return read(enabled && state.withPhoto ? [photo] : []);
+  },
   useCollections: () => read({ flights: [], stays: [], countries: [] }),
   useAirports: () => read([]),
 }));
 vi.mock('next/dynamic', () => ({ default: () => () => <div data-testid="map-canvas" /> }));
 vi.mock('@/components/map/MapShareDialog', () => ({ default: () => null }));
-vi.mock('@/components/map/PhotoPinDialog', () => ({ default: () => null }));
+vi.mock('@/components/map/PhotoPinDialog', () => ({
+  default: ({ pin }: { pin: { name: string } | null }) =>
+    pin && <div role="dialog">{pin.name}</div>,
+}));
 vi.mock('@/components/collections/DeferredDialogs', () => ({
   FlightRecordDialog: ({ open }: { open: boolean }) =>
     open ? <div role="dialog">flight-form</div> : null,
@@ -47,6 +79,9 @@ const NOW = new Date(2026, 8, 17, 12);
 
 afterEach(() => {
   cleanup();
+  state.withPhoto = false;
+  state.denied = false;
+  state.tripIds = ['trip-1'];
   state.failPhotos = false;
   state.failPlaces = false;
   state.retryPhotos.mockClear();
@@ -146,6 +181,49 @@ describe('TripMapView planned footprint and flight entry', () => {
     await user.click(screen.getByText('countryPlanned'));
     expect(screen.getByRole('button', { name: 'planned' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('link', { name: /Tokyo/ })).toHaveAttribute('href', '/trips/samplejp');
+  });
+
+  it('removes a previously visible layer when its refresh is denied', async () => {
+    const { default: TripMapView } = await import('@/components/map/TripMapView');
+    const page = () => <TripMapView trips={trips} loading={false} error="" />;
+    const view = render(page());
+    expect(screen.getByTestId('map-canvas')).toBeVisible();
+    state.denied = true;
+    view.rerender(page());
+    expect(screen.queryByTestId('map-canvas')).toBeNull();
+    expect(screen.queryByText('Tokyo')).toBeNull();
+    expect(screen.getByText('queryLoadFailed')).toBeVisible();
+  });
+
+  it('drops cached places with trips missing from a newer membership list', async () => {
+    const { default: TripMapView } = await import('@/components/map/TripMapView');
+    const rows = trips.map((trip) => ({ ...trip, name: 'Holiday', destination_location: null }));
+    const page = () => <TripMapView trips={rows} loading={false} error="" />;
+    const view = render(page());
+    expect(screen.getByText('Tokyo')).toBeVisible();
+    state.tripIds = ['trip-1', 'removed'];
+    view.rerender(page());
+    expect(screen.queryByText('Tokyo')).toBeNull();
+    expect(screen.getByTestId('map-canvas')).toBeVisible();
+  });
+
+  it('closes open photos and clears their thumbnails when membership disappears', async () => {
+    const user = userEvent.setup();
+    state.withPhoto = true;
+    const { default: TripMapView } = await import('@/components/map/TripMapView');
+    const page = (rows: TripWithMembers[]) => <TripMapView trips={rows} loading={false} error="" />;
+    const view = render(page(trips));
+    await user.click(screen.getByRole('button', { name: 'layers' }));
+    await user.click(screen.getByRole('menuitem', { name: 'modePhotos' }));
+    await user.click(screen.getByRole('button', { name: /Private album/ }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Private album');
+    expect(view.container.querySelector('img[src="/private.jpg"]')).toBeInTheDocument();
+    view.rerender(page([]));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(view.container.querySelector('img[src="/private.jpg"]')).toBeNull();
+    expect(screen.getByText('photoEmpty')).toBeVisible();
+    view.rerender(page(trips));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('excludes future itinerary days from density and ranking', async () => {

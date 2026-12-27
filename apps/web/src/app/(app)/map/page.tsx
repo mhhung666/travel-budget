@@ -3,6 +3,7 @@
 import { ClientQueryBoundary } from '@/components/common/ClientQueryBoundary';
 import { MapSkeleton } from '@/components/map/MapSkeleton';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { queryAccessChanged } from '@/lib/actionQuery';
 import { needsInitialPlaceholder } from '@/lib/queryReadState';
 import { TripMapView } from '@/components/map';
 import { useTrips } from '@/hooks/queries';
@@ -20,19 +21,19 @@ export default function MapPage() {
 function MapContent() {
   const query = useTrips();
   const online = useOnlineStatus();
-  const loading = needsInitialPlaceholder(query, online);
+  const denied = queryAccessChanged(query);
+  const loading = !denied && needsInitialPlaceholder(query, online);
+  const hasTrips = !denied && query.data !== undefined;
   return (
     <QueryFeedbackGroup>
       <QueryFeedback
-        hasData={query.data !== undefined}
+        hasData={hasTrips}
         isError={query.isError}
         isFetching={query.isFetching}
         isPaused={query.isPaused}
         onRetry={() => void query.refetch()}
       />
-      {(query.data !== undefined || loading) && (
-        <TripMapView trips={query.data ?? []} loading={loading} error="" />
-      )}
+      {(hasTrips || loading) && <TripMapView trips={query.data ?? []} loading={loading} error="" />}
     </QueryFeedbackGroup>
   );
 }
