@@ -3,6 +3,7 @@
 import { usePathname } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { tripIdFromPath } from '@/lib/quickAdd';
+import { MapSkeleton } from '@/components/map/MapSkeleton';
 import {
   ItinerarySkeleton,
   RouteSkeleton,
@@ -14,6 +15,7 @@ import {
 /** A direct visit can stream the app fallback before the page's own loading state. */
 export default function Loading() {
   const path = usePathname().replace(/\/$/, '');
+  if (path === ROUTES.MAP) return <MapSkeleton />;
   if (path === ROUTES.STATS) return <StatsDashboardSkeleton />;
   const tripId = tripIdFromPath(path);
   if (tripId) {

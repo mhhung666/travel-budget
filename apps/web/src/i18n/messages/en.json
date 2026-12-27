@@ -2388,6 +2388,8 @@
   },
   "map": {
     "title": "Travel Map",
+    "loadingStep": "Step {step} of 3",
+    "loadingTrips": "Loading trips…",
     "loadingData": "Loading trips and places…",
     "loadingLayer": "Loading map layer…",
     "loadingCanvas": "Drawing the map…",

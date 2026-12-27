@@ -1,5 +1,6 @@
 import { getCurrentUser } from '@/actions';
 import { AppShell } from '@/components/layout/AppShell';
+import { MapLoadingBoundary } from '@/components/map/MapLoadingBoundary';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           : null
       }
     >
-      {children}
+      <MapLoadingBoundary>{children}</MapLoadingBoundary>
     </AppShell>
   );
 }

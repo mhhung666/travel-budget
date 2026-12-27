@@ -2377,6 +2377,8 @@
   },
   "map": {
     "title": "旅行マップ",
+    "loadingStep": "ステップ {step} / 3",
+    "loadingTrips": "旅行一覧を読み込んでいます…",
     "loadingData": "旅行とスポットを読み込んでいます…",
     "loadingLayer": "地図のレイヤーを読み込んでいます…",
     "loadingCanvas": "地図を描画しています…",

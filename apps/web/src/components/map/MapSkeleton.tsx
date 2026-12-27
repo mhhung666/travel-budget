@@ -1,23 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useContext } from 'react';
 import { MapPinned } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { MapWait } from './MapLoadingBoundary';
 
-type MapStep = 'loadingData' | 'loadingLayer' | 'loadingCanvas';
+type MapStep = 'loadingData' | 'loadingTrips' | 'loadingLayer' | 'loadingCanvas';
 
 /** Matches the canvas footprint both before data arrives and while Leaflet loads. */
 export function MapCanvasSkeleton({ step = 'loadingCanvas' }: { step?: MapStep }) {
   const t = useTranslations('map');
   const online = useOnlineStatus();
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSlow(true), 10_000);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const { track, slow } = useContext(MapWait);
+  const stage = step === 'loadingData' ? 1 : step === 'loadingCanvas' ? 3 : 2;
 
   return (
     <div className="relative flex h-full overflow-auto rounded-2xl border bg-muted/40 p-[min(0.75rem,3vw)]">
@@ -28,14 +26,26 @@ export function MapCanvasSkeleton({ step = 'loadingCanvas' }: { step?: MapStep }
         </div>
         <Skeleton className="absolute bottom-4 right-4 h-3 w-1/4 bg-muted-foreground/15" />
       </div>
-      <div className="relative m-auto min-w-0 max-w-xs overflow-hidden rounded-xl border bg-card text-center shadow-sm">
+      <div className="relative m-auto w-full min-w-0 max-w-xs overflow-hidden rounded-xl border bg-card text-center shadow-sm">
         <div
+          ref={track}
           role="status"
           aria-label={t(step)}
           data-immediate
           className="page-placeholder space-y-2 p-[min(1rem,4vw)] text-sm [overflow-wrap:anywhere]"
         >
-          <MapPinned className="mx-auto size-6 text-primary" aria-hidden />
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-primary">
+            <MapPinned className="size-5" aria-hidden />
+            {t('loadingStep', { step: stage })}
+          </div>
+          <div aria-hidden className="mx-auto flex max-w-36 gap-1">
+            {[1, 2, 3].map((n) => (
+              <span
+                key={n}
+                className={`h-1 flex-1 rounded-full ${n <= stage ? 'bg-primary' : 'bg-muted'}`}
+              />
+            ))}
+          </div>
           <p className="font-medium">{t(step)}</p>
           {slow && online && <p className="text-muted-foreground">{t('slowLoading')}</p>}
         </div>
@@ -60,11 +70,15 @@ export function MapCanvasSkeleton({ step = 'loadingCanvas' }: { step?: MapStep }
   );
 }
 
-export function MapSkeleton({ showToolbar = true }: { showToolbar?: boolean }) {
+export function MapSkeleton({
+  step = 'loadingData',
+}: {
+  step?: Exclude<MapStep, 'loadingCanvas'>;
+}) {
   const content = (
     <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="h-[clamp(310px,49svh,540px)] lg:h-full">
-        <MapCanvasSkeleton step={showToolbar ? 'loadingData' : 'loadingLayer'} />
+        <MapCanvasSkeleton step={step} />
       </div>
       <div aria-hidden className="space-y-4 rounded-xl border p-4">
         <Skeleton className="h-5 w-2/3" />
@@ -74,7 +88,7 @@ export function MapSkeleton({ showToolbar = true }: { showToolbar?: boolean }) {
       </div>
     </div>
   );
-  if (!showToolbar) return content;
+  if (step === 'loadingLayer') return content;
   return (
     <div className="container mx-auto px-3 pt-2 pb-8 sm:px-5 sm:pt-4 lg:flex lg:h-[calc(100dvh-6rem)] lg:min-h-[480px] lg:flex-col lg:pb-4">
       <div aria-hidden className="mb-3 flex gap-3">

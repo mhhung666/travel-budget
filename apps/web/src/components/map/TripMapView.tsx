@@ -55,7 +55,7 @@ function MapLayout({
     <div className="container mx-auto px-3 pt-2 pb-8 sm:px-5 sm:pt-4 lg:flex lg:h-[calc(100dvh-6rem)] lg:min-h-[480px] lg:flex-col lg:overflow-hidden lg:pb-4">
       {toolbar}
       <QueryStatus query={query}>{children}</QueryStatus>
-      {needsInitialPlaceholder(query, online) && <MapSkeleton showToolbar={false} />}
+      {needsInitialPlaceholder(query, online) && <MapSkeleton step="loadingLayer" />}
     </div>
   );
 }
@@ -321,7 +321,8 @@ export default function TripMapView({ trips, loading, error }: TripMapViewProps)
     });
   }, [waitingForData]);
 
-  if (loading) return <MapSkeleton />;
+  if (loading)
+    return <MapSkeleton step={query.data === undefined ? 'loadingData' : 'loadingTrips'} />;
 
   if (error) {
     return <div className="container mx-auto px-4 py-10 text-center text-destructive">{error}</div>;

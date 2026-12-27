@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ExpensePage from '@/app/(app)/trips/[id]/expenses/page';
 import TripStatsPage from '@/app/(app)/trips/[id]/stats/page';
 import MapPage from '@/app/(app)/map/page';
+import { MapLoadingBoundary } from '@/components/map/MapLoadingBoundary';
 import { MapCanvasSkeleton, MapSkeleton } from '@/components/map/MapSkeleton';
 import type { Expense } from '@/types';
 
@@ -125,22 +126,32 @@ it.each([
   expect(screen.queryByRole('status', { name })).toBeNull();
 });
 
-it('identifies the pending map step and offers a manual reload only after a long online wait', () => {
+it('counts one continuous wait across map data, layer and canvas replacements', () => {
   vi.useFakeTimers();
-  const view = render(<MapSkeleton showToolbar={false} />);
+  const boundary = (children: React.ReactNode) => (
+    <MapLoadingBoundary>{children}</MapLoadingBoundary>
+  );
+  const view = render(boundary(<MapSkeleton />));
+  expect(screen.getByRole('status', { name: 'loadingData' })).toBeVisible();
+  act(() => vi.advanceTimersByTime(2_500));
+  view.rerender(boundary(<MapSkeleton key="layer" step="loadingLayer" />));
   expect(screen.getByRole('status', { name: 'loadingLayer' })).toBeVisible();
-  act(() => vi.advanceTimersByTime(9_999));
+  act(() => vi.advanceTimersByTime(2_499));
+  view.rerender(boundary(<MapCanvasSkeleton />));
+  expect(screen.getByRole('status', { name: 'loadingCanvas' })).toBeVisible();
   expect(screen.queryByRole('button')).toBeNull();
   act(() => vi.advanceTimersByTime(1));
   expect(screen.getByText('slowLoading')).toBeVisible();
   expect(screen.getByRole('button', { name: 'reloadMap' })).toBeVisible();
   expect(reads.retry).not.toHaveBeenCalled();
 
-  view.rerender(<MapCanvasSkeleton />);
-  expect(screen.getByRole('status', { name: 'loadingCanvas' })).toBeVisible();
+  view.rerender(boundary(<span>ready</span>));
+  act(() => vi.advanceTimersByTime(10_000));
+  view.rerender(boundary(<MapSkeleton step="loadingTrips" />));
+  expect(screen.getByRole('status', { name: 'loadingTrips' })).toBeVisible();
   expect(screen.queryByRole('button')).toBeNull();
   reads.online = false;
-  view.rerender(<MapCanvasSkeleton />);
+  view.rerender(boundary(<MapCanvasSkeleton />));
   act(() => vi.advanceTimersByTime(12_000));
   expect(screen.queryByRole('button')).toBeNull();
 });

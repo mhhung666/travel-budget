@@ -6,6 +6,12 @@ const path = vi.hoisted(() => vi.fn());
 vi.mock('@/i18n/navigation', () => ({ usePathname: path }));
 afterEach(cleanup);
 
+it('shows the first map step before the nested route loads', () => {
+  path.mockReturnValue('/map');
+  render(<Loading />);
+  expect(screen.getByRole('status', { name: 'loadingData' })).toHaveAttribute('data-immediate');
+});
+
 it.each([
   ['/trips/test', 'max-w-4xl'],
   ['/trips/test/', 'max-w-4xl'],

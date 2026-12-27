@@ -2377,6 +2377,8 @@
   },
   "map": {
     "title": "旅行地圖",
+    "loadingStep": "步驟 {step} / 3",
+    "loadingTrips": "正在讀取旅行清單…",
     "loadingData": "正在讀取旅行與地點…",
     "loadingLayer": "正在讀取圖層資料…",
     "loadingCanvas": "正在繪製地圖…",
