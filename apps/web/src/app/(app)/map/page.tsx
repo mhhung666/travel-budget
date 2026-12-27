@@ -6,7 +6,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { needsInitialPlaceholder } from '@/lib/queryReadState';
 import { TripMapView } from '@/components/map';
 import { useTrips } from '@/hooks/queries';
-import { QueryFeedback } from '@/components/common/QueryFeedback';
+import { QueryFeedback, QueryFeedbackGroup } from '@/components/common/QueryFeedback';
 
 // 登入守衛與 user 注入由 (app)/layout.tsx 的 App Shell 處理。
 export default function MapPage() {
@@ -22,7 +22,7 @@ function MapContent() {
   const online = useOnlineStatus();
   const loading = needsInitialPlaceholder(query, online);
   return (
-    <>
+    <QueryFeedbackGroup>
       <QueryFeedback
         hasData={query.data !== undefined}
         isError={query.isError}
@@ -33,6 +33,6 @@ function MapContent() {
       {(query.data !== undefined || loading) && (
         <TripMapView trips={query.data ?? []} loading={loading} error="" />
       )}
-    </>
+    </QueryFeedbackGroup>
   );
 }

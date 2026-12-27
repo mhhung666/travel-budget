@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { computeMapStats, plannedCountrySet, visitedCountrySet } from '@/components/map/stats';
 import type { TripDestinationPoint } from '@/components/map/types';
 import { isPlannedTrip } from '@/lib/tripStatus';
+import { OfflineBanner } from '@/components/OfflineBanner';
 import type { TripWithMembers } from '@/types';
 
 const read = <T,>(data: T) => ({
@@ -20,6 +21,7 @@ const read = <T,>(data: T) => ({
 
 const state = vi.hoisted(() => ({ failPhotos: false, failPlaces: false, retryPhotos: vi.fn() }));
 vi.mock('@/hooks/queries', () => ({
+  useTrips: () => read([]),
   useVisitedPlaces: () =>
     state.failPlaces
       ? { ...read(undefined), isError: true }
@@ -93,6 +95,32 @@ describe('map stats with planned trips', () => {
 });
 
 describe('TripMapView planned footprint and flight entry', () => {
+  it('uses the offline banner for cached trips and places and flags a missing layer once', async () => {
+    const { default: MapPage } = await import('@/app/(app)/map/page');
+    const connection = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const page = () => (
+      <>
+        <OfflineBanner />
+        <MapPage />
+      </>
+    );
+    try {
+      const view = render(page());
+      expect(screen.getByTestId('map-canvas')).toBeVisible();
+      expect(screen.getByRole('status')).toHaveTextContent('banner');
+      expect(screen.queryByText('queryOfflineCached')).toBeNull();
+
+      state.failPlaces = true;
+      view.rerender(page());
+      expect(screen.getByText('banner')).toBeVisible();
+      expect(screen.getByText('queryOfflineMissing')).toBeVisible();
+      expect(screen.queryByText('queryOfflineCached')).toBeNull();
+      expect(screen.queryByTestId('map-canvas')).toBeNull();
+    } finally {
+      connection.mockRestore();
+    }
+  });
+
   const trips = [
     {
       id: 'trip-1',
