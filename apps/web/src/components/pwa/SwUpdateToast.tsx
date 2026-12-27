@@ -1,75 +1,134 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 
-/**
- * SW 更新提示（UI/UX 重設計 §6）：新版 service worker 安裝完成後停在
- * waiting（sw.ts 已改 skipWaiting: false），這裡跳常駐 toast「有新版本」，
- * 使用者點「更新」→ 對 waiting SW 送 SKIP_WAITING → controllerchange 後
- * reload 讓新資產生效。dev 環境 SW 停用，本元件自然 no-op。
- */
+const RELOAD_WINDOW_MS = 5_000;
+
+// Only the tab that requested this worker may reload. A slow handover must not
+// refresh the page long after the user has gone back to editing.
+function applyUpdate(
+  workers: ServiceWorkerContainer,
+  requested: ServiceWorker,
+  listeners: AbortController,
+  onDelay: () => void
+) {
+  const { signal } = listeners;
+  const deadline = Date.now() + RELOAD_WINDOW_MS;
+  const defer = () => {
+    listeners.abort();
+    onDelay();
+  };
+  const timer = window.setTimeout(defer, RELOAD_WINDOW_MS);
+  signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
+  // Let the form handle its first edit before the toast re-renders subscribers.
+  document.addEventListener('input', defer, { signal, once: true });
+
+  const reloadWhenReady = () => {
+    // WebKit can hand over control while the new worker is still activating.
+    if (workers.controller !== requested || requested.state !== 'activated') return;
+    if (Date.now() >= deadline) return defer();
+    listeners.abort();
+    window.location.reload();
+  };
+  workers.addEventListener('controllerchange', reloadWhenReady, { signal });
+  requested.addEventListener('statechange', reloadWhenReady, { signal });
+  requested.postMessage({ type: 'SKIP_WAITING' });
+}
+
 export function SwUpdateToast() {
   const t = useTranslations('pwa');
   const { toast } = useToast();
-  // 每次頁面載入最多提示一次，避免重複打擾。
-  const promptedRef = useRef(false);
-
-  useEffect(() => {
-    if (!('serviceWorker' in navigator)) return;
-    let cancelled = false;
-
-    const promptUpdate = (reg: ServiceWorkerRegistration) => {
-      if (cancelled || promptedRef.current || !reg.waiting) return;
-      promptedRef.current = true;
-
-      const applyUpdate = () => {
-        // 新 SW 接管（controllerchange）後 reload，確保頁面吃到新 precache。
-        navigator.serviceWorker.addEventListener(
-          'controllerchange',
-          () => window.location.reload(),
-          { once: true }
-        );
-        reg.waiting?.postMessage({ type: 'SKIP_WAITING' });
-      };
-
-      toast({
+  const showUpdate = useEffectEvent(
+    (
+      workers: ServiceWorkerContainer,
+      reg: ServiceWorkerRegistration,
+      listeners: AbortController
+    ) => {
+      let applying = false;
+      const notice = toast({
         title: t('updateTitle'),
         description: t('updateDescription'),
-        // 常駐直到使用者處理（Radix 預設 5s 會讓更新提示一閃而過）。
         duration: Infinity,
         action: (
-          <ToastAction altText={t('updateAction')} onClick={applyUpdate}>
+          <ToastAction
+            altText={t('updateAction')}
+            onClick={(event) => {
+              if (applying || listeners.signal.aborted || !reg.waiting) return;
+              event.preventDefault();
+              applying = true;
+              notice.update({
+                description: <span role="status">{t('updateApplying')}</span>,
+                action: undefined,
+              });
+              applyUpdate(workers, reg.waiting, listeners, () => {
+                notice.update({
+                  description: <span role="status">{t('updateDeferred')}</span>,
+                });
+              });
+            }}
+          >
             {t('updateAction')}
           </ToastAction>
         ),
       });
-    };
+      workers.addEventListener(
+        'controllerchange',
+        () => {
+          if (!applying) notice.dismiss();
+        },
+        { signal: listeners.signal, once: true }
+      );
+      return notice.dismiss;
+    }
+  );
 
-    navigator.serviceWorker.getRegistration().then((reg) => {
-      if (!reg || cancelled) return;
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    let dismiss: (() => void) | undefined;
 
-      // 這個分頁載入前就已有版本在等（例如上次沒按更新）。
-      promptUpdate(reg);
+    async function observeUpdates() {
+      let workers: ServiceWorkerContainer;
+      let existing: ServiceWorkerRegistration | undefined;
+      try {
+        workers = navigator.serviceWorker;
+        existing = await workers.getRegistration();
+      } catch {
+        // Storage restrictions can deny service worker access entirely.
+        return;
+      }
+      if (signal.aborted) return;
+      // Serwist may register after hydration.
+      const reg = existing ?? (await workers.ready);
+      if (signal.aborted) return;
 
-      // 這個分頁存活期間偵測到新版本下載完成。
-      reg.addEventListener('updatefound', () => {
-        const installing = reg.installing;
-        installing?.addEventListener('statechange', () => {
-          // 首次安裝（無 controller）不提示——那不是「更新」。
-          if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-            promptUpdate(reg);
-          }
-        });
-      });
-    });
+      const checkWaiting = () => {
+        if (!dismiss && reg.active && reg.waiting) dismiss = showUpdate(workers, reg, listeners);
+      };
+      // An updatefound event fired before hydration won't be delivered again.
+      const observeInstall = () => {
+        reg.installing?.addEventListener('statechange', checkWaiting, { signal });
+        checkWaiting();
+      };
+      reg.addEventListener('updatefound', observeInstall, { signal });
+      observeInstall();
 
+      if (existing?.active && !reg.installing && !reg.waiting && navigator.onLine) {
+        // A failed network check leaves the current worker and its listeners in place.
+        await reg.update().catch(() => {});
+      }
+    }
+
+    void observeUpdates();
     return () => {
-      cancelled = true;
+      listeners.abort();
+      dismiss?.();
     };
-  }, [t, toast]);
+  }, []);
 
   return null;
 }

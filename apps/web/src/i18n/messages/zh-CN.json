@@ -2870,6 +2870,8 @@
     "updateTitle": "有新版本可用",
     "updateDescription": "更新后即可使用最新功能与修正。",
     "updateAction": "更新",
+    "updateApplying": "正在应用更新…",
+    "updateDeferred": "为保留当前内容，此页面不会自动重新加载。请先保存各标签页的内容，再关闭所有旅行记账标签页并重新打开。",
     "install": {
       "title": "把旅行记账添加到主屏幕",
       "description": "下次记账，从桌面一点就开。",

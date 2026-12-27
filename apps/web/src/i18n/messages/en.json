@@ -2881,6 +2881,8 @@
     "updateTitle": "Update available",
     "updateDescription": "Reload to get the latest features and fixes.",
     "updateAction": "Update",
+    "updateApplying": "Applying update…",
+    "updateDeferred": "This page won’t reload automatically so you can keep editing. Save your work in each tab, then close all Travel Budget tabs and reopen the app.",
     "install": {
       "title": "Add Travel Budget to your home screen",
       "description": "Open it from your home screen next time you record an expense.",

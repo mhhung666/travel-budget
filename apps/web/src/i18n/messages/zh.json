@@ -2870,6 +2870,8 @@
     "updateTitle": "有新版本可用",
     "updateDescription": "更新後即可使用最新功能與修正。",
     "updateAction": "更新",
+    "updateApplying": "正在套用更新…",
+    "updateDeferred": "為保留目前內容，此頁不會自動重新載入。請先儲存各分頁的內容，再關閉所有旅行記帳分頁並重新開啟。",
     "install": {
       "title": "把旅行記帳加入主畫面",
       "description": "下次記帳，從桌面一點就開。",
