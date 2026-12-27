@@ -354,6 +354,29 @@
     container: app-tabs / inline-size;
   }
 
+  /* Keep the close button and actions within the safe area, even with enlarged text. */
+  .toast-viewport {
+    --toast-bottom: calc(
+      4.75rem + env(safe-area-inset-bottom, 0px) + var(--trip-controls-height, 0px)
+    );
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
+    bottom: var(--toast-bottom);
+    max-height: min(
+      60dvh,
+      calc(100dvh - var(--toast-bottom) - env(safe-area-inset-top, 0px) - 12px)
+    );
+    padding-inline: 12px;
+  }
+
+  @media (width >= 768px) {
+    .toast-viewport {
+      --toast-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+      left: auto;
+      width: 420px;
+    }
+  }
+
   /* Reserve enough space for the longer quick-entry label at large text sizes. */
   @container app-tabs (max-width: 24rem) {
     .app-tabs > .grid {

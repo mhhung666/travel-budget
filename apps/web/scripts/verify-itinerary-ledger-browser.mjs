@@ -337,6 +337,32 @@ async function checkLargeCardAmounts(card) {
   assert(fits, 'Larger share and balance should stay beside their labels without growing the card');
 }
 
+async function checkSavedToast(page, message) {
+  const toast = page.locator('li:has([toast-close])').filter({ hasText: message });
+  await toast.waitFor();
+  assert.equal(await toast.evaluate((node) => getComputedStyle(node).animationName), 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  try {
+    const fits = await toast.evaluate(async (node) => {
+      const inside = () => {
+        const { left, right } = node.getBoundingClientRect();
+        return left >= 12 && right <= innerWidth - 12 && node.scrollWidth <= node.clientWidth;
+      };
+      if (!inside()) return false;
+      node.querySelector('[toast-close]').click();
+      for (let frame = 0; frame < 40 && node.isConnected; frame++) {
+        await new Promise(requestAnimationFrame);
+        if (node.isConnected && !inside()) return false;
+      }
+      return true;
+    });
+    assert(fits, 'Dismissing the saved expense should not clip either edge of the toast');
+    await toast.waitFor({ state: 'detached' });
+  } finally {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  }
+}
+
 async function checkTripCreation(page, db, origin, messages, companion, fixture) {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
@@ -524,6 +550,7 @@ async function checkTripCreation(page, db, origin, messages, companion, fixture)
     await resumeSave();
   }
   await page.getByText(messages.offline.savedExpense, { exact: true }).first().waitFor();
+  await checkSavedToast(page, messages.offline.savedExpense);
   assert.match(await page.locator('.trip-summary').innerText(), /65/);
   const expenses = await db.collection('expenses').find({ trip: trip._id }).toArray();
   assert.equal(expenses.length, 1);
