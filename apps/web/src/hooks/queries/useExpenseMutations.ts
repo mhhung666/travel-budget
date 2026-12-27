@@ -226,7 +226,11 @@ export function useExpenseMutations(tripId: string) {
             (await acknowledgements.current.get(request)?.refreshed) ? 'saved' : 'refreshFailed',
           () => 'rejected'
         );
-        return { wasOffline: await local, settled };
+        const wasOffline = await local;
+        // Let the queued query observers update before the form uncovers the
+        // ledger. The network write continues independently.
+        await new Promise<void>(notifyManager.schedule);
+        return { wasOffline, settled };
       },
       mutate: ((vars, options) =>
         create.mutate(withRequestId(vars), options)) as typeof create.mutate,

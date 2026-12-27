@@ -4,6 +4,7 @@ import {
   QueryClient,
   QueryClientProvider,
   QueryObserver,
+  notifyManager,
   onlineManager,
   dehydrate,
   hydrate,
@@ -203,12 +204,17 @@ describe('expense optimistic and offline acceptance', () => {
     await waitFor(() => expect(result.current.create.isSuccess).toBe(true));
     expect(client.getQueryData(key)).toEqual([saved]);
   });
-  it('publishes the personal share before observers can see the pending expense', async () => {
+  it('notifies the summary and pending row before the form can close', async () => {
     onlineManager.setOnline(false);
     const shellKey = tripKeys.shell('trip');
     client.setQueryData(shellKey, { id: 'trip', expense_count: 0, total_spent: 0, today_spent: 0 });
     client.setQueryData(tripKeys.currentUser, { id: 'user' });
     const totals: (number | undefined)[] = [];
+    const shown = vi.fn();
+    const releaseSummary = new QueryObserver<TripShell>(client, {
+      queryKey: shellKey,
+      enabled: false,
+    }).subscribe(notifyManager.batchCalls(({ data }) => shown(data?.total_spent)));
     const release = new QueryObserver<Expense[]>(client, {
       queryKey: key,
       enabled: false,
@@ -229,8 +235,10 @@ describe('expense optimistic and offline acceptance', () => {
         },
       });
       expect(totals).toEqual([65]);
+      expect(shown).toHaveBeenCalledWith(65);
       expect(createLedgerExpense).not.toHaveBeenCalled();
     } finally {
+      releaseSummary();
       release();
     }
   });
