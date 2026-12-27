@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
+import { ActionQueryError } from '@/lib/actionQuery';
 
 /**
  * 空白引導要配合權限（docs/archive/history/UX_IMPROVEMENTS.md）。
@@ -13,6 +14,9 @@ const state = vi.hoisted(() => ({
   isMember: true,
   role: 'admin' as string | null,
   days: [] as import('@/types').ItineraryDay[],
+  readPhotos: vi.fn(),
+  photos: [] as { id: string; caption: string; thumb_url: string; itinerary_day_id: string }[],
+  photoFailure: null as Error | null,
   createDay: vi.fn(),
   mutateActivity: vi.fn(),
   toast: vi.fn(),
@@ -45,7 +49,11 @@ vi.mock('@/hooks/queries', () => {
     useItinerary: () => ({ ...empty, data: state.days }),
     useCommentCounts: () => ({ ...empty, data: {} }),
     useChecklists: () => empty,
-    usePhotos: () => empty,
+    usePhotos: (id: string, enabled = true) => {
+      state.readPhotos(id, enabled);
+      // A disabled query can still return the previous member's cached data.
+      return { ...empty, data: state.photos, failureReason: state.photoFailure };
+    },
     useNotes: () => empty,
     useSettlement: () => ({ ...empty, data: undefined }),
     useTripCollectionLinks: () => ({ ...empty, data: undefined }),
@@ -108,12 +116,19 @@ vi.mock('@/components/collections/DeferredDialogs', () => ({
   StayRecordDialog: () => null,
 }));
 vi.mock('@/components/export', () => ({ ExportMenu: () => null }));
-vi.mock('@/components/trips/detail/album', () => ({
+vi.mock('@/components/trips/detail/album', async () => ({
   AlbumShareDialog: () => null,
   PhotoUploadButton: () => <button>upload</button>,
-  PhotoLightbox: () => null,
-  PhotoGrid: () => null,
-  DayPhotoStrip: () => null,
+  PhotoLightbox: ({ index }: { index: number | null }) =>
+    index === null ? null : <div role="dialog" aria-label="photo" />,
+  PhotoGrid: ({
+    photos,
+    onSelect,
+  }: {
+    photos: { caption: string }[];
+    onSelect: (index: number) => void;
+  }) => <button onClick={() => onSelect(0)}>{photos[0].caption}</button>,
+  DayPhotoStrip: (await import('@/components/trips/detail/album/DayPhotoStrip')).DayPhotoStrip,
 }));
 vi.mock('@/components/trips/detail/notes', () => ({
   NoteComposer: () => null,
@@ -141,6 +156,9 @@ beforeEach(() => {
   state.isMember = true;
   state.role = 'admin';
   state.days = [];
+  state.readPhotos.mockClear();
+  state.photos = [];
+  state.photoFailure = null;
   state.createDay.mockReset();
   state.mutateActivity.mockReset();
   state.toast.mockReset();
@@ -189,6 +207,57 @@ function setupActivityDays() {
           ],
   }));
 }
+
+describe('member photos', () => {
+  beforeEach(() => {
+    state.photos = [
+      { id: 'p', caption: 'Private day', thumb_url: '/day.jpg', itinerary_day_id: 'day-1' },
+    ];
+  });
+
+  it('requests the album only while there are itinerary days and closes a removed day', () => {
+    const view = renderPage(ItineraryPage);
+    expect(state.readPhotos).toHaveBeenLastCalledWith('trip', false);
+    setupActivityDays();
+    view.refresh();
+    expect(state.readPhotos).toHaveBeenLastCalledWith('trip', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Private day' }));
+    expect(screen.getByRole('dialog', { name: 'photo' })).toBeInTheDocument();
+    state.days = state.days.slice(1);
+    view.refresh();
+    expect(screen.queryByRole('dialog', { name: 'photo' })).toBeNull();
+  });
+
+  it.each([
+    { name: 'itinerary', Page: ItineraryPage },
+    { name: 'album', Page: AlbumPage },
+  ])('keeps $name photos on network failure and hides them on lost access', ({ Page }) => {
+    setupActivityDays();
+    const view = renderPage(Page);
+    const photo = () => screen.queryByRole('button', { name: 'Private day' });
+    const viewer = () => screen.queryByRole('dialog', { name: 'photo' });
+    fireEvent.click(screen.getByRole('button', { name: 'Private day' }));
+    state.photoFailure = new Error('offline');
+    view.refresh();
+    expect(photo()).toBeInTheDocument();
+    expect(viewer()).toBeInTheDocument();
+
+    state.photoFailure = new ActionQueryError('denied', 'FORBIDDEN');
+    view.refresh();
+    expect(photo()).toBeNull();
+    expect(viewer()).toBeNull();
+    state.photoFailure = null;
+    view.refresh();
+    expect(viewer()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Private day' }));
+    state.role = null;
+    state.isMember = false;
+    view.refresh();
+    expect(state.readPhotos).toHaveBeenLastCalledWith('trip', false);
+    expect(photo()).toBeNull();
+    expect(viewer()).toBeNull();
+  });
+});
 
 it.each(['Escape', 'close', 'cancel', 'save', 'edit', 'removed'])(
   'returns focus to the activity entry after closing with %s',

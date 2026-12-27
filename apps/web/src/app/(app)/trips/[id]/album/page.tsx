@@ -9,6 +9,7 @@ import { Images, Trash2 } from 'lucide-react';
 import type { TripPhoto } from '@/types';
 import { usePhotos, usePhotoMutations, useItinerary, useTripMembership } from '@/hooks/queries';
 import { useToast } from '@/hooks/use-toast';
+import { queryAccessChanged } from '@/lib/actionQuery';
 import { AlbumSkeleton } from '@/components/skeletons';
 import { ConfirmDialog, EmptyState } from '@/components/common';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
@@ -33,14 +34,16 @@ export default function AlbumPage() {
   const tCommon = useTranslations('common');
   const { toast } = useToast();
 
-  const query = usePhotos(tripId);
+  const membership = useTripMembership(tripId);
+  const { isMember } = membership;
+  const guest = membership.isResolved && !isMember;
+  const query = usePhotos(tripId, !guest);
+  const denied = queryAccessChanged(query);
   const { data: photos = [] } = query;
   const loading = usePageLoading(query);
   // 行程日清單供 lightbox 的關聯選單；非成員時 useItinerary 走公開 fallback，選單本來就不顯示。
   const daysQuery = useItinerary(tripId);
   const { data: days = [] } = daysQuery;
-  const membership = useTripMembership(tripId);
-  const { isMember } = membership;
   const m = usePhotoMutations(tripId);
 
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -101,20 +104,31 @@ export default function AlbumPage() {
     await guard(m.remove.mutateAsync(ids));
   };
 
-  if (loading) {
+  // A refresh may revoke access even while the previous photos remain cached.
+  if ((guest || denied) && (lightboxIndex !== null || selectionMode || confirmingBatchDelete)) {
+    setLightboxIndex(null);
+    setConfirmingBatchDelete(false);
+    exitSelection();
+  }
+  if (guest) {
+    return (
+      <EmptyState icon={Images} title={t('emptyState')} description={t('emptyStateHintReadOnly')} />
+    );
+  }
+  if (loading || (denied && query.isFetching)) {
     return <AlbumSkeleton />;
   }
 
   const feedback = (
     <QueryFeedback
-      hasData={query.data !== undefined}
+      hasData={!denied && query.data !== undefined}
       isError={query.isError}
       isFetching={query.isFetching}
       isPaused={query.isPaused}
       onRetry={() => void query.refetch()}
     />
   );
-  if (query.data === undefined) return feedback;
+  if (denied || query.data === undefined) return feedback;
 
   // 頁首由行程空間殼提供（分頁列已標示所在位置）
   return (

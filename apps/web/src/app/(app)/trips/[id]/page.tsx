@@ -104,9 +104,9 @@ function ItineraryPageContent() {
         {phase === 'postTrip' && <QueryStatus query={settlementQuery} />}
         <QueryStatus query={itineraryQuery} />
         {isMember && hasImportable && <QueryStatus query={linksQuery} />}
-        {isMember && (
+        {photosQuery && (
           <QueryFeedback
-            hasData={photosQuery.data !== undefined}
+            hasData={c.hasPhotoData}
             isError={photosQuery.isError}
             isFetching={photosQuery.isFetching}
             isPaused={photosQuery.isPaused}

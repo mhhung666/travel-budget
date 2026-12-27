@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getActivityExpenses } from '@/actions';
-import { unwrapActionResult } from '@/lib/actionQuery';
+import { queryAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
 import { tripKeys } from '@/hooks/queries/keys';
 import { journeyRecap } from '@travel-budget/companion';
 import { useOnlineStatus } from './useOnlineStatus';
@@ -114,8 +114,6 @@ export function useItineraryPageController() {
           transfers: settlement.transactions,
         })
       : null;
-  // 當天相片：與相簿頁共用同一份 query 快取（一趟旅程只查一次），在這裡依行程日分組。
-  // 成員限定——usePhotos 無公開 fallback；非成員（含分享頁訪客）連問都不必問，故用 isMember 擋掉。
   const activityExpenseQuery = useQuery({
     queryKey: tripKeys.activityExpenses(tripId),
     queryFn: async () => unwrapActionResult(await getActivityExpenses(tripId)),
@@ -162,15 +160,17 @@ export function useItineraryPageController() {
     tAct,
     toast,
   ]);
-  const photosQuery = usePhotos(tripId, isMember);
-  const { data: photos = [] } = photosQuery;
+  // 與相簿共用快取。沒有行程日時不查相簿；停用查詢仍可能讀到舊資料。
+  const showDayPhotos = isMember && days.length > 0 && !queryAccessChanged(shellQuery);
+  const photoRead = usePhotos(tripId, showDayPhotos);
+  const photos = showDayPhotos && !queryAccessChanged(photoRead) ? photoRead.data : undefined;
   const { create, update, remove, mutateActivity } = useItineraryMutations(tripId);
   // 行程資訊卡（原在支出分頁）：行程分頁成為空間落點後改掛這裡
   const { editTripDialog, handleEditTrip } = useEditTrip(tripId);
 
   const photosByDay = useMemo(() => {
     const map = new Map<string, TripPhoto[]>();
-    for (const photo of photos) {
+    for (const photo of photos ?? []) {
       if (!photo.itinerary_day_id) continue;
       const list = map.get(photo.itinerary_day_id);
       if (list) list.push(photo);
@@ -182,6 +182,12 @@ export function useItineraryPageController() {
   // 放大檢視當天相片：唯讀（編輯／刪除留在相簿頁一處）。dayId 決定 lightbox 拿哪一組相片。
   const [viewingPhotos, setViewingPhotos] = useState<{ dayId: string; index: number } | null>(null);
   const viewingDayPhotos = viewingPhotos ? (photosByDay.get(viewingPhotos.dayId) ?? []) : [];
+  if (
+    viewingPhotos &&
+    (!viewingDayPhotos[viewingPhotos.index] || !days.some((day) => day.id === viewingPhotos.dayId))
+  ) {
+    setViewingPhotos(null);
+  }
 
   // Dialog states
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -491,7 +497,8 @@ export function useItineraryPageController() {
     checklistQuery,
     settlementQuery,
     linksQuery,
-    photosQuery,
+    photosQuery: showDayPhotos ? photoRead : undefined,
+    hasPhotoData: photos !== undefined,
     mutateActivity,
     days,
     loading,

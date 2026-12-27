@@ -159,6 +159,25 @@ describe.each(cases)('$name query feedback', ({ Page, action, key, rows, text, e
   });
 });
 
+it('hides a cached album after an access denial and shows only the successful retry', async () => {
+  const key = tripKeys.photos('trip');
+  client.setQueryData(key, [{ id: 'p', caption: 'private-photo' }]);
+  await client.invalidateQueries({ queryKey: key });
+  mocks.photos.mockResolvedValueOnce({ success: false, code: 'NOT_FOUND', error: 'denied' });
+  mocks.photos.mockResolvedValueOnce({ success: true, data: [{ id: 'q', caption: 'new-photo' }] });
+  render(
+    <QueryClientProvider client={client}>
+      <AlbumPage />
+    </QueryClientProvider>
+  );
+  await screen.findByText('queryLoadFailed');
+  expect(screen.queryByText('private-photo')).toBeNull();
+  expect(screen.queryByText('empty-resource')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+  expect(screen.queryByText('private-photo')).toBeNull();
+  await screen.findByText('new-photo');
+});
+
 it('announces a cold notes query without rendering itinerary cards or fake controls', () => {
   mocks.notes.mockReturnValueOnce(new Promise(() => {}));
   render(
