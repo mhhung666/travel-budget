@@ -4,6 +4,7 @@ import { confirmWebWrite, assertNoConfirmedWebWrite } from '@/lib/confirmedWebWr
 import { useRef } from 'react';
 import { saveExpenseOutbox } from '@/lib/expenseOutbox';
 import {
+  notifyManager,
   onlineManager,
   useMutation,
   useQueryClient,
@@ -135,17 +136,20 @@ export function useExpenseMutations(tripId: string) {
         }
         const context = { optimisticId: optimistic.id, previousShell, appliedShell, wasOffline };
         await saveExpenseOutbox(queryClient, vars, context, 'pending');
-        queryClient.setQueryData<Expense[]>(key, (old = []) => [optimistic, ...old]);
-        if (previousShell && appliedShell) {
-          const delta = expenseShellDelta(previousShell, appliedShell);
-          // Another request may settle while IndexedDB is writing. Apply only this
-          // contribution to the current value, without reviving a rejected one.
-          queryClient.setQueryData<TripShell>(shellKey, (current) =>
-            current
-              ? addExpenseShellProjection(current, vars.input.client_request_id!, delta)
-              : current
-          );
-        }
+        // Publish the share before the row and notify React about both in one batch.
+        notifyManager.batch(() => {
+          if (previousShell && appliedShell) {
+            const delta = expenseShellDelta(previousShell, appliedShell);
+            // Another request may settle while IndexedDB is writing. Apply only this
+            // contribution to the current value, without reviving a rejected one.
+            queryClient.setQueryData<TripShell>(shellKey, (current) =>
+              current
+                ? addExpenseShellProjection(current, vars.input.client_request_id!, delta)
+                : current
+            );
+          }
+          queryClient.setQueryData<Expense[]>(key, (old = []) => [optimistic, ...old]);
+        });
         acknowledgements.current.get(vars)?.resolve(wasOffline);
         return context;
       }),

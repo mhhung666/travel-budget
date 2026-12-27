@@ -203,6 +203,37 @@ describe('expense optimistic and offline acceptance', () => {
     await waitFor(() => expect(result.current.create.isSuccess).toBe(true));
     expect(client.getQueryData(key)).toEqual([saved]);
   });
+  it('publishes the personal share before observers can see the pending expense', async () => {
+    onlineManager.setOnline(false);
+    const shellKey = tripKeys.shell('trip');
+    client.setQueryData(shellKey, { id: 'trip', expense_count: 0, total_spent: 0, today_spent: 0 });
+    client.setQueryData(tripKeys.currentUser, { id: 'user' });
+    const totals: (number | undefined)[] = [];
+    const release = new QueryObserver<Expense[]>(client, {
+      queryKey: key,
+      enabled: false,
+    }).subscribe(({ data }) => {
+      if (data?.length) totals.push(client.getQueryData<TripShell>(shellKey)?.total_spent);
+    });
+    const { result } = renderHook(() => useExpenseMutations('trip'), { wrapper });
+    try {
+      await result.current.create.enqueue({
+        ...vars,
+        input: {
+          ...vars.input,
+          original_amount: 130,
+          splits: [
+            { user_id: 'user', share_amount: 65 },
+            { user_id: 'friend', share_amount: 65 },
+          ],
+        },
+      });
+      expect(totals).toEqual([65]);
+      expect(createLedgerExpense).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
   it('does not replace the second projection with the first server total during quick entry', async () => {
     const shellKey = tripKeys.shell('trip');
     const base = { id: 'trip', expense_count: 0, total_spent: 0, today_spent: 0 };
