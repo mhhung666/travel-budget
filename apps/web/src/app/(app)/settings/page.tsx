@@ -84,8 +84,9 @@ export default function SettingsPage() {
     // The build is local. A failed profile refresh must not expose the previous
     // profile or claim that those details are still on screen.
     return (
-      <div className="container mx-auto max-w-2xl px-[16px] py-6">
+      <div className="container mx-auto max-w-2xl px-[16px] pt-4 [&_button]:scroll-my-20">
         <QueryFeedback
+          inline
           hasData={false}
           isError={userQuery.isError}
           isFetching={userQuery.isFetching}

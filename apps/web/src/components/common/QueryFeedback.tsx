@@ -22,7 +22,7 @@ export function QueryFeedbackGroup({ children }: { children: ReactNode }) {
       {notices.length > 0 && (
         <div className="container mx-auto px-4">
           {stale.length ? (
-            <RefreshFailure onRetry={() => stale.forEach(({ retry }) => retry())} />
+            <InlineFailure hasData onRetry={() => stale.forEach(({ retry }) => retry())} />
           ) : (
             <OfflineRead hasData={false} />
           )}
@@ -46,11 +46,11 @@ function OfflineRead({ hasData }: { hasData: boolean }) {
   );
 }
 
-function RefreshFailure({ onRetry }: { onRetry: () => void }) {
+function InlineFailure({ hasData, onRetry }: { hasData: boolean; onRetry: () => void }) {
   const t = useTranslations('common');
   return (
     <div role="alert" className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-      <span>{t('queryRefreshFailed')}</span>
+      <span>{t(hasData ? 'queryRefreshFailed' : 'queryLoadFailed')}</span>
       <Button type="button" variant="outline" size="sm" onClick={onRetry}>
         {t('retry')}
       </Button>
@@ -64,12 +64,14 @@ export function QueryFeedback({
   isError,
   isFetching,
   isPaused = false,
+  inline = false,
   onRetry,
 }: {
   hasData: boolean;
   isError: boolean;
   isFetching: boolean;
   isPaused?: boolean;
+  inline?: boolean;
   onRetry: () => void;
 }) {
   const t = useTranslations('common');
@@ -83,6 +85,7 @@ export function QueryFeedback({
   }, [register, online, hasData, stale, onRetry]);
   if (!online) return register ? null : <OfflineRead hasData={hasData} />;
   if (!hasData && isError && !isFetching && !isPaused) {
+    if (inline) return <InlineFailure hasData={false} onRetry={onRetry} />;
     return <ErrorState message={t('queryLoadFailed')} onRetry={onRetry} />;
   }
   if (isPaused) {
@@ -93,5 +96,5 @@ export function QueryFeedback({
     );
   }
   // Cached pages stay in place. Slow trip reads share one thin header indicator.
-  return stale && !register ? <RefreshFailure onRetry={onRetry} /> : null;
+  return stale && !register ? <InlineFailure hasData onRetry={onRetry} /> : null;
 }

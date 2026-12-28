@@ -129,11 +129,14 @@ async function verifyWebKitLogin(port, password, userId, db) {
     await tab.waitForURL(home + 'settings');
     const { version } = JSON.parse(await readFile('package.json', 'utf8'));
     const build = (await readFile('.next/BUILD_ID', 'utf8')).trim().slice(0, 8);
-    await tab.getByText(`Web version v${version} · ${build}`, { exact: true }).waitFor();
-    await tab.getByText(`Offline assets v${version} · ${build}`, { exact: true }).waitFor();
-    await tab
-      .getByText('The page and offline assets use the same build.', { exact: true })
-      .waitFor();
+    const checkBuild = async () => {
+      await tab.getByText(`Web version v${version} · ${build}`, { exact: true }).waitFor();
+      await tab.getByText(`Offline assets v${version} · ${build}`, { exact: true }).waitFor();
+      await tab
+        .getByText('The page and offline assets use the same build.', { exact: true })
+        .waitFor();
+    };
+    await checkBuild();
     const viewport = tab.viewportSize();
     await tab.setViewportSize({ width: 320, height: 736 });
     await tab.evaluate(async () => {
@@ -149,11 +152,66 @@ async function verifyWebKitLogin(port, password, userId, db) {
           .map((el) => el.innerText)
       );
     assert.deepEqual(overflow, [], 'Settings labels must stay inside their rows at 200%');
-    await tab.evaluate(() => document.documentElement.style.removeProperty('font-size'));
-    await tab.setViewportSize(viewport);
     pass(
       'WebKit settings identify the controlling offline build and fit account and menu labels at 200%'
     );
+
+    // WebKit bypasses page.route for these POSTs on a controlled page. Fail
+    // only the settings read in this document, keeping the real worker and cookies.
+    const failRead = await tab.addInitScript((settings) => {
+      if (location.href !== settings) return;
+      const send = window.fetch;
+      window.fetch = (input, init) => {
+        const request = input instanceof Request ? input : undefined;
+        const url = new URL(request?.url ?? input, location.href);
+        if ((init?.method ?? request?.method) === 'POST' && url.href === settings) {
+          return Promise.resolve(new Response('Profile unavailable', { status: 503 }));
+        }
+        return send(input, init);
+      };
+      window.restoreProfileRead = () => {
+        window.fetch = send;
+        delete window.restoreProfileRead;
+      };
+    }, home + 'settings');
+    const retry = tab.getByRole('main').getByRole('button', { name: 'Retry', exact: true });
+    try {
+      await tab.setViewportSize({ width: 320, height: 568 });
+      await tab.reload();
+      await tab.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
+      await retry.waitFor();
+      await checkBuild();
+      assert.equal(await tab.getByText('@offline-fixture', { exact: true }).count(), 0);
+      const reachable = () =>
+        retry.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return (
+            box.top >= document.querySelector('.app-header').getBoundingClientRect().bottom &&
+            box.bottom <= document.querySelector('.app-tabs').getBoundingClientRect().top
+          );
+        });
+      assert(await reachable(), 'Keep retry in the first viewport at 200%');
+      await tab.evaluate(() =>
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' })
+      );
+      await retry.focus();
+      await eventually(reachable, 'Keep keyboard focus clear of the header and tabs');
+    } finally {
+      await failRead.dispose();
+      await tab.evaluate(() => window.restoreProfileRead());
+    }
+    await retry.tap();
+    await tab.getByText('@offline-fixture', { exact: true }).waitFor();
+    await checkBuild();
+    assert(
+      (await tab.context().cookies(home)).some(
+        (c) => c.name === 'session' && c.value === session.value
+      )
+    );
+    await tab.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+    await tab.setViewportSize(viewport);
+    pass('WebKit profile retry preserves the session and build details without stale account data');
+
     await tab.getByRole('button', { name: 'Logout', exact: true }).first().click();
     await tab.locator('#username').waitFor();
     await verifySessionChange(1);

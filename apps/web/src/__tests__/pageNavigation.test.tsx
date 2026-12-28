@@ -105,7 +105,9 @@ it('leaves a retry or offline explanation when there is no profile to display', 
   mocks.user.mockReturnValue({ data: undefined, isError: true, refetch });
   const view = render(<SettingsPage />);
   expect(screen.getByText('version · local123')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+  const retry = screen.getByRole('button', { name: 'retry' });
+  expect(screen.getByRole('alert')).toContainElement(retry);
+  fireEvent.click(retry);
   expect(refetch).toHaveBeenCalledOnce();
   mocks.online = false;
   mocks.user.mockReturnValue({ data: undefined, isPaused: true, refetch });
