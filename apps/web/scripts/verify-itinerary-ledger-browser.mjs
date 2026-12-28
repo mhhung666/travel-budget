@@ -160,6 +160,8 @@ export async function verifyItineraryLedgerBrowser({
     }
   }
 
+  await checkTripRevalidation(browser, origin, session, db, userId, now);
+  pass('A delayed return to saved trips preserves both counts until the replacement list arrives');
   await checkOfflineBooking(browser, origin, session, fixture, now, eventually);
   pass(
     'P13/P14 offline wallet, departure time, sticky header and text exports without booking codes'
@@ -496,6 +498,68 @@ async function checkTripOpening(page, origin, { hashCode }) {
   await checkImmediateLayout(page, `${origin}/trips/${hashCode}/settlement`);
   await checkImmediateLayout(page, origin + '/stats');
   assert.equal(await page.getByRole('main').count(), 1);
+}
+
+// The user archived a trip elsewhere. Hold the normal server read while a
+// returning desktop page is showing the previously saved list.
+async function checkTripRevalidation(browser, origin, session, db, user, now) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 920 } });
+  const trips = db.collection('trips');
+  const createdAt = new Date();
+  const rows = [null, createdAt].map((archivedAt) => {
+    const _id = new Types.ObjectId();
+    return {
+      _id,
+      hashCode: String(_id).slice(-8),
+      name: 'Returning trip ' + _id,
+      baseCurrency: 'TWD',
+      createdAt,
+      createdBy: user,
+      members: [{ user, role: 'admin', joinedAt: createdAt, archivedAt }],
+    };
+  });
+  try {
+    await trips.insertMany(rows);
+    await context.addCookies([session, { name: 'NEXT_LOCALE', value: 'en', url: origin }]);
+    const page = await context.newPage();
+    await page.clock.install({ time: now });
+    const url = origin + '/trips';
+    await page.goto(url);
+    const card = page.locator('[data-trip-card="' + rows[0]._id + '"]');
+    await card.waitFor();
+    const cards = page.locator('[data-trip-card]');
+    const total = await cards.count();
+    const tabs = page.getByRole('main').getByRole('tab');
+    const labels = await tabs.allTextContents();
+    const archived = Number(labels[1].match(/\((\d+)\)/)[1]);
+    assert.deepEqual(labels, ['Trips (' + total + ')', 'Archived (' + archived + ')']);
+    await trips.updateOne({ _id: rows[0]._id }, { $set: { 'members.0.archivedAt': createdAt } });
+    const updating = page.getByText('Saved trips · Updating…', { exact: true });
+    const release = await pauseActions(page, url);
+    try {
+      await page.clock.setSystemTime(now + 60_000);
+      // The browser's visibilitychange bubbles from document to window,
+      // where TanStack observes whether the saved query needs a refresh.
+      await page.evaluate(() =>
+        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+      );
+      await updating.waitFor({ timeout: 8000 });
+      assert(await card.isVisible());
+      assert.deepEqual(await tabs.allTextContents(), labels);
+    } finally {
+      await release();
+    }
+    await card.waitFor({ state: 'detached' });
+    await updating.waitFor({ state: 'hidden' });
+    assert.equal(await cards.count(), total - 1);
+    assert.deepEqual(await tabs.allTextContents(), [
+      'Trips (' + (total - 1) + ')',
+      'Archived (' + (archived + 1) + ')',
+    ]);
+  } finally {
+    await context.close();
+    await trips.deleteMany({ _id: { $in: rows.map((row) => row._id) } });
+  }
 }
 
 async function checkImmediateLayout(page, url, fontSize) {
