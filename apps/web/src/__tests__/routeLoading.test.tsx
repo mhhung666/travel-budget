@@ -47,6 +47,17 @@ it('reserves the album controls without implying a photo count or an empty resul
   expect(preview.firstChild).toHaveAttribute('aria-hidden', 'true');
 });
 
+it('starts a direct visit with one expense row or a neutral report before membership resolves', () => {
+  path.mockReturnValue('/trips/test/expenses');
+  const view = render(<Loading />);
+  expect(screen.getByRole('status').querySelectorAll('li')).toHaveLength(1);
+  path.mockReturnValue('/trips/test/stats');
+  view.rerender(<Loading />);
+  const report = screen.getByRole('status');
+  expect(report.querySelector('.grid, .border-dashed, [data-copy]')).toBeNull();
+  expect(report.querySelectorAll('.rounded-xl, .rounded-2xl')).toHaveLength(2);
+});
+
 function renderTrips(client = new QueryClient(), pathname = '/trips') {
   path.mockReturnValue(pathname);
   return render(

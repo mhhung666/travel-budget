@@ -308,13 +308,14 @@ it.each([
     5,
     { ...singleExpense, multiDay: true, dayRows: 4 },
   ],
-  [true, 1, { expense_count: 2 }, 0, undefined],
+  [true, 1, { expense_count: 2 }, 0, { kind: 'soloMultiple' }],
   [true, 2, { expense_count: 1 }, 0, { kind: 'group', memberRows: 2, dayRows: 0 }],
   [true, 7, { expense_count: 50 }, 30, { kind: 'group', memberRows: 4, dayRows: 4 }],
   [true, 2, undefined, 2, undefined],
   [false, 2, { expense_count: 1 }, 1, undefined],
   [false, 1, { expense_count: 1 }, 0, undefined],
   [false, 1, { expense_count: 0 }, 2, undefined],
+  [false, 1, { expense_count: 50 }, 2, undefined],
 ] as const)(
   'previews the right analysis layout for membership %s, %i travelers, %o, %i cached days',
   (member, count, summary, days, layout) => {
@@ -325,7 +326,10 @@ it.each([
     try {
       const pane = view.container.querySelector('.page-placeholder');
       expect(pane?.isEqualNode(expected.container.firstChild)).toBe(true);
-      const rows = layout ? [layout.kind === 'single' ? 0 : layout.memberRows, layout.dayRows] : [];
+      const rows =
+        layout && layout.kind !== 'soloMultiple'
+          ? [layout.kind === 'single' ? 0 : layout.memberRows, layout.dayRows]
+          : [];
       const lists = view.container.querySelectorAll('.page-placeholder ul');
       expect(Array.from(lists, (list) => list.childElementCount)).toEqual(rows.filter(Boolean));
       if (layout?.kind === 'single') {
@@ -349,9 +353,10 @@ it.each([
   [true, 1, 1],
   [true, 3, 3],
   [true, 800, 5],
-  [true, undefined, 2],
-  [false, 0, 2],
-  [false, 1, 2],
+  [true, undefined, 1],
+  [false, 0, 1],
+  [false, 1, 1],
+  [false, 800, 1],
 ] as const)(
   'sizes expense previews from member summaries only (member=%s, count=%s)',
   (member, count, rows) => {

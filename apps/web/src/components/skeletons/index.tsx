@@ -140,7 +140,7 @@ export function TripsPageSkeleton({
 
 export function TripDetailSkeleton({ expenseCount }: { expenseCount?: number }) {
   // Direct visits and public links have no reliable count. Keep the preview small.
-  const rows = expenseCount !== undefined && expenseCount >= 0 ? Math.min(5, expenseCount) : 2;
+  const rows = expenseCount !== undefined && expenseCount >= 0 ? Math.min(5, expenseCount) : 1;
   return (
     <PageSkeleton immediate className="container mx-auto max-w-3xl px-[min(1rem,5vw)] py-4 sm:px-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -228,11 +228,11 @@ function PaymentChartSkeleton() {
 export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
   const t = useTranslations('stats');
   const className = 'container mx-auto max-w-6xl px-4 py-4 sm:px-6';
-  if (layout) {
-    const memberRows = layout.kind === 'single' ? 0 : layout.memberRows;
-    const { dayRows } = layout;
-    const hasDays = layout.kind !== 'empty' || layout.hasDates;
-    const showMetrics = layout.kind === 'single' ? layout.multiDay : memberRows > 0;
+  if (layout?.kind !== 'soloMultiple') {
+    const memberRows = layout && 'memberRows' in layout ? layout.memberRows : 0;
+    const dayRows = layout?.dayRows ?? 0;
+    const hasDays = layout?.kind !== 'empty' || layout.hasDates;
+    const showMetrics = layout?.kind === 'single' ? layout.multiDay : memberRows > 0;
     return (
       <PageSkeleton immediate className={className}>
         <div className={showMetrics ? 'mb-6 grid grid-cols-1 gap-4 md:grid-cols-12' : 'mb-4'}>
@@ -247,7 +247,7 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
                 <Card key={i} className="min-w-0 flex-[1_1_6.5rem] last:flex-[1.4_1_10rem]">
                   <CardContent className="space-y-1 px-3 py-4">
                     <Skeleton className="h-4 w-1/2" />
-                    {layout.kind === 'single' && i === 1 ? (
+                    {layout?.kind === 'single' && i === 1 ? (
                       <div className="flex flex-wrap gap-x-1">
                         <Skeleton className="h-8 w-6 max-w-full" />
                         <Skeleton className="h-8 w-20 max-w-full" />
@@ -271,7 +271,12 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
             {dayRows > 0 && <StatsRowsSkeleton rows={dayRows} daily />}
           </div>
         )}
-        {layout.kind === 'empty' ? (
+        {!layout ? (
+          <div className="space-y-3 rounded-xl border px-4 py-5">
+            <Skeleton className="h-6 w-2/5" />
+            <Skeleton className="h-5 w-2/3" />
+          </div>
+        ) : layout.kind === 'empty' ? (
           <div className="space-y-1 rounded-xl border border-dashed px-4 py-6 text-center [overflow-wrap:anywhere]">
             <div className="font-semibold">
               <CopySkeleton label={t('emptyTripTitle')} />

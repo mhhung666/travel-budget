@@ -27,6 +27,7 @@ export interface TripSpaceActions {
   statsLayout?:
     | { kind: 'empty'; dayRows: number; memberRows: number; hasDates: boolean }
     | { kind: 'group'; dayRows: number; memberRows: number }
+    | { kind: 'soloMultiple' }
     | { kind: 'single'; dayRows: number; multiDay: boolean };
   openBudget?: () => void;
   openAddExpense: (prefill?: AddExpensePrefill) => void;

@@ -309,6 +309,8 @@ export function TripSpaceShell({
         multiDay: !!trip.start_date && !!trip.end_date && trip.start_date < trip.end_date,
       };
     }
+    // The summary cannot tell whether multiple expenses share a payment date.
+    if (expenseCount > 1) return { kind: 'soloMultiple' };
   }, [expenseCount, trip, itineraryDays.length]);
   const contextValue = useMemo(
     () => ({
