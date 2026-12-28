@@ -276,18 +276,20 @@ export function TripSpaceShell({
       }
     });
   };
+  // Public shells omit the aggregate and use zero even for a non-empty trip.
+  const expenseCount = isMember && !shellQuery.isError ? trip?.expense_count : undefined;
   // Even without expenses the report lists planned days. Reserve the first
   // few rows using only the itinerary already cached for this trip.
   const statsLayout = useMemo<TripSpaceActions['statsLayout']>(() => {
-    if (!isMember || shellQuery.isError || trip?.member_count !== 1) return;
-    if (trip.expense_count === 0)
-      return { kind: 'empty', dayCount: Math.min(itineraryDays.length, 4) };
+    if (trip?.member_count !== 1) return;
+    if (expenseCount === 0) return { kind: 'empty', dayCount: Math.min(itineraryDays.length, 4) };
     // A longer trip can have a distinct per-day average.
-    if (trip.expense_count === 1 && trip.start_date === trip.end_date) return { kind: 'single' };
-  }, [isMember, shellQuery.isError, trip, itineraryDays.length]);
+    if (expenseCount === 1 && trip.start_date === trip.end_date) return { kind: 'single' };
+  }, [expenseCount, trip, itineraryDays.length]);
   const contextValue = useMemo(
     () => ({
       openBudget,
+      expenseCount,
       statsLayout,
       memberId: isMember ? currentUser?.id : undefined,
       openAddExpense: (prefill?: AddExpensePrefill) => {
@@ -297,7 +299,7 @@ export function TripSpaceShell({
         openAddExpense(prefill);
       },
     }),
-    [openAddExpense, openBudget, currentUser?.id, isMember, statsLayout]
+    [openAddExpense, openBudget, currentUser?.id, isMember, expenseCount, statsLayout]
   );
 
   // PWA「記支出」捷徑（/quick-add → /trips/[id]?add=expense）：成員身分確認後
@@ -638,7 +640,9 @@ export function TripSpaceShell({
           <div className="relative flex-1">
             <NavigationPreview
               tripTab
-              preview={pendingHref && tripTabSkeleton(tripId, pendingHref, statsLayout)}
+              preview={
+                pendingHref && tripTabSkeleton(tripId, pendingHref, { statsLayout, expenseCount })
+              }
             >
               <QueryFeedbackGroup>
                 <QueryStatus

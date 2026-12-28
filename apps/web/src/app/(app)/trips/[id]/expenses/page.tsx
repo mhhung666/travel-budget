@@ -42,7 +42,7 @@ function ExpensePageContent() {
   const tExpense = useTranslations('expense');
   const tCommon = useTranslations('common');
 
-  const { openAddExpense } = useTripSpaceActions();
+  const { openAddExpense, expenseCount } = useTripSpaceActions();
   const restoring = useIsRestoring();
   const requestedExpenseId = searchParams.get('expense');
 
@@ -86,7 +86,7 @@ function ExpensePageContent() {
   }, [editExpenseDialog, expenses, requestedExpenseId, readyForShortcut]);
 
   if (loading) {
-    return <TripDetailSkeleton />;
+    return <TripDetailSkeleton expenseCount={expenseCount} />;
   }
 
   if (query.data === undefined) return <QueryStatus query={query} />;

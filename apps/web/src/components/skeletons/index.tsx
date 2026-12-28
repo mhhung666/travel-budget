@@ -49,19 +49,17 @@ export function RouteSkeleton() {
   );
 }
 
-/** A single expense-row placeholder. */
+/** Match the compact row and the extra amount line on narrow screens. */
 function ExpenseRowSkeleton() {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-3">
-      <div className="flex items-center gap-3 min-w-0 flex-1">
-        <Skeleton className="h-10 w-10 max-w-full rounded-full shrink-0" />
-        <div className="space-y-2 min-w-0 flex-1">
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="h-3 w-1/3" />
-        </div>
+    <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-2 gap-y-1 rounded-lg border px-3 py-2.5 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto] sm:items-center">
+      <Skeleton className="size-9 rounded-full" />
+      <div className="space-y-1.5 py-0.5">
+        <Skeleton className="h-5 w-2/3" />
+        <Skeleton className="h-3 w-1/3" />
       </div>
-      <Skeleton className="h-5 w-20 max-w-full shrink-0" />
-    </div>
+      <Skeleton className="col-start-2 h-6 w-20 max-w-full sm:col-start-3" />
+    </li>
   );
 }
 
@@ -92,20 +90,39 @@ export function TripsPageSkeleton({ archived = false }: { archived?: boolean }) 
   );
 }
 
-export function TripDetailSkeleton() {
+export function TripDetailSkeleton({ expenseCount }: { expenseCount?: number }) {
+  // Direct visits and public links have no reliable count. Keep the preview small.
+  const rows = expenseCount !== undefined && expenseCount >= 0 ? Math.min(5, expenseCount) : 2;
   return (
     <PageSkeleton immediate className="container mx-auto max-w-3xl px-[min(1rem,5vw)] py-4 sm:px-6">
-      <div className="mb-5 flex items-center gap-2">
+      <div className="mb-3 flex items-center gap-2">
         <Skeleton className="h-11 min-w-0 flex-1" />
         <Skeleton className="size-11" />
         <Skeleton className="size-11" />
       </div>
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-32 max-w-full" />
-        {Array.from({ length: 5 }, (_, index) => (
-          <ExpenseRowSkeleton key={index} />
-        ))}
-      </div>
+      {rows === 0 ? (
+        <>
+          <Skeleton className="mb-4 h-5 w-48 max-w-full" />
+          <div className="rounded-lg border-2 border-dashed px-3 py-5 sm:py-8">
+            <Skeleton className="mx-auto mb-2 size-9 rounded-full sm:mb-3 sm:size-12" />
+            <Skeleton className="mx-auto h-6 w-40 max-w-full sm:h-7" />
+            <Skeleton className="mx-auto mt-1 h-5 w-60 max-w-full" />
+            <Skeleton className="mx-auto mt-3 h-11 w-32 max-w-full" />
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="mb-4 p-1">
+            <Skeleton className="h-11 w-16 max-w-full rounded-full" />
+          </div>
+          <Skeleton className="mb-2 h-5 w-32 max-w-full" />
+          <ul className="space-y-2">
+            {Array.from({ length: rows }, (_, index) => (
+              <ExpenseRowSkeleton key={index} />
+            ))}
+          </ul>
+        </>
+      )}
     </PageSkeleton>
   );
 }
@@ -334,16 +351,20 @@ export function ItinerarySkeleton() {
 }
 
 // Keep the first click, route fallback and data-read placeholders in sync.
-export function tripTabSkeleton(id: string, path: string, statsLayout?: StatsLayout) {
+export function tripTabSkeleton(
+  id: string,
+  path: string,
+  layout?: Pick<TripSpaceActions, 'statsLayout' | 'expenseCount'>
+) {
   switch (path) {
     case ROUTES.TRIP_DETAIL(id):
       return <ItinerarySkeleton />;
     case ROUTES.TRIP_CHECKLISTS(id):
       return <ChecklistsSkeleton />;
     case ROUTES.TRIP_EXPENSES(id):
-      return <TripDetailSkeleton />;
+      return <TripDetailSkeleton expenseCount={layout?.expenseCount} />;
     case ROUTES.TRIP_STATS(id):
-      return <TripStatsSkeleton layout={statsLayout} />;
+      return <TripStatsSkeleton layout={layout?.statsLayout} />;
     case ROUTES.TRIP_ALBUM(id):
       return <AlbumSkeleton />;
     case ROUTES.TRIP_SETTLEMENT(id):

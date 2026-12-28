@@ -298,6 +298,34 @@ it.each([
   }
 );
 
+it.each([
+  [true, 0, 0],
+  [true, 1, 1],
+  [true, 3, 3],
+  [true, 800, 5],
+  [true, undefined, 2],
+  [false, 0, 2],
+  [false, 1, 2],
+] as const)(
+  'sizes expense previews from member summaries only (member=%s, count=%s)',
+  (member, count, rows) => {
+    const navigation = vi.spyOn(tripNavigation, 'useTripTabNavigation');
+    navigation.mockReturnValue({ navigate: vi.fn(), pendingHref: '/trips/t1/expenses' });
+    const summary = count === undefined ? undefined : { expense_count: count };
+    const { view, queryClient } = renderMemberShell(false, member, 2, null, summary);
+    try {
+      const pane = view.container.querySelector('.page-placeholder');
+      expect(pane?.querySelectorAll('li')).toHaveLength(rows);
+      expect(!!pane?.querySelector('.border-dashed')).toBe(rows === 0);
+      expect(queryClient.isFetching()).toBe(0);
+    } finally {
+      view.unmount();
+      queryClient.clear();
+      navigation.mockRestore();
+    }
+  }
+);
+
 it.each(['stats', 'settlement', 'expenses', 'album', 'checklists', 'notes'])(
   'immediately previews the requested %s pane without unmounting the previous one',
   (tab) => {

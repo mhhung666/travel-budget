@@ -30,7 +30,7 @@ vi.mock('@/components/common', async () => ({
   ...(await import('@/components/common/ErrorState')),
 }));
 vi.mock('@/components/trips/space/TripSpaceContext', () => ({
-  useTripSpaceActions: () => ({ openAddExpense: vi.fn() }),
+  useTripSpaceActions: () => ({ openAddExpense: vi.fn(), expenseCount: 1 }),
 }));
 vi.mock('@/components/trips/DeferredDialogs', () => ({ ExpenseFormSheet: () => null }));
 vi.mock('@/components/trips/detail', async () => ({
@@ -121,6 +121,18 @@ it.each([
   view.rerender(<Page />);
   expect(screen.getByText('queryOfflineMissing')).toBeVisible();
   expect(screen.queryByRole('status', { name })).toBeNull();
+});
+
+it('keeps the single expense placeholder after navigation until the read actually settles', () => {
+  const view = render(<ExpensePage />);
+  expect(screen.getByRole('status', { name: 'loading' }).querySelectorAll('li')).toHaveLength(1);
+  reads.rows.mockReturnValue({ data: undefined, isFetching: true, refetch: reads.retry });
+  view.rerender(<ExpensePage />);
+  expect(screen.getByRole('status', { name: 'loading' }).querySelectorAll('li')).toHaveLength(1);
+  reads.rows.mockReturnValue({ data: [], refetch: reads.retry });
+  view.rerender(<ExpensePage />);
+  expect(screen.getByText('noExpenses')).toBeVisible();
+  expect(screen.queryByRole('status', { name: 'loading' })).toBeNull();
 });
 
 it('counts one continuous wait across map data, layer and canvas replacements', () => {
