@@ -8,7 +8,15 @@ import {
 import { ConfirmedWebRecovery } from '@/components/expenses/ConfirmedWebRecovery';
 import { initializeHistoryNavigation } from '@/lib/historyNavigation';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import type { Persister } from '@tanstack/react-query-persist-client';
@@ -21,6 +29,9 @@ import {
 import { expenseCreateMutationKey, registerOfflineMutationDefaults } from '@/lib/offlineMutations';
 import { bindExpenseOutbox, clearExpenseOutbox, expenseOutboxQueryKey } from '@/lib/expenseOutbox';
 import { clearWebTickets } from '@/lib/ticketStorage';
+import { onSessionChange } from '@/lib/sessionChange';
+import { ROUTES } from '@/constants/routes';
+import { SessionChanged } from './SessionChanged';
 import { PrivateScopeContext } from './PrivateScope';
 import { clearSessionResponseCaches } from '@/lib/sessionCaches';
 import { clearTripAccessModes, TripNotFoundError } from '@/hooks/queries/fetcher';
@@ -164,6 +175,23 @@ export function QueryProvider({
         ),
     [queryClient]
   );
+  const retired = useRef(false);
+  const [changed, setChanged] = useState(false);
+  useEffect(() => {
+    if (!authenticated) return;
+    return onSessionChange(() => {
+      // The mailbox decision is independent of the signed-in account.
+      if (retired.current || window.location.pathname === ROUTES.EMAIL_CHANGE_REVIEW) return;
+      retired.current = true;
+      setChanged(true);
+      // Stop future writes and retry timers for this document. Do not log
+      // out the replacement session or delete either user's durable work.
+      persister.stop();
+      stopConfirmedWebWrites(queryClient);
+      queryClient.clear();
+    });
+  }, [authenticated, persister, queryClient]);
+
   const [signedOut, setSignedOut] = useState(false);
   const clearForLogout = useCallback(() => {
     // The cookie has already been removed. Hide private UI while storage drains.
@@ -176,6 +204,7 @@ export function QueryProvider({
   );
 
   if (signedOut) return null;
+  if (changed) return <SessionChanged />;
 
   return (
     <AuthStateContext.Provider value={authenticated}>
@@ -205,7 +234,7 @@ export function QueryProvider({
             } catch {
               /* The recovery query surfaces storage failures without deleting unknown writes. */
             }
-            void queryClient.resumePausedMutations();
+            if (!retired.current) void queryClient.resumePausedMutations();
           }}
         >
           <ConfirmedWebRecovery />

@@ -1,5 +1,6 @@
 'use client';
 
+import { checkTabAccount } from '@/lib/sessionChange';
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
 
 import { useEffect, useRef, useState } from 'react';
@@ -66,7 +67,9 @@ export function CurrencyPreferenceRow() {
     saving.current = true;
     setState('saving');
     try {
-      const result = await saveCurrencyPreference({ preferredCurrency }, expectedAccount);
+      const result = await saveCurrencyPreference({ preferredCurrency }, expectedAccount).then(
+        checkTabAccount
+      );
       if (client.getQueryData<AuthUserWithCreatedAt | null>(tripKeys.currentUser)?.id !== user.id)
         return;
       if (!result.success) {

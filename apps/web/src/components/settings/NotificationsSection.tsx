@@ -1,5 +1,6 @@
 'use client';
 
+import { checkTabAccount } from '@/lib/sessionChange';
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -76,7 +77,7 @@ export function NotificationsSection() {
       setError('');
       setSuccess('');
       try {
-        const result = await getNotificationPrefs(expectedAccount);
+        const result = await getNotificationPrefs(expectedAccount).then(checkTabAccount);
         if (current !== generation.current) return;
         if (!result.success) {
           setError(t('errors.updateFailed'));
@@ -115,7 +116,7 @@ export function NotificationsSection() {
     setSuccess('');
     setUpdatingNotifications(true);
     try {
-      const result = await updateNotificationPrefs(input, expectedAccount);
+      const result = await updateNotificationPrefs(input, expectedAccount).then(checkTabAccount);
       if (current !== generation.current) return;
       if (!result.success) {
         const definite = [
@@ -148,7 +149,7 @@ export function NotificationsSection() {
     if (!push.supported || !push.configured) return;
     const current = ++devicesRead.current;
     try {
-      const result = await getPushSubscriptions(expectedAccount);
+      const result = await getPushSubscriptions(expectedAccount).then(checkTabAccount);
       if (current !== devicesRead.current) return;
       if (result.success) setPushDevices(result.data);
       else setPushError(t('notifications.pushUpdateFailed'));
@@ -186,7 +187,8 @@ export function NotificationsSection() {
       const removed =
         device.endpoint === push.currentEndpoint
           ? await push.unsubscribe()
-          : (await deletePushSubscription(device.endpoint, expectedAccount)).success;
+          : (await deletePushSubscription(device.endpoint, expectedAccount).then(checkTabAccount))
+              .success;
       if (!removed) setPushError(t('notifications.pushUpdateFailed'));
       await fetchPushDevices();
     } catch {

@@ -85,8 +85,17 @@ export async function getSession(): Promise<SessionPayload | null> {
   return await getCachedSession(cookie);
 }
 
-export async function deleteSession() {
-  (await cookies()).delete('session');
+export async function deleteSession(expectedAccount?: string) {
+  const jar = await cookies();
+  if (expectedAccount !== undefined) {
+    // Logout must work during a database outage. A verified cookie can only
+    // veto clearing a different login, never authorize a read or write.
+    const value = jar.get('session')?.value;
+    const signed = value && (await decrypt(value));
+    if (signed && signed.userId !== expectedAccount) return false;
+  }
+  jar.delete('session');
+  return true;
 }
 
 export async function getSessionFromRequest(request: NextRequest): Promise<SessionPayload | null> {

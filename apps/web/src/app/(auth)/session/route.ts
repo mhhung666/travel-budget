@@ -7,7 +7,13 @@ import { readText } from '@/lib/mcp/body';
 const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('login'), input: loginSchema.strict() }),
   z.strictObject({ action: z.literal('register'), input: registerSchema }),
-  z.strictObject({ action: z.literal('logout') }),
+  z.strictObject({
+    action: z.literal('logout'),
+    expectedAccount: z
+      .string()
+      .regex(/^(?:[a-f0-9]{24})?$/i)
+      .optional(),
+  }),
 ]);
 
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -55,7 +61,7 @@ export async function POST(request: Request) {
       ? await login(data.input)
       : data.action === 'register'
         ? await register(data.input)
-        : await logout();
+        : await logout(data.expectedAccount);
   // No streamed layout or user data. The next document loads the new identity.
   if (result.success) {
     if ('sessionCreated' in result.data && !result.data.sessionCreated) return empty(201);

@@ -1,5 +1,6 @@
 'use client';
 
+import { checkTabAccount } from '@/lib/sessionChange';
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -120,7 +121,7 @@ export function usePushNotifications(): UsePushNotifications {
           keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
         },
         expectedAccount
-      );
+      ).then(checkTabAccount);
       if (!result.success) return false;
 
       setSubscribed(true);
@@ -145,7 +146,10 @@ export function usePushNotifications(): UsePushNotifications {
       setSubscribed(false);
       setCurrentEndpoint(null);
       const endpoint = sub?.endpoint ?? currentEndpoint;
-      return !endpoint || (await deletePushSubscription(endpoint, expectedAccount)).success;
+      return (
+        !endpoint ||
+        (await deletePushSubscription(endpoint, expectedAccount).then(checkTabAccount)).success
+      );
     } catch {
       return false;
     } finally {

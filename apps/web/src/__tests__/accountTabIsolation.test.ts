@@ -1,9 +1,11 @@
 // @vitest-environment node
+import { encrypt } from '@/lib/auth';
 import { expect, it, vi } from 'vitest';
 import {
   cancelEmailChange,
   confirmEmailChange,
   getCurrentUser,
+  logout,
   getNotificationPrefs,
   requestEmailChange,
   saveCurrencyPreference,
@@ -26,11 +28,25 @@ import {
 
 const h = vi.hoisted(() => ({
   session: vi.fn(),
+  cookie: '',
+  clear: vi.fn(),
   connect: vi.fn(async () => {
     throw new Error('unexpected data access');
   }),
 }));
-vi.mock('@/lib/auth', () => ({ getSession: h.session }));
+vi.mock('@/lib/auth', async (load) => ({
+  ...(await load<typeof import('@/lib/auth')>()),
+  getSession: h.session,
+}));
+vi.mock('@/lib/env', () => ({
+  getEnv: () => ({ JWT_SECRET: 'isolated-session-test-only-at-least-32-characters' }),
+}));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: () => (h.cookie ? { value: h.cookie } : undefined),
+    delete: h.clear,
+  }),
+}));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: h.connect }));
 
 it('never runs profile, password, verification, preference or avatar actions against a replacement login', async () => {
@@ -71,5 +87,28 @@ it('never runs profile, password, verification, preference or avatar actions aga
   expect(await updateProfile({ display_name: 'unsaved' }, original)).toMatchObject({
     code: 'UNAUTHORIZED',
   });
+  expect(h.connect).not.toHaveBeenCalled();
+});
+
+it('keeps another signed login intact but can clear this or an invalid cookie without MongoDB', async () => {
+  const original = 'a'.repeat(24);
+  const current = 'b'.repeat(24);
+  const changed = { success: false, code: 'UNAUTHORIZED', error: 'ACCOUNT_CHANGED' };
+  h.cookie = await encrypt({
+    userId: current,
+    username: 'other',
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  expect(await logout(original)).toEqual(changed);
+  expect(await logout('')).toEqual(changed);
+  expect(h.clear).not.toHaveBeenCalled();
+  expect(await logout(current)).toMatchObject({ success: true });
+  expect(h.clear).toHaveBeenCalledExactlyOnceWith('session');
+  h.cookie = 'invalid';
+  expect(await logout(original)).toMatchObject({ success: true });
+  h.cookie = '';
+  expect(await logout(original)).toMatchObject({ success: true });
+  expect(await logout()).toMatchObject({ success: true });
+  expect(h.clear).toHaveBeenCalledTimes(4);
   expect(h.connect).not.toHaveBeenCalled();
 });

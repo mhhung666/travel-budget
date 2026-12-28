@@ -1,5 +1,6 @@
 'use client';
 
+import { checkTabAccount } from '@/lib/sessionChange';
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
 
 import { useRef, useState } from 'react';
@@ -37,7 +38,11 @@ export default function AvatarUploader({
     setBusy(true);
     try {
       const compressed = await compressImage(file, 'avatar');
-      const ticket = await createAvatarUploadUrl(compressed.type, compressed.size, expectedAccount);
+      const ticket = await createAvatarUploadUrl(
+        compressed.type,
+        compressed.size,
+        expectedAccount
+      ).then(checkTabAccount);
       if (!ticket.success) throw new Error();
       const put = await fetch(ticket.data.uploadUrl, {
         method: 'PUT',
@@ -45,7 +50,7 @@ export default function AvatarUploader({
         body: compressed,
       });
       if (!put.ok) throw new Error();
-      const saved = await setAvatar(ticket.data.key, expectedAccount);
+      const saved = await setAvatar(ticket.data.key, expectedAccount).then(checkTabAccount);
       if (!saved.success) throw new Error();
       onChange(saved.data.avatar_url);
     } catch {
@@ -60,7 +65,7 @@ export default function AvatarUploader({
     setError('');
     setBusy(true);
     try {
-      const res = await removeAvatar(expectedAccount);
+      const res = await removeAvatar(expectedAccount).then(checkTabAccount);
       if (!res.success) throw new Error();
       onChange(null);
     } catch {

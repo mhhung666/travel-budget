@@ -73,7 +73,8 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
   const home = `http://localhost:${port}/`;
   const safari = await webkit.launch();
   try {
-    const tab = await safari.newPage(devices['iPhone 15']);
+    const sessionContext = await safari.newContext(devices['iPhone 15']);
+    const tab = await sessionContext.newPage();
     await tab.context().addCookies([{ name: 'NEXT_LOCALE', value: 'en', url: home }]);
     const errors = [];
     const documents = [];
@@ -215,11 +216,17 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     await tab.setViewportSize(viewport);
     pass('WebKit profile retry preserves the session and build details without stale account data');
 
+    const previous = await sessionContext.newPage();
+    await previous.goto(home + 'settings/account');
+    await previous.locator('#displayName').fill('Unsaved profile');
+    await tab.bringToFront();
     await tab.getByRole('button', { name: 'Logout', exact: true }).first().click();
     await tab.locator('#username').waitFor();
     await verifySessionChange(1);
     assert(!(await tab.context().cookies(home)).some((cookie) => cookie.name === 'session'));
     assert.equal(await tab.evaluate(async () => !!(await caches.match('/trips'))), false);
+    await previous.getByText('Your sign-in has changed', { exact: true }).waitFor();
+    assert.equal(await previous.locator('#displayName').count(), 0);
     pass('WebKit logout returns to the guest form without a session or private document');
 
     await tab.getByRole('tab', { name: 'Register', exact: true }).click();
@@ -241,6 +248,23 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     assert.equal(await cachedTripsFor(userId), false);
     assert.equal(await tab.getByText('Offline acceptance fixture', { exact: true }).count(), 0);
     pass('WebKit registration starts a separate session and isolates the offline document');
+    // Simulate a prior tab delivering its logout after the second user has signed in.
+    const before = (await tab.context().cookies(home)).find((c) => c.name === 'session');
+    const late = await previous.evaluate(async (expectedAccount) => {
+      const result = await fetch('/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout', expectedAccount }),
+      });
+      return result.status;
+    }, String(userId));
+    assert.equal(late, 401);
+    assert(before && (await tab.context().cookies(home)).some((c) => c.value === before.value));
+    await previous.getByRole('button', { name: 'Check sign-in' }).click();
+    await previous.waitForURL(home + 'trips');
+    assert.equal(await previous.getByText('Offline acceptance fixture', { exact: true }).count(), 0);
+    await previous.close();
+    pass('WebKit retires private content in other tabs and rejects a delayed logout');
     await verifyEmailBrowser({ tab, home, origin, db, userId: second._id, mailbox });
     await verifySessionChange(2);
     pass('WebKit email change requires separate mailbox approval and code, with no session transfer or replay');

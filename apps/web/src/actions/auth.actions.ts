@@ -235,9 +235,10 @@ export async function register(
 /**
  * Logout user
  */
-export async function logout(): Promise<ActionResult<{ message: string }>> {
+export async function logout(expectedAccount?: string): Promise<ActionResult<{ message: string }>> {
   try {
-    await deleteSession();
+    if (!(await deleteSession(expectedAccount)))
+      return { success: false, code: 'UNAUTHORIZED', error: 'ACCOUNT_CHANGED' };
     return { success: true, data: { message: '登出成功' } };
   } catch (error) {
     logger.error('Logout error', error);

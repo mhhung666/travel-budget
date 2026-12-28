@@ -1,4 +1,6 @@
 'use client';
+
+import { checkTabAccount } from '@/lib/sessionChange';
 import { useEffect, useRef, useState } from 'react';
 import { emailChangeRequestInput } from '@travel-budget/contracts';
 import { useLocale, useTranslations } from 'next-intl';
@@ -67,7 +69,7 @@ export function EmailChangeSection({
     setMessage('');
     try {
       if (kind === 'read') {
-        const result = await getCurrentUser(accountId);
+        const result = await getCurrentUser(accountId).then(checkTabAccount);
         if (!active.current) return;
         if (!result.success || !result.data || result.data.id !== accountId) {
           setMessage(t('email.error'));
@@ -84,10 +86,10 @@ export function EmailChangeSection({
       }
       const result =
         kind === 'send'
-          ? await requestEmailChange({ new_email: email, locale }, accountId)
+          ? await requestEmailChange({ new_email: email, locale }, accountId).then(checkTabAccount)
           : kind === 'confirm'
-            ? await confirmEmailChange({ new_email: email, code }, accountId)
-            : await cancelEmailChange(accountId);
+            ? await confirmEmailChange({ new_email: email, code }, accountId).then(checkTabAccount)
+            : await cancelEmailChange(accountId).then(checkTabAccount);
       if (!active.current) return;
       if (!result.success) {
         const errors: Record<string, string> = {

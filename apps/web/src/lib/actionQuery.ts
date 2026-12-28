@@ -1,3 +1,4 @@
+import { checkTabAccount } from './sessionChange';
 import type { ActionResult, ErrorCode } from '@/actions/types';
 
 /** Preserve action failures for Query's retry/error state, including their code. */
@@ -29,6 +30,9 @@ export function queryAccessChanged(read: { error: unknown; failureReason: unknow
 }
 
 export function unwrapActionResult<T>(result: ActionResult<T>): T {
-  if (!result.success) throw new ActionQueryError(result.error, result.code);
+  if (!result.success) {
+    checkTabAccount(result);
+    throw new ActionQueryError(result.error, result.code);
+  }
   return result.data;
 }

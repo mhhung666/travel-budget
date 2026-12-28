@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkTabAccount } from '@/lib/sessionChange';
 import { QueryProvider, useQueryPersistenceControls } from '@/components/providers/QueryProvider';
 import { useExpenseMutations } from '@/hooks/queries/useExpenseMutations';
 import { tripKeys } from '@/hooks/queries/keys';
@@ -166,6 +167,57 @@ describe('QueryProvider offline startup', () => {
       mounted.unmount();
     }
   });
+  it.each(['different-tab', 'server'])(
+    'retires a stale account on %s without deleting or sending its offline queue',
+    async (source) => {
+      const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+      onlineManager.setOnline(false);
+      const id = crypto.randomUUID();
+      const pending = { ...vars, input: { ...vars.input, client_request_id: id } };
+      const outbox = createExpenseOutbox(scope);
+      await outbox.write({ vars: pending, status: 'pending', createdAt: Date.now() });
+      const ready = vi.fn();
+      function Owner() {
+        const restoring = useIsRestoring();
+        if (!restoring) ready();
+        return <p>private report</p>;
+      }
+      const view = render(<Owner />, { wrapper });
+      try {
+        await waitFor(() => expect(ready).toHaveBeenCalled());
+        act(() => {
+          window.dispatchEvent(
+            new StorageEvent('storage', { key: 'unrelated', newValue: 'changed' })
+          );
+          checkTabAccount({ success: false, code: 'RESOURCE_CHANGED', error: 'RESOURCE_CHANGED' });
+        });
+        expect(view.getByText('private report')).toBeVisible();
+        act(() => {
+          if (source === 'different-tab') {
+            window.dispatchEvent(
+              new StorageEvent('storage', {
+                key: 'travel-budget:session-changed',
+                newValue: 'changed',
+              })
+            );
+          } else {
+            checkTabAccount({ success: false, code: 'UNAUTHORIZED', error: 'ACCOUNT_CHANGED' });
+          }
+        });
+        expect(await view.findByText('sessionChanged')).toBeVisible();
+        expect(view.queryByText('private report')).toBeNull();
+        expect(view.getByRole('button', { name: 'checkSession' })).toBeDisabled();
+        online.mockReturnValue(true);
+        await act(async () => window.dispatchEvent(new Event('online')));
+        expect(view.getByRole('button', { name: 'checkSession' })).toBeEnabled();
+        expect(createLedgerExpense).not.toHaveBeenCalled();
+        expect((await outbox.read())[id]).toMatchObject({ vars: pending, status: 'pending' });
+      } finally {
+        view.unmount();
+      }
+    }
+  );
+
   it.each([true, false])(
     'restores personal reports only if the stored account matches the document (match %s)',
     async (matches) => {

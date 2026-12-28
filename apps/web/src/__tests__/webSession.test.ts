@@ -90,6 +90,8 @@ it('rejects non-JSON, malformed, oversized or ambiguous commands without process
     '{',
     { action: 'unknown' },
     { action: 'logout', input },
+    { action: 'logout', expectedAccount: 'not-an-account' },
+    { action: 'logout', expectedAccount: { userId: 'a'.repeat(24) } },
     { action: 'login', input: { ...input, actorId: 'other' } },
     { action: 'register', input },
     { action: 'register', input: signup, redirect: 'https://other.test' },
@@ -119,6 +121,24 @@ it.each([
   );
   expect(response.status).toBe(204);
   expect(logout).toHaveBeenCalledOnce();
+});
+
+it('forwards the original account for logout and never accepts another login as signed out', async () => {
+  const owner = 'a'.repeat(24);
+  vi.mocked(logout).mockResolvedValueOnce({
+    success: false,
+    code: 'UNAUTHORIZED',
+    error: 'ACCOUNT_CHANGED',
+  });
+  const request = vi.fn((_path: string, options: RequestInit) => post(options.body));
+  vi.stubGlobal('fetch', request);
+  expect(await web.logout(owner)).toEqual({
+    success: false,
+    code: 'UNAUTHORIZED',
+    error: 'ACCOUNT_CHANGED',
+  });
+  expect(logout).toHaveBeenCalledExactlyOnceWith(owner);
+  expect(request).toHaveBeenCalledOnce();
 });
 
 it('accepts a legacy password at login but rejects the same short password for registration', async () => {

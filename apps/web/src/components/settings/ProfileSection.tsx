@@ -1,5 +1,6 @@
 'use client';
 
+import { checkTabAccount } from '@/lib/sessionChange';
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
 
 import { useEffect, useState } from 'react';
@@ -53,7 +54,7 @@ export function ProfileSection() {
     let active = true;
     async function read() {
       try {
-        const result = await getCurrentUser(expectedAccount);
+        const result = await getCurrentUser(expectedAccount).then(checkTabAccount);
         if (active && result.success && result.data) {
           setUser(result.data);
           setDisplayName(result.data.display_name);
@@ -79,7 +80,9 @@ export function ProfileSection() {
     setUpdatingProfile(true);
 
     try {
-      const result = await updateProfile({ display_name: name }, expectedAccount);
+      const result = await updateProfile({ display_name: name }, expectedAccount).then(
+        checkTabAccount
+      );
 
       if (!result.success) {
         setError(t('errors.updateFailed'));

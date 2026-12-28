@@ -1,5 +1,6 @@
 'use client';
 
+import { announceSessionChange, checkTabAccount } from '@/lib/sessionChange';
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
 
 import { useEffect, useRef, useState } from 'react';
@@ -92,7 +93,7 @@ export function SecuritySection() {
           new_password: newPassword,
         },
         expectedAccount
-      );
+      ).then(checkTabAccount);
 
       if (!result.success) {
         const map: Record<string, string> = {
@@ -116,6 +117,7 @@ export function SecuritySection() {
         return;
       }
 
+      announceSessionChange();
       await clearSessionResponseCaches();
       setTerminal('changed');
       setSuccess(t('password.reauthenticate'));

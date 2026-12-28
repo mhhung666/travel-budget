@@ -1,11 +1,12 @@
 import type { ActionResult, ErrorCode } from '@/actions/types';
+import { announceSessionChange, checkTabAccount } from './sessionChange';
 import { ROUTES } from '@/constants/routes';
 import type { LoginInput, RegisterInput } from '@/lib/validation';
 
 type SessionCommand =
   | { action: 'login'; input: LoginInput }
   | { action: 'register'; input: RegisterInput }
-  | { action: 'logout' };
+  | { action: 'logout'; expectedAccount?: string };
 
 const errors: Partial<Record<number, ErrorCode>> = {
   400: 'VALIDATION_ERROR',
@@ -26,12 +27,21 @@ async function changeSession(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(command),
   }).catch(() => null);
-  if (response?.status === 204) return { success: true, data: null };
+  if (response?.status === 204) {
+    announceSessionChange();
+    return { success: true, data: null };
+  }
   if (response?.status === 201 && command.action === 'register')
     return { success: true, data: 'loginRequired' };
 
   // Never display raw network errors or bodies from intermediary/offline pages.
   const code = errors[response?.status ?? 0] ?? 'INTERNAL_ERROR';
+  if (
+    command.action === 'logout' &&
+    command.expectedAccount !== undefined &&
+    code === 'UNAUTHORIZED'
+  )
+    return checkTabAccount({ success: false, code, error: 'ACCOUNT_CHANGED' });
   const retryAfter = Number(response?.headers.get('retry-after'));
   return {
     success: false,
@@ -45,4 +55,5 @@ async function changeSession(
 
 export const login = (input: LoginInput) => changeSession({ action: 'login', input });
 export const register = (input: RegisterInput) => changeSession({ action: 'register', input });
-export const logout = () => changeSession({ action: 'logout' });
+export const logout = (expectedAccount?: string) =>
+  changeSession({ action: 'logout', expectedAccount });
