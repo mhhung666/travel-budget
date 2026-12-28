@@ -100,14 +100,36 @@ it('identifies the page build even before an offline worker answers', () => {
 });
 
 it('leaves a retry or offline explanation when there is no profile to display', () => {
+  vi.stubEnv('APP_BUILD_ID', 'local123');
   const refetch = vi.fn();
   mocks.user.mockReturnValue({ data: undefined, isError: true, refetch });
   const view = render(<SettingsPage />);
+  expect(screen.getByText('version · local123')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'retry' }));
   expect(refetch).toHaveBeenCalledOnce();
   mocks.online = false;
   mocks.user.mockReturnValue({ data: undefined, isPaused: true, refetch });
   view.rerender(<SettingsPage />);
   expect(screen.getByText('queryOfflineMissing')).toBeVisible();
+  expect(screen.getByText('version · local123')).toBeVisible();
   expect(view.container.querySelector('.page-placeholder')).toBeNull();
+});
+
+it('keeps the build visible without showing stale account details after a failed refresh', () => {
+  vi.stubEnv('APP_BUILD_ID', 'local123');
+  const refetch = vi.fn();
+  const data = { id: 'u', username: 'ux', display_name: 'Traveler' };
+  mocks.user.mockReturnValue({ data, isError: true, refetch });
+  const view = render(<SettingsPage />);
+  expect(screen.getByText('version · local123')).toBeVisible();
+  expect(screen.queryByText('Traveler')).toBeNull();
+  expect(screen.queryByText('currency')).toBeNull();
+  expect(screen.getByText('queryLoadFailed')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+  expect(refetch).toHaveBeenCalledOnce();
+  mocks.user.mockReturnValue({ data, refetch });
+  view.rerender(<SettingsPage />);
+  expect(screen.getByText('Traveler')).toBeVisible();
+  expect(screen.getByText('version · local123')).toBeVisible();
+  expect(screen.queryByText('queryLoadFailed')).toBeNull();
 });

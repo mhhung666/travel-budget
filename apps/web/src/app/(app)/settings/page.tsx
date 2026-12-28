@@ -2,7 +2,7 @@
 import { useContext } from 'react';
 import { PageNavigation } from '@/components/layout/PageNavigation';
 import { usePageLoading } from '@/hooks/usePageLoading';
-import { QueryStatus } from '@/components/common/QueryStatus';
+import { QueryFeedback } from '@/components/common/QueryFeedback';
 import { SettingsMenuSkeleton } from '@/components/skeletons';
 import { OfflineVersion } from '@/components/pwa/OfflineVersion';
 import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
@@ -71,7 +71,31 @@ export default function SettingsPage() {
   };
 
   if (loading) return <SettingsMenuSkeleton />;
-  if (userQuery.isError || user === undefined) return <QueryStatus query={userQuery} />;
+  const version = (
+    <p className="mt-6 text-center text-xs text-muted-foreground [overflow-wrap:anywhere]">
+      <span className="block">
+        {t('version', { version: process.env.APP_VERSION ?? 'dev' })}
+        {process.env.APP_BUILD_ID && ` · ${process.env.APP_BUILD_ID}`}
+      </span>
+      <OfflineVersion />
+    </p>
+  );
+  if (userQuery.isError || user === undefined) {
+    // The build is local. A failed profile refresh must not expose the previous
+    // profile or claim that those details are still on screen.
+    return (
+      <div className="container mx-auto max-w-2xl px-[16px] py-6">
+        <QueryFeedback
+          hasData={false}
+          isError={userQuery.isError}
+          isFetching={userQuery.isFetching}
+          isPaused={userQuery.isPaused}
+          onRetry={() => void userQuery.refetch()}
+        />
+        {version}
+      </div>
+    );
+  }
   if (!user)
     return (
       <div className="container mx-auto max-w-2xl px-4 py-6">
@@ -173,13 +197,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <p className="mt-6 text-center text-xs text-muted-foreground [overflow-wrap:anywhere]">
-        <span className="block">
-          {t('version', { version: process.env.APP_VERSION ?? 'dev' })}
-          {process.env.APP_BUILD_ID && ` · ${process.env.APP_BUILD_ID}`}
-        </span>
-        <OfflineVersion />
-      </p>
+      {version}
     </div>
   );
 }
