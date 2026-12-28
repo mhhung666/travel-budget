@@ -9,7 +9,12 @@ vi.mock('@/actions/auth.actions', () => ({ login: vi.fn(), register: vi.fn(), lo
 
 const origin = 'https://budget.example';
 const input = { username: 'traveller', password: 'Password123' };
-const signup = { ...input, display_name: 'Member', email: 'member@example.test' };
+const signup = {
+  ...input,
+  password: 'Password123!',
+  display_name: 'Member',
+  email: 'member@example.test',
+};
 function post(body: unknown, overrides: Record<string, string | null> = {}) {
   const headers = new Headers({
     host: 'budget.example',
@@ -114,6 +119,22 @@ it.each([
   );
   expect(response.status).toBe(204);
   expect(logout).toHaveBeenCalledOnce();
+});
+
+it('accepts a legacy password at login but rejects the same short password for registration', async () => {
+  vi.mocked(login).mockResolvedValueOnce({
+    success: true,
+    data: { id: 'one', username: input.username, display_name: 'Member' },
+  });
+  expect((await post({ action: 'login', input })).status).toBe(204);
+  expect(login).toHaveBeenCalledExactlyOnceWith(input);
+  const registration = await post({
+    action: 'register',
+    input: { ...signup, password: input.password },
+  });
+  expect(registration.status).toBe(400);
+  expect(registration.headers.get('cache-control')).toContain('no-store');
+  expect(register).not.toHaveBeenCalled();
 });
 
 it('uses the Web actions, returns no account or Flight data and accepts browsers without Fetch Metadata', async () => {

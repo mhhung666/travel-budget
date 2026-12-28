@@ -5,6 +5,8 @@ import { computeMapStats, plannedCountrySet, visitedCountrySet } from '@/compone
 import type { TripDestinationPoint } from '@/components/map/types';
 import { ActionQueryError } from '@/lib/actionQuery';
 import { isPlannedTrip } from '@/lib/tripStatus';
+import MapPage from '@/app/(app)/map/page';
+import TripMapView from '@/components/map/TripMapView';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import type { TripWithMembers } from '@/types';
 
@@ -130,8 +132,7 @@ describe('map stats with planned trips', () => {
 });
 
 describe('TripMapView planned footprint and flight entry', () => {
-  it('uses the offline banner for cached trips and places and flags a missing layer once', async () => {
-    const { default: MapPage } = await import('@/app/(app)/map/page');
+  it('uses the offline banner for cached trips and places and flags a missing layer once', () => {
     const connection = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const page = () => (
       <>
@@ -169,7 +170,6 @@ describe('TripMapView planned footprint and flight entry', () => {
 
   it('does not count a trip that has not started, and marks its country as planned', async () => {
     const user = userEvent.setup();
-    const { default: TripMapView } = await import('@/components/map/TripMapView');
     render(<TripMapView trips={trips} loading={false} error="" />);
 
     expect(screen.getByRole('button', { name: 'planned' })).toHaveAttribute('aria-pressed', 'true');
@@ -183,8 +183,7 @@ describe('TripMapView planned footprint and flight entry', () => {
     expect(screen.getByRole('link', { name: /Tokyo/ })).toHaveAttribute('href', '/trips/samplejp');
   });
 
-  it('removes a previously visible layer when its refresh is denied', async () => {
-    const { default: TripMapView } = await import('@/components/map/TripMapView');
+  it('removes a previously visible layer when its refresh is denied', () => {
     const page = () => <TripMapView trips={trips} loading={false} error="" />;
     const view = render(page());
     expect(screen.getByTestId('map-canvas')).toBeVisible();
@@ -195,8 +194,7 @@ describe('TripMapView planned footprint and flight entry', () => {
     expect(screen.getByText('queryLoadFailed')).toBeVisible();
   });
 
-  it('drops cached places with trips missing from a newer membership list', async () => {
-    const { default: TripMapView } = await import('@/components/map/TripMapView');
+  it('drops cached places with trips missing from a newer membership list', () => {
     const rows = trips.map((trip) => ({ ...trip, name: 'Holiday', destination_location: null }));
     const page = () => <TripMapView trips={rows} loading={false} error="" />;
     const view = render(page());
@@ -210,7 +208,6 @@ describe('TripMapView planned footprint and flight entry', () => {
   it('closes open photos and clears their thumbnails when membership disappears', async () => {
     const user = userEvent.setup();
     state.withPhoto = true;
-    const { default: TripMapView } = await import('@/components/map/TripMapView');
     const page = (rows: TripWithMembers[]) => <TripMapView trips={rows} loading={false} error="" />;
     const view = render(page(trips));
     await user.click(screen.getByRole('button', { name: 'layers' }));
@@ -228,7 +225,6 @@ describe('TripMapView planned footprint and flight entry', () => {
 
   it('excludes future itinerary days from density and ranking', async () => {
     const user = userEvent.setup();
-    const { default: TripMapView } = await import('@/components/map/TripMapView');
     render(<TripMapView trips={trips} loading={false} error="" />);
     await user.click(screen.getByRole('button', { name: 'layers' }));
     await user.click(screen.getByRole('menuitem', { name: 'modeHeat' }));
@@ -239,7 +235,6 @@ describe('TripMapView planned footprint and flight entry', () => {
   it('keeps the controls usable after a failed photo read and retries only that layer', async () => {
     const user = userEvent.setup();
     state.failPhotos = true;
-    const { default: TripMapView } = await import('@/components/map/TripMapView');
     render(<TripMapView trips={trips} loading={false} error="" />);
     await user.click(screen.getByRole('button', { name: 'layers' }));
     await user.click(screen.getByRole('menuitem', { name: 'modePhotos' }));
@@ -255,7 +250,6 @@ describe('TripMapView planned footprint and flight entry', () => {
   it('can still open flights if itinerary positions are unavailable', async () => {
     const user = userEvent.setup();
     state.failPlaces = true;
-    const { default: TripMapView } = await import('@/components/map/TripMapView');
     render(<TripMapView trips={trips} loading={false} error="" />);
     expect(screen.getByText('queryLoadFailed')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'layers' }));
@@ -266,7 +260,6 @@ describe('TripMapView planned footprint and flight entry', () => {
 
   it('opens the flight form straight from the empty flight list', async () => {
     const user = userEvent.setup();
-    const { default: TripMapView } = await import('@/components/map/TripMapView');
     render(<TripMapView trips={trips} loading={false} error="" />);
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

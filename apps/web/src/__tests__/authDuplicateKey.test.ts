@@ -14,7 +14,7 @@ vi.mock('@/actions/withAuth', () => ({
   withAuth:
     (fn: (...args: unknown[]) => unknown) =>
     (...args: unknown[]) =>
-      fn({ userId: 'a'.repeat(24) }, ...args),
+      fn({ userId: 'a'.repeat(24), authVersion: 7 }, ...args),
 }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn() } }));
 import { confirmEmailChange } from '@/actions/auth.actions';
@@ -26,7 +26,12 @@ describe('account duplicate-key races', () => {
       success: false,
       code: 'CONFLICT',
     });
-    expect(h.confirm).toHaveBeenCalledWith({}, 'a'.repeat(24), { code: '123456' }, {});
+    expect(h.confirm).toHaveBeenCalledExactlyOnceWith(
+      {},
+      { userId: 'a'.repeat(24), authVersion: 7 },
+      { code: '123456' },
+      {}
+    );
   });
   it('does not mask unrelated duplicate indexes or network failures', () => {
     for (const error of [
