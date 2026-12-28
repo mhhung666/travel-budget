@@ -2,7 +2,11 @@
 
 import { useState } from 'react';
 import { NewPasswordHint, PasswordInput } from '@/components/PasswordInput';
-import { NEW_PASSWORD_MIN_LENGTH, newPasswordSchema } from '@travel-budget/contracts';
+import {
+  NEW_PASSWORD_MIN_LENGTH,
+  newPasswordSchema,
+  passwordResetRequestInput,
+} from '@travel-budget/contracts';
 import { Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { requestPasswordReset, resetPassword } from '@/actions';
@@ -47,9 +51,9 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const reset = () => {
+  const reset = (address = '') => {
     setStep('request');
-    setEmail('');
+    setEmail(address);
     setCode('');
     setNewPassword('');
     setError('');
@@ -72,21 +76,33 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
         ? t(`forgotPassword.${ERROR_TOKEN_KEYS[token]}`)
         : t('forgotPassword.error');
 
-  const handleRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const startReset = async (action: 'send' | 'resume') => {
     if (loading || !email.trim()) return;
     setError('');
     setSuccess('');
+    const parsed = passwordResetRequestInput.safeParse({ email });
+    if (!parsed.success) {
+      setError(t('forgotPassword.invalidEmail'));
+      return;
+    }
+    // A new request cannot replace an active code. Let users return from
+    // their mailbox, even on a fresh page, without consuming another send.
+    setEmail(parsed.data.email);
+    if (action === 'resume') {
+      setStep('reset');
+      return;
+    }
     setLoading(true);
     try {
       const result = await requestPasswordReset({
-        email,
+        email: parsed.data.email,
         locale: locale as 'en' | 'zh' | 'zh-CN' | 'jp',
       });
       if (!result.success) {
         setError(messageFor(result.error, result.retryAfter));
         return;
       }
+      setCode('');
       setSuccess(t('forgotPassword.codeSent'));
       setStep('reset');
     } catch {
@@ -130,33 +146,11 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
     setStep('finished');
   };
 
-  const handleResend = async () => {
-    if (loading) return;
-    setSuccess('');
-    setError('');
-    setLoading(true);
-    try {
-      const result = await requestPasswordReset({
-        email,
-        locale: locale as 'en' | 'zh' | 'zh-CN' | 'jp',
-      });
-      if (!result.success) {
-        setError(messageFor(result.error, result.retryAfter));
-        return;
-      }
-      setSuccess(t('forgotPassword.codeSent'));
-    } catch {
-      setError(t('forgotPassword.error'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="max-h-[calc(100dvh-1rem)] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-[425px] [&_button]:h-auto [&_button]:whitespace-normal">
         <DialogHeader>
-          <DialogTitle>{t('forgotPassword.title')}</DialogTitle>
+          <DialogTitle className="px-8 sm:pl-0">{t('forgotPassword.title')}</DialogTitle>
           <DialogDescription>
             {step === 'finished'
               ? t('forgotPassword.loginHint')
@@ -185,11 +179,19 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
             {t('forgotPassword.returnLogin')}
           </Button>
         ) : step === 'request' ? (
-          <form onSubmit={handleRequest} className="space-y-4 py-2">
+          <form
+            key="request"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void startReset('send');
+            }}
+            className="space-y-4 py-2"
+          >
             <div className="space-y-2">
               <Label htmlFor="reset-email">{t('forgotPassword.email')}</Label>
               <Input
                 id="reset-email"
+                autoFocus
                 disabled={loading}
                 autoComplete="email"
                 autoCapitalize="none"
@@ -201,9 +203,17 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
               />
             </div>
 
-            <DialogFooter>
+            <DialogFooter className="gap-2 sm:flex-wrap">
               <Button type="button" variant="outline" onClick={() => handleClose(false)}>
                 {tCommon('cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={loading || !email.trim()}
+                onClick={() => void startReset('resume')}
+              >
+                {t('forgotPassword.haveCode')}
               </Button>
               <Button type="submit" disabled={loading || !email.trim()}>
                 {loading ? (
@@ -218,12 +228,13 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
             </DialogFooter>
           </form>
         ) : (
-          <form onSubmit={handleReset} className="space-y-4 py-2">
+          <form key="reset" onSubmit={handleReset} className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="reset-code">{t('forgotPassword.code')}</Label>
               <Input
                 id="reset-code"
                 disabled={loading}
+                autoFocus
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 value={code}
@@ -250,8 +261,21 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
               <NewPasswordHint id="reset-password-help" value={newPassword} />
             </div>
 
-            <DialogFooter className="gap-2 sm:justify-between">
-              <Button type="button" variant="ghost" onClick={handleResend} disabled={loading}>
+            <DialogFooter className="gap-2 sm:flex-wrap sm:justify-between">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => reset(email)}
+              >
+                {t('forgotPassword.back')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => void startReset('send')}
+                disabled={loading}
+              >
                 {t('forgotPassword.resend')}
               </Button>
               <Button type="submit" disabled={loading || code.length !== 6 || !newPassword}>

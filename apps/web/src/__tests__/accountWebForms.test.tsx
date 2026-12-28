@@ -174,6 +174,71 @@ it('Web reset request displays shared limit seconds instead of the raw error tok
   });
   fireEvent.submit(screen.getByLabelText('forgotPassword.email').closest('form')!);
   expect(await screen.findByText('forgotPassword.rateLimited{"seconds":57}')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByText('forgotPassword.haveCode'));
+  expect(screen.getByLabelText('forgotPassword.code')).toHaveFocus();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(mocks.request).toHaveBeenCalledOnce();
+});
+
+it('resumes a reset without sending mail and clears both secrets when editing the address', async () => {
+  render(<ForgotPasswordModal open onClose={() => {}} />);
+  const email = screen.getByLabelText('forgotPassword.email');
+  const resume = screen.getByText('forgotPassword.haveCode');
+  expect(resume).toBeDisabled();
+  fireEvent.change(email, { target: { value: 'missing-domain' } });
+  fireEvent.click(resume);
+  expect(screen.getByText('forgotPassword.invalidEmail')).toBeInTheDocument();
+  fireEvent.change(email, { target: { value: 'First@Example.com' } });
+  fireEvent.click(resume);
+  expect(
+    screen.getByText('forgotPassword.step2Description{"email":"first@example.com"}')
+  ).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('forgotPassword.code'), { target: { value: '001234' } });
+  fireEvent.change(screen.getByLabelText('forgotPassword.newPassword'), {
+    target: { value: 'first secret' },
+  });
+  fireEvent.click(screen.getByText('forgotPassword.back'));
+  const editAddress = screen.getByLabelText('forgotPassword.email');
+  expect(editAddress).toHaveValue('first@example.com');
+  fireEvent.change(editAddress, { target: { value: 'second@example.com' } });
+  fireEvent.click(screen.getByText('forgotPassword.haveCode'));
+  const code = screen.getByLabelText('forgotPassword.code');
+  const password = screen.getByLabelText('forgotPassword.newPassword');
+  expect(code).toHaveValue('');
+  expect(password).toHaveValue('');
+  expect(mocks.request).not.toHaveBeenCalled();
+  mocks.confirm.mockResolvedValue({ success: true });
+  fireEvent.change(code, { target: { value: '000009' } });
+  fireEvent.change(password, { target: { value: 'second secret' } });
+  fireEvent.submit(code.closest('form')!);
+  expect(await screen.findByText('forgotPassword.success')).toBeInTheDocument();
+  expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith({
+    email: 'second@example.com',
+    code: '000009',
+    new_password: 'second secret',
+  });
+});
+
+it('only clears the old reset code when a replacement request is accepted', async () => {
+  mocks.request
+    .mockResolvedValueOnce({ success: false, error: 'RATE_LIMITED', retryAfter: 18 })
+    .mockResolvedValueOnce({ success: true });
+  render(<ForgotPasswordModal open onClose={() => {}} />);
+  fireEvent.change(screen.getByLabelText('forgotPassword.email'), {
+    target: { value: 'test@example.com' },
+  });
+  fireEvent.click(screen.getByText('forgotPassword.haveCode'));
+  const code = screen.getByLabelText('forgotPassword.code');
+  fireEvent.change(code, { target: { value: '000002' } });
+  fireEvent.click(screen.getByText('forgotPassword.resend'));
+  await screen.findByText('forgotPassword.rateLimited{"seconds":18}');
+  expect(code).toHaveValue('000002');
+  fireEvent.click(screen.getByText('forgotPassword.resend'));
+  await screen.findByText('forgotPassword.codeSent');
+  expect(code).toHaveValue('');
+  expect(mocks.request).toHaveBeenCalledTimes(2);
+  expect(mocks.confirm).not.toHaveBeenCalled();
 });
 
 it.each(['lost', 'success'])(
