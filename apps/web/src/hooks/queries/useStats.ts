@@ -1,5 +1,6 @@
 'use client';
 
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
 import { queryAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
 
 import { useQuery } from '@tanstack/react-query';
@@ -16,21 +17,25 @@ import { statsKey, type StatsFilters } from './keys';
  * UNAUTHORIZED fetch before auth resolves.
  */
 export function useStats(filters: StatsFilters, enabled = true) {
+  const expectedAccount = useExpectedAccount();
   const { startDate, endDate, timelineInterval = 'day', timelineFilters = {} } = filters;
   const { offsetMinutes } = filters;
   const { tripId, category, tag, expenseId, itemId } = timelineFilters;
   return useQuery({
     queryKey: statsKey(filters),
     queryFn: async (): Promise<StatsData> => {
-      const result = await getStats({
-        offsetMinutes,
-        baseCurrency: filters.baseCurrency,
-        displayCurrency: filters.displayCurrency,
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
-        timelineInterval,
-        timelineFilters: { tripId, category, tag, expenseId, itemId },
-      });
+      const result = await getStats(
+        {
+          offsetMinutes,
+          baseCurrency: filters.baseCurrency,
+          displayCurrency: filters.displayCurrency,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
+          timelineInterval,
+          timelineFilters: { tripId, category, tag, expenseId, itemId },
+        },
+        expectedAccount
+      );
       return unwrapActionResult(result);
     },
     // Never show old figures for another unit or another date range.

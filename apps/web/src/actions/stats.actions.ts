@@ -13,6 +13,7 @@ import { personalStatsSchema, personalStatsPageSchema } from '@/lib/validation';
 import { Trip, Expense, ItineraryDay } from '@/models';
 import { getTripMembership } from '@/lib/permissions';
 import { computeTripStats } from '@/lib/tripStats';
+import { accountMismatch } from './accountScope';
 import { withLedgerAuth as withAuth } from './withAuth';
 import type { ActionResult } from './types';
 import type { StatsData, StatsExpensePage, TripStatsData } from '@/types';
@@ -43,7 +44,13 @@ export type GetStatsExpensePageOptions = z.infer<typeof personalStatsPageSchema>
 
 /** All ledgers for display reports. An explicit baseCurrency retains exact single-ledger reporting. */
 export const getLedgerStats = withAuth(
-  async (session, options: GetStatsOptions = {}): Promise<ActionResult<StatsData>> => {
+  async (
+    session,
+    options: GetStatsOptions = {},
+    expectedAccount?: string
+  ): Promise<ActionResult<StatsData>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     const parsed = personalStatsSchema.parse(options);
     try {
       return { success: true, data: await readPersonalReport(session.userId, parsed) };
@@ -60,8 +67,11 @@ export const getLedgerStats = withAuth(
 export const getLedgerStatsExpensePage = withAuth(
   async (
     session,
-    options: GetStatsExpensePageOptions = {}
+    options: GetStatsExpensePageOptions = {},
+    expectedAccount?: string
   ): Promise<ActionResult<StatsExpensePage>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     const parsed = personalStatsPageSchema.parse(options);
     return { success: true, data: await readPersonalReportPage(session.userId, parsed) };
   }

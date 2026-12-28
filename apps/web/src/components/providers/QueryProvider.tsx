@@ -21,6 +21,7 @@ import {
 import { expenseCreateMutationKey, registerOfflineMutationDefaults } from '@/lib/offlineMutations';
 import { bindExpenseOutbox, clearExpenseOutbox, expenseOutboxQueryKey } from '@/lib/expenseOutbox';
 import { clearWebTickets } from '@/lib/ticketStorage';
+import { PrivateScopeContext } from './PrivateScope';
 import { clearSessionResponseCaches } from '@/lib/sessionCaches';
 import { clearTripAccessModes, TripNotFoundError } from '@/hooks/queries/fetcher';
 
@@ -30,7 +31,7 @@ interface QueryPersistenceControls {
 }
 
 const AuthStateContext = createContext(false);
-const PrivateScopeContext = createContext('');
+
 export function usePrivateScope() {
   return useContext(PrivateScopeContext);
 }

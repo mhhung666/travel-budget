@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { PrivateScopeContext } from '@/components/providers/PrivateScope';
 import { StatsStartup } from '@/components/stats/StatsStartup';
 import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
 import StatsPage from '@/app/(app)/stats/page';
@@ -56,7 +57,11 @@ vi.mock('@/components/stats', () => ({
 let client: QueryClient;
 const actor = { id: 'alice', preferred_currency: 'USD' };
 function view(element: React.ReactNode) {
-  return render(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>
+      <PrivateScopeContext value="user:alice">{element}</PrivateScopeContext>
+    </QueryClientProvider>
+  );
 }
 beforeEach(() => {
   vi.resetAllMocks();
@@ -159,12 +164,15 @@ it.each([
     window.history.replaceState(null, '', '/stats' + search);
     view(<StatsPage />);
     await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
-    expect(h.stats).toHaveBeenCalledWith(expect.objectContaining({ endDate: '2026-01-31' }));
+    expect(h.stats).toHaveBeenCalledWith(
+      expect.objectContaining({ endDate: '2026-01-31' }),
+      actor.id
+    );
     vi.setSystemTime(new Date(2026, 1, 1, 0, 0, 1));
     fireEvent(window, new Event('focus'));
     const dates = expect.objectContaining({ startDate, endDate });
-    await waitFor(() => expect(h.page).toHaveBeenLastCalledWith(dates));
-    expect(h.stats).toHaveBeenLastCalledWith(dates);
+    await waitFor(() => expect(h.page).toHaveBeenLastCalledWith(dates, actor.id));
+    expect(h.stats).toHaveBeenLastCalledWith(dates, actor.id);
     expect(window.location.search).toBe(search);
   }
 );
@@ -187,7 +195,7 @@ it('gives the cold account, summary and first page priority over the unread coun
       <StatsPage />
     </StatsStartup>
   );
-  expect(h.user).toHaveBeenCalledOnce();
+  expect(h.user).toHaveBeenCalledExactlyOnceWith(actor.id);
   expect(h.unread).not.toHaveBeenCalled();
   await act(async () => user.resolve({ success: true, data: actor }));
   await waitFor(() => expect(h.stats).toHaveBeenCalledOnce());
@@ -234,7 +242,7 @@ it('waits for a stale overview to refresh before requesting details at its new c
     })
   );
   await waitFor(() => expect(h.page).toHaveBeenCalledTimes(2));
-  expect(h.page).toHaveBeenLastCalledWith(expect.objectContaining({ ratesAsOf: 2490 }));
+  expect(h.page).toHaveBeenLastCalledWith(expect.objectContaining({ ratesAsOf: 2490 }), actor.id);
 });
 
 it.each(['account', 'summary', 'details'])(
@@ -290,21 +298,25 @@ it('keeps bookmarked ledger filters separate from account reporting and passes t
   await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
   expect(window.location.search).toBe('?currency=JPY&preset=all&category=food');
   expect(h.stats).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ baseCurrency: 'JPY', displayCurrency: undefined })
+    expect.objectContaining({ baseCurrency: 'JPY', displayCurrency: undefined }),
+    actor.id
   );
   expect(h.page).toHaveBeenCalledWith(
     expect.objectContaining({
       baseCurrency: 'JPY',
       filters: expect.objectContaining({ category: 'food' }),
-    })
+    }),
+    actor.id
   );
   await user.click(await screen.findByRole('button', { name: 'JPY' }));
   await waitFor(() => expect(h.page).toHaveBeenCalledTimes(2));
   expect(h.stats).toHaveBeenLastCalledWith(
-    expect.objectContaining({ displayCurrency: 'USD', baseCurrency: undefined })
+    expect.objectContaining({ displayCurrency: 'USD', baseCurrency: undefined }),
+    actor.id
   );
   expect(h.page).toHaveBeenLastCalledWith(
-    expect.objectContaining({ displayCurrency: 'USD', ratesAsOf: 1234 })
+    expect.objectContaining({ displayCurrency: 'USD', ratesAsOf: 1234 }),
+    actor.id
   );
   expect(window.location.search).not.toContain('currency');
   expect(h.save).not.toHaveBeenCalled();
@@ -348,7 +360,8 @@ it('loads all trips by default without running a provisional TWD request', async
   view(<StatsPage />);
   await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
   expect(h.stats).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ displayCurrency: 'USD', baseCurrency: undefined })
+    expect.objectContaining({ displayCurrency: 'USD', baseCurrency: undefined }),
+    actor.id
   );
   expect(window.location.search).not.toContain('currency');
 });

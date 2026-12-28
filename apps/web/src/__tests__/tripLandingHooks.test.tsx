@@ -210,7 +210,7 @@ describe('landing hook wiring', () => {
   it('starts the clicked itinerary during navigation, sharing the pending read with the page', async () => {
     const reply = Promise.withResolvers<{ success: true; data: typeof payload }>();
     mocks.landing.mockReturnValueOnce(reply.promise);
-    const started = startTripLanding(client, 'abc12345');
+    const started = startTripLanding(client, 'abc12345', 'alice');
     expect(mocks.landing).toHaveBeenCalledOnce();
     const view = render(
       <QueryClientProvider client={client}>
@@ -229,13 +229,13 @@ describe('landing hook wiring', () => {
   });
   it('leaves offline, busy and partially cached routes to their normal reads', async () => {
     onlineManager.setOnline(false);
-    expect(startTripLanding(client, 'abc12345')).toBeUndefined();
+    expect(startTripLanding(client, 'abc12345', 'alice')).toBeUndefined();
     onlineManager.setOnline(true);
     const read = client.fetchQuery({ queryKey: tripKeys.currentUser, queryFn: async () => null });
-    expect(startTripLanding(client, 'abc12345')).toBeUndefined();
+    expect(startTripLanding(client, 'abc12345', 'alice')).toBeUndefined();
     await read;
     client.setQueryData(tripKeys.shell('abc12345'), payload.shell);
-    expect(startTripLanding(client, 'abc12345')).toBeUndefined();
+    expect(startTripLanding(client, 'abc12345', 'alice')).toBeUndefined();
     expect(mocks.landing).not.toHaveBeenCalled();
     expect(client.getQueryData(tripKeys.detail('abc12345'))).toBeUndefined();
   });

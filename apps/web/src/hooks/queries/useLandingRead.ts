@@ -23,7 +23,7 @@ function loadLanding(id: string, authenticated: boolean) {
 }
 
 /** Called by a member's explicit navigation, never on hover, focus or list rendering. */
-export function startTripLanding(client: QueryClient, id: string) {
+export function startTripLanding(client: QueryClient, id: string, expectedAccount: string) {
   // Don't queue a new Server Action behind a previous page's in-flight work.
   if (!onlineManager.isOnline() || client.isFetching() || client.isMutating()) return;
   if (!isColdLanding(client, id)) return;
@@ -33,7 +33,7 @@ export function startTripLanding(client: QueryClient, id: string) {
       queryKey: tripKeys.detail(id),
       queryFn: () => bootstrapLanding(client, id, 'trip', load, async () => (await load()).trip),
     })
-    .then(() => warmSplit(client, id));
+    .then(() => warmSplit(client, id, expectedAccount));
 }
 
 export function useLandingRead(id: string) {

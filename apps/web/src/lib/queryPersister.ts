@@ -134,6 +134,19 @@ export function createQueryPersister(cacheScope: string) {
             buster: PERSIST_BUSTER,
             clientState: { mutations: [], queries: [] },
           };
+      // Older tabs could accept a profile from a replacement cookie. Do
+      // not restore a mixed read snapshot. Keep the owner's independent
+      // outbox and pending mutations so a login change never erases work.
+      const account = client.clientState.queries.find(
+        (query) => query.queryKey[0] === tripKeys.currentUser[0]
+      )?.state.data;
+      if (
+        account &&
+        typeof account === 'object' &&
+        'id' in account &&
+        'user:' + account.id !== cacheScope
+      )
+        client.clientState.queries = [];
       client.clientState.mutations = client.clientState.mutations.filter(
         (m) => m.mutationKey?.[0] !== 'expenses' || m.mutationKey?.[1] !== 'create'
       );

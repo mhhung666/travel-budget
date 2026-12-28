@@ -45,6 +45,7 @@ import {
   type UpdateProfileInput,
   type ConfirmEmailChangeInput,
 } from '@/lib/validation';
+import { accountMismatch } from './accountScope';
 import { withAuth } from './withAuth';
 import type { ActionResult } from './types';
 import type { User } from '@/types';
@@ -80,9 +81,13 @@ export const saveCurrencyPreference = withAuth(
 /**
  * Get current authenticated user
  */
-export async function getCurrentUser(): Promise<ActionResult<AuthUserWithCreatedAt | null>> {
+export async function getCurrentUser(
+  expectedAccount?: string
+): Promise<ActionResult<AuthUserWithCreatedAt | null>> {
   try {
     const session = await getSession();
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     if (!session) {
       return { success: true, data: null };
     }
@@ -391,8 +396,8 @@ export const requestEmailChange = withAuth(
     input: { new_email: string; locale?: string },
     expectedAccount?: string
   ): Promise<ActionResult<{ message: string }>> => {
-    if (expectedAccount !== undefined && expectedAccount !== session.userId)
-      return { success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' };
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       const { db, context } = await accountEnvironment(await headers());
       await requestAccountEmail(db, session, input, context, deliverAccountEmail);
@@ -424,8 +429,8 @@ export const confirmEmailChange = withAuth(
     input: ConfirmEmailChangeInput,
     expectedAccount?: string
   ): Promise<ActionResult<{ message: string; email: string }>> => {
-    if (expectedAccount !== undefined && expectedAccount !== session.userId)
-      return { success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' };
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       const { db, context } = await accountEnvironment(await headers());
       const result = await confirmAccountEmail(db, session, input, context);
@@ -437,8 +442,8 @@ export const confirmEmailChange = withAuth(
 );
 export const cancelEmailChange = withAuth(
   async (session, expectedAccount?: string): Promise<ActionResult<{ message: string }>> => {
-    if (expectedAccount !== undefined && expectedAccount !== session.userId)
-      return { success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' };
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       const { db } = await accountEnvironment(await headers());
       await cancelAccountEmail(db, session);

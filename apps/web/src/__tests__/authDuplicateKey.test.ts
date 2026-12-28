@@ -33,6 +33,14 @@ describe('account duplicate-key races', () => {
       {}
     );
   });
+  it('rejects a confirmation from another tab before invoking the account service', async () => {
+    expect(await confirmEmailChange({ code: '123456' }, 'b'.repeat(24))).toEqual({
+      success: false,
+      error: 'ACCOUNT_CHANGED',
+      code: 'UNAUTHORIZED',
+    });
+    expect(h.confirm).not.toHaveBeenCalled();
+  });
   it('does not mask unrelated duplicate indexes or network failures', () => {
     for (const error of [
       null,

@@ -38,6 +38,22 @@ it.each([getLedgerStats, getLedgerStatsExpensePage, getLedgerYearInReview])(
     });
   }
 );
+it.each([getLedgerStats, getLedgerStatsExpensePage])(
+  'does not return a different login’s report or expense page to an old tab',
+  async (read) => {
+    for (const expectedAccount of ['b'.repeat(24), '']) {
+      expect(await read({}, expectedAccount)).toEqual({
+        success: false,
+        code: 'UNAUTHORIZED',
+        error: 'ACCOUNT_CHANGED',
+      });
+    }
+    expect(h.trips).not.toHaveBeenCalled();
+    expect(h.find).not.toHaveBeenCalled();
+    expect(await read({}, 'a'.repeat(24))).toMatchObject({ code: 'LEDGER_DATA_INVALID' });
+  }
+);
+
 it('authorizes and reads the expense roster once without a second membership probe', async () => {
   h.member.mockResolvedValue({ membership: { tripId: 'b'.repeat(24) }, trip: { members: [] } });
   const lean = vi.fn().mockResolvedValue([]);

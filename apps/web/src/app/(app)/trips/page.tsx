@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { useTrips, useTripArchiveMutations, tripKeys } from '@/hooks/queries';
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
 import { startTripLanding } from '@/hooks/queries/useLandingRead';
 import { useQuickExpenseIntent } from '@/hooks/queries/tripFormReads';
 import { useTripShareEstimates } from '@/hooks/queries/useTripShareEstimates';
@@ -68,6 +69,7 @@ export default function TripsPage() {
   const t = useTranslations('trips');
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const expectedAccount = useExpectedAccount();
   const prepareQuickExpense = useQuickExpenseIntent();
 
   const online = useOnlineStatus();
@@ -207,7 +209,7 @@ export default function TripsPage() {
 
   if (tripsQuery.data === undefined || denied) return feedback;
 
-  const openTrip = (code: string) => startTripLanding(queryClient, code);
+  const openTrip = (code: string) => startTripLanding(queryClient, code, expectedAccount);
   const spotlight =
     tab === 'active' && !view.search.trim() && view.phase === 'all' && view.sort === 'default'
       ? selectSpotlight(visible, now)

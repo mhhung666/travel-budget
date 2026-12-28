@@ -166,6 +166,57 @@ describe('QueryProvider offline startup', () => {
       mounted.unmount();
     }
   });
+  it.each([true, false])(
+    'restores personal reports only if the stored account matches the document (match %s)',
+    async (matches) => {
+      const snapshot = new QueryClient();
+      const owner = scope.slice('user:'.length);
+      snapshot.setQueryData(tripKeys.currentUser, { id: matches ? owner : 'other' });
+      snapshot.setQueryData(['stats', 'TWD'], { totalExpenses: 4 });
+      storage.set(
+        persistKey,
+        JSON.stringify({
+          timestamp: Date.now(),
+          buster: PERSIST_BUSTER,
+          clientState: dehydrate(snapshot),
+        })
+      );
+      const restored = await createQueryPersister(scope).restoreClient();
+      expect(restored?.clientState.queries.map((q) => q.queryKey)).toEqual(
+        matches ? [tripKeys.currentUser, ['stats', 'TWD']] : []
+      );
+      snapshot.clear();
+    }
+  );
+
+  it('keeps the independent pending expense when an older read snapshot belongs to another account', async () => {
+    const snapshot = new QueryClient();
+    snapshot.setQueryData(tripKeys.currentUser, { id: 'other' });
+    snapshot.setQueryData(expenseKey, [{ id: 'other-expense' }]);
+    storage.set(
+      persistKey,
+      JSON.stringify({
+        timestamp: Date.now(),
+        buster: PERSIST_BUSTER,
+        clientState: dehydrate(snapshot),
+      })
+    );
+    const requestId = crypto.randomUUID();
+    const pending = { ...vars, input: { ...vars.input, client_request_id: requestId } };
+    const outbox = createExpenseOutbox(scope);
+    await outbox.write({ vars: pending, status: 'pending', createdAt: Date.now() });
+    const restored = await createQueryPersister(scope).restoreClient();
+    expect(restored?.clientState.mutations).toMatchObject([
+      { state: { variables: pending, isPaused: true } },
+    ]);
+    expect(restored?.clientState.queries).toMatchObject([
+      { queryKey: expenseKey, state: { data: [{ id: 'optimistic_' + requestId }] } },
+    ]);
+    expect((await outbox.read())[requestId].vars).toEqual(pending);
+    expect(createLedgerExpense).not.toHaveBeenCalled();
+    snapshot.clear();
+  });
+
   it.each([{ trips: [] }, { trips: [{ id: 'previous-trip' }] }])(
     'keeps offline trip cards but revalidates after a reload before the next cache flush ($trips)',
     async ({ trips }) => {
@@ -792,6 +843,11 @@ describe('QueryProvider offline startup', () => {
   it.each([false, true])(
     'preserves a queue across repeated offline starts (legacy=%s)',
     async (legacy) => {
+      const owner = scope.slice('user:'.length);
+      const request = {
+        ...vars,
+        input: { ...vars.input, payer_id: owner, splits: [{ user_id: owner, share_amount: 100 }] },
+      };
       const browserOnline = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
       onlineManager.setOnline(true);
       let mounted = renderHook(useProbe, { wrapper });
@@ -801,8 +857,8 @@ describe('QueryProvider offline startup', () => {
       const shell = { expense_count: 0, total_spent: 0, today_spent: 0 };
       act(() => {
         mounted.result.current.client.setQueryData(shellKey, shell);
-        mounted.result.current.client.setQueryData(tripKeys.currentUser, { id: 'user' });
-        mounted.result.current.create.mutate(vars);
+        mounted.result.current.client.setQueryData(tripKeys.currentUser, { id: owner });
+        mounted.result.current.create.mutate(request);
       });
       await waitFor(() => expect(mounted.result.current.create.isPaused).toBe(true));
       await waitFor(() => expect(persisted()?.mutations[0]?.state.context).toBeDefined(), {
@@ -859,7 +915,7 @@ describe('QueryProvider offline startup', () => {
         expect(createLedgerExpense).not.toHaveBeenCalled();
       }
 
-      const saved = buildOptimisticExpense(vars.input, {
+      const saved = buildOptimisticExpense(request.input, {
         tripId: vars.tripId,
         id: 'saved',
         members: [],
@@ -873,7 +929,7 @@ describe('QueryProvider offline startup', () => {
       );
       expect(createLedgerExpense).toHaveBeenCalledExactlyOnceWith(
         vars.tripId,
-        expect.objectContaining({ ...vars.input, client_request_id: expectedRequestId })
+        expect.objectContaining({ ...request.input, client_request_id: expectedRequestId })
       );
       await waitFor(() => expect(persisted()?.mutations).toEqual([]), { timeout: 3000 });
       mounted.unmount();

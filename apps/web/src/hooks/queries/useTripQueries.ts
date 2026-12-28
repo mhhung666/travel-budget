@@ -29,6 +29,7 @@ import type { CopyableChecklistSource } from '@/actions';
 import { useLandingRead } from './useLandingRead';
 import { tripKeys } from './keys';
 import { currentUserQuery, membersQuery, shellQuery, warmSplit } from './tripFormReads';
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
 import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
 import { combineReadStates } from '@/lib/queryReadState';
 import { unwrapActionResult } from '@/lib/actionQuery';
@@ -45,7 +46,7 @@ import { unwrapActionResult } from '@/lib/actionQuery';
 /** Current logged-in user, or null when not authenticated (only successful auth-null means unauthenticated). */
 export function useCurrentUser(enabled = true, { refreshPreference = false } = {}) {
   return useQuery({
-    ...currentUserQuery,
+    ...currentUserQuery(useExpectedAccount()),
     // A display preference may have just been updated in the native app.
     ...(refreshPreference && {
       refetchOnWindowFocus: 'always' as const,
@@ -79,6 +80,7 @@ export function useTripShell(tripId: string) {
   const authenticated = useAuthenticatedSession();
   const client = useQueryClient();
   const restoring = useIsRestoring();
+  const expectedAccount = useExpectedAccount();
   const shell = shellQuery(tripId, authenticated);
   const options = { ...shell, queryFn: () => landing('shell', shell.queryFn) };
   // Child query subscriptions normally run first. On a direct member visit
@@ -88,7 +90,7 @@ export function useTripShell(tripId: string) {
     const state = client.getQueryState(options.queryKey);
     if (state?.status === 'pending' && state.fetchStatus === 'idle' && onlineManager.isOnline()) {
       // Give the roster a head start before children request photos, drafts and tags.
-      void client.prefetchQuery(options).then(() => warmSplit(client, tripId));
+      void client.prefetchQuery(options).then(() => warmSplit(client, tripId, expectedAccount));
     }
   });
   useLayoutEffect(() => {

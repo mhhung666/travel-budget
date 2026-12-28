@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { getCurrentUser, getMembers, getTripShell, type AuthUserWithCreatedAt } from '@/actions';
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
 import { useAuthenticatedSession } from '@/components/providers/QueryProvider';
 import { unwrapActionResult } from '@/lib/actionQuery';
 import { decideQuickAddTrip } from '@/lib/quickAdd';
@@ -13,12 +14,12 @@ import type { TripShell, TripWithMembers } from '@/types';
 import { tripKeys } from './keys';
 import { fetchWithPublicFallback } from './fetcher';
 
-export const currentUserQuery = {
+export const currentUserQuery = (expectedAccount: string) => ({
   queryKey: tripKeys.currentUser,
   queryFn: async (): Promise<AuthUserWithCreatedAt | null> =>
-    unwrapActionResult(await getCurrentUser()),
+    unwrapActionResult(await getCurrentUser(expectedAccount)),
   staleTime: 5 * 60_000,
-};
+});
 
 export const membersQuery = (tripId: string, authenticated: boolean) => ({
   queryKey: tripKeys.members(tripId),
@@ -48,7 +49,7 @@ export const shellQuery = (tripId: string, authenticated: boolean) => ({
 
 /** Only a successful live member shell can start these reads. Use the same
  * keys and action checks as the form, never copy roster data across routes. */
-export function warmSplit(client: QueryClient, tripId: string) {
+export function warmSplit(client: QueryClient, tripId: string, expectedAccount: string) {
   if (!onlineManager.isOnline() || client.isMutating()) return;
   const shell = client.getQueryState<TripShell>(tripKeys.shell(tripId));
   if (shell?.status !== 'success' || shell.isInvalidated || !shell.data?.role || !shell.data.ledger)
@@ -56,7 +57,7 @@ export function warmSplit(client: QueryClient, tripId: string) {
   if (client.getQueryData(tripKeys.members(tripId)) === undefined)
     void client.prefetchQuery(membersQuery(tripId, true));
   if (client.getQueryData(tripKeys.currentUser) === undefined)
-    void client.prefetchQuery(currentUserQuery);
+    void client.prefetchQuery(currentUserQuery(expectedAccount));
 }
 
 /** On explicit expense intent only. A card identifies the target, never
@@ -64,6 +65,7 @@ export function warmSplit(client: QueryClient, tripId: string) {
 export function useQuickExpenseIntent() {
   const client = useQueryClient();
   const authenticated = useAuthenticatedSession();
+  const expectedAccount = useExpectedAccount();
   const restoring = useIsRestoring();
   return (target?: Pick<TripWithMembers, 'id' | 'hash_code'>) => {
     if (!authenticated || restoring || !onlineManager.isOnline() || client.isMutating()) return;
@@ -83,6 +85,8 @@ export function useQuickExpenseIntent() {
       (state?.data && (!state.data.role || state.data.id !== trip.id))
     )
       return;
-    return client.prefetchQuery(shellQuery(id, true)).then(() => warmSplit(client, id));
+    return client
+      .prefetchQuery(shellQuery(id, true))
+      .then(() => warmSplit(client, id, expectedAccount));
   };
 }

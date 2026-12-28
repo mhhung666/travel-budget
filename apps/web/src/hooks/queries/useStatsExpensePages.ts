@@ -1,5 +1,6 @@
 'use client';
 
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
 import { unwrapActionResult } from '@/lib/actionQuery';
 
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -18,6 +19,7 @@ interface StatsExpensePageFilters {
 }
 
 export function useStatsExpensePages(options: StatsExpensePageFilters, enabled = true) {
+  const expectedAccount = useExpectedAccount();
   const { startDate, endDate, filters = {}, sort } = options;
   const { tripId, category, tag, expenseId, itemId, periodStart, periodEnd } = filters;
 
@@ -42,17 +44,20 @@ export function useStatsExpensePages(options: StatsExpensePageFilters, enabled =
     ],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }): Promise<StatsExpensePage> => {
-      const result = await getStatsExpensePage({
-        baseCurrency: options.baseCurrency,
-        displayCurrency: options.displayCurrency,
-        ratesAsOf: options.ratesAsOf,
-        offsetMinutes: options.offsetMinutes,
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
-        sort,
-        cursor: pageParam,
-        filters: { tripId, category, tag, expenseId, itemId, periodStart, periodEnd },
-      });
+      const result = await getStatsExpensePage(
+        {
+          baseCurrency: options.baseCurrency,
+          displayCurrency: options.displayCurrency,
+          ratesAsOf: options.ratesAsOf,
+          offsetMinutes: options.offsetMinutes,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
+          sort,
+          cursor: pageParam,
+          filters: { tripId, category, tag, expenseId, itemId, periodStart, periodEnd },
+        },
+        expectedAccount
+      );
       return unwrapActionResult(result);
     },
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
