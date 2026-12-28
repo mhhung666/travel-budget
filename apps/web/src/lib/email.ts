@@ -45,7 +45,7 @@ export async function sendEmail({ to, content }: SendEmailInput): Promise<boolea
     if (!config) return false; // 未配置 Resend → 靜默跳過
 
     const client = getClient(config.apiKey);
-    const { error } = await client.emails.send({
+    const { data, error } = await client.emails.send({
       from: config.from,
       to,
       subject: content.subject,
@@ -53,12 +53,13 @@ export async function sendEmail({ to, content }: SendEmailInput): Promise<boolea
       text: content.text,
     });
     if (error) {
-      logger.error('sendEmail failed', error);
+      // Error bodies may echo the recipient, reset code or message content.
+      logger.error('sendEmail failed', { status: error.statusCode });
       return false;
     }
-    return true;
-  } catch (error) {
-    logger.error('sendEmail threw', error);
+    return !!data?.id;
+  } catch {
+    logger.error('sendEmail threw');
     return false;
   }
 }
@@ -97,7 +98,13 @@ export async function sendEmailBatch(messages: SendEmailInput[]): Promise<number
         logger.error('sendEmailBatch chunk failed', { status: error.statusCode });
         continue; // 單一塊失敗不影響其餘塊
       }
-      sent += data?.data?.length ?? 0;
+      // Publishing a mailbox change needs two separate acknowledgements.
+      // A duplicate or malformed record must not count as another delivery.
+      const receipts = data?.data ?? [];
+      if (receipts.length > chunk.length) continue;
+      sent += new Set(
+        receipts.map((item) => item?.id).filter((id) => typeof id === 'string' && id.length > 0)
+      ).size;
     } catch {
       logger.error('sendEmailBatch threw');
     }
