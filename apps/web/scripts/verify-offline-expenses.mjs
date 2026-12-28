@@ -129,7 +129,11 @@ async function verifyWebKitLogin(port, password, userId, db) {
     await tab.waitForURL(home + 'settings');
     const { version } = JSON.parse(await readFile('package.json', 'utf8'));
     const build = (await readFile('.next/BUILD_ID', 'utf8')).trim().slice(0, 8);
+    await tab.getByText(`Web version v${version} · ${build}`, { exact: true }).waitFor();
     await tab.getByText(`Offline assets v${version} · ${build}`, { exact: true }).waitFor();
+    await tab
+      .getByText('The page and offline assets use the same build.', { exact: true })
+      .waitFor();
     const viewport = tab.viewportSize();
     await tab.setViewportSize({ width: 320, height: 736 });
     await tab.evaluate(async () => {

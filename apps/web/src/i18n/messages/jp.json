@@ -545,7 +545,7 @@
   },
   "settings": {
     "title": "設定",
-    "version": "バージョン v{version}",
+    "version": "Web 版 v{version}",
     "backToTrips": "旅行一覧に戻る",
     "profile": {
       "title": "プロフィール",
@@ -2869,6 +2869,8 @@
   },
   "pwa": {
     "offlineVersion": "オフライン用ファイル v{version} · {build}",
+    "buildMatch": "ページとオフライン用ファイルのビルドは同じです。",
+    "buildMismatch": "ビルドが異なります。作業を保存してから、更新するかタブを開き直してください。",
     "updateDownloading": "更新をダウンロード中…",
     "updateTitle": "更新があります",
     "updateDescription": "オフライン用ファイルを更新してページを再読み込みします。Web 版のバージョン番号が変わらない場合もあります。",

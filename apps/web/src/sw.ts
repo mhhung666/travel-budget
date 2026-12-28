@@ -37,7 +37,6 @@ import {
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
     __SW_MANIFEST: (PrecacheEntry | string)[] | undefined;
-    __OFFLINE_BUILD: string;
   }
 }
 
@@ -201,7 +200,10 @@ self.addEventListener('message', (event) => {
   if (type === 'GET_OFFLINE_BUILD') {
     // Reply only to the requesting page's port. Never read from the network
     // or a cache that another deployment might have already updated.
-    event.ports[0]?.postMessage({ version: process.env.APP_VERSION, build: self.__OFFLINE_BUILD });
+    event.ports[0]?.postMessage({
+      version: process.env.APP_VERSION,
+      build: process.env.APP_BUILD_ID,
+    });
   } else if (type === 'SKIP_WAITING') {
     self.skipWaiting();
   }

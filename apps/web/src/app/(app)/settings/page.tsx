@@ -174,7 +174,10 @@ export default function SettingsPage() {
       </Card>
 
       <p className="mt-6 text-center text-xs text-muted-foreground [overflow-wrap:anywhere]">
-        {t('version', { version: process.env.APP_VERSION ?? 'dev' })}
+        <span className="block">
+          {t('version', { version: process.env.APP_VERSION ?? 'dev' })}
+          {process.env.APP_BUILD_ID && ` · ${process.env.APP_BUILD_ID}`}
+        </span>
         <OfflineVersion />
       </p>
     </div>

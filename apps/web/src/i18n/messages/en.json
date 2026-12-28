@@ -545,7 +545,7 @@
   },
   "settings": {
     "title": "Settings",
-    "version": "Version v{version}",
+    "version": "Web version v{version}",
     "backToTrips": "Back to My Trips",
     "profile": {
       "title": "Profile",
@@ -2880,6 +2880,8 @@
   },
   "pwa": {
     "offlineVersion": "Offline assets v{version} · {build}",
+    "buildMatch": "The page and offline assets use the same build.",
+    "buildMismatch": "The builds differ. Save your work, then apply the update or reopen this tab.",
     "updateDownloading": "Downloading update…",
     "updateTitle": "Update available",
     "updateDescription": "The page will reload to use the new offline assets. The web version may stay the same.",

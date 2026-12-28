@@ -545,7 +545,7 @@
   },
   "settings": {
     "title": "個人設定",
-    "version": "版本 v{version}",
+    "version": "網頁版本 v{version}",
     "backToTrips": "返回我的旅行",
     "profile": {
       "title": "個人資料",
@@ -2869,6 +2869,8 @@
   },
   "pwa": {
     "offlineVersion": "離線資源 v{version} · {build}",
+    "buildMatch": "網頁與離線資源的建置相同",
+    "buildMismatch": "建置不同。請先儲存內容，再套用更新或重開分頁。",
     "updateDownloading": "正在下載更新…",
     "updateTitle": "有更新可用",
     "updateDescription": "套用離線資源後會重新載入。網頁版本號可能維持不變。",

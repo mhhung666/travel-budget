@@ -74,5 +74,15 @@ export function OfflineVersion() {
     };
   }, []);
 
-  return current ? <span className="block">{t('offlineVersion', current)}</span> : null;
+  if (!current) return null;
+  const matches =
+    current.version === process.env.APP_VERSION && current.build === process.env.APP_BUILD_ID;
+  return (
+    <>
+      <span className="block">{t('offlineVersion', current)}</span>
+      {process.env.APP_VERSION && process.env.APP_BUILD_ID && (
+        <span className="block font-medium">{matches ? t('buildMatch') : t('buildMismatch')}</span>
+      )}
+    </>
+  );
 }

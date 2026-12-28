@@ -21,6 +21,7 @@ vi.mock('@/lib/navigationEvents', () => ({ trackNavigation: vi.fn() }));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllEnvs();
   mocks.online = true;
 });
 
@@ -88,6 +89,14 @@ it('uses the menu layout through restore and network read, then retains cached d
   view.rerender(<SettingsPage />);
   expect(screen.queryByText('Traveler')).toBeNull();
   expect(screen.getByRole('link', { name: 'login' })).toHaveAttribute('href', ROUTES.LOGIN);
+});
+
+it('identifies the page build even before an offline worker answers', () => {
+  vi.stubEnv('APP_BUILD_ID', 'P4gE-012');
+  mocks.user.mockReturnValue({ data: { id: 'u', username: 'ux', display_name: 'Traveler' } });
+  render(<SettingsPage />);
+  expect(screen.getByText('version · P4gE-012')).toBeVisible();
+  expect(screen.queryByText('offlineVersion')).toBeNull();
 });
 
 it('leaves a retry or offline explanation when there is no profile to display', () => {

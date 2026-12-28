@@ -3,15 +3,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { OfflineVersion } from '@/components/pwa/OfflineVersion';
 
 vi.mock('next-intl', () => ({
-  useTranslations:
-    () =>
-    (_key: string, { version, build }: Record<string, string>) =>
-      `v${version} · ${build}`,
+  useTranslations: () => (key: string, values?: Record<string, string>) =>
+    values ? `v${values.version} · ${values.build}` : key,
 }));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -38,7 +37,9 @@ function browser() {
   return { workers, active, channels };
 }
 
-it('shows only the controlling build and follows an update from another tab after activation', () => {
+it('compares both version and build when another tab activates a worker', () => {
+  vi.stubEnv('APP_VERSION', '1.2.3');
+  vi.stubEnv('APP_BUILD_ID', 'def-5678');
   const { workers, active, channels } = browser();
   const view = render(<OfflineVersion />);
   expect(active.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'GET_OFFLINE_BUILD' }, [
@@ -46,6 +47,7 @@ it('shows only the controlling build and follows an update from another tab afte
   ]);
   channels[0].reply({ version: '1.2.3', build: 'ABC_1234' });
   expect(screen.getByText('v1.2.3 · ABC_1234')).toBeVisible();
+  expect(screen.getByText('buildMismatch')).toBeVisible();
   expect(channels[0].port1.close).toHaveBeenCalledOnce();
 
   const next = worker('activating');
@@ -57,9 +59,31 @@ it('shows only the controlling build and follows an update from another tab afte
   act(() => next.dispatchEvent(new Event('statechange')));
   channels[1].reply({ version: '1.2.3', build: 'def-5678' });
   expect(screen.getByText('v1.2.3 · def-5678')).toBeVisible();
+  expect(screen.getByText('buildMatch')).toBeVisible();
+  expect(screen.queryByText('buildMismatch')).toBeNull();
   view.unmount();
   act(() => workers.dispatchEvent(new Event('controllerchange')));
   expect(next.postMessage).toHaveBeenCalledOnce();
+});
+
+it('never calls different versions a match, even with the same short identifier', () => {
+  vi.stubEnv('APP_VERSION', '1.2.4');
+  vi.stubEnv('APP_BUILD_ID', 'ABC_1234');
+  const { channels } = browser();
+  render(<OfflineVersion />);
+  channels[0].reply({ version: '1.2.3', build: 'ABC_1234' });
+  expect(screen.getByText('buildMismatch')).toBeVisible();
+  expect(screen.queryByText('buildMatch')).toBeNull();
+});
+
+it('makes no comparison if the page has no release build identifier', () => {
+  vi.stubEnv('APP_VERSION', '1.2.3');
+  vi.stubEnv('APP_BUILD_ID', undefined);
+  const { channels } = browser();
+  render(<OfflineVersion />);
+  channels[0].reply({ version: '1.2.3', build: 'ABC_1234' });
+  expect(screen.getByText('v1.2.3 · ABC_1234')).toBeVisible();
+  expect(screen.queryByText(/buildMatch|buildMismatch/)).toBeNull();
 });
 
 it('drops late replies, invalid metadata and silent legacy workers', () => {

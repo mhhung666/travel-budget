@@ -60,12 +60,13 @@ const nextConfig: NextConfig = {
   env: {
     APP_VERSION: packageJson.version,
   },
-  webpack(config, { buildId, isServer, webpack }) {
-    if (!isServer) {
-      // Two builds of the same app version can ship different offline assets.
+  webpack(config, { buildId, dev, webpack }) {
+    if (!dev) {
+      // Embed the same public identifier in the page and worker. A newer
+      // document can already be open while the previous worker controls it.
       config.plugins.push(
         new webpack.DefinePlugin({
-          'self.__OFFLINE_BUILD': JSON.stringify(buildId.slice(0, 8)),
+          'process.env.APP_BUILD_ID': JSON.stringify(buildId.slice(0, 8)),
         })
       );
     }
