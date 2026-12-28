@@ -31,7 +31,7 @@ export default function LanguageSwitcher({ showLabel = false }: { showLabel?: bo
   const handleLanguageChange = (newLocale: Locale) => {
     if (newLocale === locale) return;
     startTransition(async () => {
-      // 寫入 NEXT_LOCALE cookie（並在已登入時同步 User.locale）。
+      // 只寫入 NEXT_LOCALE cookie，通知語言由帳號偏好獨立設定。
       await setLocale(newLocale);
       // cookie 已更新 → 重新取得對應語系的伺服端內容；不跳網址、不整頁 reload。
       router.refresh();
@@ -43,7 +43,11 @@ export default function LanguageSwitcher({ showLabel = false }: { showLabel?: bo
       <DropdownMenuTrigger asChild>
         {showLabel ? (
           // 設定頁使用：顯示目前語言名稱的外框按鈕（icon 版留給精簡頂列）。
-          <Button variant="outline" disabled={isPending} className="gap-2">
+          <Button
+            variant="outline"
+            disabled={isPending}
+            className="h-auto max-w-full gap-2 whitespace-normal"
+          >
             <Globe className="h-4 w-4" />
             {languages[locale as Locale] ?? locale}
           </Button>

@@ -1,17 +1,23 @@
 import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PropsWithChildren } from 'react';
-const h = vi.hoisted(() => ({ read: vi.fn(), update: vi.fn() }));
+const h = vi.hoisted(() => ({
+  read: vi.fn(),
+  update: vi.fn(),
+  push: vi.fn(),
+  unsubscribe: vi.fn(),
+  devices: vi.fn(),
+}));
 vi.mock('@/actions', () => ({
   getNotificationPrefs: h.read,
   updateNotificationPrefs: h.update,
-  getPushSubscriptions: vi.fn(),
+  getPushSubscriptions: h.devices,
   deletePushSubscription: vi.fn(),
 }));
 const translate = (key: string) => key;
 vi.mock('next-intl', () => ({ useLocale: () => 'zh', useTranslations: () => translate }));
 vi.mock('@/hooks/usePushNotifications', () => ({
-  usePushNotifications: () => ({ supported: false, configured: false }),
+  usePushNotifications: h.push,
 }));
 vi.mock('@/components/ui/select', () => ({
   Select: ({
@@ -51,6 +57,8 @@ function deferred<T>() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  h.push.mockReturnValue({ supported: false, configured: false });
+  h.devices.mockResolvedValue({ success: true, data: [] });
   h.read.mockResolvedValue({ success: true, data: initial });
   h.update.mockResolvedValue({
     success: true,
@@ -63,7 +71,10 @@ it('shows stored language, switch saves do not overwrite it with UI language, an
   const toggle = screen.getByRole('checkbox', { name: /notifications.emailLabel/ });
   await waitFor(() => expect(toggle).toBeEnabled());
   expect(screen.getByLabelText('notification-language')).toHaveValue('jp');
-  fireEvent.click(toggle);
+  expect(screen.queryByText('notifications.current')).toBeNull();
+  expect(screen.getByText('notifications.autoSave')).toBeVisible();
+  expect(toggle.closest('label')).toHaveClass('min-h-11');
+  fireEvent.click(screen.getByText('notifications.emailLabel'));
   await screen.findByText('notifications.updateSuccess');
   expect(h.update).toHaveBeenCalledWith({ notify_by_email: false });
   h.update.mockResolvedValue({
@@ -124,4 +135,64 @@ it('does not let an old mounted screen response replace settings after remount',
     late.resolve({ success: true, data: initial });
   });
   expect(screen.getByLabelText('notification-language')).toHaveValue('en');
+});
+
+it('reports an unsuccessful browser unsubscribe without claiming the setting was saved', async () => {
+  h.push.mockReturnValue({
+    supported: true,
+    configured: true,
+    subscribed: true,
+    permission: 'granted',
+    unsubscribe: h.unsubscribe,
+  });
+  h.unsubscribe.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  render(<NotificationsSection />);
+  const email = screen.getByRole('checkbox', { name: /notifications.emailLabel/ });
+  await waitFor(() => expect(email).toBeEnabled());
+  fireEvent.click(screen.getByText('notifications.pushLabel'));
+  await screen.findByText('notifications.pushUpdateFailed');
+  expect(screen.queryByText('notifications.pushDisabled')).toBeNull();
+  fireEvent.click(screen.getByText('notifications.pushLabel'));
+  await screen.findByText('notifications.pushDisabled');
+  expect(h.unsubscribe).toHaveBeenCalledTimes(2);
+  expect(h.update).not.toHaveBeenCalled();
+});
+
+it('announces explicit refresh temporarily, with no automatic success banner', async () => {
+  render(<NotificationsSection />);
+  await waitFor(() => expect(screen.getByLabelText('notification-language')).toBeEnabled());
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      fireEvent.click(screen.getByText('notifications.refresh'));
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('notifications.current');
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => vi.advanceTimersByTime(4000));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps an uncertain email save visible when a separate push change succeeds', async () => {
+  h.push.mockReturnValue({
+    supported: true,
+    configured: true,
+    subscribed: true,
+    permission: 'granted',
+    unsubscribe: h.unsubscribe,
+  });
+  h.unsubscribe.mockResolvedValue(true);
+  h.update.mockRejectedValueOnce(new Error('lost response'));
+  render(<NotificationsSection />);
+  const email = screen.getByRole('checkbox', { name: /notifications.emailLabel/ });
+  await waitFor(() => expect(email).toBeEnabled());
+  fireEvent.click(email);
+  await screen.findByText('notifications.unknown');
+  fireEvent.click(screen.getByText('notifications.pushLabel'));
+  await screen.findByText('notifications.pushDisabled');
+  expect(screen.getByText('notifications.unknown')).toBeVisible();
+  expect(email).toBeDisabled();
+  expect(screen.getByText('notifications.checkCurrent')).toBeVisible();
 });

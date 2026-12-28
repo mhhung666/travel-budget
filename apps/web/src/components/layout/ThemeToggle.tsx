@@ -7,14 +7,14 @@ import { Button } from '@/components/ui/button';
 
 /** 深淺色切換按鈕（自 Navbar 抽出，供 AppShell / PublicShell / 我的頁共用）。 */
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const t = useTranslations('common');
 
   return (
     <Button
       variant="ghost"
       size="icon"
-      onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+      onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
       className="text-foreground"
       aria-label={t('toggleTheme')}
     >

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { getCurrentUser, updateProfile } from '@/actions';
@@ -36,48 +36,59 @@ export function ProfileSection() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  useEffect(() => {
+    if (!success) return;
+    const timer = setTimeout(() => setSuccess(''), 3500);
+    return () => clearTimeout(timer);
+  }, [success]);
+
   const [displayName, setDisplayName] = useState('');
   const [updatingProfile, setUpdatingProfile] = useState(false);
 
-  const fetchUser = useCallback(async () => {
-    try {
-      const result = await getCurrentUser();
-      if (result.success && result.data) {
-        setUser(result.data);
-        setDisplayName(result.data.display_name);
-      }
-    } catch (error) {
-      logger.error('獲取用戶資料失敗', error);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 掛載時抓取使用者資料，為刻意的初始化副作用
-    fetchUser();
-  }, [fetchUser]);
+    let active = true;
+    async function read() {
+      try {
+        const result = await getCurrentUser();
+        if (active && result.success && result.data) {
+          setUser(result.data);
+          setDisplayName(result.data.display_name);
+        }
+      } catch (error) {
+        logger.error('獲取用戶資料失敗', error);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void read();
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    const name = displayName.trim();
+    if (!user || updatingProfile || !name || name === user.display_name) return;
     setError('');
     setSuccess('');
     setUpdatingProfile(true);
 
     try {
-      const result = await updateProfile({ display_name: displayName });
+      const result = await updateProfile({ display_name: name });
 
       if (!result.success) {
-        throw new Error(result.error || t('errors.updateFailed'));
+        setError(t('errors.updateFailed'));
+        return;
       }
 
       setSuccess(t('profile.updateSuccess'));
-      if (user) {
-        setUser({ ...user, display_name: displayName });
-      }
+      setUser((previous) => previous && { ...previous, display_name: name });
+      setDisplayName(name);
       invalidateCurrentUser();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch {
+      setError(t('errors.updateFailed'));
     } finally {
       setUpdatingProfile(false);
     }
@@ -85,6 +96,26 @@ export function ProfileSection() {
 
   if (loading) {
     return <AccountSettingsSkeleton />;
+  }
+
+  if (!user) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>{tCommon('errorTitle')}</AlertTitle>
+        <AlertDescription>{t('errors.fetchUser')}</AlertDescription>
+        <Button
+          type="button"
+          className="mt-3"
+          variant="outline"
+          onClick={() => {
+            setLoading(true);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          {tCommon('retry')}
+        </Button>
+      </Alert>
+    );
   }
 
   return (
@@ -103,11 +134,11 @@ export function ProfileSection() {
       )}
 
       <Card>
-        <CardContent className="pt-6">
+        <CardContent className="p-[min(1.5rem,5vw)]">
           <div className="mb-6">
             <AvatarUploader
-              displayName={user?.display_name || user?.username || ''}
-              avatarUrl={user?.avatar_url ?? null}
+              displayName={user.display_name || user.username}
+              avatarUrl={user.avatar_url ?? null}
               onChange={(url) => {
                 setUser((u) => (u ? { ...u, avatar_url: url } : u));
                 invalidateCurrentUser();
@@ -122,7 +153,7 @@ export function ProfileSection() {
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
-                value={user?.username || ''}
+                value={user.username}
                 disabled
                 className="bg-muted"
               />
@@ -135,16 +166,23 @@ export function ProfileSection() {
                 id="displayName"
                 autoComplete="nickname"
                 value={displayName}
+                disabled={updatingProfile}
+                aria-describedby="displayNameHelp"
                 onChange={(e) => setDisplayName(e.target.value)}
                 required
               />
+              <p id="displayNameHelp" className="text-sm text-muted-foreground">
+                {t('profile.saveHint')}
+              </p>
             </div>
 
             <div className="pt-2">
               <Button
                 type="submit"
-                disabled={updatingProfile || displayName === user?.display_name}
-                className="w-full sm:w-auto"
+                disabled={
+                  updatingProfile || !displayName.trim() || displayName.trim() === user.display_name
+                }
+                className="h-auto w-full whitespace-normal sm:w-auto"
               >
                 {updatingProfile && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {t('profile.saveChanges')}
@@ -152,17 +190,15 @@ export function ProfileSection() {
             </div>
           </form>
 
-          {user && (
-            <EmailChangeSection
-              key={user.id}
-              accountId={user.id}
-              currentEmail={user.email || ''}
-              onCurrent={(email) => {
-                setUser((u) => (u ? { ...u, email } : u));
-                void invalidateCurrentUser();
-              }}
-            />
-          )}
+          <EmailChangeSection
+            key={user.id}
+            accountId={user.id}
+            currentEmail={user.email || ''}
+            onCurrent={(email) => {
+              setUser((u) => (u ? { ...u, email } : u));
+              void invalidateCurrentUser();
+            }}
+          />
         </CardContent>
       </Card>
     </>

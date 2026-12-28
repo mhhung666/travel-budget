@@ -46,34 +46,53 @@ export function NotificationsSection() {
 
   // Web Push 訂閱（瀏覽器推播；opt-in 即「有沒有訂閱」，不存 User 層開關）
   const push = usePushNotifications();
+  const [pushError, setPushError] = useState('');
+  const [pushSuccess, setPushSuccess] = useState('');
+  const [removingDevice, setRemovingDevice] = useState(false);
+  const devicesRead = useRef(0);
   const [pushDevices, setPushDevices] = useState<PushDeviceItem[]>([]);
 
-  const readPreferences = useCallback(async () => {
-    if (operation.current) return;
-    operation.current = true;
-    const current = generation.current;
-    setUpdatingNotifications(true);
-    setError('');
-    setSuccess('');
-    try {
-      const result = await getNotificationPrefs();
-      if (current !== generation.current) return;
-      if (!result.success) {
-        setError(t('errors.updateFailed'));
-        return;
+  useEffect(() => {
+    if (!success) return;
+    const timer = setTimeout(() => setSuccess(''), 3500);
+    return () => clearTimeout(timer);
+  }, [success]);
+
+  useEffect(() => {
+    if (!pushSuccess) return;
+    const timer = setTimeout(() => setPushSuccess(''), 3500);
+    return () => clearTimeout(timer);
+  }, [pushSuccess]);
+
+  const readPreferences = useCallback(
+    async (explicit = false) => {
+      if (operation.current) return;
+      operation.current = true;
+      const current = generation.current;
+      setUpdatingNotifications(true);
+      setError('');
+      setSuccess('');
+      try {
+        const result = await getNotificationPrefs();
+        if (current !== generation.current) return;
+        if (!result.success) {
+          setError(t('errors.updateFailed'));
+          return;
+        }
+        setPreferences(result.data);
+        setUncertain(false);
+        if (explicit) setSuccess(t('notifications.current'));
+      } catch {
+        if (current === generation.current) setError(t('errors.updateFailed'));
+      } finally {
+        if (current === generation.current) {
+          operation.current = false;
+          setUpdatingNotifications(false);
+        }
       }
-      setPreferences(result.data);
-      setUncertain(false);
-      setSuccess(t('notifications.current'));
-    } catch {
-      if (current === generation.current) setError(t('errors.updateFailed'));
-    } finally {
-      if (current === generation.current) {
-        operation.current = false;
-        setUpdatingNotifications(false);
-      }
-    }
-  }, [t]);
+    },
+    [t]
+  );
   useEffect(() => {
     const current = generation.current;
     queueMicrotask(() => {
@@ -124,9 +143,16 @@ export function NotificationsSection() {
 
   const fetchPushDevices = useCallback(async () => {
     if (!push.supported || !push.configured) return;
-    const result = await getPushSubscriptions();
-    if (result.success) setPushDevices(result.data);
-  }, [push.supported, push.configured]);
+    const current = ++devicesRead.current;
+    try {
+      const result = await getPushSubscriptions();
+      if (current !== devicesRead.current) return;
+      if (result.success) setPushDevices(result.data);
+      else setPushError(t('notifications.pushUpdateFailed'));
+    } catch {
+      if (current === devicesRead.current) setPushError(t('notifications.pushUpdateFailed'));
+    }
+  }, [push.supported, push.configured, t]);
 
   // 在能力就緒後、以及訂閱狀態變動（訂閱/取消）後，重抓已訂閱裝置列表。
   useEffect(() => {
@@ -135,29 +161,36 @@ export function NotificationsSection() {
   }, [fetchPushDevices, push.subscribed]);
 
   const handleTogglePush = async (next: boolean) => {
-    setError('');
-    setSuccess('');
+    setPushError('');
+    setPushSuccess('');
     if (next) {
       const ok = await push.subscribe();
-      if (ok) setSuccess(t('notifications.pushEnabled'));
-      else if (push.permission === 'denied') setError(t('notifications.pushBlocked'));
-      else setError(t('notifications.pushFailed'));
+      if (ok) setPushSuccess(t('notifications.pushEnabled'));
+      else if (push.permission === 'denied') setPushError(t('notifications.pushBlocked'));
+      else setPushError(t('notifications.pushFailed'));
     } else {
-      await push.unsubscribe();
-      setSuccess(t('notifications.pushDisabled'));
+      if (await push.unsubscribe()) setPushSuccess(t('notifications.pushDisabled'));
+      else setPushError(t('notifications.pushUpdateFailed'));
     }
   };
 
   const handleRemoveDevice = async (device: PushDeviceItem) => {
-    setError('');
-    setSuccess('');
+    setPushError('');
+    setPushSuccess('');
+    setRemovingDevice(true);
     // 目前裝置：連同瀏覽器端的 pushManager 一起解除；其他裝置：只從後端刪除參照。
-    if (device.endpoint === push.currentEndpoint) {
-      await push.unsubscribe();
-    } else {
-      await deletePushSubscription(device.endpoint);
+    try {
+      const removed =
+        device.endpoint === push.currentEndpoint
+          ? await push.unsubscribe()
+          : (await deletePushSubscription(device.endpoint)).success;
+      if (!removed) setPushError(t('notifications.pushUpdateFailed'));
+      await fetchPushDevices();
+    } catch {
+      setPushError(t('notifications.pushUpdateFailed'));
+    } finally {
+      setRemovingDevice(false);
     }
-    await fetchPushDevices();
   };
 
   return (
@@ -168,23 +201,21 @@ export function NotificationsSection() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {success && (
-        <Alert variant="success" className="mb-6">
-          <AlertTitle>{tCommon('successTitle')}</AlertTitle>
-          <AlertDescription>{success}</AlertDescription>
-        </Alert>
-      )}
 
       <Card>
-        <CardContent className="space-y-4 pt-6">
-          <label className="flex items-start gap-3 cursor-pointer">
+        <CardContent className="space-y-4 p-[min(1.5rem,5vw)] [overflow-wrap:anywhere]">
+          <p className="text-sm text-muted-foreground">{t('notifications.autoSave')}</p>
+          <p role="status" className="text-sm font-medium text-primary empty:sr-only">
+            {success}
+          </p>
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg py-2 has-[:disabled]:cursor-default">
             <Checkbox
               checked={preferences?.notifyByEmail ?? false}
               disabled={updatingNotifications || !preferences || uncertain}
               onCheckedChange={(checked) =>
                 handleSaveNotifications({ notify_by_email: checked === true })
               }
-              className="mt-0.5"
+              className="mt-0.5 size-5"
             />
             <span className="space-y-1">
               <span className="block text-sm font-medium text-foreground">
@@ -206,7 +237,10 @@ export function NotificationsSection() {
               disabled={updatingNotifications || !preferences || uncertain}
               onValueChange={(value) => void handleSaveNotifications({ locale: value })}
             >
-              <SelectTrigger id="notification-language">
+              <SelectTrigger
+                id="notification-language"
+                className="h-auto whitespace-normal text-left [&>span]:line-clamp-none"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -217,23 +251,39 @@ export function NotificationsSection() {
               </SelectContent>
             </Select>
             <Button
-              variant="outline"
+              variant={uncertain || !preferences ? 'outline' : 'ghost'}
+              className="h-auto max-w-full whitespace-normal"
               disabled={updatingNotifications}
-              onClick={() => void readPreferences()}
+              onClick={() => void readPreferences(true)}
             >
               {t(uncertain ? 'notifications.checkCurrent' : 'notifications.refresh')}
             </Button>
           </div>
 
-          {/* Web Push（瀏覽器推播）。不支援/未配置時停用並提示。 */}
-          <label className="flex items-start gap-3 cursor-pointer">
+          {/* Web Push 有獨立的非同步操作，不可清掉仍待確認的 Email 通知狀態。 */}
+          {pushError && (
+            <Alert variant="destructive">
+              <AlertTitle>{tCommon('errorTitle')}</AlertTitle>
+              <AlertDescription>{pushError}</AlertDescription>
+            </Alert>
+          )}
+          {pushSuccess && (
+            <p role="status" className="text-sm font-medium text-primary">
+              {pushSuccess}
+            </p>
+          )}
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg py-2 has-[:disabled]:cursor-default">
             <Checkbox
               checked={push.subscribed}
               disabled={
-                !push.supported || !push.configured || push.busy || push.permission === 'denied'
+                !push.supported ||
+                !push.configured ||
+                push.busy ||
+                removingDevice ||
+                push.permission === 'denied'
               }
               onCheckedChange={(checked) => handleTogglePush(checked === true)}
-              className="mt-0.5"
+              className="mt-0.5 size-5"
             />
             <span className="space-y-1">
               <span className="block text-sm font-medium text-foreground">
@@ -285,8 +335,8 @@ export function NotificationsSection() {
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 shrink-0"
-                        disabled={push.busy}
+                        className="size-11 shrink-0"
+                        disabled={push.busy || removingDevice}
                         onClick={() => handleRemoveDevice(device)}
                         aria-label={t('notifications.pushRemoveDevice')}
                       >

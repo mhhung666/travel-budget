@@ -142,12 +142,15 @@ export function SecuritySection() {
 
       <p className="mb-4 text-sm text-muted-foreground">{t('password.sessionHint')}</p>
       {terminal && (
-        <Button className="mb-4" onClick={() => window.location.assign(ROUTES.LOGIN)}>
+        <Button
+          className="mb-4 h-auto max-w-full whitespace-normal"
+          onClick={() => window.location.assign(ROUTES.LOGIN)}
+        >
           {t('password.login')}
         </Button>
       )}
       <Card>
-        <CardContent className="pt-6">
+        <CardContent className="p-[min(1.5rem,5vw)]">
           <form onSubmit={handleUpdatePassword} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="currentPassword">{t('password.current')}</Label>
@@ -226,7 +229,7 @@ export function SecuritySection() {
                   !newPassword ||
                   !confirmPassword
                 }
-                className="w-full sm:w-auto"
+                className="h-auto w-full whitespace-normal sm:w-auto"
               >
                 {updatingPassword && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {t('password.updateButton')}

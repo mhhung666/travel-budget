@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Coins, ChevronDown, Loader2 } from 'lucide-react';
@@ -27,6 +27,11 @@ export function CurrencyPreferenceRow() {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'uncertain'>('idle');
   const saving = useRef(false);
+  useEffect(() => {
+    if (state !== 'saved') return;
+    const timer = setTimeout(() => setState('idle'), 3500);
+    return () => clearTimeout(timer);
+  }, [state]);
   const choices = useQuery({
     queryKey: ['ledgerCapabilities'],
     enabled: !!user && online,

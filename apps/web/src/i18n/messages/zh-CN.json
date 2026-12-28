@@ -545,6 +545,9 @@
     "entry": "助手草稿与连接设置"
   },
   "settings": {
+    "accountSecurity": "账号与安全",
+    "preferences": "偏好设置",
+    "more": "更多",
     "emailReview": {
       "title": "核对新邮箱",
       "loading": "正在核对申请…",
@@ -561,6 +564,7 @@
     "version": "网页版本 v{version}",
     "backToTrips": "返回我的旅行",
     "profile": {
+      "saveHint": "更改显示名称后，请点击保存。头像会在上传成功后更新。",
       "title": "个人资料",
       "username": "用户名",
       "usernameHelp": "用户名无法修改",
@@ -640,9 +644,11 @@
       "uploadFailed": "上传失败"
     },
     "notifications": {
+      "autoSave": "每次更改都会自动保存。邮件和通知语言随账号同步，推送仅适用于此浏览器。",
+      "pushUpdateFailed": "无法确认推送设置。请刷新页面后再次核对。",
       "title": "通知设置",
       "emailLabel": "邮件通知",
-      "emailHelp": "有人新增支出、登记转账或加入行程时，发邮件通知你。",
+      "emailHelp": "接收旅程动态和支出摘要。关闭后仍有站内通知，也会收到验证码和账号安全邮件。",
       "updateSuccess": "通知设置已更新",
       "pushLabel": "浏览器推送通知",
       "pushHelp": "在此设备上接收实时推送（即使没有打开标签页）。",
@@ -657,13 +663,14 @@
       "pushRemoveDevice": "移除此设备",
       "unknownDevice": "未知设备",
       "languageLabel": "通知语言",
-      "languageHelp": "用于后台 Email 与 Web 推送，与本机显示语言分开设置。站内通知仍会保留；Email 开关不影响验证码与安全邮件。",
-      "current": "已读取当前设置，可能包含其他设备的修改。",
+      "languageHelp": "用于邮件和推送，与界面语言分开设置。",
+      "current": "已重新读取通知设置。",
       "unknown": "保存结果未确认，请先查询当前设置，不会自动重发。",
       "checkCurrent": "查询当前设置",
       "refresh": "重新读取"
     },
     "appearance": {
+      "autoSave": "主题和界面语言会立即应用到此浏览器。通知语言请在通知设置中调整。",
       "title": "外观",
       "theme": "主题",
       "light": "浅色",
@@ -2964,7 +2971,7 @@
   "reportCurrency": {
     "useForTrip": "使用我的显示币种 · {currency}",
     "title": "显示币种",
-    "settingHint": "用于我的旅行、跨旅行统计与年度回顾，旅行结算金额不变。",
+    "settingHint": "选择后自动保存，应用于我的旅行、跨旅行统计和年度回顾。旅行结算金额不变。",
     "offline": "联网后才能修改显示币种。",
     "uncertain": "尚未确认保存结果，请重新读取设置。",
     "loadFailed": "无法读取币种列表。",

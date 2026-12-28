@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
+import { useHydrated } from '@/hooks/usePageLoading';
 
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher';
 import { Button } from '@/components/ui/button';
@@ -11,20 +12,31 @@ import { Card, CardContent } from '@/components/ui/card';
 export function AppearanceSection() {
   const t = useTranslations('settings');
   const { theme, setTheme } = useTheme();
+  // next-themes only knows the stored selection in the browser. Match the
+  // server during hydration, then render the actual preference (including System).
+  const selected = useHydrated() ? theme : undefined;
 
   return (
     <Card>
-      <CardContent className="space-y-4 pt-6">
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-sm font-medium text-foreground">{t('appearance.theme')}</span>
-          <div className="inline-flex rounded-lg border border-border p-0.5">
+      <CardContent className="space-y-4 p-[min(1.5rem,5vw)] [overflow-wrap:anywhere]">
+        <p className="text-sm text-muted-foreground">{t('appearance.autoSave')}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span id="theme-label" className="text-sm font-medium text-foreground">
+            {t('appearance.theme')}
+          </span>
+          <div
+            role="group"
+            aria-labelledby="theme-label"
+            className="flex max-w-full flex-wrap rounded-lg border border-border p-0.5"
+          >
             {(['light', 'dark', 'system'] as const).map((value) => (
               <Button
                 key={value}
                 type="button"
-                variant={theme === value ? 'secondary' : 'ghost'}
+                variant={selected === value ? 'secondary' : 'ghost'}
                 size="sm"
-                className="h-8 px-3"
+                aria-pressed={selected === value}
+                className="h-auto min-h-11 min-w-11 flex-1 whitespace-normal px-3 py-2 text-sm"
                 onClick={() => setTheme(value)}
               >
                 {t(`appearance.${value}`)}
@@ -32,7 +44,7 @@ export function AppearanceSection() {
             ))}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm font-medium text-foreground">{t('appearance.language')}</span>
           <LanguageSwitcher showLabel />
         </div>

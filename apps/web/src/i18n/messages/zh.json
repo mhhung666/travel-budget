@@ -545,6 +545,9 @@
     "entry": "助理草稿與連線設定"
   },
   "settings": {
+    "accountSecurity": "帳號與安全",
+    "preferences": "偏好設定",
+    "more": "更多",
     "emailReview": {
       "title": "核對新信箱",
       "loading": "正在核對申請…",
@@ -561,6 +564,7 @@
     "version": "網頁版本 v{version}",
     "backToTrips": "返回我的旅行",
     "profile": {
+      "saveHint": "變更顯示名稱後，請按下儲存。頭像會在上傳成功後更新。",
       "title": "個人資料",
       "username": "用戶名",
       "usernameHelp": "用戶名無法修改",
@@ -640,9 +644,11 @@
       "uploadFailed": "上傳失敗"
     },
     "notifications": {
+      "autoSave": "每次變更都會自動儲存。Email 和通知語言跟著帳號同步，推播只套用到這個瀏覽器。",
+      "pushUpdateFailed": "無法確認推播設定。請重新整理後再核對。",
       "title": "通知設定",
       "emailLabel": "Email 通知",
-      "emailHelp": "有人新增支出、登記轉帳或加入旅程時，寄 Email 通知你。",
+      "emailHelp": "接收旅程動態及支出摘要。關閉後仍有站內通知，也會收到驗證碼和帳號安全信件。",
       "updateSuccess": "通知設定已更新",
       "pushLabel": "瀏覽器推播通知",
       "pushHelp": "在這個裝置上接收即時推播（即使沒開著分頁）。",
@@ -657,13 +663,14 @@
       "pushRemoveDevice": "移除此裝置",
       "unknownDevice": "未知裝置",
       "languageLabel": "通知語言",
-      "languageHelp": "用於背景 Email 與 Web 推播，與本機顯示語言分開設定。站內通知仍會保留；Email 開關不影響驗證碼與安全信件。",
-      "current": "已讀取目前設定，可能包含其他裝置的修改。",
+      "languageHelp": "用於 Email 和推播，與介面語言分開設定。",
+      "current": "已重新讀取通知設定。",
       "unknown": "保存結果未確認，請先查詢目前設定，不會自動重送。",
       "checkCurrent": "查詢目前設定",
       "refresh": "重新讀取"
     },
     "appearance": {
+      "autoSave": "主題和介面語言會立即套用到這個瀏覽器。通知語言請到「通知設定」調整。",
       "title": "外觀",
       "theme": "主題",
       "light": "淺色",
@@ -2964,7 +2971,7 @@
   "reportCurrency": {
     "useForTrip": "使用我的顯示幣別 · {currency}",
     "title": "顯示幣別",
-    "settingHint": "用於我的旅行、跨旅行統計與年度回顧，旅行結算金額不變。",
+    "settingHint": "選擇後自動儲存，套用到我的旅行、跨旅行統計與年度回顧。旅行結算金額不變。",
     "offline": "連線後才能修改顯示幣別。",
     "uncertain": "尚未確認儲存結果，請重新讀取設定。",
     "loadFailed": "無法讀取幣別清單。",

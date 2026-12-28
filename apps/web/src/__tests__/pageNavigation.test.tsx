@@ -1,5 +1,5 @@
 import { use, useState, Suspense } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import SettingsPage from '@/app/(app)/settings/page';
 import { pageLink, usePageNavigation } from '@/components/layout/PageNavigation';
@@ -134,4 +134,28 @@ it('keeps the build visible without showing stale account details after a failed
   expect(screen.getByText('Traveler')).toBeVisible();
   expect(screen.getByText('version · local123')).toBeVisible();
   expect(screen.queryByText('queryLoadFailed')).toBeNull();
+});
+
+it('groups security, preferences and personal pages with a single profile link and separate logout', () => {
+  mocks.user.mockReturnValue({ data: { id: 'u', username: 'ux', display_name: 'Traveler' } });
+  const { container } = render(<SettingsPage />);
+  const account = within(screen.getByRole('region', { name: 'accountSecurity' }));
+  expect(account.getByText('@ux')).toBeVisible();
+  expect(container.querySelectorAll('a[href="/settings/account"]')).toHaveLength(1);
+  expect(account.getByText('password.title')).toHaveAttribute('href', ROUTES.SETTINGS_SECURITY);
+  expect(account.getByText('entry')).toHaveAttribute('href', ROUTES.SETTINGS_ASSISTANTS);
+  const preferences = within(screen.getByRole('region', { name: 'preferences' }));
+  expect(preferences.getByText('currency')).toBeVisible();
+  expect(preferences.getByText('notifications.title')).toHaveAttribute(
+    'href',
+    ROUTES.SETTINGS_NOTIFICATIONS
+  );
+  expect(preferences.getByText('appearance.title')).toHaveAttribute(
+    'href',
+    ROUTES.SETTINGS_APPEARANCE
+  );
+  const more = within(screen.getByRole('region', { name: 'more' }));
+  fireEvent.click(more.getByRole('button', { name: 'stats' }));
+  expect(mocks.push).toHaveBeenCalledWith(ROUTES.STATS);
+  expect(screen.getByRole('button', { name: 'logout' }).closest('section')).toBeNull();
 });

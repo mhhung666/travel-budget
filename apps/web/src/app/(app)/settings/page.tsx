@@ -1,5 +1,5 @@
 'use client';
-import { useContext } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { PageNavigation } from '@/components/layout/PageNavigation';
 import { usePageLoading } from '@/hooks/usePageLoading';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
@@ -17,7 +17,6 @@ import {
   Medal,
   Palette,
   Sparkles,
-  User,
   Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -32,17 +31,34 @@ import { trackNavigation, type NavigationTarget } from '@/lib/navigationEvents';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 
-// Keep icons and spacing compact so enlarged text can wrap inside its own row.
 const menuAction =
   'h-auto min-h-12 w-full justify-start gap-[12px] whitespace-normal px-[12px] text-left [overflow-wrap:anywhere] [&_svg]:size-[16px]';
 
-/**
- * 「我的」（UI/UX 重設計 5.5）：由 588 行單頁平鋪改為列表式選單，
- * 每項進入獨立子頁（個人資料／修改密碼／通知／外觀），行動端捲動地獄消失。
- * 年度回顧與登出維持在此（自舊漢堡選單移入）。
- */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="mt-5">
+      <h2 className="mb-2 px-1 text-sm font-semibold text-muted-foreground">{title}</h2>
+      <Card>
+        <CardContent className="divide-y divide-border p-[8px]">{children}</CardContent>
+      </Card>
+    </section>
+  );
+}
+
+function MenuLink({ icon: Icon, href, label }: { icon: LucideIcon; href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="flex min-h-12 items-center gap-[12px] rounded-lg px-[12px] py-2 text-sm font-medium transition-colors [overflow-wrap:anywhere] hover:bg-muted"
+    >
+      <Icon className="size-[16px] shrink-0 text-primary" aria-hidden />
+      {label}
+      <ChevronRight className="ml-auto size-[16px] shrink-0 text-muted-foreground" aria-hidden />
+    </Link>
+  );
+}
+
 export default function SettingsPage() {
   const router = useRouter();
   const open = useContext(PageNavigation) ?? router.push;
@@ -106,98 +122,78 @@ export default function SettingsPage() {
       </div>
     );
 
-  const items: { icon: LucideIcon; label: string; href: string }[] = [
-    { icon: User, label: t('profile.title'), href: ROUTES.SETTINGS_ACCOUNT },
-    { icon: Users, label: tFriends('title'), href: ROUTES.SETTINGS_FRIENDS },
-    { icon: Bot, label: tAssistants('entry'), href: ROUTES.SETTINGS_ASSISTANTS },
-    { icon: Lock, label: t('password.title'), href: ROUTES.SETTINGS_SECURITY },
-    { icon: Bell, label: t('notifications.title'), href: ROUTES.SETTINGS_NOTIFICATIONS },
-    { icon: Palette, label: t('appearance.title'), href: ROUTES.SETTINGS_APPEARANCE },
-  ];
-
   return (
-    <div className="container mx-auto max-w-2xl px-[16px] py-6 pb-8">
-      <h1 className="mb-6 text-2xl font-bold text-foreground">{t('title')}</h1>
-
-      {/* 頭像 + 名稱（點擊進個人資料） */}
-      <Link
-        href={ROUTES.SETTINGS_ACCOUNT}
-        className="mb-6 flex items-center gap-[16px] rounded-xl border bg-card p-[16px] transition-colors hover:bg-muted/50"
-      >
-        <Avatar className="size-[56px]">
-          <AvatarImage src={user.avatar_url ?? ''} alt={user.display_name ?? ''} />
-          <AvatarFallback className="bg-primary text-lg text-primary-foreground">
-            {(user.display_name || user.username || '?').charAt(0).toUpperCase()}
-          </AvatarFallback>
-        </Avatar>
-        <span className="min-w-0">
-          <span className="block truncate text-base font-medium text-foreground">
-            {user.display_name}
+    <div className="container mx-auto max-w-2xl px-[16px] py-6 pb-8 [overflow-wrap:anywhere]">
+      <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
+      <Group title={t('accountSecurity')}>
+        <Link
+          href={ROUTES.SETTINGS_ACCOUNT}
+          className="flex items-center gap-[12px] rounded-lg p-[12px] transition-colors hover:bg-muted"
+        >
+          <Avatar className="size-[48px] shrink-0">
+            <AvatarImage src={user.avatar_url ?? ''} alt="" />
+            <AvatarFallback className="bg-primary text-lg text-primary-foreground" aria-hidden>
+              {(user.display_name || user.username || '?').charAt(0).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
+          <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="min-w-0">
+              <span className="block text-base font-medium text-foreground">
+                {user.display_name}
+              </span>
+              <span className="block text-sm text-muted-foreground">@{user.username}</span>
+            </span>
+            <span className="text-sm font-medium text-primary">{t('profile.title')}</span>
           </span>
-          <span className="block truncate text-sm text-muted-foreground">@{user.username}</span>
-        </span>
-        <ChevronRight className="ml-auto size-[20px] shrink-0 text-muted-foreground" />
-      </Link>
-
-      {/* 設定選單 */}
-      <Card>
-        <CardContent className="p-[8px]">
-          <CurrencyPreferenceRow key={user.id} />
-          <Separator />
-          {items.map((item, i) => (
-            <div key={item.href}>
-              {i > 0 && <Separator />}
-              <Link
-                href={item.href}
-                className="flex min-h-12 items-center gap-[12px] rounded-lg px-[12px] py-2 text-sm font-medium text-foreground transition-colors [overflow-wrap:anywhere] hover:bg-muted"
-              >
-                <item.icon className="size-[16px] shrink-0 text-primary" />
-                {item.label}
-                <ChevronRight className="ml-auto size-[16px] shrink-0 text-muted-foreground" />
-              </Link>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      {/* 旅行成就 + 年度回顧 + 登出（行動端無頂列導覽，這裡是主要進場點） */}
-      <Card className="mt-6">
-        <CardContent className="space-y-1 p-[8px]">
-          <Button
-            variant="ghost"
-            className={menuAction}
-            onClick={() => openPersonalPage('stats', ROUTES.STATS)}
-          >
-            <BarChart3 className="text-primary" />
-            {tNav('stats')}
-          </Button>
-          <Button
-            variant="ghost"
-            className={menuAction}
-            onClick={() => openPersonalPage('collections', ROUTES.COLLECTIONS)}
-          >
-            <Medal className="text-primary" />
-            {tNav('collections')}
-          </Button>
-          <Button
-            variant="ghost"
-            className={menuAction}
-            onClick={() => openPersonalPage('wrapped', ROUTES.WRAPPED)}
-          >
-            <Sparkles className="text-primary" />
-            {tNav('wrapped')}
-          </Button>
-          <Button
-            variant="ghost"
-            className={menuAction + ' text-destructive hover:text-destructive'}
-            onClick={handleLogout}
-          >
-            <LogOut />
-            {tNav('logout')}
-          </Button>
-        </CardContent>
-      </Card>
-
+          <ChevronRight className="size-[16px] shrink-0 text-muted-foreground" aria-hidden />
+        </Link>
+        <MenuLink icon={Lock} label={t('password.title')} href={ROUTES.SETTINGS_SECURITY} />
+        <MenuLink icon={Bot} label={tAssistants('entry')} href={ROUTES.SETTINGS_ASSISTANTS} />
+      </Group>
+      <Group title={t('preferences')}>
+        <CurrencyPreferenceRow key={user.id} />
+        <MenuLink
+          icon={Bell}
+          label={t('notifications.title')}
+          href={ROUTES.SETTINGS_NOTIFICATIONS}
+        />
+        <MenuLink icon={Palette} label={t('appearance.title')} href={ROUTES.SETTINGS_APPEARANCE} />
+      </Group>
+      <Group title={t('more')}>
+        <MenuLink icon={Users} label={tFriends('title')} href={ROUTES.SETTINGS_FRIENDS} />
+        <Button
+          variant="ghost"
+          className={menuAction}
+          onClick={() => openPersonalPage('stats', ROUTES.STATS)}
+        >
+          <BarChart3 className="text-primary" aria-hidden />
+          {tNav('stats')}
+        </Button>
+        <Button
+          variant="ghost"
+          className={menuAction}
+          onClick={() => openPersonalPage('collections', ROUTES.COLLECTIONS)}
+        >
+          <Medal className="text-primary" aria-hidden />
+          {tNav('collections')}
+        </Button>
+        <Button
+          variant="ghost"
+          className={menuAction}
+          onClick={() => openPersonalPage('wrapped', ROUTES.WRAPPED)}
+        >
+          <Sparkles className="text-primary" aria-hidden />
+          {tNav('wrapped')}
+        </Button>
+      </Group>
+      <Button
+        variant="outline"
+        className="mt-6 h-auto min-h-12 w-full whitespace-normal text-destructive hover:text-destructive"
+        onClick={handleLogout}
+      >
+        <LogOut aria-hidden />
+        {tNav('logout')}
+      </Button>
       {version}
     </div>
   );

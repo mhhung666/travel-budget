@@ -68,15 +68,15 @@ export default function AvatarUploader({
   };
 
   return (
-    <div className="flex items-center gap-4">
-      <Avatar className="h-16 w-16">
+    <div className="flex flex-wrap items-center gap-4">
+      <Avatar className="size-[64px]">
         <AvatarImage src={avatarUrl ?? ''} alt={displayName} />
         <AvatarFallback className="bg-primary text-primary-foreground text-xl">
           {displayName.charAt(0).toUpperCase()}
         </AvatarFallback>
       </Avatar>
-      <div className="space-y-2">
-        <div className="flex gap-2">
+      <div className="min-w-0 max-w-full space-y-2">
+        <div className="flex flex-wrap gap-2 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
           <Button
             type="button"
             variant="outline"
@@ -84,11 +84,7 @@ export default function AvatarUploader({
             disabled={busy}
             onClick={() => inputRef.current?.click()}
           >
-            {busy ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Upload className="mr-2 h-4 w-4" />
-            )}
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
             {t('change')}
           </Button>
           {avatarUrl && (
@@ -100,7 +96,7 @@ export default function AvatarUploader({
               onClick={handleRemove}
               className="text-destructive hover:text-destructive"
             >
-              <Trash2 className="mr-2 h-4 w-4" />
+              <Trash2 className="size-4" />
               {t('remove')}
             </Button>
           )}

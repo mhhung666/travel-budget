@@ -46,7 +46,7 @@ export interface UsePushNotifications {
   /** 訂閱推播（請求權限 + 註冊 + 存後端）。回傳是否成功。 */
   subscribe: () => Promise<boolean>;
   /** 取消推播（解除註冊 + 從後端刪除）。 */
-  unsubscribe: () => Promise<void>;
+  unsubscribe: () => Promise<boolean>;
 }
 
 export function usePushNotifications(): UsePushNotifications {
@@ -127,25 +127,25 @@ export function usePushNotifications(): UsePushNotifications {
     }
   }, [supported, configured]);
 
-  const unsubscribe = useCallback(async (): Promise<void> => {
-    if (!supported) return;
+  const unsubscribe = useCallback(async (): Promise<boolean> => {
+    if (!supported) return false;
     setBusy(true);
     try {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
-      if (sub) {
-        const { endpoint } = sub;
-        await sub.unsubscribe();
-        await deletePushSubscription(endpoint);
-      }
+      if (sub && !(await sub.unsubscribe())) return false;
+      // The device may now be unsubscribed even if removing the server record
+      // fails. Keep the local switch truthful and let the user retry cleanup.
       setSubscribed(false);
       setCurrentEndpoint(null);
+      const endpoint = sub?.endpoint ?? currentEndpoint;
+      return !endpoint || (await deletePushSubscription(endpoint)).success;
     } catch {
-      // best-effort：失敗就維持原狀
+      return false;
     } finally {
       setBusy(false);
     }
-  }, [supported]);
+  }, [supported, currentEndpoint]);
 
   return {
     supported,

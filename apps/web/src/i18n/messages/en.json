@@ -545,6 +545,9 @@
     "entry": "Assistant drafts and connections"
   },
   "settings": {
+    "accountSecurity": "Account & security",
+    "preferences": "Preferences",
+    "more": "More",
     "emailReview": {
       "title": "Review your new email address",
       "loading": "Checking the request…",
@@ -561,6 +564,7 @@
     "version": "Web version v{version}",
     "backToTrips": "Back to My Trips",
     "profile": {
+      "saveHint": "Save after editing your display name. Your photo updates when the upload finishes.",
       "title": "Profile",
       "username": "Username",
       "usernameHelp": "Username cannot be changed",
@@ -640,9 +644,11 @@
       "uploadFailed": "Upload failed"
     },
     "notifications": {
+      "autoSave": "Changes save automatically. Email and notification language sync across your account. Push settings apply to this browser.",
+      "pushUpdateFailed": "Couldn’t confirm push settings. Reload the page to check again.",
       "title": "Notifications",
       "emailLabel": "Email notifications",
-      "emailHelp": "Get an email when someone adds an expense, records a transfer, or joins a trip.",
+      "emailHelp": "Receive trip updates and expense summaries. In-app notifications, verification codes and security emails stay on.",
       "updateSuccess": "Notification settings updated",
       "pushLabel": "Browser push notifications",
       "pushHelp": "Get real-time push on this device, even when no tab is open.",
@@ -657,13 +663,14 @@
       "pushRemoveDevice": "Remove this device",
       "unknownDevice": "Unknown device",
       "languageLabel": "Notification language",
-      "languageHelp": "Used for background email and Web push, independently of this device’s display language. In-app, verification and security notifications remain enabled.",
-      "current": "Current settings loaded; they may include changes from another device.",
+      "languageHelp": "Used for email and push notifications, independently of the display language.",
+      "current": "Notification settings refreshed.",
       "unknown": "Save outcome is unknown. Read current settings first; changes will not be resent automatically.",
       "checkCurrent": "Check current settings",
       "refresh": "Refresh settings"
     },
     "appearance": {
+      "autoSave": "Theme and display language apply immediately in this browser. Set your notification language in notification settings.",
       "title": "Appearance",
       "theme": "Theme",
       "light": "Light",
@@ -2975,7 +2982,7 @@
   "reportCurrency": {
     "useForTrip": "Use my display currency · {currency}",
     "title": "Display currency",
-    "settingHint": "Used for My trips, spending across trips and the year in review. Trip settlements stay in the original currency.",
+    "settingHint": "Your choice saves automatically for My Trips, statistics and year in review. Trip settlements stay unchanged.",
     "offline": "Connect to change your display currency.",
     "uncertain": "Save status unknown. Reload your setting before making more changes.",
     "loadFailed": "Unable to load currencies.",

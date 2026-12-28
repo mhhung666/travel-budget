@@ -15,7 +15,7 @@ export function SettingsSubpage({ title, children }: { title: string; children: 
   const tCommon = useTranslations('common');
 
   return (
-    <div className="container mx-auto max-w-2xl px-4 py-6 pb-8 [overflow-wrap:anywhere]">
+    <div className="container mx-auto max-w-2xl px-[16px] py-6 pb-8 [overflow-wrap:anywhere]">
       <div className="mb-6 flex flex-wrap items-center gap-1">
         <Button
           variant="ghost"
