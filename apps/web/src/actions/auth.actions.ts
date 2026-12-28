@@ -395,7 +395,7 @@ export const requestEmailChange = withAuth(
       return { success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' };
     try {
       const { db, context } = await accountEnvironment(await headers());
-      await requestAccountEmail(db, session.userId, input, context, deliverAccountEmail);
+      await requestAccountEmail(db, session, input, context, deliverAccountEmail);
       return { success: true, data: { message: 'OK' } };
     } catch (error) {
       return emailFailure(error);
@@ -428,7 +428,7 @@ export const confirmEmailChange = withAuth(
       return { success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' };
     try {
       const { db, context } = await accountEnvironment(await headers());
-      const result = await confirmAccountEmail(db, session.userId, input, context);
+      const result = await confirmAccountEmail(db, session, input, context);
       return { success: true, data: { message: 'OK', email: result.email } };
     } catch (error) {
       return emailFailure(error);
@@ -441,7 +441,7 @@ export const cancelEmailChange = withAuth(
       return { success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' };
     try {
       const { db } = await accountEnvironment(await headers());
-      await cancelAccountEmail(db, session.userId);
+      await cancelAccountEmail(db, session);
       return { success: true, data: { message: 'OK' } };
     } catch (error) {
       return emailFailure(error);

@@ -29,6 +29,12 @@ export class AccountEmailError extends Error {
     super(code);
   }
 }
+// Sourced only from the authenticated session, never the request body.
+// Sessions issued before password versioning have version zero.
+interface EmailActor {
+  userId: string;
+  authVersion?: number;
+}
 interface Account {
   _id: mongo.ObjectId;
   email?: string;
@@ -61,20 +67,29 @@ interface Code {
   review?: Review;
   candidate?: Candidate;
 }
-const actorId = (actor: string) => {
-  if (!/^[a-f\d]{24}$/i.test(actor)) throw new AccountEmailError('NOT_FOUND');
-  return new mongo.ObjectId(actor);
+const actorId = ({ userId }: EmailActor) => {
+  if (!/^[a-f\d]{24}$/i.test(userId)) throw new AccountEmailError('NOT_FOUND');
+  return new mongo.ObjectId(userId);
 };
 // A self-only user fence serializes request/publish/confirm/cancel, including an absent code row.
-async function owner(db: mongo.Db, id: mongo.ObjectId, options: TransactionOptions) {
+async function owner(
+  db: mongo.Db,
+  id: mongo.ObjectId,
+  options: TransactionOptions,
+  actor?: EmailActor
+) {
   const user = await db
     .collection<Account>('users')
     .findOneAndUpdate(
       { _id: id, isVirtual: { $ne: true } },
       { $inc: { emailChangeFence: 1 } },
-      { returnDocument: 'after', ...options() }
+      { returnDocument: 'after', projection: { email: 1, authVersion: 1, locale: 1 }, ...options() }
     );
   if (!user) throw new AccountEmailError('NOT_FOUND');
+  // A password change may commit after the HTTP / RPC authentication check.
+  // Mailbox reviews and delivery callbacks instead check their stored version.
+  if (actor && (user.authVersion ?? 0) !== (actor.authVersion ?? 0))
+    throw new AccountEmailError('RESOURCE_CHANGED');
   return user;
 }
 const transaction = <T>(db: mongo.Db, fn: (options: TransactionOptions) => Promise<T>) =>
@@ -117,7 +132,7 @@ export type EmailChangeDelivery = (
 ) => Promise<boolean>;
 export async function requestAccountEmail(
   db: mongo.Db,
-  actor: string,
+  actor: EmailActor,
   raw: unknown,
   context: AccountContext,
   deliver: EmailChangeDelivery
@@ -130,7 +145,7 @@ export async function requestAccountEmail(
   // Authenticated actor is the quota identity, never an arbitrary victim email or forwarded header.
   await claimAccountLimit(db, limitContext(context), 'send', `email-change:${id.toHexString()}`);
   const candidate = await transaction(db, async (options) => {
-    const user = await owner(db, id, options);
+    const user = await owner(db, id, options, actor);
     if (!user.email) throw new AccountEmailError('EMAIL_DELIVERY_FAILED');
     if (user.email.toLowerCase() === input.new_email) throw new AccountEmailError('SAME_EMAIL');
     await unique(db, id, input.new_email, options);
@@ -281,7 +296,7 @@ export async function reviewAccountEmail(
 /** Legacy Web accepts only code. Native/new Web bind the confirmation to the displayed new email. */
 export async function confirmAccountEmail(
   db: mongo.Db,
-  actor: string,
+  actor: EmailActor,
   raw: unknown,
   context: AccountContext
 ) {
@@ -294,7 +309,7 @@ export async function confirmAccountEmail(
   await claimAccountLimit(db, limitContext(context), 'verify', `email-change:${id.toHexString()}`);
   try {
     const result = await transaction(db, async (options) => {
-      const user = await owner(db, id, options);
+      const user = await owner(db, id, options, actor);
       const codes = db.collection<Code>('emailchangecodes');
       const record = await codes.findOne({ user: id }, options());
       if (!record?.codeHash || !record.newEmail) return { error: 'INVALID_CODE' as const };
@@ -333,10 +348,10 @@ export async function confirmAccountEmail(
     throw error;
   }
 }
-export async function cancelAccountEmail(db: mongo.Db, actor: string) {
+export async function cancelAccountEmail(db: mongo.Db, actor: EmailActor) {
   const id = actorId(actor);
   return transaction(db, async (options) => {
-    await owner(db, id, options);
+    await owner(db, id, options, actor);
     await db.collection('emailchangecodes').deleteOne({ user: id }, options());
     return { cancelled: true as const };
   });

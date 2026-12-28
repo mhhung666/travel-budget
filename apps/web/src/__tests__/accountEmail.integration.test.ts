@@ -56,6 +56,8 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     secret: 'isolated-email-secret-at-least-32-characters',
     now: () => time,
   });
+  let authVersion = 0;
+  const actor = () => ({ userId: id, authVersion });
   let code = '';
   let link = '';
   const deliver = vi.fn<EmailChangeDelivery>(async (_email, value, _locale, review) => {
@@ -66,7 +68,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
   const review = (token: string, action: 'preview' | 'approve' | 'cancel') =>
     reviewAccountEmail(db(), token, action, () => time);
   const request = (email = 'new@example.com', delivery: EmailChangeDelivery = deliver) =>
-    requestAccountEmail(db(), id, { new_email: email }, context(), delivery);
+    requestAccountEmail(db(), actor(), { new_email: email }, context(), delivery);
   // Existing tests exercise the new-mailbox code after an explicit old-mailbox decision.
   const send = async (email = 'new@example.com', delivery: EmailChangeDelivery = deliver) => {
     const sent = await request(email, delivery);
@@ -74,7 +76,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     return sent;
   };
   const confirm = (value = code, email = 'new@example.com') =>
-    confirmAccountEmail(db(), id, { new_email: email, code: value }, context());
+    confirmAccountEmail(db(), actor(), { new_email: email, code: value }, context());
   const current = () =>
     db()
       .collection('users')
@@ -122,6 +124,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     });
     id = user._id.toString();
     h.actor = id;
+    authVersion = 0;
   });
   it('requires both mailboxes, never approves from preview and rejects approval replay after use', async () => {
     await request();
@@ -133,7 +136,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     expect(await current()).toEqual(before);
     expect(await db().collection('emailchangecodes').findOne()).toEqual(row);
     await expect(confirm()).rejects.toMatchObject({ code: 'EMAIL_APPROVAL_REQUIRED' });
-    await expect(confirmAccountEmail(db(), id, { code }, context())).rejects.toMatchObject({
+    await expect(confirmAccountEmail(db(), actor(), { code }, context())).rejects.toMatchObject({
       code: 'EMAIL_APPROVAL_REQUIRED',
     });
     expect((await db().collection('emailchangecodes').findOne())!.attempts).toBe(0);
@@ -170,6 +173,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
         .collection('users')
         .updateOne({ _id: new mongoose.mongo.ObjectId(id) }, { $inc: { authVersion: 1 } });
     await rotate();
+    authVersion++;
     await expect(review(link, 'approve')).rejects.toMatchObject({ code: 'INVALID_CODE' });
     await expect(confirm()).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
     time += 61000;
@@ -373,7 +377,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
       })
     );
     await readyAgain;
-    await cancelAccountEmail(db(), id);
+    await cancelAccountEmail(db(), actor());
     release();
     await expect(waiting).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
     expect(await db().collection('emailchangecodes').countDocuments()).toBe(0);
@@ -435,7 +439,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     const results = await Promise.allSettled([
       confirmAccountEmail(
         db(),
-        aliceId,
+        { userId: aliceId, authVersion: 0 },
         { new_email: 'new@example.com', code: aliceCode },
         context()
       ),
@@ -470,7 +474,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
       code: 'RESOURCE_CHANGED',
     });
     await expect(
-      confirmAccountEmail(db(), id, { code: '012345' }, context())
+      confirmAccountEmail(db(), actor(), { code: '012345' }, context())
     ).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
     expect((await current())!.email).toBe('old@example.com');
     time += 61000;
@@ -515,6 +519,66 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
       time += 61000;
     }
     await expect(send('other@example.com')).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+  });
+  it('rejects a stale Web login before delivery, cancellation or confirmation of a newer change', async () => {
+    await db()
+      .collection('users')
+      .updateOne({ _id: new mongoose.mongo.ObjectId(id) }, { $inc: { authVersion: 1 } });
+    const stale = { success: false, code: 'RESOURCE_CHANGED' };
+    expect(await requestEmailChange({ new_email: 'other@example.com' }, id)).toMatchObject(stale);
+    expect(h.send).not.toHaveBeenCalled();
+    time = Date.now() + 61000;
+    authVersion++;
+    await send();
+    expect(await cancelEmailChange(id)).toMatchObject(stale);
+    expect(await confirmEmailChange({ code, new_email: 'new@example.com' }, id)).toMatchObject(
+      stale
+    );
+    expect((await current())!.email).toBe('old@example.com');
+    await expect(confirm()).resolves.toMatchObject({ changed: true });
+  });
+  it('rechecks the native login if a password changes between authentication and reading the body', async () => {
+    const token = await loginMobile('alice', 'password');
+    const request = new Request('https://example.invalid/api/v2/me/email/request', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token.accessToken}`,
+      },
+      body: JSON.stringify({ new_email: 'new@example.com' }),
+    });
+    const reader = request.body!.getReader();
+    const read = reader.read.bind(reader);
+    vi.spyOn(reader, 'read').mockImplementationOnce(async () => {
+      await db()
+        .collection('users')
+        .updateOne(
+          { _id: new mongoose.mongo.ObjectId(id) },
+          {
+            $set: { password: await bcrypt.hash('password-after-rotation', 10) },
+            $inc: { authVersion: 1 },
+          }
+        );
+      return read();
+    });
+    vi.spyOn(request.body!, 'getReader').mockReturnValue(reader);
+    const response = await requestEmail(request);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe('RESOURCE_CHANGED');
+    expect(h.send).not.toHaveBeenCalled();
+    expect(await db().collection('emailchangecodes').countDocuments()).toBe(0);
+    const fresh = await loginMobile('alice', 'password-after-rotation');
+    expect(fresh.user).not.toHaveProperty('authVersion');
+    const cancel = (bearer: string) =>
+      cancelEmail(
+        new Request('https://example.invalid/api/v2/me/email/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer}` },
+          body: '{}',
+        })
+      );
+    expect((await cancel(token.accessToken)).status).toBe(401);
+    expect((await cancel(fresh.accessToken)).status).toBe(200);
   });
   it('strict HTTP bearer-self boundaries, cancellation and real errors never expose email in ordinary auth DTOs', async () => {
     const token = await loginMobile('alice', 'password');
@@ -568,8 +632,8 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     await db()
       .collection('users')
       .updateOne({ _id: new mongoose.mongo.ObjectId(id) }, { $set: { isVirtual: true } });
-    await expect(cancelAccountEmail(db(), id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(cancelAccountEmail(db(), actor())).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await db().collection('users').deleteMany({});
-    await expect(cancelAccountEmail(db(), id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(cancelAccountEmail(db(), actor())).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

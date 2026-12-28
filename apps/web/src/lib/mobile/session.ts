@@ -76,7 +76,9 @@ async function activeSession(sid: string, userId: string) {
     expiresAt: { $gt: new Date() },
   });
   if (!session) throw new ApiError(401, 'UNAUTHORIZED');
-  const user = await User.findById(userId).select('username displayName password isVirtual');
+  const user = await User.findById(userId).select(
+    'username displayName password isVirtual authVersion'
+  );
   if (!user || user.isVirtual || credentialHash(user.password) !== session.credentialHash) {
     await MobileSession.updateOne({ _id: sid }, { $set: { revokedAt: new Date() } });
     throw new ApiError(401, 'UNAUTHORIZED');
@@ -131,13 +133,22 @@ export async function refreshMobile(token: string) {
   }
   return result;
 }
-export async function requireMobileUser(request: Request) {
+async function bearerUser(request: Request) {
   const authorization = request.headers.get('authorization');
   if (!authorization?.startsWith('Bearer ') || authorization.length > 4096)
     throw new ApiError(401, 'UNAUTHORIZED');
   const { sid, userId } = await verify(authorization.slice(7), 'access');
   const { user } = await activeSession(sid, userId);
-  return dto(user);
+  return user;
+}
+export async function requireMobileUser(request: Request) {
+  return dto(await bearerUser(request));
+}
+// Account writes compare the checked credential generation inside their
+// transaction. Never expose this field through a public MobileUser DTO.
+export async function requireMobileAccount(request: Request) {
+  const user = await bearerUser(request);
+  return { userId: user._id.toString(), authVersion: user.authVersion ?? 0 };
 }
 export async function logoutMobile(token: string) {
   // Signed refresh token also permits logout when the access token has expired.
