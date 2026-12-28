@@ -1,5 +1,7 @@
 'use client';
 
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
+
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, Upload, Trash2 } from 'lucide-react';
@@ -24,6 +26,7 @@ export default function AvatarUploader({
   onChange: (url: string | null) => void;
 }) {
   const t = useTranslations('settings.avatar');
+  const expectedAccount = useExpectedAccount();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -34,7 +37,7 @@ export default function AvatarUploader({
     setBusy(true);
     try {
       const compressed = await compressImage(file, 'avatar');
-      const ticket = await createAvatarUploadUrl(compressed.type, compressed.size);
+      const ticket = await createAvatarUploadUrl(compressed.type, compressed.size, expectedAccount);
       if (!ticket.success) throw new Error();
       const put = await fetch(ticket.data.uploadUrl, {
         method: 'PUT',
@@ -42,7 +45,7 @@ export default function AvatarUploader({
         body: compressed,
       });
       if (!put.ok) throw new Error();
-      const saved = await setAvatar(ticket.data.key);
+      const saved = await setAvatar(ticket.data.key, expectedAccount);
       if (!saved.success) throw new Error();
       onChange(saved.data.avatar_url);
     } catch {
@@ -57,7 +60,7 @@ export default function AvatarUploader({
     setError('');
     setBusy(true);
     try {
-      const res = await removeAvatar();
+      const res = await removeAvatar(expectedAccount);
       if (!res.success) throw new Error();
       onChange(null);
     } catch {

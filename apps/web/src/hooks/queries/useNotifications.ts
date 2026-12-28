@@ -2,6 +2,7 @@
 import { unwrapActionResult } from '@/lib/actionQuery';
 
 import { useContext, useDeferredValue, useEffect } from 'react';
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
 import { StatsReady } from '@/components/stats/StatsStartup';
 import { MapWait } from '@/components/map/MapLoadingBoundary';
 import { ROUTES } from '@/constants/routes';
@@ -34,6 +35,7 @@ import { notificationKeys, tripKeys } from './keys';
 export function useUnreadNotificationCount(enabled = true) {
   // The first trip read resolves membership before the remaining tab reads
   // can start. Let those reads enter the serial action queue before the badge.
+  const expectedAccount = useExpectedAccount();
   const path = usePathname();
   const tripId = tripIdFromPath(path);
   const map = useContext(MapWait);
@@ -50,7 +52,7 @@ export function useUnreadNotificationCount(enabled = true) {
   return useQuery({
     queryKey: notificationKeys.unreadCount,
     queryFn: async (): Promise<number> => {
-      const res = await getUnreadNotificationCount();
+      const res = await getUnreadNotificationCount(expectedAccount);
       return unwrapActionResult(res).count;
     },
     enabled:
@@ -90,11 +92,12 @@ export function useNotificationPushSync() {
  * the bell panel is opened.
  */
 export function useNotificationList(enabled = true) {
+  const expectedAccount = useExpectedAccount();
   const client = useQueryClient();
   return useQuery({
     queryKey: notificationKeys.list,
     queryFn: async ({ signal }) => {
-      const data = unwrapActionResult(await getNotifications());
+      const data = unwrapActionResult(await getNotifications(expectedAccount));
       if (!signal.aborted) client.setQueryData(notificationKeys.unreadCount, data.unreadCount);
       return data;
     },
@@ -110,6 +113,7 @@ export function useNotificationList(enabled = true) {
  * panel refresh together.
  */
 export function useNotificationMutations() {
+  const expectedAccount = useExpectedAccount();
   const queryClient = useQueryClient();
   const options = {
     networkMode: 'always',
@@ -121,12 +125,14 @@ export function useNotificationMutations() {
 
   const markRead = useMutation({
     ...options,
-    mutationFn: async (id: string) => unwrapActionResult(await markNotificationRead(id)),
+    mutationFn: async (id: string) =>
+      unwrapActionResult(await markNotificationRead(id, expectedAccount)),
   });
 
   const markAllRead = useMutation({
     ...options,
-    mutationFn: async (id: string) => unwrapActionResult(await markAllNotificationsRead(id)),
+    mutationFn: async (id: string) =>
+      unwrapActionResult(await markAllNotificationsRead(id, expectedAccount)),
   });
 
   return { markRead, markAllRead };

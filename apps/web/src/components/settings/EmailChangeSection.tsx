@@ -67,7 +67,7 @@ export function EmailChangeSection({
     setMessage('');
     try {
       if (kind === 'read') {
-        const result = await getCurrentUser();
+        const result = await getCurrentUser(accountId);
         if (!active.current) return;
         if (!result.success || !result.data || result.data.id !== accountId) {
           setMessage(t('email.error'));

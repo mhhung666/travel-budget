@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 
 const remove = vi.hoisted(() => vi.fn());
+vi.mock('@/components/providers/PrivateScope', () => ({ useExpectedAccount: () => 'a' }));
 vi.mock('@/actions', () => ({ deletePushSubscription: remove, savePushSubscription: vi.fn() }));
 
 afterEach(() => {
@@ -33,7 +34,7 @@ it.each([
     expect(result.current.subscribed).toBe(!device);
     expect(result.current.currentEndpoint).toBe(device ? null : endpoint);
     expect(unsub).toHaveBeenCalledOnce();
-    if (device) expect(remove).toHaveBeenCalledWith(endpoint);
+    if (device) expect(remove).toHaveBeenCalledWith(endpoint, 'a');
     else expect(remove).not.toHaveBeenCalled();
   }
 );

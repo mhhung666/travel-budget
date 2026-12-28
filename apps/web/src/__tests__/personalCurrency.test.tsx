@@ -102,7 +102,7 @@ async function selectYen() {
 it('saves a searchable selection once and updates the signed-in Web account cache', async () => {
   await selectYen();
   await screen.findByText('saved');
-  expect(h.save).toHaveBeenCalledExactlyOnceWith({ preferredCurrency: 'JPY' });
+  expect(h.save).toHaveBeenCalledExactlyOnceWith({ preferredCurrency: 'JPY' }, actor.id);
   expect(client.getQueryData(tripKeys.currentUser)).toEqual({
     ...actor,
     preferred_currency: 'JPY',
@@ -127,7 +127,7 @@ it('uses a full-height picker on small screens and waits for an explicit choice'
   await user.click(trigger);
   await user.click(await screen.findByRole('option', { name: /JPY/ }));
   await screen.findByText('saved');
-  expect(h.save).toHaveBeenCalledExactlyOnceWith({ preferredCurrency: 'JPY' });
+  expect(h.save).toHaveBeenCalledExactlyOnceWith({ preferredCurrency: 'JPY' }, actor.id);
 });
 
 it('reads the account after an unknown result and never resubmits the write', async () => {
@@ -205,7 +205,7 @@ it('gives the cold account, summary and first page priority over the unread coun
   expect(h.unread).not.toHaveBeenCalled();
   await act(async () => page.resolve({ success: true, data: { items: [], nextCursor: null } }));
   expect(await screen.findByText('8')).toBeVisible();
-  expect(h.unread).toHaveBeenCalledOnce();
+  expect(h.unread).toHaveBeenCalledExactlyOnceWith(actor.id);
 });
 
 it('still starts the badge if the initial report fails', async () => {

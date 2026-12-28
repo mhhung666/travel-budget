@@ -1,5 +1,7 @@
 'use client';
 
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -33,6 +35,7 @@ import {
  */
 export function NotificationsSection() {
   const t = useTranslations('settings');
+  const expectedAccount = useExpectedAccount();
   const tCommon = useTranslations('common');
   const locale = useLocale();
 
@@ -73,7 +76,7 @@ export function NotificationsSection() {
       setError('');
       setSuccess('');
       try {
-        const result = await getNotificationPrefs();
+        const result = await getNotificationPrefs(expectedAccount);
         if (current !== generation.current) return;
         if (!result.success) {
           setError(t('errors.updateFailed'));
@@ -91,7 +94,7 @@ export function NotificationsSection() {
         }
       }
     },
-    [t]
+    [t, expectedAccount]
   );
   useEffect(() => {
     const current = generation.current;
@@ -112,7 +115,7 @@ export function NotificationsSection() {
     setSuccess('');
     setUpdatingNotifications(true);
     try {
-      const result = await updateNotificationPrefs(input);
+      const result = await updateNotificationPrefs(input, expectedAccount);
       if (current !== generation.current) return;
       if (!result.success) {
         const definite = [
@@ -145,14 +148,14 @@ export function NotificationsSection() {
     if (!push.supported || !push.configured) return;
     const current = ++devicesRead.current;
     try {
-      const result = await getPushSubscriptions();
+      const result = await getPushSubscriptions(expectedAccount);
       if (current !== devicesRead.current) return;
       if (result.success) setPushDevices(result.data);
       else setPushError(t('notifications.pushUpdateFailed'));
     } catch {
       if (current === devicesRead.current) setPushError(t('notifications.pushUpdateFailed'));
     }
-  }, [push.supported, push.configured, t]);
+  }, [push.supported, push.configured, t, expectedAccount]);
 
   // 在能力就緒後、以及訂閱狀態變動（訂閱/取消）後，重抓已訂閱裝置列表。
   useEffect(() => {
@@ -183,7 +186,7 @@ export function NotificationsSection() {
       const removed =
         device.endpoint === push.currentEndpoint
           ? await push.unsubscribe()
-          : (await deletePushSubscription(device.endpoint)).success;
+          : (await deletePushSubscription(device.endpoint, expectedAccount)).success;
       if (!removed) setPushError(t('notifications.pushUpdateFailed'));
       await fetchPushDevices();
     } catch {

@@ -1,5 +1,7 @@
 'use client';
 
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
+
 import { useCallback, useEffect, useState } from 'react';
 import { savePushSubscription, deletePushSubscription } from '@/actions';
 
@@ -50,6 +52,7 @@ export interface UsePushNotifications {
 }
 
 export function usePushNotifications(): UsePushNotifications {
+  const expectedAccount = useExpectedAccount();
   const [supported, setSupported] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
@@ -111,10 +114,13 @@ export function usePushNotifications(): UsePushNotifications {
 
       const json = sub.toJSON();
       if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false;
-      const result = await savePushSubscription({
-        endpoint: json.endpoint,
-        keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-      });
+      const result = await savePushSubscription(
+        {
+          endpoint: json.endpoint,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+        },
+        expectedAccount
+      );
       if (!result.success) return false;
 
       setSubscribed(true);
@@ -125,7 +131,7 @@ export function usePushNotifications(): UsePushNotifications {
     } finally {
       setBusy(false);
     }
-  }, [supported, configured]);
+  }, [supported, configured, expectedAccount]);
 
   const unsubscribe = useCallback(async (): Promise<boolean> => {
     if (!supported) return false;
@@ -139,13 +145,13 @@ export function usePushNotifications(): UsePushNotifications {
       setSubscribed(false);
       setCurrentEndpoint(null);
       const endpoint = sub?.endpoint ?? currentEndpoint;
-      return !endpoint || (await deletePushSubscription(endpoint)).success;
+      return !endpoint || (await deletePushSubscription(endpoint, expectedAccount)).success;
     } catch {
       return false;
     } finally {
       setBusy(false);
     }
-  }, [supported, currentEndpoint]);
+  }, [supported, currentEndpoint, expectedAccount]);
 
   return {
     supported,

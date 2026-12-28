@@ -3,6 +3,7 @@
 import { inboxCommandInput, type InboxCommand, type InboxResult } from '@travel-budget/contracts';
 import { countUnreadNotifications, readInbox, markInboxRead } from '@/lib/notificationInbox';
 import { logger } from '@/lib/logger';
+import { accountMismatch } from './accountScope';
 import { withAuth } from './withAuth';
 import type { ActionResult } from './types';
 
@@ -15,9 +16,14 @@ async function getResult<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
   }
 }
 
-export const getNotifications = withAuth((session) => getResult(() => readInbox(session.userId)));
-export const getUnreadNotificationCount = withAuth((session) =>
-  getResult(() => countUnreadNotifications(session.userId))
+export const getNotifications = withAuth(
+  async (session, expectedAccount?: string) =>
+    accountMismatch(session, expectedAccount) ?? getResult(() => readInbox(session.userId))
+);
+export const getUnreadNotificationCount = withAuth(
+  async (session, expectedAccount?: string) =>
+    accountMismatch(session, expectedAccount) ??
+    getResult(() => countUnreadNotifications(session.userId))
 );
 
 async function mark(user: string, command: InboxCommand): Promise<ActionResult<InboxResult>> {
@@ -30,9 +36,11 @@ async function mark(user: string, command: InboxCommand): Promise<ActionResult<I
   return { success: true, data: result.data };
 }
 
-export const markNotificationRead = withAuth((session, id: string) =>
-  mark(session.userId, { action: 'open', id })
+export const markNotificationRead = withAuth(
+  async (session, id: string, expectedAccount?: string) =>
+    accountMismatch(session, expectedAccount) ?? mark(session.userId, { action: 'open', id })
 );
-export const markAllNotificationsRead = withAuth((session, throughId: string) =>
-  mark(session.userId, { action: 'all', throughId })
+export const markAllNotificationsRead = withAuth(
+  async (session, throughId: string, expectedAccount?: string) =>
+    accountMismatch(session, expectedAccount) ?? mark(session.userId, { action: 'all', throughId })
 );

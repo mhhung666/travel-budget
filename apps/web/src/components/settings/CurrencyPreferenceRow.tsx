@@ -1,5 +1,7 @@
 'use client';
 
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
+
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
@@ -19,6 +21,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 export function CurrencyPreferenceRow() {
   const locale = useLocale();
   const t = useTranslations('reportCurrency');
+  const expectedAccount = useExpectedAccount();
   const userQuery = useCurrentUser();
   const user = userQuery.data;
   const client = useQueryClient();
@@ -63,7 +66,7 @@ export function CurrencyPreferenceRow() {
     saving.current = true;
     setState('saving');
     try {
-      const result = await saveCurrencyPreference({ preferredCurrency });
+      const result = await saveCurrencyPreference({ preferredCurrency }, expectedAccount);
       if (client.getQueryData<AuthUserWithCreatedAt | null>(tripKeys.currentUser)?.id !== user.id)
         return;
       if (!result.success) {

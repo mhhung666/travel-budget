@@ -1,4 +1,5 @@
 'use server';
+import { accountMismatch } from './accountScope';
 
 import { headers } from 'next/headers';
 import { dbConnect } from '@/lib/mongodb';
@@ -33,7 +34,9 @@ export interface PushDeviceItem {
  * 取得當前使用者的所有裝置訂閱（設定頁「已訂閱裝置列表」用，新到舊）。
  */
 export const getPushSubscriptions = withAuth(
-  async (session): Promise<ActionResult<PushDeviceItem[]>> => {
+  async (session, expectedAccount?: string): Promise<ActionResult<PushDeviceItem[]>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       await dbConnect();
       const docs = await PushSubscription.find({ user: session.userId })
@@ -66,7 +69,13 @@ export const getPushSubscriptions = withAuth(
  * 建立 / 更新當前使用者的一筆裝置推播訂閱（以 endpoint upsert 去重）。
  */
 export const savePushSubscription = withAuth(
-  async (session, input: PushSubscriptionInput): Promise<ActionResult<{ message: string }>> => {
+  async (
+    session,
+    input: PushSubscriptionInput,
+    expectedAccount?: string
+  ): Promise<ActionResult<{ message: string }>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       const validation = pushSubscriptionSchema.safeParse(input);
       if (!validation.success) {
@@ -107,7 +116,13 @@ export const savePushSubscription = withAuth(
  * 故無法刪除他人的訂閱。
  */
 export const deletePushSubscription = withAuth(
-  async (session, endpoint: string): Promise<ActionResult<{ message: string }>> => {
+  async (
+    session,
+    endpoint: string,
+    expectedAccount?: string
+  ): Promise<ActionResult<{ message: string }>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       await dbConnect();
       await PushSubscription.deleteOne({ endpoint, user: session.userId });

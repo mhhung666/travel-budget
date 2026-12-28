@@ -1,4 +1,5 @@
 'use server';
+import { accountMismatch } from './accountScope';
 import mongoose from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
 import { withAuth } from './withAuth';
@@ -6,7 +7,13 @@ import type { ActionResult } from './types';
 import { AvatarWriteError, setWebAvatar, removeWebAvatar } from '@/lib/avatarWrite';
 import { logger } from '@/lib/logger';
 export const setAvatar = withAuth(
-  async (session, key: string): Promise<ActionResult<{ avatar_url: string }>> => {
+  async (
+    session,
+    key: string,
+    expectedAccount?: string
+  ): Promise<ActionResult<{ avatar_url: string }>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       await dbConnect();
       const result = await setWebAvatar(mongoose.connection.db!, session.userId, key);
@@ -29,7 +36,9 @@ export const setAvatar = withAuth(
   }
 );
 export const removeAvatar = withAuth(
-  async (session): Promise<ActionResult<{ message: string }>> => {
+  async (session, expectedAccount?: string): Promise<ActionResult<{ message: string }>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       await dbConnect();
       await removeWebAvatar(mongoose.connection.db!, session.userId);

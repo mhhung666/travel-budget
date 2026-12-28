@@ -1,5 +1,7 @@
 'use client';
 
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
+
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -24,6 +26,7 @@ import { AccountSettingsSkeleton } from '@/components/skeletons';
  */
 export function ProfileSection() {
   const t = useTranslations('settings');
+  const expectedAccount = useExpectedAccount();
   const tCommon = useTranslations('common');
   const queryClient = useQueryClient();
 
@@ -50,7 +53,7 @@ export function ProfileSection() {
     let active = true;
     async function read() {
       try {
-        const result = await getCurrentUser();
+        const result = await getCurrentUser(expectedAccount);
         if (active && result.success && result.data) {
           setUser(result.data);
           setDisplayName(result.data.display_name);
@@ -65,7 +68,7 @@ export function ProfileSection() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, expectedAccount]);
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +79,7 @@ export function ProfileSection() {
     setUpdatingProfile(true);
 
     try {
-      const result = await updateProfile({ display_name: name });
+      const result = await updateProfile({ display_name: name }, expectedAccount);
 
       if (!result.success) {
         setError(t('errors.updateFailed'));

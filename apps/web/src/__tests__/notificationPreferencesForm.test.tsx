@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   unsubscribe: vi.fn(),
   devices: vi.fn(),
 }));
+vi.mock('@/components/providers/PrivateScope', () => ({ useExpectedAccount: () => 'a' }));
 vi.mock('@/actions', () => ({
   getNotificationPrefs: h.read,
   updateNotificationPrefs: h.update,
@@ -71,18 +72,19 @@ it('shows stored language, switch saves do not overwrite it with UI language, an
   const toggle = screen.getByRole('checkbox', { name: /notifications.emailLabel/ });
   await waitFor(() => expect(toggle).toBeEnabled());
   expect(screen.getByLabelText('notification-language')).toHaveValue('jp');
+  expect(h.read).toHaveBeenCalledWith('a');
   expect(screen.queryByText('notifications.current')).toBeNull();
   expect(screen.getByText('notifications.autoSave')).toBeVisible();
   expect(toggle.closest('label')).toHaveClass('min-h-11');
   fireEvent.click(screen.getByText('notifications.emailLabel'));
   await screen.findByText('notifications.updateSuccess');
-  expect(h.update).toHaveBeenCalledWith({ notify_by_email: false });
+  expect(h.update).toHaveBeenCalledWith({ notify_by_email: false }, 'a');
   h.update.mockResolvedValue({
     success: true,
     data: { notifyByEmail: false, locale: 'en', message: 'OK' },
   });
   fireEvent.change(screen.getByLabelText('notification-language'), { target: { value: 'en' } });
-  await waitFor(() => expect(h.update).toHaveBeenCalledWith({ locale: 'en' }));
+  await waitFor(() => expect(h.update).toHaveBeenCalledWith({ locale: 'en' }, 'a'));
   expect(h.update).toHaveBeenCalledTimes(2);
 });
 it('failed initial reads disable all preference writes and offer retry without displaying fake saved settings', async () => {

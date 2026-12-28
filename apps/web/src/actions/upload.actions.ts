@@ -1,4 +1,5 @@
 'use server';
+import { accountMismatch } from './accountScope';
 
 import { dbConnect } from '@/lib/mongodb';
 import { createWebAvatarUpload } from '@/lib/avatarWrite';
@@ -222,7 +223,14 @@ export const createPhotoUploadUrls = withAuth(
 );
 
 export const createAvatarUploadUrl = withAuth(
-  async (session, contentType: string, size: number): Promise<ActionResult<UploadTicket>> => {
+  async (
+    session,
+    contentType: string,
+    size: number,
+    expectedAccount?: string
+  ): Promise<ActionResult<UploadTicket>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       const v = validateUpload('avatar', contentType, size);
       if (!v.ok) {

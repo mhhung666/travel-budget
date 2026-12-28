@@ -64,7 +64,13 @@ export type AuthUserWithCreatedAt = AuthUser & {
 };
 
 export const saveCurrencyPreference = withAuth(
-  async (session, input: CurrencyPreference): Promise<ActionResult<CurrencyPreference>> => {
+  async (
+    session,
+    input: CurrencyPreference,
+    expectedAccount?: string
+  ): Promise<ActionResult<CurrencyPreference>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       return { success: true, data: await updateCurrencyPreference(session.userId, input) };
     } catch (error) {
@@ -243,7 +249,13 @@ export async function logout(): Promise<ActionResult<{ message: string }>> {
  * Update user profile
  */
 export const updateProfile = withAuth(
-  async (session, input: UpdateProfileInput): Promise<ActionResult<{ message: string }>> => {
+  async (
+    session,
+    input: UpdateProfileInput,
+    expectedAccount?: string
+  ): Promise<ActionResult<{ message: string }>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       const validation = updateProfileSchema.safeParse(input);
       if (!validation.success) {
@@ -309,7 +321,9 @@ export const updateProfile = withAuth(
 
 /** Self-only read; notification language is independent of the UI cookie. */
 export const getNotificationPrefs = withAuth(
-  async (session): Promise<ActionResult<NotificationPreferences>> => {
+  async (session, expectedAccount?: string): Promise<ActionResult<NotificationPreferences>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       return { success: true, data: await readAccountNotifications(session.userId) };
     } catch (error) {
@@ -327,8 +341,11 @@ function notificationFailure(error: unknown): ActionResult<never> {
 export const updateNotificationPrefs = withAuth(
   async (
     session,
-    input: { notify_by_email?: boolean; locale?: string }
+    input: { notify_by_email?: boolean; locale?: string },
+    expectedAccount?: string
   ): Promise<ActionResult<NotificationPreferences & { message: string }>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     const parsed = notificationPrefsSchema.safeParse(input);
     if (!parsed.success)
       return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };

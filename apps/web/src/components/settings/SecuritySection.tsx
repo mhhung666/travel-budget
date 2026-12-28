@@ -1,5 +1,7 @@
 'use client';
 
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
+
 import { useEffect, useRef, useState } from 'react';
 import { ROUTES } from '@/constants/routes';
 import { clearSessionResponseCaches } from '@/lib/sessionCaches';
@@ -17,6 +19,7 @@ import { Label } from '@/components/ui/label';
 /** 修改密碼（/settings/security）。自 settings 單頁拆出（UI/UX 重設計 5.5）。 */
 export function SecuritySection() {
   const t = useTranslations('settings');
+  const expectedAccount = useExpectedAccount();
   const tCommon = useTranslations('common');
 
   const submitting = useRef(false);
@@ -83,10 +86,13 @@ export function SecuritySection() {
     setUpdatingPassword(true);
 
     try {
-      const result = await updateProfile({
-        current_password: currentPassword,
-        new_password: newPassword,
-      });
+      const result = await updateProfile(
+        {
+          current_password: currentPassword,
+          new_password: newPassword,
+        },
+        expectedAccount
+      );
 
       if (!result.success) {
         const map: Record<string, string> = {

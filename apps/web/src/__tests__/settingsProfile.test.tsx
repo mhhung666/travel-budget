@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ProfileSection } from '@/components/settings/ProfileSection';
 
 const h = vi.hoisted(() => ({ read: vi.fn(), update: vi.fn(), invalidate: vi.fn() }));
+vi.mock('@/components/providers/PrivateScope', () => ({ useExpectedAccount: () => 'a' }));
 vi.mock('@/actions', () => ({ getCurrentUser: h.read, updateProfile: h.update }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('@tanstack/react-query', () => ({
@@ -38,6 +39,7 @@ it('offers a retry without showing an empty, editable account after a failed rea
   await screen.findByText(user.email);
   expect(screen.getByLabelText('profile.displayName')).toHaveValue('Alice');
   expect(h.read).toHaveBeenCalledTimes(2);
+  expect(h.read).toHaveBeenLastCalledWith('a');
 });
 
 it('trims manual edits and preserves a newer email while the display name is saving', async () => {
@@ -57,7 +59,7 @@ it('trims manual edits and preserves a newer email while the display name is sav
   }
   fireEvent.change(field, { target: { value: ' Alex ' } });
   fireEvent.click(save);
-  expect(h.update).toHaveBeenCalledWith({ display_name: 'Alex' });
+  expect(h.update).toHaveBeenCalledWith({ display_name: 'Alex' }, 'a');
   expect(field).toBeDisabled();
   fireEvent.click(screen.getByText(user.email));
   resolve({ success: true });
