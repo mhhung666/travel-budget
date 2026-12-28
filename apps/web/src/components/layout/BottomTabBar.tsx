@@ -40,7 +40,7 @@ export function BottomTabBar({
     { href: '/map', label: t('map'), icon: 'map', match: ['/map'], target: 'map' },
     {
       href: '/stats',
-      label: t('stats'),
+      label: t('statsTab'),
       icon: 'stats',
       match: ['/stats'],
       target: 'stats',

@@ -93,6 +93,16 @@ export async function verifyItineraryLedgerBrowser({
     };
     await walkTrip(tab, fixture, messages, eventually, check);
     if (largeText) {
+      if (locale === 'en') {
+        const stats = tab.locator('.app-tabs a[href="/stats"] > span');
+        assert.equal(await stats.innerText(), messages.nav.statsTab);
+        assert(
+          await stats.evaluate(
+            (el) => el.offsetHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1
+          ),
+          'Keep both words of the English statistics tab intact at 200% text'
+        );
+      }
       const album = `${origin}/trips/${fixture.hashCode}/album`;
       const preview = await checkImmediateLayout(tab, album, size);
       const empty = tab.getByRole('heading', { name: messages.album.emptyState, exact: true });
