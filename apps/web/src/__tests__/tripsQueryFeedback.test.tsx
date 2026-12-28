@@ -44,7 +44,6 @@ vi.mock('@/components/trips/EmptyTripsState', () => ({
     </div>
   ),
 }));
-vi.mock('@/components/skeletons', () => ({ TripsPageSkeleton: () => <p>trip-skeleton</p> }));
 vi.mock('@/components/map', () => ({
   TripMapView: ({ loading }: { loading: boolean }) => (
     <p>{loading ? 'map-loading' : 'map-ready'}</p>
@@ -168,7 +167,7 @@ describe('trip list query feedback', () => {
     await waitFor(() => expect(mocks.getTrips).toHaveBeenCalledOnce());
     expect(screen.queryByText('queryRefreshing')).toBeNull();
     expect(screen.getByText('Cached trip')).toBeInTheDocument();
-    expect(screen.queryByText('trip-skeleton')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'card.loading' })).toBeNull();
     await act(async () => reject(new Error('offline')));
     await screen.findByText('queryRefreshFailed');
     expect(screen.getByText('Cached trip')).toBeInTheDocument();
@@ -183,7 +182,8 @@ describe('trip list query feedback', () => {
       })
     );
     mount();
-    await screen.findByText('trip-skeleton');
+    const pending = await screen.findByRole('status', { name: 'card.loading' });
+    expect(pending.querySelector('[data-trip-card-skeleton]')).toBeNull();
     expect(screen.queryByText('queryRefreshing')).toBeNull();
     expect(screen.queryByText('empty-trips')).not.toBeInTheDocument();
     await act(async () =>

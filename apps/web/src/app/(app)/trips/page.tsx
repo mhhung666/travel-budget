@@ -187,7 +187,12 @@ export default function TripsPage() {
     !showCreateModal &&
     !showJoinModal;
   if (!hydrated || needsInitialPlaceholder(tripsQuery, online) || verifyingEmpty) {
-    return <TripsPageSkeleton archived={tab === 'archived'} />;
+    return (
+      <TripsPageSkeleton
+        archived={tab === 'archived'}
+        count={verifyingEmpty && !tripsQuery.isError ? 0 : undefined}
+      />
+    );
   }
 
   const feedback = (

@@ -87,9 +87,9 @@ export function TripCardSkeleton({ archived = false }: { archived?: boolean }) {
       <TripCardLayout
         title={line('w-3/4', 'h-7')}
         more={<div className="flex h-12 w-12 items-center justify-center">{line('w-5')}</div>}
-        status={line('w-20')}
-        dates={line('w-40')}
-        members={line('w-28')}
+        status={line('w-12')}
+        dates={line('w-32')}
+        members={line('w-16')}
         summary={
           <TripCardSummary
             share={

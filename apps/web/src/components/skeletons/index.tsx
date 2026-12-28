@@ -63,29 +63,64 @@ function ExpenseRowSkeleton() {
   );
 }
 
-export function TripsPageSkeleton({ archived = false }: { archived?: boolean }) {
+export function TripsPageSkeleton({
+  archived = false,
+  count,
+  hasArchived = archived,
+}: {
+  archived?: boolean;
+  count?: number;
+  hasArchived?: boolean;
+}) {
   const t = useTranslations('trips');
+  // One wide row on a cold visit. Keep a longer known list bounded as well.
+  const cards = Math.min(count ?? 3, 6);
   return (
     <PageSkeleton
       immediate
-      className="container mx-auto max-w-6xl px-4 py-6"
+      className="container mx-auto max-w-6xl px-4 pb-6 pt-3 md:pt-5"
       label={t('card.loading')}
     >
-      <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
-        <Skeleton className="col-start-2 row-start-1 h-12 w-28 max-w-full animate-none md:col-start-3" />
-        <Skeleton className="col-span-2 h-12 w-28 max-w-full animate-none md:col-span-1 md:col-start-2 md:row-start-1" />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <h1 className="sr-only md:not-sr-only md:min-w-0 md:grow md:text-2xl md:font-bold [overflow-wrap:anywhere]">
+          {t('title')}
+        </h1>
+        {(cards > 0 || hasArchived) && (
+          <>
+            <Skeleton className="h-5 w-24 max-w-full animate-none md:hidden" />
+            <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+              <Skeleton className="h-12 w-24 max-w-full animate-none" />
+              <Skeleton className="h-12 w-24 max-w-full animate-none" />
+            </div>
+          </>
+        )}
       </div>
-      <div className="mb-6 flex min-h-12 gap-2 border-b border-border">
-        <Skeleton className="h-12 w-28 max-w-full animate-none" />
-        <Skeleton className="h-12 w-28 max-w-full animate-none" />
-      </div>
-      <Skeleton className="mb-4 h-7 w-28 max-w-full animate-none" />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }, (_, i) => (
-          <TripCardSkeleton key={i} archived={archived} />
-        ))}
-      </div>
+      {hasArchived && (
+        <div className="mb-3 flex min-h-12 gap-2 border-b border-border">
+          <Skeleton className="h-12 w-28 max-w-full animate-none" />
+          <Skeleton className="h-12 w-28 max-w-full animate-none" />
+        </div>
+      )}
+      {cards === 0 ? (
+        <div className="space-y-2 rounded-lg border-2 border-dashed px-3 py-12">
+          <Skeleton className="mx-auto size-12 max-w-full animate-none rounded-full" />
+          <Skeleton className="mx-auto h-6 w-40 max-w-full animate-none" />
+          <Skeleton className="mx-auto h-5 w-60 max-w-full animate-none" />
+        </div>
+      ) : (
+        <>
+          <div className="mb-4 flex gap-2">
+            <Skeleton className="h-12 min-w-0 flex-1 animate-none rounded-xl" />
+            <Skeleton className="h-12 w-28 max-w-[50%] animate-none rounded-xl" />
+          </div>
+          <Skeleton className="mb-4 h-7 w-28 max-w-full animate-none" />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: cards }, (_, i) => (
+              <TripCardSkeleton key={i} archived={archived} />
+            ))}
+          </div>
+        </>
+      )}
     </PageSkeleton>
   );
 }

@@ -142,13 +142,13 @@ it('uses the same share row and action column for all balances, including settle
   }
 });
 it('skeletons use the card slots, retain page chrome, hide unknown counts and have no controls or animation', () => {
-  const { container } = render(<TripsPageSkeleton archived />);
+  const { container } = render(<TripsPageSkeleton archived count={2} />);
   expect(screen.getAllByRole('status')).toHaveLength(1);
   expect(screen.getByRole('status')).toHaveAccessibleName('card.loading');
   expect(screen.getByRole('status')).toHaveAttribute('data-immediate');
   expect(container.querySelector('h1')).toHaveTextContent('title');
-  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(6);
-  expect(container.querySelectorAll('[data-trip-summary]')).toHaveLength(6);
+  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(2);
+  expect(container.querySelectorAll('[data-trip-summary]')).toHaveLength(2);
   expect(screen.queryByRole('button')).toBeNull();
   expect(screen.queryByRole('link')).toBeNull();
   expect(container.textContent).not.toContain('(0)');

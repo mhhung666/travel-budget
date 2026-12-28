@@ -1,9 +1,13 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import Loading from '@/app/(app)/loading';
+import { tripKeys } from '@/hooks/queries/keys';
 
 const path = vi.hoisted(() => vi.fn());
+const authenticated = vi.hoisted(() => vi.fn(() => true));
 vi.mock('@/i18n/navigation', () => ({ usePathname: path }));
+vi.mock('@/components/providers/QueryProvider', () => ({ useAuthenticatedSession: authenticated }));
 afterEach(cleanup);
 
 it('shows the first map step before the nested route loads', () => {
@@ -34,12 +38,53 @@ it.each([
   expect(screen.queryByRole('button')).toBeNull();
 });
 
-it.each(['/trips', '/trips/'])('shows trip cards immediately on return to %s', (pathname) => {
+function renderTrips(client = new QueryClient(), pathname = '/trips') {
   path.mockReturnValue(pathname);
-  const { container } = render(<Loading />);
+  return render(
+    <QueryClientProvider client={client}>
+      <Loading />
+    </QueryClientProvider>
+  ).container;
+}
+
+it.each(['/trips', '/trips/'])('shows a short first batch immediately on %s', (pathname) => {
+  const container = renderTrips(undefined, pathname);
   expect(screen.getByRole('status', { name: 'card.loading' })).toHaveAttribute('data-immediate');
-  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(6);
+  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(3);
   expect(screen.queryByRole('link')).toBeNull();
+});
+
+it.each([
+  [0, 0],
+  [1, 1],
+  [3, 3],
+  [5, 5],
+  [100, 6],
+])('previews %i active trips without counting archived trips or fetching', (active, expected) => {
+  const client = new QueryClient();
+  client.setQueryData(tripKeys.list, [
+    ...Array.from({ length: active }, () => ({ archived_at: null })),
+    { name: 'Private trip', archived_at: '2026-01-01' },
+  ]);
+  const container = renderTrips(client);
+  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(expected);
+  expect(container).not.toHaveTextContent('Private trip');
+  expect(client.isFetching()).toBe(0);
+});
+
+it.each(['guest', 'invalidated', 'error'])('ignores a %s list snapshot', async (reason) => {
+  const client = new QueryClient();
+  client.setQueryData(tripKeys.list, [{ archived_at: null }]);
+  if (reason === 'guest') authenticated.mockReturnValueOnce(false);
+  if (reason === 'invalidated') await client.invalidateQueries({ queryKey: tripKeys.list });
+  if (reason === 'error') {
+    await client.prefetchQuery({
+      queryKey: tripKeys.list,
+      queryFn: () => Promise.reject(new Error('Access changed')),
+    });
+  }
+  const container = renderTrips(client);
+  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(3);
 });
 
 it.each(['/trips/test/activity', '/trips/test/settings', '/settings/assistants'])(
