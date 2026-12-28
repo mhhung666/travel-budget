@@ -433,6 +433,7 @@ try {
     await page.locator('#expense-description').waitFor({ state: 'hidden' });
   }
   await checkShortTripPreview(context, origin, tripId, 'stats', 'No expenses on this trip yet');
+  await checkShortTripPreview(context, origin, tripId, 'album', 'No photos yet');
   await page.goto(expensesUrl);
   await page
     .getByRole('button', { name: /^(Add Expense|Add your first expense)$/ })
@@ -501,7 +502,7 @@ try {
   pass('real IndexedDB + SW: immediate and repeated offline reload, then exactly one write');
   await checkShortTripPreview(context, origin, tripId, 'expenses', 'offline-reload');
   pass(
-    'Empty analysis and one-expense previews retain their size through navigation and first read'
+    'Empty analysis, empty album and one-expense previews keep their size through navigation and first read'
   );
 
   // Receipt lookup and write carry the same body. Target the compiled writer explicitly.

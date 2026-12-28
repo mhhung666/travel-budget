@@ -313,13 +313,22 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
 }
 
 export function AlbumSkeleton() {
+  // Photo queries stay in memory only. A cold read has no trustworthy count,
+  // so reserve the toolbars and a single neutral panel instead of thumbnails.
   return (
-    <PageSkeleton immediate className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
-      <Skeleton className="mb-4 h-11 w-1/3" />
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="aspect-square" />
-        ))}
+    <PageSkeleton immediate className="container mx-auto max-w-5xl px-4 py-4 sm:px-6">
+      <Skeleton className="mb-4 ml-auto h-11 w-24 max-w-full" />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Skeleton className="h-11 w-28 max-w-full" />
+        <Skeleton className="h-5 w-28 max-w-full" />
+      </div>
+      <div className="rounded-lg border-2 border-dashed px-3 py-5 sm:px-6 sm:py-8">
+        <Skeleton className="mx-auto mb-2 size-9 max-w-full rounded-full sm:mb-3 sm:size-12" />
+        <Skeleton className="mx-auto h-6 w-24 max-w-full sm:h-7" />
+        <div className="mt-1 flex flex-wrap justify-center gap-x-2">
+          <Skeleton className="h-5 w-28 max-w-full" />
+          <Skeleton className="h-5 w-28 max-w-full" />
+        </div>
       </div>
     </PageSkeleton>
   );

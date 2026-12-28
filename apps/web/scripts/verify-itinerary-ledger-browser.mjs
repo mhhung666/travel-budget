@@ -189,7 +189,9 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
     const measure = () =>
       loading.evaluate((el) => ({
         height: el.getBoundingClientRect().height,
+        width: el.getBoundingClientRect().width,
         rows: el.querySelectorAll('li').length,
+        thumbnails: el.querySelectorAll('.aspect-square').length,
       }));
     const resume = await pauseActions(page, base + '/**');
     let preview;
@@ -199,6 +201,7 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
       await link.locator('[role=status]').waitFor();
       preview = await measure();
       assert.equal(preview.rows, tab === 'expenses' ? 1 : 0);
+      if (tab === 'album') assert.equal(preview.thumbnails, 0);
       await page.clock.resume();
       await page.waitForURL(base + '/' + tab);
       await link.locator('[role=status]').waitFor({ state: 'hidden' });
@@ -209,9 +212,11 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
     }
     const content = page.getByText(expectedText, { exact: true }).first();
     await content.waitFor();
-    const height = await content.evaluate(
-      (el) => el.closest('.container').getBoundingClientRect().height
-    );
+    const { height, width } = await content.evaluate((el) => {
+      const rect = el.closest('.container').getBoundingClientRect();
+      return { height: rect.height, width: rect.width };
+    });
+    assert.equal(width, preview.width);
     assert(
       Math.abs(height - preview.height) <= 24,
       `${tab} resized from ${preview.height} to ${height}`

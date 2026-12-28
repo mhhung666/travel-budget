@@ -24,7 +24,7 @@ it.each([
   ['/trips/test/stats', 'max-w-6xl'],
   ['/trips/test/notes', 'max-w-3xl'],
   ['/trips/test/checklists', 'max-w-3xl'],
-  ['/trips/test/album', 'max-w-6xl'],
+  ['/trips/test/album', 'max-w-5xl'],
   ['/stats', 'max-w-7xl'],
   ['/stats/', 'max-w-7xl'],
   ['/settings', 'max-w-2xl'],
@@ -36,6 +36,15 @@ it.each([
   expect(status).toHaveAttribute('data-immediate', 'true');
   expect(status).toHaveClass(width);
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('reserves the album controls without implying a photo count or an empty result', () => {
+  path.mockReturnValue('/trips/test/album');
+  render(<Loading />);
+  const preview = screen.getByRole('status', { name: 'loading' });
+  expect(preview.querySelector('.aspect-square, button, a, img')).toBeNull();
+  expect(preview).not.toHaveTextContent('emptyState');
+  expect(preview.firstChild).toHaveAttribute('aria-hidden', 'true');
 });
 
 function renderTrips(client = new QueryClient(), pathname = '/trips') {
