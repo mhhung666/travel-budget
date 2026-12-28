@@ -126,6 +126,41 @@ it('forces a new password after a refusal and observes the server cooldown', asy
   expect(h.revoke).toHaveBeenCalledTimes(2);
 });
 
+it('rejects a late read while the document is hidden and reloads once on history restore', async () => {
+  const old = Promise.withResolvers<unknown>();
+  h.list.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ success: true, data: [current] });
+  render(<SessionsPage />);
+  fireEvent(window, new PageTransitionEvent('pagehide', { persisted: true }));
+  await act(async () => old.resolve(logins));
+  expect(screen.queryByRole('list')).toBeNull();
+  fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
+  await screen.findByText('Safari · iOS');
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  expect(h.list).toHaveBeenCalledTimes(2);
+});
+
+it('does not restore rows or replay a pending revocation after the session has ended', async () => {
+  const write = Promise.withResolvers<unknown>();
+  h.revoke.mockReturnValueOnce(write.promise);
+  render(<SessionsPage />);
+  const { submit } = await open();
+  fireEvent.click(submit);
+  fireEvent(window, new PageTransitionEvent('pagehide', { persisted: true }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.queryByRole('list')).toBeNull();
+  const resumed = Promise.withResolvers<unknown>();
+  h.list.mockReturnValueOnce(resumed.promise);
+  fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
+  await act(async () => write.resolve({ success: true, data: [current] }));
+  expect(screen.queryByRole('list')).toBeNull();
+  expect(screen.queryByText('success')).toBeNull();
+  await act(async () => resumed.resolve({ success: false, code: 'UNAUTHORIZED' }));
+  expect(screen.getByText('signedOut')).toBeVisible();
+  expect(screen.queryByText('success')).toBeNull();
+  expect(screen.queryByRole('list')).toBeNull();
+  expect(h.revoke).toHaveBeenCalledOnce();
+});
+
 it('drops private details and the form offline and reads the new account before showing rows', async () => {
   const view = render(<SessionsPage />);
   await open();

@@ -385,6 +385,58 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
       await other.waitForURL(home);
       await other.locator('#username').waitFor();
       assert.equal(await other.getByText('This browser', { exact: true }).count(), 0);
+
+      // A bearer login uses the same local account but different credentials
+      // and storage. Verify both HTTP checks after revoking it from the Web UI.
+      const mobilePost = (path, body) =>
+        fetch(origin + '/api/v2/auth/' + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(15000),
+        });
+      const appLogin = await mobilePost('login', {
+        username: 'second-fixture',
+        password: secondPassword,
+      });
+      assert.equal(appLogin.status, 200);
+      const { data: appSession } = await appLogin.json();
+      const readAppProfile = async () => {
+        const response = await fetch(origin + '/api/v2/me', {
+          headers: { Authorization: 'Bearer ' + appSession.accessToken },
+          signal: AbortSignal.timeout(15000),
+        });
+        await response.arrayBuffer();
+        return response.status;
+      };
+      assert.equal(await readAppProfile(), 200);
+      await tab.getByRole('button', { name: 'Refresh list', exact: true }).click();
+      const revokeApp = tab.getByRole('button', { name: /^Revoke Mobile app session from / });
+      await revokeApp.waitFor();
+      await tab.setViewportSize({ width: 320, height: 736 });
+      await tab.evaluate(async () => {
+        document.documentElement.style.fontSize = '200%';
+        await document.fonts.ready;
+      });
+      const fits = (node) => node.scrollWidth <= node.clientWidth + 1;
+      assert(await tab.locator('main').evaluate(fits), 'The sessions list must fit at 200%');
+      await revokeApp.click();
+      await confirm.waitFor();
+      assert(await tab.getByRole('alertdialog').evaluate(fits), 'Revocation must fit at 200%');
+      assert(await confirm.isDisabled());
+      await tab.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+      await tab.setViewportSize(viewport);
+      await tab.locator('#session-password').fill(secondPassword);
+      await confirm.click();
+      await tab.getByText('The selected session has been revoked.', { exact: true }).waitFor();
+      await tab.getByText('This browser', { exact: true }).waitFor();
+      assert.equal(await revoke.count(), 0);
+      assert.equal(await readAppProfile(), 401);
+      const refresh = await mobilePost('refresh', { refreshToken: appSession.refreshToken });
+      assert.equal(refresh.status, 401);
+      await refresh.arrayBuffer();
+      pass('WebKit revocation rejects both App profile access and refresh on HTTP v2');
+
       await tab.getByRole('main').getByRole('button', { name: 'Back', exact: true }).click();
       await tab.waitForURL(home + 'settings');
       await verifySessionChange(2);

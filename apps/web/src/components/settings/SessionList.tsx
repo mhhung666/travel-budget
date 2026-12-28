@@ -40,6 +40,9 @@ export function SessionList({ account }: { account: string }) {
   const [busy, setBusy] = useState(false);
   const [revoked, setRevoked] = useState(false);
   const [error, setError] = useState('');
+  // A suspended document may receive its old RPC replies after pagehide or
+  // even after a new read on pageshow. Only the current page may apply them.
+  const generation = useRef(0);
   const lock = useRef(false);
   const refresh = useRef<HTMLButtonElement>(null);
   const [credential, setCredential] = useState('');
@@ -57,7 +60,15 @@ export function SessionList({ account }: { account: string }) {
   }, [waitUntil]);
 
   useEffect(() => {
+    function invalidate() {
+      generation.current++;
+    }
     function hide() {
+      invalidate();
+      lock.current = false;
+      setBusy(false);
+      setFailure(undefined);
+      setRevoked(false);
       setCredential('');
       setTarget(undefined);
       setRows(undefined);
@@ -68,23 +79,25 @@ export function SessionList({ account }: { account: string }) {
     window.addEventListener('pagehide', hide);
     window.addEventListener('pageshow', restore);
     return () => {
+      invalidate();
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pageshow', restore);
     };
   }, []);
 
   useEffect(() => {
+    const page = generation.current;
     let cancelled = false;
     if (navigator.onLine) {
       void listAccountSessions(account)
         .then((result) => {
-          if (cancelled) return;
+          if (cancelled || page !== generation.current) return;
           checkTabAccount(result);
           if (result.success) setRows(result.data);
           else setFailure(result.code === 'UNAUTHORIZED' ? 'signedOut' : 'failed');
         })
         .catch(() => {
-          if (!cancelled) setFailure('failed');
+          if (!cancelled && page === generation.current) setFailure('failed');
         });
     }
     return () => {
@@ -110,15 +123,19 @@ export function SessionList({ account }: { account: string }) {
       !navigator.onLine
     )
       return;
+    const page = generation.current;
     lock.current = true;
     setBusy(true);
     setRevoked(false);
     setError('');
     setCredential('');
     try {
-      const result = checkTabAccount(
-        await revokeAccountSession({ handle: target.handle, current_password: credential }, account)
+      const result = await revokeAccountSession(
+        { handle: target.handle, current_password: credential },
+        account
       );
+      if (page !== generation.current) return;
+      checkTabAccount(result);
       if (result.success) {
         setRows(result.data);
         setRevoked(true);
@@ -140,10 +157,13 @@ export function SessionList({ account }: { account: string }) {
       }
     } catch {
       // A lost reply does not mean the session is still active. Offer a read only.
+      if (page !== generation.current) return;
       setFailure('unknown');
     } finally {
-      lock.current = false;
-      setBusy(false);
+      if (page === generation.current) {
+        lock.current = false;
+        setBusy(false);
+      }
     }
     setTarget(undefined);
   }
