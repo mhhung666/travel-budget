@@ -6,6 +6,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { errorMessage } from '@/features/auth/errorMessage';
 import { useMessages, useAppLocale } from '@/i18n/useMessages';
+import { formatIcuMessage } from '@/i18n/icu';
 import { useOnline } from '@/providers/useOnline';
 import { FormPage } from '@/components/screen';
 import { Action, Card, Copy, DetailRow, Notice, TextField } from '@/components/ui';
@@ -73,6 +74,8 @@ function EmailForm() {
       ? (messages[state.error.code] ?? errorMessage(state.error, t))
       : errorMessage(state.error, t);
   const blocked = state.busy || state.uncertain || !online;
+  const waitText = (until: number) =>
+    formatIcuMessage(locale, t.accountWait, { count: Math.ceil((until - now) / 1000) });
   const sendWait = state.sendUntil > now,
     verifyWait = state.verifyUntil > now;
   return (
@@ -91,10 +94,10 @@ function EmailForm() {
       {state.result === 'cancelled' && <Notice>{t.emailChangeCancelled}</Notice>}
       {state.result === 'current' && <Notice>{t.emailChangeCurrent}</Notice>}
       {sendWait && !!state.email && !state.uncertain && (
-        <Notice announce="none">{`${t.emailChangeResend} · ${t.accountWait} ${Math.ceil((state.sendUntil - now) / 1000)} ${t.seconds}`}</Notice>
+        <Notice announce="none">{`${t.emailChangeResend} · ${waitText(state.sendUntil)}`}</Notice>
       )}
       {verifyWait && state.stage === 'verify' && !state.uncertain && (
-        <Notice announce="none">{`${t.emailChangeConfirm} · ${t.accountWait} ${Math.ceil((state.verifyUntil - now) / 1000)} ${t.seconds}`}</Notice>
+        <Notice announce="none">{`${t.emailChangeConfirm} · ${waitText(state.verifyUntil)}`}</Notice>
       )}
       {state.profile && (
         <Card>

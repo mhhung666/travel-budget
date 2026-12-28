@@ -45,6 +45,18 @@ describe('message catalogs', () => {
       expect(messages.jp[key]).not.toBe(messages.en[key]);
     }
   });
+  it.each([
+    ['zh', '請等待 1 秒', '請等待 12 秒'],
+    ['zh-CN', '请等待 1 秒', '请等待 12 秒'],
+    ['jp', 'あと1秒お待ちください', 'あと12秒お待ちください'],
+    ['en', 'Please wait 1 second', 'Please wait 12 seconds'],
+  ] as const)(
+    '%s renders the remaining account wait in the correct word order',
+    (locale, one, many) => {
+      expect(formatIcuMessage(locale, messages[locale].accountWait, { count: 1 })).toBe(one);
+      expect(formatIcuMessage(locale, messages[locale].accountWait, { count: 12 })).toBe(many);
+    }
+  );
   it('formats parameterized ICU messages across locales with caching', () => {
     expect(formatIcuMessage('en', 'Day {n} · {title}', { n: 2, title: 'Flight {A}' })).toBe(
       'Day 2 · Flight {A}'

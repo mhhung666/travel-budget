@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { ApiError } from '@/api/client';
+import { messages } from '@/i18n/messages';
 import { EmailScreen } from './EmailScreen';
 const h = vi.hoisted(() => ({
   state: {
@@ -80,7 +81,7 @@ vi.mock('@/components/ui', () =>
 );
 vi.mock('@/i18n/useMessages', () => ({
   useAppLocale: () => 'en',
-  useMessages: () => new Proxy({}, { get: (_o, k) => String(k) }),
+  useMessages: () => messages.en,
 }));
 type Element = ReactElement<Record<string, unknown>>;
 function nodes(node: ReactNode): Element[] {
@@ -123,15 +124,23 @@ it('explains the confirmation wait and blocks the keyboard as well as the button
   h.state.verifyUntil = Date.now() + 2100;
   const tree = render();
   expect(
-    nodes(tree).some((item) => item.props.children === 'emailChangeConfirm · accountWait 3 seconds')
+    nodes(tree).some(
+      (item) => item.props.children === `${messages.en.emailChangeConfirm} · Please wait 3 seconds`
+    )
   ).toBe(true);
   expect(find(tree, 'email-confirm').props.disabled).toBe(true);
   expect(find(tree, 'email-send').props.disabled).toBe(false);
   (find(tree, 'email-code').props.onSubmitEditing as () => void)();
   expect(h.confirm).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(3000);
+  vi.advanceTimersByTime(2000);
+  expect(
+    nodes(render()).some(
+      (item) => item.props.children === `${messages.en.emailChangeConfirm} · Please wait 1 second`
+    )
+  ).toBe(true);
+  vi.advanceTimersByTime(1000);
   const ready = render();
-  expect(nodes(ready).some((item) => String(item.props.children).includes('accountWait'))).toBe(
+  expect(nodes(ready).some((item) => String(item.props.children).includes('Please wait'))).toBe(
     false
   );
   expect(find(ready, 'email-confirm').props.disabled).toBe(false);
@@ -152,7 +161,11 @@ it('blocks leaving while busy and warns that leaving does not cancel sent codes'
   render();
   const back = h.guard.mock.calls.at(-1)![1];
   back({ data: { action: 'BACK' } });
-  expect(h.alert).toHaveBeenCalledWith('leaveFormTitle', 'emailChangeUnsaved', expect.any(Array));
+  expect(h.alert).toHaveBeenCalledWith(
+    messages.en.leaveFormTitle,
+    messages.en.emailChangeUnsaved,
+    expect.any(Array)
+  );
   h.state.busy = true;
   back({ data: { action: 'BACK' } });
   expect(h.dispatch).not.toHaveBeenCalled();
@@ -182,11 +195,11 @@ it('a reopened empty form can explicitly invalidate previously sent codes withou
 it('explains missing approval and keeps the current-email read for recovery', () => {
   h.state.error = new ApiError('EMAIL_APPROVAL_REQUIRED');
   const tree = render();
-  expect(nodes(tree).some((node) => node.props.children === 'emailChangeApprovalRequired')).toBe(
-    true
-  );
+  expect(
+    nodes(tree).some((node) => node.props.children === messages.en.emailChangeApprovalRequired)
+  ).toBe(true);
   expect(find(tree, 'email-read')).toBeUndefined();
-  expect(find(tree, 'email-send').props.label).toBe('emailChangeResend');
+  expect(find(tree, 'email-send').props.label).toBe(messages.en.emailChangeResend);
   h.state.error = new ApiError('RESOURCE_CHANGED');
   expect(find(render(), 'email-read')).toBeDefined();
 });

@@ -11,6 +11,7 @@ import {
 } from '@/components/keyboardAccessory';
 import { Action, Copy, Notice, TextField, usePalette } from '@/components/ui';
 import { useMessages, useAppLocale } from '@/i18n/useMessages';
+import { formatIcuMessage } from '@/i18n/icu';
 import { useAuth } from './AuthProvider';
 import { AccountFlow, accountError, accountRetryAt } from './accountFlow';
 
@@ -169,16 +170,15 @@ export function AccountScreen({ mode }: { mode: 'register' | 'request' }) {
       )}
       {!!error && <Notice tone="danger">{error}</Notice>}
       {remaining > 0 && (
-        <Notice
-          tone="warning"
-          announce="none"
-        >{`${t.accountWait} ${remaining} ${t.seconds}`}</Notice>
+        <Notice tone="warning" announce="none">
+          {formatIcuMessage(locale, t.accountWait, { count: remaining })}
+        </Notice>
       )}
       {state.stage === 'confirm' && resendRemaining > 0 && (
         <Notice
           tone="warning"
           announce="none"
-        >{`${t.resendCode}: ${t.accountWait} ${resendRemaining} ${t.seconds}`}</Notice>
+        >{`${t.resendCode}: ${formatIcuMessage(locale, t.accountWait, { count: resendRemaining })}`}</Notice>
       )}
       {Platform.OS === 'web' && <Notice>{t.nativeOnly}</Notice>}
       <Action
