@@ -4,6 +4,7 @@ import { PageNavigation } from '@/components/layout/PageNavigation';
 import { usePageLoading } from '@/hooks/usePageLoading';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
 import { SettingsMenuSkeleton } from '@/components/skeletons';
+import { GuideLinks } from '@/components/home/GuideLinks';
 import { OfflineVersion } from '@/components/pwa/OfflineVersion';
 import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
 
@@ -204,6 +205,9 @@ export default function SettingsPage() {
         {tNav('logout')}
       </Button>
       {version}
+      <div className="flex flex-wrap justify-center gap-x-5 text-sm text-muted-foreground [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a:hover]:underline">
+        <GuideLinks />
+      </div>
     </div>
   );
 }

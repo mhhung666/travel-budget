@@ -50,7 +50,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const locale = await getLocale();
   // Keep the product locale key for next-intl and expose a BCP 47 language to readers.
   const language = locale === 'jp' ? 'ja' : locale === 'zh' ? 'zh-Hant' : locale;
-  const messages = await getMessages();
+  // The two long public guides render on the server. Other screens only need their link labels.
+  const { publicGuides: _guides, ...messages } = await getMessages();
   const session = await getSession();
   const cacheScope = session ? `user:${session.userId}` : 'guest';
 

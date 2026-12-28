@@ -5,6 +5,8 @@
 export const ROUTES = {
   // Public routes
   HOME: '/',
+  PRIVACY: '/privacy',
+  TERMS: '/terms',
   LOGIN: '/login',
   WEB_SESSION: '/session',
   EMAIL_CHANGE_REVIEW: '/email-change',

@@ -78,6 +78,46 @@
     "noTripsTitle": "Create a trip first",
     "noTripsDescription": "Expenses belong to a trip. After creating one, you can immediately log its first expense."
   },
+  "guideLabels": {
+    "privacy": "Privacy guide",
+    "terms": "Usage guide",
+    "draft": "Draft guide",
+    "home": "Back to home"
+  },
+  "publicGuides": {
+    "privacy": {
+      "intro": "See what information is used when you sign in, share a ledger or publish a link, and who can see it.",
+      "accountTitle": "Your account and sign-ins",
+      "account": "Your username, display name, email and password hash support sign-in, account verification and identifying trip members. The site uses cookies for sign-in and language. Session records include sign-in and expiry times. A browser and operating system label can help you recognize a device.",
+      "membersTitle": "What trip members share",
+      "members": "Trip members can see the itinerary, expenses, payers, splits and settlement. Each person sets their own budget. Check receipts and tickets for names and booking details before uploading. Photos may include the time and location where they were taken.",
+      "publicTitle": "Who can open a public link",
+      "public": "Anyone with a public trip link can view the itinerary, expenses, statistics, settlement and checklists without signing in. The public trip page excludes personal budgets, receipt attachments and members-only notes. A separate album link shows photos, captions, dates and the trip name. Maps, recaps and badges each have their own sharing options.",
+      "localTitle": "Offline data on your device",
+      "local": "Your browser may store trips you viewed, some images and expenses waiting to sync. Revoking a session blocks future authenticated access. It cannot remotely erase copies already on the device. On a shared device, check that syncing has finished before you sign out.",
+      "assistantTitle": "Connected assistants",
+      "assistant": "New MCP connections can read basic details of all your current and future trips. Other data and direct changes depend on the permissions you grant. You can review and revoke connections in assistant settings on the web. The external service may still have information it received earlier.",
+      "servicesTitle": "Files, notifications and lookups",
+      "services": "Uploads use Cloudflare R2. Resend processes the recipient address and message when email is sent. Turning on push notifications creates a device subscription. Map providers may receive search terms or the area you view. Rate lookups use currencies and dates.",
+      "metricsTitle": "Site usage and performance",
+      "metrics": "The site uses Vercel Analytics and Speed Insights to measure page views, selected interactions and loading performance. Before sending a page URL, the site removes query parameters and fragments and uses a route template or section for dynamic paths."
+    },
+    "terms": {
+      "intro": "Use this guide to check what changes when you plan a trip, record spending and split costs with others.",
+      "accountTitle": "Protect your sign-in and email",
+      "account": "Keep verification codes and approval links private. To change your email, approve the request in your current inbox, then enter the code sent to your new address. If you see an unfamiliar sign-in, enter your current password on the web sessions page to revoke that browser or app session.",
+      "sharingTitle": "Invite people and share links",
+      "sharing": "Check the recipient and role before inviting a collaborator. For read-only sharing, review the public page first. Anyone who receives the link can forward it. Ask before sharing someone else’s photos or booking details.",
+      "ledgerTitle": "Record amounts and check exchange rates",
+      "ledger": "A trip’s ledger currency is fixed when you create it. Check the original currency, rate, payer and individual shares for each expense. Changing your personal display currency leaves the ledger unchanged. Cross-currency totals are estimates. Check the original amounts if a rate is missing.",
+      "settleTitle": "Settle up",
+      "settle": "Settlement shows who owes whom based on the ledger. Recording a repayment updates the ledger only. No money is transferred. Check the recipient, currency and amount with your companions and confirm the payment was received.",
+      "offlineTitle": "Work offline and retry",
+      "offline": "On the web, you can queue expenses offline for TWD ledgers. Other ledger currencies require a connection to post expenses. Check the sync result when you reconnect. If an entry is pending, check the ledger and drafts before adding it again. Clearing browser data can remove unsynced work.",
+      "assistantTitle": "Review assistant drafts and actions",
+      "assistant": "Check the trip, dates, people and amounts before approving a draft. If you enable direct MCP actions, the assistant can add, edit or delete data within the permissions you selected without asking each time. Review the activity log and adjust permissions on the web."
+    }
+  },
   "home": {
     "example": {
       "label": "Tokyo · Sample split",

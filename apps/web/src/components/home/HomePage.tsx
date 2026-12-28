@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 import Hero from '@/components/home/Hero';
 import { SettlementExample } from './SettlementExample';
+import { GuideLinks } from './GuideLinks';
 import { HomeHelp } from './HomeHelp';
 import Features from '@/components/home/Features';
 import { LoginForm } from '@/components/login';
@@ -60,6 +61,7 @@ export default function HomePage({ redirectTo }: { redirectTo?: string }) {
           <a href="#sharing">{t('sharing')}</a>
           <a href="#faq">{t('faq')}</a>
           <a href="#account">{t('account')}</a>
+          <GuideLinks />
         </div>
       </footer>
     </div>

@@ -68,11 +68,73 @@ function pass(name) {
   console.log(`PASS ${name}`);
 }
 
+async function verifyPublicGuides(safari, home) {
+  const context = await safari.newContext({
+    ...devices['iPhone 15'],
+    viewport: { width: 320, height: 736 },
+  });
+  try {
+    const tab = await context.newPage();
+    const errors = [];
+    tab.on('pageerror', (error) => errors.push(error.message));
+    const titles = new Set();
+    for (const [locale, language] of [
+      ['zh', 'zh-Hant'],
+      ['zh-CN', 'zh-CN'],
+      ['en', 'en'],
+      ['jp', 'ja'],
+    ]) {
+      await context.addCookies([{ name: 'NEXT_LOCALE', value: locale, url: home }]);
+      await tab.goto(home);
+      const heading = async (path) => tab.locator('footer a[href="/' + path + '"]').innerText();
+      const privacy = await heading('privacy');
+      const usage = await heading('terms');
+      for (const [route, title] of [
+        ['privacy', privacy],
+        ['terms', usage],
+      ]) {
+        await tab.locator('footer a[href="/' + route + '"]').click();
+        await tab.waitForURL(home + route);
+        await tab.getByRole('heading', { name: title, level: 1, exact: true }).waitFor();
+        assert((await tab.title()).includes(title));
+        assert.equal(await tab.locator('html').getAttribute('lang'), language);
+        titles.add(title);
+        const width = await tab.evaluate(async () => {
+          document.documentElement.style.fontSize = '200%';
+          await document.fonts.ready;
+          const login = document.querySelector('header a[href="/login"]');
+          if (!login || login.getBoundingClientRect().height > 60)
+            throw new Error('Header sign-in action must fit on one line');
+          return document.documentElement.scrollWidth;
+        });
+        assert.equal(
+          width,
+          320,
+          'Guide should fit narrow screens with large type: ' + route + ' ' + locale
+        );
+        await tab.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+      }
+    }
+    assert.equal(titles.size, 8);
+    assert.deepEqual(errors, []);
+    assert.equal(
+      (await context.cookies()).some((cookie) => cookie.name === 'session'),
+      false
+    );
+    pass(
+      'WebKit guests can open the privacy and usage guides in four languages at 320px and 200% text'
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyWebKitLogin(port, password, userId, db, origin) {
   // WebKit accepts Secure cookies on localhost but not on the HTTP IP literal.
   const home = `http://localhost:${port}/`;
   const safari = await webkit.launch();
   try {
+    await verifyPublicGuides(safari, home);
     const sessionContext = await safari.newContext(devices['iPhone 15']);
     const tab = await sessionContext.newPage();
     await tab.context().addCookies([{ name: 'NEXT_LOCALE', value: 'en', url: home }]);
@@ -144,6 +206,8 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
         .waitFor();
     };
     await checkBuild();
+    await tab.locator('main a[href="/privacy"]').waitFor();
+    await tab.locator('main a[href="/terms"]').waitFor();
     const viewport = tab.viewportSize();
     await tab.setViewportSize({ width: 320, height: 736 });
     await tab.evaluate(async () => {

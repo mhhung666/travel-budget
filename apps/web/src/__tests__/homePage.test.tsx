@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -56,7 +56,17 @@ it.each([
     ]);
     expect(screen.getByText(features.plan.description)).toHaveTextContent('MCP');
     expect(screen.getByText(help.public)).toBeVisible();
-    for (const link of container.querySelectorAll<HTMLAnchorElement>('footer a')) {
+    const footer = within(container.querySelector('footer')!);
+    expect(footer.getByRole('link', { name: messages.guideLabels.privacy })).toHaveAttribute(
+      'href',
+      '/privacy'
+    );
+    expect(footer.getByRole('link', { name: messages.guideLabels.terms })).toHaveAttribute(
+      'href',
+      '/terms'
+    );
+    expect(footer.getAllByRole('link')).toHaveLength(5);
+    for (const link of container.querySelectorAll<HTMLAnchorElement>('footer a[href^="#"]')) {
       expect(document.getElementById(link.hash.slice(1))).not.toBeNull();
     }
   }
@@ -66,7 +76,7 @@ it('starts registration without submitting, clears the login password and preser
   const { container } = show();
   const user = userEvent.setup();
   const field = (id: string) => container.querySelector<HTMLInputElement>('#' + id)!;
-  await expectNoSeriousAxeViolations(container);
+  await act(() => expectNoSeriousAxeViolations(container));
   await user.type(field('username'), 'traveller');
   await user.type(field('password'), 'old-password');
   await user.click(screen.getByRole('button', { name: en.auth.register.startTrip }));
@@ -75,7 +85,7 @@ it('starts registration without submitting, clears the login password and preser
   await user.type(field('display_name'), 'Sam');
   await user.type(field('email'), 'test@example.invalid');
   await user.type(field('password'), 'a long new phrase');
-  await expectNoSeriousAxeViolations(container);
+  await act(() => expectNoSeriousAxeViolations(container));
   await user.click(screen.getByTestId('demo-start'));
   for (let i = 0; i < 4; i++) await user.click(screen.getByTestId('demo-next'));
   expect(screen.queryByRole('dialog')).toBeNull();
