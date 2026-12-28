@@ -8,10 +8,11 @@ import { JourneyDemo } from '@/features/trips/JourneyDemo';
 import { useMessages } from '@/i18n/useMessages';
 
 export function LoginScreen() {
-  const { manager, error: sessionError } = useAuth();
+  const { manager, error: sessionError, passwordChange } = useAuth();
   const t = useMessages();
   const params = useLocalSearchParams<{ username?: string; notice?: string }>();
-  const [username, setUsername] = useState(params.username ?? '');
+  const credentialNotice = params.username || params.notice ? undefined : passwordChange;
+  const [username, setUsername] = useState(params.username ?? credentialNotice?.username ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -45,10 +46,10 @@ export function LoginScreen() {
         <Title>{t.login}</Title>
         <Copy>{t.loginHint}</Copy>
         <Card>
-          {params.notice === 'passwordChanged' && (
+          {credentialNotice?.outcome === 'changed' && (
             <Notice tone="success">{t.passwordChangeDone}</Notice>
           )}
-          {params.notice === 'passwordChangeUnknown' && (
+          {credentialNotice?.outcome === 'unknown' && (
             <Notice tone="warning">{t.passwordChangeUnknown}</Notice>
           )}
           {params.notice === 'registered' && (

@@ -80,7 +80,7 @@ export class PasswordChanger {
       });
       if (!this.current()) return false;
       this.publish({ ...empty, busy: false, ending: true });
-      await this.manager.endCredentialSession(this.version);
+      await this.manager.endCredentialSession(this.version, 'changed');
       return true;
     } catch (error) {
       const definite =
@@ -106,7 +106,7 @@ export class PasswordChanger {
     this.publish({ busy: true });
     try {
       this.publish({ ...empty, busy: false, ending: true });
-      await this.manager.endCredentialSession(this.version);
+      await this.manager.endCredentialSession(this.version, 'unknown');
       return true;
     } catch (error) {
       this.publish({ error });

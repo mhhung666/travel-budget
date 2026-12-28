@@ -59,7 +59,11 @@ it('submits explicitly once, preserves password spaces, clears credentials/cache
     new_password: ' new password ',
   });
   expect(h.clear).toHaveBeenCalledOnce();
-  expect(h.manager.getSnapshot().status).toBe('signedOut');
+  expect(h.manager.getSnapshot()).toEqual({
+    status: 'signedOut',
+    user: null,
+    passwordChange: { outcome: 'changed', username: 'alice' },
+  });
   expect(h.changer.getSnapshot()).toMatchObject({
     current: '',
     password: '',
@@ -126,6 +130,10 @@ it.each(['network', '401', 'invalid', '500'])(
     expect(h.fetcher).toHaveBeenCalledTimes(2);
     expect(h.clear).not.toHaveBeenCalled();
     expect(await h.changer.reauthenticate()).toBe(true);
+    expect(h.manager.getSnapshot().passwordChange).toEqual({
+      outcome: 'unknown',
+      username: 'alice',
+    });
     expect(h.clear).toHaveBeenCalledOnce();
   }
 );
@@ -170,3 +178,12 @@ it.each(['credentials', 'cache'])(
     expect(h.fetcher.mock.calls.filter(([url]) => url.endsWith('/me/password'))).toHaveLength(1);
   }
 );
+
+it('does not retain the previous sign-out notice or username for the next login', async () => {
+  const h = await setup();
+  h.edit();
+  expect(await h.changer.submit()).toBe(true);
+  expect(h.manager.getSnapshot().passwordChange?.outcome).toBe('changed');
+  await h.manager.login('bob', 'password');
+  expect(h.manager.getSnapshot()).toEqual({ status: 'signedIn', user: bob });
+});

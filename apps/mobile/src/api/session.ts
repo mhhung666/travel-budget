@@ -12,6 +12,8 @@ export type AuthState = {
   status: 'loading' | 'signedOut' | 'signedIn' | 'local' | 'error';
   user: User | null;
   error?: unknown;
+  /** Volatile login feedback, scoped to this sign-out and never stored with credentials. */
+  passwordChange?: { outcome: 'changed' | 'unknown'; username: string };
 };
 
 /** Tokens live here, never in React Query. One refresh per client, guarded against account races. */
@@ -104,7 +106,7 @@ export class SessionManager {
       body: { refreshToken },
     });
   }
-  private async invalidate(error?: unknown) {
+  private async invalidate(error?: unknown, passwordChange?: AuthState['passwordChange']) {
     const revision = ++this.revision;
     this.session = null;
     this.publish({ status: 'loading', user: null });
@@ -120,7 +122,12 @@ export class SessionManager {
       );
       if (revision !== this.revision) return;
       if (cacheFailed) throw new ApiError('STORAGE');
-      this.publish({ status: 'signedOut', user: null, ...(error ? { error } : {}) });
+      this.publish({
+        status: 'signedOut',
+        user: null,
+        ...(error ? { error } : {}),
+        ...(passwordChange ? { passwordChange } : {}),
+      });
     } catch {
       if (revision !== this.revision) return;
       this.publish({ status: 'error', user: null, error: new ApiError('STORAGE') });
@@ -276,9 +283,9 @@ export class SessionManager {
     return this.request(path, schema, options);
   }
   /** End this captured login locally after credential change. Leaves durable drafts/journals intact. */
-  async endCredentialSession(version: number) {
-    if (version !== this.revision) throw new ApiError('CANCELLED');
-    await this.invalidate();
+  async endCredentialSession(version: number, outcome: 'changed' | 'unknown') {
+    if (version !== this.revision || !this.session) throw new ApiError('CANCELLED');
+    await this.invalidate(undefined, { outcome, username: this.session.user.username });
   }
   logout(): Promise<void> {
     if (this.logoutFlight && this.logoutRevision === this.revision) return this.logoutFlight;

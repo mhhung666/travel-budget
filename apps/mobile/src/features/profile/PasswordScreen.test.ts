@@ -89,7 +89,7 @@ beforeEach(() => {
   };
   h.submit.mockResolvedValue(false);
 });
-it('uses secure keyboard fields and next/next/done; explicit confirmation routes to login after success', async () => {
+it('uses secure keyboard fields and next/next/done; session guard alone redirects after explicit confirmation', async () => {
   const tree = render();
   for (const id of ['password-current', 'password-new', 'password-confirm'])
     expect(find(tree, id).props.secureTextEntry).toBe(true);
@@ -98,12 +98,9 @@ it('uses secure keyboard fields and next/next/done; explicit confirmation routes
   expect(find(tree, 'password-confirm').props.returnKeyType).toBe('done');
   h.submit.mockResolvedValue(true);
   (find(tree, 'password-save').props.onPress as () => void)();
-  await vi.waitFor(() =>
-    expect(h.replace).toHaveBeenCalledWith({
-      pathname: '/',
-      params: { notice: 'passwordChanged', username: 'alice' },
-    })
-  );
+  await Promise.resolve();
+  expect(h.submit).toHaveBeenCalledOnce();
+  expect(h.replace).not.toHaveBeenCalled();
 });
 it('uncertainty locks input and exposes manual login; offline blocks submission', () => {
   h.state.uncertain = true;

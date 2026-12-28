@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, AppState, type TextInputInstance } from 'react-native';
-import { router, useNavigation } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { onlineManager } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -20,7 +20,7 @@ export function PasswordScreen() {
   );
 }
 function PasswordForm() {
-  const { manager, user } = useAuth();
+  const { manager } = useAuth();
   const t = useMessages(),
     online = useOnline(),
     navigation = useNavigation();
@@ -66,11 +66,8 @@ function PasswordForm() {
       );
     }
   );
-  const login = (notice: string) =>
-    router.replace({ pathname: '/', params: { notice, username: user?.username ?? '' } });
-  const submit = async () => {
-    if (await changer.submit()) login('passwordChanged');
-  };
+  // The signed-out layout owns the redirect. A second router.replace here can
+  // race that redirect on iOS and discard the credential-change notice.
   const messages: Record<string, string> = {
     PASSWORD_OFFLINE: t.passwordChangeOffline,
     PASSWORD_MISMATCH: t.passwordMismatch,
@@ -138,7 +135,7 @@ function PasswordForm() {
           textContentType="newPassword"
           returnKeyType="done"
           onSubmitEditing={() => {
-            if (online) void submit();
+            if (online) void changer.submit();
           }}
         />
         <Action
@@ -148,7 +145,7 @@ function PasswordForm() {
           disabled={
             !online || state.uncertain || !state.current || !state.password || !state.confirmation
           }
-          onPress={() => void submit()}
+          onPress={() => void changer.submit()}
         />
       </Card>
       {state.uncertain && (
@@ -157,11 +154,7 @@ function PasswordForm() {
           variant="secondary"
           label={t.passwordChangeLogin}
           busy={state.busy}
-          onPress={() =>
-            void changer.reauthenticate().then((done) => {
-              if (done) login('passwordChangeUnknown');
-            })
-          }
+          onPress={() => void changer.reauthenticate()}
         />
       )}
     </FormPage>

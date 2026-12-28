@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import type { AuthState } from '@/api/session';
 import { ApiClient, type Fetcher } from '@/api/client';
 import { messages } from '@/i18n/messages';
 import { LoginScreen } from './LoginScreen';
@@ -13,6 +14,7 @@ const h = vi.hoisted(() => ({
   locale: 'en' as keyof typeof messages,
   os: 'ios',
   params: {} as { username?: string; notice?: string },
+  passwordChange: undefined as AuthState['passwordChange'],
   login: vi.fn(),
   push: vi.fn(),
   replace: vi.fn(),
@@ -83,7 +85,9 @@ vi.mock('@/i18n/useMessages', async () => {
   const { messages } = await import('@/i18n/messages');
   return { useMessages: () => messages[h.locale], useAppLocale: () => h.locale };
 });
-vi.mock('./AuthProvider', () => ({ useAuth: () => ({ manager: { api: h.api, login: h.login } }) }));
+vi.mock('./AuthProvider', () => ({
+  useAuth: () => ({ manager: { api: h.api, login: h.login }, passwordChange: h.passwordChange }),
+}));
 
 type Element = ReactElement<Record<string, unknown>>;
 function nodes(node: ReactNode): Element[] {
@@ -120,6 +124,7 @@ beforeEach(() => {
   h.locale = 'en';
   h.os = 'ios';
   h.params = {};
+  h.passwordChange = undefined;
   h.focused = true;
   mode = 'login';
   h.login.mockReset().mockResolvedValue(undefined);
@@ -338,4 +343,31 @@ it('verification 429 disables confirm independently and a mismatch focuses confi
   await flush();
   expect(find('account-submit').props.disabled).toBe(true);
   expect(find('account-resend').props.disabled).toBe(false);
+});
+
+it.each(['changed', 'unknown'] as const)(
+  'renders the %s password outcome from the signed-out session',
+  (outcome) => {
+    h.passwordChange = { outcome, username: 'alice' };
+    expect(find('login-username').props.value).toBe('alice');
+    expect(find('login-password').props.value).toBe('');
+    const copy = messages.en;
+    expect(nodes(render()).map((n) => n.props.children)).toContain(
+      outcome === 'changed' ? copy.passwordChangeDone : copy.passwordChangeUnknown
+    );
+  }
+);
+it('does not trust a password change success notice from a link', () => {
+  h.params = { notice: 'passwordChanged' };
+  expect(nodes(render()).map((n) => n.props.children)).not.toContain(
+    messages.en.passwordChangeDone
+  );
+});
+it('prioritizes the new registration on its own keyed login screen', () => {
+  h.params = { notice: 'registered', username: 'bob' };
+  h.passwordChange = { outcome: 'changed', username: 'alice' };
+  expect(find('login-username').props.value).toBe('bob');
+  expect(nodes(render()).map((n) => n.props.children)).not.toContain(
+    messages.en.passwordChangeDone
+  );
 });
