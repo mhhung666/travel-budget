@@ -581,13 +581,16 @@ export function SettingsMenuSkeleton() {
               </div>
             )}
             {group === 'preferences' && <Skeleton className="my-2 h-12" />}
-            {Array.from({ length: group === 'more' ? 4 : 2 }, (_, i) => (
-              <div key={i} className="flex h-12 items-center gap-[12px] px-[12px]">
-                <Skeleton className="size-[16px] shrink-0" />
-                <Skeleton className={i % 2 ? 'h-4 w-1/4' : 'h-4 w-1/3'} />
-                <Skeleton className="ml-auto size-[16px] shrink-0" />
-              </div>
-            ))}
+            {Array.from(
+              { length: group === 'more' ? 4 : group === 'accountSecurity' ? 3 : 2 },
+              (_, i) => (
+                <div key={i} className="flex h-12 items-center gap-[12px] px-[12px]">
+                  <Skeleton className="size-[16px] shrink-0" />
+                  <Skeleton className={i % 2 ? 'h-4 w-1/4' : 'h-4 w-1/3'} />
+                  <Skeleton className="ml-auto size-[16px] shrink-0" />
+                </div>
+              )
+            )}
           </Card>
         </div>
       ))}

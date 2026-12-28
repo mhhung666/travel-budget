@@ -237,7 +237,8 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     await tab.locator('#username').fill('second-fixture');
     await tab.locator('#display_name').fill('Second Tester');
     await tab.locator('#email').fill('second@example.invalid');
-    await tab.locator('#password').fill(randomBytes(24).toString('hex'));
+    const secondPassword = randomBytes(24).toString('hex');
+    await tab.locator('#password').fill(secondPassword);
     await tab.locator('form:has(#username) button[type=submit]').click();
     await tab.waitForURL(home + 'trips');
     await verifySessionChange(2);
@@ -266,15 +267,70 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     assert(before && (await tab.context().cookies(home)).some((c) => c.value === before.value));
     await previous.getByRole('button', { name: 'Check sign-in' }).click();
     await previous.waitForURL(home + 'trips');
-    assert.equal(await previous.getByText('Offline acceptance fixture', { exact: true }).count(), 0);
+    assert.equal(
+      await previous.getByText('Offline acceptance fixture', { exact: true }).count(),
+      0
+    );
     await previous.close();
     pass('WebKit retires private content in other tabs and rejects a delayed logout');
     await verifyEmailBrowser({ tab, home, origin, db, userId: second._id, mailbox });
     await verifySessionChange(2);
-    pass('WebKit email change requires separate mailbox approval and code, with no session transfer or replay');
+    pass(
+      'WebKit email change requires separate mailbox approval and code, with no session transfer or replay'
+    );
 
     await tab.getByRole('main').getByRole('button', { name: 'Back', exact: true }).click();
     await tab.waitForURL(home + 'settings');
+    const remote = await safari.newContext();
+    try {
+      await remote.addCookies([{ name: 'NEXT_LOCALE', value: 'en', url: home }]);
+      const other = await remote.newPage();
+      await other.goto(home);
+      await other.locator('#username').fill('second-fixture');
+      await other.locator('#password').fill(secondPassword);
+      await other.locator('form:has(#username) button[type=submit]').click();
+      await other.waitForURL(home + 'trips');
+
+      await tab.bringToFront();
+      await tab.locator('main a[href="/settings/sessions"]').click();
+      await tab.waitForURL(home + 'settings/sessions');
+      await tab.getByText('This browser', { exact: true }).waitFor();
+      const revoke = tab.getByRole('button', { name: /^Revoke .* session from / });
+      assert.equal(await revoke.count(), 1);
+      assert.equal(
+        await tab.evaluate(
+          async () => !!(await caches.match('/settings/sessions', { ignoreSearch: true }))
+        ),
+        false
+      );
+      await revoke.click();
+      const confirm = tab
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Revoke session', exact: true });
+      assert(await confirm.isDisabled());
+      await tab.locator('#session-password').fill(secondPassword);
+      await confirm.click();
+      await tab.getByText('The selected session has been revoked.', { exact: true }).waitFor();
+      assert.equal(await revoke.count(), 0);
+      assert.equal(
+        await db.collection('websessions').countDocuments({ user: second._id, revokedAt: null }),
+        1
+      );
+      await other.goto(home + 'settings/sessions');
+      // The protected route redirects through /login to the home form.
+      await other.waitForURL(home);
+      await other.locator('#username').waitFor();
+      assert.equal(await other.getByText('This browser', { exact: true }).count(), 0);
+      await tab.getByRole('main').getByRole('button', { name: 'Back', exact: true }).click();
+      await tab.waitForURL(home + 'settings');
+      await verifySessionChange(2);
+      pass(
+        'WebKit revokes the other browser without caching the login list or signing out this device'
+      );
+    } finally {
+      await remote.close();
+    }
+
     const assistants = tab.locator('main a[href="/settings/assistants"]');
     await assistants.waitFor();
     assert.equal(assistantReads, 0);

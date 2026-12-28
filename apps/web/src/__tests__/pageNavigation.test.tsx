@@ -167,6 +167,8 @@ it('groups security, preferences and personal pages with a single profile link a
   expect(account.getByText('@ux')).toBeVisible();
   expect(container.querySelectorAll('a[href="/settings/account"]')).toHaveLength(1);
   expect(account.getByText('password.title')).toHaveAttribute('href', ROUTES.SETTINGS_SECURITY);
+  expect(account.getByText('sessions.title')).toHaveAttribute('href', ROUTES.SETTINGS_SESSIONS);
+  expect(account.getByText('sessions.title')).toHaveAttribute('data-prefetch', 'false');
   expect(account.getByText('entry')).toHaveAttribute('href', ROUTES.SETTINGS_ASSISTANTS);
   expect(account.getByText('entry')).toHaveAttribute('data-prefetch', 'false');
   expect(account.getByText('password.title')).not.toHaveAttribute('data-prefetch', 'false');

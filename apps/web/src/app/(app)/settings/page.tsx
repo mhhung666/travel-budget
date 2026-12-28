@@ -13,6 +13,7 @@ import {
   Bell,
   ChevronRight,
   Lock,
+  MonitorSmartphone,
   LogOut,
   Medal,
   Palette,
@@ -47,12 +48,12 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function MenuLink({ icon: Icon, href, label }: { icon: LucideIcon; href: string; label: string }) {
-  // The assistants route is network-only and checks private grants. Fetch
-  // it on navigation so leaving settings cannot interrupt a speculative read.
+  // Network-only pages read private grants or logins. Avoid speculative reads.
+  const privatePage = href === ROUTES.SETTINGS_ASSISTANTS || href === ROUTES.SETTINGS_SESSIONS;
   return (
     <Link
       href={href}
-      prefetch={href === ROUTES.SETTINGS_ASSISTANTS ? false : undefined}
+      prefetch={privatePage ? false : undefined}
       className="flex min-h-12 items-center gap-[12px] rounded-lg px-[12px] py-2 text-sm font-medium transition-colors [overflow-wrap:anywhere] hover:bg-muted"
     >
       <Icon className="size-[16px] shrink-0 text-primary" aria-hidden />
@@ -151,6 +152,11 @@ export default function SettingsPage() {
           <ChevronRight className="size-[16px] shrink-0 text-muted-foreground" aria-hidden />
         </Link>
         <MenuLink icon={Lock} label={t('password.title')} href={ROUTES.SETTINGS_SECURITY} />
+        <MenuLink
+          icon={MonitorSmartphone}
+          label={t('sessions.title')}
+          href={ROUTES.SETTINGS_SESSIONS}
+        />
         <MenuLink icon={Bot} label={tAssistants('entry')} href={ROUTES.SETTINGS_ASSISTANTS} />
       </Group>
       <Group title={t('preferences')}>

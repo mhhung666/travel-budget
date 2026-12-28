@@ -69,6 +69,8 @@ const runtimeCaching: RuntimeCaching[] = [
       (isLoginRedirect(url) ||
         url.pathname === ROUTES.EMAIL_CHANGE_REVIEW ||
         url.pathname.startsWith('/oauth/') ||
+        url.pathname === ROUTES.SETTINGS_SESSIONS ||
+        url.pathname.startsWith(ROUTES.SETTINGS_SESSIONS + '/') ||
         url.pathname === '/settings/assistants' ||
         url.pathname.startsWith('/settings/assistants/') ||
         url.pathname.startsWith('/.well-known/oauth-')),
