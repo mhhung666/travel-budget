@@ -7,7 +7,8 @@ import type { ExpenseDetail, StatsExpensePage } from '@/types';
 import type { personalStatsPageSchema } from './validation';
 import { baseCurrency, ledgerOf, LedgerError } from './ledger';
 import { roundMoney } from './money';
-import { convertShare, readShareRates } from './personalSpending';
+import { convertShare, readShareRates, type LedgerShare } from './personalSpending';
+import type { ReportRates } from './reportingRates';
 import {
   decodeStatsExpenseCursor,
   encodeStatsExpenseCursor,
@@ -123,15 +124,10 @@ async function amountPage(
   return candidates;
 }
 
-export async function readStatsPage(
-  actor: string,
-  trips: Trip[],
-  ledger: Ledger | undefined,
-  options: Options
-): Promise<StatsExpensePage> {
-  const { filters = {}, sort = 'dateDesc', displayCurrency, ratesAsOf, cursor: token } = options;
+function pageScope(actor: string, trips: Trip[], options: Options) {
+  const { filters = {}, displayCurrency, ratesAsOf } = options;
   const { tripId, expenseId, category, tag, periodStart, periodEnd } = filters;
-  const scope = createHash('sha256')
+  return createHash('sha256')
     .update(
       JSON.stringify([
         actor,
@@ -151,6 +147,70 @@ export async function readStatsPage(
       ])
     )
     .digest('base64url');
+}
+
+// Reuse the authorized overview rows and its exact rates. Bound the selection
+// to a single page and match MongoDB's date / ObjectId order, including ties.
+export function newestStatsPage(
+  actor: string,
+  trips: Trip[],
+  ledger: Ledger | undefined,
+  options: Options,
+  source: {
+    rows: { date: Date; baseCurrency?: string }[];
+    details: ExpenseDetail[];
+    shares: LedgerShare[];
+    rates?: ReportRates;
+  }
+): StatsExpensePage {
+  const { rows, details, shares, rates } = source;
+  const newest: number[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const date = rows[i].date.getTime();
+    const at = newest.findIndex(
+      (j) =>
+        date > rows[j].date.getTime() ||
+        (date === rows[j].date.getTime() && details[i].id > details[j].id)
+    );
+    if (at < 0) {
+      if (newest.length < PAGE_SIZE) newest.push(i);
+    } else {
+      newest.splice(at, 0, i);
+      if (newest.length > PAGE_SIZE) newest.pop();
+    }
+  }
+  const last = newest[PAGE_SIZE - 1];
+  return {
+    ledger,
+    displayCurrency: options.displayCurrency,
+    items: newest.map((i) => ({
+      ...details[i],
+      ledger: ledgerOf(rows[i]),
+      amount: shares[i].shareAmount,
+      ...(rates ? { conversion: convertShare(shares[i], rates) } : {}),
+    })),
+    nextCursor:
+      rows.length <= PAGE_SIZE
+        ? null
+        : encodeStatsExpenseCursor({
+            sort: 'dateDesc',
+            scope: pageScope(actor, trips, options),
+            baseCurrency: ledger?.baseCurrency,
+            value: rows[last].date.toISOString(),
+            id: details[last].id,
+          }),
+  };
+}
+
+export async function readStatsPage(
+  actor: string,
+  trips: Trip[],
+  ledger: Ledger | undefined,
+  options: Options
+): Promise<StatsExpensePage> {
+  const { filters = {}, sort = 'dateDesc', displayCurrency, cursor: token } = options;
+  const { tripId, expenseId, category, tag, periodStart, periodEnd } = filters;
+  const scope = pageScope(actor, trips, options);
   const cursor = token ? decodeStatsExpenseCursor(token, sort, ledger?.baseCurrency, scope) : null;
   if (token && !cursor) throw new LedgerError('VALIDATION_ERROR');
 

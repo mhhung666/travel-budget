@@ -18,30 +18,37 @@ interface StatsExpensePageFilters {
   sort: StatsExpenseSort;
 }
 
+export function statsExpensePagesKey(options: StatsExpensePageFilters) {
+  const { startDate, endDate, filters = {}, sort } = options;
+  const { tripId, category, tag, expenseId, itemId, periodStart, periodEnd } = filters;
+
+  return [
+    'stats',
+    options.displayCurrency ?? null,
+    options.baseCurrency ?? null,
+    'expense-pages',
+    options.ratesAsOf ?? null,
+    options.offsetMinutes ?? 0,
+    startDate ?? null,
+    endDate ?? null,
+    sort,
+    tripId ?? null,
+    category ?? null,
+    tag ?? null,
+    expenseId ?? null,
+    itemId ?? null,
+    periodStart ?? null,
+    periodEnd ?? null,
+  ] as const;
+}
+
 export function useStatsExpensePages(options: StatsExpensePageFilters, enabled = true) {
   const expectedAccount = useExpectedAccount();
   const { startDate, endDate, filters = {}, sort } = options;
   const { tripId, category, tag, expenseId, itemId, periodStart, periodEnd } = filters;
 
   return useInfiniteQuery({
-    queryKey: [
-      'stats',
-      options.displayCurrency ?? null,
-      options.baseCurrency ?? null,
-      'expense-pages',
-      options.ratesAsOf ?? null,
-      options.offsetMinutes ?? 0,
-      startDate ?? null,
-      endDate ?? null,
-      sort,
-      tripId ?? null,
-      category ?? null,
-      tag ?? null,
-      expenseId ?? null,
-      itemId ?? null,
-      periodStart ?? null,
-      periodEnd ?? null,
-    ],
+    queryKey: statsExpensePagesKey(options),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }): Promise<StatsExpensePage> => {
       const result = await getStatsExpensePage(

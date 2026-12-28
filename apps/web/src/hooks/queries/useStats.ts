@@ -3,9 +3,10 @@
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
 import { queryAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type InfiniteData } from '@tanstack/react-query';
 import { getStats } from '@/actions';
-import type { StatsData } from '@/types';
+import { statsExpensePagesKey } from './useStatsExpensePages';
+import type { StatsData, StatsExpensePage } from '@/types';
 import { statsKey, type StatsFilters } from './keys';
 
 /**
@@ -23,7 +24,7 @@ export function useStats(filters: StatsFilters, enabled = true) {
   const { tripId, category, tag, expenseId, itemId } = timelineFilters;
   return useQuery({
     queryKey: statsKey(filters),
-    queryFn: async (): Promise<StatsData> => {
+    queryFn: async ({ client, signal }): Promise<StatsData> => {
       const result = await getStats(
         {
           offsetMinutes,
@@ -36,7 +37,33 @@ export function useStats(filters: StatsFilters, enabled = true) {
         },
         expectedAccount
       );
-      return unwrapActionResult(result);
+      const { firstExpensePage, ...overview } = unwrapActionResult(result);
+      // Only the unfiltered newest page is included. Seed the exact infinite
+      // query before revealing the summary, never a new account, sort or range.
+      if (firstExpensePage && !signal.aborted) {
+        const key = statsExpensePagesKey({
+          baseCurrency: filters.baseCurrency,
+          displayCurrency: filters.displayCurrency,
+          startDate,
+          endDate,
+          ratesAsOf: overview.report?.ratesAsOf,
+          offsetMinutes: overview.report?.offsetMinutes,
+          sort: 'dateDesc',
+        });
+        const state = client.getQueryState<InfiniteData<StatsExpensePage>>(key);
+        if (
+          state?.fetchStatus !== 'fetching' &&
+          (!state?.data ||
+            state.data.pages.length <= 1 ||
+            state.data.pages[0].nextCursor !== firstExpensePage.nextCursor)
+        ) {
+          client.setQueryData<InfiniteData<StatsExpensePage>>(key, {
+            pages: [firstExpensePage],
+            pageParams: [undefined],
+          });
+        }
+      }
+      return overview;
     },
     // Never show old figures for another unit or another date range.
     placeholderData: (previous, query) =>

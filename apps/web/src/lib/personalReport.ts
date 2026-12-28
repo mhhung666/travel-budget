@@ -14,7 +14,7 @@ import { generateStatsInsights, STATS_INSIGHT_RULE_VERSION } from './statsInsigh
 import { aggregateTimeline, resolveTimelineInterval } from './histogram';
 import { localReportDay, previousYearRange } from '@travel-budget/contracts';
 import { personalShare, projectShares, readShareRates } from './personalSpending';
-import { readStatsPage } from './readStatsPage';
+import { readStatsPage, newestStatsPage } from './readStatsPage';
 import type { personalStatsSchema, personalStatsPageSchema } from './validation';
 type GetStatsOptions = z.infer<typeof personalStatsSchema>;
 
@@ -171,7 +171,8 @@ function aggregatePersonalStats(
 /** Called after Web session or v2 bearer validation with parsed, account-independent options. */
 export async function readPersonalReport(
   userId: string,
-  options: GetStatsOptions
+  options: GetStatsOptions,
+  { includeNewest = false } = {}
 ): Promise<StatsData> {
   const {
     startDate,
@@ -291,8 +292,25 @@ export async function readPersonalReport(
           totalAmount: 0,
           totalCount: 0,
         };
+  const firstExpensePage =
+    includeNewest && expenses.length && !Object.values(timelineFilters).some(Boolean)
+      ? newestStatsPage(
+          userId,
+          selectedTrips,
+          ledger,
+          {
+            startDate,
+            endDate,
+            displayCurrency,
+            ratesAsOf: report?.ratesAsOf,
+            offsetMinutes: report?.offsetMinutes,
+          },
+          { rows: expenses, details: current.details, shares, rates }
+        )
+      : undefined;
   await verifyPersonalMembership(userId, tripIds);
   return {
+    ...(firstExpensePage ? { firstExpensePage } : {}),
     ledger,
     report,
     currencies,

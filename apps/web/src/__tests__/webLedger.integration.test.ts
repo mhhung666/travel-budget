@@ -862,6 +862,12 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
       ratesAsOf: result.data.report!.ratesAsOf,
       filters: { tripId: trip.toString() },
     };
+    const initial = await getStatsExpensePage({
+      displayCurrency: 'TWD',
+      ratesAsOf: query.ratesAsOf,
+    });
+    if (!initial.success) throw new Error(initial.error);
+    expect(result.data.firstExpensePage).toEqual(initial.data);
     expect(await getStatsExpensePage(query)).toMatchObject({
       success: true,
       data: {
@@ -992,6 +998,7 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
         const page = await getStatsExpensePage({ ...query, sort, cursor });
         if (!page.success) throw new Error(page.error);
         const { items, nextCursor } = page.data;
+        if (sort === 'dateDesc' && !cursor) expect(result.data.firstExpensePage).toEqual(page.data);
         expect(items.length).toBe(ids.length === 40 ? 5 : 20);
         ids.push(...items.map((item) => item.id));
         amounts.push(...items.map((item) => item.conversion!.displayAmount!));
@@ -1033,6 +1040,12 @@ describe.skipIf(!uri || !optIn)('B2 Web with an owned replica-set database', () 
       success: true,
       data: { totalAmount: 100, ledger: { baseCurrency: 'TWD' } },
     });
+    const exact = await getStatsExpensePage({ baseCurrency: 'USD' });
+    if (!usd.success || !exact.success) throw new Error('expected a USD ledger');
+    expect(usd.data.firstExpensePage).toEqual(exact.data);
+    const filtered = await getStats({ baseCurrency: 'USD', timelineFilters: { tag: 'keep' } });
+    if (!filtered.success) throw new Error(filtered.error);
+    expect(filtered.data).not.toHaveProperty('firstExpensePage');
     const page = await getStatsExpensePage({ baseCurrency: 'USD', sort: 'amountDesc' });
     expect(page.success).toBe(true);
     if (!page.success) throw new Error(page.error);

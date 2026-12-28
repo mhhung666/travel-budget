@@ -100,6 +100,8 @@ export interface StatsInsight {
 }
 
 export interface StatsData {
+  /** Bounded Web response only. Cached separately with the other expense pages. */
+  firstExpensePage?: StatsExpensePage;
   currencies?: string[];
   ledger?: Ledger;
   report?: PersonalReport;

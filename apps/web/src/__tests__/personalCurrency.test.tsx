@@ -49,10 +49,28 @@ vi.mock('@/components/stats', () => ({
   StatsDashboard: ({
     baseCurrency,
     onLedgerChange,
+    onPresetChange,
+    expenseDetails,
+    onLoadMoreExpenseDetails,
+    expenseDetailsHasNextPage,
+    onExpenseSortChange,
   }: {
     baseCurrency?: string;
     onLedgerChange: (code?: string) => void;
-  }) => <button onClick={() => onLedgerChange()}>{baseCurrency ?? 'all'}</button>,
+    onPresetChange: (preset: 'all') => void;
+    expenseDetails: { id: string }[];
+    onLoadMoreExpenseDetails: () => void;
+    expenseDetailsHasNextPage: boolean;
+    onExpenseSortChange: (sort: 'amountDesc') => void;
+  }) => (
+    <>
+      <button onClick={() => onLedgerChange()}>{baseCurrency ?? 'all'}</button>
+      <button onClick={() => onPresetChange('all')}>all dates</button>
+      <button onClick={() => onExpenseSortChange('amountDesc')}>highest</button>
+      {expenseDetailsHasNextPage && <button onClick={onLoadMoreExpenseDetails}>next</button>}
+      <output>{expenseDetails.map((item) => item.id).join(',')}</output>
+    </>
+  ),
 }));
 let client: QueryClient;
 const actor = { id: 'alice', preferred_currency: 'USD' };
@@ -290,6 +308,77 @@ it.each(['summary', 'details'])(
     await waitFor(() => expect(screen.queryByRole('button', { name: 'all' })).toBeNull());
   }
 );
+
+it('shows the first rows with the summary on a date switch and only loads distinct continuations or sorts', async () => {
+  client.setDefaultOptions({ queries: { staleTime: 30000, retry: false } });
+  const overview = (id: string, ratesAsOf: number) => ({
+    success: true,
+    data: {
+      totalExpenses: 21,
+      report: { displayCurrency: 'USD', ratesAsOf, offsetMinutes: 480, status: 'complete' },
+      firstExpensePage: { items: [{ id }], nextCursor: id + '-more' },
+    },
+  });
+  h.stats
+    .mockResolvedValueOnce(overview('new', 101))
+    .mockResolvedValueOnce(overview('history', 102));
+  h.page.mockResolvedValueOnce({
+    success: true,
+    data: { items: [{ id: 'older' }], nextCursor: null },
+  });
+  view(<StatsPage />);
+  expect(await screen.findByText('new')).toBeVisible();
+  fireEvent.click(screen.getByText('all dates'));
+  expect(await screen.findByText('history')).toBeVisible();
+  expect(screen.queryByText('new')).toBeNull();
+  expect(h.page).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('next'));
+  expect(await screen.findByText('history,older')).toBeVisible();
+  expect(h.page).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      startDate: undefined,
+      endDate: undefined,
+      ratesAsOf: 102,
+      offsetMinutes: 480,
+      cursor: 'history-more',
+      sort: 'dateDesc',
+    }),
+    actor.id
+  );
+  fireEvent.click(screen.getByText('highest'));
+  await waitFor(() => expect(h.page).toHaveBeenCalledTimes(2));
+  expect(h.page).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      ratesAsOf: 102,
+      cursor: undefined,
+      sort: 'amountDesc',
+    }),
+    actor.id
+  );
+  expect(screen.queryByText('history,older')).toBeNull();
+});
+
+it('does not seed expense pages from an abandoned account read', async () => {
+  const pending = Promise.withResolvers<unknown>();
+  h.stats.mockReturnValueOnce(pending.promise);
+  const open = view(<StatsPage />);
+  await waitFor(() => expect(h.stats).toHaveBeenCalledOnce());
+  open.unmount();
+  await act(async () =>
+    pending.resolve({
+      success: true,
+      data: {
+        totalExpenses: 1,
+        firstExpensePage: { items: [{ id: 'old-user' }], nextCursor: null },
+      },
+    })
+  );
+  const pages = client.getQueriesData({
+    predicate: ({ queryKey }) => queryKey[3] === 'expense-pages',
+  });
+  expect(pages.every(([, data]) => !data)).toBe(true);
+  expect(h.page).not.toHaveBeenCalled();
+});
 
 it('keeps bookmarked ledger filters separate from account reporting and passes the overview cutoff to pages', async () => {
   window.history.replaceState(null, '', '/stats?currency=JPY&preset=all&category=food');

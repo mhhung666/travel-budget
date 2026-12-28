@@ -53,7 +53,10 @@ export const getLedgerStats = withAuth(
     if (mismatch) return mismatch;
     const parsed = personalStatsSchema.parse(options);
     try {
-      return { success: true, data: await readPersonalReport(session.userId, parsed) };
+      return {
+        success: true,
+        data: await readPersonalReport(session.userId, parsed, { includeNewest: true }),
+      };
     } catch (error) {
       const failure = ledgerActionFailure(error);
       if (failure) return failure;
