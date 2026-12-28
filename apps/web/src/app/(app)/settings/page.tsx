@@ -47,9 +47,12 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function MenuLink({ icon: Icon, href, label }: { icon: LucideIcon; href: string; label: string }) {
+  // The assistants route is network-only and checks private grants. Fetch
+  // it on navigation so leaving settings cannot interrupt a speculative read.
   return (
     <Link
       href={href}
+      prefetch={href === ROUTES.SETTINGS_ASSISTANTS ? false : undefined}
       className="flex min-h-12 items-center gap-[12px] rounded-lg px-[12px] py-2 text-sm font-medium transition-colors [overflow-wrap:anywhere] hover:bg-muted"
     >
       <Icon className="size-[16px] shrink-0 text-primary" aria-hidden />

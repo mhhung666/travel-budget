@@ -79,6 +79,7 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     const errors = [];
     const documents = [];
     const changes = [];
+    let assistantReads = 0;
     const sessionUrl = new URL('/session', home).href;
     const verifySessionChange = async (index) => {
       assert.deepEqual(errors, []);
@@ -104,6 +105,8 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     tab.on('request', (request) => {
       if (request.isNavigationRequest()) documents.push(request.url());
       if (request.method() === 'POST' && request.url() === sessionUrl) changes.push(request);
+      if (request.method() === 'GET' && new URL(request.url()).pathname === '/settings/assistants')
+        assistantReads++;
     });
     await tab.locator('#username').fill('offline-fixture');
     await tab.locator('#password').fill(password);
@@ -223,6 +226,7 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     await tab.getByRole('button', { name: 'Logout', exact: true }).first().click();
     await tab.locator('#username').waitFor();
     await verifySessionChange(1);
+    assert.equal(assistantReads, 0, 'Opening settings must not fetch private assistant grants');
     assert(!(await tab.context().cookies(home)).some((cookie) => cookie.name === 'session'));
     assert.equal(await tab.evaluate(async () => !!(await caches.match('/trips'))), false);
     await previous.getByText('Your sign-in has changed', { exact: true }).waitFor();
@@ -268,6 +272,24 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     await verifyEmailBrowser({ tab, home, origin, db, userId: second._id, mailbox });
     await verifySessionChange(2);
     pass('WebKit email change requires separate mailbox approval and code, with no session transfer or replay');
+
+    await tab.getByRole('main').getByRole('button', { name: 'Back', exact: true }).click();
+    await tab.waitForURL(home + 'settings');
+    const assistants = tab.locator('main a[href="/settings/assistants"]');
+    await assistants.waitFor();
+    assert.equal(assistantReads, 0);
+    await assistants.click();
+    await tab.waitForURL(home + 'settings/assistants');
+    await tab.getByRole('heading', { name: 'Connected AI assistants', exact: true }).waitFor();
+    assert(assistantReads > 0);
+    assert.equal(
+      await tab.evaluate(
+        async () => !!(await caches.match('/settings/assistants', { ignoreSearch: true }))
+      ),
+      false
+    );
+    await verifySessionChange(2);
+    pass('WebKit opens assistant permissions on demand without caching the private response');
   } finally {
     await safari.close();
   }

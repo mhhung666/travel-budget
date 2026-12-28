@@ -1,4 +1,4 @@
-import { use, useState, Suspense } from 'react';
+import { use, useState, Suspense, type ComponentProps } from 'react';
 import {
   act,
   cleanup,
@@ -16,7 +16,9 @@ import { ROUTES } from '@/constants/routes';
 const mocks = vi.hoisted(() => ({ push: vi.fn(), user: vi.fn(), online: true }));
 vi.mock('@/i18n/navigation', () => ({
   useRouter: () => ({ push: mocks.push }),
-  Link: 'a',
+  Link: ({ prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean }) => (
+    <a {...props} data-prefetch={prefetch} />
+  ),
 }));
 vi.mock('@/components/settings/CurrencyPreferenceRow', () => ({
   CurrencyPreferenceRow: () => <span>currency</span>,
@@ -166,6 +168,8 @@ it('groups security, preferences and personal pages with a single profile link a
   expect(container.querySelectorAll('a[href="/settings/account"]')).toHaveLength(1);
   expect(account.getByText('password.title')).toHaveAttribute('href', ROUTES.SETTINGS_SECURITY);
   expect(account.getByText('entry')).toHaveAttribute('href', ROUTES.SETTINGS_ASSISTANTS);
+  expect(account.getByText('entry')).toHaveAttribute('data-prefetch', 'false');
+  expect(account.getByText('password.title')).not.toHaveAttribute('data-prefetch', 'false');
   const preferences = within(screen.getByRole('region', { name: 'preferences' }));
   expect(preferences.getByText('currency')).toBeVisible();
   expect(preferences.getByText('notifications.title')).toHaveAttribute(
