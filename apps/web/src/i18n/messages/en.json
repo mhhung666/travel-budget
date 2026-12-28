@@ -2879,9 +2879,10 @@
     }
   },
   "pwa": {
+    "offlineVersion": "Offline assets v{version} · {build}",
     "updateDownloading": "Downloading update…",
     "updateTitle": "Update available",
-    "updateDescription": "Reload to get the latest features and fixes.",
+    "updateDescription": "The page will reload to use the new offline assets. The web version may stay the same.",
     "updateAction": "Update",
     "updateApplying": "Applying update…",
     "updateDeferred": "This page won’t reload automatically so you can keep editing. Save your work in each tab, then close all Travel Budget tabs and reopen the app.",

@@ -2868,9 +2868,10 @@
     }
   },
   "pwa": {
-    "updateDownloading": "正在下载新版本…",
-    "updateTitle": "有新版本可用",
-    "updateDescription": "更新后即可使用最新功能与修正。",
+    "offlineVersion": "离线资源 v{version} · {build}",
+    "updateDownloading": "正在下载更新…",
+    "updateTitle": "有更新可用",
+    "updateDescription": "应用离线资源后会重新加载。网页版本号可能保持不变。",
     "updateAction": "更新",
     "updateApplying": "正在应用更新…",
     "updateDeferred": "为保留当前内容，此页面不会自动重新加载。请先保存各标签页的内容，再关闭所有旅行记账标签页并重新打开。",

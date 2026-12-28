@@ -4,6 +4,7 @@ import { PageNavigation } from '@/components/layout/PageNavigation';
 import { usePageLoading } from '@/hooks/usePageLoading';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { SettingsMenuSkeleton } from '@/components/skeletons';
+import { OfflineVersion } from '@/components/pwa/OfflineVersion';
 import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
 
 import {
@@ -168,8 +169,9 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <p className="mt-6 text-center text-xs text-muted-foreground">
+      <p className="mt-6 text-center text-xs text-muted-foreground [overflow-wrap:anywhere]">
         {t('version', { version: process.env.APP_VERSION ?? 'dev' })}
+        <OfflineVersion />
       </p>
     </div>
   );

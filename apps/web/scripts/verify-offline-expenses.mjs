@@ -126,6 +126,10 @@ async function verifyWebKitLogin(port, password, userId, db) {
 
     await tab.locator('.app-tabs a[href="/settings"]').click();
     await tab.waitForURL(home + 'settings');
+    const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+    const build = (await readFile('.next/BUILD_ID', 'utf8')).trim().slice(0, 8);
+    await tab.getByText(`Offline assets v${version} · ${build}`, { exact: true }).waitFor();
+    pass('WebKit settings identify the controlling offline build');
     await tab.getByRole('button', { name: 'Logout', exact: true }).first().click();
     await tab.locator('#username').waitFor();
     await verifySessionChange(1);

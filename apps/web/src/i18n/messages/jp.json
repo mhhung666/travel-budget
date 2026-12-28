@@ -2868,9 +2868,10 @@
     }
   },
   "pwa": {
-    "updateDownloading": "新しいバージョンをダウンロード中…",
-    "updateTitle": "新しいバージョンがあります",
-    "updateDescription": "更新すると最新の機能と修正が利用できます。",
+    "offlineVersion": "オフライン用ファイル v{version} · {build}",
+    "updateDownloading": "更新をダウンロード中…",
+    "updateTitle": "更新があります",
+    "updateDescription": "オフライン用ファイルを更新してページを再読み込みします。Web 版のバージョン番号が変わらない場合もあります。",
     "updateAction": "更新",
     "updateApplying": "更新を適用しています…",
     "updateDeferred": "編集中の内容を保護するため、このページは自動で再読み込みされません。各タブで内容を保存し、旅行家計簿のすべてのタブを閉じてから、もう一度開いてください。",

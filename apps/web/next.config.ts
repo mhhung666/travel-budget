@@ -60,6 +60,17 @@ const nextConfig: NextConfig = {
   env: {
     APP_VERSION: packageJson.version,
   },
+  webpack(config, { buildId, isServer, webpack }) {
+    if (!isServer) {
+      // Two builds of the same app version can ship different offline assets.
+      config.plugins.push(
+        new webpack.DefinePlugin({
+          'self.__OFFLINE_BUILD': JSON.stringify(buildId.slice(0, 8)),
+        })
+      );
+    }
+    return config;
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

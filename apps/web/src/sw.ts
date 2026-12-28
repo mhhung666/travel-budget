@@ -37,6 +37,7 @@ import {
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
     __SW_MANIFEST: (PrecacheEntry | string)[] | undefined;
+    __OFFLINE_BUILD: string;
   }
 }
 
@@ -195,9 +196,13 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 使用者在更新提示（SwUpdateToast）按下「更新」→ 讓 waiting 的新 SW 立即接管。
 self.addEventListener('message', (event) => {
-  if ((event.data as { type?: string } | undefined)?.type === 'SKIP_WAITING') {
+  const type = (event.data as { type?: string } | undefined)?.type;
+  if (type === 'GET_OFFLINE_BUILD') {
+    // Reply only to the requesting page's port. Never read from the network
+    // or a cache that another deployment might have already updated.
+    event.ports[0]?.postMessage({ version: process.env.APP_VERSION, build: self.__OFFLINE_BUILD });
+  } else if (type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
 });
