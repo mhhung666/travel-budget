@@ -16,7 +16,7 @@ const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 // Domain-separated signing key prevents a mobile JWT from being used as a Web cookie.
 const key = () => createHmac('sha256', getEnv().JWT_SECRET).update(ISSUER).digest();
-const credentialHash = (passwordHash: string) =>
+export const mobileCredentialHash = (passwordHash: string) =>
   createHmac('sha256', key()).update(passwordHash).digest('hex');
 const dto = (user: {
   _id: { toString(): string };
@@ -79,7 +79,7 @@ async function activeSession(sid: string, userId: string) {
   const user = await User.findById(userId).select(
     'username displayName password isVirtual authVersion'
   );
-  if (!user || user.isVirtual || credentialHash(user.password) !== session.credentialHash) {
+  if (!user || user.isVirtual || mobileCredentialHash(user.password) !== session.credentialHash) {
     await MobileSession.updateOne({ _id: sid }, { $set: { revokedAt: new Date() } });
     throw new ApiError(401, 'UNAUTHORIZED');
   }
@@ -112,7 +112,7 @@ export async function loginMobile(username: string, password: string, source?: s
     _id: id,
     user: user._id,
     refreshHash: hash(result.refreshToken),
-    credentialHash: credentialHash(user.password),
+    credentialHash: mobileCredentialHash(user.password),
     expiresAt,
   });
   return result;

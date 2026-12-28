@@ -13,6 +13,7 @@ const suites = [
   'accountEntry',
   'accountPassword',
   'accountProfile',
+  'accountSessions',
   'avatarWrite',
   'budgetRead',
   'expenseMaintenance',

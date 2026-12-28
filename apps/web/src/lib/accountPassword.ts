@@ -10,15 +10,14 @@ export class AccountPasswordError extends Error {
     super(code);
   }
 }
-/** One authenticated actor, rolling quota and compare-and-swap. Never stores/logs raw passwords. */
-export async function changeAccountPassword(
+// Share the rolling password attempt budget with sensitive account operations.
+// Callers must compare the checked hash again at the write, never return it as a DTO.
+export async function verifyAccountPassword(
   db: mongo.Db,
   actor: string,
-  raw: unknown,
+  current: string,
   context: AccountContext
 ) {
-  const parsed = passwordChangeInput.safeParse(raw);
-  if (!parsed.success) throw new AccountPasswordError('VALIDATION_ERROR');
   if (!/^[a-f\d]{24}$/i.test(actor)) throw new AccountPasswordError('NOT_FOUND');
   await claimAccountLimit(
     db,
@@ -41,12 +40,32 @@ export async function changeAccountPassword(
     { projection: { password: 1 } }
   );
   if (!user) throw new AccountPasswordError('NOT_FOUND');
-  if (!(await bcrypt.compare(parsed.data.current_password, user.password)))
+  if (!(await bcrypt.compare(current, user.password)))
     throw new AccountPasswordError('INVALID_CURRENT_PASSWORD');
+  return user.password;
+}
+
+/** One authenticated actor, rolling quota and compare-and-swap. Never stores/logs raw passwords. */
+export async function changeAccountPassword(
+  db: mongo.Db,
+  actor: string,
+  raw: unknown,
+  context: AccountContext
+) {
+  const parsed = passwordChangeInput.safeParse(raw);
+  if (!parsed.success) throw new AccountPasswordError('VALIDATION_ERROR');
+  const checkedPassword = await verifyAccountPassword(
+    db,
+    actor,
+    parsed.data.current_password,
+    context
+  );
+  const users = db.collection('users');
+  const _id = new mongo.ObjectId(actor);
   const password = await bcrypt.hash(parsed.data.new_password, 10);
   // Concurrent reset/change cannot overwrite a newer password; the same atomic update revokes cookies.
   const result = await users.updateOne(
-    { _id, isVirtual: { $ne: true }, password: user.password },
+    { _id, isVirtual: { $ne: true }, password: checkedPassword },
     {
       $set: { password },
       $inc: { authVersion: 1 },
