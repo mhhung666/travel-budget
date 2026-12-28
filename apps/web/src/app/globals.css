@@ -503,6 +503,16 @@
   /* A narrow reading area at larger text sizes needs the full viewport for
      the active row. Let the navigation scroll with the document. */
   @container trip (max-width: 19rem) {
+    /* The icon and disclosure arrow only occupy the first row. Give the
+       amount and any original currency the full second row at large text. */
+    @media (width < 640px) {
+      .trip-space .expense-row-amount {
+        grid-column: 1 / -1;
+        justify-self: end;
+        justify-content: flex-end;
+      }
+    }
+
     .trip-space .trip-space-header,
     .trip-space .itinerary-day-nav,
     .trip-space .trip-batch-bar {

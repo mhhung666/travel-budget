@@ -1273,6 +1273,20 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await page.locator(`a[href="/trips/${hashCode}/expenses"]:visible`).first().press('Enter');
   const filters = page.getByRole('button', { name: messages.expense.filters, exact: true });
   await filters.waitFor();
+  const amountInRow = page
+    .getByRole('button', { name: /東京夜航/ })
+    .getByText('NT$100', { exact: true });
+  assert(
+    await amountInRow.evaluate((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      const bounds = text.getBoundingClientRect();
+      const row = el.closest('button').getBoundingClientRect();
+      const lines = new Set([...text.getClientRects()].map((rect) => Math.round(rect.top)));
+      return lines.size === 1 && bounds.left >= row.left && bounds.right <= row.right;
+    }),
+    'Keep the expense amount on one line inside its row'
+  );
   assert(
     await page.locator('#expense-search').evaluate((el) => {
       const header = document.querySelector('.trip-space-header');

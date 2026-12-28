@@ -112,7 +112,7 @@ export default function ExpenseListItem({
           </span>
         </span>
 
-        <span className="min-w-0 text-right max-sm:col-start-2 max-sm:row-start-2 max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2">
+        <span className="expense-row-amount min-w-0 text-right max-sm:col-start-2 max-sm:row-start-2 max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2">
           <span className="block font-semibold tabular-nums text-primary">
             {formatCurrency(expense.amount, baseCurrency, locale)}
           </span>

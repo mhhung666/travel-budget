@@ -69,7 +69,7 @@ function ExpenseRowSkeleton() {
         <Skeleton className="h-5 w-2/3" />
         <Skeleton className="h-3 w-1/3" />
       </div>
-      <Skeleton className="col-start-2 h-6 w-20 max-w-full sm:col-start-3" />
+      <Skeleton className="expense-row-amount col-start-2 h-6 w-20 max-w-full sm:col-start-3" />
     </li>
   );
 }
