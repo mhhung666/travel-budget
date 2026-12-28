@@ -161,7 +161,7 @@ export async function verifyItineraryLedgerBrowser({
   }
 
   await checkTripRevalidation(browser, origin, session, db, userId, now);
-  pass('A delayed return to saved trips preserves both counts until the replacement list arrives');
+  pass('Saved trip counts update together and a failed refresh survives the next offline reload');
   await checkOfflineBooking(browser, origin, session, fixture, now, eventually);
   pass(
     'P13/P14 offline wallet, departure time, sticky header and text exports without booking codes'
@@ -556,6 +556,39 @@ async function checkTripRevalidation(browser, origin, session, db, user, now) {
       'Trips (' + (total - 1) + ')',
       'Archived (' + (archived + 1) + ')',
     ]);
+
+    // Warm the document under the real worker. Simulate a connection that
+    // drops POSTs before the browser notices it went offline.
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.reload();
+    const current = page.getByRole('tab', { name: 'Trips (' + (total - 1) + ')', exact: true });
+    await current.waitFor();
+    await page.waitForFunction(async () => !!(await caches.match('/trips')));
+    await page.waitForLoadState('networkidle');
+    await page.route(url, (route) =>
+      route.request().method() === 'POST' ? route.abort('failed') : route.continue()
+    );
+    await page.clock.setSystemTime(now + 120_000);
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    );
+    await page.getByText('Update failed. Showing the last successfully loaded data.').waitFor();
+    await page.unrouteAll({ behavior: 'wait' });
+    // Flush the one-second IndexedDB throttle after the failed refresh.
+    await page.clock.fastForward(1500);
+    await context.setOffline(true);
+    const network = await context.newCDPSession(page);
+    await network.send('Network.overrideNetworkState', {
+      offline: true,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+    await page.reload();
+    await page.getByText('You are offline. Showing saved data.').first().waitFor();
+    await current.waitFor();
+    assert.equal(await cards.count(), total - 1);
+    assert.equal(await card.count(), 0);
   } finally {
     await context.close();
     await trips.deleteMany({ _id: { $in: rows.map((row) => row._id) } });

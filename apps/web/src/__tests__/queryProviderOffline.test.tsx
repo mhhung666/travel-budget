@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkTabAccount } from '@/lib/sessionChange';
+import { ActionQueryError } from '@/lib/actionQuery';
 import { QueryProvider, useQueryPersistenceControls } from '@/components/providers/QueryProvider';
 import { useExpenseMutations } from '@/hooks/queries/useExpenseMutations';
 import { tripKeys } from '@/hooks/queries/keys';
@@ -18,7 +19,12 @@ import {
   expenseOutboxQueryKey,
   type ExpenseOutbox,
 } from '@/lib/expenseOutbox';
-import { createQueryPersister, getQueryPersistKey, PERSIST_BUSTER } from '@/lib/queryPersister';
+import {
+  createQueryPersister,
+  getQueryPersistKey,
+  PERSIST_BUSTER,
+  PERSIST_MAX_AGE,
+} from '@/lib/queryPersister';
 import type { TripShell } from '@/types';
 import { buildOptimisticExpense } from '@/lib/optimisticExpense';
 
@@ -113,6 +119,99 @@ describe('QueryProvider offline startup', () => {
       expect(view.queryByText('Private account')).toBeNull();
     } finally {
       view.unmount();
+    }
+  });
+
+  it.each([
+    [new TypeError('Failed to fetch'), true],
+    [new TypeError('Load failed'), true],
+    [new TypeError('NetworkError when attempting to fetch resource.'), true],
+    [new TypeError('Cannot read properties of undefined'), false],
+    [new ActionQueryError('UNAUTHORIZED', 'UNAUTHORIZED'), false],
+    [new ActionQueryError('FORBIDDEN', 'FORBIDDEN'), false],
+    [new ActionQueryError('Failed to fetch', 'INTERNAL_ERROR'), false],
+  ] as const)(
+    'saves the last good trips only after a transport failure (%s)',
+    async (error, keep) => {
+      const mounted = renderHook(useProbe, { wrapper });
+      try {
+        await waitFor(() => expect(mounted.result.current.restoring).toBe(false));
+        const { client } = mounted.result.current;
+        const data = [{ id: 'last-list', name: 'Saved trip' }];
+        const updatedAt = Date.now() - 120000;
+        client.setQueryData(tripKeys.list, data, { updatedAt });
+        Object.assign(error, { privateDiagnostic: 'never persist this' });
+        await expect(
+          client.fetchQuery({
+            queryKey: tripKeys.list,
+            retry: false,
+            staleTime: 0,
+            queryFn: async () => {
+              throw error;
+            },
+          })
+        ).rejects.toBe(error);
+        // Force a flush after the error (not just the earlier successful read).
+        client.setQueryData(['after-trip-failure'], 1);
+        await waitFor(() => expect(storage.get(persistKey)).toContain('after-trip-failure'), {
+          timeout: 3000,
+        });
+        const restored = await createQueryPersister(scope).restoreClient();
+        const saved = restored?.clientState.queries.find((row) => row.queryKey[0] === 'trips');
+        if (keep) {
+          expect(saved?.state).toMatchObject({
+            data,
+            dataUpdatedAt: updatedAt,
+            status: 'success',
+            isInvalidated: true,
+            error: null,
+            fetchFailureReason: null,
+            fetchStatus: 'idle',
+          });
+        } else expect(saved).toBeUndefined();
+        expect(storage.get(persistKey)).not.toContain('never persist this');
+        expect(client.getQueryState(tripKeys.list)).toMatchObject({ status: 'error', error });
+        const other = await createQueryPersister('user:another').restoreClient();
+        expect(other?.clientState.queries.some((row) => row.queryKey[0] === 'trips')).toBe(false);
+      } finally {
+        mounted.unmount();
+      }
+    }
+  );
+
+  it('does not extend an expired trip list or carry a transport error without data', async () => {
+    const mounted = renderHook(useProbe, { wrapper });
+    try {
+      await waitFor(() => expect(mounted.result.current.restoring).toBe(false));
+      const { client } = mounted.result.current;
+      const read = () =>
+        client.fetchQuery({
+          queryKey: tripKeys.list,
+          retry: false,
+          staleTime: 0,
+          queryFn: async () => {
+            throw new TypeError('Load failed');
+          },
+        });
+      await expect(read()).rejects.toThrow('Load failed');
+      client.setQueryData(['after-empty-read'], 1);
+      await waitFor(() => expect(storage.get(persistKey)).toContain('after-empty-read'), {
+        timeout: 3000,
+      });
+      expect(persisted().queries.map((q: { queryKey: unknown[] }) => q.queryKey)).toEqual([
+        ['after-empty-read'],
+      ]);
+      client.setQueryData(tripKeys.list, [{ id: 'expired-list' }], {
+        updatedAt: Date.now() - PERSIST_MAX_AGE - 1,
+      });
+      await expect(read()).rejects.toThrow('Load failed');
+      client.setQueryData(['after-expiry'], 1);
+      await waitFor(() => expect(storage.get(persistKey)).toContain('after-expiry'), {
+        timeout: 3000,
+      });
+      expect(storage.get(persistKey)).not.toContain('expired-list');
+    } finally {
+      mounted.unmount();
     }
   });
 

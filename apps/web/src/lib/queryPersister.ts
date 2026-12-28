@@ -39,6 +39,53 @@ export function getQueryPersistKey(cacheScope: string): string {
   return `${IDB_KEY_PREFIX}${encodeURIComponent(cacheScope)}`;
 }
 
+export function isTripListKey(key: readonly unknown[]) {
+  return key.length === 1 && key[0] === tripKeys.list[0];
+}
+
+const transportMessages = new Set([
+  'Failed to fetch',
+  'Load failed',
+  'NetworkError when attempting to fetch resource.',
+]);
+
+// A disconnected browser can report navigator.onLine=true. A failed background
+// read must not evict the last good list from this account's next offline start.
+// Only project a successful snapshot onto disk, leaving the live error and retry
+// controls intact. No action error, failed first read or diagnostic is persisted.
+function offlineSnapshot(client: PersistedClient, scope: string): PersistedClient {
+  const { clientState } = client;
+  const list = clientState.queries.find((query) => isTripListKey(query.queryKey));
+  if (!list || (list.state.status === 'success' && !list.state.fetchFailureReason)) return client;
+
+  const { state } = list;
+  const queries = clientState.queries.filter((query) => query !== list);
+  const failures = [state.error, state.fetchFailureReason].filter((error) => error != null);
+  if (
+    scope.startsWith('user:') &&
+    Array.isArray(state.data) &&
+    Date.now() - state.dataUpdatedAt <= PERSIST_MAX_AGE &&
+    failures.length > 0 &&
+    failures.every((error) => error instanceof TypeError && transportMessages.has(error.message))
+  ) {
+    queries.push({
+      ...list,
+      state: {
+        ...state,
+        status: 'success',
+        fetchStatus: 'idle',
+        isInvalidated: true,
+        error: null,
+        errorUpdatedAt: 0,
+        errorUpdateCount: 0,
+        fetchFailureCount: 0,
+        fetchFailureReason: null,
+      },
+    });
+  }
+  return { ...client, clientState: { ...clientState, queries } };
+}
+
 export function createQueryPersister(cacheScope: string) {
   let active = true;
   const cache = createAsyncStoragePersister({
@@ -46,7 +93,7 @@ export function createQueryPersister(cacheScope: string) {
     // Keep the offline schedule; booking references and attachment keys only
     // belong in a user's explicitly encrypted wallet, never in a plain query.
     serialize: (client) =>
-      JSON.stringify(client, (key, value) => {
+      JSON.stringify(offlineSnapshot(client, cacheScope), (key, value) => {
         if (key === 'confirmation_code') return '';
         if (key === 'ticket_details' || key === 'ticketDetails') return undefined;
         if (

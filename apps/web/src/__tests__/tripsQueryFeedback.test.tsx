@@ -176,6 +176,23 @@ describe('trip list query feedback', () => {
     expect(screen.getByText('Cached trip')).toBeInTheDocument();
   });
 
+  it('does not restore denied trips if the next request loses its connection', async () => {
+    client.setQueryData(tripKeys.list, [{ id: 'old', name: 'Denied trip', archived_at: null }]);
+    mocks.getTrips
+      .mockResolvedValueOnce({ success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' })
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ success: true, data: [] });
+    mount();
+    await screen.findByText('queryLoadFailed');
+    await act(async () => client.refetchQueries({ queryKey: tripKeys.list }));
+    expect(mocks.getTrips).toHaveBeenCalledTimes(2);
+    expect(client.getQueryState(tripKeys.list)?.error).toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(screen.queryByText('Denied trip')).toBeNull();
+    expect(screen.getByText('queryLoadFailed')).toBeVisible();
+    await act(async () => client.refetchQueries({ queryKey: tripKeys.list }));
+    expect(await screen.findByText('empty-trips')).toBeVisible();
+  });
+
   it('labels cached trips and keeps the two tab counts in sync with the displayed snapshot', async () => {
     const trip = {
       id: 't',

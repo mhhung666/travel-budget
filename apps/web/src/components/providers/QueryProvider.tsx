@@ -22,6 +22,7 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import type { Persister } from '@tanstack/react-query-persist-client';
 import {
   createQueryPersister,
+  isTripListKey,
   PERSIST_BUSTER,
   PERSIST_MAX_AGE,
   removeLegacyQueryCache,
@@ -80,6 +81,9 @@ export async function clearQueryState(
 }
 
 function shouldPersistQuery(query: { queryKey: readonly unknown[]; state: { status: string } }) {
+  // The persister can retain the previous list on a failed network read.
+  // It discards refused reads and never saves the failure itself.
+  if (isTripListKey(query.queryKey)) return query.state.status !== 'pending';
   const rootKey = query.queryKey[0];
   const excludedRoots = new Set([
     'expenseOutbox',

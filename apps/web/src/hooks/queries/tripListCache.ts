@@ -1,7 +1,7 @@
 import { expectedQueryAccount } from '@/components/providers/PrivateScope';
 import { onlineManager, type QueryClient, type QueryFunctionContext } from '@tanstack/react-query';
 import { getTrips } from '@/actions';
-import { unwrapActionResult } from '@/lib/actionQuery';
+import { reportAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
 import { requireWebLedger } from '@/lib/webLedger';
 import type { Trip, TripShell, TripWithMembers } from '@/types';
 import { tripKeys } from './keys';
@@ -9,8 +9,17 @@ import { discardTripLanding } from './landingBootstrap';
 
 export const tripListQuery = {
   queryKey: tripKeys.list,
-  queryFn: async ({ client }: QueryFunctionContext): Promise<TripWithMembers[]> =>
-    requireWebLedger(unwrapActionResult(await getTrips(expectedQueryAccount(client)))),
+  queryFn: async ({ client }: QueryFunctionContext): Promise<TripWithMembers[]> => {
+    try {
+      return requireWebLedger(unwrapActionResult(await getTrips(expectedQueryAccount(client))));
+    } catch (error) {
+      // Losing the connection on a retry cannot undo an earlier refusal.
+      // Keep the list hidden until a successful authorized read replaces it.
+      const state = client.getQueryState(tripKeys.list);
+      const denied = [state?.error, state?.fetchFailureReason].find(reportAccessChanged);
+      throw denied && !reportAccessChanged(error) ? denied : error;
+    }
+  },
 };
 
 /** Publish the server-confirmed edit before the dialog closes. A shell and a
