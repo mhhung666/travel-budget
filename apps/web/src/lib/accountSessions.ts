@@ -1,7 +1,5 @@
 import { createHmac } from 'node:crypto';
 import { mongo } from 'mongoose';
-import { z } from 'zod';
-import { passwordChangeInput } from '@travel-budget/contracts';
 import type { MobileSessionDoc } from '@/models/MobileSession';
 import type { WebSessionDoc } from '@/models/WebSession';
 import type { SessionPayload } from './auth';
@@ -9,6 +7,7 @@ import type { AccountContext } from './accountEntry';
 import { verifyAccountPassword } from './accountPassword';
 import { mobileCredentialHash } from './mobile/session';
 import { withMongoTransaction } from './mongoDeadline';
+import { revokeAccountSessionSchema } from './validation';
 
 export type AccountSession = {
   kind: 'web' | 'app';
@@ -24,11 +23,6 @@ export class SessionManagementError extends Error {
     super(code);
   }
 }
-
-const revokeInput = z.strictObject({
-  handle: z.string().regex(/^[a-f0-9]{64}$/),
-  current_password: passwordChangeInput.shape.current_password,
-});
 
 export async function accountSessions(
   db: mongo.Db,
@@ -51,7 +45,7 @@ export async function accountSessions(
 
   let revoke: { handle: string; checkedPassword: string } | undefined;
   if (operation.kind === 'revoke') {
-    const parsed = revokeInput.safeParse(operation.input);
+    const parsed = revokeAccountSessionSchema.safeParse(operation.input);
     if (!parsed.success) throw new SessionManagementError('VALIDATION_ERROR');
     // Expensive work stays outside the transaction and uses the shared quota.
     revoke = {

@@ -18,6 +18,7 @@ import {
   paymentFieldsSchema,
   tripFieldsSchema,
   registerInput,
+  passwordChangeInput,
   passwordResetRequestInput,
   passwordResetInput,
   emailChangeRequestInput,
@@ -238,6 +239,15 @@ export const loginSchema = z.object({
 export const registerSchema = registerInput;
 export const requestPasswordResetSchema = passwordResetRequestInput;
 export const resetPasswordSchema = passwordResetInput;
+
+// These references select a specific operation. The signed-in account and
+// current state are still checked separately inside each write transaction.
+const accountActionReference = z.string().regex(/^[a-f0-9]{64}$/);
+export const revokeAccountSessionSchema = z.strictObject({
+  handle: accountActionReference,
+  current_password: passwordChangeInput.shape.current_password,
+});
+export const cancelEmailChangeReferenceSchema = accountActionReference.optional();
 
 // 個人資料 / 密碼更新。換信箱須另經原信箱核准及新信箱驗證，不接受 new_email。
 export const updateProfileSchema = z

@@ -38,6 +38,7 @@ import {
   registerSchema,
   requestPasswordResetSchema,
   reviewEmailChangeSchema,
+  cancelEmailChangeReferenceSchema,
   resetPasswordSchema,
   updateProfileSchema,
   type LoginInput,
@@ -486,9 +487,12 @@ export const cancelEmailChange = withAuth(
   ): Promise<ActionResult<{ message: string }>> => {
     const mismatch = accountMismatch(session, expectedAccount);
     if (mismatch) return mismatch;
+    const parsed = cancelEmailChangeReferenceSchema.safeParse(reference);
+    if (!parsed.success)
+      return { success: false, code: 'VALIDATION_ERROR', error: 'VALIDATION_ERROR' };
     try {
       const { db } = await accountEnvironment(await headers());
-      await cancelAccountEmail(db, session, { reference });
+      await cancelAccountEmail(db, session, { reference: parsed.data });
       return { success: true, data: { message: 'OK' } };
     } catch (error) {
       return emailFailure(error);

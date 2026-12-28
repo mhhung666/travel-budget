@@ -150,6 +150,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
       reference,
       remainingMs: expect.any(Number),
     });
+    expect(await cancelEmailChange(id, 'malformed')).toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(await cancelEmailChange(id)).toMatchObject({ code: 'RESOURCE_CHANGED' });
     expect(await cancelEmailChange(id, reference)).toMatchObject({ success: true });
     expect(await pending()).toBeNull();
