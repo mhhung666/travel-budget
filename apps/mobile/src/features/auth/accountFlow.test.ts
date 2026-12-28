@@ -8,8 +8,8 @@ const valid = (flow: AccountFlow) => {
     username: ' Tester ',
     display_name: ' Person ',
     email: ' TEST@EXAMPLE.COM ',
-    password: ' 密碼123 ',
-    confirmation: ' 密碼123 ',
+    password: ' 密碼1234567890 ',
+    confirmation: ' 密碼1234567890 ',
   }))
     flow.setField(key as 'username', value);
 };
@@ -30,7 +30,7 @@ it('register sends one normalized body, omits confirmation, and returns login de
     username: 'Tester',
     display_name: 'Person',
     email: 'test@example.com',
-    password: ' 密碼123 ',
+    password: ' 密碼1234567890 ',
   });
   expect(new Headers(options.headers).get('authorization')).toBeNull();
   expect(options.credentials).toBe('omit');
@@ -123,18 +123,18 @@ it('leading-zero confirmation, explicit resend, locale and normalized email foll
     locale: 'jp',
   });
   flow.setField('code', '000007');
-  flow.setField('password', '123456');
-  flow.setField('confirmation', '123456');
+  flow.setField('password', 'passphrase12');
+  flow.setField('confirmation', 'passphrase12');
   await flow.submit(true);
   expect(flow.getSnapshot().fields.code).toBe('');
   flow.setField('code', '000007');
-  flow.setField('password', '123456');
-  flow.setField('confirmation', '123456');
+  flow.setField('password', 'passphrase12');
+  flow.setField('confirmation', 'passphrase12');
   await flow.submit();
   expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toEqual({
     email: 'test@example.com',
     code: '000007',
-    new_password: '123456',
+    new_password: 'passphrase12',
   });
   expect(flow.getSnapshot().result).toEqual({ username: '', notice: 'passwordResetDone' });
   expect(Object.values(flow.getSnapshot().fields).every((field) => !field)).toBe(true);
@@ -147,8 +147,8 @@ it('changing recipient discards previous acceptance, code and passwords', async 
   flow.setField('email', 'first@example.com');
   await flow.submit();
   flow.setField('code', '000007');
-  flow.setField('password', '123456');
-  flow.setField('confirmation', '123456');
+  flow.setField('password', 'passphrase12');
+  flow.setField('confirmation', 'passphrase12');
   flow.setField('email', 'second@example.com');
   expect(flow.getSnapshot().stage).toBe('request');
   expect(flow.getSnapshot().accepted).toBe(false);
@@ -189,8 +189,8 @@ it('uncertain reset does not claim failure and offers login with the new passwor
   flow.setField('email', 'test@example.com');
   await flow.submit();
   flow.setField('code', '000007');
-  flow.setField('password', '123456');
-  flow.setField('confirmation', '123456');
+  flow.setField('password', 'passphrase12');
+  flow.setField('confirmation', 'passphrase12');
   await flow.submit();
   expect(accountError(flow.getSnapshot(), messages.en)).toBe(messages.en.resetUnknown);
   expect(fetcher).toHaveBeenCalledTimes(2);
@@ -223,8 +223,8 @@ it('a received code can be entered after a delivery timeout without sending agai
   await flow.submit();
   flow.continueWithCode();
   flow.setField('code', '000007');
-  flow.setField('password', '123456');
-  flow.setField('confirmation', '123456');
+  flow.setField('password', 'passphrase12');
+  flow.setField('confirmation', 'passphrase12');
   await flow.submit();
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(flow.getSnapshot().result?.notice).toBe('passwordResetDone');
@@ -253,8 +253,8 @@ it.each(['initial-send', 'resend'])(
     await flow.submit();
     if (operation === 'initial-send') flow.continueWithCode();
     flow.setField('code', '000007');
-    flow.setField('password', '123456');
-    flow.setField('confirmation', '123456');
+    flow.setField('password', 'passphrase12');
+    flow.setField('confirmation', 'passphrase12');
     if (operation === 'resend') await flow.submit(true);
     const deadline = accountRetryAt(flow.getSnapshot(), true);
     expect(deadline).toBe(Date.now() + 3_300_000);
@@ -289,8 +289,8 @@ it('a verification limit still allows an explicit resend and keeps verification 
   await flow.submit();
   const fillCode = () => {
     flow.setField('code', '000007');
-    flow.setField('password', '123456');
-    flow.setField('confirmation', '123456');
+    flow.setField('password', 'passphrase12');
+    flow.setField('confirmation', 'passphrase12');
   };
   fillCode();
   await flow.submit();
@@ -325,8 +325,8 @@ it('send and verification deadlines remain independent when both endpoints retur
   await flow.submit();
   flow.continueWithCode();
   flow.setField('code', '000007');
-  flow.setField('password', '123456');
-  flow.setField('confirmation', '123456');
+  flow.setField('password', 'passphrase12');
+  flow.setField('confirmation', 'passphrase12');
   await flow.submit();
   expect(accountRetryAt(flow.getSnapshot())).toBe(started + 120_000);
   expect(accountRetryAt(flow.getSnapshot(), true)).toBe(started + 3_300_000);
@@ -378,8 +378,8 @@ it.each(['TOO_MANY_ATTEMPTS', 'INVALID_CODE', 'RATE_LIMITED'])(
     const deadline = accountRetryAt(flow.getSnapshot(), true);
     flow.continueWithCode();
     flow.setField('code', '000007');
-    flow.setField('password', '123456');
-    flow.setField('confirmation', '123456');
+    flow.setField('password', 'passphrase12');
+    flow.setField('confirmation', 'passphrase12');
     await flow.submit();
     expect(requests).toBe(1); // No automatic send after a failed confirmation.
     if (code !== 'TOO_MANY_ATTEMPTS') {

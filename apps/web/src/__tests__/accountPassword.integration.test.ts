@@ -144,7 +144,7 @@ describe.skipIf(!uri || !allowed)('M3a on an owned isolated database', () => {
     expect((await getSession())?.userId).toBe(id);
   });
   it('Web shares rules and quota; wrong passwords and oversized UTF-8 never change credentials', async () => {
-    for (const value of ['中'.repeat(25), 'short']) {
+    for (const value of ['中'.repeat(25), 'short', '😀'.repeat(11)]) {
       expect(passwordChangeInput.safeParse({ ...input, new_password: value }).success).toBe(false);
       expect((await POST(request({ ...input, new_password: value }))).status).toBe(400);
     }

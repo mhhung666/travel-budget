@@ -242,7 +242,7 @@ describe('registerSchema', () => {
       username: 'newuser',
       display_name: 'New User',
       email: 'test@example.com',
-      password: 'password123',
+      password: 'password1234',
     });
     expect(result.success).toBe(true);
   });
@@ -252,17 +252,17 @@ describe('registerSchema', () => {
       username: 'ab',
       display_name: 'User',
       email: 'test@example.com',
-      password: 'password123',
+      password: 'password1234',
     });
     expect(result.success).toBe(false);
   });
 
-  it('should reject short password (< 6 chars)', () => {
+  it('should reject short password (< 12 chars)', () => {
     const result = registerSchema.safeParse({
       username: 'testuser',
       display_name: 'User',
       email: 'test@example.com',
-      password: '12345',
+      password: '12345678901',
     });
     expect(result.success).toBe(false);
   });
@@ -272,7 +272,7 @@ describe('registerSchema', () => {
       username: 'testuser',
       display_name: 'User',
       email: 'not-an-email',
-      password: 'password123',
+      password: 'password1234',
     });
     expect(result.success).toBe(false);
   });
@@ -292,7 +292,7 @@ describe('resetPasswordSchema', () => {
     const result = resetPasswordSchema.safeParse({
       email: 'test@example.com',
       code: '123456',
-      new_password: '12345',
+      new_password: '12345678901',
     });
     expect(result.success).toBe(false);
   });

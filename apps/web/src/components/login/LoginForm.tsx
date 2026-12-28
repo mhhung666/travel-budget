@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { newPasswordSchema } from '@travel-budget/contracts';
+import { NewPasswordHint, PasswordInput } from '@/components/PasswordInput';
+import { NEW_PASSWORD_MIN_LENGTH, newPasswordSchema } from '@travel-budget/contracts';
 import { JourneyDemo } from '@/components/trips/JourneyDemo';
 import { Link } from '@/i18n/navigation';
 import { ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
@@ -93,6 +94,7 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
   };
 
   const handleTabChange = (value: string) => {
+    if (isLogin !== (value === 'login')) setFormData((old) => ({ ...old, password: '' }));
     setIsLogin(value === 'login');
     setError('');
   };
@@ -179,18 +181,19 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
 
           <div className="space-y-2">
             <Label htmlFor="password">{t('login.password')}</Label>
-            <Input
+            <PasswordInput
+              key={isLogin ? 'login' : 'register'}
+              label={t('login.password')}
+              aria-describedby={isLogin ? undefined : 'register-password-help'}
               id="password"
               autoComplete={isLogin ? 'current-password' : 'new-password'}
-              type="password"
+              disabled={loading}
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               required
-              minLength={6}
+              minLength={isLogin ? undefined : NEW_PASSWORD_MIN_LENGTH}
             />
-            {!isLogin && (
-              <p className="text-[0.8rem] text-muted-foreground">{t('register.passwordHelp')}</p>
-            )}
+            {!isLogin && <NewPasswordHint id="register-password-help" value={formData.password} />}
           </div>
 
           {isLogin && (
@@ -199,7 +202,10 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
                 type="button"
                 variant="link"
                 size="sm"
-                onClick={() => setForgotPasswordOpen(true)}
+                onClick={() => {
+                  setFormData((old) => ({ ...old, password: '' }));
+                  setForgotPasswordOpen(true);
+                }}
                 className="text-muted-foreground hover:text-primary px-0 font-normal"
               >
                 {t('forgotPassword.link')}
@@ -209,7 +215,16 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
 
           {/* Spacer if not login to keep layout consistent or just rely on space-y-4 */}
           <div className={isLogin ? '' : 'pt-2'}>
-            <Button type="submit" className="w-full text-lg py-6 font-semibold" disabled={loading}>
+            <Button
+              type="submit"
+              className="w-full text-lg py-6 font-semibold"
+              disabled={
+                loading ||
+                !formData.username.trim() ||
+                !formData.password ||
+                (!isLogin && (!formData.display_name.trim() || !formData.email.trim()))
+              }
+            >
               {loading ? (
                 <>
                   <Loader2 className="mr-2 h-6 w-6 animate-spin" aria-hidden />
@@ -229,7 +244,6 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
               disabled={loading}
               onFinish={() => {
                 handleTabChange('register');
-                setFormData((prev) => ({ ...prev, password: '' }));
                 requestAnimationFrame(() => document.getElementById('username')?.focus());
               }}
             />
@@ -249,7 +263,9 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
         )}
       </div>
 
-      <ForgotPasswordModal open={forgotPasswordOpen} onClose={() => setForgotPasswordOpen(false)} />
+      {forgotPasswordOpen && (
+        <ForgotPasswordModal open onClose={() => setForgotPasswordOpen(false)} />
+      )}
     </>
   );
 }

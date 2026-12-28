@@ -127,10 +127,9 @@ const zh = {
   registrationHint: '線上建立帳號，成功後回登入頁。密碼不會保存在本機。',
   resetHint: '輸入 Email 索取驗證碼，再設定新密碼。驗證碼有效 15 分鐘，最多五次錯誤嘗試。',
   resetAccepted: '已受理。如信箱符合條件，將收到驗證碼；受理不保證信件已送達。',
-  newPasswordHint:
-    '至少 6 個字元，最多 72 UTF-8 bytes（中文字通常各佔 3 bytes）；空白也算密碼的一部分。',
+  newPasswordHint: '至少 12 個字元，空格也算。建議用幾個無關的詞組成一句好記的長密碼。',
   invalidAccount: '請核對帳號（3–200 字）、顯示名稱（1–100 字）與有效 Email。',
-  invalidNewPassword: '新密碼須至少 6 個字元，且不超過 72 UTF-8 bytes。',
+  invalidNewPassword: '新密碼至少 12 個字元。上限約為 24 個中文字或 72 個英文字母。',
   passwordMismatch: '兩次輸入的密碼不一致。',
   invalidReset: '請核對 Email 與六位數驗證碼。',
   accountConflict: '此帳號或 Email 無法使用，請更換或回登入頁。',
@@ -306,10 +305,9 @@ export const accountAndPreferencesMessages = {
     registrationHint: '在线创建账号，成功后返回登录页。密码不会保存在本机。',
     resetHint: '输入 Email 获取验证码，再设置新密码。验证码有效 15 分钟，最多五次错误尝试。',
     resetAccepted: '已受理。如邮箱符合条件，将收到验证码；受理不保证邮件已送达。',
-    newPasswordHint:
-      '至少 6 个字符，最多 72 UTF-8 bytes（中文通常各占 3 bytes）；空格也是密码的一部分。',
+    newPasswordHint: '至少 12 个字符，空格也算。建议用几个不相关的词组成一句好记的长密码。',
     invalidAccount: '请核对账号（3–200 字）、显示名称（1–100 字）与有效 Email。',
-    invalidNewPassword: '新密码须至少 6 个字符，且不超过 72 UTF-8 bytes。',
+    invalidNewPassword: '新密码至少 12 个字符。上限约为 24 个汉字或 72 个英文字母。',
     passwordMismatch: '两次输入的密码不一致。',
     invalidReset: '请核对 Email 与六位数验证码。',
     accountConflict: '此账号或 Email 无法使用，请更换或返回登录页。',
@@ -508,10 +506,11 @@ export const accountAndPreferencesMessages = {
     resetAccepted:
       'Request accepted. If the email is eligible, a code will arrive; acceptance does not guarantee delivery.',
     newPasswordHint:
-      'At least 6 characters, at most 72 UTF-8 bytes. CJK characters usually use 3 bytes; spaces are part of the password.',
+      'Use at least 12 characters. Spaces count. Try a long phrase made of unrelated words.',
     invalidAccount:
       'Check username (3–200 characters), display name (1–100 characters), and email.',
-    invalidNewPassword: 'Use at least 6 characters and at most 72 UTF-8 bytes.',
+    invalidNewPassword:
+      'Use at least 12 characters, up to 72 English letters or about 24 Chinese characters.',
     passwordMismatch: 'Passwords do not match.',
     invalidReset: 'Check the email and six-digit code.',
     accountConflict: 'That username or email is unavailable. Choose another or return to login.',
@@ -715,9 +714,10 @@ export const accountAndPreferencesMessages = {
     resetAccepted:
       '受け付けました。対象のメールアドレスにコードを送信します。受け付けは配信を保証しません。',
     newPasswordHint:
-      '6文字以上、UTF-8で72バイト以内。日本語は通常1文字3バイトです。空白もパスワードに含まれます。',
+      '空白を含めて12文字以上にしてください。関連のない単語をいくつか組み合わせた長いフレーズがおすすめです。',
     invalidAccount: 'ユーザー名（3〜200文字）、表示名（1〜100文字）、Email を確認してください。',
-    invalidNewPassword: '6文字以上、UTF-8で72バイト以内にしてください。',
+    invalidNewPassword:
+      '新しいパスワードは12文字以上にしてください。上限の目安は日本語で24文字、半角英字で72文字です。',
     passwordMismatch: 'パスワードが一致しません。',
     invalidReset: 'Email と6桁のコードを確認してください。',
     accountConflict:

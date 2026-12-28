@@ -10,7 +10,7 @@ import { registerAccount, trustedAccountSource } from '@/lib/accountEntry';
 import { mongo } from 'mongoose';
 
 describe('E2 shared account validation', () => {
-  it.each(['a'.repeat(72), '中'.repeat(24), '😀'.repeat(18), ' 密碼123 '])(
+  it.each(['a'.repeat(72), '中'.repeat(24), '😀'.repeat(18), ' 密碼1234567890 '])(
     'accepts UTF-8 boundary and preserves spaces',
     (password) => {
       expect(newPasswordSchema.parse(password)).toBe(password);
@@ -31,19 +31,19 @@ describe('E2 shared account validation', () => {
         username: '  Abc  ',
         display_name: ' Person ',
         email: ' TEST@EXAMPLE.COM ',
-        password: '123456',
+        password: 'passphrase12',
       })
     ).toEqual({
       username: 'Abc',
       display_name: 'Person',
       email: 'test@example.com',
-      password: '123456',
+      password: 'passphrase12',
     });
     expect(
       passwordResetInput.parse({
         email: 'TEST@EXAMPLE.COM',
         code: '000007',
-        new_password: '123456',
+        new_password: 'passphrase12',
       }).code
     ).toBe('000007');
   });
@@ -59,7 +59,7 @@ describe('E2 shared account validation', () => {
         username: 'tester',
         display_name: 'Name',
         email: 'a@example.com',
-        password: '123456',
+        password: 'passphrase12',
         ...fields,
       }).success
     ).toBe(false);
@@ -107,7 +107,7 @@ describe('E2 shared account validation', () => {
             username: 'tester',
             display_name: 'Name',
             email: 'test@example.com',
-            password: '123456',
+            password: 'passphrase12',
           },
           { secret: 'test' }
         )

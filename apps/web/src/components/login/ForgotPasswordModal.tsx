@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { newPasswordSchema } from '@travel-budget/contracts';
+import { NewPasswordHint, PasswordInput } from '@/components/PasswordInput';
+import { NEW_PASSWORD_MIN_LENGTH, newPasswordSchema } from '@travel-budget/contracts';
 import { Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { requestPasswordReset, resetPassword } from '@/actions';
@@ -24,7 +25,7 @@ interface ForgotPasswordModalProps {
   onClose: () => void;
 }
 
-type Step = 'request' | 'reset';
+type Step = 'request' | 'reset' | 'finished';
 
 // action 回傳的穩定 error token → forgotPassword i18n key（其餘退回 generic error）。
 const ERROR_TOKEN_KEYS: Record<string, string> = {
@@ -67,12 +68,13 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
   const messageFor = (token: string, seconds = 60) =>
     token === 'RATE_LIMITED'
       ? t('forgotPassword.rateLimited', { seconds })
-      : token in ERROR_TOKEN_KEYS
+      : Object.hasOwn(ERROR_TOKEN_KEYS, token)
         ? t(`forgotPassword.${ERROR_TOKEN_KEYS[token]}`)
-        : token || t('forgotPassword.error');
+        : t('forgotPassword.error');
 
   const handleRequest = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || !email.trim()) return;
     setError('');
     setSuccess('');
     setLoading(true);
@@ -87,6 +89,8 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
       }
       setSuccess(t('forgotPassword.codeSent'));
       setStep('reset');
+    } catch {
+      setError(t('forgotPassword.error'));
     } finally {
       setLoading(false);
     }
@@ -94,6 +98,7 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
 
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || step !== 'reset' || code.length !== 6 || !newPassword) return;
     setError('');
     setSuccess('');
     if (!newPasswordSchema.safeParse(newPassword).success) {
@@ -103,23 +108,31 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
     setLoading(true);
     try {
       const result = await resetPassword({ email, code, new_password: newPassword });
-      if (!result.success) {
+      if (!result.success && result.code !== 'INTERNAL_ERROR') {
         setError(messageFor(result.error, result.retryAfter));
         return;
       }
-      setCode('');
-      setNewPassword('');
-      setSuccess(t('forgotPassword.success'));
-      setTimeout(() => {
-        reset();
-        onClose();
-      }, 2000);
+      if (result.success) setSuccess(t('forgotPassword.success'));
+      else setError(t('forgotPassword.unknown'));
+      finish();
+    } catch {
+      // The server may have consumed the code. Reconcile by logging in once.
+      setError(t('forgotPassword.unknown'));
+      finish();
     } finally {
       setLoading(false);
     }
   };
 
+  const finish = () => {
+    setCode('');
+    setNewPassword('');
+    setStep('finished');
+  };
+
   const handleResend = async () => {
+    if (loading) return;
+    setSuccess('');
     setError('');
     setLoading(true);
     try {
@@ -132,6 +145,8 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
         return;
       }
       setSuccess(t('forgotPassword.codeSent'));
+    } catch {
+      setError(t('forgotPassword.error'));
     } finally {
       setLoading(false);
     }
@@ -143,9 +158,11 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
         <DialogHeader>
           <DialogTitle>{t('forgotPassword.title')}</DialogTitle>
           <DialogDescription>
-            {step === 'request'
-              ? t('forgotPassword.step1Description')
-              : t('forgotPassword.step2Description', { email })}
+            {step === 'finished'
+              ? t('forgotPassword.loginHint')
+              : step === 'request'
+                ? t('forgotPassword.step1Description')
+                : t('forgotPassword.step2Description', { email })}
           </DialogDescription>
         </DialogHeader>
 
@@ -163,12 +180,17 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
           </Alert>
         )}
 
-        {step === 'request' ? (
+        {step === 'finished' ? (
+          <Button type="button" onClick={() => handleClose(false)}>
+            {t('forgotPassword.returnLogin')}
+          </Button>
+        ) : step === 'request' ? (
           <form onSubmit={handleRequest} className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="reset-email">{t('forgotPassword.email')}</Label>
               <Input
                 id="reset-email"
+                disabled={loading}
                 autoComplete="email"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -180,10 +202,10 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
             </div>
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onClose()}>
+              <Button type="button" variant="outline" onClick={() => handleClose(false)}>
                 {tCommon('cancel')}
               </Button>
-              <Button type="submit" disabled={loading}>
+              <Button type="submit" disabled={loading || !email.trim()}>
                 {loading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
@@ -201,6 +223,7 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
               <Label htmlFor="reset-code">{t('forgotPassword.code')}</Label>
               <Input
                 id="reset-code"
+                disabled={loading}
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 value={code}
@@ -213,23 +236,25 @@ export default function ForgotPasswordModal({ open, onClose }: ForgotPasswordMod
 
             <div className="space-y-2">
               <Label htmlFor="reset-password">{t('forgotPassword.newPassword')}</Label>
-              <Input
+              <PasswordInput
+                label={t('forgotPassword.newPassword')}
+                aria-describedby="reset-password-help"
                 id="reset-password"
                 autoComplete="new-password"
-                type="password"
+                disabled={loading}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={NEW_PASSWORD_MIN_LENGTH}
               />
-              <p className="text-[0.8rem] text-muted-foreground">{t('register.passwordHelp')}</p>
+              <NewPasswordHint id="reset-password-help" value={newPassword} />
             </div>
 
             <DialogFooter className="gap-2 sm:justify-between">
               <Button type="button" variant="ghost" onClick={handleResend} disabled={loading}>
                 {t('forgotPassword.resend')}
               </Button>
-              <Button type="submit" disabled={loading}>
+              <Button type="submit" disabled={loading || code.length !== 6 || !newPassword}>
                 {loading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />

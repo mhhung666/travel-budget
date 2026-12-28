@@ -3438,7 +3438,7 @@ try {
     username: ' mobile-e2 ',
     display_name: ' E2 user ',
     email: ' MOBILE-E2@EXAMPLE.INVALID ',
-    password: ' 密碼123 ',
+    password: ' 密碼1234567890 ',
   };
   const e2Created = await request('/auth/register', { body: e2Body, schema: userSchema });
   assert.equal(e2Created.data.username, 'mobile-e2');
@@ -3458,6 +3458,7 @@ try {
     status: 409,
   });
   await request('/auth/register', { body: { ...e2Body, password: '中'.repeat(25) }, status: 400 });
+  await request('/auth/register', { body: { ...e2Body, password: '🙂'.repeat(11) }, status: 400 });
   const e2Old = (
     await request('/auth/login', {
       body: { username: 'mobile-e2', password: e2Body.password },

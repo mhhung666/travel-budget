@@ -238,8 +238,8 @@ it('registration uses inline password rules, returns to login and never creates 
     username: 'Tester',
     display_name: 'Test',
     email: 'test@example.com',
-    password: 'secret123',
-    confirmation: 'secret123',
+    password: 'secret123456',
+    confirmation: 'secret123456',
   }))
     edit(`account-${key}`, value);
   expect(find('account-password').props.description).toBe(messages.en.newPasswordHint);
@@ -259,8 +259,8 @@ it('leading-zero reset code moves to password without submitting; reset confirms
   edit('account-email', 'test@example.com');
   press('account-have-code');
   edit('account-code', '001234');
-  edit('account-password', 'secret123');
-  edit('account-confirmation', 'secret123');
+  edit('account-password', 'secret123456');
+  edit('account-confirmation', 'secret123456');
   expect((render() as Element).props.title).toBe(messages.en.resetPassword);
   expect(find('account-code').props).toMatchObject({
     keyboardType: 'number-pad',
@@ -319,7 +319,7 @@ it('verification 429 disables confirm independently and a mismatch focuses confi
   edit('account-email', 'test@example.com');
   press('account-have-code');
   edit('account-code', '001234');
-  edit('account-password', 'secret123');
+  edit('account-password', 'secret123456');
   edit('account-confirmation', 'wrong');
   const focus = vi.fn();
   (find('account-confirmation').props.inputRef as (ref: unknown) => void)({ focus });
@@ -327,7 +327,7 @@ it('verification 429 disables confirm independently and a mismatch focuses confi
   await flush();
   expect(focus).toHaveBeenCalledOnce();
   expect(h.fetcher).not.toHaveBeenCalled();
-  edit('account-confirmation', 'secret123');
+  edit('account-confirmation', 'secret123456');
   h.fetcher.mockResolvedValue(
     Response.json(
       { error: { code: 'RATE_LIMITED' } },

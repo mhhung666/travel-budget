@@ -605,14 +605,20 @@
       "cancelled": "Any pending link and code have been cancelled."
     },
     "password": {
+      "hint": "Use at least 12 characters. Spaces count. Try a long phrase made of unrelated words.",
+      "show": "Show {label}",
+      "hide": "Hide {label}",
+      "remaining": "{count, plural, one {One more character to reach the minimum.} other {# more characters to reach the minimum.}}",
+      "lengthMet": "Length requirement met. Use a password unique to this account.",
+      "tooLong": "Shorten the password. It can hold up to 72 English letters. Accented letters and emoji can take more space.",
       "title": "Change Password",
       "current": "Current Password",
       "new": "New Password",
       "confirm": "Confirm New Password",
-      "minLength": "At least 6 characters",
+      "minLength": "At least 12 characters",
       "updateButton": "Update Password",
       "updateSuccess": "Password updated",
-      "tooShort": "New password must be at least 6 characters",
+      "tooShort": "Use at least 12 characters. Spaces count.",
       "mismatch": "New password and confirmation do not match",
       "updateError": "Failed to update password",
       "sessionHint": "Changing your password signs out every Web and App session. Sign in again. Local drafts and pending operations are retained.",
@@ -622,7 +628,7 @@
       "login": "Go to sign in",
       "changedElsewhere": "Another operation changed your password. Sign in again.",
       "rateLimited": "Please wait before trying again.",
-      "invalid": "Use at least 6 characters and at most 72 UTF-8 bytes."
+      "invalid": "Use at least 12 characters, up to 72 English letters or about 24 Chinese characters."
     },
     "errors": {
       "fetchUser": "Failed to fetch user data",
@@ -1149,10 +1155,13 @@
       "passwordMismatch": "Passwords do not match",
       "conflict": "This username or email is already in use.",
       "loginRequired": "Your account was created. Please sign in to continue.",
-      "passwordHelp": "At least 6 characters, at most 72 UTF-8 bytes; spaces are part of the password",
+      "passwordHelp": "Use at least 12 characters, up to 72 English letters or about 24 Chinese characters.",
       "rateLimited": "Too many requests. Wait {seconds} seconds and try again."
     },
     "forgotPassword": {
+      "unknown": "The reset could not be confirmed. If the new password fails, try your previous password. Do not submit the code again.",
+      "loginHint": "Sign in with your username and new password.",
+      "returnLogin": "Back to sign in",
       "link": "Forgot password?",
       "title": "Reset Password",
       "step1Description": "Enter the email you registered with and we will send you a 6-digit verification code.",

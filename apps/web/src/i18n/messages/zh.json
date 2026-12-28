@@ -605,14 +605,20 @@
       "cancelled": "已取消待處理的變更，連結和驗證碼均已失效。"
     },
     "password": {
+      "hint": "至少 12 個字元，空格也算。建議用幾個無關的詞組成一句好記的長密碼。",
+      "show": "顯示{label}",
+      "hide": "隱藏{label}",
+      "remaining": "再輸入 {count} 個字元就達到最低長度。",
+      "lengthMet": "長度符合要求。請使用其他網站沒用過的密碼。",
+      "tooLong": "密碼太長，請縮短一些。上限約為 24 個中文字或 72 個英文字母，表情符號會占用更多空間。",
       "title": "修改密碼",
       "current": "目前密碼",
       "new": "新密碼",
       "confirm": "確認新密碼",
-      "minLength": "至少 6 個字元",
+      "minLength": "至少 12 個字元",
       "updateButton": "更新密碼",
       "updateSuccess": "密碼已更新",
-      "tooShort": "新密碼至少需要 6 個字元",
+      "tooShort": "新密碼至少需要 12 個字元，空格也算。",
       "mismatch": "新密碼與確認密碼不符",
       "updateError": "更新密碼失敗",
       "sessionHint": "修改成功後，所有 Web 與 App 登入將失效，請重新登入。本機草稿與待確認操作會保留。",
@@ -622,7 +628,7 @@
       "login": "前往登入確認",
       "changedElsewhere": "密碼已被其他操作變更，請重新登入。",
       "rateLimited": "請稍後再試。",
-      "invalid": "新密碼至少 6 字元，UTF-8 不超過 72 位元組。"
+      "invalid": "新密碼至少 12 個字元。上限約為 24 個中文字或 72 個英文字母。"
     },
     "errors": {
       "fetchUser": "獲取用戶資料失敗",
@@ -1611,10 +1617,13 @@
       "passwordMismatch": "密碼不符",
       "conflict": "這個使用者名稱或電子郵件已有人使用。",
       "loginRequired": "帳號已建立，請登入後繼續。",
-      "passwordHelp": "至少 6 個字元，最多 72 UTF-8 bytes；空白也屬於密碼",
+      "passwordHelp": "新密碼至少 12 個字元。上限約為 24 個中文字或 72 個英文字母。",
       "rateLimited": "操作過於頻繁，請等待 {seconds} 秒再試。"
     },
     "forgotPassword": {
+      "unknown": "無法確認密碼是否已更新。若新密碼無法登入，請改試原密碼。不要重複提交驗證碼。",
+      "loginHint": "請使用帳號和新密碼登入。",
+      "returnLogin": "返回登入",
       "link": "忘記密碼？",
       "title": "重設密碼",
       "step1Description": "輸入註冊時使用的電子郵件，我們會寄送 6 位數驗證碼給你。",

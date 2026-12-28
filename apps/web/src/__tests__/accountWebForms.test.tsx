@@ -66,14 +66,14 @@ it('Web registration blocks a password beyond 72 UTF-8 bytes with localized help
 it('keeps the invitation and asks for sign-in once when the account exists without a session', async () => {
   mocks.register.mockResolvedValueOnce({ success: true, data: 'loginRequired' });
   mocks.login.mockResolvedValueOnce({ success: true, data: null });
-  registerWith('Password123');
+  registerWith('Password123!');
   expect(await screen.findByRole('alert')).toHaveTextContent('register.loginRequired');
   expect(window.location.hash).toBe('');
   expect(screen.getByLabelText('login.username')).toHaveValue('tester');
   const password = screen.getByLabelText('login.password');
   expect(password).toHaveValue('');
   expect(mocks.login).not.toHaveBeenCalled();
-  fireEvent.change(password, { target: { value: 'Password123' } });
+  fireEvent.change(password, { target: { value: 'Password123!' } });
   fireEvent.submit(password.closest('form')!);
   await waitFor(() => expect(window.location.hash).toBe('#joined'));
   expect(mocks.login).toHaveBeenCalledOnce();
@@ -86,9 +86,29 @@ it.each([
   ['INTERNAL_ERROR', 'register.error'],
 ])('localizes registration errors without showing raw messages (%s)', async (code, message) => {
   mocks.register.mockResolvedValueOnce({ success: false, code, retryAfter: 37, error: 'raw' });
-  registerWith('Password123');
+  registerWith('Password123!');
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
   expect(window.location.hash).toBe('');
+});
+
+it('does not enforce the new minimum on login or move the old password into registration', () => {
+  render(<LoginForm />);
+  const password = screen.getByLabelText('login.password');
+  expect(password).not.toHaveAttribute('minlength');
+  fireEvent.change(password, { target: { value: 'old123' } });
+  fireEvent.click(document.querySelector('button[aria-controls="password"]')!);
+  expect(password).toHaveAttribute('type', 'text');
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'register.registerButton' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  const fresh = screen.getByLabelText('login.password');
+  expect(fresh).toHaveAttribute('minlength', '12');
+  expect(fresh).toHaveAttribute('autocomplete', 'new-password');
+  expect(fresh).toHaveAttribute('type', 'password');
+  expect(fresh).toHaveValue('');
+  expect(mocks.login).not.toHaveBeenCalled();
+  expect(mocks.register).not.toHaveBeenCalled();
 });
 
 it('keeps failed logins retryable and navigates only on success', async () => {
@@ -98,7 +118,7 @@ it('keeps failed logins retryable and navigates only on success', async () => {
   render(<LoginForm redirectTo="/#joined" />);
   const password = screen.getByLabelText('login.password');
   fireEvent.change(screen.getByLabelText('login.username'), { target: { value: 'tester' } });
-  fireEvent.change(password, { target: { value: 'Password123' } });
+  fireEvent.change(password, { target: { value: 'Password123!' } });
   const form = password.closest('form')!;
   fireEvent.submit(form);
   expect(await screen.findByRole('alert')).toHaveTextContent('login.invalidCredentials');
@@ -131,13 +151,13 @@ it('Web reset preserves leading-zero codes and blocks oversized new passwords be
     code: 'VALIDATION_ERROR',
   });
   fireEvent.change(screen.getByLabelText('forgotPassword.newPassword'), {
-    target: { value: ' NewPass ' },
+    target: { value: ' NewPassPhrase ' },
   });
   fireEvent.submit(code.closest('form')!);
   expect(mocks.confirm).toHaveBeenCalledWith({
     email: 'test@example.com',
     code: '000007',
-    new_password: ' NewPass ',
+    new_password: ' NewPassPhrase ',
   });
   expect(await screen.findByText('forgotPassword.invalidCode')).toBeInTheDocument();
 });
@@ -155,3 +175,33 @@ it('Web reset request displays shared limit seconds instead of the raw error tok
   fireEvent.submit(screen.getByLabelText('forgotPassword.email').closest('form')!);
   expect(await screen.findByText('forgotPassword.rateLimited{"seconds":57}')).toBeInTheDocument();
 });
+
+it.each(['lost', 'success'])(
+  'ends the reset flow after %s without leaving credentials or a replay button',
+  async (outcome) => {
+    mocks.request.mockResolvedValue({ success: true, data: { message: 'OK' } });
+    if (outcome === 'lost')
+      mocks.confirm.mockRejectedValueOnce(new Error('sensitive transport data'));
+    else mocks.confirm.mockResolvedValueOnce({ success: true, data: { message: 'OK' } });
+    const close = vi.fn();
+    render(<ForgotPasswordModal open onClose={close} />);
+    const email = screen.getByLabelText('forgotPassword.email');
+    fireEvent.change(email, { target: { value: 'test@example.com' } });
+    fireEvent.submit(email.closest('form')!);
+    const code = await screen.findByLabelText('forgotPassword.code');
+    fireEvent.change(code, { target: { value: '000007' } });
+    fireEvent.change(screen.getByLabelText('forgotPassword.newPassword'), {
+      target: { value: 'new password' },
+    });
+    fireEvent.submit(code.closest('form')!);
+    await screen.findByText(
+      outcome === 'lost' ? 'forgotPassword.unknown' : 'forgotPassword.success'
+    );
+    expect(screen.queryByLabelText('forgotPassword.newPassword')).toBeNull();
+    expect(screen.queryByLabelText('forgotPassword.code')).toBeNull();
+    expect(screen.queryByText('sensitive transport data')).toBeNull();
+    fireEvent.click(screen.getByText('forgotPassword.returnLogin'));
+    expect(close).toHaveBeenCalledOnce();
+    expect(mocks.confirm).toHaveBeenCalledOnce();
+  }
+);

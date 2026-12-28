@@ -605,14 +605,20 @@
       "cancelled": "已取消待处理的更改，链接和验证码均已失效。"
     },
     "password": {
+      "hint": "至少 12 个字符，空格也算。建议用几个不相关的词组成一句好记的长密码。",
+      "show": "显示{label}",
+      "hide": "隐藏{label}",
+      "remaining": "再输入 {count} 个字符即可达到最小长度。",
+      "lengthMet": "长度符合要求。请使用其他网站没有用过的密码。",
+      "tooLong": "密码过长，请缩短一些。上限约为 24 个汉字或 72 个英文字母，表情符号会占用更多空间。",
       "title": "修改密码",
       "current": "当前密码",
       "new": "新密码",
       "confirm": "确认新密码",
-      "minLength": "至少 6 个字符",
+      "minLength": "至少 12 个字符",
       "updateButton": "更新密码",
       "updateSuccess": "密码已更新",
-      "tooShort": "新密码至少需要 6 个字符",
+      "tooShort": "新密码至少需要 12 个字符，空格也算。",
       "mismatch": "新密码与确认密码不符",
       "updateError": "更新密码失败",
       "sessionHint": "修改成功后，所有 Web 与 App 登录将失效，请重新登录。本机草稿与待确认操作会保留。",
@@ -622,7 +628,7 @@
       "login": "前往登录确认",
       "changedElsewhere": "密码已被其他操作更改，请重新登录。",
       "rateLimited": "请稍后再试。",
-      "invalid": "新密码至少 6 字符，UTF-8 不超过 72 字节。"
+      "invalid": "新密码至少 12 个字符。上限约为 24 个汉字或 72 个英文字母。"
     },
     "errors": {
       "fetchUser": "获取用户资料失败",
@@ -1611,10 +1617,13 @@
       "passwordMismatch": "密码不符",
       "conflict": "该用户名或电子邮箱已被使用。",
       "loginRequired": "账号已创建，请登录后继续。",
-      "passwordHelp": "至少 6 个字符，最多 72 UTF-8 bytes；空格也是密码的一部分",
+      "passwordHelp": "新密码至少 12 个字符。上限约为 24 个汉字或 72 个英文字母。",
       "rateLimited": "操作过于频繁，请等待 {seconds} 秒再试。"
     },
     "forgotPassword": {
+      "unknown": "无法确认密码是否已更新。如果新密码无法登录，请尝试原密码。不要重复提交验证码。",
+      "loginHint": "请使用账号和新密码登录。",
+      "returnLogin": "返回登录",
       "link": "忘记密码？",
       "title": "重置密码",
       "step1Description": "输入注册时使用的电子邮件，我们会发送 6 位数验证码给你。",

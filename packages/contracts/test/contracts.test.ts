@@ -177,6 +177,65 @@ describe('shared pure domain helpers in @travel-budget/contracts', () => {
     assert.equal(contracts.passwordBytes('🙂'), 4);
   });
 
+  it('requires 12 code points for new passwords only and preserves exact legacy credentials', () => {
+    const email = 'test@example.invalid';
+    const username = 'tester';
+    const current_password = 'old123';
+    assert.equal(
+      contracts.loginInput.parse({ username, password: current_password }).password,
+      current_password
+    );
+    for (const value of [
+      'old123',
+      'a'.repeat(11),
+      '🙂'.repeat(11),
+      '中'.repeat(25),
+      '🙂'.repeat(19),
+      'b'.repeat(73),
+    ]) {
+      assert.equal(
+        contracts.registerInput.safeParse({
+          email,
+          username,
+          display_name: 'Alice',
+          password: value,
+        }).success,
+        false
+      );
+      assert.equal(
+        contracts.passwordChangeInput.safeParse({ current_password, new_password: value }).success,
+        false
+      );
+      assert.equal(
+        contracts.passwordResetInput.safeParse({ email, code: '000007', new_password: value })
+          .success,
+        false
+      );
+    }
+    for (const value of [
+      ' 1234567890 ',
+      '🙂'.repeat(12),
+      '中'.repeat(24),
+      '🙂'.repeat(18),
+      'a'.repeat(72),
+    ]) {
+      assert.equal(
+        contracts.registerInput.parse({ email, username, display_name: 'Alice', password: value })
+          .password,
+        value
+      );
+      assert.equal(
+        contracts.passwordChangeInput.parse({ current_password, new_password: value }).new_password,
+        value
+      );
+      assert.equal(
+        contracts.passwordResetInput.parse({ email, code: '000007', new_password: value })
+          .new_password,
+        value
+      );
+    }
+  });
+
   it('validates cent-grid amounts and projects forward cross-day continuations', () => {
     assert.equal(contracts.isPositiveCentAmount(0.01), true);
     assert.equal(contracts.isPositiveCentAmount(0), false);

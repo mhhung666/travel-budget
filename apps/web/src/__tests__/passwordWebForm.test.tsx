@@ -78,3 +78,39 @@ it('wrong password permits correction; rate limit cannot be bypassed by clicking
   submit();
   expect(h.update).toHaveBeenCalledTimes(2);
 });
+
+it('keeps empty submissions disabled, explains code point length and focuses the invalid password', () => {
+  render(<SecuritySection />);
+  expect(screen.getByRole('button', { name: 'password.updateButton' })).toBeDisabled();
+  submit();
+  expect(h.update).not.toHaveBeenCalled();
+  fill('🙂'.repeat(11));
+  expect(screen.getByText('remaining')).toBeVisible();
+  submit();
+  expect(screen.getByRole('alert')).toHaveTextContent('password.tooShort');
+  expect(screen.getByLabelText('password.new')).toHaveFocus();
+  expect(h.update).not.toHaveBeenCalled();
+  fill('🙂'.repeat(12));
+  expect(screen.getByText('lengthMet')).toBeVisible();
+});
+
+it('reveals one field at a time and hides it when leaving the control or changing tabs', () => {
+  render(<SecuritySection />);
+  fill();
+  const current = screen.getByLabelText('password.current');
+  const next = screen.getByLabelText('password.new');
+  const button = () => document.querySelector('button[aria-controls="currentPassword"]')!;
+  current.focus();
+  fireEvent.click(button());
+  expect(current).toHaveAttribute('type', 'text');
+  expect(next).toHaveAttribute('type', 'password');
+  expect(button()).toHaveAccessibleName('hide');
+  fireEvent.blur(current, { relatedTarget: next });
+  expect(current).toHaveAttribute('type', 'password');
+  fireEvent.click(button());
+  fireEvent(document, new Event('visibilitychange'));
+  expect(current).toHaveAttribute('type', 'password');
+  expect(current).toHaveAttribute('autocomplete', 'current-password');
+  expect(current).toHaveValue(' old password ');
+  expect(h.update).not.toHaveBeenCalled();
+});

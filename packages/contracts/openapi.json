@@ -14,7 +14,7 @@
     "/v2/auth/register": {
       "post": {
         "operationId": "registerV2",
-        "description": "Creates an account without a session. ACCOUNT_CONFLICT covers either username or email. New passwords: minimum 6 characters, maximum 72 UTF-8 bytes; never trimmed. Timeout/5xx: outcome unknown; try login, never automatically resend or persist the password.",
+        "description": "Creates an account without a session. ACCOUNT_CONFLICT covers either username or email. New passwords require at least 12 Unicode code points and at most 72 UTF-8 bytes. Spaces are preserved. Timeout/5xx: outcome unknown; try login, never automatically resend or persist the password.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -238,7 +238,7 @@
     "/v2/auth/password-reset/confirm": {
       "post": {
         "operationId": "resetPasswordV2",
-        "description": "Six-digit string, including leading zeros; valid 15 minutes, five incorrect attempts, ten verification requests per email per rolling 15 minutes. Password update and code consumption are atomic; one concurrent success. Resend invalidates the previous code. All previous Mobile sessions and Web cookies expire after password change. Timeout/5xx: try logging in with the new password.",
+        "description": "The new password requires 12 or more Unicode code points and at most 72 UTF-8 bytes. Six-digit string, including leading zeros; valid 15 minutes, five incorrect attempts, ten verification requests per email per rolling 15 minutes. Password update and code consumption are atomic; one concurrent success. Resend invalidates the previous code. All previous Mobile sessions and Web cookies expire after password change. Timeout/5xx: try logging in with the new password.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -1126,7 +1126,7 @@
     "/v2/me/password": {
       "post": {
         "operationId": "changePasswordV2",
-        "description": "Verify the current password and set a new one. A successful change invalidates previous sessions.",
+        "description": "Verify the current password and set a new one with at least 12 Unicode code points and at most 72 UTF-8 bytes. A successful change invalidates previous sessions.",
         "security": [
           {
             "bearerAuth": []
@@ -16148,7 +16148,7 @@
           },
           "password": {
             "type": "string",
-            "minLength": 6,
+            "minLength": 12,
             "maxLength": 72
           }
         },
@@ -16199,7 +16199,7 @@
           },
           "new_password": {
             "type": "string",
-            "minLength": 6,
+            "minLength": 12,
             "maxLength": 72
           }
         },
@@ -16656,7 +16656,7 @@
           },
           "new_password": {
             "type": "string",
-            "minLength": 6,
+            "minLength": 12,
             "maxLength": 72
           }
         },

@@ -39,7 +39,7 @@ const input = {
   username: 'tester',
   display_name: 'Name',
   email: 'test@example.com',
-  password: '123456',
+  password: 'passphrase12',
 };
 const body = (data: unknown) =>
   new Request('http://test', {

@@ -55,7 +55,7 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
     username: ' Tester ',
     display_name: ' Person ',
     email: ' TESTER@EXAMPLE.INVALID ',
-    password: ' 密碼123 ',
+    password: ' 密碼1234567890 ',
   });
   const seed = async (code = '000007') => {
     const user = await registerAccount(db, input(), context);
@@ -67,7 +67,7 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
     });
     return user;
   };
-  const confirm = (code = '000007', new_password = 'NewPassword') =>
+  const confirm = (code = '000007', new_password = 'NewPassword-long') =>
     confirmAccountReset(db, { email, code, new_password }, context);
   beforeAll(async () => {
     await mongoose.connect(uri!, { dbName: `tb_e2_${randomUUID().replaceAll('-', '')}` });
@@ -103,8 +103,8 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
     expect(user).toEqual({ id: expect.any(String), username: 'Tester', displayName: 'Person' });
     const record = await db.collection('users').findOne({ _id: new mongo.ObjectId(user.id) });
     expect(record!.email).toBe(email);
-    expect(await bcrypt.compare(' 密碼123 ', record!.password)).toBe(true);
-    expect(await bcrypt.compare('密碼123', record!.password)).toBe(false);
+    expect(await bcrypt.compare(' 密碼1234567890 ', record!.password)).toBe(true);
+    expect(await bcrypt.compare('密碼1234567890', record!.password)).toBe(false);
     await expect(
       registerAccount(
         db,
@@ -128,8 +128,8 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
   it('concurrent valid codes succeed once, even with different new passwords', async () => {
     await seed();
     const results = await Promise.allSettled([
-      confirm('000007', 'FirstPass'),
-      confirm('000007', 'SecondPass'),
+      confirm('000007', 'FirstPass-long'),
+      confirm('000007', 'SecondPass-long'),
     ]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(await db.collection('passwordresetcodes').countDocuments()).toBe(0);
@@ -383,11 +383,15 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
           })
         : original(name)) as typeof db.collection;
     await expect(
-      confirmAccountReset(wrapped, { email, code: '000007', new_password: 'OldReset' }, context)
+      confirmAccountReset(
+        wrapped,
+        { email, code: '000007', new_password: 'OldReset-long' },
+        context
+      )
     ).rejects.toMatchObject({ code: 'INVALID_CODE' });
-    expect(await confirm('000009', 'NewReset')).toEqual({ reset: true });
+    expect(await confirm('000009', 'NewReset-long')).toEqual({ reset: true });
     expect(
-      await bcrypt.compare('NewReset', (await db.collection('users').findOne())!.password)
+      await bcrypt.compare('NewReset-long', (await db.collection('users').findOne())!.password)
     ).toBe(true);
   });
   it('password-write failure rolls back code consumption, allowing an explicit later confirmation', async () => {
@@ -409,7 +413,11 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
           })
         : original(name)) as typeof db.collection;
     await expect(
-      confirmAccountReset(wrapped, { email, code: '000007', new_password: 'NewPassword' }, context)
+      confirmAccountReset(
+        wrapped,
+        { email, code: '000007', new_password: 'NewPassword-long' },
+        context
+      )
     ).rejects.toThrow('disk unavailable');
     expect(await db.collection('passwordresetcodes').countDocuments()).toBe(1);
     expect(await confirm()).toEqual({ reset: true });
@@ -499,26 +507,26 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
     expect(created.status).toBe(200);
     expect(created.headers.get('set-cookie')).toBeNull();
     expect(mocks.cookie).not.toHaveBeenCalled();
-    expect(await loginWeb({ username: 'tester', password: ' 密碼123 ' })).toMatchObject({
+    expect(await loginWeb({ username: 'tester', password: ' 密碼1234567890 ' })).toMatchObject({
       success: true,
     });
-    const mobile = await loginMobile('Tester', ' 密碼123 ');
+    const mobile = await loginMobile('Tester', ' 密碼1234567890 ');
     expect(await requestPasswordReset({ email })).toMatchObject({ success: true });
     expect((await requestV2(body({ email }))).status).toBe(429);
     const code = '000007';
     await db
       .collection('passwordresetcodes')
       .updateOne({}, { $set: { codeHash: createHash('sha256').update(code).digest('hex') } });
-    const reset = await confirmV2(body({ email, code, new_password: 'NewPassword' }));
+    const reset = await confirmV2(body({ email, code, new_password: 'NewPassword-long' }));
     expect(reset.status).toBe(200);
-    expect(await loginWeb({ username: 'tester', password: 'NewPassword' })).toMatchObject({
+    expect(await loginWeb({ username: 'tester', password: 'NewPassword-long' })).toMatchObject({
       success: true,
     });
     expect(
       await requireMobileUser(
         new Request('http://test', {
           headers: {
-            authorization: `Bearer ${(await loginMobile('tester', 'NewPassword')).accessToken}`,
+            authorization: `Bearer ${(await loginMobile('tester', 'NewPassword-long')).accessToken}`,
           },
         })
       )
@@ -529,7 +537,7 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
       )
     ).rejects.toMatchObject({ status: 401 });
     await expect(refreshMobile(mobile.refreshToken)).rejects.toMatchObject({ status: 401 });
-    expect(await resetPassword({ email, code, new_password: 'OtherPass' })).toMatchObject({
+    expect(await resetPassword({ email, code, new_password: 'OtherPass-long' })).toMatchObject({
       success: false,
       error: 'INVALID_CODE',
     });
@@ -549,7 +557,7 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
     const created = await registerV2(body(input()));
     expect(created.status).toBe(200);
     expect((await created.json()).data).not.toHaveProperty('ledger');
-    const signed = await loginV2(body({ username: 'tester', password: ' 密碼123 ' }));
+    const signed = await loginV2(body({ username: 'tester', password: ' 密碼1234567890 ' }));
     const session = (await signed.json()).data;
     const identity = await meV2(
       new Request('http://test/api/v2/me', {
@@ -566,8 +574,8 @@ describe.skipIf(!uri || !allowed)('E2 account entry against isolated replica set
       .collection('passwordresetcodes')
       .updateOne({}, { $set: { codeHash: createHash('sha256').update(code).digest('hex') } });
     const [http, web] = await Promise.all([
-      confirmV2(body({ email, code, new_password: 'NewPassword' })),
-      resetPassword({ email, code, new_password: 'OtherPass' }),
+      confirmV2(body({ email, code, new_password: 'NewPassword-long' })),
+      resetPassword({ email, code, new_password: 'OtherPass-long' }),
     ]);
     // One code, one consumer, whichever entry point wins.
     expect([http.status === 200, web.success].filter(Boolean)).toHaveLength(1);

@@ -18,11 +18,18 @@ export function passwordBytes(value: string): number {
   }, 0);
 }
 
+// Only newly chosen passwords use this policy. Keep existing credentials byte-for-byte.
+export const NEW_PASSWORD_MIN_LENGTH = 12;
 export const newPasswordSchema = z
   .string()
-  .min(6)
+  .min(NEW_PASSWORD_MIN_LENGTH)
   .max(72)
-  .refine((s) => passwordBytes(s) <= 72);
+  // JS string length counts surrogate pairs twice. Count code points for the
+  // minimum and encoded bytes for bcrypt, without normalizing or trimming.
+  .refine(
+    (s) =>
+      s.length <= 72 && Array.from(s).length >= NEW_PASSWORD_MIN_LENGTH && passwordBytes(s) <= 72
+  );
 export const passwordChangeInput = z
   .object({
     current_password: z.string().min(1).max(1024),

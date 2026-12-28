@@ -5,13 +5,13 @@ import { ROUTES } from '@/constants/routes';
 import { clearSessionResponseCaches } from '@/lib/sessionCaches';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { newPasswordSchema } from '@travel-budget/contracts';
+import { NEW_PASSWORD_MIN_LENGTH, newPasswordSchema } from '@travel-budget/contracts';
 import { updateProfile } from '@/actions';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { NewPasswordHint, PasswordInput } from '@/components/PasswordInput';
 import { Label } from '@/components/ui/label';
 
 /** 修改密碼（/settings/security）。自 settings 單頁拆出（UI/UX 重設計 5.5）。 */
@@ -44,14 +44,29 @@ export function SecuritySection() {
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting.current || terminal || Date.now() < waitUntil) return;
+    if (
+      submitting.current ||
+      terminal ||
+      Date.now() < waitUntil ||
+      !currentPassword ||
+      !newPassword ||
+      !confirmPassword
+    )
+      return;
     setError('');
     setInvalidField(null);
     setSuccess('');
 
     // 驗證新密碼
     if (!newPasswordSchema.safeParse(newPassword).success) {
-      setError(t('password.invalid'));
+      setError(
+        t(
+          newPassword.length < NEW_PASSWORD_MIN_LENGTH * 2 &&
+            Array.from(newPassword).length < NEW_PASSWORD_MIN_LENGTH
+            ? 'password.tooShort'
+            : 'password.tooLong'
+        )
+      );
       setInvalidField('new');
       newPasswordRef.current?.focus();
       return;
@@ -98,10 +113,6 @@ export function SecuritySection() {
       await clearSessionResponseCaches();
       setTerminal('changed');
       setSuccess(t('password.reauthenticate'));
-      // 清空密碼欄位
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
     } catch {
       setTerminal('unknown');
       setError(t('password.unknown'));
@@ -116,7 +127,7 @@ export function SecuritySection() {
 
   return (
     <>
-      {error && (
+      {error && !invalidField && (
         <Alert variant="destructive" className="mb-6">
           <AlertTitle>{tCommon('errorTitle')}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
@@ -140,10 +151,10 @@ export function SecuritySection() {
           <form onSubmit={handleUpdatePassword} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="currentPassword">{t('password.current')}</Label>
-              <Input
+              <PasswordInput
+                label={t('password.current')}
                 id="currentPassword"
                 autoComplete="current-password"
-                type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 required
@@ -153,7 +164,8 @@ export function SecuritySection() {
 
             <div className="space-y-2">
               <Label htmlFor="newPassword">{t('password.new')}</Label>
-              <Input
+              <PasswordInput
+                label={t('password.new')}
                 ref={newPasswordRef}
                 aria-invalid={invalidField === 'new'}
                 aria-describedby={
@@ -161,7 +173,6 @@ export function SecuritySection() {
                 }
                 id="newPassword"
                 autoComplete="new-password"
-                type="password"
                 value={newPassword}
                 onChange={(e) => {
                   setNewPassword(e.target.value);
@@ -169,27 +180,26 @@ export function SecuritySection() {
                 }}
                 required
                 disabled={updatingPassword || !!terminal || !!waitUntil}
-                minLength={6}
+                minLength={NEW_PASSWORD_MIN_LENGTH}
               />
-              <p id="new-password-help" className="text-xs text-muted-foreground">
-                {t('password.invalid')}
-              </p>
-              {invalidField === 'new' && (
-                <p id="new-password-error" className="text-sm text-destructive">
+              {invalidField === 'new' ? (
+                <p id="new-password-error" role="alert" className="text-sm text-destructive">
                   {error}
                 </p>
+              ) : (
+                <NewPasswordHint id="new-password-help" value={newPassword} />
               )}
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="confirmPassword">{t('password.confirm')}</Label>
-              <Input
+              <PasswordInput
+                label={t('password.confirm')}
                 ref={confirmPasswordRef}
                 aria-invalid={invalidField === 'confirm'}
                 aria-describedby={invalidField === 'confirm' ? 'confirm-password-error' : undefined}
                 id="confirmPassword"
                 autoComplete="new-password"
-                type="password"
                 value={confirmPassword}
                 onChange={(e) => {
                   setConfirmPassword(e.target.value);
@@ -197,19 +207,25 @@ export function SecuritySection() {
                 }}
                 required
                 disabled={updatingPassword || !!terminal || !!waitUntil}
-                minLength={6}
               />
             </div>
 
             {invalidField === 'confirm' && (
-              <p id="confirm-password-error" className="text-sm text-destructive">
+              <p id="confirm-password-error" role="alert" className="text-sm text-destructive">
                 {error}
               </p>
             )}
             <div className="pt-2">
               <Button
                 type="submit"
-                disabled={updatingPassword || !!terminal || !!waitUntil}
+                disabled={
+                  updatingPassword ||
+                  !!terminal ||
+                  !!waitUntil ||
+                  !currentPassword ||
+                  !newPassword ||
+                  !confirmPassword
+                }
                 className="w-full sm:w-auto"
               >
                 {updatingPassword && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
