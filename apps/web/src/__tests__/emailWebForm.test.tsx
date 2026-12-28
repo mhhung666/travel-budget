@@ -44,24 +44,42 @@ it('double clicking sends once; target-bound confirmation uses server email then
   await waitFor(() => expect(changed).toHaveBeenCalledWith('new@example.com'));
   expect(h.confirm).toHaveBeenCalledWith({ new_email: 'new@example.com', code: '012345' }, 'alice');
 });
-it('send 429 does not lock a valid code; cancellation is server-side and cannot run during confirmation', async () => {
-  h.send.mockResolvedValueOnce({
-    success: false,
-    code: 'RATE_LIMITED',
-    error: 'RATE_LIMITED',
-    retryAfter: 120,
-  });
+it('a send limit permits verification and cancellation, but never cancels an in-flight confirmation', async () => {
+  const send = Promise.withResolvers<unknown>();
+  const confirm = Promise.withResolvers<unknown>();
+  h.send.mockReturnValueOnce(send.promise);
+  h.confirm.mockReturnValueOnce(confirm.promise);
   render(
     <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
   );
   fill();
   fireEvent.click(screen.getByRole('button', { name: 'email.sendCode' }));
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: 'email.sendCode' })).toBeDisabled()
+  const cancel = () => screen.getByRole('button', { name: 'email.cancel' });
+  expect(cancel()).toBeDisabled();
+  send.resolve({ success: false, code: 'RATE_LIMITED', error: 'RATE_LIMITED', retryAfter: 120 });
+  // The send button is disabled both during the request and during cooldown.
+  // Wait for the actual response before checking the independent actions.
+  await screen.findByText('email.rateLimited');
+  expect(screen.getByRole('button', { name: 'email.sendCode' })).toBeDisabled();
+  expect(cancel()).toBeEnabled();
+  fireEvent.click(screen.getByText('email.haveCode'));
+  expect(screen.getByText('email.resend')).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('email.code'), { target: { value: '012345' } });
+  fireEvent.click(screen.getByText('email.verifyButton'));
+  expect(h.confirm).toHaveBeenCalledExactlyOnceWith(
+    { new_email: 'new@example.com', code: '012345' },
+    'alice'
   );
-  expect(screen.getByRole('button', { name: 'email.cancel' })).not.toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'email.cancel' }));
-  await waitFor(() => expect(h.cancel).toHaveBeenCalledOnce());
+  expect(cancel()).toBeDisabled();
+  fireEvent.click(cancel());
+  expect(h.cancel).not.toHaveBeenCalled();
+  confirm.resolve({ success: false, code: 'VALIDATION_ERROR', error: 'EMAIL_APPROVAL_REQUIRED' });
+  await screen.findByText('email.approvalRequired');
+  expect(cancel()).toBeEnabled();
+  fireEvent.click(cancel());
+  await screen.findByText('email.cancelled');
+  expect(h.cancel).toHaveBeenCalledExactlyOnceWith('alice');
+  expect(h.send).toHaveBeenCalledOnce();
 });
 it('unknown send freezes writes, displays no private exception; explicit profile read allows a user decision', async () => {
   h.send.mockRejectedValue(new Error('private code 123456'));
