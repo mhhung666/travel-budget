@@ -18,7 +18,7 @@ export function pageLink(open: OpenPage | null, pathname: string, href: string) 
   };
 }
 
-export function usePageNavigation() {
+export function usePageNavigation(cachedStats = false) {
   const router = useRouter();
   // A route loading.tsx cannot paint until the router knows the destination
   // tree. Tie this earlier preview to the actual navigation, with no timer.
@@ -26,11 +26,13 @@ export function usePageNavigation() {
   const open = useCallback(
     (href: string) => {
       startTransition(() => {
-        show(href);
+        // Leave a warm report to the router. Its loading.tsx still covers a
+        // prefetch miss without flashing a preview over an instant return.
+        if (href !== ROUTES.STATS || !cachedStats) show(href);
         router.push(href);
       });
     },
-    [router, show]
+    [router, show, cachedStats]
   );
   const preview =
     pending === ROUTES.STATS ? (

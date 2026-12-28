@@ -4,23 +4,8 @@ import { queryAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
 
 import { useQuery } from '@tanstack/react-query';
 import { getStats } from '@/actions';
-import type { StatsData, TimeInterval } from '@/types';
-
-interface StatsFilters {
-  offsetMinutes: number;
-  baseCurrency?: string;
-  displayCurrency?: string;
-  startDate?: string;
-  endDate?: string;
-  timelineInterval?: TimeInterval;
-  timelineFilters?: {
-    tripId?: string;
-    category?: string;
-    tag?: string;
-    expenseId?: string;
-    itemId?: string;
-  };
-}
+import type { StatsData } from '@/types';
+import { statsKey, type StatsFilters } from './keys';
 
 /**
  * Authenticated, cross-trip statistics for the current user, optionally
@@ -35,21 +20,7 @@ export function useStats(filters: StatsFilters, enabled = true) {
   const { offsetMinutes } = filters;
   const { tripId, category, tag, expenseId, itemId } = timelineFilters;
   return useQuery({
-    queryKey: [
-      'stats',
-      filters.displayCurrency ?? null,
-      filters.baseCurrency ?? null,
-      startDate ?? null,
-      endDate ?? null,
-      'timeline',
-      timelineInterval,
-      tripId ?? null,
-      category ?? null,
-      tag ?? null,
-      expenseId ?? null,
-      itemId ?? null,
-      offsetMinutes,
-    ],
+    queryKey: statsKey(filters),
     queryFn: async (): Promise<StatsData> => {
       const result = await getStats({
         offsetMinutes,

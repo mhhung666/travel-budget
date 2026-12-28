@@ -1,5 +1,13 @@
 import { use, useState, Suspense } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import SettingsPage from '@/app/(app)/settings/page';
 import { pageLink, usePageNavigation } from '@/components/layout/PageNavigation';
@@ -56,6 +64,20 @@ it.each([
   await act(async () => destination.resolve('ready'));
   expect(screen.getByText('ready')).toBeVisible();
   expect(screen.queryByRole('status')).toBeNull();
+});
+
+it('leaves a warm statistics return to the router without flashing an optimistic preview', () => {
+  const previews: string[] = [];
+  const { result } = renderHook(() => {
+    const route = usePageNavigation(true);
+    if (route.preview && route.pending) previews.push(route.pending);
+    return route;
+  });
+  act(() => result.current.open(ROUTES.STATS));
+  expect(mocks.push).toHaveBeenCalledExactlyOnceWith(ROUTES.STATS);
+  expect(previews).toEqual([]);
+  act(() => result.current.open(ROUTES.SETTINGS));
+  expect(previews).toContain(ROUTES.SETTINGS);
 });
 
 it('does not take over active links or nested settings pages', () => {

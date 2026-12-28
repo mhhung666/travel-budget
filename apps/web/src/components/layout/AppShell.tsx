@@ -62,13 +62,13 @@ export function AppShell({
   user: ShellUser | null;
   children: React.ReactNode;
 }) {
-  const { open, preview, pending } = usePageNavigation();
   const t = useTranslations('nav');
   const tCommon = useTranslations('common');
   const router = useRouter();
   const pathname = usePathname();
   useTripPagePosition(pathname);
   const prefetch = useOverviewPrefetch(user?.id);
+  const { open, preview, pending } = usePageNavigation(prefetch(ROUTES.STATS));
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [preferredQuickAddTrip, setPreferredQuickAddTrip] = useState<string | null>(null);
   const [quickAddCurrentTrip, setQuickAddCurrentTrip] = useState<string | null>(null);

@@ -1,3 +1,5 @@
+import type { TimeInterval } from '@/types';
+
 /**
  * Centralized TanStack Query key factory.
  *
@@ -34,6 +36,50 @@ export const tripKeys = {
   comments: (tripId: string, expenseId: string) =>
     ['trip', tripId, 'expense', expenseId, 'comments'] as const,
 } as const;
+
+export interface StatsFilters {
+  offsetMinutes: number;
+  baseCurrency?: string;
+  displayCurrency?: string;
+  startDate?: string;
+  endDate?: string;
+  timelineInterval?: TimeInterval;
+  timelineFilters?: {
+    tripId?: string;
+    category?: string;
+    tag?: string;
+    expenseId?: string;
+    itemId?: string;
+  };
+}
+
+// Cross-trip, personal reports are scoped by the session's QueryClient.
+// The overview Link and useStats must look up the exact same persisted key.
+export function statsKey(filters: StatsFilters) {
+  const {
+    startDate,
+    endDate,
+    timelineInterval = 'day',
+    timelineFilters = {},
+    offsetMinutes,
+  } = filters;
+  const { tripId, category, tag, expenseId, itemId } = timelineFilters;
+  return [
+    'stats',
+    filters.displayCurrency ?? null,
+    filters.baseCurrency ?? null,
+    startDate ?? null,
+    endDate ?? null,
+    'timeline',
+    timelineInterval,
+    tripId ?? null,
+    category ?? null,
+    tag ?? null,
+    expenseId ?? null,
+    itemId ?? null,
+    offsetMinutes,
+  ] as const;
+}
 
 /**
  * Friend query keys. Per-user (not trip-scoped) — the friends list is shared by

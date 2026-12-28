@@ -4,7 +4,8 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useOverviewPrefetch } from '@/components/layout/useOverviewPrefetch';
 import { ROUTES } from '@/constants/routes';
-import { tripKeys } from '@/hooks/queries/keys';
+import { statsDateRange } from '@/lib/statsPeriod';
+import { statsKey, tripKeys } from '@/hooks/queries/keys';
 import { localDateKey } from '@/lib/tripStatus';
 
 const session = vi.hoisted(() => ({ scope: 'user:a', online: true }));
@@ -59,6 +60,54 @@ it('only prefetches overview routes with the matching cached data, without start
   expect(result.current(ROUTES.TRIPS)).toBeUndefined();
 });
 
+function month() {
+  const now = new Date();
+  return {
+    ...statsDateRange('month', localDateKey(now)),
+    displayCurrency: 'TWD',
+    offsetMinutes: -now.getTimezoneOffset(),
+  };
+}
+
+it('only warms /stats for this account’s exact default month without a trip list or any extra reads', async () => {
+  const { result } = mount();
+  const defaults = month();
+  const key = statsKey(defaults);
+  const report = { totalExpenses: 0 };
+  act(() => {
+    client.setQueryData(tripKeys.currentUser, { id: 'a', preferred_currency: 'TWD' });
+    client.setQueryData(statsKey({ ...defaults, endDate: '2000-01-01' }), report);
+    client.setQueryData(statsKey({ ...defaults, displayCurrency: 'JPY' }), report);
+    client.setQueryData(
+      statsKey({ ...defaults, offsetMinutes: defaults.offsetMinutes + 60 }),
+      report
+    );
+    client.setQueryData(statsKey({ ...defaults, timelineFilters: { category: 'food' } }), report);
+    client.setQueryData(['stats', 'TWD', null, 'expense-pages'], { pages: [] });
+  });
+  expect(result.current(ROUTES.STATS)).toBeUndefined();
+  act(() => client.setQueryData(key, report));
+  expect(result.current(ROUTES.STATS)).toBe(true);
+  expect(result.current(ROUTES.TRIPS)).toBeUndefined();
+  expect(
+    client
+      .getQueryCache()
+      .getAll()
+      .every((q) => q.getObserversCount() === 0)
+  ).toBe(true);
+  expect(client.isFetching()).toBe(0);
+  act(() => client.setQueryData(tripKeys.currentUser, { id: 'b', preferred_currency: 'TWD' }));
+  expect(result.current(ROUTES.STATS)).toBeUndefined();
+  act(() => client.setQueryData(tripKeys.currentUser, { id: 'a', preferred_currency: 'TWD' }));
+  expect(result.current(ROUTES.STATS)).toBe(true);
+  await act(() => client.invalidateQueries({ queryKey: key }));
+  expect(result.current(ROUTES.STATS)).toBeUndefined();
+  act(() => client.setQueryData(key, report));
+  expect(result.current(ROUTES.STATS)).toBe(true);
+  await act(() => client.invalidateQueries({ queryKey: tripKeys.currentUser }));
+  expect(result.current(ROUTES.STATS)).toBeUndefined();
+});
+
 it.each([
   ['other user', 'user:b', true, false],
   ['guest', '', true, false],
@@ -69,7 +118,10 @@ it.each([
   session.online = online;
   client.setQueryData(tripKeys.list, [{ id: 'private' }]);
   client.setQueryData(tripKeys.visitedPlacesFor(null, localDateKey()), []);
+  client.setQueryData(tripKeys.currentUser, { id: 'a', preferred_currency: 'TWD' });
+  client.setQueryData(statsKey(month()), { totalExpenses: 1 });
   const { result } = mount('a', restoring);
+  expect(result.current(ROUTES.STATS)).toBeUndefined();
   expect(result.current(ROUTES.TRIPS)).toBeUndefined();
   expect(result.current(ROUTES.MAP)).toBeUndefined();
 });
