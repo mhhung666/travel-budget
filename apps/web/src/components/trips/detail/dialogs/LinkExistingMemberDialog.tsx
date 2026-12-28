@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { PasswordInput } from '@/components/PasswordInput';
 import { useTranslations } from 'next-intl';
 import type { Member } from '@/types';
 import { Loader2 } from 'lucide-react';
@@ -27,7 +28,14 @@ interface LinkExistingMemberDialogProps {
   tripId: string;
 }
 
-export default function LinkExistingMemberDialog({
+// The lazy dialog stays mounted after its first use. Bind the credential
+// fields to one opening and one invitation, even when switching modes.
+export default function LinkExistingMemberDialog(props: LinkExistingMemberDialogProps) {
+  if (!props.open || !props.virtualMember) return null;
+  return <ClaimForm key={props.tripId + ':' + props.virtualMember.id} {...props} />;
+}
+
+function ClaimForm({
   open,
   onClose,
   onSwitchToRegister,
@@ -45,19 +53,11 @@ export default function LinkExistingMemberDialog({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleOpenChange = (isOpen: boolean) => {
-    if (!isOpen) {
-      onClose();
-    } else {
-      setUsername('');
-      setPassword('');
-      setError('');
-    }
-  };
+  const canSubmit = !loading && !!username.trim() && !!password;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!virtualMember) return;
+    if (!virtualMember || !canSubmit) return;
 
     setError('');
     setLoading(true);
@@ -90,12 +90,18 @@ export default function LinkExistingMemberDialog({
     } catch {
       setError(t('error'));
     } finally {
+      setPassword('');
       setLoading(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle>{t('linkTitle')}</DialogTitle>
@@ -115,6 +121,7 @@ export default function LinkExistingMemberDialog({
           <div className="space-y-2">
             <Label htmlFor="link-username">{tAuth('username')}</Label>
             <Input
+              disabled={loading}
               id="link-username"
               autoComplete="username"
               autoCapitalize="none"
@@ -128,10 +135,11 @@ export default function LinkExistingMemberDialog({
 
           <div className="space-y-2">
             <Label htmlFor="link-password">{tAuth('password')}</Label>
-            <Input
+            <PasswordInput
+              label={tAuth('password')}
+              disabled={loading}
               id="link-password"
               autoComplete="current-password"
-              type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -142,6 +150,7 @@ export default function LinkExistingMemberDialog({
             {t('noAccount')}{' '}
             <button
               type="button"
+              disabled={loading}
               onClick={onSwitchToRegister}
               className="min-h-11 rounded-sm px-1 font-medium text-primary ring-offset-background hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
@@ -153,7 +162,7 @@ export default function LinkExistingMemberDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
               {tCommon('cancel')}
             </Button>
-            <Button type="submit" disabled={loading}>
+            <Button type="submit" disabled={!canSubmit}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('linkButton')}
             </Button>

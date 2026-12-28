@@ -74,6 +74,9 @@ export function NewPasswordHint({ id, value }: { id: string; value: string }) {
   const remaining =
     NEW_PASSWORD_MIN_LENGTH - Array.from(value.slice(0, NEW_PASSWORD_MIN_LENGTH * 2)).length;
   const tooLong = remaining <= 0 && !newPasswordSchema.safeParse(value).success;
+  // A short repeated pattern can meet the length requirement. Offer local
+  // guidance without scoring the password or changing what the server accepts.
+  const repeated = remaining <= 0 && !tooLong && /^(.{1,6})\1+$/u.test(value);
   return (
     <p id={id} className={tooLong ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
       {tooLong
@@ -83,6 +86,7 @@ export function NewPasswordHint({ id, value }: { id: string; value: string }) {
           : remaining > 0
             ? t('remaining', { count: remaining })
             : t('lengthMet')}
+      {repeated && <span className="block font-medium text-foreground">{t('repeated')}</span>}
     </p>
   );
 }

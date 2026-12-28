@@ -628,6 +628,7 @@
       "cancelled": "Any pending link and code have been cancelled."
     },
     "password": {
+      "repeated": "Repeated patterns are easy to guess. Try several unrelated words.",
       "hint": "Use at least 12 characters. Spaces count. Try a long phrase made of unrelated words.",
       "show": "Show {label}",
       "hide": "Hide {label}",
