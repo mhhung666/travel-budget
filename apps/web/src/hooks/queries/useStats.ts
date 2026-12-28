@@ -3,7 +3,7 @@
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
 import { queryAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
 
-import { useQuery, type InfiniteData } from '@tanstack/react-query';
+import { replaceEqualDeep, useQuery, type InfiniteData } from '@tanstack/react-query';
 import { getStats } from '@/actions';
 import { statsExpensePagesKey } from './useStatsExpensePages';
 import type { StatsData, StatsExpensePage } from '@/types';
@@ -24,7 +24,7 @@ export function useStats(filters: StatsFilters, enabled = true) {
   const { tripId, category, tag, expenseId, itemId } = timelineFilters;
   return useQuery({
     queryKey: statsKey(filters),
-    queryFn: async ({ client, signal }): Promise<StatsData> => {
+    queryFn: async ({ client, signal, queryKey }): Promise<StatsData> => {
       const result = await getStats(
         {
           offsetMinutes,
@@ -51,12 +51,20 @@ export function useStats(filters: StatsFilters, enabled = true) {
           sort: 'dateDesc',
         });
         const state = client.getQueryState<InfiniteData<StatsExpensePage>>(key);
-        if (
-          state?.fetchStatus !== 'fetching' &&
-          (!state?.data ||
-            state.data.pages.length <= 1 ||
-            state.data.pages[0].nextCursor !== firstExpensePage.nextCursor)
-        ) {
+        // An edit can leave the last row (and cursor) unchanged. Preserve a
+        // loaded continuation only when the head and known totals still agree.
+        const previous = client.getQueryData<StatsData>(queryKey);
+        const pages = state?.data?.pages;
+        const keepPages =
+          pages &&
+          pages.length > 1 &&
+          state.status === 'success' &&
+          !state.isInvalidated &&
+          (!previous ||
+            (previous.totalExpenses === overview.totalExpenses &&
+              previous.totalAmount === overview.totalAmount)) &&
+          replaceEqualDeep(pages[0], firstExpensePage) === pages[0];
+        if (state?.fetchStatus !== 'fetching' && !keepPages) {
           client.setQueryData<InfiniteData<StatsExpensePage>>(key, {
             pages: [firstExpensePage],
             pageParams: [undefined],

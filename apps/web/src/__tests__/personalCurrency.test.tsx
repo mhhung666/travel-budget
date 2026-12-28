@@ -358,6 +358,48 @@ it('shows the first rows with the summary on a date switch and only loads distin
   expect(screen.queryByText('history,older')).toBeNull();
 });
 
+it.each([
+  ['first row', 'new', 21, 200],
+  ['expense count', 'old', 22, 200],
+  ['total amount', 'old', 21, 230],
+] as const)(
+  'refreshes paginated ledger details when the %s changes with the same cursor',
+  async (_, id, count, total) => {
+    window.history.replaceState(null, '', '/stats?currency=JPY&preset=all');
+    client.setDefaultOptions({ queries: { staleTime: 30000, retry: false } });
+    const report = (row: string, totalExpenses = 21, totalAmount = 200) => ({
+      success: true,
+      data: {
+        totalExpenses,
+        totalAmount,
+        firstExpensePage: { items: [{ id: row }, { id: 'boundary' }], nextCursor: 'same-cursor' },
+      },
+    });
+    h.stats.mockResolvedValue(report('old'));
+    h.page.mockResolvedValueOnce({
+      success: true,
+      data: { items: [{ id: 'older' }], nextCursor: null },
+    });
+    view(<StatsPage />);
+    expect(await screen.findByText('old,boundary')).toBeVisible();
+    fireEvent.click(screen.getByText('next'));
+    expect(await screen.findByText('old,boundary,older')).toBeVisible();
+    const refresh = () =>
+      act(async () => {
+        await client.refetchQueries({
+          predicate: ({ queryKey }) => queryKey[0] === 'stats' && queryKey[3] !== 'expense-pages',
+        });
+      });
+    await refresh();
+    expect(await screen.findByText('old,boundary,older')).toBeVisible();
+    h.stats.mockResolvedValue(report(id, count, total));
+    await refresh();
+    expect(await screen.findByText(id + ',boundary')).toBeVisible();
+    expect(screen.getByText('next')).toBeVisible();
+    expect(h.page).toHaveBeenCalledOnce();
+  }
+);
+
 it('does not seed expense pages from an abandoned account read', async () => {
   const pending = Promise.withResolvers<unknown>();
   h.stats.mockReturnValueOnce(pending.promise);
