@@ -271,7 +271,7 @@ const templates = {
         errors: { 409: 'ACCOUNT_CONFLICT: username or email already in use.' },
       }),
       description:
-        'Creates an account without a session. ACCOUNT_CONFLICT covers either username or email. New passwords require at least 12 Unicode code points and at most 72 UTF-8 bytes. Spaces are preserved. Timeout/5xx: outcome unknown; try login, never automatically resend or persist the password.',
+        'Creates an account without a session. ACCOUNT_CONFLICT covers either username or email. New passwords require at least 12 Unicode code points and at most 72 UTF-8 bytes. Spaces are preserved. After a timeout or 5xx response, try signing in. Never automatically resend or persist the password.',
     },
   },
   '/auth/password-reset/request': {
@@ -280,7 +280,7 @@ const templates = {
         authenticated: false,
       }),
       description:
-        'Same accepted response for all emails; delivery is best effort. Per normalized email: once per 60 seconds, five per rolling hour. Trusted source: shared registration/send limit of twenty per rolling hour. 429 includes Retry-After.',
+        'Delivery is best effort. The response does not disclose whether an account exists. Each normalized address can request one code per 15 minutes and up to five per rolling hour. A usable code remains valid on a retry. After five incorrect attempts a replacement can be requested 60 seconds after the last issuance, subject to the hourly cap. Login, registration and code requests share a limit of twenty per rolling hour per trusted source. A 429 response includes Retry-After.',
     },
   },
   '/auth/password-reset/confirm': {
@@ -289,7 +289,7 @@ const templates = {
         authenticated: false,
       }),
       description:
-        'The new password requires 12 or more Unicode code points and at most 72 UTF-8 bytes. Six-digit string, including leading zeros; valid 15 minutes, five incorrect attempts, ten verification requests per email per rolling 15 minutes. Password update and code consumption are atomic; one concurrent success. Resend invalidates the previous code. All previous Mobile sessions and Web cookies expire after password change. Timeout/5xx: try logging in with the new password.',
+        'The new password requires at least 12 Unicode code points and at most 72 UTF-8 bytes. Send the six-digit code as a string, preserving leading zeros. It expires after 15 minutes or five incorrect attempts. Each normalized address allows ten verification requests per rolling 15 minutes. The password change consumes the code atomically and revokes earlier Mobile sessions and Web cookies. Only one concurrent confirmation can succeed. After a timeout or 5xx response, try signing in with the new password.',
     },
   },
   '/auth/login': {
@@ -315,7 +315,8 @@ const templates = {
   },
   '/me/email/confirm': {
     post: operation('confirmEmailChange', 'EmailChangeResultSchema', 'EmailChangeConfirmInput', {
-      description: 'After current-mailbox approval, verify the new mailbox code and update the signed-in account.',
+      description:
+        'After current-mailbox approval, verify the new mailbox code and update the signed-in account.',
       authenticated: true,
       errors: {
         400: 'EMAIL_APPROVAL_REQUIRED, INVALID_CODE, CODE_EXPIRED, TOO_MANY_ATTEMPTS or VALIDATION_ERROR.',
