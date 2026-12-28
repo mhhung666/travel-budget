@@ -51,10 +51,7 @@ export async function verifyItineraryLedgerBrowser({
       await checkImmediateLayout(tab, `${origin}/trips`, size);
     } else {
       await tab.goto(`${origin}/trips`);
-      await tab.evaluate(
-        (scale) => document.documentElement.style.setProperty('font-size', scale + '%'),
-        size
-      );
+      await setTextSize(tab, size);
     }
     const check = async (stage) => {
       // A streamed route can paint its cached rows before its title arrives.
@@ -99,6 +96,7 @@ export async function verifyItineraryLedgerBrowser({
         // WebKit can reserve 10px for the vertical scrollbar on a narrow window.
         for (const available of [width - 10, width]) {
           await tab.setViewportSize({ width: available, height });
+          await setTextSize(tab, size);
           const labels = tab.locator('.app-tabs :is(a,button) > span:last-child');
           assert.equal(await labels.count(), 5);
           assert(
@@ -106,7 +104,12 @@ export async function verifyItineraryLedgerBrowser({
               items.every((el) => {
                 const target = el.parentElement.getBoundingClientRect();
                 const line = parseFloat(getComputedStyle(el).lineHeight);
-                return target.width >= 44 && target.height >= 44 && el.offsetHeight <= 2 * line + 1;
+                const words = el.textContent.trim().split(/\s+/).length;
+                return (
+                  target.width >= 44 &&
+                  target.height >= 44 &&
+                  el.offsetHeight <= Math.min(2, words) * line + 1
+                );
               })
             ),
             `Keep English tab words and touch targets intact at ${available}px with 200% text`
@@ -119,13 +122,7 @@ export async function verifyItineraryLedgerBrowser({
       await empty.waitFor();
       await tab.getByRole('button', { name: messages.album.upload, exact: true }).waitFor();
       await check('album');
-      const height = await empty.evaluate(
-        (el) => el.closest('.container').getBoundingClientRect().height
-      );
-      assert(
-        Math.abs(height - preview.height) <= 24,
-        `Album resized from ${preview.height} to ${height}`
-      );
+      await checkLoadedPane(empty, 'album', preview, 24);
     }
     if (touch) await checkTripCreation(tab, db, origin, messages, companion, fixture);
   };
@@ -269,14 +266,19 @@ async function checkMapRecovery(context, origin, action) {
 
 async function enlargeText(page, height) {
   await page.setViewportSize({ width: 320, height });
-  await page.evaluate(async () => {
-    document.documentElement.style.fontSize = '200%';
-    // Wait for rem-based spacing to catch up with the new text size.
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+  await setTextSize(page, 200);
+}
+
+async function setTextSize(page, size) {
+  await page.evaluate(async (scale) => {
+    document.documentElement.style.fontSize = scale + '%';
+    // Reduced motion still has a short transition. Wait for inherited text
+    // and rem-based spacing to reflect the resized viewport before measuring.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const transitions = document.getAnimations().filter((a) => a instanceof CSSTransition);
     await Promise.allSettled(transitions.map((a) => a.finished));
     await document.fonts.ready;
-  });
+  }, size);
 }
 
 async function checkLoadedPane(content, tab, preview, maxShift) {
@@ -503,13 +505,7 @@ async function checkImmediateLayout(page, url, fontSize) {
   let bounds;
   try {
     await page.goto(url);
-    if (fontSize) {
-      await page.evaluate(
-        (scale) => document.documentElement.style.setProperty('font-size', scale + '%'),
-        fontSize
-      );
-      await page.evaluate(() => document.fonts.ready);
-    }
+    if (fontSize) await setTextSize(page, fontSize);
     await status.waitFor();
     if (url.endsWith('/trips')) {
       assert.equal(await status.locator('[data-trip-card-skeleton]').count(), 3);
