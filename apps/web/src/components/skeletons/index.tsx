@@ -129,34 +129,78 @@ export function TripDetailSkeleton({ expenseCount }: { expenseCount?: number }) 
 
 type StatsLayout = TripSpaceActions['statsLayout'];
 
+function StatsRowsSkeleton({ rows, daily = false }: { rows: number; daily?: boolean }) {
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <Skeleton className="h-7 w-28 max-w-full" />
+        {daily && <Skeleton className="h-4 w-60 max-w-full" />}
+      </CardHeader>
+      <CardContent>
+        <ul className="space-y-3">
+          {Array.from({ length: rows }, (_, i) => (
+            <li key={i} className="space-y-1">
+              <Skeleton className="h-5 w-2/5" />
+              <Skeleton className="h-2 w-full" />
+              <Skeleton className="h-4 w-12 max-w-full" />
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PaymentChartSkeleton() {
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center gap-4 p-4 sm:p-5">
+        <Skeleton className="h-10 min-w-0 flex-[1_1_13rem]" />
+        <div className="flex min-w-0 flex-[1_1_24rem] flex-wrap gap-2">
+          <Skeleton className="h-[3.25rem] min-w-0 flex-[1_1_10rem]" />
+          <Skeleton className="h-[3.25rem] min-w-0 flex-[1.5_1_15rem]" />
+        </div>
+      </div>
+      <CardContent className="space-y-5 px-2 pb-5 sm:px-5">
+        <Skeleton className="h-[320px] w-full" />
+        <Skeleton className="h-16 w-28 max-w-full" />
+      </CardContent>
+    </Card>
+  );
+}
+
 export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
   const className = 'container mx-auto max-w-6xl px-4 py-4 sm:px-6';
   if (layout) {
+    const memberRows = layout.kind === 'single' ? 0 : layout.memberRows;
+    const dayRows = layout.kind === 'single' ? 0 : layout.dayRows;
+    const hasDays = layout.kind !== 'empty' || layout.hasDates;
     return (
       <PageSkeleton immediate className={className}>
-        <div className="mb-4 space-y-2 rounded-2xl border p-5 sm:p-6">
-          <Skeleton className="h-5 w-24 max-w-full" />
-          <Skeleton className="h-10 w-44 max-w-full sm:h-9" />
-          <Skeleton className="h-5 w-20 max-w-full" />
+        <div className={memberRows ? 'mb-6 grid gap-4 md:grid-cols-12' : 'mb-4'}>
+          <div className="rounded-2xl border p-5 sm:p-6 md:col-span-5">
+            <Skeleton className="mb-1 h-5 w-24 max-w-full" />
+            <Skeleton className="h-11 w-44 max-w-full sm:h-10" />
+            {!memberRows && hasDays && <Skeleton className="mt-2 h-5 w-20 max-w-full" />}
+          </div>
+          {memberRows > 0 && (
+            <div className="flex flex-wrap gap-3 md:col-span-7">
+              {Array.from({ length: hasDays ? 3 : 2 }, (_, i) => (
+                <Card key={i} className="min-w-0 flex-[1_1_6.5rem] last:flex-[1.4_1_10rem]">
+                  <CardContent className="space-y-1 px-3 py-4">
+                    <Skeleton className="h-4 w-1/2" />
+                    <Skeleton className="h-8 w-2/3" />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
-        {layout.kind === 'empty' && layout.dayCount > 0 && (
-          <Card className="mb-6">
-            <CardHeader className="pb-3">
-              <Skeleton className="h-7 w-28 max-w-full" />
-              <Skeleton className="h-4 w-60 max-w-full" />
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-3">
-                {Array.from({ length: layout.dayCount }, (_, i) => (
-                  <li key={i} className="space-y-1">
-                    <Skeleton className="h-5 w-2/5" />
-                    <Skeleton className="h-2 w-full" />
-                    <Skeleton className="h-4 w-12 max-w-full" />
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
+        {(memberRows > 0 || dayRows > 0) && (
+          <div className={memberRows && dayRows ? 'mb-6 grid gap-6 lg:grid-cols-2' : 'mb-6'}>
+            {memberRows > 0 && <StatsRowsSkeleton rows={memberRows} />}
+            {dayRows > 0 && <StatsRowsSkeleton rows={dayRows} daily />}
+          </div>
         )}
         {layout.kind === 'empty' ? (
           <div className="space-y-1 rounded-xl border border-dashed px-4 py-6">
@@ -164,17 +208,23 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
             <Skeleton className="mx-auto h-5 w-60 max-w-full" />
           </div>
         ) : (
-          <div className="space-y-4">
-            <div className="rounded-xl border px-4 py-3">
-              <Skeleton className="h-5 w-48 max-w-full" />
-            </div>
-            <div className="flex items-center gap-3">
-              <Skeleton className="size-9" />
-              <Skeleton className="h-6 w-1/4" />
-            </div>
-            <div className="flex justify-between rounded-xl border p-4">
-              <Skeleton className="h-7 w-1/3" />
-              <Skeleton className="h-7 w-1/4" />
+          <div className={layout.kind === 'group' ? 'grid gap-6 lg:grid-cols-2' : 'space-y-4'}>
+            {layout.kind === 'group' ? (
+              <PaymentChartSkeleton />
+            ) : (
+              <div className="rounded-xl border px-4 py-3">
+                <Skeleton className="h-5 w-48 max-w-full" />
+              </div>
+            )}
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-9" />
+                <Skeleton className="h-6 w-1/4" />
+              </div>
+              <div className="flex justify-between rounded-xl border p-4">
+                <Skeleton className="h-7 w-1/3" />
+                <Skeleton className="h-7 w-1/4" />
+              </div>
             </div>
           </div>
         )}

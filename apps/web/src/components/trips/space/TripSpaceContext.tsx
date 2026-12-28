@@ -24,7 +24,10 @@ export interface TripSpaceActions {
   memberId?: string;
   /** Layout hints only. The destination reads own the actual rows, totals and empty states. */
   expenseCount?: number;
-  statsLayout?: { kind: 'empty'; dayCount: number } | { kind: 'single' };
+  statsLayout?:
+    | { kind: 'empty'; dayRows: number; memberRows: number; hasDates: boolean }
+    | { kind: 'group'; dayRows: number; memberRows: number }
+    | { kind: 'single' };
   openBudget?: () => void;
   openAddExpense: (prefill?: AddExpensePrefill) => void;
 }

@@ -284,11 +284,22 @@ export function TripSpaceShell({
   };
   // Public shells omit the aggregate and use zero even for a non-empty trip.
   const expenseCount = isMember && !shellQuery.isError ? trip?.expense_count : undefined;
-  // Even without expenses the report lists planned days. Reserve the first
-  // few rows using only the itinerary already cached for this trip.
+  // Even empty reports list group members and any planned days. Use only the
+  // current shell and itinerary cache, without starting another read.
   const statsLayout = useMemo<TripSpaceActions['statsLayout']>(() => {
-    if (trip?.member_count !== 1) return;
-    if (expenseCount === 0) return { kind: 'empty', dayCount: Math.min(itineraryDays.length, 4) };
+    if (!trip?.member_count || expenseCount === undefined) return;
+    const dayRows = Math.min(itineraryDays.length, 4);
+    const memberRows = trip.member_count > 1 ? Math.min(trip.member_count, 4) : 0;
+    if (expenseCount === 0) {
+      return {
+        kind: 'empty',
+        dayRows,
+        memberRows,
+        hasDates: !!trip.start_date && !!trip.end_date,
+      };
+    }
+    // Group reports always expand the payment chart, even for one payment date.
+    if (memberRows > 0) return { kind: 'group', dayRows, memberRows };
     // A longer trip can have a distinct per-day average.
     if (expenseCount === 1 && trip.start_date === trip.end_date) return { kind: 'single' };
   }, [expenseCount, trip, itineraryDays.length]);

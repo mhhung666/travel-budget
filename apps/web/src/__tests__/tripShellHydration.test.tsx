@@ -269,10 +269,20 @@ function renderMemberShell(
   return { view, queryClient, refresh: () => view.rerender(shell()) };
 }
 
+const emptyReport = { kind: 'empty', dayRows: 0, memberRows: 0, hasDates: false } as const;
 it.each([
-  [true, 1, { expense_count: 0 }, 0, { kind: 'empty', dayCount: 0 }],
-  [true, 1, { expense_count: 0 }, 1, { kind: 'empty', dayCount: 1 }],
-  [true, 1, { expense_count: 0 }, 60, { kind: 'empty', dayCount: 4 }],
+  [true, 1, { expense_count: 0 }, 0, emptyReport],
+  [true, 1, { expense_count: 0 }, 1, { ...emptyReport, dayRows: 1 }],
+  [true, 1, { expense_count: 0 }, 60, { ...emptyReport, dayRows: 4 }],
+  [true, 2, { expense_count: 0 }, 0, { ...emptyReport, memberRows: 2 }],
+  [
+    true,
+    8,
+    { expense_count: 0, start_date: '2028-02-28', end_date: '2028-02-29' },
+    2,
+    { ...emptyReport, dayRows: 2, memberRows: 4, hasDates: true },
+  ],
+  [false, 2, { expense_count: 0 }, 2, undefined],
   [
     true,
     1,
@@ -282,7 +292,10 @@ it.each([
   ],
   [true, 1, { expense_count: 1, start_date: '2028-02-28', end_date: '2028-02-29' }, 0, undefined],
   [true, 1, { expense_count: 2 }, 0, undefined],
-  [true, 2, { expense_count: 1 }, 0, undefined],
+  [true, 2, { expense_count: 1 }, 0, { kind: 'group', memberRows: 2, dayRows: 0 }],
+  [true, 7, { expense_count: 50 }, 30, { kind: 'group', memberRows: 4, dayRows: 4 }],
+  [true, 2, undefined, 2, undefined],
+  [false, 2, { expense_count: 1 }, 1, undefined],
   [false, 1, { expense_count: 1 }, 0, undefined],
   [false, 1, { expense_count: 0 }, 2, undefined],
 ] as const)(
@@ -295,9 +308,9 @@ it.each([
     try {
       const pane = view.container.querySelector('.page-placeholder');
       expect(pane?.isEqualNode(expected.container.firstChild)).toBe(true);
-      expect(pane?.querySelectorAll('li')).toHaveLength(
-        layout?.kind === 'empty' ? layout.dayCount : 0
-      );
+      const rows = layout && layout.kind !== 'single' ? [layout.memberRows, layout.dayRows] : [];
+      const lists = view.container.querySelectorAll('.page-placeholder ul');
+      expect(Array.from(lists, (list) => list.childElementCount)).toEqual(rows.filter(Boolean));
       expect(queryClient.isFetching()).toBe(0);
     } finally {
       expected.unmount();
