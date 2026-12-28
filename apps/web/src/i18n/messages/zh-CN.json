@@ -619,6 +619,8 @@
     },
     "email": {
       "heading": "更改邮箱",
+      "editAddress": "修改新邮箱",
+      "pending": "有一项待处理的邮箱变更。输入申请时的新邮箱即可继续。",
       "approvalRequired": "请先在原邮箱的邮件中批准本次更改，再输入新邮箱的验证码。",
       "haveCode": "我已收到验证码",
       "resendWait": "{seconds} 秒后可以再次发送",

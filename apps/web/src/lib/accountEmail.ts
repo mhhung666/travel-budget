@@ -71,6 +71,64 @@ const actorId = ({ userId }: EmailActor) => {
   if (!/^[a-f\d]{24}$/i.test(userId)) throw new AccountEmailError('NOT_FOUND');
   return new mongo.ObjectId(userId);
 };
+// Only this opaque, short-lived reference reaches Web settings. A newer delivery,
+// including an in-flight resend, must not be cancelled by an older tab.
+export interface PendingEmailChange {
+  reference: string;
+  remainingMs: number;
+}
+function pendingChange(review: Review, expiresAt: Date, now: number): PendingEmailChange {
+  return {
+    reference: linkHash('cancel-email-change:' + review.digest),
+    remainingMs: Math.max(0, expiresAt.getTime() - now),
+  };
+}
+
+function pendingFor(
+  record: Code | null,
+  actor: EmailActor,
+  email: string | undefined,
+  now: number
+) {
+  if (!email || !record) return null;
+  const candidate = record.candidate;
+  const change = candidate ?? record;
+  const expiresAt = candidate?.expiresAt ?? record.activeExpiresAt;
+  if (
+    !change.review?.digest ||
+    change.review.authVersion !== (actor.authVersion ?? 0) ||
+    change.originalEmail !== email ||
+    !expiresAt ||
+    expiresAt.getTime() <= now ||
+    (!candidate && (record.attempts ?? 0) >= 5)
+  )
+    return null;
+  return pendingChange(change.review, expiresAt, now);
+}
+
+export async function readPendingAccountEmail(
+  db: mongo.Db,
+  actor: EmailActor,
+  email: string,
+  now = Date.now
+) {
+  const record = await db.collection<Code>('emailchangecodes').findOne(
+    { user: actorId(actor) },
+    {
+      projection: {
+        originalEmail: 1,
+        review: 1,
+        activeExpiresAt: 1,
+        attempts: 1,
+        'candidate.review': 1,
+        'candidate.originalEmail': 1,
+        'candidate.expiresAt': 1,
+      },
+    }
+  );
+  return pendingFor(record, actor, email, now());
+}
+
 // A self-only user fence serializes request/publish/confirm/cancel, including an absent code row.
 async function owner(
   db: mongo.Db,
@@ -131,6 +189,17 @@ export type EmailChangeDelivery = (
   review: { email: string; token: string; locale: string }
 ) => Promise<boolean>;
 export async function requestAccountEmail(
+  db: mongo.Db,
+  actor: EmailActor,
+  raw: unknown,
+  context: AccountContext,
+  deliver: EmailChangeDelivery
+) {
+  const { sent, newEmail } = await requestPendingAccountEmail(db, actor, raw, context, deliver);
+  return { sent, newEmail };
+}
+
+export async function requestPendingAccountEmail(
   db: mongo.Db,
   actor: EmailActor,
   raw: unknown,
@@ -240,7 +309,15 @@ export async function requestAccountEmail(
   });
   if (!delivered) throw new AccountEmailError('EMAIL_DELIVERY_FAILED');
   if (!published) throw new AccountEmailError('RESOURCE_CHANGED');
-  return { sent: true as const, newEmail: input.new_email };
+  return {
+    sent: true as const,
+    newEmail: input.new_email,
+    pending: pendingChange(
+      candidate.next.review,
+      candidate.next.expiresAt,
+      (context.now ?? Date.now)()
+    ),
+  };
 }
 
 // The old mailbox link is a capability for one published change. It never
@@ -348,11 +425,24 @@ export async function confirmAccountEmail(
     throw error;
   }
 }
-export async function cancelAccountEmail(db: mongo.Db, actor: EmailActor) {
+export async function cancelAccountEmail(
+  db: mongo.Db,
+  actor: EmailActor,
+  // The existing native API cancels the user's pending change without a reference.
+  expected?: { reference: string | undefined }
+) {
   const id = actorId(actor);
   return transaction(db, async (options) => {
-    await owner(db, id, options, actor);
-    await db.collection('emailchangecodes').deleteOne({ user: id }, options());
+    const user = await owner(db, id, options, actor);
+    const codes = db.collection<Code>('emailchangecodes');
+    if (expected) {
+      const record = await codes.findOne({ user: id }, options());
+      if (!record && expected.reference === undefined) return { cancelled: true as const };
+      const pending = pendingFor(record, actor, user.email, Date.now());
+      if (!pending || pending.reference !== expected.reference)
+        throw new AccountEmailError('RESOURCE_CHANGED');
+    }
+    await codes.deleteOne({ user: id }, options());
     return { cancelled: true as const };
   });
 }

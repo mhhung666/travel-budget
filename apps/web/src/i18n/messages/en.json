@@ -619,6 +619,8 @@
     },
     "email": {
       "heading": "Change email address",
+      "editAddress": "Edit new address",
+      "pending": "You have a pending email change. Enter the new address you requested to continue.",
       "approvalRequired": "Approve the request in your current inbox first, then enter the code from your new inbox.",
       "haveCode": "I already have a code",
       "resendWait": "You can send again in {seconds} s.",

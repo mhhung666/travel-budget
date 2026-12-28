@@ -39,7 +39,7 @@ it('offers a retry without showing an empty, editable account after a failed rea
   await screen.findByText(user.email);
   expect(screen.getByLabelText('profile.displayName')).toHaveValue('Alice');
   expect(h.read).toHaveBeenCalledTimes(2);
-  expect(h.read).toHaveBeenLastCalledWith('a');
+  expect(h.read).toHaveBeenLastCalledWith('a', true);
 });
 
 it('trims manual edits and preserves a newer email while the display name is saving', async () => {

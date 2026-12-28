@@ -18,6 +18,7 @@ export {
   confirmEmailChange,
   cancelEmailChange,
 } from './auth.actions';
+export type { PendingEmailChange } from '@/lib/accountEmail';
 export type { AuthUser, AuthUserWithCreatedAt } from './auth.actions';
 
 // Trip actions

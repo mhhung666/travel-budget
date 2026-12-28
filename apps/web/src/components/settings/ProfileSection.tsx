@@ -54,7 +54,7 @@ export function ProfileSection() {
     let active = true;
     async function read() {
       try {
-        const result = await getCurrentUser(expectedAccount).then(checkTabAccount);
+        const result = await getCurrentUser(expectedAccount, true).then(checkTabAccount);
         if (active && result.success && result.data) {
           setUser(result.data);
           setDisplayName(result.data.display_name);
@@ -199,6 +199,7 @@ export function ProfileSection() {
           <EmailChangeSection
             key={user.id}
             accountId={user.id}
+            initialPending={user.pendingEmailChange}
             currentEmail={user.email || ''}
             onCurrent={(email) => {
               setUser((u) => (u ? { ...u, email } : u));

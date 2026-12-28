@@ -619,6 +619,8 @@
     },
     "email": {
       "heading": "變更信箱",
+      "editAddress": "修改新信箱",
+      "pending": "有一筆進行中的信箱變更。輸入申請時的新信箱即可繼續。",
       "approvalRequired": "請先在原信箱的信件中核准這次變更，再輸入新信箱的驗證碼。",
       "haveCode": "我已收到驗證碼",
       "resendWait": "{seconds} 秒後可再寄送",

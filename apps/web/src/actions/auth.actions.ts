@@ -22,7 +22,9 @@ import {
 } from '@/lib/accountEntry';
 import { accountEnvironment, deliverAccountReset, deliverAccountEmail } from '@/lib/accountAdapter';
 import {
-  requestAccountEmail,
+  requestPendingAccountEmail,
+  readPendingAccountEmail,
+  type PendingEmailChange,
   reviewAccountEmail,
   confirmAccountEmail,
   cancelAccountEmail,
@@ -61,6 +63,7 @@ export type AuthUserWithCreatedAt = AuthUser & {
   avatar_url: string | null;
   notify_by_email: boolean;
   preferred_currency: string;
+  pendingEmailChange?: PendingEmailChange | null;
 };
 
 export const saveCurrencyPreference = withAuth(
@@ -88,7 +91,8 @@ export const saveCurrencyPreference = withAuth(
  * Get current authenticated user
  */
 export async function getCurrentUser(
-  expectedAccount?: string
+  expectedAccount?: string,
+  includePendingEmail = false
 ): Promise<ActionResult<AuthUserWithCreatedAt | null>> {
   try {
     const session = await getSession();
@@ -119,6 +123,16 @@ export async function getCurrentUser(
         // 缺值（舊資料）視為開啟，與 notify() 的 `!== false` 判定一致。
         notify_by_email: user.notifyByEmail !== false,
         preferred_currency: user.preferredCurrency,
+        // Only the uncached profile form opts in. Keep the normal user query free of recovery state.
+        ...(includePendingEmail === true
+          ? {
+              pendingEmailChange: await readPendingAccountEmail(
+                (await accountEnvironment(await headers())).db,
+                session,
+                user.email
+              ),
+            }
+          : {}),
       },
     };
   } catch (error) {
@@ -406,20 +420,26 @@ function accountActionFailure(error: unknown): ActionResult<never> {
   return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
 }
 
-// Web keeps the existing RPC results; all state transitions live in the shared service.
+// All state transitions live in the shared service.
 // A stale tab may veto a write after an account switch. Only the session identifies the owner.
 export const requestEmailChange = withAuth(
   async (
     session,
     input: { new_email: string; locale?: string },
     expectedAccount?: string
-  ): Promise<ActionResult<{ message: string }>> => {
+  ): Promise<ActionResult<{ message: string; pending: PendingEmailChange }>> => {
     const mismatch = accountMismatch(session, expectedAccount);
     if (mismatch) return mismatch;
     try {
       const { db, context } = await accountEnvironment(await headers());
-      await requestAccountEmail(db, session, input, context, deliverAccountEmail);
-      return { success: true, data: { message: 'OK' } };
+      const { pending } = await requestPendingAccountEmail(
+        db,
+        session,
+        input,
+        context,
+        deliverAccountEmail
+      );
+      return { success: true, data: { message: 'OK', pending } };
     } catch (error) {
       return emailFailure(error);
     }
@@ -459,12 +479,16 @@ export const confirmEmailChange = withAuth(
   }
 );
 export const cancelEmailChange = withAuth(
-  async (session, expectedAccount?: string): Promise<ActionResult<{ message: string }>> => {
+  async (
+    session,
+    expectedAccount?: string,
+    reference?: string
+  ): Promise<ActionResult<{ message: string }>> => {
     const mismatch = accountMismatch(session, expectedAccount);
     if (mismatch) return mismatch;
     try {
       const { db } = await accountEnvironment(await headers());
-      await cancelAccountEmail(db, session);
+      await cancelAccountEmail(db, session, { reference });
       return { success: true, data: { message: 'OK' } };
     } catch (error) {
       return emailFailure(error);

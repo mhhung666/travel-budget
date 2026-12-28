@@ -15,9 +15,13 @@ export async function verifyEmailBrowser({ tab, home, origin, db, userId, mailbo
   await tab.waitForURL(home + 'settings');
   await tab.locator('a[href="/settings/account"]').first().click();
   await tab.waitForURL(home + 'settings/account');
+  const cancel = tab.getByRole('button', { name: 'Cancel pending change', exact: true });
+  await tab.locator('#email').waitFor();
+  assert.equal(await cancel.count(), 0);
   await tab.locator('#email').fill(target);
   await tab.getByRole('button', { name: 'Send both emails', exact: true }).click();
   await tab.locator('#emailCode').waitFor();
+  await cancel.waitFor();
   const response = await fetch(mailbox.url + '/messages', {
     headers: { Authorization: 'Bearer ' + mailbox.token },
   });
@@ -63,10 +67,12 @@ export async function verifyEmailBrowser({ tab, home, origin, db, userId, mailbo
     assert(!(await guest.cookies()).some((c) => c.name === 'session'));
     // A discarded application screen can resume without sending another pair.
     await tab.reload();
+    await cancel.waitFor();
     await tab.locator('#email').fill(target);
     await tab.getByRole('button', { name: 'I already have a code' }).click();
     await submit();
     await tab.getByText('Current email: ' + target, { exact: true }).waitFor();
+    assert.equal(await cancel.count(), 0);
     assert.equal(await currentAddress(), target);
     assert.equal(await proposals.countDocuments({ user: userId }), 0);
     assert((await session())?.value === signedIn.value);

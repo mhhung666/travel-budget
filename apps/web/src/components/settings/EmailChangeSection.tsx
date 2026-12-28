@@ -1,5 +1,7 @@
 'use client';
 
+import type { ActionResult } from '@/actions/types';
+import type { PendingEmailChange } from '@/actions';
 import { checkTabAccount } from '@/lib/sessionChange';
 import { useEffect, useRef, useState } from 'react';
 import { emailChangeRequestInput } from '@travel-budget/contracts';
@@ -16,10 +18,12 @@ import { Label } from '@/components/ui/label';
 
 export function EmailChangeSection({
   currentEmail,
+  initialPending,
   accountId,
   onCurrent,
 }: {
   currentEmail: string;
+  initialPending?: PendingEmailChange | null;
   accountId: string;
   onCurrent: (email: string) => void;
 }) {
@@ -27,6 +31,12 @@ export function EmailChangeSection({
     locale = useLocale();
   const [email, setEmail] = useState(''),
     [code, setCode] = useState('');
+  const [pending, setPending] = useState(initialPending ?? null);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setPending(null), pending.remainingMs);
+    return () => clearTimeout(timer);
+  }, [pending]);
   const [stage, setStage] = useState(false),
     [busy, setBusy] = useState(false),
     [unknown, setUnknown] = useState(false);
@@ -60,6 +70,7 @@ export function EmailChangeSection({
     if (
       lock.current ||
       (unknown && kind !== 'read') ||
+      (kind === 'cancel' && !pending) ||
       (kind === 'send' && (!validTarget || Date.now() < sendUntil)) ||
       (kind === 'confirm' && (!stage || code.length !== 6 || Date.now() < verifyUntil))
     )
@@ -69,7 +80,7 @@ export function EmailChangeSection({
     setMessage('');
     try {
       if (kind === 'read') {
-        const result = await getCurrentUser(accountId).then(checkTabAccount);
+        const result = await getCurrentUser(accountId, true).then(checkTabAccount);
         if (!active.current) return;
         if (!result.success || !result.data || result.data.id !== accountId) {
           setMessage(t('email.error'));
@@ -77,19 +88,24 @@ export function EmailChangeSection({
         }
         onCurrent(result.data.email);
         setUnknown(false);
-        // A profile read can establish the current address, never the outcome of an individual send.
-        const pending = !!target && result.data.email.toLowerCase() !== target;
-        setEmail(pending ? target : '');
-        setStage(pending);
+        // Never infer a pending request from a locally typed address.
+        setPending(result.data.pendingEmailChange ?? null);
+        const different = !!target && result.data.email.toLowerCase() !== target;
+        setEmail(different ? target : '');
+        setStage(different && !!result.data.pendingEmailChange);
         setMessage(t('email.currentRead'));
         return;
       }
-      const result =
+      const result: ActionResult<{
+        message: string;
+        email?: string;
+        pending?: PendingEmailChange;
+      }> =
         kind === 'send'
           ? await requestEmailChange({ new_email: email, locale }, accountId).then(checkTabAccount)
           : kind === 'confirm'
             ? await confirmEmailChange({ new_email: email, code }, accountId).then(checkTabAccount)
-            : await cancelEmailChange(accountId).then(checkTabAccount);
+            : await cancelEmailChange(accountId, pending?.reference).then(checkTabAccount);
       if (!active.current) return;
       if (!result.success) {
         const errors: Record<string, string> = {
@@ -114,18 +130,21 @@ export function EmailChangeSection({
           setMessage(t('email.unknown'));
         } else {
           if (result.code === 'RESOURCE_CHANGED') setUnknown(true);
+          if (result.error === 'TOO_MANY_ATTEMPTS' || result.error === 'CODE_EXPIRED')
+            setPending(null);
           setMessage(t('email.' + (errors[result.error] ?? 'error')));
         }
         return;
       }
       if (kind === 'send') {
+        setPending(result.data.pending ?? null);
         setEmail(target);
         setStage(true);
         setSendUntil(Date.now() + 60000);
         setMessage(t('email.codeSent', { email: target }));
       } else {
-        if (kind === 'confirm' && 'email' in result.data && typeof result.data.email === 'string')
-          onCurrent(result.data.email);
+        if (kind === 'confirm' && result.data.email) onCurrent(result.data.email);
+        setPending(null);
         setStage(false);
         setEmail('');
         setMessage(t(kind === 'confirm' ? 'email.updateSuccess' : 'email.cancelled'));
@@ -157,6 +176,7 @@ export function EmailChangeSection({
       <p id="emailHelp" className="text-sm text-muted-foreground">
         {t('email.currentHelp')}
       </p>
+      {pending && !stage && !unknown && <p className="text-sm font-medium">{t('email.pending')}</p>}
       <div className="space-y-2">
         <Label htmlFor="email">{t('email.title')}</Label>
         <Input
@@ -240,14 +260,30 @@ export function EmailChangeSection({
                 {t('email.haveCode')}
               </Button>
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => void operate('cancel')}
-            >
-              {t('email.cancel')}
-            </Button>
+            {stage && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setCode('');
+                  setMessage('');
+                  setStage(false);
+                }}
+              >
+                {t('email.editAddress')}
+              </Button>
+            )}
+            {pending && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void operate('cancel')}
+              >
+                {t('email.cancel')}
+              </Button>
+            )}
           </>
         )}
       </div>

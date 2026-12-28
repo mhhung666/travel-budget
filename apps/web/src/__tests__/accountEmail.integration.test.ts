@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { User, EmailChangeCode } from '@/models';
 import {
+  readPendingAccountEmail,
   requestAccountEmail,
   confirmAccountEmail,
   cancelAccountEmail,
@@ -12,7 +13,12 @@ import {
   type EmailChangeDelivery,
 } from '@/lib/accountEmail';
 import { requestAccountReset, confirmAccountReset } from '@/lib/accountEntry';
-import { requestEmailChange, confirmEmailChange, cancelEmailChange } from '@/actions/auth.actions';
+import {
+  getCurrentUser,
+  requestEmailChange,
+  confirmEmailChange,
+  cancelEmailChange,
+} from '@/actions/auth.actions';
 import { loginMobile, refreshMobile } from '@/lib/mobile/session';
 import { POST as requestEmail } from '@/app/api/v2/me/email/request/route';
 import { POST as confirmEmail } from '@/app/api/v2/me/email/confirm/route';
@@ -126,6 +132,72 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     h.actor = id;
     authVersion = 0;
   });
+  const pending = () => readPendingAccountEmail(db(), actor(), 'old@example.com', () => time);
+
+  it('keeps a short-lived cancellation reference out of ordinary profiles and native responses', async () => {
+    expect(await pending()).toBeNull();
+    const sent = await requestEmailChange({ new_email: 'new@example.com' }, id);
+    if (!sent.success) throw new Error('expected successful send');
+    const { reference } = sent.data.pending;
+    expect(reference).toMatch(/^[a-f0-9]{64}$/);
+    expect(reference).not.toBe(createHash('sha256').update(h.token).digest('hex'));
+    const normal = await getCurrentUser(id);
+    if (!normal.success) throw new Error('expected normal profile');
+    expect(normal.data).not.toHaveProperty('pendingEmailChange');
+    const profile = await getCurrentUser(id, true);
+    if (!profile.success) throw new Error('expected settings profile');
+    expect(profile.data?.pendingEmailChange).toEqual({
+      reference,
+      remainingMs: expect.any(Number),
+    });
+    expect(await cancelEmailChange(id)).toMatchObject({ code: 'RESOURCE_CHANGED' });
+    expect(await cancelEmailChange(id, reference)).toMatchObject({ success: true });
+    expect(await pending()).toBeNull();
+    time += 61000;
+    expect(await request()).toEqual({ sent: true, newEmail: 'new@example.com' });
+    expect(await cancelEmailChange(id, reference)).toMatchObject({ code: 'RESOURCE_CHANGED' });
+    expect(await review(link, 'approve')).toMatchObject({ status: 'approved' });
+    await expect(confirm()).resolves.toMatchObject({ changed: true });
+  });
+
+  it('distinguishes an in-flight resend from the previous code and permits cancellation after a lost send', async () => {
+    await request();
+    const previous = await pending();
+    time += 61000;
+    const started = Promise.withResolvers<void>();
+    const delivery = Promise.withResolvers<boolean>();
+    const resend = request('other@example.com', () => {
+      started.resolve();
+      return delivery.promise;
+    });
+    await started.promise;
+    const next = await pending();
+    expect(next?.reference).not.toBe(previous?.reference);
+    expect(await cancelEmailChange(id, previous!.reference)).toMatchObject({
+      code: 'RESOURCE_CHANGED',
+    });
+    expect(await cancelEmailChange(id, next!.reference)).toMatchObject({ success: true });
+    delivery.resolve(true);
+    await expect(resend).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
+    expect(await pending()).toBeNull();
+  });
+
+  it('hides expired, mismatched and exhausted requests even before TTL cleanup', async () => {
+    await request();
+    expect((await pending())?.remainingMs).toBe(900000);
+    expect(await readPendingAccountEmail(db(), actor(), 'changed@example.com')).toBeNull();
+    authVersion++;
+    expect(await pending()).toBeNull();
+    authVersion--;
+    time += 900000;
+    expect(await pending()).toBeNull();
+    await send();
+    await db()
+      .collection('emailchangecodes')
+      .updateOne({}, { $set: { attempts: 5 } });
+    expect(await pending()).toBeNull();
+  });
+
   it('requires both mailboxes, never approves from preview and rejects approval replay after use', async () => {
     await request();
     const before = await current();

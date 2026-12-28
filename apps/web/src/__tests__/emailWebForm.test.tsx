@@ -12,9 +12,10 @@ vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
 }));
 import { EmailChangeSection } from '@/components/settings/EmailChangeSection';
+const pending = { reference: 'issued', remainingMs: 900_000 };
 beforeEach(() => {
   vi.resetAllMocks();
-  h.send.mockResolvedValue({ success: true, data: { message: 'OK' } });
+  h.send.mockResolvedValue({ success: true, data: { message: 'OK', pending } });
   h.confirm.mockResolvedValue({ success: true, data: { email: 'new@example.com' } });
   h.cancel.mockResolvedValue({ success: true, data: { message: 'OK' } });
 });
@@ -37,11 +38,13 @@ it('double clicking sends once; target-bound confirmation uses server email then
   fireEvent.click(screen.getByRole('button', { name: 'email.sendCode' }));
   fireEvent.click(screen.getByRole('button', { name: 'email.sendCode' }));
   expect(h.send).toHaveBeenCalledOnce();
-  finish({ success: true, data: { message: 'OK' } });
+  finish({ success: true, data: { message: 'OK', pending } });
   await screen.findByLabelText('email.code');
+  expect(screen.getByText('email.cancel')).toBeEnabled();
   fireEvent.change(screen.getByLabelText('email.code'), { target: { value: '012345' } });
   fireEvent.click(screen.getByRole('button', { name: 'email.verifyButton' }));
   await waitFor(() => expect(changed).toHaveBeenCalledWith('new@example.com'));
+  expect(screen.queryByText('email.cancel')).toBeNull();
   expect(h.confirm).toHaveBeenCalledWith({ new_email: 'new@example.com', code: '012345' }, 'alice');
 });
 it('a send limit permits verification and cancellation, but never cancels an in-flight confirmation', async () => {
@@ -50,7 +53,12 @@ it('a send limit permits verification and cancellation, but never cancels an in-
   h.send.mockReturnValueOnce(send.promise);
   h.confirm.mockReturnValueOnce(confirm.promise);
   render(
-    <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
+    <EmailChangeSection
+      initialPending={pending}
+      accountId="alice"
+      currentEmail="old@example.com"
+      onCurrent={vi.fn()}
+    />
   );
   fill();
   fireEvent.click(screen.getByRole('button', { name: 'email.sendCode' }));
@@ -78,7 +86,7 @@ it('a send limit permits verification and cancellation, but never cancels an in-
   expect(cancel()).toBeEnabled();
   fireEvent.click(cancel());
   await screen.findByText('email.cancelled');
-  expect(h.cancel).toHaveBeenCalledExactlyOnceWith('alice');
+  expect(h.cancel).toHaveBeenCalledExactlyOnceWith('alice', 'issued');
   expect(h.send).toHaveBeenCalledOnce();
 });
 it('counts down confirmation independently and never replays a code when the wait ends', async () => {
@@ -132,7 +140,10 @@ it('counts down confirmation independently and never replays a code when the wai
 
 it('unknown send freezes writes, displays no private exception; explicit profile read allows a user decision', async () => {
   h.send.mockRejectedValue(new Error('private code 123456'));
-  h.read.mockResolvedValue({ success: true, data: { id: 'alice', email: 'old@example.com' } });
+  h.read.mockResolvedValue({
+    success: true,
+    data: { id: 'alice', email: 'old@example.com', pendingEmailChange: pending },
+  });
   render(
     <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
   );
@@ -145,6 +156,8 @@ it('unknown send freezes writes, displays no private exception; explicit profile
   await screen.findByText('email.currentRead');
   expect(h.send).toHaveBeenCalledOnce();
   expect(screen.getByLabelText('email.code')).toHaveValue('');
+  expect(h.read).toHaveBeenCalledExactlyOnceWith('alice', true);
+  expect(screen.getByText('email.cancel')).toBeEnabled();
 });
 it('failed delivery displays the shared refusal and never marks a code as sent', async () => {
   h.send.mockResolvedValue({
@@ -162,13 +175,58 @@ it('failed delivery displays the shared refusal and never marks a code as sent',
   expect(screen.getByLabelText('email.title')).not.toBeDisabled();
 });
 
-it('a fresh empty form can explicitly cancel server codes after losing local form state', async () => {
+it('does not offer cancellation for an empty form, manual code entry or a failed first send', async () => {
+  h.send.mockResolvedValueOnce({ success: false, error: 'RATE_LIMITED', code: 'RATE_LIMITED' });
   render(
     <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
+  );
+  expect(screen.queryByText('email.cancel')).toBeNull();
+  fill();
+  fireEvent.click(screen.getByText('email.haveCode'));
+  expect(screen.queryByText('email.cancel')).toBeNull();
+  fireEvent.click(screen.getByText('email.editAddress'));
+  expect(screen.getByLabelText('email.title')).toBeEnabled();
+  fireEvent.click(screen.getByText('email.sendCode'));
+  await screen.findByText('email.rateLimited');
+  expect(screen.queryByText('email.cancel')).toBeNull();
+  expect(h.cancel).not.toHaveBeenCalled();
+});
+
+it('removes the cancellation action on expiry without automatically sending anything', () => {
+  vi.useFakeTimers();
+  try {
+    render(
+      <EmailChangeSection
+        initialPending={pending}
+        accountId="alice"
+        currentEmail="old@example.com"
+        onCurrent={vi.fn()}
+      />
+    );
+    expect(screen.getByText('email.pending')).toBeVisible();
+    act(() => vi.advanceTimersByTime(pending.remainingMs));
+    expect(screen.queryByText('email.cancel')).toBeNull();
+    expect(screen.queryByText('email.pending')).toBeNull();
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('a fresh empty form can explicitly cancel server codes after losing local form state', async () => {
+  render(
+    <EmailChangeSection
+      initialPending={pending}
+      accountId="alice"
+      currentEmail="old@example.com"
+      onCurrent={vi.fn()}
+    />
   );
   fireEvent.click(screen.getByRole('button', { name: 'email.cancel' }));
   await screen.findByText('email.cancelled');
   expect(h.cancel).toHaveBeenCalledOnce();
+  expect(screen.queryByText('email.cancel')).toBeNull();
   expect(h.send).not.toHaveBeenCalled();
 });
 
