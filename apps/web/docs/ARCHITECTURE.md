@@ -75,7 +75,7 @@ Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/rou
 - Web 內建 AI 匯入（行程匯入、文字記帳、收據掃描）已於 [P23](plans/EXTERNAL_AI.md#web-內建-ai-匯入退場計畫) 移除；[行程按日追加服務](../src/lib/itineraryAppend.ts)與[容量／長度上限](../src/lib/itineraryLimits.ts)保留供 MCP 使用。資料庫保留 `ActivityLog.itinerary_imported` 歷史事件、`ItineraryDay.appliedImportKeys` 與 `tripDeletion.ts` 的遺留 `aiimportusages` 清理，確保既有紀錄正常顯示與刪除；退場說明見 [AI 退場與轉換指南](AI.md)。
 - Service worker 快取頁面與資源；查詢快取及離線新增支出保存於 IndexedDB，登出時一併清除查詢快取、離線佇列與 SW 的 `'r2-images'` 快取。不可快取 Server Action POST 或 API 寫入；改變持久化快取格式時須更新 `PERSIST_BUSTER`。
 - 新增介面字串須補齊四語。路由不帶語系前綴，路徑使用 [routes.ts](../src/constants/routes.ts) 的 builder。
-- PWA 需以 `pnpm build`（webpack）及 `pnpm start` 驗證；開發模式不啟用 service worker。
+- PWA 需以 `pnpm build`（webpack）及 `pnpm start` 驗證。開發模式不啟用 service worker。正式建置由[瀏覽器啟動程式](../src/instrumentation-client.ts)呼叫 Serwist 註冊一次，沿用預設載入時機。若註冊失敗，只記錄錯誤類型，下次開啟網頁時再試。
 
 細部設計、資料庫遷移操作與子系統注意事項已收進 [封存索引](archive/README.md)，修改相關子系統時可按需查閱。
 

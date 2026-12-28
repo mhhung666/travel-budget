@@ -15,6 +15,8 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/config.ts');
 const withSerwist = withSerwistInit({
   swSrc: 'src/sw.ts',
   swDest: 'public/sw.js',
+  // src/instrumentation-client.ts owns the single registration and its failure path.
+  register: false,
   // TanStack resumes reads and queued mutations on reconnect. Reloading the
   // document here closes unsaved forms and races pending Server Actions.
   reloadOnOnline: false,
