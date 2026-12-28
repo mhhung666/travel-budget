@@ -1718,7 +1718,6 @@
     "viewAll": "查看全部",
     "showLess": "收起",
     "loadMoreExpenses": "加载更多",
-    "loadingExpenses": "正在加载支出…",
     "expenseLoadError": "无法加载支出明细。",
     "noFilteredExpenses": "当前筛选条件下没有支出",
     "clearFilters": "清除筛选",

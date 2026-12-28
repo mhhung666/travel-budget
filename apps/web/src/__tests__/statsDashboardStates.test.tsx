@@ -222,6 +222,43 @@ describe('personal statistics recovery states', () => {
     expect(screen.queryByText('noFilteredExpenses')).not.toBeInTheDocument();
   });
 
+  it('marks only the missing details busy and keeps the finished summary and cached rows available', () => {
+    const { props, rerender } = renderDashboard({ stats: populatedStats });
+    rerender(<StatsDashboard {...props} expenseDetails={[]} expenseDetailsLoading />);
+    const summary = screen.getByRole('region', { name: 'statsSummary' });
+    const details = screen.getByRole('region', { name: 'filteredExpenses', busy: true });
+    expect(summary).toBeVisible();
+    expect(summary.closest('[aria-busy=true]')).toBeNull();
+    expect(screen.queryByText('loadingExpenses')).toBeNull();
+    expect(screen.queryByText('noFilteredExpenses')).toBeNull();
+    expect(details.querySelector('[aria-hidden=true]')).toBeVisible();
+
+    rerender(<StatsDashboard {...props} expenseDetailsLoading />);
+    expect(details).not.toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText('Dinner')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'statsSummary' })).toBe(summary);
+    rerender(<StatsDashboard {...props} expenseDetails={[]} />);
+    expect(screen.getByText('noFilteredExpenses')).toBeVisible();
+    expect(details).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  it.each([
+    ['expenseDetailsPaused', 'queryPaused'],
+    ['expenseDetailsError', 'expenseLoadError'],
+  ] as const)('replaces the detail placeholder on %s', (state, message) => {
+    const { props, rerender } = renderDashboard({
+      stats: populatedStats,
+      expenseDetails: [],
+      expenseDetailsLoading: true,
+    });
+    const details = screen.getByRole('region', { name: 'filteredExpenses', busy: true });
+    rerender(<StatsDashboard {...props} {...{ [state]: true }} />);
+    expect(details).not.toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.queryByText('noFilteredExpenses')).toBeNull();
+    expect(screen.queryByText('loadingExpenses')).toBeNull();
+  });
+
   it('keeps exact ledger shares accessible when no quote exists and disables monetary comparisons', async () => {
     const user = userEvent.setup();
     const onLedgerChange = vi.fn();

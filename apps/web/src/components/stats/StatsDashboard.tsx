@@ -28,6 +28,7 @@ import { QueryFeedback } from '@/components/common/QueryFeedback';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { cn } from '@/lib/utils';
@@ -240,6 +241,12 @@ export default function StatsDashboard({
   }, [stats, t, tCategory]);
 
   const hasExpenses = (stats?.totalExpenses ?? 0) > 0;
+  // The summary is already usable when its first page of details starts.
+  const waitingForDetails =
+    expenseDetailsLoading &&
+    !expenseDetails.length &&
+    !expenseDetailsError &&
+    !expenseDetailsPaused;
   const selectInsight = (insight: InsightItem) => {
     const filterKey =
       insight.dimension === 'trip' ? 'tripId' : insight.dimension === 'tag' ? 'tag' : 'category';
@@ -742,7 +749,9 @@ export default function StatsDashboard({
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <ReceiptText size={18} className="text-primary" aria-hidden />
-                    <h2 className="font-semibold">{t('filteredExpenses')}</h2>
+                    <h2 id="stats-expense-heading" className="font-semibold">
+                      {t('filteredExpenses')}
+                    </h2>
                   </div>
                   <div className="flex items-center gap-1">
                     <select
@@ -760,7 +769,12 @@ export default function StatsDashboard({
                     </select>
                   </div>
                 </div>
-                <div className="divide-y">
+                <div
+                  role="region"
+                  aria-labelledby="stats-expense-heading"
+                  aria-busy={waitingForDetails || undefined}
+                  className="divide-y"
+                >
                   {expenseDetails.map((detail) => (
                     <Link
                       href={
@@ -783,13 +797,13 @@ export default function StatsDashboard({
                       <ReportExpenseAmount detail={detail} currency={currency} />
                     </Link>
                   ))}
-                  {expenseDetailsLoading && !expenseDetails.length && (
-                    <div
-                      role="status"
-                      className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"
-                    >
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                      {t('loadingExpenses')}
+                  {waitingForDetails && (
+                    <div aria-hidden className="flex min-h-16 items-center gap-2 py-3">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <Skeleton className="h-4 w-2/3" />
+                        <Skeleton className="h-3 w-1/2" />
+                      </div>
+                      <Skeleton className="h-5 w-20 max-w-[40%]" />
                     </div>
                   )}
                   {expenseDetailsError && !expenseDetails.length && (
