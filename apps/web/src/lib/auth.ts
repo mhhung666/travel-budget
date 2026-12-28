@@ -1,8 +1,12 @@
 import { cache } from 'react';
 import { SignJWT, jwtVerify, type JWTPayload } from 'jose';
-import { cookies } from 'next/headers';
+import { randomUUID } from 'node:crypto';
+import { cookies, headers } from 'next/headers';
+import { WebSession } from '@/models/WebSession';
+import { activeWebLogin, closeWebLogin, webDevice } from './webSessionStore';
 import { NextRequest } from 'next/server';
 import { getEnv } from './env';
+import { logger } from './logger';
 import { dbConnect } from './mongodb';
 import { User } from '@/models/User';
 
@@ -21,6 +25,7 @@ export interface SessionPayload {
   username: string;
   expiresAt: Date;
   authVersion?: number;
+  jti?: string;
 }
 
 export async function encrypt(payload: SessionPayload) {
@@ -31,12 +36,23 @@ export async function encrypt(payload: SessionPayload) {
     .sign(getKey());
 }
 
-export async function decrypt(token: string): Promise<SessionPayload | null> {
+export async function decrypt(token: string) {
   try {
     const { payload } = await jwtVerify(token, getKey(), {
       algorithms: ['HS256'],
+      requiredClaims: ['iat', 'exp'],
     });
-    return payload as unknown as SessionPayload;
+    if (
+      typeof payload.userId !== 'string' ||
+      !/^[a-f\d]{24}$/i.test(payload.userId) ||
+      typeof payload.iat !== 'number' ||
+      typeof payload.exp !== 'number' ||
+      (payload.jti !== undefined &&
+        (typeof payload.jti !== 'string' || !/^[a-f0-9-]{36}$/.test(payload.jti))) ||
+      (payload.authVersion !== undefined && !Number.isSafeInteger(payload.authVersion))
+    )
+      return null;
+    return payload as unknown as SessionPayload & { iat: number; exp: number };
   } catch {
     return null;
   }
@@ -47,7 +63,6 @@ export async function createSession(
   username: string,
   credential: string | { authVersion: 0 }
 ) {
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
   await dbConnect();
   const user = await User.findById(userId).select('authVersion isVirtual password').lean();
   // Registration starts at version zero. A password reset between the insert
@@ -60,20 +75,40 @@ export async function createSession(
       : credential.authVersion !== (user.authVersion ?? 0))
   )
     throw new Error('Account unavailable');
-  const session = await encrypt({
-    userId,
-    username,
+  const jar = await cookies();
+  const previous = jar.get('session')?.value;
+  const createdAt = new Date();
+  const expiresAt = new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const jti = randomUUID();
+  const authVersion = user.authVersion ?? 0;
+  const session = await encrypt({ userId, username, expiresAt, authVersion, jti });
+  await WebSession.create({
+    _id: jti,
+    user: userId,
+    authVersion,
+    createdAt,
     expiresAt,
-    authVersion: user.authVersion ?? 0,
+    device: webDevice((await headers()).get('user-agent')),
   });
-
-  (await cookies()).set('session', session, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    expires: expiresAt,
-    sameSite: 'lax',
-    path: '/',
-  });
+  try {
+    jar.set('session', session, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      expires: expiresAt,
+      sameSite: 'lax',
+      path: '/',
+    });
+  } catch (error) {
+    // No cookie was issued. Do not leave a phantom device in the account.
+    await WebSession.deleteOne({ _id: jti, user: userId }).catch(() =>
+      logger.warn('Failed to clean up an unissued Web login')
+    );
+    throw error;
+  }
+  if (previous) {
+    const signed = await decrypt(previous);
+    if (signed) await closeWebLogin(previous, signed);
+  }
 }
 
 const getCachedSession = cache(validateSession);
@@ -87,14 +122,11 @@ export async function getSession(): Promise<SessionPayload | null> {
 
 export async function deleteSession(expectedAccount?: string) {
   const jar = await cookies();
-  if (expectedAccount !== undefined) {
-    // Logout must work during a database outage. A verified cookie can only
-    // veto clearing a different login, never authorize a read or write.
-    const value = jar.get('session')?.value;
-    const signed = value && (await decrypt(value));
-    if (signed && signed.userId !== expectedAccount) return false;
-  }
+  const value = jar.get('session')?.value;
+  const signed = value && (await decrypt(value));
+  if (signed && expectedAccount !== undefined && signed.userId !== expectedAccount) return false;
   jar.delete('session');
+  if (value && signed) await closeWebLogin(value, signed);
   return true;
 }
 
@@ -108,10 +140,5 @@ export async function getSessionFromRequest(request: NextRequest): Promise<Sessi
 /** Signature alone is insufficient: password change/reset invalidates existing cookies. */
 async function validateSession(token: string): Promise<SessionPayload | null> {
   const session = await decrypt(token);
-  if (!session || !/^[a-f\d]{24}$/i.test(session.userId)) return null;
-  await dbConnect();
-  const user = await User.findById(session.userId).select('authVersion isVirtual').lean();
-  if (!user || user.isVirtual || (session.authVersion ?? 0) !== (user.authVersion ?? 0))
-    return null;
-  return session;
+  return session && activeWebLogin(token, session);
 }

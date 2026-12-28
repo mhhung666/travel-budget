@@ -11,6 +11,7 @@ const schema = new Schema(
   { timestamps: true }
 );
 schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'mobile_session_expiry' });
+schema.index({ user: 1, revokedAt: 1, expiresAt: 1 }, { name: 'mobile_session_owner' });
 type Session = InferSchemaType<typeof schema>;
 export const MobileSession: Model<Session> =
   (mongoose.models.MobileSession as Model<Session>) ??

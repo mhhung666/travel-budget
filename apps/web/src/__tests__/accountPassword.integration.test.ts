@@ -6,7 +6,14 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { passwordChangeInput } from '@travel-budget/contracts';
 import { User } from '@/models';
-import { createSession, encrypt, getSession, getSessionFromRequest } from '@/lib/auth';
+import { WebSession } from '@/models/WebSession';
+import {
+  createSession,
+  deleteSession,
+  encrypt,
+  getSession,
+  getSessionFromRequest,
+} from '@/lib/auth';
 import { changeAccountPassword } from '@/lib/accountPassword';
 import { confirmAccountReset } from '@/lib/accountEntry';
 import { loginMobile, refreshMobile, requireMobileUser } from '@/lib/mobile/session';
@@ -71,11 +78,13 @@ describe.skipIf(!uri || !allowed)('M3a on an owned isolated database', () => {
     for (const c of [
       'users',
       'mobilesessions',
+      'websessions',
       'mobileloginattempts',
       'accountentryattempts',
       'passwordresetcodes',
     ])
       await db().collection(c).deleteMany({});
+    h.cookie = '';
     h.failSet = h.failDelete = false;
     const user = await User.create({
       username: 'alice',
@@ -88,6 +97,47 @@ describe.skipIf(!uri || !allowed)('M3a on an owned isolated database', () => {
     token = await loginMobile('alice', 'old password');
     await createSession(id, 'alice', originalHash);
   });
+  it('uses a separate server record per browser and rejects a missing, expired or signed-out login', async () => {
+    const cookie = h.cookie;
+    const request = new NextRequest('https://example.invalid', {
+      headers: { Cookie: 'session=' + cookie },
+    });
+    const first = await getSession();
+    expect(first?.jti).toBeTruthy();
+    h.cookie = '';
+    await createSession(id, 'alice', originalHash);
+    const second = await getSession();
+    expect(second?.jti).not.toBe(first?.jti);
+    expect(await WebSession.countDocuments({ user: id })).toBe(2);
+    await deleteSession(id);
+    expect(h.cookie).toBe('');
+    expect((await getSessionFromRequest(request))?.userId).toBe(id);
+    expect((await WebSession.findById(second!.jti))?.revokedAt).toBeInstanceOf(Date);
+    await WebSession.updateOne({ _id: first!.jti }, { expiresAt: new Date(0) });
+    expect(await getSessionFromRequest(request)).toBeNull();
+    await WebSession.deleteMany({ user: id });
+    h.cookie = cookie;
+    expect(await getSession()).toBeNull();
+    expect(await WebSession.countDocuments()).toBe(0);
+  });
+
+  it('enrolls a legacy cookie only once and never re-enrolls it after logout', async () => {
+    h.cookie = await encrypt({ userId: id, username: 'alice', expiresAt: new Date() });
+    const cookie = h.cookie;
+    const visits = await Promise.all([getSession(), getSession(), getSession()]);
+    const key = visits[0]?.jti;
+    expect(key).toMatch(/^legacy:/);
+    for (const visit of visits) expect(visit?.jti).toBe(key);
+    const previous = await WebSession.findById(key);
+    expect(await WebSession.countDocuments({ user: id })).toBe(2);
+    expect(previous?.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    await deleteSession(id);
+    h.cookie = cookie;
+    expect(await getSession()).toBeNull();
+    expect((await WebSession.findById(key))?.expiresAt).toEqual(previous?.expiresAt);
+    expect(await WebSession.countDocuments({ user: id })).toBe(2);
+  });
+
   it('does not open the previous account when registration commits but cookie creation fails', async () => {
     const send = (body: unknown) =>
       changeSession(
@@ -109,6 +159,7 @@ describe.skipIf(!uri || !allowed)('M3a on an owned isolated database', () => {
       input: { ...credentials, display_name: 'Second', email: 'second@example.invalid' },
     });
     expect(created.status).toBe(201);
+    expect(await WebSession.countDocuments({ revokedAt: null })).toBe(0);
     expect(created.body).toBeNull();
     expect(created.headers.get('cache-control')).toContain('no-store');
     expect(await getSession()).toBeNull();

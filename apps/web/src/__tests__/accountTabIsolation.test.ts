@@ -102,8 +102,12 @@ it('keeps another signed login intact but can clear this or an invalid cookie wi
   expect(await logout(original)).toEqual(changed);
   expect(await logout('')).toEqual(changed);
   expect(h.clear).not.toHaveBeenCalled();
+  expect(h.connect).not.toHaveBeenCalled();
+  // A valid local logout attempts server-side revocation even though MongoDB is down.
   expect(await logout(current)).toMatchObject({ success: true });
   expect(h.clear).toHaveBeenCalledExactlyOnceWith('session');
+  expect(h.connect).toHaveBeenCalledOnce();
+  h.connect.mockClear();
   h.cookie = 'invalid';
   expect(await logout(original)).toMatchObject({ success: true });
   h.cookie = '';
