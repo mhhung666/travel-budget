@@ -76,32 +76,51 @@
     "noTripsDescription": "Expenses belong to a trip. After creating one, you can immediately log its first expense."
   },
   "home": {
+    "example": {
+      "label": "Tokyo · Sample split",
+      "title": "Two Skytree tickets",
+      "purchase": "You paid {amount} and split it equally with Haru.",
+      "transfer": "Suggested transfer",
+      "companion": "Haru",
+      "you": "You"
+    },
+    "help": {
+      "sharing": "Data and sharing",
+      "members": "Trip members share the itinerary and ledger. You set your own budget. The Tokyo demo resets when you close it.",
+      "public": "Anyone with a public trip link can view the itinerary, expenses and settlement. Personal budgets, receipts and members-only notes stay off the public page.",
+      "faq": "Common questions",
+      "account": "Sign in or register",
+      "start": "How do I start a trip?",
+      "startAnswer": "Sign up and sign in. In My trips, create a trip or join with an invitation code. For each expense, pick who paid and who shares the cost.",
+      "install": "How do I add it to my home screen?",
+      "installAnswer": "On iPhone, open Safari and choose Share, then Add to Home Screen. On Android, look for Install app or Add to Home screen in a supported browser menu.",
+      "assistant": "Can an AI assistant change my ledger?",
+      "assistantAnswer": "New connections share basic information about all current and future trips. You review expense drafts by default. Direct entries require separate permission. Review or revoke connections in your account settings."
+    },
     "title": "Travel Budget",
     "hero": {
-      "eyebrow": "Plan · Track · Explore",
-      "title": "From planning to footprints—all in one place",
-      "subtitle": "Organize itineraries with AI, track and split expenses together, and keep personal budgets, travel insights, albums, maps, and yearly recaps in one place.",
+      "title": "Travel together. Split costs with ease.",
+      "subtitle": "Keep your itinerary and expenses in one place. See who paid, who owes whom and how to settle up.",
       "getStarted": "Get Started",
       "viewTrips": "View Trips"
     },
     "features": {
-      "title": "With you from planning to recap",
-      "subtitle": "Spend less time organizing and more time enjoying the trip.",
+      "title": "Trip features",
       "plan": {
-        "title": "AI-powered itinerary import",
-        "description": "Paste your travel plans, review and edit them, then import a daily timeline."
+        "title": "Connect an AI assistant",
+        "description": "Use MCP to let your assistant check plans and draft expenses. By default, you review expenses before they are saved."
       },
       "track": {
-        "title": "Budgets and spending, made clear",
-        "description": "Track multiple currencies offline, set personal budgets, and explore trip insights."
+        "title": "Budget and log offline",
+        "description": "Track your budget across currencies. Open the ledger online first, then add expenses offline and sync when you reconnect."
       },
       "split": {
-        "title": "Easier travel collaboration",
-        "description": "Share lists, notes, and albums, then split expenses and simplify settlement."
+        "title": "Split costs together",
+        "description": "Choose who shares each expense. Check the suggested transfers and record repayments as they happen."
       },
       "remember": {
-        "title": "Collect your travel memories",
-        "description": "Build travel maps and yearly recaps, and keep a record of your flights and stays."
+        "title": "Revisit your travels",
+        "description": "See where you went on the map and revisit the highlights in your albums and year in review."
       }
     }
   },
@@ -1136,7 +1155,6 @@
   "auth": {
     "login": {
       "title": "Welcome Back",
-      "subtitle": "Sign in to your account to manage trips",
       "username": "Username",
       "password": "Password",
       "loginButton": "Login",
@@ -1147,8 +1165,9 @@
       "backToHome": "Back to Home"
     },
     "register": {
+      "startTrip": "Sign up to plan a trip",
+      "sharing": "See how trip data is shared",
       "title": "Create Account",
-      "subtitle": "Start your journey",
       "username": "Username",
       "displayName": "Display Name",
       "email": "Email",

@@ -108,16 +108,16 @@ export function InstallPrompt() {
   return (
     <section
       aria-labelledby={titleId}
-      className="mt-5 rounded-xl border border-primary/20 bg-primary/5 p-4 text-left"
+      className="mt-5 rounded-xl border border-primary/20 bg-primary/5 p-[min(1rem,4vw)] text-left [overflow-wrap:anywhere]"
     >
-      <div className="flex items-start gap-3">
-        <Smartphone aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+      <div className="flex items-start gap-[12px]">
+        <Smartphone aria-hidden="true" className="mt-0.5 size-[20px] shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="text-sm font-semibold">
             {t('title')}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">{t('description')}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-2 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
             {!failed && (
               <Button
                 type="button"
@@ -125,7 +125,7 @@ export function InstallPrompt() {
                 onClick={install}
                 disabled={installing}
                 aria-expanded={platform === 'ios' ? showSteps : undefined}
-                aria-controls={platform === 'ios' ? stepsId : undefined}
+                aria-controls={showSteps ? stepsId : undefined}
               >
                 <Download aria-hidden="true" />
                 {t('action')}

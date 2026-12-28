@@ -30,7 +30,7 @@ export function JourneyDemo({ member, disabled, onFinish }: Props) {
         variant="outline"
         ref={trigger}
         disabled={disabled}
-        className="h-auto min-h-12 gap-2 whitespace-normal text-[var(--ticket)] [overflow-wrap:anywhere]"
+        className="h-auto min-h-12 max-w-full gap-2 whitespace-normal rounded-xl text-[var(--ticket)] [overflow-wrap:anywhere]"
         aria-haspopup="dialog"
         data-testid="demo-start"
         onClick={() => {

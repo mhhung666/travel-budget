@@ -1,9 +1,8 @@
 'use client';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import {
-  ArrowRight,
   Lightbulb,
   PencilLine,
   BellRing,
@@ -14,10 +13,9 @@ import {
   Scale,
 } from 'lucide-react';
 import type { Transaction } from '@/types';
-import { formatCurrency } from '@/constants/currencies';
+import { SettlementTransfer } from './SettlementTransfer';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/common';
@@ -62,9 +60,6 @@ export default function SettlementPlan({
 }: SettlementPlanProps) {
   const baseCurrency = useLedgerCurrency();
   const t = useTranslations('settlement');
-  const locale = useLocale();
-
-  const formatAmount = (amount: number) => formatCurrency(amount, baseCurrency, locale);
 
   return (
     <Card>
@@ -128,51 +123,12 @@ export default function SettlementPlan({
                   }
                   className="rounded-xl border border-warning/30 bg-warning/5 p-[min(1rem,4vw)] [overflow-wrap:anywhere]"
                 >
-                  <p className="mb-3 text-center text-xl font-bold tabular-nums text-foreground">
-                    {formatAmount(transaction.amount)}
-                  </p>
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 text-center">
-                    {(['from', 'to'] as const).map((side) => {
-                      const payer = side === 'from';
-                      const id = payer ? transaction.fromId : transaction.toId;
-                      const name = transaction[side];
-                      return (
-                        <div
-                          key={side}
-                          className={payer ? 'col-start-1 row-start-1' : 'col-start-3 row-start-1'}
-                        >
-                          <Avatar
-                            aria-hidden
-                            className={
-                              payer
-                                ? 'mx-auto size-9 bg-destructive/10 text-destructive-text'
-                                : 'mx-auto size-9 bg-success/10 text-success'
-                            }
-                          >
-                            <AvatarImage src={avatarUrlById?.[id ?? ''] ?? ''} alt="" />
-                            <AvatarFallback className="bg-transparent font-bold">
-                              {name.charAt(0).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {t(payer ? 'payer' : 'payee')}
-                          </p>
-                          <p className="font-semibold text-foreground">
-                            {name}
-                            {currentUserId && id === currentUserId && (
-                              <span className="ml-1 text-xs font-normal text-muted-foreground">
-                                ({t('you')})
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                      );
-                    })}
-                    <ArrowRight
-                      aria-hidden
-                      className="col-start-2 row-start-1 mt-2 size-5 text-muted-foreground"
-                    />
-                  </div>
+                  <SettlementTransfer
+                    transaction={transaction}
+                    currency={baseCurrency}
+                    avatarUrlById={avatarUrlById}
+                    currentUserId={currentUserId}
+                  />
 
                   {(() => {
                     if (!transaction.fromId || !transaction.toId) return null;
