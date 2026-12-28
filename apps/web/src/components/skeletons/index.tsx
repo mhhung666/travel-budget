@@ -49,6 +49,17 @@ export function RouteSkeleton() {
   );
 }
 
+/** Reserve the translated line breaks without rendering or announcing a
+ * result while the query is pending. Only static catalog strings go here. */
+function CopySkeleton({ label }: { label: string }) {
+  return (
+    <span
+      data-copy={label}
+      className="box-decoration-clone rounded bg-muted before:invisible before:content-[attr(data-copy)]"
+    />
+  );
+}
+
 /** Match the compact row and the extra amount line on narrow screens. */
 function ExpenseRowSkeleton() {
   return (
@@ -109,9 +120,11 @@ export function TripsPageSkeleton({
         </div>
       ) : (
         <>
-          <div className="mb-4 flex gap-2">
-            <Skeleton className="h-12 min-w-0 flex-1 animate-none rounded-xl" />
-            <Skeleton className="h-12 w-28 max-w-[50%] animate-none rounded-xl" />
+          <div className="trip-list-controls mb-4">
+            <div className="trip-search flex gap-2">
+              <Skeleton className="min-h-12 min-w-0 flex-1 animate-none rounded-xl" />
+              <Skeleton className="h-12 w-28 max-w-[50%] animate-none rounded-xl" />
+            </div>
           </div>
           <Skeleton className="mb-4 h-7 w-28 max-w-full animate-none" />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -155,7 +168,10 @@ export function TripDetailSkeleton({ expenseCount }: { expenseCount?: number }) 
           <div className="mb-4 p-1">
             <Skeleton className="h-11 w-16 max-w-full rounded-full" />
           </div>
-          <Skeleton className="mb-2 h-5 w-32 max-w-full" />
+          <div className="mb-2 flex flex-wrap gap-x-2">
+            <Skeleton className="h-5 w-28 max-w-full" />
+            <Skeleton className="h-5 w-16 max-w-full" />
+          </div>
           <ul className="space-y-2">
             {Array.from({ length: rows }, (_, index) => (
               <ExpenseRowSkeleton key={index} />
@@ -210,6 +226,7 @@ function PaymentChartSkeleton() {
 }
 
 export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
+  const t = useTranslations('stats');
   const className = 'container mx-auto max-w-6xl px-4 py-4 sm:px-6';
   if (layout) {
     const memberRows = layout.kind === 'single' ? 0 : layout.memberRows;
@@ -255,9 +272,13 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
           </div>
         )}
         {layout.kind === 'empty' ? (
-          <div className="space-y-1 rounded-xl border border-dashed px-4 py-6">
-            <Skeleton className="mx-auto h-6 w-40 max-w-full" />
-            <Skeleton className="mx-auto h-5 w-60 max-w-full" />
+          <div className="space-y-1 rounded-xl border border-dashed px-4 py-6 text-center [overflow-wrap:anywhere]">
+            <div className="font-semibold">
+              <CopySkeleton label={t('emptyTripTitle')} />
+            </div>
+            <div className="text-sm">
+              <CopySkeleton label={t('emptyTripDescription')} />
+            </div>
           </div>
         ) : (
           <div
@@ -322,21 +343,30 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
 }
 
 export function AlbumSkeleton() {
+  const t = useTranslations('album');
+  const button =
+    'flex min-h-11 w-fit max-w-full items-center gap-2 font-medium [overflow-wrap:anywhere] before:size-4 before:shrink-0 after:invisible after:content-[attr(data-copy)]';
   // Photo queries stay in memory only. A cold read has no trustworthy count,
   // so reserve the toolbars and a single neutral panel instead of thumbnails.
   return (
     <PageSkeleton immediate className="container mx-auto max-w-5xl px-4 py-4 sm:px-6">
-      <Skeleton className="mb-4 ml-auto h-11 w-24 max-w-full" />
+      <Skeleton
+        data-copy={t('share.button')}
+        className={button + ' mb-4 ml-auto px-[min(0.75rem,4vw)] text-xs'}
+      />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Skeleton className="h-11 w-28 max-w-full" />
-        <Skeleton className="h-5 w-28 max-w-full" />
+        <Skeleton data-copy={t('upload')} className={button + ' px-4 py-2 text-sm'} />
+        <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
+          <CopySkeleton label={t('uploadRemaining', { count: '…' })} />
+        </div>
       </div>
-      <div className="rounded-lg border-2 border-dashed px-3 py-5 sm:px-6 sm:py-8">
+      <div className="rounded-lg border-2 border-dashed px-3 py-5 text-center [overflow-wrap:anywhere] sm:px-6 sm:py-8">
         <Skeleton className="mx-auto mb-2 size-9 max-w-full rounded-full sm:mb-3 sm:size-12" />
-        <Skeleton className="mx-auto h-6 w-24 max-w-full sm:h-7" />
-        <div className="mt-1 flex flex-wrap justify-center gap-x-2">
-          <Skeleton className="h-5 w-28 max-w-full" />
-          <Skeleton className="h-5 w-28 max-w-full" />
+        <div className="font-semibold sm:text-lg">
+          <CopySkeleton label={t('emptyState')} />
+        </div>
+        <div className="mt-1 text-sm">
+          <CopySkeleton label={t('emptyStateHint')} />
         </div>
       </div>
     </PageSkeleton>

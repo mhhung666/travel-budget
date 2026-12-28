@@ -109,11 +109,16 @@ export function PhotoUploadButton({
   return (
     <section className="mb-4 space-y-3" aria-label={t('upload')}>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" onClick={() => inputRef.current?.click()} disabled={busy}>
+        <Button
+          type="button"
+          className="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]"
+          onClick={() => inputRef.current?.click()}
+          disabled={busy}
+        >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
           {t('upload')}
         </Button>
-        <span className="text-sm text-muted-foreground">
+        <span className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
           {t('uploadRemaining', { count: Math.max(0, PHOTO_LIMIT_PER_TRIP - photoCount) })}
         </span>
         <input

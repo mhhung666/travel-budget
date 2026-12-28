@@ -79,7 +79,11 @@ export default function AlbumShareDialog({ tripId }: { tripId: string }) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-auto max-w-full gap-2 whitespace-normal px-[min(0.75rem,4vw)] [overflow-wrap:anywhere]"
+        >
           <Share2 className="h-4 w-4" />
           {t('button')}
         </Button>
