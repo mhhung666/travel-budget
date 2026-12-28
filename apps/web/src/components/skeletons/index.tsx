@@ -95,10 +95,15 @@ export function TripDetailSkeleton({ expenseCount }: { expenseCount?: number }) 
   const rows = expenseCount !== undefined && expenseCount >= 0 ? Math.min(5, expenseCount) : 2;
   return (
     <PageSkeleton immediate className="container mx-auto max-w-3xl px-[min(1rem,5vw)] py-4 sm:px-6">
-      <div className="mb-3 flex items-center gap-2">
-        <Skeleton className="h-11 min-w-0 flex-1" />
-        <Skeleton className="size-11" />
-        <Skeleton className="size-11" />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Skeleton className="h-11 min-w-0 flex-[1_1_10rem]" />
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Skeleton className="size-11 sm:w-28" />
+          <Skeleton className="size-11 sm:w-20" />
+          {expenseCount !== undefined && expenseCount > 0 && (
+            <Skeleton className="hidden h-11 w-28 md:block" />
+          )}
+        </div>
       </div>
       {rows === 0 ? (
         <>
@@ -177,7 +182,7 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
     const hasDays = layout.kind !== 'empty' || layout.hasDates;
     return (
       <PageSkeleton immediate className={className}>
-        <div className={memberRows ? 'mb-6 grid gap-4 md:grid-cols-12' : 'mb-4'}>
+        <div className={memberRows ? 'mb-6 grid grid-cols-1 gap-4 md:grid-cols-12' : 'mb-4'}>
           <div className="rounded-2xl border p-5 sm:p-6 md:col-span-5">
             <Skeleton className="mb-1 h-5 w-24 max-w-full" />
             <Skeleton className="h-11 w-44 max-w-full sm:h-10" />
@@ -197,7 +202,11 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
           )}
         </div>
         {(memberRows > 0 || dayRows > 0) && (
-          <div className={memberRows && dayRows ? 'mb-6 grid gap-6 lg:grid-cols-2' : 'mb-6'}>
+          <div
+            className={
+              memberRows && dayRows ? 'mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2' : 'mb-6'
+            }
+          >
             {memberRows > 0 && <StatsRowsSkeleton rows={memberRows} />}
             {dayRows > 0 && <StatsRowsSkeleton rows={dayRows} daily />}
           </div>
@@ -208,7 +217,11 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
             <Skeleton className="mx-auto h-5 w-60 max-w-full" />
           </div>
         ) : (
-          <div className={layout.kind === 'group' ? 'grid gap-6 lg:grid-cols-2' : 'space-y-4'}>
+          <div
+            className={
+              layout.kind === 'group' ? 'grid grid-cols-1 gap-6 lg:grid-cols-2' : 'space-y-4'
+            }
+          >
             {layout.kind === 'group' ? (
               <PaymentChartSkeleton />
             ) : (

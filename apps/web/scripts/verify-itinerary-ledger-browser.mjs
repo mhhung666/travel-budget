@@ -394,8 +394,22 @@ async function checkPendingSettlement(page) {
   // Hold the short tab transition as well as its first read.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   try {
+    const preview = page.locator('.trip-space .page-placeholder[data-immediate]');
+    const analysis = page.locator('.trip-main-tabs a[href$="/stats"]');
+    await analysis.press('Enter');
+    await analysis.locator('[role=status]').waitFor();
+    assert(
+      await preview.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      'The group analysis preview overflowed at 320px with 200% text'
+    );
+    assert.equal(await underline(analysis), selected);
+
+    // A second destination supersedes the first before either read resolves.
     await tab.press('Enter');
     const pending = tab.locator('[role=status]');
+    await pending.waitFor();
+    assert.equal(await analysis.locator('[role=status]').count(), 0);
+    assert.equal(await underline(analysis), inactive);
     const layout = await pending.evaluate((el) => {
       const box = el.parentElement.getBoundingClientRect();
       const indicator = el.getBoundingClientRect();
@@ -427,7 +441,6 @@ async function checkPendingSettlement(page) {
     );
     // The action and the handoff timer are still blocked. Verify the preview,
     // not just the route's eventual loading state.
-    const preview = page.locator('.trip-space .page-placeholder[data-immediate]');
     assert.deepEqual(
       await preview.evaluate((el) => [
         getComputedStyle(el.firstElementChild).opacity,
