@@ -3,6 +3,12 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/ui/toaster';
 import { toast } from '@/hooks/use-toast';
+import { stubBuildChannels } from '@/test/offlineBuild';
+
+vi.mock('next-intl', () => ({
+  useTranslations: () => (key: string, build?: { version: string; build: string }) =>
+    key === 'updateTarget' ? `${key} ${build?.version} · ${build?.build}` : key,
+}));
 
 afterEach(() => {
   cleanup();
@@ -37,7 +43,7 @@ function browser({ online = true, first = false } = {}) {
     next.state = 'installed';
     next.dispatchEvent(new Event('statechange'));
   }
-  return { serviceWorker, registration, next, finish };
+  return { serviceWorker, registration, next, finish, channels: stubBuildChannels() };
 }
 
 function viewport() {
@@ -54,8 +60,9 @@ async function start() {
   return view;
 }
 
-it('shows an in-flight update on the first screen and offers the action only once ready', async () => {
+it('shows an in-flight update and still offers the action without MessageChannel', async () => {
   const { registration, next, finish } = browser();
+  vi.stubGlobal('MessageChannel', undefined);
   registration.installing = next;
   await start();
   expect(registration.update).not.toHaveBeenCalled();
@@ -66,6 +73,7 @@ it('shows an in-flight update on the first screen and offers the action only onc
     registration.dispatchEvent(new Event('updatefound'));
   });
   expect(viewport().getByText('updateTitle')).toBeVisible();
+  expect(viewport().getByText('updateDescription')).toBeVisible();
   expect(viewport().queryByText('updateDownloading')).toBeNull();
   expect(next.postMessage).not.toHaveBeenCalled();
   clickUpdate();
@@ -108,7 +116,9 @@ it('detects an already waiting update offline and retires the prompt when anothe
   serviceWorker.controller = next;
   act(() => serviceWorker.dispatchEvent(new Event('controllerchange')));
   expect(viewport().queryByText('updateTitle')).toBeNull();
-  expect(next.postMessage).not.toHaveBeenCalled();
+  expect(next.postMessage.mock.calls.map(([message]) => message.type)).toEqual([
+    'GET_OFFLINE_BUILD',
+  ]);
 });
 
 it('does not treat the first installation as an update', async () => {
@@ -284,6 +294,50 @@ it('only applies the current worker when another download replaces a waiting upd
   newer.state = 'installed';
   act(() => newer.dispatchEvent(new Event('statechange')));
   clickUpdate();
-  expect(next.postMessage).not.toHaveBeenCalled();
-  expect(newer.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SKIP_WAITING' });
+  expect(next.postMessage.mock.calls.map(([message]) => message.type)).toEqual([
+    'GET_OFFLINE_BUILD',
+  ]);
+  expect(newer.postMessage.mock.calls.map(([message]) => message.type)).toEqual([
+    'GET_OFFLINE_BUILD',
+    'SKIP_WAITING',
+  ]);
+});
+
+it('identifies the waiting build, never the controller or a replaced candidate', async () => {
+  const { registration, next, finish, channels } = browser();
+  registration.installing = next;
+  await start();
+  expect(channels).toHaveLength(0);
+  act(finish);
+  expect(next.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'GET_OFFLINE_BUILD' }, [
+    channels[0].port2,
+  ]);
+  expect(registration.active?.postMessage).not.toHaveBeenCalled();
+  expect(viewport().getByText('updateDescription')).toBeVisible();
+  channels[0].reply({ version: '1.2.3', build: 'first_01' });
+  expect(viewport().getByText('updateTarget 1.2.3 · first_01')).toBeVisible();
+  const newer = Object.assign(worker(), { state: 'installed' });
+  registration.waiting = newer;
+  act(() => registration.dispatchEvent(new Event('updatefound')));
+  expect(viewport().queryByText(/first_01/)).toBeNull();
+  channels[1].reply({ version: '1.2.3', build: 'second02' });
+  expect(viewport().getByText('updateTarget 1.2.3 · second02')).toBeVisible();
+  clickUpdate();
+  expect(next.postMessage).toHaveBeenCalledOnce();
+  expect(newer.postMessage).toHaveBeenCalledTimes(2);
+  expect(newer.postMessage).toHaveBeenLastCalledWith({ type: 'SKIP_WAITING' });
+});
+
+it('keeps update available when a waiting worker is silent and ignores a late reply', async () => {
+  vi.useFakeTimers();
+  const { next, finish, channels } = browser();
+  finish();
+  await start();
+  expect(viewport().getByRole('button', { name: 'updateAction' })).toBeEnabled();
+  act(() => vi.advanceTimersByTime(3000));
+  expect(channels[0].port1.onmessage).toBeNull();
+  channels[0].reply({ version: '1.2.3', build: 'late_001' });
+  expect(viewport().getByText('updateDescription')).toBeVisible();
+  clickUpdate();
+  expect(next.postMessage).toHaveBeenLastCalledWith({ type: 'SKIP_WAITING' });
 });

@@ -9,6 +9,7 @@ import {
   ToastDescription,
   ToastTitle,
 } from '@/components/ui/toast';
+import { readOfflineBuild, type OfflineBuild } from './offlineBuild';
 
 const RELOAD_WINDOW_MS = 5_000;
 
@@ -43,11 +44,18 @@ function applyUpdate(
   requested.postMessage({ type: 'SKIP_WAITING' });
 }
 
-type Notice = {
-  phase: 'downloading' | 'ready' | 'applying' | 'deferred';
-  apply?: () => void;
-  dismiss: () => void;
-};
+type Notice = { dismiss: () => void } & (
+  | { phase: 'downloading' | 'applying' | 'deferred' }
+  | { phase: 'ready'; worker: ServiceWorker; apply: () => void }
+);
+
+function UpdateDescription({ worker }: { worker: ServiceWorker }) {
+  const t = useTranslations('pwa');
+  const [target, setTarget] = useState<{ worker: ServiceWorker; value: OfflineBuild }>();
+  useEffect(() => readOfflineBuild(worker, (value) => setTarget({ worker, value })), [worker]);
+  // A second download may replace an installed worker before the user clicks.
+  return target?.worker === worker ? t('updateTarget', target.value) : t('updateDescription');
+}
 
 // Keep the update independent of the single transient toast slot. Recording
 // an expense can temporarily take priority without losing the waiting worker.
@@ -98,6 +106,7 @@ export function SwUpdateToast({ paused }: { paused: boolean }) {
         }
         setNotice({
           phase: 'ready',
+          worker,
           dismiss,
           apply() {
             if (applying || signal.aborted || reg.waiting !== worker) return;
@@ -150,7 +159,7 @@ export function SwUpdateToast({ paused }: { paused: boolean }) {
   }, []);
 
   if (!notice || paused) return null;
-  const { phase, apply, dismiss } = notice;
+  const { phase, dismiss } = notice;
   return (
     <Toast
       key={phase === 'downloading' ? 'download' : 'update'}
@@ -168,7 +177,7 @@ export function SwUpdateToast({ paused }: { paused: boolean }) {
         {phase !== 'downloading' && (
           <ToastDescription>
             {phase === 'ready' ? (
-              t('updateDescription')
+              <UpdateDescription worker={notice.worker} />
             ) : (
               <span role="status">
                 {phase === 'applying' ? t('updateApplying') : t('updateDeferred')}
@@ -177,12 +186,12 @@ export function SwUpdateToast({ paused }: { paused: boolean }) {
           </ToastDescription>
         )}
       </div>
-      {apply && (
+      {phase === 'ready' && (
         <ToastAction
           altText={t('updateAction')}
           onClick={(event) => {
             event.preventDefault();
-            apply();
+            notice.apply();
           }}
         >
           {t('updateAction')}

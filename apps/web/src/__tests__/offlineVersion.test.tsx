@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { OfflineVersion } from '@/components/pwa/OfflineVersion';
+import { stubBuildChannels } from '@/test/offlineBuild';
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: Record<string, string>) =>
@@ -22,19 +23,7 @@ function browser() {
   const active = worker();
   const workers = Object.assign(new EventTarget(), { controller: active });
   vi.stubGlobal('navigator', { serviceWorker: workers });
-  const channels: Channel[] = [];
-  class Channel {
-    port1 = { onmessage: null as null | ((event: { data: unknown }) => void), close: vi.fn() };
-    port2 = { close: vi.fn() };
-    constructor() {
-      channels.push(this);
-    }
-    reply(data: unknown) {
-      act(() => this.port1.onmessage?.({ data }));
-    }
-  }
-  vi.stubGlobal('MessageChannel', Channel);
-  return { workers, active, channels };
+  return { workers, active, channels: stubBuildChannels() };
 }
 
 it('compares both version and build when another tab activates a worker', () => {

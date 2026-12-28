@@ -2874,6 +2874,7 @@
     "updateDownloading": "正在下載更新…",
     "updateTitle": "有更新可用",
     "updateDescription": "套用離線資源後會重新載入。網頁版本號可能維持不變。",
+    "updateTarget": "套用離線資源 v{version} · {build} 後會重新載入。網頁版號可能不變。",
     "updateAction": "更新",
     "updateApplying": "正在套用更新…",
     "updateDeferred": "為保留目前內容，此頁不會自動重新載入。請先儲存各分頁的內容，再關閉所有旅行記帳分頁並重新開啟。",

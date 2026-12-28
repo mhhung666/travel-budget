@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-
-type OfflineBuild = { version: string; build: string };
+import { readOfflineBuild, type OfflineBuild } from './offlineBuild';
 
 /** The page can already be newer than the worker. Ask only the controller,
  * never a waiting worker or the server, and tolerate older silent workers. */
@@ -18,7 +17,7 @@ export function OfflineVersion() {
     } catch {
       return;
     }
-    if (!workers || typeof MessageChannel === 'undefined') return;
+    if (!workers) return;
 
     let cancel: (() => void) | undefined;
     function read() {
@@ -33,32 +32,9 @@ export function OfflineVersion() {
       }
       if (worker.state !== 'activated') return;
 
-      const { port1, port2 } = new MessageChannel();
-      const timer = window.setTimeout(close, 3000);
-      function close() {
-        window.clearTimeout(timer);
-        port1.onmessage = null;
-        port1.close();
-      }
-      cancel = close;
-      port1.onmessage = ({ data }) => {
-        close();
-        if (
-          workers.controller === worker &&
-          typeof data?.version === 'string' &&
-          /^\d+\.\d+\.\d+$/.test(data.version) &&
-          typeof data.build === 'string' &&
-          /^[\w-]{8}$/.test(data.build)
-        ) {
-          setCurrent({ version: data.version, build: data.build });
-        }
-      };
-      try {
-        worker.postMessage({ type: 'GET_OFFLINE_BUILD' }, [port2]);
-      } catch {
-        close();
-        port2.close();
-      }
+      cancel = readOfflineBuild(worker, (value) => {
+        if (workers.controller === worker) setCurrent(value);
+      });
     }
 
     function restore(event: PageTransitionEvent) {
