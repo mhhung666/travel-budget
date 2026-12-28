@@ -348,6 +348,41 @@ export async function buildPasswordResetEmail(
   return { subject, html, text };
 }
 
+/** Only the current mailbox receives this review link, never the destination code. */
+export async function buildEmailReviewEmail(input: {
+  locale: string;
+  email: string;
+  link: string;
+  expiresMinutes: number;
+}): Promise<EmailContent> {
+  const locale = normalizeLocale(input.locale);
+  const messages = await loadMessages(locale);
+  const t = createTranslator({
+    locale,
+    messages,
+    namespace: 'email',
+  }) as unknown as EmailTranslator;
+  const title = t('emailReview.subject');
+  const intro = t('emailReview.intro', { email: input.email });
+  const instructions = t('emailReview.instructions', { minutes: input.expiresMinutes });
+  const warning = t('emailReview.warning');
+  const button = t('emailReview.button');
+  return {
+    subject: brandedSubject(t, title),
+    text: [title, intro, instructions, warning, button, input.link].join('\n\n'),
+    html: wrapEmailHtml({
+      locale,
+      t,
+      preheader: title,
+      contentHtml: `<h1 style="font-size:24px">${escapeHtml(title)}</h1>
+        <p style="overflow-wrap:anywhere">${escapeHtml(intro)}</p>
+        <p>${escapeHtml(instructions)}</p>
+        ${actionBlock(t, input.link, button)}`,
+      footer: warning,
+    }),
+  };
+}
+
 interface BuildEmailChangeInput {
   locale: string;
   /** 6 位數驗證碼（明碼，只在此封信中出現）。 */

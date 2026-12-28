@@ -1,15 +1,24 @@
+import { usePathname } from 'next/navigation';
 import { render } from '@testing-library/react';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { WebVitals } from '@/components/WebVitals';
 
+vi.mock('next/navigation', () => ({ usePathname: vi.fn(() => '/') }));
 vi.mock('@vercel/speed-insights/next', () => ({ SpeedInsights: vi.fn(() => null) }));
 vi.mock('@vercel/analytics/next', () => ({ Analytics: vi.fn(() => null) }));
 
 beforeEach(() => {
   vi.mocked(SpeedInsights).mockClear();
   vi.mocked(Analytics).mockClear();
+});
+
+it('does not mount monitoring scripts on the mailbox review route', () => {
+  vi.mocked(usePathname).mockReturnValueOnce('/email-change');
+  render(<WebVitals />);
+  expect(Analytics).not.toHaveBeenCalled();
+  expect(SpeedInsights).not.toHaveBeenCalled();
 });
 
 it('protects page views and custom events sent by the other monitoring script', () => {

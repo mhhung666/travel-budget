@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
@@ -3575,13 +3575,29 @@ try {
     status: 400,
   });
   const emailCodes = db.collection('emailchangecodes');
-  await emailCodes.insertOne({
-    user: e2UserId,
-    newEmail: 'm3-email@example.invalid',
-    codeHash: createHash('sha256').update('012345').digest('hex'),
-    expiresAt: new Date(Date.now() + 900000),
-    attempts: 0,
+  async function seedEmailChange(newEmail, code, approved) {
+    const owner = await db.collection('users').findOne({ _id: e2UserId });
+    const expiresAt = new Date(Date.now() + 900000);
+    await emailCodes.insertOne({
+      user: e2UserId,
+      originalEmail: owner.email,
+      newEmail,
+      codeHash: createHmac('sha256', jwtSecret).update(`email-change:${e2UserId}:${code}`).digest('hex'),
+      review: { digest: randomBytes(32).toString('hex'), authVersion: owner.authVersion ?? 0, approved },
+      activeExpiresAt: expiresAt,
+      expiresAt,
+      attempts: 0,
+    });
+  }
+  await seedEmailChange('m3-email@example.invalid', '012345', false);
+  const unapproved = await request('/me/email/confirm', {
+    token: m3Recovered.accessToken,
+    method: 'POST',
+    body: { new_email: 'm3-email@example.invalid', code: '012345' },
+    status: 400,
   });
+  assert.equal(unapproved.error.code, 'EMAIL_APPROVAL_REQUIRED');
+  await emailCodes.updateOne({ user: e2UserId }, { $set: { 'review.approved': true } });
   await request('/me/email/confirm', {
     token: m3Recovered.accessToken,
     method: 'POST',
@@ -3599,14 +3615,7 @@ try {
     status: 400,
   });
   await me(m3Recovered);
-  await emailCodes.insertOne({
-    user: e2UserId,
-    originalEmail: 'm3-email@example.invalid',
-    newEmail: 'm3-email-lost@example.invalid',
-    codeHash: createHash('sha256').update('012346').digest('hex'),
-    expiresAt: new Date(Date.now() + 900000),
-    attempts: 0,
-  });
+  await seedEmailChange('m3-email-lost@example.invalid', '012346', true);
   const emailSocket = connect(port, '127.0.0.1');
   emailSocket.on('error', () => {});
   await once(emailSocket, 'connect');

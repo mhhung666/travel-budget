@@ -23,6 +23,7 @@ import {
 import { accountEnvironment, deliverAccountReset, deliverAccountEmail } from '@/lib/accountAdapter';
 import {
   requestAccountEmail,
+  reviewAccountEmail,
   confirmAccountEmail,
   cancelAccountEmail,
   AccountEmailError,
@@ -34,6 +35,7 @@ import {
   notificationPrefsSchema,
   registerSchema,
   requestPasswordResetSchema,
+  reviewEmailChangeSchema,
   resetPasswordSchema,
   updateProfileSchema,
   type LoginInput,
@@ -396,6 +398,22 @@ export const requestEmailChange = withAuth(
     }
   }
 );
+// A user may open the email in a different browser. Only the link authorizes
+// this decision. The final code still requires the owner's session.
+export async function reviewEmailChange(
+  token: string,
+  decision: 'preview' | 'approve' | 'cancel'
+): Promise<ActionResult<Awaited<ReturnType<typeof reviewAccountEmail>>>> {
+  if (!reviewEmailChangeSchema.safeParse({ token, decision }).success)
+    return { success: false, error: 'INVALID_CODE', code: 'VALIDATION_ERROR' };
+  try {
+    const { db } = await accountEnvironment(await headers());
+    return { success: true, data: await reviewAccountEmail(db, token, decision) };
+  } catch (error) {
+    return emailFailure(error);
+  }
+}
+
 export const confirmEmailChange = withAuth(
   async (
     session,

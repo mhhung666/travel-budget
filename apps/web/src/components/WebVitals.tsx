@@ -2,6 +2,7 @@
 
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
+import { usePathname } from 'next/navigation';
 import { ROUTES } from '@/constants/routes';
 
 // Next's SDK can fall back to the raw pathname, even in event.route.
@@ -52,6 +53,8 @@ function redactUrl<T extends { url: string; route?: string }>(event: T): T | nul
 }
 
 export function WebVitals() {
+  // No third-party scripts on the mailbox capability page.
+  if (usePathname() === ROUTES.EMAIL_CHANGE_REVIEW) return null;
   return (
     <>
       <SpeedInsights beforeSend={redactUrl} />

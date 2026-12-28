@@ -2,7 +2,7 @@ import mongoose, { Schema, type InferSchemaType, type Model } from 'mongoose';
 
 /** One self-only active code and an unpublished delivery candidate per actor.
  * Failed delivery retains the active code; atomic confirmation consumes the whole row.
- * Legacy active codes remain usable until expiry. No plaintext code is persisted.
+ * A legacy code without current-mailbox approval cannot authorize a change.
  */
 const EmailChangeCodeSchema = new Schema(
   {
@@ -10,6 +10,7 @@ const EmailChangeCodeSchema = new Schema(
     newEmail: { type: String },
     originalEmail: { type: String },
     activeExpiresAt: { type: Date },
+    review: { digest: String, authVersion: Number, approved: Boolean },
     candidate: { type: Schema.Types.Mixed },
     codeHash: { type: String },
     expiresAt: { type: Date, required: true },

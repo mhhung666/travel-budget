@@ -22,6 +22,7 @@
  * localized server-side (see src/lib/webpush.ts) — the SW only renders it.
  */
 import { defaultCache } from '@serwist/next/worker';
+import { ROUTES } from './constants/routes';
 import { expensePushDisplayOptions } from './lib/expensePushDisplay';
 import { sessionPageCaches } from './lib/sessionCaches';
 import type { PrecacheEntry, RuntimeCaching, SerwistGlobalConfig } from 'serwist';
@@ -66,6 +67,7 @@ const runtimeCaching: RuntimeCaching[] = [
     matcher: ({ sameOrigin, url }) =>
       sameOrigin &&
       (isLoginRedirect(url) ||
+        url.pathname === ROUTES.EMAIL_CHANGE_REVIEW ||
         url.pathname.startsWith('/oauth/') ||
         url.pathname === '/settings/assistants' ||
         url.pathname.startsWith('/settings/assistants/') ||

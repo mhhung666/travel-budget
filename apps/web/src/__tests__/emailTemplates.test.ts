@@ -9,6 +9,7 @@ vi.mock('next-intl', async (importOriginal) => {
 
 import {
   buildEmailChangeEmail,
+  buildEmailReviewEmail,
   buildNotificationEmail,
   buildPasswordResetEmail,
   buildPaymentReminderEmail,
@@ -194,6 +195,27 @@ describe('verification emails', () => {
     expect(email.html).not.toContain('href=');
   });
 
+  it.each(['zh', 'zh-CN', 'en', 'jp'])(
+    'sends only the review link to the current mailbox in %s',
+    async (locale) => {
+      const link = 'https://example.com/email-change#private-proof';
+      const review = await buildEmailReviewEmail({
+        locale,
+        email: 'new@example.com',
+        link,
+        expiresMinutes: 15,
+      });
+      expect(review.html).toContain('href="' + link + '"');
+      expect(review.text).toContain(link);
+      expect(review.text).toContain('new@example.com');
+      expect(review.text).toContain('15');
+      expect(review.text).not.toContain('email.emailReview.');
+      const email = await buildEmailChangeEmail({ locale, code: '012345', expiresMinutes: 15 });
+      expect(email.text).toContain('012345');
+      expect(email.html).not.toContain('href=');
+      expect(review.text).not.toContain('012345');
+    }
+  );
   it('uses the branded security layout for email change codes', async () => {
     const email = await buildEmailChangeEmail({
       locale: 'en',

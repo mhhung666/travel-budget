@@ -45,6 +45,7 @@ it.each([
   '/_vercel/insights/script.js',
   '/custom/speed-insights/script.js?v=2',
   '/ded50bb4357d28b4/script.js',
+  '/email-change',
   '/oauth/authorize?state=abc',
   '/login?redirect=%2Foauth%2Fauthorize%3Fstate%3Dabc',
   '/?redirect=%2Fjoin%2Finvite&_rsc=prefetch',

@@ -304,19 +304,23 @@ const templates = {
   '/me': { get: operation('me', 'User') },
   '/me/email/request': {
     post: operation('requestEmailChange', 'EmailChangeSentSchema', 'EmailChangeRequestInput', {
-      description: 'Send a verification code to the proposed new email address.',
+      description:
+        'Send an approval link to the current mailbox and a separate six-digit code to the proposed mailbox. Both expire in 15 minutes.',
       authenticated: true,
       errors: {
         409: 'CONFLICT or RESOURCE_CHANGED.',
-        503: 'EMAIL_DELIVERY_FAILED: the verification email could not be delivered.',
+        503: 'EMAIL_DELIVERY_FAILED: verification mail could not be sent.',
       },
     }),
   },
   '/me/email/confirm': {
     post: operation('confirmEmailChange', 'EmailChangeResultSchema', 'EmailChangeConfirmInput', {
-      description: 'Verify the code and update the signed-in account’s email address.',
+      description: 'After current-mailbox approval, verify the new mailbox code and update the signed-in account.',
       authenticated: true,
-      errors: { 409: 'CONFLICT or RESOURCE_CHANGED.' },
+      errors: {
+        400: 'EMAIL_APPROVAL_REQUIRED, INVALID_CODE, CODE_EXPIRED, TOO_MANY_ATTEMPTS or VALIDATION_ERROR.',
+        409: 'CONFLICT or RESOURCE_CHANGED.',
+      },
     }),
   },
   '/me/email/cancel': {

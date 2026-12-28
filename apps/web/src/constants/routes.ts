@@ -7,6 +7,7 @@ export const ROUTES = {
   HOME: '/',
   LOGIN: '/login',
   WEB_SESSION: '/session',
+  EMAIL_CHANGE_REVIEW: '/email-change',
 
   // Protected routes
   TRIPS: '/trips',

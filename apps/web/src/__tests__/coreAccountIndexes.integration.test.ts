@@ -6,17 +6,22 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const boundaries = vi.hoisted(() => ({
   getSession: vi.fn(),
   createSession: vi.fn(),
-  sendEmail: vi.fn().mockResolvedValue(true),
+  sendEmailBatch: vi.fn().mockResolvedValue(2),
+  review: vi.fn(),
   emailTemplate: vi.fn().mockResolvedValue({ subject: 'test', html: 'test' }),
 }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: async () => mongoose }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@/lib/env', () => ({
-  getEnv: () => ({ JWT_SECRET: 'isolated-index-email-secret-at-least-32-characters' }),
+  getEnv: () => ({
+    APP_URL: 'https://example.invalid',
+    JWT_SECRET: 'isolated-index-email-secret-at-least-32-characters',
+  }),
 }));
 vi.mock('@/lib/auth', () => ({ ...boundaries, deleteSession: vi.fn() }));
-vi.mock('@/lib/email', () => ({ sendEmail: boundaries.sendEmail }));
+vi.mock('@/lib/email', () => ({ sendEmailBatch: boundaries.sendEmailBatch }));
 vi.mock('@/lib/emailTemplates', () => ({
+  buildEmailReviewEmail: boundaries.review,
   buildEmailChangeEmail: boundaries.emailTemplate,
   buildPasswordResetEmail: vi.fn(),
 }));
@@ -28,7 +33,13 @@ vi.mock('@/models', async () => ({
 }));
 import { User } from '@/models/User';
 import { EmailChangeCode } from '@/models/EmailChangeCode';
-import { register, login, requestEmailChange, confirmEmailChange } from '@/actions/auth.actions';
+import {
+  register,
+  login,
+  requestEmailChange,
+  confirmEmailChange,
+  reviewEmailChange,
+} from '@/actions/auth.actions';
 import { up } from '../../migrations/20260905093000-core-query-indexes.js';
 
 const uri = process.env.MONGODB_INDEX_TEST_URI;
@@ -68,7 +79,7 @@ describe.skipIf(!uri || !allowed)('core indexes: real MongoDB account actions', 
     vi.clearAllMocks();
     boundaries.getSession.mockResolvedValue(null);
     boundaries.createSession.mockResolvedValue(undefined);
-    boundaries.sendEmail.mockResolvedValue(true);
+    boundaries.sendEmailBatch.mockResolvedValue(2);
     boundaries.emailTemplate.mockResolvedValue({ subject: 'test', html: 'test', text: 'test' });
     await mongoose.connection.db!.collection('accountentryattempts').deleteMany({});
     await User.deleteMany({});
@@ -157,9 +168,26 @@ describe.skipIf(!uri || !allowed)('core indexes: real MongoDB account actions', 
       success: true,
     });
     const code = boundaries.emailTemplate.mock.calls[0][0].code as string;
-    expect(boundaries.sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'new@example.com' })
-    );
+    expect(boundaries.sendEmailBatch).toHaveBeenCalledWith([
+      expect.objectContaining({ to: user!.email }),
+      expect.objectContaining({ to: 'new@example.com' }),
+    ]);
+    const token = new URL(boundaries.review.mock.calls[0][0].link).hash.slice(1);
+    expect(await confirmEmailChange({ code })).toMatchObject({ error: 'EMAIL_APPROVAL_REQUIRED' });
+    boundaries.getSession.mockResolvedValue(null);
+    expect(await reviewEmailChange(token, 'approve!' as 'approve')).toMatchObject({
+      error: 'INVALID_CODE',
+    });
+    expect(await reviewEmailChange('malformed', 'approve')).toMatchObject({
+      error: 'INVALID_CODE',
+    });
+    expect(await reviewEmailChange(token, 'preview')).toMatchObject({
+      success: true,
+      data: { status: 'pending' },
+    });
+    expect(await reviewEmailChange(token, 'approve')).toMatchObject({ success: true });
+    expect(await confirmEmailChange({ code })).toMatchObject({ code: 'UNAUTHORIZED' });
+    boundaries.getSession.mockResolvedValue({ userId: user!._id.toString() });
     const wrong = code === '000000' ? '111111' : '000000';
     expect(await confirmEmailChange({ code: wrong })).toMatchObject({ error: 'INVALID_CODE' });
     expect((await EmailChangeCode.findOne())!.attempts).toBe(1);
@@ -179,6 +207,8 @@ describe.skipIf(!uri || !allowed)('core indexes: real MongoDB account actions', 
       expect(await requestEmailChange({ new_email: 'shared@example.com' })).toMatchObject({
         success: true,
       });
+      const token = new URL(boundaries.review.mock.calls.at(-1)![0].link).hash.slice(1);
+      expect(await reviewEmailChange(token, 'approve')).toMatchObject({ success: true });
       codes.push(boundaries.emailTemplate.mock.calls.at(-1)![0].code);
     }
     boundaries.getSession

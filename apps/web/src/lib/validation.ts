@@ -239,8 +239,7 @@ export const registerSchema = registerInput;
 export const requestPasswordResetSchema = passwordResetRequestInput;
 export const resetPasswordSchema = passwordResetInput;
 
-// 個人資料 / 密碼更新。Email 變更不走這裡——改用「寄碼驗證新信箱」的兩步流程
-// （requestEmailChange / confirmEmailChange），故此處不再接受 new_email。
+// 個人資料 / 密碼更新。換信箱須另經原信箱核准及新信箱驗證，不接受 new_email。
 export const updateProfileSchema = z
   .object({
     display_name: displayNameInputSchema.optional(),
@@ -258,8 +257,12 @@ export const updateProfileSchema = z
     { message: '修改密碼需要輸入目前密碼', path: ['current_password'] }
   );
 
-// 變更 Email 步驟一：以目前登入身分索取「新信箱」驗證碼。locale 帶入當前 UI 語系，供寄信決定語系。
+// 申請人以目前登入身分索取兩封信。原信箱使用帳號語系，新信箱使用申請畫面的語系。
 export const requestEmailChangeSchema = emailChangeRequestInput;
+export const reviewEmailChangeSchema = z.strictObject({
+  token: z.string().regex(/^[a-f0-9]{24}\.[\w-]{43}$/),
+  decision: z.enum(['preview', 'approve', 'cancel']),
+});
 // Legacy Web callers may supply only code; new clients also bind the displayed destination.
 export const confirmEmailChangeSchema = emailChangeConfirmInput.extend({
   new_email: emailChangeConfirmInput.shape.new_email.optional(),

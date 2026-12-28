@@ -83,7 +83,7 @@ export async function sendEmailBatch(messages: SendEmailInput[]): Promise<number
     const chunk = messages.slice(i, i + BATCH_SIZE);
     if (i > 0) await sleep(BATCH_INTERVAL_MS); // 第二塊起節流，守住 2 req/s
     try {
-      const { error } = await client.batch.send(
+      const { data, error } = await client.batch.send(
         chunk.map((m) => ({
           from: config.from,
           to: m.to,
@@ -93,12 +93,13 @@ export async function sendEmailBatch(messages: SendEmailInput[]): Promise<number
         }))
       );
       if (error) {
-        logger.error('sendEmailBatch chunk failed', error);
+        // Provider responses may echo recipients or account verification links.
+        logger.error('sendEmailBatch chunk failed', { status: error.statusCode });
         continue; // 單一塊失敗不影響其餘塊
       }
-      sent += chunk.length;
-    } catch (error) {
-      logger.error('sendEmailBatch threw', error);
+      sent += data?.data?.length ?? 0;
+    } catch {
+      logger.error('sendEmailBatch threw');
     }
   }
   return sent;

@@ -763,7 +763,7 @@
     "/v2/me/email/request": {
       "post": {
         "operationId": "requestEmailChangeV2",
-        "description": "Send a verification code to the proposed new email address.",
+        "description": "Send an approval link to the current mailbox and a separate six-digit code to the proposed mailbox. Both expire in 15 minutes.",
         "security": [
           {
             "bearerAuth": []
@@ -879,7 +879,7 @@
             }
           },
           "503": {
-            "description": "EMAIL_DELIVERY_FAILED: the verification email could not be delivered.",
+            "description": "EMAIL_DELIVERY_FAILED: verification mail could not be sent.",
             "content": {
               "application/json": {
                 "schema": {
@@ -894,7 +894,7 @@
     "/v2/me/email/confirm": {
       "post": {
         "operationId": "confirmEmailChangeV2",
-        "description": "Verify the code and update the signed-in account’s email address.",
+        "description": "After current-mailbox approval, verify the new mailbox code and update the signed-in account.",
         "security": [
           {
             "bearerAuth": []
@@ -930,7 +930,7 @@
             }
           },
           "400": {
-            "description": "Error code; 429 includes Retry-After seconds",
+            "description": "EMAIL_APPROVAL_REQUIRED, INVALID_CODE, CODE_EXPIRED, TOO_MANY_ATTEMPTS or VALIDATION_ERROR.",
             "content": {
               "application/json": {
                 "schema": {

@@ -4,14 +4,20 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { User, EmailChangeCode } from '@/models';
-import { requestAccountEmail, confirmAccountEmail, cancelAccountEmail } from '@/lib/accountEmail';
+import {
+  requestAccountEmail,
+  confirmAccountEmail,
+  cancelAccountEmail,
+  reviewAccountEmail,
+  type EmailChangeDelivery,
+} from '@/lib/accountEmail';
 import { requestAccountReset, confirmAccountReset } from '@/lib/accountEntry';
 import { requestEmailChange, confirmEmailChange, cancelEmailChange } from '@/actions/auth.actions';
 import { loginMobile, refreshMobile } from '@/lib/mobile/session';
 import { POST as requestEmail } from '@/app/api/v2/me/email/request/route';
 import { POST as confirmEmail } from '@/app/api/v2/me/email/confirm/route';
 import { POST as cancelEmail } from '@/app/api/v2/me/email/cancel/route';
-const h = vi.hoisted(() => ({ actor: '', code: '', send: vi.fn(async () => true) }));
+const h = vi.hoisted(() => ({ actor: '', code: '', token: '', send: vi.fn(async () => 2) }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: async () => mongoose }));
 vi.mock('@/lib/auth', () => ({
   getSession: async () => ({ userId: h.actor }),
@@ -20,10 +26,17 @@ vi.mock('@/lib/auth', () => ({
 }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@/lib/env', () => ({
-  getEnv: () => ({ JWT_SECRET: 'isolated-email-secret-at-least-32-characters' }),
+  getEnv: () => ({
+    APP_URL: 'https://example.invalid',
+    JWT_SECRET: 'isolated-email-secret-at-least-32-characters',
+  }),
 }));
-vi.mock('@/lib/email', () => ({ sendEmail: h.send }));
+vi.mock('@/lib/email', () => ({ sendEmailBatch: h.send }));
 vi.mock('@/lib/emailTemplates', () => ({
+  buildEmailReviewEmail: async ({ link }: { link: string }) => {
+    h.token = new URL(link).hash.slice(1);
+    return { subject: 'review', html: link, text: link };
+  },
   buildEmailChangeEmail: async ({ code }: { code: string }) => {
     h.code = code;
     return { subject: 'test', html: 'test', text: 'test' };
@@ -44,12 +57,22 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     now: () => time,
   });
   let code = '';
-  const deliver = vi.fn(async (_email: string, value: string) => {
+  let link = '';
+  const deliver = vi.fn<EmailChangeDelivery>(async (_email, value, _locale, review) => {
     code = value;
+    link = review.token;
     return true;
   });
-  const send = (email = 'new@example.com', delivery = deliver) =>
+  const review = (token: string, action: 'preview' | 'approve' | 'cancel') =>
+    reviewAccountEmail(db(), token, action, () => time);
+  const request = (email = 'new@example.com', delivery: EmailChangeDelivery = deliver) =>
     requestAccountEmail(db(), id, { new_email: email }, context(), delivery);
+  // Existing tests exercise the new-mailbox code after an explicit old-mailbox decision.
+  const send = async (email = 'new@example.com', delivery: EmailChangeDelivery = deliver) => {
+    const sent = await request(email, delivery);
+    await review(link, 'approve');
+    return sent;
+  };
   const confirm = (value = code, email = 'new@example.com') =>
     confirmAccountEmail(db(), id, { new_email: email, code: value }, context());
   const current = () =>
@@ -90,7 +113,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
       await db().collection(c).deleteMany({});
     time = Date.now();
     deliver.mockClear();
-    h.send.mockReset().mockResolvedValue(true);
+    h.send.mockReset().mockResolvedValue(2);
     const user = await User.create({
       username: 'alice',
       displayName: 'Alice',
@@ -99,6 +122,73 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     });
     id = user._id.toString();
     h.actor = id;
+  });
+  it('requires both mailboxes, never approves from preview and rejects approval replay after use', async () => {
+    await request();
+    const before = await current();
+    const row = await db().collection('emailchangecodes').findOne();
+    expect(deliver.mock.calls[0][3]).toMatchObject({ email: 'old@example.com', locale: 'zh' });
+    expect(JSON.stringify(row)).not.toContain(link.split('.')[1]);
+    expect(await review(link, 'preview')).toEqual({ status: 'pending', email: 'new@example.com' });
+    expect(await current()).toEqual(before);
+    expect(await db().collection('emailchangecodes').findOne()).toEqual(row);
+    await expect(confirm()).rejects.toMatchObject({ code: 'EMAIL_APPROVAL_REQUIRED' });
+    await expect(confirmAccountEmail(db(), id, { code }, context())).rejects.toMatchObject({
+      code: 'EMAIL_APPROVAL_REQUIRED',
+    });
+    expect((await db().collection('emailchangecodes').findOne())!.attempts).toBe(0);
+    await expect(
+      review(link.slice(0, -1) + (link.endsWith('A') ? 'B' : 'A'), 'approve')
+    ).rejects.toMatchObject({ code: 'INVALID_CODE' });
+    await expect(review(link, 'approve')).resolves.toMatchObject({ status: 'approved' });
+    expect((await current())!.email).toBe('old@example.com');
+    await expect(confirm()).resolves.toMatchObject({ changed: true });
+    await expect(review(link, 'cancel')).rejects.toMatchObject({ code: 'INVALID_CODE' });
+    await expect(review(link, 'approve')).rejects.toMatchObject({ code: 'INVALID_CODE' });
+  });
+  it('a resend revokes the old link and its approval, a mailbox cancellation consumes both proofs', async () => {
+    await send();
+    const oldLink = link;
+    time += 61000;
+    await request();
+    expect(link).not.toBe(oldLink);
+    for (const action of ['preview', 'approve', 'cancel'] as const)
+      await expect(review(oldLink, action)).rejects.toMatchObject({ code: 'INVALID_CODE' });
+    await expect(confirm()).rejects.toMatchObject({ code: 'EMAIL_APPROVAL_REQUIRED' });
+    await review(link, 'approve');
+    expect(await review(link, 'cancel')).toEqual({ status: 'cancelled' });
+    await expect(confirm()).rejects.toMatchObject({ code: 'INVALID_CODE' });
+    expect((await current())!.email).toBe('old@example.com');
+  });
+  it('rejects expired approvals and invalidates both proofs on a password change, even during delivery', async () => {
+    await request();
+    time += 900000;
+    await expect(review(link, 'approve')).rejects.toMatchObject({ code: 'INVALID_CODE' });
+    await send();
+    const rotate = () =>
+      db()
+        .collection('users')
+        .updateOne({ _id: new mongoose.mongo.ObjectId(id) }, { $inc: { authVersion: 1 } });
+    await rotate();
+    await expect(review(link, 'approve')).rejects.toMatchObject({ code: 'INVALID_CODE' });
+    await expect(confirm()).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
+    time += 61000;
+    await expect(
+      request('later@example.com', async () => {
+        await rotate();
+        return true;
+      })
+    ).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
+    expect((await current())!.email).toBe('old@example.com');
+  });
+  it('only the winning concurrent decision can consume a change', async () => {
+    await send();
+    const outcomes = await Promise.allSettled([review(link, 'cancel'), confirm()]);
+    expect(outcomes.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect((await current())!.email).toBe(
+      outcomes[0].status === 'fulfilled' ? 'old@example.com' : 'new@example.com'
+    );
+    expect(await db().collection('emailchangecodes').countDocuments()).toBe(0);
   });
   it('normalizes, delivers without changing the account, atomically consumes once and leaves sessions valid', async () => {
     const token = await loginMobile('alice', 'password');
@@ -358,7 +448,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     expect(await db().collection('users').countDocuments({ email: 'new@example.com' })).toBe(1);
     expect(await db().collection('emailchangecodes').countDocuments()).toBe(1);
   });
-  it('legacy codes retain their original expiry during failed resend; displayed target and original email must match', async () => {
+  it('unapproved legacy codes cannot be used even through the code-only adapter', async () => {
     const expiry = new Date(time + 120000);
     await db()
       .collection('emailchangecodes')
@@ -381,7 +471,8 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     });
     await expect(
       confirmAccountEmail(db(), id, { code: '012345' }, context())
-    ).resolves.toHaveProperty('email', 'new@example.com');
+    ).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' });
+    expect((await current())!.email).toBe('old@example.com');
     time += 61000;
     await send('other@example.com');
     await db()
@@ -399,6 +490,7 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
       success: true,
     });
     await expect(send()).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    await review(h.token, 'approve');
     expect(await confirmEmailChange({ new_email: 'new@example.com', code: h.code })).toMatchObject({
       success: true,
       data: { email: 'new@example.com' },
@@ -434,6 +526,16 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     const sent = await requestEmail(req('request', { new_email: 'new@example.com' }));
     expect(sent.status).toBe(200);
     expect(sent.headers.get('Cache-Control')).toBe('no-store');
+    expect(h.send).toHaveBeenCalledWith([
+      expect.objectContaining({ to: 'old@example.com' }),
+      expect.objectContaining({ to: 'new@example.com' }),
+    ]);
+    const pending = await confirmEmail(
+      req('confirm', { new_email: 'new@example.com', code: h.code })
+    );
+    expect(pending.status).toBe(400);
+    expect((await pending.json()).error.code).toBe('EMAIL_APPROVAL_REQUIRED');
+    await review(h.token, 'approve');
     const limited = await requestEmail(req('request', { new_email: 'new@example.com' }));
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
@@ -443,8 +545,8 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
     expect((await cancelEmail(req('cancel', {}))).status).toBe(200);
     expect(token.user).not.toHaveProperty('email');
   });
-  it('no configured sender or failed delivery never reports sent; virtual/deleted owners cannot mutate another account', async () => {
-    h.send.mockResolvedValue(false);
+  it('partial delivery never reports sent; virtual/deleted owners cannot mutate another account', async () => {
+    h.send.mockResolvedValue(1);
     expect(await requestEmailChange({ new_email: 'new@example.com' })).toMatchObject({
       success: false,
       error: 'EMAIL_DELIVERY_FAILED',

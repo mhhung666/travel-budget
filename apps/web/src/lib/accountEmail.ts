@@ -1,4 +1,4 @@
-import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { withMongoTransaction, type TransactionOptions } from './mongoDeadline';
 import { emailChangeRequestInput, emailChangeConfirmInput } from '@travel-budget/contracts';
@@ -7,7 +7,11 @@ import { isAccountDuplicateKey } from './mongoErrors';
 
 const CI = { locale: 'en', strength: 2 } as const;
 const lifetime = 900_000;
-const hash = (code: string) => createHash('sha256').update(code).digest('hex');
+// A six-digit code is cheap to enumerate from a leaked digest. Bind new codes
+// to this actor and purpose, separate from legacy codes and password resets.
+const codeHash = (secret: string, id: mongo.ObjectId, code: string) =>
+  createHmac('sha256', secret).update(`email-change:${id.toHexString()}:${code}`).digest('hex');
+const linkHash = (token: string) => createHash('sha256').update(token).digest('hex');
 export class AccountEmailError extends Error {
   constructor(
     public code:
@@ -19,6 +23,7 @@ export class AccountEmailError extends Error {
       | 'CODE_EXPIRED'
       | 'TOO_MANY_ATTEMPTS'
       | 'RESOURCE_CHANGED'
+      | 'EMAIL_APPROVAL_REQUIRED'
       | 'EMAIL_DELIVERY_FAILED'
   ) {
     super(code);
@@ -29,6 +34,12 @@ interface Account {
   email?: string;
   locale?: string;
   isVirtual?: boolean;
+  authVersion?: number;
+}
+interface Review {
+  digest: string;
+  authVersion: number;
+  approved: boolean;
 }
 interface Candidate {
   id: string;
@@ -36,6 +47,7 @@ interface Candidate {
   codeHash: string;
   expiresAt: Date;
   originalEmail: string;
+  review: Review;
 }
 interface Code {
   _id: mongo.ObjectId;
@@ -46,6 +58,7 @@ interface Code {
   activeExpiresAt?: Date;
   attempts?: number;
   originalEmail?: string;
+  review?: Review;
   candidate?: Candidate;
 }
 const actorId = (actor: string) => {
@@ -96,7 +109,12 @@ function limitContext(context: AccountContext) {
     },
   };
 }
-export type EmailChangeDelivery = (email: string, code: string, locale: string) => Promise<boolean>;
+export type EmailChangeDelivery = (
+  email: string,
+  code: string,
+  locale: string,
+  review: { email: string; token: string; locale: string }
+) => Promise<boolean>;
 export async function requestAccountEmail(
   db: mongo.Db,
   actor: string,
@@ -113,21 +131,26 @@ export async function requestAccountEmail(
   await claimAccountLimit(db, limitContext(context), 'send', `email-change:${id.toHexString()}`);
   const candidate = await transaction(db, async (options) => {
     const user = await owner(db, id, options);
-    if ((user.email ?? '').toLowerCase() === input.new_email)
-      throw new AccountEmailError('SAME_EMAIL');
+    if (!user.email) throw new AccountEmailError('EMAIL_DELIVERY_FAILED');
+    if (user.email.toLowerCase() === input.new_email) throw new AccountEmailError('SAME_EMAIL');
     await unique(db, id, input.new_email, options);
     const codes = db.collection<Code>('emailchangecodes');
     const previous = await codes.findOne({ user: id }, options());
+    const rowId = previous?._id ?? new mongo.ObjectId();
+    const token = rowId.toHexString() + '.' + randomBytes(32).toString('base64url');
     let code: string;
+    let digest: string;
     do {
       code = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    } while (hash(code) === previous?.codeHash || hash(code) === previous?.candidate?.codeHash);
+      digest = codeHash(context.secret, id, code);
+    } while (digest === previous?.codeHash || digest === previous?.candidate?.codeHash);
     const next: Candidate = {
       id: randomUUID(),
       newEmail: input.new_email,
-      codeHash: hash(code),
+      codeHash: digest,
       expiresAt: new Date(now + lifetime),
-      originalEmail: user.email ?? '',
+      originalEmail: user.email,
+      review: { digest: linkHash(token), authVersion: user.authVersion ?? 0, approved: false },
     };
     await codes.updateOne(
       { user: id },
@@ -141,15 +164,21 @@ export async function requestAccountEmail(
             Math.max(previous?.expiresAt.getTime() ?? 0, next.expiresAt.getTime())
           ),
         },
-        $setOnInsert: { createdAt: new Date(now) },
+        $setOnInsert: { _id: rowId, createdAt: new Date(now) },
       },
       { upsert: true, ...options() }
     );
-    return { next, code, locale: input.locale ?? user.locale ?? 'zh' };
+    const locale = user.locale ?? 'zh';
+    return {
+      next,
+      code,
+      locale: input.locale ?? locale,
+      review: { email: user.email, token, locale },
+    };
   });
   let delivered = false;
   try {
-    delivered = await deliver(input.new_email, candidate.code, candidate.locale);
+    delivered = await deliver(input.new_email, candidate.code, candidate.locale, candidate.review);
   } catch {
     /* Transport failure is an explicit delivery failure; never log secrets. */
   }
@@ -160,6 +189,7 @@ export async function requestAccountEmail(
     if (!record) return false; // Cancel/confirm/newer send wins over a delayed mail provider.
     if (
       !delivered ||
+      (user.authVersion ?? 0) !== candidate.next.review.authVersion ||
       (user.email ?? '') !== candidate.next.originalEmail ||
       candidate.next.expiresAt.getTime() <= (context.now ?? Date.now)()
     ) {
@@ -184,6 +214,7 @@ export async function requestAccountEmail(
           expiresAt: candidate.next.expiresAt,
           activeExpiresAt: candidate.next.expiresAt,
           originalEmail: candidate.next.originalEmail,
+          review: candidate.next.review,
           attempts: 0,
         },
         $unset: { candidate: '' },
@@ -196,6 +227,57 @@ export async function requestAccountEmail(
   if (!published) throw new AccountEmailError('RESOURCE_CHANGED');
   return { sent: true as const, newEmail: input.new_email };
 }
+
+// The old mailbox link is a capability for one published change. It never
+// authenticates a browser, chooses an actor or changes the email on its own.
+export async function reviewAccountEmail(
+  db: mongo.Db,
+  token: string,
+  decision: 'preview' | 'approve' | 'cancel',
+  now = Date.now
+) {
+  const match = { _id: new mongo.ObjectId(token.slice(0, 24)), 'review.digest': linkHash(token) };
+  return transaction(db, async (options) => {
+    const codes = db.collection<Code>('emailchangecodes');
+    const record = await codes.findOne(match, options());
+    if (!record?.review || !record.newEmail || !record.originalEmail || !record.activeExpiresAt)
+      throw new AccountEmailError('INVALID_CODE');
+    // Preview is strictly read-only, including for mail scanners. A write
+    // takes the same owner fence as a resend, cancellation or password reset.
+    const user =
+      decision === 'preview'
+        ? await db
+            .collection<Account>('users')
+            .findOne(
+              { _id: record.user, isVirtual: { $ne: true } },
+              { ...options(), projection: { email: 1, authVersion: 1 } }
+            )
+        : await owner(db, record.user, options);
+    if (
+      !user ||
+      user.email !== record.originalEmail ||
+      (user.authVersion ?? 0) !== record.review.authVersion ||
+      record.activeExpiresAt.getTime() <= now() ||
+      (record.attempts ?? 0) >= 5
+    )
+      throw new AccountEmailError('INVALID_CODE');
+    if (decision === 'cancel') {
+      await codes.deleteOne(match, options());
+      return { status: 'cancelled' as const };
+    }
+    if (decision === 'approve' && !record.review.approved) {
+      await codes.updateOne(match, { $set: { 'review.approved': true } }, options());
+    }
+    return {
+      status:
+        decision === 'approve' || record.review.approved
+          ? ('approved' as const)
+          : ('pending' as const),
+      email: record.newEmail,
+    };
+  });
+}
+
 /** Legacy Web accepts only code. Native/new Web bind the confirmation to the displayed new email. */
 export async function confirmAccountEmail(
   db: mongo.Db,
@@ -218,12 +300,20 @@ export async function confirmAccountEmail(
       if (!record?.codeHash || !record.newEmail) return { error: 'INVALID_CODE' as const };
       if (input.new_email !== undefined && input.new_email !== record.newEmail)
         return { error: 'RESOURCE_CHANGED' as const };
-      if (record.originalEmail !== undefined && (user.email ?? '') !== record.originalEmail)
+      // Never grandfather a code issued before old-mailbox approval existed.
+      if (
+        !record.review?.digest ||
+        !record.activeExpiresAt ||
+        !record.originalEmail ||
+        user.email !== record.originalEmail ||
+        (user.authVersion ?? 0) !== record.review.authVersion
+      )
         return { error: 'RESOURCE_CHANGED' as const };
-      if ((record.activeExpiresAt ?? record.expiresAt).getTime() <= (context.now ?? Date.now)())
+      if (record.activeExpiresAt.getTime() <= (context.now ?? Date.now)())
         return { error: 'CODE_EXPIRED' as const };
       if ((record.attempts ?? 0) >= 5) return { error: 'TOO_MANY_ATTEMPTS' as const };
-      if (record.codeHash !== hash(input.code)) {
+      if (record.review.approved !== true) return { error: 'EMAIL_APPROVAL_REQUIRED' as const };
+      if (record.codeHash !== codeHash(context.secret, id, input.code)) {
         await codes.updateOne({ _id: record._id }, { $inc: { attempts: 1 } }, options());
         return { error: 'INVALID_CODE' as const };
       }
