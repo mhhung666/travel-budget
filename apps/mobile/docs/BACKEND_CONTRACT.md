@@ -127,7 +127,7 @@ E 的寫入／查詢與 C／D 共用 `expense_rate_limit`。429 先落盤絕對�
 | `POST /auth/password-reset/request` | `email`、選填 `locale`                          | `{ accepted: true }`（所有 Email 相同） |
 | `POST /auth/password-reset/confirm` | `email`、六位字串 `code`、`new_password`        | `{ reset: true }`                       |
 
-帳號 trim 後 3–200 字，顯示名稱 1–100 字；Email trim／小寫並驗格式，最多 254 字。新密碼至少六字元、最多 72 UTF-8 bytes，空白保留；舊登入輸入不改。確認密碼不送 API，未知欄位拒絕。409 `ACCOUNT_CONFLICT` 不區分帳號／Email。400 `INVALID_CODE`、`CODE_EXPIRED`、`TOO_MANY_ATTEMPTS` 可重新寄碼；429 `RATE_LIMITED` 附 Retry-After。逾時、5xx 或無法驗證成功回應均結果不明：建立／重設可先登入核對，不能自動重送，也不保存密碼。
+帳號 trim 後 3–200 字，顯示名稱 1–100 字；Email trim／小寫並驗格式，最多 254 字。註冊、重設和修改使用相同的[新密碼規則](../../../docs/design/README.md#密碼與換信箱)，至少 12 個 Unicode 碼點、最多 72 個 UTF-8 位元組，保留空白。既有登入密碼不受新門檻限制。確認密碼不送 API，未知欄位拒絕。409 `ACCOUNT_CONFLICT` 不區分帳號／Email。400 `INVALID_CODE`、`CODE_EXPIRED`、`TOO_MANY_ATTEMPTS` 可重新寄碼；429 `RATE_LIMITED` 附 Retry-After。逾時、5xx 或無法驗證成功回應均結果不明：建立／重設可先登入核對，不能自動重送，也不保存密碼。
 
 `accountEntry.ts` 共用 Web／HTTP 規則；六位碼 15 分鐘有效，五次錯碼上限；錯誤嘗試、密碼更新／碼消耗與重新寄碼的競態在 MongoDB 交易內處理。同碼併發只成功一次；未到期且錯碼未滿五次時，重寄回 429 並保留原碼、次數與期限；已鎖死的碼可在上次寄碼 60 秒後更換，仍受每小時五次上限，新碼與尚存舊碼不同，副作用在提交後 best-effort；不印碼到本機／正式 log。現有 Mobile 密碼 fingerprint 檢查使舊 session 失效；重設同時遞增 authVersion，舊 Web cookie 下次驗證即失效。本機 C／D／E1 紀錄不刪。
 
@@ -313,7 +313,7 @@ pending 固定 24 小時期限，最後 120 秒不再簽 PUT；取消／到期�
 
 ## M3a 本人修改密碼
 
-`POST /api/v2/me/password` 只接受 bearer 本人，strict JSON `current_password`（1–1024 字元）、`new_password`（沿新密碼 schema：6 字元以上／72 UTF-8 bytes 以下），回 `{ changed: true, reauthenticate: true }`。不可指定其他使用者；不 trim、不 echo 密碼。回應 no-store／Vary Authorization；沒有 UUID、receipt 或可重送 journal。
+`POST /api/v2/me/password` 只接受 bearer 本人，strict JSON `current_password`（1–1024 字元）、`new_password`（沿用 [E2 新密碼規則](#e2-註冊與-email-驗證碼重設)），回 `{ changed: true, reauthenticate: true }`。不可指定其他使用者；不 trim、不 echo 密碼。回應 no-store／Vary Authorization；沒有 UUID、receipt 或可重送 journal。
 
 400 `INVALID_CURRENT_PASSWORD`／`VALIDATION_ERROR`，409 `RESOURCE_CHANGED`（驗證後另一操作先改密碼），404 `NOT_FOUND`，401 認證失效，429 `RATE_LIMITED`／Retry-After。Web／Native 同一本人額度：rolling 15 分鐘 10 次合法格式嘗試，包含錯誤目前密碼；拒絕不延長期限。額度 HMAC key 與 E2 匿名寄碼／驗碼分離。
 
@@ -323,19 +323,21 @@ Mobile 明確提交一次，401 也不自動 refresh／重送；可能送達後�
 
 ## M3b 本人變更 Email
 
-已新增 bearer-only v2 端點，Web 舊 RPC 改用同一 `accountEmail.ts` 服務；全部 no-store／Vary Authorization，不接受 actor／UUID／ledger。登入、refresh、一般成員 DTO 不加入 Email。
+原生 v2 請求格式不變，僅接受本人 bearer。所有回應使用 no-store／Vary Authorization，輸入不接受 actor、登入版本、UUID 或 ledger。Web 與 App 共用 `accountEmail.ts`。登入、refresh 和一般成員 DTO 不提供 Email。
 
-| 端點                     | 嚴格契約                                                                                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /me/email/request` | `{ new_email, locale? }`；Email trim／lowercase／有效格式／最多 254 字元，locale 四語。回 `{ sent: true, newEmail }`，只代表 provider 接受，不保證投遞。 |
-| `POST /me/email/confirm` | `{ new_email, code }`；六位數字字串（保留前導零），綁畫面新信箱。回 `{ changed: true, email }`。                                                         |
-| `POST /me/email/cancel`  | `{}`；本人 active code／delivery candidate 一起作廢，重複取消成功。回 `{ cancelled: true }`。                                                            |
+| 端點                     | 嚴格契約                                                                                                                                               |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /me/email/request` | `{ new_email, locale? }`；Email trim／lowercase／有效格式／最多 254 字元，locale 四語。回 `{ sent: true, newEmail }`，代表兩封信均已受理，不保證送達。 |
+| `POST /me/email/confirm` | `{ new_email, code }`；六位數字字串（保留前導零），綁畫面新信箱。回 `{ changed: true, email }`。                                                       |
+| `POST /me/email/cancel`  | `{}`；本人 active code／delivery candidate 一起作廢，重複取消成功。回 `{ cancelled: true }`。                                                          |
 
 共用額度以已認證帳號 canonical ID 的 HMAC 作 key；寄碼 rolling 一小時 5 次、至少 60 秒間隔，驗碼 rolling 15 分鐘 10 次，單一碼另限五次錯誤。合法格式嘗試及投遞失敗仍計次；429 不延長原期限，與 E2／密碼額度分開。寄碼配額不以新信箱或任意 forwarded header 作身份，不能耗盡其他帳號 M3b 額度；E2 匿名配額風險仍未解。
 
-原信箱只有驗碼成功才改。User 本人 fence／snapshot majority 交易序列化寄碼、公布、確認與取消；更新信箱和消耗码同交易，case-insensitive 唯一索引保護多帳號爭同信箱。新碼只保存 hash，投遞在交易外，新 candidate 成功公布前不替換仍有效的 active code；投遞失敗保留舊碼及原到期／錯誤次數，過晚／已取消／已確認／被新寄碼取代的回應不復活舊候選。候選公布前即使已收到信，也須等服務完成或稍後明確驗碼。部署期間不可混跑舊版獨立 Email writer；沿用現有 `users.email_ci_unique`、`emailchangecodes.user` 唯一與 expiresAt TTL、accountentryattempts TTL 索引，不新增 migration。
+[原信箱核准和新信箱驗碼](../../../docs/design/README.md#密碼與換信箱)共用 15 分鐘期限。原信箱連結開啟 Web 核對頁，預覽不寫入。明確核准後才核對新信箱驗證碼，之前確認會回 400 `EMAIL_APPROVAL_REQUIRED`，計入帳號驗碼額度，不扣單一碼錯誤次數。舊 App 可能只顯示一般錯誤，核准後可重新確認。
 
-400 `VALIDATION_ERROR`／`SAME_EMAIL`／`INVALID_CODE`／`CODE_EXPIRED`／`TOO_MANY_ATTEMPTS`；409 `CONFLICT`／`RESOURCE_CHANGED`；503 `EMAIL_DELIVERY_FAILED`（未配置 sender 也失敗，不印碼或假稱寄出），401／404 身分失效，429 `RATE_LIMITED` 帶 Retry-After。Web 舊 confirm `{ code }` 相容，既有碼原到期仍有效；新 Web 同樣綁新信箱。成功不撤銷登入，不改密碼／authVersion；同交易作廢本人舊信箱的未用密碼重設碼，防止舊碼在新信箱重用。E2 發碼在同一本人 fence 交易內重查目前信箱，新碼也綁定寄送信箱：換信箱前已開始、卻延遲發碼的舊信箱請求，不能以該碼核對新信箱或阻擋新信箱寄碼；舊格式仍相容，匿名配額規則不變。
+本人交易以 snapshot 讀取、majority 提交，依序核對登入版本、原信箱、核准與目標。新信箱驗證碼只存 HMAC，原信箱連結只存摘要。寄送在交易外進行，兩封都受理後才公布仍有效的候選。失敗保留前一組及其期限、錯誤次數。重寄成功、取消、完成或改密碼後，舊連結與舊碼都失效。完成時以同一交易更新信箱、消耗申請並刪除原信箱的密碼重設碼。E2 寄碼交易也會重查信箱。換信箱本身不撤銷登入。
+
+其他錯誤包括 400 `VALIDATION_ERROR`、`SAME_EMAIL`、`INVALID_CODE`、`CODE_EXPIRED`、`TOO_MANY_ATTEMPTS`，409 `CONFLICT`、`RESOURCE_CHANGED`，503 `EMAIL_DELIVERY_FAILED`，401／404 身分失效和附 Retry-After 的 429 `RATE_LIMITED`。舊 Web 的 `{ code }` 仍須原信箱核准。更新前沒有核准資料的舊碼須重新申請，不能沿用。環境和索引要求見 [Web 架構](../../web/docs/ARCHITECTURE.md#m3b-共用-email-變更)。
 
 原生寫入不自動 refresh／重送；未知回應鎖寫入，先 GET `/me/profile` 核對目前值，不能把查回資料稱為某次提交終局。輸入只記憶體，無原 UUID／journal，重啟先讀目前資料。取消未知也須先讀後明確重試取消，讀到舊 Email 不證明取消成功。
 

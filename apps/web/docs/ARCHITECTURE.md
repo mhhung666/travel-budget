@@ -51,6 +51,12 @@ Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/rou
 
 回應一律 `no-store`。完成 Cookie 變更回空白 `204`，避免導向時 WebKit 中斷頁面串流。註冊後若帳號版本已變更或無法建立 Cookie，保留新帳號、嘗試清除舊 Cookie 並回空白 `201`，表單保留回跳目標並提示重新登入。登出立即移除私人畫面，清理結束後完整換頁，讓 Service Worker 取得離線重開需要的 HTML。[登入與離線驗收](../../../docs/DEVELOPMENT.md#契約與驗證)涵蓋這條流程。
 
+同一瀏覽器的分頁共用 Cookie。帳號、個人統計、通知與設定操作會帶上原分頁的帳號，伺服器核對目前登入，不符即拒絕。這個值只能阻止操作，不能授權。登出可帶 `expectedAccount` 核對已驗簽的 Cookie，不需連資料庫。舊的登出請求格式仍可用。
+
+「我的」只在使用者點選後才載入 `/settings/assistants`，避免切頁或登出時 WebKit 中斷私人授權頁的背景請求。助理頁仍只走網路，其他設定連結保留原本的預載行為。
+
+登入、註冊取得新登入、登出或改密碼成功後，Web 用短暫的 `storage` 事件通知其他分頁，不傳送帳號或憑證。已登入的舊分頁收到通知或帳號不符的回應時，隱藏內容並暫停同步，保留原帳號的待送資料。還原快取時若本人資料與分區不符，捨棄混用的讀取結果。原信箱核准頁的操作獨立於登入狀態。
+
 伺服器產生的 HTML 與 RSC 回應可能含有帳號資料。登出、成功變更密碼及送出登入或註冊表單前，[清理共用回應](../src/lib/sessionCaches.ts)，避免前一個帳號的頁面在離線時重現。這項清理不碰其他帳號的 IndexedDB 待送支出、靜態資源、匯率或地圖圖磚。升級 Serwist 時需核對 `defaultCache` 的快取名稱。若瀏覽器拒絕存取儲存空間，會記錄警告並允許重新登入。
 
 驗證手機瀏覽器時，在正式模式確認兩支監測腳本各載入一次，操作頁面後切換分頁或移到背景，觀察同源 `vitals` 請求。網路中斷或內容阻擋器可能使資料缺漏，PWA 不補送監測資料。
@@ -195,7 +201,9 @@ Web `getCurrentUser`／名稱版 `updateProfile` 與 Mobile `/api/v2/me/profile`
 
 ## M3b 共用 Email 變更
 
-`accountEmail.ts` 是 Web RPC／Native adapter 的唯一 writer；本人 fence 和 snapshot majority 交易協調一次性驗碼、目標信箱／原信箱檢查、case-insensitive 唯一性及取消。Email provider 在交易外，未公布 candidate 不取代 active code，只有仍屬目前候選的投遞結果可公布，錯誤／取消／較新操作不復活舊碼。`EmailChangeSection` 取代舊 profile 內獨立 handlers：防雙擊、分開寄碼與驗碼期限、取消須 server 成功，未知先讀目前資料，無敏感 journal。共用額度、舊碼相容與索引／部署限制見 [M3b 契約](../../mobile/docs/BACKEND_CONTRACT.md#m3b-本人變更-email)。
+`accountEmail.ts` 共用[雙信箱驗證](../../../docs/design/README.md#密碼與換信箱)。Web 從登入 cookie、Mobile 從已驗證的 bearer 取得本人與密碼版本，交易內重新核對。原信箱核准頁 `/email-change` 從網址片段取出隨機憑證後立即移除片段，不載入分析工具，Service Worker 不快取該頁。預覽只讀，核准或取消須明確按下按鈕。連結無法登入，也無法單獨更改信箱。投遞、過期、取消和競態規則見 [M3b 契約](../../mobile/docs/BACKEND_CONTRACT.md#m3b-本人變更-email)。
+
+換信箱需要 `RESEND_API_KEY`、`RESEND_FROM` 及受信任的 `APP_URL`。正式站使用 HTTPS origin，不含路徑或查詢參數，僅本機開發可用 loopback HTTP。請關閉安全郵件的點擊追蹤與連結改寫，保留網址片段。沿用 `users.email_ci_unique`、`emailchangecodes.user` 唯一索引及既有到期索引，不需新增 migration。切換後避免混用舊版寫入服務，未完成的舊申請須重寄。
 
 ## M4a 帳號通知偏好
 

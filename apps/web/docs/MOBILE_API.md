@@ -198,9 +198,9 @@ replace 等待期限 24 小時，最後五分鐘不再簽發／完成，未完�
 
 ## M3b 本人 Email
 
-新增 `/api/v2/me/email/request|confirm|cancel` POST，本人 bearer、嚴格共用 schemas、no-store／Vary Authorization；Web 舊 request／confirm RPC 相容並共用服務，新增 cancel adapter。配額、投遞候選／原子消耗、原信箱／新信箱核對、錯誤及相容／恢復集中於 [M3b 契約](../../mobile/docs/BACKEND_CONTRACT.md#m3b-本人變更-email)。一般身分／成員 DTO、密碼與 session 不變。
+`/api/v2/me/email/request|confirm|cancel` 保留原有 POST 格式。原信箱在 Web 核准後，已登入的 App 才能用新信箱驗證碼確認。未核准會回 `EMAIL_APPROVAL_REQUIRED`。詳見 [M3b 契約](../../mobile/docs/BACKEND_CONTRACT.md#m3b-本人變更-email)與[寄信設定](ARCHITECTURE.md#m3b-共用-email-變更)。
 
-`test:mobile-api` 核對未配置 sender 明確失敗、嚴格 HTTP、自身驗碼及丟回應後本人 GET，並執行十一項隔離 replica-set 故障／競態測試（provider mocked）。真 provider 投遞、四語郵件與 iOS／Web 操作由 [M3b 交接](../../mobile/docs/LOCAL_ACCEPTANCE.md#m3b-email-變更交接) 驗收；未操作遠端 mail／DB，E2 匿名額度風險未解。
+`test:mobile-api` 驗證未配置寄件者時拒絕投遞、驗碼、競態與遺失回應後的本人查詢。加上 `--serve --mailbox` 可在隔離信箱核對兩封信。`test:offline-browser --webkit-login` 以不同瀏覽器工作階段驗證原信箱預覽、核准及新信箱確認。[原生驗收](../../mobile/docs/LOCAL_ACCEPTANCE.md#m3b-email-變更交接)另列實機和真實郵件檢查。
 
 ## 通知中心
 
