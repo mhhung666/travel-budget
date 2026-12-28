@@ -1,7 +1,9 @@
 'use client';
 
-import { reportAccessChanged } from '@/lib/actionQuery';
+import { queryAccessChanged } from '@/lib/actionQuery';
+import { ClientQueryBoundary } from '@/components/common/ClientQueryBoundary';
 import { QueryStatus } from '@/components/common/QueryStatus';
+import { useStatsReady } from '@/components/stats/StatsStartup';
 import { StatsDashboardSkeleton } from '@/components/skeletons';
 import { useEffect, useRef, useState } from 'react';
 import { StatsDashboard, type StatsDashboardViewState } from '@/components/stats';
@@ -10,24 +12,35 @@ import type { StatsExpenseSort } from '@/types';
 import { usePageLoading } from '@/hooks/usePageLoading';
 import { useLocalDay } from '@/hooks/useLocalDay';
 import { readStatsPeriod, statsDateRange, type StatsPeriod } from '@/lib/statsPeriod';
-import {
-  DEFAULT_STATS_VIEW_STATE,
-  parseStatsViewState,
-  writeStatsViewState,
-} from '@/lib/statsViewState';
+import { parseStatsViewState, writeStatsViewState } from '@/lib/statsViewState';
 
 // 登入守衛與 user 注入由 (app)/layout.tsx 的 App Shell 處理。
 export default function StatsPage() {
+  return (
+    <ClientQueryBoundary fallback={<StatsDashboardSkeleton />}>
+      <StatsContent />
+    </ClientQueryBoundary>
+  );
+}
+
+function StatsContent() {
   const userQuery = useCurrentUser(true, { refreshPreference: true });
-  // An explicit legacy URL is a ledger filter, not a saved display preference.
-  const [baseCurrency, setBaseCurrency] = useState<string>();
+  const userDenied = queryAccessChanged(userQuery);
+  // Read the incoming URL before subscribing to a report. Never request a
+  // provisional currency or date range while restoring a bookmark.
+  const [initialParams] = useState(() => new URLSearchParams(window.location.search));
+  const [baseCurrency, setBaseCurrency] = useState(() => {
+    const unit = initialParams.get('currency');
+    return unit && /^[A-Z]{3}$/.test(unit) ? unit : undefined;
+  });
   const displayCurrency = baseCurrency ? undefined : userQuery.data?.preferred_currency;
 
   const { day, offsetMinutes } = useLocalDay();
-  const [period, setPeriod] = useState<StatsPeriod>('month');
-  const [viewState, setViewState] = useState<StatsDashboardViewState>(DEFAULT_STATS_VIEW_STATE);
+  const [period, setPeriod] = useState<StatsPeriod>(() => readStatsPeriod(initialParams));
+  const [viewState, setViewState] = useState<StatsDashboardViewState>(() =>
+    parseStatsViewState(initialParams)
+  );
   const [expenseSort, setExpenseSort] = useState<StatsExpenseSort>('dateDesc');
-  const [hydrated, setHydrated] = useState(false);
   const initialUrl = useRef<{ query: string; search: string } | null>(null);
   const { startDate, endDate } = statsDateRange(period, day);
   const setStartDate = (value: string) =>
@@ -42,18 +55,6 @@ export default function StatsPage() {
     });
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const unit = params.get('currency');
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore the external URL filter once.
-    if (unit && /^[A-Z]{3}$/.test(unit)) setBaseCurrency(unit);
-    // URL 是首次載入的外部狀態來源，hydration 完成前不回寫網址。
-    setViewState(parseStatsViewState(params));
-    setPeriod(readStatsPeriod(params));
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
     const params = new URLSearchParams();
     if (baseCurrency) params.set('currency', baseCurrency);
     if (typeof period === 'string') {
@@ -76,16 +77,10 @@ export default function StatsPage() {
         '',
         window.location.pathname + search + window.location.hash
       );
-  }, [period, startDate, endDate, viewState, hydrated, baseCurrency]);
+  }, [period, startDate, endDate, viewState, baseCurrency]);
 
-  const {
-    data: stats = null,
-    isFetching: loading,
-    isPaused,
-    isError,
-    error: statsError,
-    refetch,
-  } = useStats(
+  const canRead = !userDenied && Boolean(userQuery.data && (baseCurrency || displayCurrency));
+  const statsQuery = useStats(
     {
       offsetMinutes,
       baseCurrency,
@@ -101,8 +96,17 @@ export default function StatsPage() {
         itemId: viewState.detailFilters.itemId,
       },
     },
-    hydrated && Boolean(userQuery.data && (baseCurrency || displayCurrency))
+    canRead
   );
+  const statsDenied = queryAccessChanged(statsQuery);
+  const {
+    data: stats = null,
+    isFetching: loading,
+    isPaused,
+    isError,
+    error: statsError,
+    refetch,
+  } = statsQuery;
 
   const error = isError
     ? statsError instanceof Error
@@ -125,7 +129,9 @@ export default function StatsPage() {
       sort: activeSort,
       filters: viewState.detailFilters,
     },
-    Boolean(stats?.totalExpenses)
+    // A refresh can change ratesAsOf. Keep cached details visible but
+    // don't queue another page at the previous report's cutoff.
+    canRead && !statsDenied && !loading && Boolean(stats?.totalExpenses)
   );
   const expenseDetails = expensePages.data?.pages.flatMap((page) => page.items) ?? [];
 
@@ -134,19 +140,22 @@ export default function StatsPage() {
   };
 
   const loadingUser = usePageLoading(userQuery);
-  if (!hydrated || loadingUser) return <StatsDashboardSkeleton />;
-  if (!userQuery.data || reportAccessChanged(userQuery.error))
-    return <QueryStatus query={userQuery} />;
-  if (reportAccessChanged(statsError) || reportAccessChanged(expensePages.error)) {
+  useStatsReady(!loadingUser && !(loading && !stats) && !expensePages.isLoading);
+  if (loadingUser || (userDenied && userQuery.isFetching)) return <StatsDashboardSkeleton />;
+  if (!userQuery.data || userDenied)
+    return <QueryStatus query={userDenied ? { ...userQuery, data: undefined } : userQuery} />;
+  const detailsDenied = queryAccessChanged(expensePages);
+  if (statsDenied || detailsDenied) {
+    if (loading || expensePages.isFetching) return <StatsDashboardSkeleton />;
     return (
       <QueryStatus
         query={{
           data: undefined,
           isError: true,
-          isFetching: loading || expensePages.isFetching,
+          isPaused: isPaused || expensePages.isPaused,
           refetch: () => {
             void refetch();
-            if (reportAccessChanged(expensePages.error)) void expensePages.refetch();
+            if (!statsDenied && detailsDenied) void expensePages.refetch();
           },
         }}
       />
@@ -161,6 +170,9 @@ export default function StatsPage() {
         setViewState((state) => ({ ...state, detailFilters: {} }));
       }}
       loading={loading}
+      refreshingCached={
+        statsQuery.isRefetching && !statsQuery.isPlaceholderData && !partial && !isError
+      }
       paused={isPaused}
       error={error}
       onRetry={() => {
@@ -178,7 +190,9 @@ export default function StatsPage() {
       expenseDetails={expenseDetails}
       expenseSort={activeSort}
       onExpenseSortChange={setExpenseSort}
-      expenseDetailsLoading={expensePages.isLoading}
+      expenseDetailsLoading={
+        expensePages.isLoading || (loading && !expensePages.data && Boolean(stats?.totalExpenses))
+      }
       expenseDetailsPaused={expensePages.isPaused}
       expenseDetailsFetchingNextPage={expensePages.isFetchingNextPage}
       expenseDetailsHasNextPage={expensePages.hasNextPage}

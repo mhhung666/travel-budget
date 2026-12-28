@@ -2,7 +2,7 @@
 import { SpendingOverview } from './SpendingOverview';
 import { CategoryIcon } from '@/components/TravelIcon';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -64,6 +64,7 @@ interface StatsDashboardProps {
   onLedgerChange?: (currency?: string) => void;
   stats: StatsData | null;
   loading: boolean;
+  refreshingCached?: boolean;
   paused?: boolean;
   error: string;
   onRetry: () => void;
@@ -126,11 +127,31 @@ function dimensionItems(
   }));
 }
 
+// Keep short cache revalidations quiet. Filter changes and manual retries
+// still get immediate feedback, with no separate banner above the results.
+function StatsUpdating({ defer }: { defer: boolean }) {
+  const t = useTranslations('stats');
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!defer) return;
+    const timer = window.setTimeout(() => setSlow(true), 400);
+    return () => window.clearTimeout(timer);
+  }, [defer]);
+  if (defer && !slow) return null;
+  return (
+    <span role="status" className="inline-flex items-center gap-1.5">
+      <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+      {t('updating')}
+    </span>
+  );
+}
+
 export default function StatsDashboard({
   baseCurrency,
   onLedgerChange,
   stats,
   loading,
+  refreshingCached = false,
   paused = false,
   error,
   onRetry,
@@ -339,9 +360,10 @@ export default function StatsDashboard({
   const pageHeader = (
     <div className="mb-3 flex flex-col gap-1">
       <h1 className="sr-only text-2xl font-bold tracking-tight md:not-sr-only">{t('title')}</h1>
-      <p className="text-sm text-muted-foreground">
-        {report ? tReport('scope') : t('dashboardSubtitle')}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+        <p>{report ? tReport('scope') : t('dashboardSubtitle')}</p>
+        {loading && stats && <StatsUpdating defer={refreshingCached} />}
+      </div>
       {(!hasExpenses || partial || baseCurrency) && currencyControls}
     </div>
   );
@@ -394,16 +416,6 @@ export default function StatsDashboard({
       )}
 
       <div className="mb-3">{dateFilter}</div>
-
-      {loading && stats && (
-        <div
-          role="status"
-          className="mb-6 flex items-center justify-center gap-2 rounded-lg bg-muted/60 px-4 py-2 text-sm text-muted-foreground"
-        >
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          {t('updating')}
-        </div>
-      )}
 
       {loading && !stats ? (
         <StatsDashboardSkeleton resultsOnly />

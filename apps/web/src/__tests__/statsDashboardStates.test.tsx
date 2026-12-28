@@ -1,6 +1,6 @@
 import type * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import StatsDashboard, { type StatsDashboardViewState } from '@/components/stats/StatsDashboard';
 import type { StatsData } from '@/types';
@@ -34,6 +34,7 @@ vi.mock('@/components/stats/ExpenseHistogram', () => ({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -146,6 +147,27 @@ describe('personal statistics recovery states', () => {
     expect(placeholder).not.toBeInTheDocument();
     expect(screen.getByText('updating')).toBeVisible();
     expect(screen.getByRole('region', { name: 'statsSummary' })).toBeVisible();
+  });
+
+  it('keeps short cache refreshes silent and announces a slow one without hiding the summary', () => {
+    vi.useFakeTimers();
+    const { props, rerender } = renderDashboard({
+      loading: true,
+      refreshingCached: true,
+      stats: populatedStats,
+    });
+    const summary = screen.getByRole('region', { name: 'statsSummary' });
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.queryByText('updating')).toBeNull();
+    rerender(<StatsDashboard {...props} loading={false} />);
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.queryByText('updating')).toBeNull();
+    rerender(<StatsDashboard {...props} />);
+    act(() => vi.advanceTimersByTime(400));
+    expect(screen.getByText('updating')).toHaveAttribute('role', 'status');
+    expect(summary).toBeVisible();
+    rerender(<StatsDashboard {...props} loading={false} />);
+    expect(screen.queryByText('updating')).toBeNull();
   });
 
   it.each([

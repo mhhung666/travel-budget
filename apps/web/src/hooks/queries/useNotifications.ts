@@ -2,6 +2,7 @@
 import { unwrapActionResult } from '@/lib/actionQuery';
 
 import { useContext, useDeferredValue, useEffect } from 'react';
+import { StatsReady } from '@/components/stats/StatsStartup';
 import { MapWait } from '@/components/map/MapLoadingBoundary';
 import { ROUTES } from '@/constants/routes';
 import {
@@ -36,6 +37,7 @@ export function useUnreadNotificationCount(enabled = true) {
   const path = usePathname();
   const tripId = tripIdFromPath(path);
   const map = useContext(MapWait);
+  const statsReady = useContext(StatsReady);
   const openingTrip =
     useIsFetching({
       queryKey: tripKeys.shell(tripId ?? ''),
@@ -51,7 +53,11 @@ export function useUnreadNotificationCount(enabled = true) {
       const res = await getUnreadNotificationCount();
       return unwrapActionResult(res).count;
     },
-    enabled: enabled && !openingMap && (!tripId || (ready && !openingTrip)),
+    enabled:
+      enabled &&
+      !openingMap &&
+      (path !== ROUTES.STATS || statsReady) &&
+      (!tripId || (ready && !openingTrip)),
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     staleTime: 30_000,

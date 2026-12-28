@@ -1,6 +1,6 @@
 'use client';
 
-import { reportAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
+import { queryAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
 
 import { useQuery } from '@tanstack/react-query';
 import { getStats } from '@/actions';
@@ -64,7 +64,10 @@ export function useStats(filters: StatsFilters, enabled = true) {
     },
     // Never show old figures for another unit or another date range.
     placeholderData: (previous, query) =>
-      !reportAccessChanged(query?.state.error) &&
+      !queryAccessChanged({
+        error: query?.state.error,
+        failureReason: query?.state.fetchFailureReason,
+      }) &&
       query?.queryKey[1] === (filters.displayCurrency ?? null) &&
       query.queryKey[2] === (filters.baseCurrency ?? null) &&
       query.queryKey[3] === (startDate ?? null) &&

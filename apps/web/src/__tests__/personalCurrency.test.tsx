@@ -2,9 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { StatsStartup } from '@/components/stats/StatsStartup';
 import { CurrencyPreferenceRow } from '@/components/settings/CurrencyPreferenceRow';
 import StatsPage from '@/app/(app)/stats/page';
 import WrappedView from '@/components/wrapped/WrappedView';
+import { useUnreadNotificationCount } from '@/hooks/queries/useNotifications';
 import { tripKeys } from '@/hooks/queries/keys';
 import { useTripShareEstimates } from '@/hooks/queries/useTripShareEstimates';
 import type { TripWithMembers } from '@/types';
@@ -14,18 +16,20 @@ const h = vi.hoisted(() => ({
   save: vi.fn(),
   user: vi.fn(),
   stats: vi.fn(),
+  unread: vi.fn(),
   page: vi.fn(),
   annual: vi.fn(),
   estimates: vi.fn(),
 }));
 vi.mock('@/components/wrapped/WrappedShareDialog', () => ({ default: () => null }));
-vi.mock('@/i18n/navigation', () => ({ Link: 'a' }));
+vi.mock('@/i18n/navigation', () => ({ Link: 'a', usePathname: () => '/stats' }));
 vi.mock('@/actions', () => ({
   getLedgerCapabilities: async () => ({
     success: true,
     data: { supportedBaseCurrencies: ['TWD', 'USD', 'JPY'] },
   }),
   getCurrentUser: h.user,
+  getUnreadNotificationCount: h.unread,
   getYearInReview: h.annual,
   getTripShareEstimates: h.estimates,
   saveCurrencyPreference: h.save,
@@ -59,6 +63,7 @@ beforeEach(() => {
   h.desktop = true;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   h.user.mockResolvedValue({ success: true, data: actor });
+  h.unread.mockResolvedValue({ success: true, data: { count: 8 } });
   h.save.mockResolvedValue({ success: true, data: { preferredCurrency: 'JPY' } });
   h.stats.mockImplementation(async ({ displayCurrency }) => ({
     success: true,
@@ -161,6 +166,102 @@ it.each([
     await waitFor(() => expect(h.page).toHaveBeenLastCalledWith(dates));
     expect(h.stats).toHaveBeenLastCalledWith(dates);
     expect(window.location.search).toBe(search);
+  }
+);
+
+function Badge() {
+  const count = useUnreadNotificationCount();
+  return <span>{count.data}</span>;
+}
+
+it('gives the cold account, summary and first page priority over the unread count', async () => {
+  const user = Promise.withResolvers<unknown>();
+  const stats = Promise.withResolvers<unknown>();
+  const page = Promise.withResolvers<unknown>();
+  h.user.mockReturnValueOnce(user.promise);
+  h.stats.mockReturnValueOnce(stats.promise);
+  h.page.mockReturnValueOnce(page.promise);
+  view(
+    <StatsStartup>
+      <Badge />
+      <StatsPage />
+    </StatsStartup>
+  );
+  expect(h.user).toHaveBeenCalledOnce();
+  expect(h.unread).not.toHaveBeenCalled();
+  await act(async () => user.resolve({ success: true, data: actor }));
+  await waitFor(() => expect(h.stats).toHaveBeenCalledOnce());
+  expect(h.unread).not.toHaveBeenCalled();
+  await act(async () => stats.resolve({ success: true, data: { totalExpenses: 1 } }));
+  await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+  expect(h.unread).not.toHaveBeenCalled();
+  await act(async () => page.resolve({ success: true, data: { items: [], nextCursor: null } }));
+  expect(await screen.findByText('8')).toBeVisible();
+  expect(h.unread).toHaveBeenCalledOnce();
+});
+
+it('still starts the badge if the initial report fails', async () => {
+  h.stats.mockRejectedValueOnce(new Error('disconnected'));
+  view(
+    <StatsStartup>
+      <Badge />
+      <StatsPage />
+    </StatsStartup>
+  );
+  expect(await screen.findByText('8')).toBeVisible();
+  expect(h.stats).toHaveBeenCalledBefore(h.unread);
+  expect(h.page).not.toHaveBeenCalled();
+});
+
+it('waits for a stale overview to refresh before requesting details at its new cutoff', async () => {
+  const first = view(<StatsPage />);
+  await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  first.unmount();
+  const stats = Promise.withResolvers<unknown>();
+  h.stats.mockReturnValueOnce(stats.promise);
+  view(<StatsPage />);
+  expect(h.stats).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('button', { name: 'all' })).toBeVisible();
+  expect(h.page).toHaveBeenCalledOnce();
+  await act(async () =>
+    stats.resolve({
+      success: true,
+      data: {
+        totalExpenses: 1,
+        report: { ratesAsOf: 2490, status: 'complete', displayCurrency: 'USD' },
+      },
+    })
+  );
+  await waitFor(() => expect(h.page).toHaveBeenCalledTimes(2));
+  expect(h.page).toHaveBeenLastCalledWith(expect.objectContaining({ ratesAsOf: 2490 }));
+});
+
+it.each(['account', 'summary', 'details'])(
+  'hides cached statistics from the first %s access denial until retry succeeds',
+  async (source) => {
+    client.setDefaultOptions({ queries: { retry: 1, retryDelay: 10 } });
+    view(<StatsPage />);
+    await waitFor(() => expect(h.page).toHaveBeenCalledOnce());
+    expect(await screen.findByRole('button', { name: 'all' })).toBeVisible();
+    const read = source === 'account' ? h.user : source === 'summary' ? h.stats : h.page;
+    const retry = Promise.withResolvers<unknown>();
+    read
+      .mockResolvedValueOnce({ success: false, error: 'denied', code: 'FORBIDDEN' })
+      .mockReturnValueOnce(retry.promise);
+    const result = client.refetchQueries({
+      predicate: ({ queryKey }) =>
+        source === 'account'
+          ? queryKey[0] === 'currentUser'
+          : queryKey[0] === 'stats' && (queryKey[3] === 'expense-pages') === (source === 'details'),
+    });
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole('button', { name: 'all' })).toBeNull();
+    await act(async () => {
+      retry.resolve(await read.mock.results[0].value);
+      await result;
+    });
+    expect(await screen.findByRole('button', { name: 'all' })).toBeVisible();
   }
 );
 
