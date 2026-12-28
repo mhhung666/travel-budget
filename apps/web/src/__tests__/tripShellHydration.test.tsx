@@ -270,6 +270,7 @@ function renderMemberShell(
 }
 
 const emptyReport = { kind: 'empty', dayRows: 0, memberRows: 0, hasDates: false } as const;
+const singleExpense = { kind: 'single', dayRows: 0, multiDay: false } as const;
 it.each([
   [true, 1, { expense_count: 0 }, 0, emptyReport],
   [true, 1, { expense_count: 0 }, 1, { ...emptyReport, dayRows: 1 }],
@@ -288,9 +289,25 @@ it.each([
     1,
     { expense_count: 1, start_date: '2028-02-29', end_date: '2028-02-29' },
     0,
-    { kind: 'single' },
+    singleExpense,
   ],
-  [true, 1, { expense_count: 1, start_date: '2028-02-28', end_date: '2028-02-29' }, 0, undefined],
+  [true, 1, { expense_count: 1 }, 0, singleExpense],
+  [true, 1, { expense_count: 1, start_date: '2028-02-28' }, 1, singleExpense],
+  [true, 1, { expense_count: 1 }, 2, { ...singleExpense, dayRows: 2 }],
+  [
+    true,
+    1,
+    { expense_count: 1, start_date: '2028-02-28', end_date: '2028-02-29' },
+    0,
+    { ...singleExpense, multiDay: true },
+  ],
+  [
+    true,
+    1,
+    { expense_count: 1, start_date: '2028-02-28', end_date: '2028-03-05' },
+    5,
+    { ...singleExpense, multiDay: true, dayRows: 4 },
+  ],
   [true, 1, { expense_count: 2 }, 0, undefined],
   [true, 2, { expense_count: 1 }, 0, { kind: 'group', memberRows: 2, dayRows: 0 }],
   [true, 7, { expense_count: 50 }, 30, { kind: 'group', memberRows: 4, dayRows: 4 }],
@@ -308,9 +325,15 @@ it.each([
     try {
       const pane = view.container.querySelector('.page-placeholder');
       expect(pane?.isEqualNode(expected.container.firstChild)).toBe(true);
-      const rows = layout && layout.kind !== 'single' ? [layout.memberRows, layout.dayRows] : [];
+      const rows = layout ? [layout.kind === 'single' ? 0 : layout.memberRows, layout.dayRows] : [];
       const lists = view.container.querySelectorAll('.page-placeholder ul');
       expect(Array.from(lists, (list) => list.childElementCount)).toEqual(rows.filter(Boolean));
+      if (layout?.kind === 'single') {
+        expect(pane?.querySelectorAll('.md\\:col-span-7 > div')).toHaveLength(
+          layout.multiDay ? 2 : 0
+        );
+        expect(pane?.querySelector('.h-\\[320px\\]')).toBeNull();
+      }
       expect(queryClient.isFetching()).toBe(0);
     } finally {
       expected.unmount();

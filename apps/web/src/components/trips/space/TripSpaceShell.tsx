@@ -300,8 +300,15 @@ export function TripSpaceShell({
     }
     // Group reports always expand the payment chart, even for one payment date.
     if (memberRows > 0) return { kind: 'group', dayRows, memberRows };
-    // A longer trip can have a distinct per-day average.
-    if (expenseCount === 1 && trip.start_date === trip.end_date) return { kind: 'single' };
+    // One expense means one payment date, even on a longer trip. A single
+    // itinerary day can fold into the summary, but multiple days never do.
+    if (expenseCount === 1) {
+      return {
+        kind: 'single',
+        dayRows: dayRows > 1 ? dayRows : 0,
+        multiDay: !!trip.start_date && !!trip.end_date && trip.start_date < trip.end_date,
+      };
+    }
   }, [expenseCount, trip, itineraryDays.length]);
   const contextValue = useMemo(
     () => ({

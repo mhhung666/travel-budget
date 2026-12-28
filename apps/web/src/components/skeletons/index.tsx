@@ -213,23 +213,31 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
   const className = 'container mx-auto max-w-6xl px-4 py-4 sm:px-6';
   if (layout) {
     const memberRows = layout.kind === 'single' ? 0 : layout.memberRows;
-    const dayRows = layout.kind === 'single' ? 0 : layout.dayRows;
+    const { dayRows } = layout;
     const hasDays = layout.kind !== 'empty' || layout.hasDates;
+    const showMetrics = layout.kind === 'single' ? layout.multiDay : memberRows > 0;
     return (
       <PageSkeleton immediate className={className}>
-        <div className={memberRows ? 'mb-6 grid grid-cols-1 gap-4 md:grid-cols-12' : 'mb-4'}>
+        <div className={showMetrics ? 'mb-6 grid grid-cols-1 gap-4 md:grid-cols-12' : 'mb-4'}>
           <div className="rounded-2xl border p-5 sm:p-6 md:col-span-5">
             <Skeleton className="mb-1 h-5 w-24 max-w-full" />
             <Skeleton className="h-11 w-44 max-w-full sm:h-10" />
-            {!memberRows && hasDays && <Skeleton className="mt-2 h-5 w-20 max-w-full" />}
+            {!showMetrics && hasDays && <Skeleton className="mt-2 h-5 w-20 max-w-full" />}
           </div>
-          {memberRows > 0 && (
+          {showMetrics && (
             <div className="flex flex-wrap gap-3 md:col-span-7">
-              {Array.from({ length: hasDays ? 3 : 2 }, (_, i) => (
+              {Array.from({ length: memberRows && hasDays ? 3 : 2 }, (_, i) => (
                 <Card key={i} className="min-w-0 flex-[1_1_6.5rem] last:flex-[1.4_1_10rem]">
                   <CardContent className="space-y-1 px-3 py-4">
                     <Skeleton className="h-4 w-1/2" />
-                    <Skeleton className="h-8 w-2/3" />
+                    {layout.kind === 'single' && i === 1 ? (
+                      <div className="flex flex-wrap gap-x-1">
+                        <Skeleton className="h-8 w-6 max-w-full" />
+                        <Skeleton className="h-8 w-20 max-w-full" />
+                      </div>
+                    ) : (
+                      <Skeleton className="h-8 w-2/3" />
+                    )}
                   </CardContent>
                 </Card>
               ))}
@@ -260,8 +268,9 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
             {layout.kind === 'group' ? (
               <PaymentChartSkeleton />
             ) : (
-              <div className="rounded-xl border px-4 py-3">
-                <Skeleton className="h-5 w-48 max-w-full" />
+              <div className="flex flex-wrap gap-x-2 rounded-xl border px-4 py-3">
+                <Skeleton className="h-5 w-24 max-w-full" />
+                <Skeleton className="h-5 w-20 max-w-full" />
               </div>
             )}
             <div className="space-y-4">
@@ -269,9 +278,9 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
                 <Skeleton className="size-9" />
                 <Skeleton className="h-6 w-1/4" />
               </div>
-              <div className="flex justify-between rounded-xl border p-4">
-                <Skeleton className="h-7 w-1/3" />
-                <Skeleton className="h-7 w-1/4" />
+              <div className="flex flex-wrap justify-between gap-2 rounded-xl border p-4">
+                <Skeleton className="h-7 w-20 max-w-full" />
+                <Skeleton className="h-7 w-24 max-w-full" />
               </div>
             </div>
           </div>
