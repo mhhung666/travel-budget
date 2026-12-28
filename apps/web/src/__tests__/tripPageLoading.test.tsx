@@ -151,7 +151,9 @@ it('counts one continuous wait across map data, layer and canvas replacements', 
   expect(screen.queryByRole('button')).toBeNull();
   act(() => vi.advanceTimersByTime(1));
   expect(screen.getByText('slowLoading')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'reloadMap' })).toBeVisible();
+  const reload = screen.getByRole('button', { name: 'reloadMap' });
+  expect(reload).toBeVisible();
+  expect(reload).toHaveAccessibleDescription('slowLoading');
   expect(reads.retry).not.toHaveBeenCalled();
 
   view.rerender(boundary(<span>ready</span>));

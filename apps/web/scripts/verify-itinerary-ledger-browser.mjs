@@ -196,11 +196,18 @@ async function pauseActions(page, url) {
   };
 }
 
-// A cold map must offer manual recovery without automatically refreshing
-// the page. Hold only the initial document's reads through the reload.
+// A slow map can finish in place or reload once at the user's request.
 export async function checkSlowMap(context, origin) {
+  for (const action of ['reload', 'wait']) {
+    await checkMapRecovery(context, origin, action);
+  }
+}
+
+async function checkMapRecovery(context, origin, action) {
   const page = await context.browser().newPage({
     viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
     storageState: { cookies: await context.cookies(origin), origins: [] },
   });
   const errors = [];
@@ -211,6 +218,7 @@ export async function checkSlowMap(context, origin) {
     if (request.isNavigationRequest() && request.url() === url) documents++;
   });
   const retry = page.getByRole('button', { name: 'Reload map' });
+  const hint = page.getByText(/This is taking longer than usual/);
   try {
     const resume = await pauseActions(page, url);
     try {
@@ -218,24 +226,39 @@ export async function checkSlowMap(context, origin) {
       await page.goto(url);
       await page.getByRole('status', { name: 'Loading trips and places…' }).waitFor();
       assert.equal(await retry.count(), 0);
+      assert.equal(await hint.count(), 0);
+      if (action === 'wait') await enlargeText(page, 568);
       await retry.waitFor();
       assert(performance.now() - started >= 5000);
+      await hint.waitFor();
       assert.equal(documents, 1);
-      await Promise.all([page.waitForEvent('domcontentloaded'), retry.click()]);
+      assert(
+        await retry.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return button.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+          );
+        }),
+        'Show the reload button above the bottom navigation without scrolling'
+      );
+      if (action === 'reload') {
+        await Promise.all([page.waitForEvent('domcontentloaded'), retry.tap()]);
+      }
     } finally {
       await resume();
     }
     await page.locator('.leaflet-container').first().waitFor();
     assert.equal(await retry.count(), 0);
-    assert.equal(documents, 2);
+    assert.equal(await hint.count(), 0);
+    assert.equal(documents, action === 'reload' ? 2 : 1);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }
 }
 
-async function enlargeTripText(page) {
-  await page.setViewportSize({ width: 320, height: 736 });
+async function enlargeText(page, height) {
+  await page.setViewportSize({ width: 320, height });
   await page.evaluate(async () => {
     document.documentElement.style.fontSize = '200%';
     // Wait for rem-based spacing to catch up with the new text size.
@@ -283,7 +306,7 @@ async function checkDirectTripPreview(context, url, tab, expectedText) {
       assert.equal(await content.count(), 0);
       assert.equal(await loading.locator('li').count(), tab === 'expenses' ? 1 : 0);
       assert.equal(await loading.locator('[data-copy], .border-dashed').count(), 0);
-      if (tab === 'stats') await enlargeTripText(page);
+      if (tab === 'stats') await enlargeText(page, 736);
       assert(await loading.evaluate((el) => el.scrollWidth <= el.clientWidth));
       preview = await loading.boundingBox();
     } finally {

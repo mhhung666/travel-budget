@@ -461,7 +461,7 @@ try {
     await page.locator('#expense-description').waitFor({ state: 'hidden' });
   }
   await checkSlowMap(context, origin);
-  pass('A slow map offers a manual reload after five seconds and opens the canvas once retried');
+  pass('After five seconds a slow map can finish in place at 200% text or reload once on tap');
   await checkShortTripPreview(context, origin, tripId, 'stats', 'No expenses on this trip yet');
   await checkShortTripPreview(context, origin, tripId, 'album', 'No photos yet');
   await page.goto(expensesUrl);

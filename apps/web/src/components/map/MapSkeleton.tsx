@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext } from 'react';
+import { useContext, useId } from 'react';
 import { MapPinned } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -16,10 +16,11 @@ export function MapCanvasSkeleton({ step = 'loadingCanvas' }: { step?: MapStep }
   const online = useOnlineStatus();
   const { track, slow, reloading, reload } = useContext(MapWait);
   const canReload = slow && online && !reloading;
+  const slowHint = useId();
   const stage = step === 'loadingData' ? 1 : step === 'loadingCanvas' ? 3 : 2;
 
   return (
-    <div className="relative flex h-full overflow-auto rounded-2xl border bg-muted/40 p-[min(0.75rem,3vw)]">
+    <div className="map-wait relative flex h-full overflow-auto rounded-2xl border bg-muted/40 p-[min(0.75rem,3vw)]">
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <div className="absolute left-3 top-3 space-y-1">
           <Skeleton className="size-10 bg-muted-foreground/15" />
@@ -27,7 +28,7 @@ export function MapCanvasSkeleton({ step = 'loadingCanvas' }: { step?: MapStep }
         </div>
         <Skeleton className="absolute bottom-4 right-4 h-3 w-1/4 bg-muted-foreground/15" />
       </div>
-      <div className="relative m-auto w-full min-w-0 max-w-xs overflow-hidden rounded-xl border bg-card text-center shadow-sm">
+      <div className="map-wait-panel relative m-auto w-full min-w-0 max-w-xs overflow-hidden rounded-xl border bg-card text-center shadow-sm">
         <div
           ref={track}
           role="status"
@@ -48,12 +49,17 @@ export function MapCanvasSkeleton({ step = 'loadingCanvas' }: { step?: MapStep }
             ))}
           </div>
           <p className="font-medium">{t(step)}</p>
-          {canReload && <p className="text-muted-foreground">{t('slowLoading')}</p>}
+          {canReload && (
+            <p id={slowHint} className="text-muted-foreground">
+              {t('slowLoading')}
+            </p>
+          )}
         </div>
         {canReload && (
           <Button
             type="button"
             variant="outline"
+            aria-describedby={slowHint}
             className="mb-4 h-auto min-h-11 max-w-full whitespace-normal px-[min(1rem,3vw)]"
             onFocus={(event) => {
               // At large text sizes both the canvas and the page can scroll.
@@ -78,7 +84,7 @@ export function MapSkeleton({
 }) {
   const content = (
     <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="h-[clamp(310px,49svh,540px)] lg:h-full">
+      <div className="min-h-[clamp(310px,49svh,540px)] lg:h-full lg:min-h-0">
         <MapCanvasSkeleton step={step} />
       </div>
       <div aria-hidden className="space-y-4 rounded-xl border p-4">

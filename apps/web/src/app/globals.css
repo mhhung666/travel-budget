@@ -350,6 +350,24 @@
     }
   }
 
+  .map-wait {
+    container: map-wait / inline-size;
+  }
+
+  /* Large text can push recovery below the fold and the bottom navigation. */
+  @container map-wait (max-width: 16rem) {
+    .map-wait-panel {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .map-wait-panel > button {
+      order: -1;
+      align-self: center;
+      margin-block: min(0.75rem, 3vw);
+    }
+  }
+
   .app-tabs {
     container: app-tabs / inline-size;
   }
