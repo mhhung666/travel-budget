@@ -532,7 +532,7 @@ try {
   pass('real IndexedDB + SW: immediate and repeated offline reload, then exactly one write');
   await checkShortTripPreview(context, origin, tripId, 'expenses', 'offline-reload');
   pass(
-    'Empty analysis, empty album and one-expense previews keep their size through navigation and first read'
+    'Cold trip previews, touch and keyboard tab indicators, empty analysis, album and one expense'
   );
 
   // Receipt lookup and write carry the same body. Target the compiled writer explicitly.

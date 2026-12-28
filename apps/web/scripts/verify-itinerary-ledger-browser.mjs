@@ -305,11 +305,50 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
   if (tab === 'stats' || tab === 'expenses') {
     await checkDirectTripPreview(context, base + '/' + tab, tab, expectedText);
   }
-  const browser = context.browser();
-  const page = await browser.newPage({
-    viewport: { width: 804, height: 1748 },
+  for (const touch of [false, true]) {
+    await checkTripTabPreview(context, base, tab, expectedText, touch);
+  }
+}
+
+async function checkTabIndicator(pending) {
+  await pending.waitFor();
+  const layout = await pending.evaluate((el) => {
+    const box = el.parentElement.getBoundingClientRect();
+    const indicator = el.getBoundingClientRect();
+    const label = document.createRange();
+    label.selectNodeContents(el.parentElement.firstChild);
+    const dots = [...el.querySelectorAll('[aria-hidden] > span')];
+    return {
+      width: box.width,
+      height: box.height,
+      transition: getComputedStyle(el.parentElement).transitionProperty,
+      dots: dots.filter((dot) => dot.offsetWidth > 0 && dot.offsetHeight > 0).length,
+      centered: Math.abs(indicator.left + indicator.right - box.left - box.right) <= 2,
+      below: indicator.top >= label.getBoundingClientRect().bottom,
+      aboveLine:
+        indicator.bottom <
+        box.bottom - parseFloat(getComputedStyle(el.parentElement).borderBottomWidth),
+      inset: Math.min(indicator.left - box.left, box.right - indicator.right),
+      progress: getComputedStyle(document.querySelector('.trip-tab-progress'), '::before').height,
+    };
+  });
+  assert.equal(layout.transition, 'none', 'The underline must move on the very first frame');
+  assert.equal(layout.dots, 3);
+  assert.equal(layout.progress, '3px');
+  assert(
+    layout.centered && layout.below && layout.aboveLine && layout.inset >= 8,
+    'Keep dots centered between text and underline'
+  );
+  return layout;
+}
+
+async function checkTripTabPreview(context, base, tab, expectedText, touch) {
+  const page = await context.browser().newPage({
+    viewport: touch ? { width: 390, height: 844 } : { width: 804, height: 1748 },
+    isMobile: touch,
+    hasTouch: touch,
     colorScheme: 'light',
-    storageState: { cookies: await context.cookies(origin), origins: [] },
+    storageState: { cookies: await context.cookies(base), origins: [] },
   });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -337,8 +376,10 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
     let preview;
     try {
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-      await link.press('Enter');
-      await link.locator('[role=status]').waitFor();
+      if (touch) await link.tap();
+      else await link.press('Enter');
+      await checkTabIndicator(link.locator('[role=status]'));
+      assert.equal(await previous.getAttribute('aria-current'), 'page');
       assert.equal(await underline(link), active);
       assert.equal(await underline(previous), inactive);
       assert.equal(await page.locator('.trip-tab-pending').count(), 1);
@@ -349,6 +390,8 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
       await page.waitForURL(base + '/' + tab);
       await link.locator('[role=status]').waitFor({ state: 'hidden' });
       assert.equal(await link.getAttribute('aria-current'), 'page');
+      assert.equal(await underline(link), active);
+      assert.equal(await underline(previous), inactive);
       assert.deepEqual(await measure(), preview, `${tab} layout changed during navigation`);
     } finally {
       await resume();
@@ -556,38 +599,15 @@ async function checkPendingSettlement(page) {
     // A second destination supersedes the first before either read resolves.
     await tab.press('Enter');
     const pending = tab.locator('[role=status]');
-    await pending.waitFor();
+    const layout = await checkTabIndicator(pending);
     assert.equal(await analysis.locator('[role=status]').count(), 0);
     assert.equal(await underline(analysis), inactive);
-    const layout = await pending.evaluate((el) => {
-      const box = el.parentElement.getBoundingClientRect();
-      const indicator = el.getBoundingClientRect();
-      const label = document.createRange();
-      label.selectNodeContents(el.parentElement.firstChild);
-      return {
-        width: box.width,
-        height: box.height,
-        transition: getComputedStyle(el.parentElement).transitionProperty,
-        below: indicator.top >= label.getBoundingClientRect().bottom,
-        aboveLine:
-          indicator.bottom <
-          box.bottom - parseFloat(getComputedStyle(el.parentElement).borderBottomWidth),
-        inset: Math.min(indicator.left - box.left, box.right - indicator.right),
-        progress: getComputedStyle(document.querySelector('.trip-tab-progress'), '::before').height,
-      };
-    });
     assert.equal(layout.width, before.width);
     assert.equal(layout.height, before.height);
-    assert.equal(layout.transition, 'none', 'The underline must move on the very first frame');
     assert.notEqual(await background(), initialBackground);
-    assert.equal(layout.progress, '3px');
     assert.equal(await current.getAttribute('href'), from);
     assert.equal(await underline(current), inactive);
     assert.equal(await underline(tab), selected);
-    assert(
-      layout.below && layout.aboveLine && layout.inset >= 8,
-      'Keep dots between text and underline'
-    );
     // The action and the handoff timer are still blocked. Verify the preview,
     // not just the route's eventual loading state.
     assert.deepEqual(
