@@ -129,7 +129,13 @@ function dimensionItems(
 
 // Keep short cache revalidations quiet. Filter changes and manual retries
 // still get immediate feedback, with no separate banner above the results.
-function StatsUpdating({ defer }: { defer: boolean }) {
+function StatsUpdating({
+  defer,
+  label = 'updating',
+}: {
+  defer: boolean;
+  label?: 'updating' | 'loadingExpenses';
+}) {
   const t = useTranslations('stats');
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -141,7 +147,7 @@ function StatsUpdating({ defer }: { defer: boolean }) {
   return (
     <span role="status" className="inline-flex items-center gap-1.5">
       <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
-      {t('updating')}
+      {t(label)}
     </span>
   );
 }
@@ -781,6 +787,11 @@ export default function StatsDashboard({
                     </select>
                   </div>
                 </div>
+                {waitingForDetails && !loading && (
+                  <div className="text-sm text-muted-foreground">
+                    <StatsUpdating defer label="loadingExpenses" />
+                  </div>
+                )}
                 <div
                   role="region"
                   aria-labelledby="stats-expense-heading"

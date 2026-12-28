@@ -297,6 +297,54 @@ export async function verifyWebLedgerBrowser({
   assert.equal(await page.getByText('Currency check USD', { exact: true }).count(), 0);
   await page.getByRole('button', { name: new RegExp(report.allTrips) }).click();
   await waitForTotal('≈ $11.13');
+  // An exact single ledger keeps this check independent of live exchange rates.
+  await page.goto(stats + '&currency=JPY');
+  const details = page.getByRole('region', { name: en.stats.filteredExpenses, exact: true });
+  await details.getByText('Currency check JPY', { exact: true }).waitFor();
+  await page.evaluate(() => {
+    const frames = { busy: false };
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('#stats-expense-details [aria-busy="true"]')) frames.busy = true;
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-busy'],
+    });
+    window.finishReportCheck = () => {
+      observer.disconnect();
+      return frames;
+    };
+  });
+  await page.getByRole('button', { name: en.stats.allTime, exact: true }).click();
+  await details.getByText('B2 JPY cents', { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.finishReportCheck()), { busy: false });
+  assert.equal(await details.getByText('Currency check USD', { exact: true }).count(), 0);
+  const chart = page.getByRole('region', { name: en.stats.expenseHistogram, exact: true });
+  await chart.scrollIntoViewIfNeeded();
+  await eventually(
+    async () =>
+      chart.evaluate((region) => {
+        const bounds = region.getBoundingClientRect();
+        const boxes = (selector) =>
+          Array.from(region.querySelectorAll(selector), (el) => el.getBoundingClientRect()).filter(
+            (box) => box.height > 0
+          );
+        const bars = boxes('.recharts-bar-rectangle path');
+        const ticks = boxes('.recharts-yAxis-tick-labels text, .recharts-yAxis text');
+        return (
+          bars.some((bar) => bar.height > 120) &&
+          bars.every((bar) => bar.top >= bounds.top + 20) &&
+          ticks.length >= 2 &&
+          ticks.every((tick) => tick.top >= bounds.top && tick.left >= bounds.left - 1)
+        );
+      }),
+    'The long-range chart must leave room for the tallest bar and all Y labels'
+  );
+  pass(
+    'All-time personal report shows the newest rows without a second loading state and keeps the chart in bounds'
+  );
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(origin + '/settings#display-currency');

@@ -1804,6 +1804,7 @@
     "viewAll": "すべて表示",
     "showLess": "折りたたむ",
     "loadMoreExpenses": "さらに読み込む",
+    "loadingExpenses": "支出明細を読み込んでいます…",
     "expenseLoadError": "支出明細を読み込めませんでした。",
     "noFilteredExpenses": "条件に一致する支出はありません",
     "clearFilters": "絞り込みを解除",

@@ -208,7 +208,7 @@ export default function ExpenseHistogram({
                     data={points}
                     barCategoryGap="20%"
                     barGap={2}
-                    margin={{ top: 8, right: 8, left: 0, bottom: 24 }}
+                    margin={{ top: 24, right: 8, left: 4, bottom: 24 }}
                     onClick={(state) => {
                       const point = (
                         state as unknown as {
@@ -231,7 +231,8 @@ export default function ExpenseHistogram({
                     />
                     <YAxis
                       tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
-                      width={48}
+                      width="auto"
+                      allowDecimals={metric === 'amount'}
                       tickFormatter={(value) => compactNumber(Number(value), locale)}
                       tickLine={false}
                       axisLine={false}

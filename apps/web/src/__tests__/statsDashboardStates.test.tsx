@@ -244,6 +244,20 @@ describe('personal statistics recovery states', () => {
     expect(screen.queryByText('noFilteredExpenses')).not.toBeInTheDocument();
   });
 
+  it('announces an unusually slow filtered page and retires the message when rows arrive', () => {
+    vi.useFakeTimers();
+    const { props, rerender } = renderDashboard({ stats: populatedStats });
+    rerender(<StatsDashboard {...props} expenseDetails={[]} expenseDetailsLoading />);
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.queryByText('loadingExpenses')).toBeNull();
+    act(() => vi.advanceTimersByTime(150));
+    expect(screen.getByText('loadingExpenses')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('noFilteredExpenses')).toBeNull();
+    rerender(<StatsDashboard {...props} />);
+    expect(screen.queryByText('loadingExpenses')).toBeNull();
+    expect(screen.getByText('Dinner')).toBeVisible();
+  });
+
   it('marks only the missing details busy and keeps the finished summary and cached rows available', () => {
     const { props, rerender } = renderDashboard({ stats: populatedStats });
     rerender(<StatsDashboard {...props} expenseDetails={[]} expenseDetailsLoading />);
