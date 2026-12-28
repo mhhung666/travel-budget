@@ -14,6 +14,7 @@ import { SignJWT } from 'jose';
 import { verifyWebLedgerBrowser } from './verify-web-ledger-browser.mjs';
 import {
   checkShortTripPreview,
+  checkSlowMap,
   verifyItineraryLedgerBrowser,
 } from './verify-itinerary-ledger-browser.mjs';
 import { up as migrateRequests } from '../migrations/20260912160000-expense-create-requests.js';
@@ -436,6 +437,8 @@ try {
     await page.locator('button[form="expense-form"]:not([value="another"])').click();
     await page.locator('#expense-description').waitFor({ state: 'hidden' });
   }
+  await checkSlowMap(context, origin);
+  pass('A slow map offers a manual reload after five seconds and opens the canvas once retried');
   await checkShortTripPreview(context, origin, tripId, 'stats', 'No expenses on this trip yet');
   await checkShortTripPreview(context, origin, tripId, 'album', 'No photos yet');
   await page.goto(expensesUrl);

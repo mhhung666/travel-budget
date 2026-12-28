@@ -46,11 +46,16 @@ export async function verifyItineraryLedgerBrowser({
       await checkMissingTrip(tab, origin, messages);
       await checkTripOpening(tab, origin, fixture);
     }
-    await tab.goto(`${origin}/trips`);
-    await tab.evaluate(
-      (scale) => document.documentElement.style.setProperty('font-size', scale + '%'),
-      size
-    );
+    const largeText = width === 320 && size === 200;
+    if (largeText) {
+      await checkImmediateLayout(tab, `${origin}/trips`, size);
+    } else {
+      await tab.goto(`${origin}/trips`);
+      await tab.evaluate(
+        (scale) => document.documentElement.style.setProperty('font-size', scale + '%'),
+        size
+      );
+    }
     const check = async (stage) => {
       // A streamed route can paint its cached rows before its title arrives.
       await tab.waitForFunction(() => document.title.trim().length > 0);
@@ -87,6 +92,21 @@ export async function verifyItineraryLedgerBrowser({
       assert.deepEqual(violations, [], `${stage} accessibility: ${JSON.stringify(violations)}`);
     };
     await walkTrip(tab, fixture, messages, eventually, check);
+    if (largeText) {
+      const album = `${origin}/trips/${fixture.hashCode}/album`;
+      const preview = await checkImmediateLayout(tab, album, size);
+      const empty = tab.getByRole('heading', { name: messages.album.emptyState, exact: true });
+      await empty.waitFor();
+      await tab.getByRole('button', { name: messages.album.upload, exact: true }).waitFor();
+      await check('album');
+      const height = await empty.evaluate(
+        (el) => el.closest('.container').getBoundingClientRect().height
+      );
+      assert(
+        Math.abs(height - preview.height) <= 24,
+        `Album resized from ${preview.height} to ${height}`
+      );
+    }
     if (touch) await checkTripCreation(tab, db, origin, messages, companion, fixture);
   };
 
@@ -166,6 +186,44 @@ async function pauseActions(page, url) {
   };
 }
 
+// A cold map must offer manual recovery without automatically refreshing
+// the page. Hold only the initial document's reads through the reload.
+export async function checkSlowMap(context, origin) {
+  const page = await context.browser().newPage({
+    viewport: { width: 390, height: 844 },
+    storageState: { cookies: await context.cookies(origin), origins: [] },
+  });
+  const errors = [];
+  let documents = 0;
+  const url = origin + '/map';
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.url() === url) documents++;
+  });
+  const retry = page.getByRole('button', { name: 'Reload map' });
+  try {
+    const resume = await pauseActions(page, url);
+    try {
+      const started = performance.now();
+      await page.goto(url);
+      await page.getByRole('status', { name: 'Loading trips and places…' }).waitFor();
+      assert.equal(await retry.count(), 0);
+      await retry.waitFor();
+      assert(performance.now() - started >= 5000);
+      assert.equal(documents, 1);
+      await Promise.all([page.waitForEvent('domcontentloaded'), retry.click()]);
+    } finally {
+      await resume();
+    }
+    await page.locator('.leaflet-container').first().waitFor();
+    assert.equal(await retry.count(), 0);
+    assert.equal(documents, 2);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 // Open a cold tab without warming the offline test's own browser storage.
 // Hold the reads across the router handoff, then compare with the real pane.
 export async function checkShortTripPreview(context, origin, tripId, tab, expectedText) {
@@ -185,6 +243,11 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
     await page.locator('.trip-space .page-placeholder').waitFor({ state: 'hidden' });
     await page.evaluate(() => document.fonts.ready);
     const link = page.locator(`.trip-main-tabs a[href$="/${tab}"]`);
+    const previous = page.locator('.trip-main-tabs a[href$="/checklists"]');
+    const underline = (el) => el.evaluate((node) => getComputedStyle(node).borderBottomColor);
+    const active = await underline(previous);
+    const inactive = await underline(link);
+    assert.notEqual(active, inactive);
     const loading = page.locator('.trip-space .page-placeholder[data-immediate]');
     const measure = () =>
       loading.evaluate((el) => ({
@@ -199,6 +262,9 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
       await link.press('Enter');
       await link.locator('[role=status]').waitFor();
+      assert.equal(await underline(link), active);
+      assert.equal(await underline(previous), inactive);
+      assert.equal(await page.locator('.trip-tab-pending').count(), 1);
       preview = await measure();
       assert.equal(preview.rows, tab === 'expenses' ? 1 : 0);
       if (tab === 'album') assert.equal(preview.thumbnails, 0);
@@ -286,14 +352,24 @@ async function checkTripOpening(page, origin, { hashCode }) {
   assert.equal(await page.getByRole('main').count(), 1);
 }
 
-async function checkImmediateLayout(page, url) {
+async function checkImmediateLayout(page, url, fontSize) {
   const resume = await pauseActions(page, url);
   // A streamed response can briefly include the next layout in a hidden segment.
   const status = page.locator('.page-placeholder[role=status]:visible');
   let bounds;
   try {
     await page.goto(url);
+    if (fontSize) {
+      await page.evaluate(
+        (scale) => document.documentElement.style.setProperty('font-size', scale + '%'),
+        fontSize
+      );
+      await page.evaluate(() => document.fonts.ready);
+    }
     await status.waitFor();
+    if (url.endsWith('/trips')) {
+      assert.equal(await status.locator('[data-trip-card-skeleton]').count(), 3);
+    }
     const initial = await status.evaluate((el) => {
       const layout = getComputedStyle(el.firstElementChild);
       return [
