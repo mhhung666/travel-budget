@@ -1100,6 +1100,7 @@
     "archiveFailed": "操作に失敗しました。もう一度お試しください",
     "tripActions": "旅行の操作",
     "copyInviteLink": "招待リンクをコピー",
+    "refreshingList": "前回の一覧を表示中・更新中",
     "tabActive": "旅行",
     "tabArchived": "アーカイブ済み",
     "noActiveTrips": "アーカイブされていない旅行はありません",

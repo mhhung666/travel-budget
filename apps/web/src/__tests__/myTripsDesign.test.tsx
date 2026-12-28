@@ -137,6 +137,36 @@ it('shows a current trip once and keeps menu actions when switching to a search 
   expect(document.querySelectorAll('[data-trip-card]')).toHaveLength(2);
 });
 
+it('updates the phase filter, group and status together after local midnight without a request', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-04-12T23:59:59'));
+    h.online = false;
+    const date = localDateKey();
+    rows = [{ ...trip('a'), name: 'Kyoto', start_date: date, end_date: date }];
+    client.setQueryData(tripKeys.list, rows);
+    mount();
+    expect(screen.getByText('queryOfflineCached')).toBeVisible();
+    expect(screen.queryByText('refreshingList')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'sortAndFilter' }));
+    fireEvent.change(screen.getByLabelText('tripPhase'), { target: { value: 'ongoing' } });
+    expect(screen.getByText('Kyoto')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'currentGroup' })).toBeVisible();
+    vi.setSystemTime(new Date('2026-04-13T00:00:01'));
+    fireEvent.focus(window);
+    expect(screen.queryByText('Kyoto')).toBeNull();
+    fireEvent.change(screen.getByLabelText('tripPhase'), { target: { value: 'past' } });
+    expect(screen.getByText('Kyoto')).toBeVisible();
+    expect(screen.getByRole('heading', { name: '2026' })).toBeVisible();
+    expect(
+      within(document.querySelector<HTMLElement>('[data-trip-card]')!).getByText('card.phase.past')
+    ).toBeVisible();
+    expect(h.read).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('offers the only primary create in the truly empty state', () => {
   client.setQueryData(tripKeys.list, []);
   mount();

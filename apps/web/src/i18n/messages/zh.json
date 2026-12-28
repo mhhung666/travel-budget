@@ -1100,6 +1100,7 @@
     "archiveFailed": "操作失敗,請稍後再試",
     "tripActions": "旅行操作",
     "copyInviteLink": "複製邀請連結",
+    "refreshingList": "上次的清單 · 更新中",
     "tabActive": "旅行",
     "tabArchived": "已封存",
     "noActiveTrips": "目前沒有未封存的旅行",

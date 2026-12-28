@@ -1100,6 +1100,7 @@
     "archiveFailed": "Action failed, please try again",
     "tripActions": "Trip actions",
     "copyInviteLink": "Copy invitation link",
+    "refreshingList": "Saved trips · Updating…",
     "tabActive": "Trips",
     "tabArchived": "Archived",
     "noActiveTrips": "No unarchived trips right now",

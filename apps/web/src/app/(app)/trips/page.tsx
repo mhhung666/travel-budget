@@ -113,8 +113,8 @@ export default function TripsPage() {
   );
 
   const visible = useMemo(
-    () => matchesTripView(tab === 'active' ? activeTrips : archivedTrips, view),
-    [activeTrips, archivedTrips, tab, view]
+    () => matchesTripView(tab === 'active' ? activeTrips : archivedTrips, view, now),
+    [activeTrips, archivedTrips, tab, view, now]
   );
 
   const denied = queryAccessChanged(tripsQuery);
@@ -237,6 +237,7 @@ export default function TripsPage() {
       )}
       <TripList
         {...cardActions}
+        now={now}
         estimates={estimates}
         trips={spotlight ? visible.filter((trip) => trip.id !== spotlight.trip.id) : visible}
         sort={view.sort}
@@ -256,7 +257,17 @@ export default function TripsPage() {
         >
           {t('title')}
         </h1>
-        {trips.length > 0 && <TripListClock now={now} />}
+        {trips.length > 0 &&
+          (online && tripsQuery.isFetching ? (
+            <span
+              role="status"
+              className="min-w-0 text-sm font-medium text-primary [overflow-wrap:anywhere]"
+            >
+              {t('refreshingList')}
+            </span>
+          ) : (
+            <TripListClock now={now} />
+          ))}
         {trips.length > 0 && (
           <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
             <Button
@@ -306,7 +317,7 @@ export default function TripsPage() {
               className={tripTabClass}
             >
               {t('tabActive')}
-              {!tripsQuery.isFetching && !tripsQuery.isError ? ` (${activeTrips.length})` : ''}
+              {` (${activeTrips.length})`}
             </TabsTrigger>
             <TabsTrigger
               ref={archivedTab}
@@ -315,7 +326,7 @@ export default function TripsPage() {
               className={tripTabClass}
             >
               {t('tabArchived')}
-              {!tripsQuery.isFetching && !tripsQuery.isError ? ` (${archivedTrips.length})` : ''}
+              {` (${archivedTrips.length})`}
             </TabsTrigger>
           </TabsList>
 

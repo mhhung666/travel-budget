@@ -70,13 +70,14 @@ function renderTrips(client = new QueryClient(), pathname = '/trips') {
 it.each(['/trips', '/trips/'])('shows a short first batch immediately on %s', (pathname) => {
   const container = renderTrips(undefined, pathname);
   expect(screen.getByRole('status', { name: 'card.loading' })).toHaveAttribute('data-immediate');
-  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(3);
+  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(2);
   expect(screen.queryByRole('link')).toBeNull();
 });
 
 it.each([
   [0, 0],
   [1, 1],
+  [2, 2],
   [3, 3],
   [5, 5],
   [100, 6],
@@ -104,7 +105,7 @@ it.each(['guest', 'invalidated', 'error'])('ignores a %s list snapshot', async (
     });
   }
   const container = renderTrips(client);
-  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(3);
+  expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(2);
 });
 
 it.each(['/trips/test/activity', '/trips/test/settings', '/settings/assistants'])(

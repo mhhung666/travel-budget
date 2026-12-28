@@ -508,7 +508,7 @@ async function checkImmediateLayout(page, url, fontSize) {
     if (fontSize) await setTextSize(page, fontSize);
     await status.waitFor();
     if (url.endsWith('/trips')) {
-      assert.equal(await status.locator('[data-trip-card-skeleton]').count(), 3);
+      assert.equal(await status.locator('[data-trip-card-skeleton]').count(), 2);
     }
     const initial = await status.evaluate((el) => {
       const layout = getComputedStyle(el.firstElementChild);

@@ -64,7 +64,7 @@ export function JourneySpotlight({ journey, now, version, online, onRecord, ...c
   const t = useTranslations('journey');
   return (
     <section data-testid="journey-pass" aria-label={t('heading')} className="mb-5">
-      <TripCard {...card} trip={journey.trip}>
+      <TripCard {...card} trip={journey.trip} now={now}>
         {journey.phase === 'ongoing' && (
           <Today
             key={journey.trip.id}

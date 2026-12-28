@@ -10,6 +10,7 @@ import TripCard from './TripCard';
 interface TripListProps {
   estimates?: ReadonlyMap<string, { currency: string; amount: number }>;
   trips: TripWithMembers[];
+  now?: Date;
   sort?: TripView['sort'];
   onOpenTrip?: (code: string) => void;
   onCopyCode: (code: string) => void;
@@ -22,6 +23,7 @@ interface TripListProps {
 export default function TripList({
   estimates,
   trips,
+  now = new Date(),
   sort = 'default',
   onOpenTrip,
   onCopyCode,
@@ -35,7 +37,6 @@ export default function TripList({
   // Manual order is chronological across phases. The default still prioritizes
   // ongoing and upcoming trips without changing the global quick-add ranking.
   const groups = useMemo(() => {
-    const now = new Date();
     const ordered =
       sort === 'default' ? rankTripList(trips, now) : sortTripsByDeparture(trips, sort);
     const result: { key: string; label: string; trips: TripWithMembers[] }[] = [];
@@ -57,7 +58,7 @@ export default function TripList({
       }
     }
     return result;
-  }, [trips, sort, t]);
+  }, [trips, sort, t, now]);
 
   if (!trips || trips.length === 0) {
     return null;
@@ -73,6 +74,7 @@ export default function TripList({
               <TripCard
                 key={trip.id}
                 trip={trip}
+                now={now}
                 estimate={estimates?.get(trip.id)}
                 onOpenTrip={onOpenTrip}
                 onCopyCode={onCopyCode}

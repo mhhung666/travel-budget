@@ -29,6 +29,7 @@ import { cardDates, cardNumber, tripEstimate } from './tripCardFormat';
 
 export interface TripCardProps {
   trip: TripWithMembers;
+  now?: Date;
   estimate?: { currency: string; amount: number };
   onOpenTrip?: (code: string) => void;
   onCopyCode: (code: string) => void;
@@ -41,6 +42,7 @@ export interface TripCardProps {
 
 export default function TripCard({
   trip,
+  now,
   estimate,
   onOpenTrip,
   onCopyCode,
@@ -54,7 +56,7 @@ export default function TripCard({
   const t = useTranslations('trips');
   const locale = useLocale();
   const isArchived = trip.archived_at != null;
-  const phase = getTripListPhase(trip);
+  const phase = getTripListPhase(trip, now);
   const settlement = phase === 'past' && Math.abs(trip.my_balance) >= 0.01;
   const currency = trip.ledger?.baseCurrency ?? 'TWD';
   const money = (amount: number) => `${cardNumber(amount, locale)} ${currency}`;

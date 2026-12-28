@@ -1100,6 +1100,7 @@
     "archiveFailed": "操作失败,请稍后再试",
     "tripActions": "旅行操作",
     "copyInviteLink": "复制邀请链接",
+    "refreshingList": "上次的列表 · 更新中",
     "tabActive": "旅行",
     "tabArchived": "已归档",
     "noActiveTrips": "目前没有未归档的旅行",

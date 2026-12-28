@@ -167,10 +167,43 @@ describe('trip list query feedback', () => {
     await waitFor(() => expect(mocks.getTrips).toHaveBeenCalledOnce());
     expect(screen.queryByText('queryRefreshing')).toBeNull();
     expect(screen.getByText('Cached trip')).toBeInTheDocument();
+    expect(screen.getByText('refreshingList')).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('status', { name: 'card.loading' })).toBeNull();
     await act(async () => reject(new Error('offline')));
     await screen.findByText('queryRefreshFailed');
+    expect(screen.queryByText('refreshingList')).toBeNull();
     expect(screen.getByText('Cached trip')).toBeInTheDocument();
+  });
+
+  it('labels cached trips and keeps the two tab counts in sync with the displayed snapshot', async () => {
+    const trip = {
+      id: 't',
+      name: 'Saved',
+      archived_at: null,
+      ledger: { baseCurrency: 'JPY', moneyScale: 2 },
+    };
+    const archived = { ...trip, id: 'old', archived_at: '2026-01-01' };
+    client.setQueryData(tripKeys.list, [trip, archived]);
+    let resolve!: (value: unknown) => void;
+    mocks.getTrips.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      })
+    );
+    mount();
+    expect(screen.getByText('refreshingList')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'tabActive (1)' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'tabArchived (1)' })).toBeVisible();
+    expect(screen.getByText('Saved')).toBeVisible();
+    await act(async () =>
+      resolve({
+        success: true,
+        data: [{ ...trip, name: 'Updated' }, { ...trip, name: 'New', id: 'n' }, archived],
+      })
+    );
+    expect(await screen.findByText('Updated,New')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'tabActive (2)' })).toBeVisible();
+    expect(screen.queryByText('refreshingList')).toBeNull();
   });
 
   it('does not offer first-trip onboarding while checking a restored empty list', async () => {

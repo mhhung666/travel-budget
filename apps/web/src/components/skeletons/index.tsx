@@ -84,8 +84,8 @@ export function TripsPageSkeleton({
   hasArchived?: boolean;
 }) {
   const t = useTranslations('trips');
-  // One wide row on a cold visit. Keep a longer known list bounded as well.
-  const cards = Math.min(count ?? 3, 6);
+  // Start compactly until this account has a known list size.
+  const cards = Math.min(count ?? 2, 6);
   return (
     <PageSkeleton
       immediate
