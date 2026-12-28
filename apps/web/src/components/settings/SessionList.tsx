@@ -217,7 +217,7 @@ export function SessionList({ account }: { account: string }) {
                   <Icon aria-hidden className="size-5 shrink-0 text-primary" />
                   {label(row)}
                   {!row.handle && (
-                    <span className="rounded-md bg-muted px-2 py-1 text-sm text-primary">
+                    <span className="rounded-md bg-primary/10 px-2 py-1 text-sm text-foreground">
                       {t('current')}
                     </span>
                   )}

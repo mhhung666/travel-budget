@@ -1,7 +1,7 @@
 /** Production PWA keyboard and layout checks for the same trip as the native flow. */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import axe from 'axe-core';
+import { checkAccessibility } from './browser-accessibility.mjs';
 import { Types } from 'mongoose';
 import { seedItineraryLedger } from './itinerary-ledger-fixture.mjs';
 
@@ -74,19 +74,7 @@ export async function verifyItineraryLedgerBrowser({
         `${stage} overflows`
       );
       if (!matrix) return;
-      if (!(await tab.evaluate(() => !!window.axe)))
-        await tab.addScriptTag({ content: axe.source });
-      const violations = await tab.evaluate(async (form) => {
-        const scope = form ? document.querySelector('[role="dialog"]') : document;
-        const { violations } = await window.axe.run(scope, {
-          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
-        });
-        return violations.map(({ id, nodes }) => [
-          id,
-          nodes.map((n) => [n.target, n.failureSummary]),
-        ]);
-      }, stage === 'form');
-      assert.deepEqual(violations, [], `${stage} accessibility: ${JSON.stringify(violations)}`);
+      await checkAccessibility(tab, stage, stage === 'form' ? '[role="dialog"]' : undefined);
     };
     await walkTrip(tab, fixture, messages, eventually, check);
     if (largeText) {

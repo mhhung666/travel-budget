@@ -13,6 +13,7 @@ import mongoose from 'mongoose';
 import { SignJWT } from 'jose';
 import { createLocalMailbox } from './local-mailbox.mjs';
 import { verifyEmailBrowser } from './verify-email-browser.mjs';
+import { checkAccessibility } from './browser-accessibility.mjs';
 import { verifyWebLedgerBrowser } from './verify-web-ledger-browser.mjs';
 import {
   checkShortTripPreview,
@@ -112,6 +113,7 @@ async function verifyPublicGuides(safari, home) {
           320,
           'Guide should fit narrow screens with large type: ' + route + ' ' + locale
         );
+        await checkAccessibility(tab, locale + ' ' + route);
         await tab.evaluate(() => document.documentElement.style.removeProperty('font-size'));
       }
     }
@@ -361,6 +363,7 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
       await tab.getByText('This browser', { exact: true }).waitFor();
       const revoke = tab.getByRole('button', { name: /^Revoke .* session from / });
       assert.equal(await revoke.count(), 1);
+      await checkAccessibility(tab, 'signed-in sessions');
       assert.equal(
         await tab.evaluate(
           async () => !!(await caches.match('/settings/sessions', { ignoreSearch: true }))
@@ -423,6 +426,7 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
       await revokeApp.click();
       await confirm.waitFor();
       assert(await tab.getByRole('alertdialog').evaluate(fits), 'Revocation must fit at 200%');
+      await checkAccessibility(tab, 'revoke session', '[role="alertdialog"]');
       assert(await confirm.isDisabled());
       await tab.evaluate(() => document.documentElement.style.removeProperty('font-size'));
       await tab.setViewportSize(viewport);
