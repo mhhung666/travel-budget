@@ -3433,7 +3433,7 @@ try {
   await refresh(first, 401);
   await me(rotated, 401);
   await me(other);
-  // E2 uses only isolated accounts; mail is unconfigured. Seed a known hash in this disposable DB.
+  // E2 uses only isolated accounts. Seed a known hash in this disposable DB.
   const e2Body = {
     username: ' mobile-e2 ',
     display_name: ' E2 user ',
@@ -3560,15 +3560,33 @@ try {
   await me(m3Recovered);
   assert.equal((await db.collection('users').findOne({ _id: e2UserId })).authVersion, m3Before.authVersion + 1);
   pass('M3a lost HTTP acknowledgement: one committed password change, no replay and manual login recovery');
-  // No configured mail provider must fail explicitly. Seed a disposable verification code only
-  // for HTTP confirmation/recovery; provider acceptance/races are exercised by isolated DB cases.
-  const emailSendFailed = await request('/me/email/request', {
+  // Normal HTTP verification has no sender. The optional device fixture uses
+  // a loopback mailbox and must be able to reach its interactive phase too.
+  const emailSend = await request('/me/email/request', {
     token: m3Recovered.accessToken,
     method: 'POST',
     body: { new_email: 'm3-email@example.invalid' },
-    status: 503,
+    status: mailbox ? 200 : 503,
+    schema: mailbox ? contracts.emailChangeSentSchema : undefined,
   });
-  assert.equal(emailSendFailed.error.code, 'EMAIL_DELIVERY_FAILED');
+  if (mailbox) {
+    const headers = { Authorization: 'Bearer ' + mailbox.token };
+    const inbox = await fetch(mailbox.url + '/messages', { headers });
+    assert(inbox.ok);
+    const { messages } = await inbox.json();
+    const delivered = (address) => messages.filter((m) => [m.to].flat().includes(address));
+    assert.equal(delivered(e2Email).filter((m) => m.text.includes(origin + '/email-change#')).length, 1);
+    assert.equal(delivered(emailSend.data.newEmail).length, 1);
+    await request('/me/email/cancel', {
+      token: m3Recovered.accessToken,
+      method: 'POST',
+      body: {},
+      schema: contracts.emailChangeCancelledSchema,
+    });
+    assert((await fetch(mailbox.url + '/messages', { method: 'DELETE', headers })).ok);
+  } else {
+    assert.equal(emailSend.error.code, 'EMAIL_DELIVERY_FAILED');
+  }
   await request('/me/email/request', {
     token: m3Recovered.accessToken,
     method: 'POST',
@@ -3644,9 +3662,9 @@ try {
     body: {},
     schema: contracts.emailChangeCancelledSchema,
   });
-  await verifyDatabaseCases('accountEmail', 11);
+  await verifyDatabaseCases('accountEmail', 16);
   pass(
-    'M3b HTTP/isolated DB: explicit delivery refusal, atomic confirmation, one concurrent email owner, actor quotas, delayed delivery/cancel races and lost acknowledgement profile read; real delivery remains unverified'
+    'M3b HTTP/isolated DB: delivery policy, current mailbox approval, atomic confirmation, one concurrent email owner, actor quotas, delayed delivery/cancel races and lost acknowledgement profile read; real delivery remains unverified'
   );
   const notificationBefore = await db.collection('users').findOne({ _id: e2UserId });
   await request('/me/notification-preferences', { status: 401 });
