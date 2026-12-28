@@ -11,6 +11,8 @@ import { chromium, devices, webkit } from 'playwright';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { SignJWT } from 'jose';
+import { createLocalMailbox } from './local-mailbox.mjs';
+import { verifyEmailBrowser } from './verify-email-browser.mjs';
 import { verifyWebLedgerBrowser } from './verify-web-ledger-browser.mjs';
 import {
   checkShortTripPreview,
@@ -29,6 +31,7 @@ let dockerCreated = false;
 let mongo;
 let nativeMongo;
 let app;
+let mailbox;
 let browser;
 let page;
 let appLog = '';
@@ -65,7 +68,7 @@ function pass(name) {
   console.log(`PASS ${name}`);
 }
 
-async function verifyWebKitLogin(port, password, userId, db) {
+async function verifyWebKitLogin(port, password, userId, db, origin) {
   // WebKit accepts Secure cookies on localhost but not on the HTTP IP literal.
   const home = `http://localhost:${port}/`;
   const safari = await webkit.launch();
@@ -238,6 +241,9 @@ async function verifyWebKitLogin(port, password, userId, db) {
     assert.equal(await cachedTripsFor(userId), false);
     assert.equal(await tab.getByText('Offline acceptance fixture', { exact: true }).count(), 0);
     pass('WebKit registration starts a separate session and isolates the offline document');
+    await verifyEmailBrowser({ tab, home, origin, db, userId: second._id, mailbox });
+    await verifySessionChange(2);
+    pass('WebKit email change requires separate mailbox approval and code, with no session transfer or replay');
   } finally {
     await safari.close();
   }
@@ -363,6 +369,7 @@ try {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const jwtSecret = randomBytes(48).toString('hex');
+  if (process.argv.includes('--webkit-login')) mailbox = await createLocalMailbox();
   const env = {
     ...process.env,
     NODE_ENV: 'production',
@@ -371,7 +378,9 @@ try {
     APP_URL: origin,
     EXPENSE_BACKGROUND_DELIVERY: 'off',
     NEXT_TELEMETRY_DISABLED: '1',
-    RESEND_API_KEY: '',
+    RESEND_API_KEY: mailbox?.token ?? '',
+    RESEND_FROM: mailbox ? 'acceptance@example.test' : '',
+    RESEND_BASE_URL: mailbox?.url ?? '',
     R2_ACCOUNT_ID: '',
     R2_ACCESS_KEY_ID: '',
     R2_SECRET_ACCESS_KEY: '',
@@ -388,6 +397,7 @@ try {
     `const original = globalThis.fetch;
     globalThis.fetch = (input, init) => {
       const url = typeof input === 'string' ? input : input.url ?? String(input);
+      if (url.startsWith('https://api.resend.com/')) throw new Error('External mail is forbidden');
       if (url === 'https://api.frankfurter.dev/v2/rates?base=TWD') return Promise.resolve(new Response(JSON.stringify([
         {base:'TWD',quote:'USD',rate:0.03125,date:'2026-10-08'},
         {base:'TWD',quote:'JPY',rate:4.7,date:'2026-10-08'},
@@ -440,7 +450,7 @@ try {
     'Application did not start',
     60_000
   );
-  if (process.argv.includes('--webkit-login')) await verifyWebKitLogin(port, password, userId, db);
+  if (mailbox) await verifyWebKitLogin(port, password, userId, db, origin);
   browser = await chromium.launch({ headless: true, channel: 'chrome' });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
@@ -1147,6 +1157,7 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  await mailbox?.close();
   if (app) app.kill('SIGTERM');
   await writeFile(join(artifacts, 'server.log'), appLog);
   await mongo?.close();

@@ -485,6 +485,18 @@ describe.skipIf(!uri || !allowed)('M3b on an owned isolated replica set database
       code: 'RESOURCE_CHANGED',
     });
   });
+  it('a stale Web tab cannot send, consume or cancel under another account after a cookie switch', async () => {
+    const stale = new mongoose.mongo.ObjectId().toString();
+    expect(await requestEmailChange({ new_email: 'new@example.com' }, stale)).toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+    expect(h.send).not.toHaveBeenCalled();
+    await send();
+    expect(await confirmEmailChange({ code }, stale)).toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(await cancelEmailChange(stale)).toMatchObject({ code: 'UNAUTHORIZED' });
+    expect((await current())!.email).toBe('old@example.com');
+    expect(await confirmEmailChange({ code }, id)).toMatchObject({ success: true });
+  });
   it('shared Web/native send quota is actor-scoped, separate from verify and E2, not forwarded headers or destination', async () => {
     expect(await requestEmailChange({ new_email: 'new@example.com' })).toMatchObject({
       success: true,

@@ -30,7 +30,9 @@ it('double clicking sends once; target-bound confirmation uses server email then
         finish = r;
       })
   );
-  render(<EmailChangeSection currentEmail="old@example.com" onCurrent={changed} />);
+  render(
+    <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={changed} />
+  );
   fill();
   fireEvent.click(screen.getByRole('button', { name: 'email.sendCode' }));
   fireEvent.click(screen.getByRole('button', { name: 'email.sendCode' }));
@@ -40,7 +42,7 @@ it('double clicking sends once; target-bound confirmation uses server email then
   fireEvent.change(screen.getByLabelText('email.code'), { target: { value: '012345' } });
   fireEvent.click(screen.getByRole('button', { name: 'email.verifyButton' }));
   await waitFor(() => expect(changed).toHaveBeenCalledWith('new@example.com'));
-  expect(h.confirm).toHaveBeenCalledWith({ new_email: 'new@example.com', code: '012345' });
+  expect(h.confirm).toHaveBeenCalledWith({ new_email: 'new@example.com', code: '012345' }, 'alice');
 });
 it('send 429 does not lock a valid code; cancellation is server-side and cannot run during confirmation', async () => {
   h.send.mockResolvedValueOnce({
@@ -49,7 +51,9 @@ it('send 429 does not lock a valid code; cancellation is server-side and cannot 
     error: 'RATE_LIMITED',
     retryAfter: 120,
   });
-  render(<EmailChangeSection currentEmail="old@example.com" onCurrent={vi.fn()} />);
+  render(
+    <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
+  );
   fill();
   fireEvent.click(screen.getByRole('button', { name: 'email.sendCode' }));
   await waitFor(() =>
@@ -61,8 +65,10 @@ it('send 429 does not lock a valid code; cancellation is server-side and cannot 
 });
 it('unknown send freezes writes, displays no private exception; explicit profile read allows a user decision', async () => {
   h.send.mockRejectedValue(new Error('private code 123456'));
-  h.read.mockResolvedValue({ success: true, data: { email: 'old@example.com' } });
-  render(<EmailChangeSection currentEmail="old@example.com" onCurrent={vi.fn()} />);
+  h.read.mockResolvedValue({ success: true, data: { id: 'alice', email: 'old@example.com' } });
+  render(
+    <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
+  );
   fill();
   fireEvent.click(screen.getByRole('button', { name: 'email.sendCode' }));
   await screen.findByText('email.unknown');
@@ -79,7 +85,9 @@ it('failed delivery displays the shared refusal and never marks a code as sent',
     code: 'VALIDATION_ERROR',
     error: 'EMAIL_DELIVERY_FAILED',
   });
-  render(<EmailChangeSection currentEmail="old@example.com" onCurrent={vi.fn()} />);
+  render(
+    <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
+  );
   fill();
   fireEvent.click(screen.getByRole('button', { name: 'email.sendCode' }));
   await screen.findByText('email.deliveryFailed');
@@ -88,9 +96,58 @@ it('failed delivery displays the shared refusal and never marks a code as sent',
 });
 
 it('a fresh empty form can explicitly cancel server codes after losing local form state', async () => {
-  render(<EmailChangeSection currentEmail="old@example.com" onCurrent={vi.fn()} />);
+  render(
+    <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
+  );
   fireEvent.click(screen.getByRole('button', { name: 'email.cancel' }));
   await screen.findByText('email.cancelled');
   expect(h.cancel).toHaveBeenCalledOnce();
   expect(h.send).not.toHaveBeenCalled();
+});
+
+it('only offers a profile read on uncertainty, refuses cross-account reads and clears a completed target', async () => {
+  const changed = vi.fn();
+  h.confirm.mockRejectedValueOnce(new Error('lost response'));
+  h.read
+    .mockResolvedValueOnce({ success: true, data: { id: 'bob', email: 'other@example.com' } })
+    .mockResolvedValueOnce({ success: true, data: { id: 'alice', email: 'new@example.com' } });
+  render(
+    <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={changed} />
+  );
+  expect(screen.queryByText('email.readCurrent')).toBeNull();
+  fill();
+  fireEvent.click(screen.getByText('email.haveCode'));
+  fireEvent.change(screen.getByLabelText('email.code'), { target: { value: '012345' } });
+  fireEvent.click(screen.getByText('email.verifyButton'));
+  fireEvent.click(await screen.findByText('email.readCurrent'));
+  await screen.findByText('email.error');
+  expect(changed).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('email.readCurrent'));
+  await screen.findByText('email.currentRead');
+  expect(changed).toHaveBeenCalledWith('new@example.com');
+  expect(screen.queryByLabelText('email.code')).toBeNull();
+  expect(h.send).not.toHaveBeenCalled();
+  expect(h.confirm).toHaveBeenCalledOnce();
+});
+
+it('explains pending approval without treating a normal resend cooldown as an error or replaying', async () => {
+  h.confirm.mockResolvedValueOnce({
+    success: false,
+    code: 'VALIDATION_ERROR',
+    error: 'EMAIL_APPROVAL_REQUIRED',
+  });
+  render(
+    <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
+  );
+  fill();
+  fireEvent.click(screen.getByText('email.sendCode'));
+  await screen.findByText('email.resendWait');
+  expect(screen.queryByText('email.rateLimited')).toBeNull();
+  fireEvent.change(screen.getByLabelText('email.code'), { target: { value: '012345' } });
+  fireEvent.click(screen.getByText('email.verifyButton'));
+  await screen.findByText('email.approvalRequired');
+  expect(screen.getByLabelText('email.code')).toHaveValue('');
+  expect(screen.getByLabelText('email.title')).toHaveValue('new@example.com');
+  expect(h.send).toHaveBeenCalledOnce();
+  expect(h.confirm).toHaveBeenCalledOnce();
 });

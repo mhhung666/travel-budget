@@ -145,6 +145,7 @@ it.each(['network', '500', '401', 'invalid'])(
 );
 it.each([
   'INVALID_CODE',
+  'EMAIL_APPROVAL_REQUIRED',
   'CODE_EXPIRED',
   'TOO_MANY_ATTEMPTS',
   'CONFLICT',
@@ -218,4 +219,28 @@ it('lost confirmation is checked with a read after a fresh screen, without resen
     email: '',
   });
   expect(h.write).toHaveBeenCalledTimes(2);
+});
+
+it('resumes an existing code without sending mail and clears a confirmed target after a lost response', async () => {
+  const h = await setup();
+  h.changer.resume();
+  expect(h.changer.getSnapshot()).toMatchObject({ stage: 'verify', email: 'new@example.com' });
+  expect(h.write).not.toHaveBeenCalled();
+  h.changer.edit('code', '012345');
+  const actual = h.write.getMockImplementation()!;
+  h.write.mockImplementationOnce(async (url) => {
+    await actual(url);
+    throw new TypeError('lost');
+  });
+  await h.changer.confirm();
+  expect(h.changer.getSnapshot().uncertain).toBe(true);
+  await h.changer.read();
+  expect(h.changer.getSnapshot()).toMatchObject({
+    profile: { email: 'new@example.com' },
+    result: 'current',
+    stage: 'edit',
+    email: '',
+    code: '',
+  });
+  expect(h.write).toHaveBeenCalledOnce();
 });

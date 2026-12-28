@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { ApiError } from '@/api/client';
 import { EmailScreen } from './EmailScreen';
 const h = vi.hoisted(() => ({
   state: {
@@ -95,6 +96,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.online = true;
   h.status = 'signedIn';
+  h.state.error = undefined;
   h.state.stage = 'verify';
   h.state.email = 'new@example.com';
   h.state.code = '123456';
@@ -155,4 +157,16 @@ it('a reopened empty form can explicitly invalidate previously sent codes withou
   expect(h.cancel).toHaveBeenCalledOnce();
   expect(h.send).not.toHaveBeenCalled();
   expect(h.confirm).not.toHaveBeenCalled();
+});
+
+it('explains missing approval and keeps the current-email read for recovery', () => {
+  h.state.error = new ApiError('EMAIL_APPROVAL_REQUIRED');
+  const tree = render();
+  expect(nodes(tree).some((node) => node.props.children === 'emailChangeApprovalRequired')).toBe(
+    true
+  );
+  expect(find(tree, 'email-read')).toBeUndefined();
+  expect(find(tree, 'email-send').props.label).toBe('emailChangeResend');
+  h.state.error = new ApiError('RESOURCE_CHANGED');
+  expect(find(render(), 'email-read')).toBeDefined();
 });

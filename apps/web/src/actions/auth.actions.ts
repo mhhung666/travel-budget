@@ -384,11 +384,15 @@ function accountActionFailure(error: unknown): ActionResult<never> {
 }
 
 // Web keeps the existing RPC results; all state transitions live in the shared service.
+// A stale tab may veto a write after an account switch. Only the session identifies the owner.
 export const requestEmailChange = withAuth(
   async (
     session,
-    input: { new_email: string; locale?: string }
+    input: { new_email: string; locale?: string },
+    expectedAccount?: string
   ): Promise<ActionResult<{ message: string }>> => {
+    if (expectedAccount !== undefined && expectedAccount !== session.userId)
+      return { success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' };
     try {
       const { db, context } = await accountEnvironment(await headers());
       await requestAccountEmail(db, session.userId, input, context, deliverAccountEmail);
@@ -417,8 +421,11 @@ export async function reviewEmailChange(
 export const confirmEmailChange = withAuth(
   async (
     session,
-    input: ConfirmEmailChangeInput
+    input: ConfirmEmailChangeInput,
+    expectedAccount?: string
   ): Promise<ActionResult<{ message: string; email: string }>> => {
+    if (expectedAccount !== undefined && expectedAccount !== session.userId)
+      return { success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' };
     try {
       const { db, context } = await accountEnvironment(await headers());
       const result = await confirmAccountEmail(db, session.userId, input, context);
@@ -429,7 +436,9 @@ export const confirmEmailChange = withAuth(
   }
 );
 export const cancelEmailChange = withAuth(
-  async (session): Promise<ActionResult<{ message: string }>> => {
+  async (session, expectedAccount?: string): Promise<ActionResult<{ message: string }>> => {
+    if (expectedAccount !== undefined && expectedAccount !== session.userId)
+      return { success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' };
     try {
       const { db } = await accountEnvironment(await headers());
       await cancelAccountEmail(db, session.userId);

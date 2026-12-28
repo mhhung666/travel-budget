@@ -19,7 +19,7 @@ import { Label } from '@/components/ui/label';
 import { AccountSettingsSkeleton } from '@/components/skeletons';
 
 /**
- * 個人資料（/settings/account）：頭像、顯示名稱、變更 Email（兩步驟驗證碼）。
+ * 個人資料（/settings/account）：頭像、顯示名稱、變更 Email（原信箱核准和新信箱驗碼）。
  * 自 588 行的 settings 單頁拆出（UI/UX 重設計 5.5）。
  */
 export function ProfileSection() {
@@ -155,6 +155,7 @@ export function ProfileSection() {
           {user && (
             <EmailChangeSection
               key={user.id}
+              accountId={user.id}
               currentEmail={user.email || ''}
               onCurrent={(email) => {
                 setUser((u) => (u ? { ...u, email } : u));

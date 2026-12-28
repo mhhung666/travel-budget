@@ -81,13 +81,16 @@ export class EmailChanger {
       );
       if (profile.id !== this.actor) throw new ApiError('CANCELLED');
       const recovering = this.state.uncertain;
-      // This is the current value, not proof of a particular request. No implicit replay.
+      // A profile read never replays a request. Clear the form when the target is already current.
+      const target = this.state.email.trim().toLowerCase();
+      const pending = !!target && target !== profile.email.toLowerCase();
       this.publish({
         profile,
-        email: this.state.profile ? this.state.email : '',
+        email: pending ? this.state.email : '',
+        code: '',
         uncertain: false,
-        stage: recovering ? 'verify' : this.state.stage,
-        result: recovering ? 'current' : this.state.result,
+        stage: pending && (recovering || this.state.stage === 'verify') ? 'verify' : 'edit',
+        result: recovering ? 'current' : '',
       });
     } catch (error) {
       this.publish({ error });
@@ -95,10 +98,31 @@ export class EmailChanger {
       this.publish({ busy: false });
     }
   }
+  resume() {
+    if (
+      this.state.busy ||
+      this.state.uncertain ||
+      !this.state.profile ||
+      this.state.stage !== 'edit'
+    )
+      return;
+    const target = emailChangeRequestInput.safeParse({ new_email: this.state.email });
+    if (!target.success || target.data.new_email === this.state.profile.email.toLowerCase()) {
+      this.publish({ error: new ApiError(target.success ? 'SAME_EMAIL' : 'EMAIL_INVALID') });
+      return;
+    }
+    this.publish({
+      email: target.data.new_email,
+      code: '',
+      stage: 'verify',
+      result: '',
+      error: undefined,
+    });
+  }
   async send(locale: string) {
     const parsed = emailChangeRequestInput.safeParse({ new_email: this.state.email, locale });
-    if (!parsed.success) {
-      this.publish({ error: new ApiError('EMAIL_INVALID') });
+    if (!parsed.success || parsed.data.new_email === this.state.profile?.email.toLowerCase()) {
+      this.publish({ error: new ApiError(parsed.success ? 'SAME_EMAIL' : 'EMAIL_INVALID') });
       return;
     }
     await this.write('send', '/me/email/request', parsed.data, emailChangeSentSchema, (result) => ({
@@ -176,6 +200,7 @@ export class EmailChanger {
           'TOO_MANY_ATTEMPTS',
           'RATE_LIMITED',
           'EMAIL_DELIVERY_FAILED',
+          'EMAIL_APPROVAL_REQUIRED',
           'NOT_FOUND',
         ].includes(error.code);
       const patch: Partial<typeof this.state> = { error, uncertain: sent && !definite, code: '' };

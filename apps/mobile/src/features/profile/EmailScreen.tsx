@@ -66,6 +66,7 @@ function EmailForm() {
     CODE_EXPIRED: t.codeExpired,
     TOO_MANY_ATTEMPTS: t.tooManyAttempts,
     EMAIL_DELIVERY_FAILED: t.emailChangeDelivery,
+    EMAIL_APPROVAL_REQUIRED: t.emailChangeApprovalRequired,
   };
   const error =
     state.error instanceof ApiError
@@ -89,7 +90,9 @@ function EmailForm() {
       {state.result === 'changed' && <Notice tone="success">{t.emailChangeDone}</Notice>}
       {state.result === 'cancelled' && <Notice>{t.emailChangeCancelled}</Notice>}
       {state.result === 'current' && <Notice>{t.emailChangeCurrent}</Notice>}
-      {(sendWait || verifyWait) && <Notice announce="none">{t.rateLimited}</Notice>}
+      {sendWait && !!state.email && !state.uncertain && (
+        <Notice announce="none">{`${t.emailChangeResend} · ${t.accountWait} ${Math.ceil((state.sendUntil - now) / 1000)} ${t.seconds}`}</Notice>
+      )}
       {state.profile && (
         <Card>
           <DetailRow label={t.emailChangeCurrentLabel} value={state.profile.email} />
@@ -114,7 +117,7 @@ function EmailForm() {
             <TextField
               testID="email-code"
               inputRef={code}
-              label={t.resetCode}
+              label={t.emailChangeCode}
               value={state.code}
               editable={!blocked}
               onChangeText={(v) => changer.edit('code', v.replace(/\D/g, ''))}
@@ -130,7 +133,7 @@ function EmailForm() {
           )}
           <Action
             testID="email-send"
-            label={state.stage === 'verify' ? t.resendCode : t.sendResetCode}
+            label={state.stage === 'verify' ? t.emailChangeResend : t.emailChangeSend}
             variant={state.stage === 'verify' ? 'secondary' : 'primary'}
             busy={state.busy}
             disabled={blocked || sendWait || !state.email}
@@ -145,6 +148,15 @@ function EmailForm() {
               onPress={() => void changer.confirm()}
             />
           )}
+          {state.stage === 'edit' && !!state.email.trim() && (
+            <Action
+              testID="email-resume"
+              variant="secondary"
+              label={t.emailChangeHaveCode}
+              disabled={blocked}
+              onPress={() => changer.resume()}
+            />
+          )}
           <Action
             testID="email-cancel"
             variant="secondary"
@@ -154,14 +166,18 @@ function EmailForm() {
           />
         </Card>
       )}
-      <Action
-        testID="email-read"
-        variant="secondary"
-        label={state.uncertain ? t.checkResult : t.refresh}
-        busy={state.busy}
-        disabled={!online}
-        onPress={() => void changer.read()}
-      />
+      {(!state.profile ||
+        state.uncertain ||
+        (state.error instanceof ApiError && state.error.code === 'RESOURCE_CHANGED')) && (
+        <Action
+          testID="email-read"
+          variant="secondary"
+          label={state.uncertain ? t.checkResult : t.refresh}
+          busy={state.busy}
+          disabled={!online}
+          onPress={() => void changer.read()}
+        />
+      )}
     </FormPage>
   );
 }
