@@ -224,9 +224,77 @@ export async function checkSlowMap(context, origin) {
   }
 }
 
+async function enlargeTripText(page) {
+  await page.setViewportSize({ width: 320, height: 736 });
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = '200%';
+    // Wait for rem-based spacing to catch up with the new text size.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const transitions = document.getAnimations().filter((a) => a instanceof CSSTransition);
+    await Promise.allSettled(transitions.map((a) => a.finished));
+    await document.fonts.ready;
+  });
+}
+
+async function checkLoadedPane(content, tab, preview, maxShift) {
+  await content.waitFor();
+  const { height, width } = await content.evaluate((el) => {
+    const rect = el.closest('.container').getBoundingClientRect();
+    return { height: rect.height, width: rect.width };
+  });
+  assert.equal(width, preview.width);
+  assert(
+    Math.abs(height - preview.height) <= maxShift,
+    `${tab} resized from ${preview.height} to ${height}`
+  );
+}
+
+// Direct links have no cached count or member permissions. Keep the initial
+// placeholders independent of the result, including when text wraps.
+async function checkDirectTripPreview(context, url, tab, expectedText) {
+  const page = await context.browser().newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    storageState: { cookies: await context.cookies(url), origins: [] },
+  });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const loading = page.locator('.trip-space .page-placeholder[data-immediate]:visible');
+  const content = page.getByText(expectedText, { exact: true }).first();
+  try {
+    const resume = await pauseActions(page, url);
+    let preview;
+    try {
+      await page.goto(url);
+      await page.locator('.trip-summary-placeholder').waitFor();
+      await loading.waitFor();
+      assert.equal(await page.locator('.trip-members-link').count(), 0);
+      assert.equal(await content.count(), 0);
+      assert.equal(await loading.locator('li').count(), tab === 'expenses' ? 1 : 0);
+      assert.equal(await loading.locator('[data-copy], .border-dashed').count(), 0);
+      if (tab === 'stats') await enlargeTripText(page);
+      assert(await loading.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      preview = await loading.boundingBox();
+    } finally {
+      await resume();
+    }
+    await loading.waitFor({ state: 'hidden' });
+    // Allow one line per block (summary and explanation at double size).
+    await checkLoadedPane(content, tab, preview, tab === 'stats' ? 96 : 24);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 // Open a cold tab without warming the offline test's own browser storage.
 // Hold the reads across the router handoff, then compare with the real pane.
 export async function checkShortTripPreview(context, origin, tripId, tab, expectedText) {
+  const base = `${origin}/trips/${tripId}`;
+  if (tab === 'stats' || tab === 'expenses') {
+    await checkDirectTripPreview(context, base + '/' + tab, tab, expectedText);
+  }
   const browser = context.browser();
   const page = await browser.newPage({
     viewport: { width: 804, height: 1748 },
@@ -235,7 +303,6 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
   });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const base = `${origin}/trips/${tripId}`;
   try {
     await page.clock.install();
     await page.goto(base + '/checklists');
@@ -277,16 +344,7 @@ export async function checkShortTripPreview(context, origin, tripId, tab, expect
       await resume();
     }
     const content = page.getByText(expectedText, { exact: true }).first();
-    await content.waitFor();
-    const { height, width } = await content.evaluate((el) => {
-      const rect = el.closest('.container').getBoundingClientRect();
-      return { height: rect.height, width: rect.width };
-    });
-    assert.equal(width, preview.width);
-    assert(
-      Math.abs(height - preview.height) <= 24,
-      `${tab} resized from ${preview.height} to ${height}`
-    );
+    await checkLoadedPane(content, tab, preview, 24);
     assert.equal(await page.locator('.trip-tab-pending').count(), 0);
     assert.deepEqual(errors, []);
   } finally {

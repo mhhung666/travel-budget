@@ -272,9 +272,22 @@ export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
           </div>
         )}
         {!layout ? (
-          <div className="space-y-3 rounded-xl border px-4 py-5">
-            <Skeleton className="h-6 w-2/5" />
-            <Skeleton className="h-5 w-2/3" />
+          <div className="space-y-1 rounded-xl border px-4 py-6 leading-6">
+            {/* Inline segments form one bar per wrapped line. Reserve less space for
+                Chinese without rendering any result text before the first read. */}
+            <div>
+              <span className="box-decoration-clone rounded bg-muted">
+                <span className="inline-block w-20 max-w-full" />
+                <span className="inline-block w-16 max-w-full" />
+              </span>
+            </div>
+            <div>
+              <span className="box-decoration-clone rounded bg-muted">
+                {[0, 1, 2, 3, 4, 5].map((part) => (
+                  <span key={part} className="inline-block w-12 max-w-full [&:lang(zh)]:w-8" />
+                ))}
+              </span>
+            </div>
           </div>
         ) : layout.kind === 'empty' ? (
           <div className="space-y-1 rounded-xl border border-dashed px-4 py-6 text-center [overflow-wrap:anywhere]">
