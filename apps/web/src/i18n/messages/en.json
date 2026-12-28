@@ -599,6 +599,7 @@
       "approvalRequired": "Approve the request in your current inbox first, then enter the code from your new inbox.",
       "haveCode": "I already have a code",
       "resendWait": "You can send again in {seconds} s.",
+      "verifyWait": "You can confirm the change again in {seconds} s.",
       "invalidAddress": "Enter a valid email address.",
       "title": "New email address",
       "current": "Current email: {email}",

@@ -119,6 +119,26 @@ it('shows private current email and target-bound code with iOS autofill; send wa
   (find(tree, 'email-confirm').props.onPress as () => void)();
   expect(h.confirm).toHaveBeenCalledOnce();
 });
+it('explains the confirmation wait and blocks the keyboard as well as the button until it expires', () => {
+  h.state.verifyUntil = Date.now() + 2100;
+  const tree = render();
+  expect(
+    nodes(tree).some((item) => item.props.children === 'emailChangeConfirm · accountWait 3 seconds')
+  ).toBe(true);
+  expect(find(tree, 'email-confirm').props.disabled).toBe(true);
+  expect(find(tree, 'email-send').props.disabled).toBe(false);
+  (find(tree, 'email-code').props.onSubmitEditing as () => void)();
+  expect(h.confirm).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(3000);
+  const ready = render();
+  expect(nodes(ready).some((item) => String(item.props.children).includes('accountWait'))).toBe(
+    false
+  );
+  expect(find(ready, 'email-confirm').props.disabled).toBe(false);
+  expect(h.confirm).not.toHaveBeenCalled();
+  (find(ready, 'email-code').props.onSubmitEditing as () => void)();
+  expect(h.confirm).toHaveBeenCalledOnce();
+});
 it('unknown and offline lock write actions but keep explicit result lookup visible', () => {
   h.state.uncertain = true;
   const tree = render();

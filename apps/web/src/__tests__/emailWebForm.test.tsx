@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ send: vi.fn(), confirm: vi.fn(), cancel: vi.fn(), read: vi.fn() }));
 vi.mock('@/actions', () => ({
@@ -81,6 +81,55 @@ it('a send limit permits verification and cancellation, but never cancels an in-
   expect(h.cancel).toHaveBeenCalledExactlyOnceWith('alice');
   expect(h.send).toHaveBeenCalledOnce();
 });
+it('counts down confirmation independently and never replays a code when the wait ends', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  try {
+    h.confirm.mockResolvedValueOnce({
+      success: false,
+      code: 'RATE_LIMITED',
+      error: 'RATE_LIMITED',
+      retryAfter: 3,
+    });
+    render(
+      <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
+    );
+    fill();
+    fireEvent.click(screen.getByText('email.haveCode'));
+    const code = screen.getByLabelText('email.code');
+    const confirm = screen.getByText('email.verifyButton');
+    const resend = screen.getByText('email.resend');
+    fireEvent.change(code, { target: { value: '012345' } });
+    await act(async () => {
+      fireEvent.click(confirm);
+    });
+    expect(screen.getByText('email.verifyWait')).toBeInTheDocument();
+    expect(resend).toBeEnabled();
+    expect(code).toHaveValue('');
+    await act(async () => {
+      fireEvent.click(resend);
+    });
+    fireEvent.change(code, { target: { value: '002345' } });
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(confirm).toBeDisabled();
+    expect(resend).toBeDisabled();
+    fireEvent.submit(code.closest('form')!);
+    expect(h.confirm).toHaveBeenCalledOnce();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.queryByText('email.verifyWait')).toBeNull();
+    expect(screen.getByText('email.resendWait')).toBeInTheDocument();
+    expect(confirm).toBeEnabled();
+    expect(h.confirm).toHaveBeenCalledOnce();
+    expect(h.send).toHaveBeenCalledOnce();
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
 it('unknown send freezes writes, displays no private exception; explicit profile read allows a user decision', async () => {
   h.send.mockRejectedValue(new Error('private code 123456'));
   h.read.mockResolvedValue({ success: true, data: { id: 'alice', email: 'old@example.com' } });

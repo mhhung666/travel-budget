@@ -93,6 +93,9 @@ function EmailForm() {
       {sendWait && !!state.email && !state.uncertain && (
         <Notice announce="none">{`${t.emailChangeResend} · ${t.accountWait} ${Math.ceil((state.sendUntil - now) / 1000)} ${t.seconds}`}</Notice>
       )}
+      {verifyWait && state.stage === 'verify' && !state.uncertain && (
+        <Notice announce="none">{`${t.emailChangeConfirm} · ${t.accountWait} ${Math.ceil((state.verifyUntil - now) / 1000)} ${t.seconds}`}</Notice>
+      )}
       {state.profile && (
         <Card>
           <DetailRow label={t.emailChangeCurrentLabel} value={state.profile.email} />
@@ -127,7 +130,7 @@ function EmailForm() {
               maxLength={6}
               returnKeyType="done"
               onSubmitEditing={() => {
-                if (!blocked) void changer.confirm();
+                if (!blocked && !verifyWait) void changer.confirm();
               }}
             />
           )}

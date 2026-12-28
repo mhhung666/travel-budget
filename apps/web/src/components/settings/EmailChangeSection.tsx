@@ -256,6 +256,11 @@ export function EmailChangeSection({
           {t('email.resendWait', { seconds: Math.ceil((sendUntil - now) / 1000) })}
         </p>
       )}
+      {!unknown && stage && now < verifyUntil && (
+        <p className="text-sm text-muted-foreground">
+          {t('email.verifyWait', { seconds: Math.ceil((verifyUntil - now) / 1000) })}
+        </p>
+      )}
     </form>
   );
 }

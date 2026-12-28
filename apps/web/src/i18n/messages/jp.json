@@ -599,6 +599,7 @@
       "approvalRequired": "先に現在のアドレスに届いたリンクから承認し、新しいアドレスに届いたコードを入力してください。",
       "haveCode": "コードを受け取り済み",
       "resendWait": "あと{seconds}秒で再送できます。",
+      "verifyWait": "{seconds} 秒後にもう一度変更を確認できます。",
       "invalidAddress": "正しいメールアドレスを入力してください。",
       "title": "新しいメールアドレス",
       "current": "現在のアドレス：{email}",

@@ -599,6 +599,7 @@
       "approvalRequired": "請先在原信箱的信件中核准這次變更，再輸入新信箱的驗證碼。",
       "haveCode": "我已收到驗證碼",
       "resendWait": "{seconds} 秒後可再寄送",
+      "verifyWait": "{seconds} 秒後可再確認變更",
       "invalidAddress": "請輸入有效的電子信箱。",
       "title": "新信箱",
       "current": "目前信箱：{email}",

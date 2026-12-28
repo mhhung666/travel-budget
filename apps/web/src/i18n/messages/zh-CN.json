@@ -599,6 +599,7 @@
       "approvalRequired": "请先在原邮箱的邮件中批准本次更改，再输入新邮箱的验证码。",
       "haveCode": "我已收到验证码",
       "resendWait": "{seconds} 秒后可以再次发送",
+      "verifyWait": "{seconds} 秒后可再次确认更改",
       "invalidAddress": "请输入有效的邮箱。",
       "title": "新邮箱",
       "current": "目前邮箱：{email}",
