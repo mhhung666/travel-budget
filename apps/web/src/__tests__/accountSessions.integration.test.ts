@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
+import { SignJWT } from 'jose';
+import { up, down } from '../../migrations/20261228223000-account-sessions.js';
 import mongoose from 'mongoose';
 import { NextRequest } from 'next/server';
 import { User } from '@/models/User';
@@ -69,6 +71,7 @@ describe.skipIf(!uri || !allowed)('Web management of individual logins', () => {
     expect(await db().listCollections().toArray()).toHaveLength(0);
     await db().createCollection('verification_owner');
     owned = true;
+    await up(db());
     hash = await bcrypt.hash(password, 4);
   });
   afterAll(async () => {
@@ -97,6 +100,52 @@ describe.skipIf(!uri || !allowed)('Web management of individual logins', () => {
     await browser(owner);
     original = h.cookie;
     mobile = await loginMobile('member', password);
+  });
+
+  it('preserves live and revoked logins and the original App TTL across index rollback', async () => {
+    await MobileSession.createIndexes();
+    const revoked = await browser(owner);
+    const revokedCookie = h.cookie;
+    h.cookie = original;
+    const target = (await list()).find((row) => row.kind === 'web' && row.handle)!;
+    expect((await revokeAccountSession(input(target.handle), owner)).success).toBe(true);
+    const web = db().collection('websessions');
+    const app = db().collection('mobilesessions');
+    await up(db());
+    const owners = { user: 1, revokedAt: 1, expiresAt: 1 };
+    expect(await web.indexes()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'web_session_owner', key: owners }),
+        expect.objectContaining({
+          name: 'web_session_expiry',
+          key: { expiresAt: 1 },
+          expireAfterSeconds: 0,
+        }),
+      ])
+    );
+    expect(await app.indexes()).toContainEqual(
+      expect.objectContaining({ name: 'mobile_session_owner', key: owners })
+    );
+    await down(db());
+    await down(db());
+    expect((await web.indexes()).map((index) => index.name)).toEqual(['_id_']);
+    expect(await app.indexExists('mobile_session_owner')).toBe(false);
+    expect(await app.indexExists('mobile_session_expiry')).toBe(true);
+    expect((await WebSession.findById(revoked.jti))?.revokedAt).toBeInstanceOf(Date);
+    expect(await list()).toHaveLength(2);
+    await up(db());
+    h.cookie = revokedCookie;
+    expect(await getSession()).toBeNull();
+    expect((await native(mobile.accessToken)).id).toBe(owner);
+  });
+
+  it('refuses a signed but undated cookie without enrolling a login', async () => {
+    h.cookie = await new SignJWT({ userId: owner, username: 'member' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(h.secret));
+    expect(await getSession()).toBeNull();
+    expect(await WebSession.countDocuments({ user: owner })).toBe(1);
   });
 
   it('lists this login first, exposes only coarse labels, and scopes actions to owner and caller', async () => {

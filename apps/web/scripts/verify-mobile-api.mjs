@@ -4163,12 +4163,15 @@ try {
   await refresh(changed, 401);
   await db.collection('users').updateOne({ _id: users[0]._id }, { $set: { password: hash } });
   pass('database expiry and password change invalidate access and refresh');
+  // Match the signed Web cookie issued before per-login IDs were added.
+  // Its issuance time is required to register it without extending its lifetime.
   const webToken = await new SignJWT({
     userId: users[0]._id.toString(),
     username: users[0].username,
     expiresAt: new Date(Date.now() + 3600000).toISOString(),
   })
     .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
     .setExpirationTime('1h')
     .sign(new TextEncoder().encode(jwtSecret));
   const loggedOut = await login();
@@ -4196,7 +4199,11 @@ try {
     new URL((await webRedirect(webToken)).headers.get('location'), origin).pathname,
     '/trips'
   );
-  pass('mobile logout and Web cookie isolation');
+  assert.equal(
+    await db.collection('websessions').countDocuments({ user: users[0]._id, revokedAt: null }),
+    1
+  );
+  pass('mobile logout and Web cookie isolation with one legacy Web session');
   for (let i = 0; i < 10; i++)
     await request('/auth/login', {
       body: { username: 'mobile-rate', password: 'wrong' },
