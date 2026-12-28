@@ -214,6 +214,89 @@ it('removes the cancellation action on expiry without automatically sending anyt
   }
 });
 
+it.each([null, { ...pending, reference: 'newer' }])(
+  'retires a stale cancellation on return without adopting an unseen request (%j)',
+  async (next) => {
+    h.read.mockResolvedValueOnce({
+      success: true,
+      data: { id: 'alice', email: 'old@example.com', pendingEmailChange: next },
+    });
+    render(
+      <EmailChangeSection
+        accountId="alice"
+        currentEmail="old@example.com"
+        initialPending={pending}
+        onCurrent={vi.fn()}
+      />
+    );
+    expect(screen.getByText('email.cancel')).toBeEnabled();
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(h.read).toHaveBeenCalledExactlyOnceWith('alice', true);
+    expect(screen.queryByText('email.cancel')).toBeNull();
+    expect(screen.getByText('email.stale')).toBeVisible();
+    expect(screen.getByText('email.readCurrent')).toBeEnabled();
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.confirm).not.toHaveBeenCalled();
+  }
+);
+
+it('keeps the unsent code after mailbox approval and makes no read with no pending change', async () => {
+  const view = render(
+    <EmailChangeSection accountId="alice" currentEmail="old@example.com" onCurrent={vi.fn()} />
+  );
+  fireEvent(document, new Event('visibilitychange'));
+  expect(h.read).not.toHaveBeenCalled();
+  fill();
+  fireEvent.click(screen.getByText('email.sendCode'));
+  const field = await screen.findByLabelText('email.code');
+  fireEvent.change(field, { target: { value: '123456' } });
+  h.read.mockResolvedValueOnce({
+    success: true,
+    data: { id: 'alice', email: 'old@example.com', pendingEmailChange: pending },
+  });
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(h.read).toHaveBeenCalledOnce();
+  expect(field).toHaveValue('123456');
+  expect(screen.getByText('email.cancel')).toBeEnabled();
+  expect(h.confirm).not.toHaveBeenCalled();
+  view.unmount();
+  fireEvent(document, new Event('visibilitychange'));
+  expect(h.read).toHaveBeenCalledOnce();
+});
+
+it('does not replace a successful resend with a late read of the previous request', async () => {
+  const old = Promise.withResolvers<unknown>();
+  h.read.mockReturnValueOnce(old.promise);
+  render(
+    <EmailChangeSection
+      accountId="alice"
+      currentEmail="old@example.com"
+      initialPending={{ ...pending, reference: 'old' }}
+      onCurrent={vi.fn()}
+    />
+  );
+  fill();
+  fireEvent(document, new Event('visibilitychange'));
+  expect(h.read).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByText('email.sendCode'));
+  await screen.findByLabelText('email.code');
+  await act(async () =>
+    old.resolve({
+      success: true,
+      data: { id: 'alice', email: 'old@example.com', pendingEmailChange: null },
+    })
+  );
+  fireEvent.click(screen.getByText('email.cancel'));
+  await screen.findByText('email.cancelled');
+  expect(h.cancel).toHaveBeenCalledExactlyOnceWith('alice', 'issued');
+  expect(h.send).toHaveBeenCalledOnce();
+});
+
 it('a fresh empty form can explicitly cancel server codes after losing local form state', async () => {
   render(
     <EmailChangeSection

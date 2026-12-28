@@ -56,6 +56,39 @@ export function EmailChangeSection({
       active.current = false;
     };
   }, []);
+  // An inbox link or another device may have cancelled or replaced the request.
+  // On return, only retire an old reference. Adopting another one requires an
+  // explicit read so the old form can never silently cancel the new request.
+  const reference = pending?.reference;
+  useEffect(() => {
+    if (!reference || busy || unknown) return;
+    let revision = 0;
+    async function recheck() {
+      const read = ++revision;
+      if (document.hidden || !navigator.onLine || lock.current) return;
+      try {
+        const result = await getCurrentUser(accountId, true);
+        if (read !== revision || lock.current) return;
+        checkTabAccount(result);
+        if (!result.success || result.data?.id !== accountId) return;
+        if (result.data.pendingEmailChange?.reference !== reference) {
+          setPending(null);
+          setCode('');
+          setUnknown(true);
+          setMessage(t('email.stale'));
+        }
+      } catch {
+        // A transient network failure doesn't establish cancellation. The
+        // original reference and expiry remain enforced by the server.
+      }
+    }
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      revision++;
+      document.removeEventListener('visibilitychange', recheck);
+    };
+  }, [accountId, busy, reference, t, unknown]);
+
   const deadline = Math.max(sendUntil, verifyUntil);
   useEffect(() => {
     if (deadline <= Date.now()) return;
