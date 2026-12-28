@@ -57,9 +57,10 @@ export function useCurrentUser(enabled = true, { refreshPreference = false } = {
 }
 
 /** The current user's trips. Failures must not masquerade as an empty list. */
-export function useTrips(enabled = true) {
+export function useTrips(enabled = true, { refreshOnFocus = false } = {}) {
   return useQuery({
     ...tripListQuery,
+    ...(refreshOnFocus && { refetchOnWindowFocus: true }),
     enabled,
   });
 }

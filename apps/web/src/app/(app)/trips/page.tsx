@@ -91,7 +91,7 @@ export default function TripsPage() {
       mounted.current = false;
     };
   }, []);
-  const tripsQuery = useTrips();
+  const tripsQuery = useTrips(true, { refreshOnFocus: true });
   const { data: trips = [] } = tripsQuery;
   const hydrated = useHydrated();
   const { archive, unarchive } = useTripArchiveMutations();

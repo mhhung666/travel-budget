@@ -20,6 +20,7 @@ vi.mock('@/models', () => {
     StayRecord: {},
   };
 });
+import { getLedgerTrips } from '@/actions/trip.actions';
 import { getLedgerStats, getLedgerStatsExpensePage } from '@/actions/stats.actions';
 import { getLedgerYearInReview } from '@/actions/wrapped.actions';
 import { getLedgerExpenses } from '@/actions/expense.actions';
@@ -38,6 +39,18 @@ it.each([getLedgerStats, getLedgerStatsExpensePage, getLedgerYearInReview])(
     });
   }
 );
+it('rejects a mismatched trip-list owner before reading any trips', async () => {
+  for (const owner of ['', 'b'.repeat(24)]) {
+    expect(await getLedgerTrips(owner)).toEqual({
+      success: false,
+      code: 'UNAUTHORIZED',
+      error: 'ACCOUNT_CHANGED',
+    });
+  }
+  expect(h.trips).not.toHaveBeenCalled();
+  expect(h.find).not.toHaveBeenCalled();
+});
+
 it.each([getLedgerStats, getLedgerStatsExpensePage])(
   'does not return a different login’s report or expense page to an old tab',
   async (read) => {

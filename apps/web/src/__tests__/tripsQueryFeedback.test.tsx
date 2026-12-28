@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { bindQueryAccount } from '@/components/providers/PrivateScope';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TripWithMembers } from '@/types';
@@ -242,6 +243,38 @@ describe('trip list query feedback', () => {
     await screen.findByText('queryRefreshFailed');
     expect(screen.getByText('empty-trips')).toBeInTheDocument();
     expect(screen.queryByText('queryLoadFailed')).not.toBeInTheDocument();
+  });
+
+  it('revalidates a stale list on return using the account of the original document', async () => {
+    bindQueryAccount(client, 'user:original');
+    client.setDefaultOptions({
+      queries: { retry: false, staleTime: 30000, refetchOnWindowFocus: false },
+    });
+    client.setQueryData(tripKeys.list, [{ id: 'trip', name: 'Earlier', archived_at: null }]);
+    mocks.getTrips.mockResolvedValueOnce({
+      success: false,
+      error: 'ACCOUNT_CHANGED',
+      code: 'UNAUTHORIZED',
+    });
+    mount();
+    expect(screen.getByText('Earlier')).toBeVisible();
+    try {
+      await act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      expect(mocks.getTrips).not.toHaveBeenCalled();
+      await act(async () => {
+        focusManager.setFocused(false);
+        await client.invalidateQueries({ queryKey: tripKeys.list, refetchType: 'none' });
+        focusManager.setFocused(true);
+      });
+      await screen.findByText('queryLoadFailed');
+      expect(mocks.getTrips).toHaveBeenCalledExactlyOnceWith('original');
+      expect(screen.queryByText('Earlier')).toBeNull();
+    } finally {
+      focusManager.setFocused(undefined);
+    }
   });
 
   it('does not fetch disabled trips, then fetches when enabled', async () => {

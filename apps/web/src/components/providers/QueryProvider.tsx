@@ -32,7 +32,7 @@ import { clearWebTickets } from '@/lib/ticketStorage';
 import { onSessionChange } from '@/lib/sessionChange';
 import { ROUTES } from '@/constants/routes';
 import { SessionChanged } from './SessionChanged';
-import { PrivateScopeContext } from './PrivateScope';
+import { bindQueryAccount, PrivateScopeContext } from './PrivateScope';
 import { clearSessionResponseCaches } from '@/lib/sessionCaches';
 import { clearTripAccessModes, TripNotFoundError } from '@/hooks/queries/fetcher';
 
@@ -135,6 +135,7 @@ export function QueryProvider({
         },
       },
     });
+    bindQueryAccount(client, cacheScope);
     // Re-supply the create-expense mutationFn so paused mutations restored from
     // IndexedDB after a reload can be resumed (ROADMAP #5 Phase 2).
     registerOfflineMutationDefaults(client);

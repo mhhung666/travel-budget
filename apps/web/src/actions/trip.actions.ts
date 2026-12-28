@@ -21,6 +21,7 @@ import {
   type CreateTripInput,
   type UpdateTripInput,
 } from '@/lib/validation';
+import { accountMismatch } from './accountScope';
 import { withLedgerAuth as withAuth } from './withAuth';
 import type { ActionResult } from './types';
 import type { Trip, TripWithMembers } from '@/types';
@@ -41,7 +42,9 @@ type LeanTrip = TripDoc & { _id: { toString(): string }; createdAt: Date };
  * Get all trips for the current user
  */
 export const getLedgerTrips = withAuth(
-  async (session): Promise<ActionResult<TripWithMembers[]>> => {
+  async (session, expectedAccount?: string): Promise<ActionResult<TripWithMembers[]>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       const formattedTrips = await readMemberTrips(session.userId);
       return { success: true, data: formattedTrips };

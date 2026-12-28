@@ -1,4 +1,5 @@
-import { onlineManager, type QueryClient } from '@tanstack/react-query';
+import { expectedQueryAccount } from '@/components/providers/PrivateScope';
+import { onlineManager, type QueryClient, type QueryFunctionContext } from '@tanstack/react-query';
 import { getTrips } from '@/actions';
 import { unwrapActionResult } from '@/lib/actionQuery';
 import { requireWebLedger } from '@/lib/webLedger';
@@ -8,8 +9,8 @@ import { discardTripLanding } from './landingBootstrap';
 
 export const tripListQuery = {
   queryKey: tripKeys.list,
-  queryFn: async (): Promise<TripWithMembers[]> =>
-    requireWebLedger(unwrapActionResult(await getTrips())),
+  queryFn: async ({ client }: QueryFunctionContext): Promise<TripWithMembers[]> =>
+    requireWebLedger(unwrapActionResult(await getTrips(expectedQueryAccount(client)))),
 };
 
 /** Publish the server-confirmed edit before the dialog closes. A shell and a
