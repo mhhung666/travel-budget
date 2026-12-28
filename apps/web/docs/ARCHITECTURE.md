@@ -51,9 +51,9 @@ Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/rou
 
 回應一律 `no-store`。完成 Cookie 變更回空白 `204`，避免導向時 WebKit 中斷頁面串流。註冊後若帳號版本已變更或無法建立 Cookie，保留新帳號、嘗試清除舊 Cookie 並回空白 `201`，表單保留回跳目標並提示重新登入。登出立即移除私人畫面，清理結束後完整換頁，讓 Service Worker 取得離線重開需要的 HTML。[登入與離線驗收](../../../docs/DEVELOPMENT.md#契約與驗證)涵蓋這條流程。
 
-同一瀏覽器的分頁共用 Cookie。帳號、個人統計、通知與設定操作會帶上原分頁的帳號，伺服器核對目前登入，不符即拒絕。這個值只能阻止操作，不能授權。登出可帶 `expectedAccount` 核對已驗簽的 Cookie，不需連資料庫。舊的登出請求格式仍可用。
+同一瀏覽器的分頁共用 Cookie。旅行清單、帳號、個人統計、通知與設定操作會帶上原分頁的帳號，伺服器核對目前登入，不符即拒絕。這個值只能阻止操作，不能授權。登出可帶 `expectedAccount` 核對已驗簽的 Cookie，保留舊請求格式。符合時先移除 Cookie，再嘗試撤銷這次登入。若資料庫無法連線，仍可在本機登出，伺服器會記錄警告，其他已持有該 Cookie 的副本仍可能有效。
 
-「我的」只在使用者點選後才載入 `/settings/assistants`，避免切頁或登出時 WebKit 中斷私人授權頁的背景請求。助理頁仍只走網路，其他設定連結保留原本的預載行為。
+「我的」只在使用者點選後才載入 `/settings/assistants` 和 `/settings/sessions`，避免切頁或登出時 WebKit 中斷私人頁面的背景請求。這兩頁只走網路。工作階段清單不寫入持久化查詢。
 
 登入、註冊取得新登入、登出或改密碼成功後，Web 用短暫的 `storage` 事件通知其他分頁，不傳送帳號或憑證。已登入的舊分頁收到通知或帳號不符的回應時，隱藏內容並暫停同步，保留原帳號的待送資料。還原快取時若本人資料與分區不符，捨棄混用的讀取結果。原信箱核准頁的操作獨立於登入狀態。
 
@@ -94,6 +94,8 @@ Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/rou
 ## B2 Web 帳本與恢復
 
 旅程頁首、支出／四種分攤、本人預算、結算與部分還款均使用回應的 `ledger.baseCurrency`，包含 JPY 在內一律保留兩位帳本小數。匯率是每一單位原幣換得多少基準幣；原幣等於基準時固定 1。參考匯率共用後端日快照，Web 表單以 GET `/api/exchange-rates` 取得可由 SW 快取的公開快照，再復用共用純函式換算基準；日期不同或缺值不推導，快取保留公布日期，缺離線快取時顯示失敗。一般成員可記帳／代記還款與設定本人預算；幣別設定只供管理員修改，不能改建立時固定的基準。只修改支出說明／分類／日期時保留原額、原幣、完整匯率、分攤及附件／標籤／行程關聯。
+
+Web 跨旅行統計的無篩選摘要用[同一批資料](../src/lib/personalReport.ts)與匯率產生最新 20 筆本人明細，回傳前重查成員資格。依日期和 ID 排序，沿用帳號、成員範圍、期間、幣別及匯率截止點綁定的分頁游標。客戶端沿用原明細快取。已載入多頁時，若首批內容、總筆數或總額有變動，即使游標相同也從新首批接續。其他排序和篩選仍獨立查詢。Mobile 摘要格式不變。
 
 個人統計的預設報表以每筆本人分攤的換算值加總。指定 `baseCurrency` 的單一帳本查詢只列該單位，保留精確金額。旅行列表、跨旅行統計與年度回顧的子文件單位驗證按幣別批次查詢，每批固定兩次索引探查，仍逐一核對成員預算；年度回顧也檢查所有目前名冊成員的預算，任一單位與旅程基準不符便拒絕整頁帳務讀取，與 stats 相同。讀取 action 保留 LEDGER_DATA_INVALID 等帳本錯誤碼，不轉為可重試的 INTERNAL_ERROR。CSV／Markdown 欄位明示基準及原幣／匯率，JSON 支出匯出使用 `{ version: 2, ledger, expenses }`，空匯出也保留單位；結算輸出帶單位。年度回顧 PNG 依目前選取幣別輸出。既有 PDF 是行程閱讀器，沒有帳務金額，不新增帳務 PDF。結算與旅行統計首版只顯示基準，不換算成第三種幣別。
 
@@ -197,11 +199,19 @@ Web `getCurrentUser`／名稱版 `updateProfile` 與 Mobile `/api/v2/me/profile`
 
 `accountPassword.ts` 共用 Web `updateProfile` 密碼分支及 Mobile HTTP adapter：本人非虛擬、共用 password schema、獨立 HMAC rolling quota，bcrypt 驗證後以原 hash compare-and-swap 更新 hash／authVersion。版本缺值為 0，不需 migration；Web `getSession`／`getSessionFromRequest` 在 cookie 驗簽後讀目前帳號版本（`getSession` 以 cookie 為鍵套用單次請求 `React.cache` 去重，跨請求仍即時核對），撤銷／刪除／虛擬均拒絕。簽 cookie 核對已驗證 hash，避免登入競態；E2 reset 在原碼消耗交易內一併加版。Native 沿既有 credentialHash 授權，不更改 token issuer 或 DTO。
 
-普通 session 讀取不寫資料；DB 讀取失敗不放行。修改成功後 cookie 刪除失敗仍回已提交成功，版本核對才是撤銷權威。Web 表單明確成功／未知與重新登入、限流與防雙擊，未知不重送；流程沒有持久化密碼 journal。契約見 [M3a](../../mobile/docs/BACKEND_CONTRACT.md#m3a-本人修改密碼)。
+修改密碼成功後 cookie 刪除失敗仍回已提交成功，版本核對才是撤銷權威。Web 表單明確成功／未知與重新登入、限流與防雙擊，未知不重送；流程沒有持久化密碼 journal。契約見 [M3a](../../mobile/docs/BACKEND_CONTRACT.md#m3a-本人修改密碼)。
+
+### 個別登入撤銷
+
+新登入使用隨機 `jti` 對應 [WebSession](../src/models/WebSession.ts)，有效期沿用七天。[每次驗證](../src/lib/webSessionStore.ts)一併核對帳號、密碼版本和未撤銷的有效紀錄，缺少紀錄或資料庫失敗都不放行。舊簽章 Cookie 沒有 `jti`，第一次使用時以已驗簽的內容摘要登記，保留原期限和已撤銷狀態，之後一般查詢不寫入。
+
+[工作階段管理](../src/lib/accountSessions.ts)只列本人有效登入，以綁定目前登入的代碼選擇其他瀏覽器或 App。撤銷與修改密碼共用驗證次數限制。先在交易外核對密碼，再於快照交易重查密碼版本、憑證和兩筆登入，更新發起者及撤銷目標，避免互相撤銷都成功。撤銷不會清除離線資料，詳見[使用範圍](../../../docs/design/README.md#工作階段管理)。
+
+上線前核對目標資料庫並執行 `pnpm --filter @travel-budget/web migrate:status` 和 `pnpm --filter @travel-budget/web migrate:up`。這次的[索引遷移](../migrations/20261228223000-account-sessions.js)只建立登入清單查詢索引及 Web 到期清理索引，回退只移除這些索引。若回退應用程式，須保留個別登入的撤銷檢查。只核對帳號密碼版本的舊程式仍可能接受已撤銷、尚未到期的 Web Cookie。
 
 ## M3b 共用 Email 變更
 
-`accountEmail.ts` 共用[雙信箱驗證](../../../docs/design/README.md#密碼與換信箱)。Web 從登入 cookie、Mobile 從已驗證的 bearer 取得本人與密碼版本，交易內重新核對。原信箱核准頁 `/email-change` 從網址片段取出隨機憑證後立即移除片段，不載入分析工具，Service Worker 不快取該頁。預覽只讀，核准或取消須明確按下按鈕。連結無法登入，也無法單獨更改信箱。投遞、過期、取消和競態規則見 [M3b 契約](../../mobile/docs/BACKEND_CONTRACT.md#m3b-本人變更-email)。
+`accountEmail.ts` 共用[雙信箱驗證](../../../docs/design/README.md#密碼與換信箱)。Web 從登入 cookie、Mobile 從已驗證的 bearer 取得本人與密碼版本，交易內重新核對。原信箱核准頁 `/email-change` 從網址片段取出隨機憑證後立即移除片段，不載入分析工具，Service Worker 不快取該頁。預覽只讀，核准或取消須明確按下按鈕。連結無法登入，也無法單獨更改信箱。Web 只在未持久化的個人資料表單讀取待處理狀態，取消時在交易內核對該申請的識別碼，不回傳新信箱、驗證碼或核准憑證。投遞、過期、取消和競態規則見 [M3b 契約](../../mobile/docs/BACKEND_CONTRACT.md#m3b-本人變更-email)。
 
 換信箱需要 `RESEND_API_KEY`、`RESEND_FROM` 及受信任的 `APP_URL`。正式站使用 HTTPS origin，不含路徑或查詢參數，僅本機開發可用 loopback HTTP。請關閉安全郵件的點擊追蹤與連結改寫，保留網址片段。沿用 `users.email_ci_unique`、`emailchangecodes.user` 唯一索引及既有到期索引，不需新增 migration。切換後避免混用舊版寫入服務，未完成的舊申請須重寄。
 

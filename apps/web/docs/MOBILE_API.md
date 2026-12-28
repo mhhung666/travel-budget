@@ -42,7 +42,7 @@ G1c 另提供成員管理 context／角色、移除、本人退出及旅行刪�
 - Web Server Actions 與手機 HTTP handler 在後端共用 `credentials.ts`、`tripListRead.ts` 及既有權限／金額摘要；HTTP handler 不呼叫依賴 cookie 的 Server Action，手機 bundle 不匯入這些後端模組。
 - 手機 access JWT 15 分鐘、裝置 session 絕對期限 30 天；JWT key、issuer、audience 與 Web cookie 隔離。每次授權查詢 session 撤銷／期限與目前密碼 fingerprint。
 - refresh token 僅存雜湊，輪替採原子 compare-and-swap；有效舊 token 重放會撤銷該 session。原生端須合併併發 refresh，refresh 回應遺失時可能需要重新登入。
-- 登出使用 refresh token，因此 access token 過期仍能撤銷；登出不影響其他裝置或原有 Web cookie。密碼變更／重設會讓手機 session 失效。
+- 登出使用 refresh token，因此 access token 過期仍能撤銷；登出不影響其他裝置或原有 Web cookie。密碼變更／重設會讓手機 session 失效。本人也可透過 [Web 工作階段管理](../../../docs/design/README.md#工作階段管理)單獨撤銷一筆手機登入。access 與 refresh 都受既有 `revokedAt` 檢查約束，HTTP 格式不變。
 - 登入每帳號（於 Vercel 具備可信單一來源 IP 時為「帳號＋來源 IP」）每 15 分鐘時段最多 10 次，429 提供 Retry-After。此限制不是全面的流量防護；部署時仍沿用平台流量管理。
 - 旅行成員讀取介面只接受 bearer，拒絕 Web cookie 或 public share code。一般旅行摘要與帳務列表的白名單不含其他人的預算、分享碼或檔案 key；邀請與私人收據各有專用授權端點。`budgetTotal` 只屬於 viewer。
 - 日期為 `YYYY-MM-DD`，`date` query 表示手機當地日期。金額由現有服務算到分，以旅行的帳本基準幣別回傳；`myBalance` 正為應收、負為應付。
