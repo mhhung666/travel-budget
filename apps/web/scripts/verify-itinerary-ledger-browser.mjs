@@ -166,6 +166,63 @@ async function pauseActions(page, url) {
   };
 }
 
+// Open a cold tab without warming the offline test's own browser storage.
+// Hold the reads across the router handoff, then compare with the real pane.
+export async function checkShortTripPreview(context, origin, tripId, tab, expectedText) {
+  const browser = context.browser();
+  const page = await browser.newPage({
+    viewport: { width: 804, height: 1748 },
+    colorScheme: 'light',
+    storageState: { cookies: await context.cookies(origin), origins: [] },
+  });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const base = `${origin}/trips/${tripId}`;
+  try {
+    await page.clock.install();
+    await page.goto(base + '/checklists');
+    await page.locator('.trip-members-link').waitFor();
+    await page.locator('.trip-space .page-placeholder').waitFor({ state: 'hidden' });
+    await page.evaluate(() => document.fonts.ready);
+    const link = page.locator(`.trip-main-tabs a[href$="/${tab}"]`);
+    const loading = page.locator('.trip-space .page-placeholder[data-immediate]');
+    const measure = () =>
+      loading.evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        rows: el.querySelectorAll('li').length,
+      }));
+    const resume = await pauseActions(page, base + '/**');
+    let preview;
+    try {
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+      await link.press('Enter');
+      await link.locator('[role=status]').waitFor();
+      preview = await measure();
+      assert.equal(preview.rows, tab === 'expenses' ? 1 : 0);
+      await page.clock.resume();
+      await page.waitForURL(base + '/' + tab);
+      await link.locator('[role=status]').waitFor({ state: 'hidden' });
+      assert.equal(await link.getAttribute('aria-current'), 'page');
+      assert.deepEqual(await measure(), preview, `${tab} layout changed during navigation`);
+    } finally {
+      await resume();
+    }
+    const content = page.getByText(expectedText, { exact: true }).first();
+    await content.waitFor();
+    const height = await content.evaluate(
+      (el) => el.closest('.container').getBoundingClientRect().height
+    );
+    assert(
+      Math.abs(height - preview.height) <= 24,
+      `${tab} resized from ${preview.height} to ${height}`
+    );
+    assert.equal(await page.locator('.trip-tab-pending').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkMissingTrip(page, origin, messages) {
   const missing = 'unlisted';
   let reads = 0;

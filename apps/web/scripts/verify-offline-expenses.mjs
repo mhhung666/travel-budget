@@ -12,7 +12,10 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { SignJWT } from 'jose';
 import { verifyWebLedgerBrowser } from './verify-web-ledger-browser.mjs';
-import { verifyItineraryLedgerBrowser } from './verify-itinerary-ledger-browser.mjs';
+import {
+  checkShortTripPreview,
+  verifyItineraryLedgerBrowser,
+} from './verify-itinerary-ledger-browser.mjs';
 import { up as migrateRequests } from '../migrations/20260912160000-expense-create-requests.js';
 
 const exec = promisify(execFile);
@@ -429,6 +432,7 @@ try {
     await page.locator('button[form="expense-form"]:not([value="another"])').click();
     await page.locator('#expense-description').waitFor({ state: 'hidden' });
   }
+  await checkShortTripPreview(context, origin, tripId, 'stats', 'No expenses on this trip yet');
   await page.goto(expensesUrl);
   await page
     .getByRole('button', { name: /^(Add Expense|Add your first expense)$/ })
@@ -495,6 +499,10 @@ try {
     'Journal did not acknowledge success'
   );
   pass('real IndexedDB + SW: immediate and repeated offline reload, then exactly one write');
+  await checkShortTripPreview(context, origin, tripId, 'expenses', 'offline-reload');
+  pass(
+    'Empty analysis and one-expense previews retain their size through navigation and first read'
+  );
 
   // Receipt lookup and write carry the same body. Target the compiled writer explicitly.
   const actions = JSON.parse(await readFile('.next/server/server-reference-manifest.json', 'utf8'));
