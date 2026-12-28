@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import { createContext, useContext } from 'react';
 import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -50,6 +51,12 @@ vi.mock('@/hooks/queries', () => ({
     markAllRead: { reset: vi.fn() },
   }),
 }));
+const linkState = vi.hoisted(() => ({ pendingHref: '' }));
+const LinkHref = createContext<string | undefined>(undefined);
+vi.mock('next/link', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/link')>()),
+  useLinkStatus: () => ({ pending: useContext(LinkHref) === linkState.pendingHref }),
+}));
 vi.mock('@/i18n/navigation', () => ({
   Link: ({
     children,
@@ -57,7 +64,9 @@ vi.mock('@/i18n/navigation', () => ({
     onNavigate: _onNavigate,
     ...props
   }: React.ComponentProps<'a'> & { prefetch?: boolean; onNavigate?: () => void }) => (
-    <a {...props}>{children}</a>
+    <LinkHref.Provider value={props.href}>
+      <a {...props}>{children}</a>
+    </LinkHref.Provider>
   ),
   usePathname: vi.fn(() => '/trips/t1'),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -248,15 +257,16 @@ function renderMemberShell(
       budgetDialog: useDialog(),
     } as unknown as ReturnType<typeof useTripSpace>;
   });
-  const view = render(
+  const shell = () => (
     <QueryClientProvider client={queryClient}>
       <TripSpaceShell tripId="t1">
         <ActivityTrigger />
       </TripSpaceShell>
     </QueryClientProvider>
   );
+  const view = render(shell());
 
-  return { view, queryClient };
+  return { view, queryClient, refresh: () => view.rerender(shell()) };
 }
 
 it.each([
@@ -326,12 +336,39 @@ it.each([
   }
 );
 
+it('stops announcing a cached analysis link when superseded or already on screen', () => {
+  const navigation = vi.spyOn(tripNavigation, 'useTripTabNavigation');
+  const idle = { navigate: vi.fn(), pendingHref: undefined };
+  navigation.mockReturnValue(idle);
+  linkState.pendingHref = '/trips/t1/stats';
+  const { view, queryClient, refresh } = renderMemberShell(true);
+  try {
+    const analysis = screen.getByRole('link', { name: 'tabs.spendingAnalysis' });
+    expect(analysis.querySelector('[role="status"]')).toHaveTextContent('opening');
+    navigation.mockReturnValue({ ...idle, pendingHref: '/trips/t1/expenses' });
+    refresh();
+    expect(analysis.querySelector('[role="status"]')).toBeNull();
+    expect(view.container.querySelectorAll('.trip-tab-pending')).toHaveLength(1);
+    navigation.mockReturnValue(idle);
+    vi.mocked(usePathname).mockReturnValue(linkState.pendingHref);
+    refresh();
+    expect(analysis).toHaveAttribute('aria-current', 'page');
+    expect(view.container.querySelector('.trip-tab-pending')).toBeNull();
+  } finally {
+    view.unmount();
+    queryClient.clear();
+    navigation.mockRestore();
+    linkState.pendingHref = '';
+    vi.mocked(usePathname).mockReturnValue('/trips/t1');
+  }
+});
+
 it.each(['stats', 'settlement', 'expenses', 'album', 'checklists', 'notes'])(
   'immediately previews the requested %s pane without unmounting the previous one',
   (tab) => {
     const navigation = vi.spyOn(tripNavigation, 'useTripTabNavigation');
     navigation.mockReturnValue({ navigate: vi.fn(), pendingHref: '/trips/t1/' + tab });
-    const { view, queryClient } = renderMemberShell(true, true, 1);
+    const { view, queryClient, refresh } = renderMemberShell(true, true, 1);
     try {
       expect(!!view.container.querySelector('.trip-summary')).toBe(tab !== 'stats');
       const previous = screen.getByText('Record Tokyo');
@@ -347,13 +384,7 @@ it.each(['stats', 'settlement', 'expenses', 'album', 'checklists', 'notes'])(
       );
 
       navigation.mockReturnValue({ navigate: vi.fn(), pendingHref: undefined });
-      view.rerender(
-        <QueryClientProvider client={queryClient}>
-          <TripSpaceShell tripId="t1">
-            <ActivityTrigger />
-          </TripSpaceShell>
-        </QueryClientProvider>
-      );
+      refresh();
       expect(view.container.querySelector('.page-placeholder')).toBeNull();
       expect(view.container.querySelector('.trip-summary')).toBeVisible();
       expect(screen.getByText('Record Tokyo')).toBe(previous);

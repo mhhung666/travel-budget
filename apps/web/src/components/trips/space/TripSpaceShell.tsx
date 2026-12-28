@@ -81,7 +81,7 @@ function useBottomControls() {
 
 // The pending label and the link must occupy the same slot before and after authorization.
 const tabClass =
-  'relative flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 py-[4px] text-center text-sm font-medium [overflow-wrap:anywhere] md:px-4';
+  'relative flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 py-[6px] text-center text-sm font-medium transition-none [overflow-wrap:anywhere] md:px-4';
 
 // Two 20px lines plus vertical padding fit without shifting the first row of content.
 const summaryRow =
@@ -95,7 +95,7 @@ function PendingLink({ preparing, label }: { preparing: boolean; label: string }
   return (
     <span
       role="status"
-      className="trip-tab-pending pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
+      className="trip-tab-pending pointer-events-none absolute bottom-[2px] left-1/2 -translate-x-1/2"
     >
       <span aria-hidden className="flex gap-[3px] motion-safe:animate-pulse">
         {[0, 1, 2].map((dot) => (
@@ -169,6 +169,12 @@ export function TripSpaceShell({
       : undefined;
   const title = mounted && trip ? trip.name : openingName;
   const { navigate, pendingHref } = useTripTabNavigation(tripId, pathname, isMember);
+  // Link can still report a transition on a repeat click or after the page
+  // has arrived. Only the new destination may announce that it is opening.
+  function pendingIndicator(href: string, label: string, current: boolean) {
+    if (current || (pendingHref && pendingHref !== href)) return null;
+    return <PendingLink preparing={pendingHref === href} label={label} />;
+  }
   const personal = usePersonalBudget(
     isMember && !shellQuery.isError ? trip : undefined,
     shellQuery.dataUpdatedAt
@@ -497,11 +503,11 @@ export function TripSpaceShell({
                       title={tTrip('tabs.notes')}
                       aria-label={tTrip('tabs.notes')}
                       aria-current={pathname === notes ? 'page' : undefined}
-                      className="trip-notes-link relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-1 text-sm font-medium text-[var(--ticket)] hover:bg-muted aria-[current=page]:bg-primary/10"
+                      className="trip-notes-link relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-1 text-sm font-medium text-[var(--ticket)] transition-none hover:bg-muted aria-[current=page]:bg-primary/10"
                     >
                       <NotebookPen aria-hidden className="size-5 shrink-0" />
                       <span>{tTrip('tabs.notes')}</span>
-                      <PendingLink preparing={pendingHref === notes} label={tTrip('tabs.notes')} />
+                      {pendingIndicator(notes, tTrip('tabs.notes'), pathname === notes)}
                     </Link>
                   )}
                   {isMember && !desktop ? <NotificationBell renderMenu={moreMenu} /> : moreMenu()}
@@ -534,6 +540,7 @@ export function TripSpaceShell({
                       key={tab.href}
                       href={tab.href}
                       onNavigate={(event) => navigate(event, tab.href)}
+                      aria-label={tab.label}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
                         tabClass,
@@ -543,7 +550,7 @@ export function TripSpaceShell({
                       )}
                     >
                       {tab.label}
-                      <PendingLink preparing={pendingHref === tab.href} label={tab.label} />
+                      {pendingIndicator(tab.href, tab.label, active)}
                     </Link>
                   );
                 })}

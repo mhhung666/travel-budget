@@ -776,7 +776,18 @@ html {
   );
 }
 
-/* The current underline stays with the visible pane until navigation commits. */
+/* Keep aria-current on the committed URL. Move the visual selection with the
+ * dots for both a cold preview and a Link transition, including cancellation. */
+.trip-space-header:has(.trip-tab-pending) a[aria-current='page'] {
+  border-bottom-color: transparent;
+  background-color: transparent;
+  color: hsl(var(--muted-foreground));
+}
+
+.trip-main-tabs a:has(> .trip-tab-pending) {
+  border-bottom-color: hsl(var(--primary));
+}
+
 .trip-space-header a:has(> .trip-tab-pending) {
   background-color: hsl(var(--primary) / 0.15);
   color: var(--ticket);

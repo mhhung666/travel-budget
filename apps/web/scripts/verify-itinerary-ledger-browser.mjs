@@ -325,15 +325,14 @@ async function checkPendingSettlement(page) {
   await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
   await tab.scrollIntoViewIfNeeded();
   const before = await tab.boundingBox();
-  const background = () =>
-    tab.evaluate(async (el) => {
-      // Even reduced motion can leave a short CSS transition on the link.
-      await Promise.all(el.getAnimations().map((animation) => animation.finished));
-      return getComputedStyle(el).backgroundColor;
-    });
+  const background = () => tab.evaluate((el) => getComputedStyle(el).backgroundColor);
   const initialBackground = await background();
   const current = page.locator('.trip-main-tabs a[aria-current="page"]');
   const from = await current.getAttribute('href');
+  const underline = (link) => link.evaluate((el) => getComputedStyle(el).borderBottomColor);
+  const selected = await underline(current);
+  const inactive = await underline(tab);
+  assert.notEqual(selected, inactive);
   const resume = await pauseActions(page, page.url());
   // Hold the short tab transition as well as its first read.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
@@ -348,17 +347,27 @@ async function checkPendingSettlement(page) {
       return {
         width: box.width,
         height: box.height,
+        transition: getComputedStyle(el.parentElement).transitionProperty,
         below: indicator.top >= label.getBoundingClientRect().bottom,
+        aboveLine:
+          indicator.bottom <
+          box.bottom - parseFloat(getComputedStyle(el.parentElement).borderBottomWidth),
         inset: Math.min(indicator.left - box.left, box.right - indicator.right),
         progress: getComputedStyle(document.querySelector('.trip-tab-progress'), '::before').height,
       };
     });
     assert.equal(layout.width, before.width);
     assert.equal(layout.height, before.height);
+    assert.equal(layout.transition, 'none', 'The underline must move on the very first frame');
     assert.notEqual(await background(), initialBackground);
     assert.equal(layout.progress, '3px');
     assert.equal(await current.getAttribute('href'), from);
-    assert(layout.below && layout.inset >= 8, 'Pending settlement must clear the text and edges');
+    assert.equal(await underline(current), inactive);
+    assert.equal(await underline(tab), selected);
+    assert(
+      layout.below && layout.aboveLine && layout.inset >= 8,
+      'Keep dots between text and underline'
+    );
     // The action and the handoff timer are still blocked. Verify the preview,
     // not just the route's eventual loading state.
     const preview = page.locator('.trip-space .page-placeholder[data-immediate]');
@@ -379,6 +388,7 @@ async function checkPendingSettlement(page) {
   await page.waitForURL('**/settlement');
   await tab.locator('[role=status]').waitFor({ state: 'hidden' });
   assert.equal(await tab.getAttribute('aria-current'), 'page');
+  assert.equal(await underline(tab), selected);
   assert.equal(await background(), initialBackground);
   assert.equal(
     await page
