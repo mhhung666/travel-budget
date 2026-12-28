@@ -130,7 +130,26 @@ async function verifyWebKitLogin(port, password, userId, db) {
     const { version } = JSON.parse(await readFile('package.json', 'utf8'));
     const build = (await readFile('.next/BUILD_ID', 'utf8')).trim().slice(0, 8);
     await tab.getByText(`Offline assets v${version} · ${build}`, { exact: true }).waitFor();
-    pass('WebKit settings identify the controlling offline build');
+    const viewport = tab.viewportSize();
+    await tab.setViewportSize({ width: 320, height: 736 });
+    await tab.evaluate(async () => {
+      document.documentElement.style.fontSize = '200%';
+      await document.fonts.ready;
+    });
+    await tab.getByText('@offline-fixture', { exact: true }).waitFor();
+    const overflow = await tab
+      .locator('main a, main button, main p')
+      .evaluateAll((rows) =>
+        rows
+          .filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+          .map((el) => el.innerText)
+      );
+    assert.deepEqual(overflow, [], 'Settings labels must stay inside their rows at 200%');
+    await tab.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+    await tab.setViewportSize(viewport);
+    pass(
+      'WebKit settings identify the controlling offline build and fit account and menu labels at 200%'
+    );
     await tab.getByRole('button', { name: 'Logout', exact: true }).first().click();
     await tab.locator('#username').waitFor();
     await verifySessionChange(1);

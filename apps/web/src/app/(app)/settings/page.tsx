@@ -34,6 +34,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 
+// Keep icons and spacing compact so enlarged text can wrap inside its own row.
+const menuAction =
+  'h-auto min-h-12 w-full justify-start gap-[12px] whitespace-normal px-[12px] text-left [overflow-wrap:anywhere] [&_svg]:size-[16px]';
+
 /**
  * 「我的」（UI/UX 重設計 5.5）：由 588 行單頁平鋪改為列表式選單，
  * 每項進入獨立子頁（個人資料／修改密碼／通知／外觀），行動端捲動地獄消失。
@@ -87,15 +91,15 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="container mx-auto max-w-2xl px-4 py-6 pb-8">
+    <div className="container mx-auto max-w-2xl px-[16px] py-6 pb-8">
       <h1 className="mb-6 text-2xl font-bold text-foreground">{t('title')}</h1>
 
       {/* 頭像 + 名稱（點擊進個人資料） */}
       <Link
         href={ROUTES.SETTINGS_ACCOUNT}
-        className="mb-6 flex items-center gap-4 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50"
+        className="mb-6 flex items-center gap-[16px] rounded-xl border bg-card p-[16px] transition-colors hover:bg-muted/50"
       >
-        <Avatar className="h-14 w-14">
+        <Avatar className="size-[56px]">
           <AvatarImage src={user.avatar_url ?? ''} alt={user.display_name ?? ''} />
           <AvatarFallback className="bg-primary text-lg text-primary-foreground">
             {(user.display_name || user.username || '?').charAt(0).toUpperCase()}
@@ -107,12 +111,12 @@ export default function SettingsPage() {
           </span>
           <span className="block truncate text-sm text-muted-foreground">@{user.username}</span>
         </span>
-        <ChevronRight className="ml-auto h-5 w-5 shrink-0 text-muted-foreground" />
+        <ChevronRight className="ml-auto size-[20px] shrink-0 text-muted-foreground" />
       </Link>
 
       {/* 設定選單 */}
       <Card>
-        <CardContent className="p-2">
+        <CardContent className="p-[8px]">
           <CurrencyPreferenceRow key={user.id} />
           <Separator />
           {items.map((item, i) => (
@@ -120,11 +124,11 @@ export default function SettingsPage() {
               {i > 0 && <Separator />}
               <Link
                 href={item.href}
-                className="flex h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                className="flex min-h-12 items-center gap-[12px] rounded-lg px-[12px] py-2 text-sm font-medium text-foreground transition-colors [overflow-wrap:anywhere] hover:bg-muted"
               >
-                <item.icon className="h-4 w-4 text-primary" />
+                <item.icon className="size-[16px] shrink-0 text-primary" />
                 {item.label}
-                <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
+                <ChevronRight className="ml-auto size-[16px] shrink-0 text-muted-foreground" />
               </Link>
             </div>
           ))}
@@ -133,37 +137,37 @@ export default function SettingsPage() {
 
       {/* 旅行成就 + 年度回顧 + 登出（行動端無頂列導覽，這裡是主要進場點） */}
       <Card className="mt-6">
-        <CardContent className="space-y-1 p-2">
+        <CardContent className="space-y-1 p-[8px]">
           <Button
             variant="ghost"
-            className="h-12 w-full justify-start gap-3 px-3"
+            className={menuAction}
             onClick={() => openPersonalPage('stats', ROUTES.STATS)}
           >
-            <BarChart3 className="h-4 w-4 text-primary" />
+            <BarChart3 className="text-primary" />
             {tNav('stats')}
           </Button>
           <Button
             variant="ghost"
-            className="h-12 w-full justify-start gap-3 px-3"
+            className={menuAction}
             onClick={() => openPersonalPage('collections', ROUTES.COLLECTIONS)}
           >
-            <Medal className="h-4 w-4 text-primary" />
+            <Medal className="text-primary" />
             {tNav('collections')}
           </Button>
           <Button
             variant="ghost"
-            className="h-12 w-full justify-start gap-3 px-3"
+            className={menuAction}
             onClick={() => openPersonalPage('wrapped', ROUTES.WRAPPED)}
           >
-            <Sparkles className="h-4 w-4 text-primary" />
+            <Sparkles className="text-primary" />
             {tNav('wrapped')}
           </Button>
           <Button
             variant="ghost"
-            className="h-12 w-full justify-start gap-3 px-3 text-destructive hover:text-destructive"
+            className={menuAction + ' text-destructive hover:text-destructive'}
             onClick={handleLogout}
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut />
             {tNav('logout')}
           </Button>
         </CardContent>

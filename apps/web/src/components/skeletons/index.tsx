@@ -552,25 +552,25 @@ export function TripSettingsSkeleton() {
 export function SettingsMenuSkeleton() {
   const t = useTranslations('settings');
   return (
-    <PageSkeleton immediate className="container mx-auto max-w-2xl px-4 py-6 pb-8">
+    <PageSkeleton immediate className="container mx-auto max-w-2xl px-[16px] py-6 pb-8">
       <h1 className="mb-6 text-2xl font-bold">{t('title')}</h1>
-      <div className="mb-6 flex items-center gap-4 rounded-xl border bg-card p-4">
-        <Skeleton className="size-14 shrink-0 rounded-full" />
+      <div className="mb-6 flex items-center gap-[16px] rounded-xl border bg-card p-[16px]">
+        <Skeleton className="size-[56px] shrink-0 rounded-full" />
         <div className="min-w-0 flex-1 space-y-2">
           <Skeleton className="h-5 w-32 max-w-full" />
           <Skeleton className="h-4 w-24 max-w-full" />
         </div>
       </div>
       {[7, 4].map((rows) => (
-        <Card key={rows} className="mb-6 divide-y p-2">
+        <Card key={rows} className="mb-6 divide-y p-[8px]">
           {Array.from({ length: rows }, (_, i) => (
             <div
               key={i}
-              className={`flex items-center gap-3 px-3 ${i === 0 && rows === 7 ? 'h-16' : 'h-12'}`}
+              className={`flex items-center gap-[12px] px-[12px] ${i === 0 && rows === 7 ? 'h-16' : 'h-12'}`}
             >
-              <Skeleton className="size-4 shrink-0" />
+              <Skeleton className="size-[16px] shrink-0" />
               <Skeleton className={i % 2 ? 'h-4 w-1/4' : 'h-4 w-1/3'} />
-              <Skeleton className="ml-auto size-4 shrink-0" />
+              <Skeleton className="ml-auto size-[16px] shrink-0" />
             </div>
           ))}
         </Card>
