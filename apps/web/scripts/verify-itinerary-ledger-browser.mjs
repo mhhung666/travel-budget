@@ -96,12 +96,22 @@ export async function verifyItineraryLedgerBrowser({
       if (locale === 'en') {
         const stats = tab.locator('.app-tabs a[href="/stats"] > span');
         assert.equal(await stats.innerText(), messages.nav.statsTab);
-        assert(
-          await stats.evaluate(
-            (el) => el.offsetHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1
-          ),
-          'Keep both words of the English statistics tab intact at 200% text'
-        );
+        // WebKit can reserve 10px for the vertical scrollbar on a narrow window.
+        for (const available of [width - 10, width]) {
+          await tab.setViewportSize({ width: available, height });
+          const labels = tab.locator('.app-tabs :is(a,button) > span:last-child');
+          assert.equal(await labels.count(), 5);
+          assert(
+            await labels.evaluateAll((items) =>
+              items.every((el) => {
+                const target = el.parentElement.getBoundingClientRect();
+                const line = parseFloat(getComputedStyle(el).lineHeight);
+                return target.width >= 44 && target.height >= 44 && el.offsetHeight <= 2 * line + 1;
+              })
+            ),
+            `Keep English tab words and touch targets intact at ${available}px with 200% text`
+          );
+        }
       }
       const album = `${origin}/trips/${fixture.hashCode}/album`;
       const preview = await checkImmediateLayout(tab, album, size);

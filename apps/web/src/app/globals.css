@@ -402,10 +402,17 @@
     }
   }
 
-  /* Leave room for “Trips”, “Stats” and “expense” at 200% text on a 320px phone. */
+  /* Leave room for “Trips”, “stats” and “expense” without shrinking the last target. */
   @container app-tabs (max-width: 14rem) {
     .app-tabs:lang(en) > .grid {
-      grid-template-columns: 19% 16.5% 31.5% 19% 14%;
+      grid-template-columns: 19% 16.5% 31.5% minmax(0, 1fr) max(44px, 14%);
+    }
+  }
+
+  /* A persistent scrollbar can take part of a 320px viewport at 200% text. */
+  @container app-tabs (width < 10rem) {
+    .app-tabs:lang(en) > .grid {
+      letter-spacing: -0.02em;
     }
   }
 
