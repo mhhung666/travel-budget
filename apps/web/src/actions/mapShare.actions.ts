@@ -48,9 +48,14 @@ export const enableMapShare = withAuth(async (session): Promise<ActionResult<Map
           $or: [{ mapShareCode: candidate }, { 'footprintShare.code': candidate }],
         })) !== null
     );
-    await User.findByIdAndUpdate(session.userId, {
-      $set: { mapShareCode: code, mapShareDetached: true },
-    });
+    const updated = await User.updateOne(
+      { _id: session.userId, isVirtual: { $ne: true } },
+      {
+        $set: { mapShareCode: code, mapShareDetached: true },
+      }
+    );
+    if (!updated.matchedCount)
+      return { success: false, error: 'UNAUTHORIZED', code: 'UNAUTHORIZED' };
     return { success: true, data: { enabled: true, code } };
   } catch (error) {
     logger.error('Enable map share error', error);
@@ -64,10 +69,15 @@ export const enableMapShare = withAuth(async (session): Promise<ActionResult<Map
 export const disableMapShare = withAuth(async (session): Promise<ActionResult<MapShareStatus>> => {
   try {
     await dbConnect();
-    await User.findByIdAndUpdate(session.userId, {
-      $unset: { mapShareCode: '' },
-      $set: { mapShareDetached: true },
-    });
+    const updated = await User.updateOne(
+      { _id: session.userId, isVirtual: { $ne: true } },
+      {
+        $unset: { mapShareCode: '' },
+        $set: { mapShareDetached: true },
+      }
+    );
+    if (!updated.matchedCount)
+      return { success: false, error: 'UNAUTHORIZED', code: 'UNAUTHORIZED' };
     return { success: true, data: { enabled: false, code: null } };
   } catch (error) {
     logger.error('Disable map share error', error);

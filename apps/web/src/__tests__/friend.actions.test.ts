@@ -19,6 +19,13 @@ vi.mock('@/lib/auth', () => ({
 vi.mock('@/lib/mongodb', () => ({
   dbConnect: () => Promise.resolve(),
 }));
+const transaction = { session: {}, signal: new AbortController().signal, maxTimeMS: 10_000 };
+vi.mock('@/lib/accountWriteTransaction', () => ({
+  withAccountWrite: (
+    _ids: string[],
+    write: (options: () => typeof transaction) => Promise<unknown>
+  ) => write(() => transaction),
+}));
 
 // 好友通知是次要副作用（notify best-effort）；stub 掉，專注驗狀態機。
 vi.mock('@/lib/notify', () => ({
@@ -282,7 +289,10 @@ describe('sendFriendRequest', () => {
     const result = await sendFriendRequest(OTHER);
 
     expect(result).toEqual({ success: true, data: { status: 'pending' } });
-    expect(friendshipCreate).toHaveBeenCalledWith({ requester: ME, recipient: OTHER });
+    expect(friendshipCreate).toHaveBeenCalledWith(
+      [{ requester: ME, recipient: OTHER }],
+      transaction
+    );
     // 新邀請 → 通知收件者
     expect(notify).toHaveBeenCalledWith({
       actorId: ME,

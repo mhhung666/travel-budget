@@ -121,6 +121,12 @@ describe.skipIf(!uri || !allowed)('M4b relationships on an owned database', () =
     expect((await Friendship.findOne().lean())?.status).toBe('accepted');
     expect(h.notify).toHaveBeenCalledTimes(2);
   });
+  it('does not recreate friendships for an anonymized sender after session verification', async () => {
+    await User.updateOne({ _id: h.actor }, { $set: { isVirtual: true } });
+    await expect(inviteFriend(h.actor, peer)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(await Friendship.countDocuments()).toBe(0);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
   it('rejects nonparticipants, wrong direction, already processed and repeated commands without changing the relationship', async () => {
     await inviteFriend(peer, h.actor);
     const row = (await Friendship.findOne().lean())!;

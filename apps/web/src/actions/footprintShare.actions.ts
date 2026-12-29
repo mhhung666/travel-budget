@@ -88,7 +88,7 @@ export const publishFootprints = withLedgerAuth(
       code = Array.from({ length: 10 }, () => alphabet[randomInt(alphabet.length)]).join('');
     } while (await User.exists({ $or: [{ mapShareCode: code }, { 'footprintShare.code': code }] }));
     const result = await User.updateOne(
-      { _id: session.userId, ...predicate(previous) },
+      { _id: session.userId, isVirtual: { $ne: true }, ...predicate(previous) },
       { $set: { mapShareDetached: true, footprintShare: { code, ...scope } } }
     );
     if (result.matchedCount !== 1) return { success: false, error: 'CONFLICT', code: 'CONFLICT' };
@@ -101,7 +101,7 @@ export const unpublishFootprints = withLedgerAuth(
     const code = footprintCodeSchema.parse(previous);
     await dbConnect();
     const result = await User.updateOne(
-      { _id: session.userId, ...predicate(code) },
+      { _id: session.userId, isVirtual: { $ne: true }, ...predicate(code) },
       { $set: { mapShareDetached: true }, $unset: { footprintShare: 1 } }
     );
     if (result.matchedCount !== 1) return { success: false, error: 'CONFLICT', code: 'CONFLICT' };

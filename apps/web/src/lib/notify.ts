@@ -1,4 +1,5 @@
 import { withTripWrite } from './tripWriteTransaction';
+import { withAccountWrite } from './accountWriteTransaction';
 import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { dbConnect } from './mongodb';
 import { Trip, User, Notification, type NotificationType } from '@/models';
@@ -84,7 +85,7 @@ export async function notify({
 }: NotifyInput): Promise<void> {
   try {
     await dbConnect();
-    const write = async (options?: TransactionOptions) => {
+    const write = async (options: TransactionOptions) => {
       // 旅程通知：取旅程名稱（去正規化存進通知）+ 必要時取成員清單。
       // 非旅程通知（好友邀請等）沒有 tripId：跳過查詢，tripName / hashCode 留空，
       // 收件者只能來自 recipientIds。
@@ -93,7 +94,7 @@ export async function notify({
       let memberIds: string[] | null = null;
       if (tripId) {
         const trip = await Trip.findById(tripId)
-          .setOptions(options?.() ?? { session: null })
+          .setOptions(options())
           .select('name members hashCode')
           .lean<{
             name: string;
@@ -116,7 +117,7 @@ export async function notify({
       // 一次撈出候選人 + 觸發者：取 displayName（觸發者名）+ isVirtual（過濾收件者），
       // 以及 Email fan-out 需要的 email / notifyByEmail / locale。
       const users = await User.find({ _id: { $in: [...uniqueIds, actorId] } })
-        .setOptions(options?.() ?? { session: null })
+        .setOptions(options())
         .select('displayName isVirtual email notifyByEmail locale')
         .lean<
           {
@@ -150,14 +151,14 @@ export async function notify({
           meta,
           read: false,
         })),
-        options?.() ?? {}
+        options()
       );
 
       return { recipients, byId, tripHashCode, tripName, actorName };
     };
     const result = tripId
       ? await withTripWrite(tripId, actorId, (_, options) => write(options))
-      : await write();
+      : await withAccountWrite([actorId, ...(recipientIds ?? [])], write);
     if (!result) return;
     const { recipients, byId, tripHashCode, tripName, actorName } = result;
 

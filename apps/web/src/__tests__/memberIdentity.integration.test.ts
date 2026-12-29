@@ -142,7 +142,7 @@ describe.skipIf(!uri || !allowed)('member identity transactions in isolated Mong
     const member = (await db.collection('trips').findOne({ _id: trip }))?.members[0].user;
     expect(user?.isVirtual ? member.equals(real) : member.equals(virtual)).toBe(true);
   });
-  it.each(['revoked', 'removed', 'deleting', 'password', 'already'])(
+  it.each(['revoked', 'removed', 'deleting', 'password', 'anonymized', 'already'])(
     'rechecks %s state and commits no financial changes',
     async (condition) => {
       if (condition === 'revoked')
@@ -155,6 +155,8 @@ describe.skipIf(!uri || !allowed)('member identity transactions in isolated Mong
           .updateOne({ _id: trip }, { $set: { expenseDeliveryDeleting: true } });
       if (condition === 'password')
         await db.collection('users').updateOne({ _id: real }, { $set: { password: 'changed' } });
+      if (condition === 'anonymized')
+        await db.collection('users').updateOne({ _id: real }, { $set: { isVirtual: true } });
       if (condition === 'already')
         await db
           .collection('trips')

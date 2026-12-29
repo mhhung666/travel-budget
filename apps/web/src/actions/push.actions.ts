@@ -3,6 +3,7 @@ import { accountMismatch } from './accountScope';
 
 import { headers } from 'next/headers';
 import { dbConnect } from '@/lib/mongodb';
+import { withAccountWrite } from '@/lib/accountWriteTransaction';
 import { PushSubscription } from '@/models';
 import { withAuth } from './withAuth';
 import type { ActionResult } from './types';
@@ -95,14 +96,16 @@ export const savePushSubscription = withAuth(
         // 忽略：UA 非必要
       }
 
-      await dbConnect();
       // 以 endpoint（唯一鍵）upsert：同裝置重複訂閱去重，並把 owner 綁到當前 session
       // （裝置易主時自動轉移所有權）。
-      await PushSubscription.updateOne(
-        { endpoint },
-        { $set: { user: session.userId, endpoint, keys, userAgent } },
-        { upsert: true }
+      const saved = await withAccountWrite([session.userId], async (options) =>
+        PushSubscription.updateOne(
+          { endpoint },
+          { $set: { user: session.userId, endpoint, keys, userAgent } },
+          { ...options(), upsert: true }
+        )
       );
+      if (!saved) return { success: false, error: 'UNAUTHORIZED', code: 'UNAUTHORIZED' };
       return { success: true, data: { message: 'OK' } };
     } catch (error) {
       logger.error('Save push subscription error', error);

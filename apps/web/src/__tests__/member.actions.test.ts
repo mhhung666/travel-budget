@@ -7,6 +7,7 @@ const getTripMembership = vi.fn();
 const tripFindById = vi.fn();
 const tripUpdateOne = vi.fn();
 const friendshipFind = vi.fn();
+const lockAccounts = vi.fn();
 const notify = vi.fn();
 const logActivity = vi.fn();
 
@@ -20,6 +21,9 @@ vi.mock('@/lib/tripWriteTransaction', async (original) => ({
   ) => write(transaction.session, () => transaction),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('@/lib/accountWriteTransaction', () => ({
+  lockRealAccounts: (...args: unknown[]) => lockAccounts(...args),
+}));
 
 vi.mock('@/lib/auth', () => ({
   getSession: () => getSession(),
@@ -97,6 +101,7 @@ beforeEach(() => {
   getSession.mockResolvedValue({ userId: ME });
   getTripMembership.mockResolvedValue({ tripId: TRIP_ID, role: 'member' });
   tripUpdateOne.mockResolvedValue({ modifiedCount: 1 });
+  lockAccounts.mockResolvedValue(true);
 });
 
 describe('addFriendsToTrip', () => {
@@ -132,6 +137,8 @@ describe('addFriendsToTrip', () => {
     const result = await addFriendsToTrip(TRIP_ID, { friend_ids: [F1, F2, EXISTING] });
 
     expect(result).toEqual({ success: true, data: { added: 2 } });
+    expect(lockAccounts.mock.calls[0][1]).toEqual([F1, F2]);
+    expect(lockAccounts.mock.calls[0][2]()).toBe(transaction);
     // 只對 F1、F2 push（EXISTING 已是成員被排除）
     expect(tripUpdateOne).toHaveBeenCalledTimes(2);
     // 每位新成員各發一則 member_joined 通知 + 動態牆（觸發者＝被加入者）
@@ -142,6 +149,18 @@ describe('addFriendsToTrip', () => {
     // 通知類型正確、且排除操作者本人（recipientPool 不含 ME）
     expect(notify.mock.calls[0][0].type).toBe('member_joined');
     expect(notify.mock.calls[0][0].recipientIds).not.toContain(ME);
+  });
+
+  it('adds no one when a selected friend is no longer an active account', async () => {
+    tripFindById.mockReturnValue(tripWithMembers([ME]));
+    friendshipFind.mockReturnValue(acceptedFriendships([F1, F2]));
+    lockAccounts.mockResolvedValue(false);
+    expect(await addFriendsToTrip(TRIP_ID, { friend_ids: [F1, F2] })).toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(tripUpdateOne).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(logActivity).not.toHaveBeenCalled();
   });
 
   it('ignores ids that are not accepted friends', async () => {

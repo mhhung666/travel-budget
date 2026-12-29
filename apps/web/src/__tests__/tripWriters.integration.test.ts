@@ -12,7 +12,10 @@ import {
   Note,
   FlightRecord,
   StayRecord,
+  PushSubscription,
+  Friendship,
 } from '@/models';
+import { savePushSubscription } from '@/actions/push.actions';
 import {
   createFlightRecord,
   updateFlightRecord,
@@ -399,6 +402,28 @@ describe.skipIf(!uri || !allowed)('trip writers against isolated replica set', (
       success: true,
       data: { trip_id: null },
     });
+  });
+  it('cannot add an anonymized account from a stale friendship or recreate its personal records', async () => {
+    const deleted = new mongo.ObjectId();
+    await mongoose.connection.db!.collection('users').insertOne({ _id: deleted, isVirtual: true });
+    await Friendship.create({ requester: admin, recipient: deleted, status: 'accepted' });
+    expect(await addFriendsToTrip(tripId, { friend_ids: [deleted.toString()] })).toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(await Trip.countDocuments({ 'members.user': deleted })).toBe(0);
+    const device = {
+      endpoint: 'https://example.invalid/push',
+      keys: { p256dh: 'key', auth: 'auth' },
+    };
+    expect(await savePushSubscription(device)).toMatchObject({ success: true });
+    mocks.session.mockResolvedValue({ userId: deleted.toString() });
+    const denied = { success: false, code: 'UNAUTHORIZED' };
+    expect(await savePushSubscription(device)).toMatchObject(denied);
+    expect(await createFlightRecord({ ...flightInput(), trip_id: null })).toMatchObject(denied);
+    expect(await createStayRecord({ ...stayInput(), trip_id: null })).toMatchObject(denied);
+    expect((await PushSubscription.findOne({ endpoint: device.endpoint }))?.user).toEqual(admin);
+    expect(await FlightRecord.countDocuments({ user: deleted })).toBe(0);
+    expect(await StayRecord.countDocuments({ user: deleted })).toBe(0);
   });
   it('revokes trip codes and album sharing for a current member', async () => {
     expect(await regenerateHashCode(tripId)).toMatchObject({ success: true });

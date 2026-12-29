@@ -1,6 +1,7 @@
 'use server';
 
 import { withTripWrite, TripWriteError } from '@/lib/tripWriteTransaction';
+import { withAccountWrite } from '@/lib/accountWriteTransaction';
 import type { TransactionOptions } from '@/lib/mongoDeadline';
 import { isValidObjectId, Types } from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
@@ -247,7 +248,7 @@ export const createFlightRecord = withAuth(
       if (tripId === undefined) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
-      const write = async (options?: TransactionOptions) => {
+      const write = async (options: TransactionOptions) => {
         if (!(await validateSourceActivity(tripId, parsed.data.source_activity_id, options))) {
           throw new TripWriteError('VALIDATION_ERROR');
         }
@@ -259,14 +260,15 @@ export const createFlightRecord = withAuth(
               ...flightFields(parsed.data, tripId),
             },
           ],
-          options?.() ?? {}
+          options()
         );
 
         return doc;
       };
       const doc = tripId
         ? await withTripWrite(tripId, session.userId, (_, options) => write(options))
-        : await write();
+        : await withAccountWrite([session.userId], write);
+      if (!doc) return { success: false, error: 'UNAUTHORIZED', code: 'UNAUTHORIZED' };
       return { success: true, data: toFlightRecordItem(doc.toObject() as LeanFlight) };
     } catch (error) {
       if (error instanceof TripWriteError)
@@ -386,7 +388,7 @@ export const createStayRecord = withAuth(
       if (tripId === undefined) {
         return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       }
-      const write = async (options?: TransactionOptions) => {
+      const write = async (options: TransactionOptions) => {
         if (!(await validateSourceActivity(tripId, parsed.data.source_activity_id, options))) {
           throw new TripWriteError('VALIDATION_ERROR');
         }
@@ -398,14 +400,15 @@ export const createStayRecord = withAuth(
               ...stayFields(parsed.data, tripId),
             },
           ],
-          options?.() ?? {}
+          options()
         );
 
         return doc;
       };
       const doc = tripId
         ? await withTripWrite(tripId, session.userId, (_, options) => write(options))
-        : await write();
+        : await withAccountWrite([session.userId], write);
+      if (!doc) return { success: false, error: 'UNAUTHORIZED', code: 'UNAUTHORIZED' };
       return { success: true, data: toStayRecordItem(doc.toObject() as LeanStay) };
     } catch (error) {
       if (error instanceof TripWriteError)

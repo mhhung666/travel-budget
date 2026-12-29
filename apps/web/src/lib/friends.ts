@@ -1,5 +1,6 @@
 import { isValidObjectId } from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
+import { withAccountWrite } from './accountWriteTransaction';
 import { Friendship, friendshipPairKey, User } from '@/models';
 import type { FriendItem, FriendsData, FriendshipStatus } from '@/types';
 import { logger } from '@/lib/logger';
@@ -107,7 +108,10 @@ export async function inviteFriend(
     .lean<Existing | null>();
   if (existing) return resolveInvitation(actorId, pairKey, existing);
   try {
-    await Friendship.create({ requester: actorId, recipient: targetUserId });
+    const created = await withAccountWrite([actorId, targetUserId], (options) =>
+      Friendship.create([{ requester: actorId, recipient: targetUserId }], options())
+    );
+    if (!created) throw new FriendshipError('NOT_FOUND');
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
     // Both directions may race on the unique pair. Re-read and follow the same state machine.

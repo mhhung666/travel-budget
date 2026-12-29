@@ -44,7 +44,19 @@ const fence = vi.fn(() => ({ matchedCount: 1 }));
 const db = {
   client: { withSession: (work: (s: typeof session) => unknown) => work(session) },
   collection(name: string) {
-    if (name === 'users') return { findOne: () => ({ authVersion: 0 }) };
+    if (name === 'users')
+      return {
+        findOne: () => ({ authVersion: 0 }),
+        updateMany: (query: mongo.Document, update: mongo.Document, opts: mongo.Document) => {
+          expect(opts.session).toBe(session);
+          expect(query).toEqual({
+            _id: { $in: [new mongo.ObjectId(actorId)] },
+            isVirtual: { $ne: true },
+          });
+          expect(update).toEqual({ $inc: { expenseDeliveryFence: 1 } });
+          return { matchedCount: 1 };
+        },
+      };
     if (name === 'mcpoauthlimits') return { findOneAndUpdate: () => ({ count: 1 }) };
     if (name === 'mcpoauthgrants')
       return {

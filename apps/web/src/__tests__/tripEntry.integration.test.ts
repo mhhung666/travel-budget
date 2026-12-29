@@ -55,6 +55,52 @@ describe.skipIf(!uri || !allowed)('E1 transactions against isolated replica set'
     start_date: null,
     end_date: null,
   });
+  it.each(['trip.create', 'trip.join'] as const)(
+    'prevents a stale account deletion from committing over %s and refuses a deleted actor',
+    async (operation) => {
+      const user = new mongo.ObjectId();
+      const deleted = new mongo.ObjectId();
+      await db.collection('users').insertMany([
+        { _id: user, displayName: 'New member' },
+        { _id: deleted, isVirtual: true },
+      ]);
+      const start = await enterTrip(db, actor.toString(), 'trip.create', body());
+      const trip = await db.collection('trips').findOne({ _id: new mongo.ObjectId(start.tripId) });
+      const input = () =>
+        operation === 'trip.create'
+          ? body()
+          : { client_request_id: randomUUID(), invite_code: trip!.hashCode };
+      let entered = false;
+      const removed = await client.withSession((session) =>
+        session.withTransaction(
+          async () => {
+            if (await db.collection('trips').findOne({ 'members.user': user }, { session }))
+              return false;
+            // Create or join after the deletion's empty membership check.
+            if (!entered) {
+              await enterTrip(db, user.toString(), operation, input());
+              entered = true;
+            }
+            await db
+              .collection('users')
+              .updateOne({ _id: user }, { $set: { isVirtual: true } }, { session });
+            return true;
+          },
+          { readConcern: { level: 'snapshot' } }
+        )
+      );
+      expect(removed).toBe(false);
+      expect(await db.collection('trips').countDocuments({ 'members.user': user })).toBe(1);
+      const stale = input();
+      await expect(enterTrip(db, deleted.toString(), operation, stale)).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      expect(await db.collection('trips').countDocuments({ 'members.user': deleted })).toBe(0);
+      expect(await readTripMutation(db, deleted.toString(), stale.client_request_id)).toEqual({
+        status: 'not_found',
+      });
+    }
+  );
   it('receipt insertion failure rolls back the trip and retry can commit once', async () => {
     const receipts = db.collection(MUTATION_REQUESTS);
     const original = db.collection.bind(db);

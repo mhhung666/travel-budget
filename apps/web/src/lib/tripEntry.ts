@@ -10,6 +10,7 @@ import {
 import { createHash, randomInt } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { withMongoTransaction, type TransactionOptions } from './mongoDeadline';
+import { lockRealAccounts } from './accountWriteTransaction';
 import {
   tripCreateInput,
   tripJoinInput,
@@ -231,6 +232,8 @@ export async function enterTrip(
               if (existing.fingerprint !== hash) throw new TripEntryError('IDEMPOTENCY_CONFLICT');
               return { terminal: existing.terminal, delivery: undefined };
             }
+            if (!(await lockRealAccounts(db, [actorId], options)))
+              throw new TripEntryError('NOT_FOUND');
             let terminal: Terminal;
             let delivery: JoinDelivery | undefined;
             if (operation === 'trip.create') {

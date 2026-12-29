@@ -3,6 +3,7 @@
 import { withTripWrite, TripWriteError } from '@/lib/tripWriteTransaction';
 import { changeRoleForActor } from '@/lib/tripAccess';
 import { TripEntryError } from '@/lib/tripEntry';
+import { lockRealAccounts } from '@/lib/accountWriteTransaction';
 import { createVirtualMemberForActor } from '@/lib/memberManagement';
 import mongoose, { isValidObjectId } from 'mongoose';
 import { removeTripMember, MemberRemovalError } from '@/lib/memberRemoval';
@@ -200,6 +201,8 @@ export const addFriendsToTrip = withAuth(
           const eligible = requested.filter(
             (id) => acceptedFriendIds.has(id) && !memberIds.has(id)
           );
+          if (!(await lockRealAccounts(mongoose.connection.db!, eligible, options)))
+            throw new TripWriteError('NOT_FOUND');
 
           // 逐一加入（filter 帶 members.user $ne 防併發重複加入），統計實際加入者
           const joinedAt = new Date();

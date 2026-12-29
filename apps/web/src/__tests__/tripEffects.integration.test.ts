@@ -70,6 +70,29 @@ describe.skipIf(!uri || !allowed)('trip effects against isolated replica set', (
     await logActivity(event());
     expect(await ActivityLog.countDocuments({ trip: tripId })).toBe(1);
   });
+  it('skips delayed friend notifications when either account was anonymized', async () => {
+    const deleted = new mongo.ObjectId();
+    await mongoose.connection.db!.collection('users').insertOne({ _id: deleted, isVirtual: true });
+    for (const [sender, target] of [
+      [deleted, recipient],
+      [actor, deleted],
+    ]) {
+      await notify({
+        type: 'friend_request',
+        actorId: sender.toString(),
+        recipientIds: [target.toString()],
+      });
+    }
+    expect(await Notification.countDocuments({ type: 'friend_request' })).toBe(0);
+    expect(mocks.push).not.toHaveBeenCalled();
+    await notify({
+      type: 'friend_request',
+      actorId: actor.toString(),
+      recipientIds: [recipient.toString()],
+    });
+    expect(await Notification.countDocuments({ type: 'friend_request' })).toBe(1);
+    expect(mocks.push).toHaveBeenCalledOnce();
+  });
   it('cannot resurrect removed recipients from an old snapshot or explicit override', async () => {
     const snapshot = {
       id: tripId,
