@@ -36,7 +36,9 @@ for (const kind of ['privacy', 'terms'] as const) {
       const { container } = render(await PublicGuide({ kind }));
       const other = kind === 'privacy' ? 'terms' : 'privacy';
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(guideLabels[kind]);
-      expect(screen.getByText(guideLabels.draft)).toBeVisible();
+      expect(container.querySelector('article > header')?.textContent).toBe(
+        guideLabels[kind] + publicGuides[kind].intro
+      );
       expect(screen.getByRole('link', { name: guideLabels[other] })).toHaveAttribute(
         'href',
         '/' + other

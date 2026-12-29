@@ -25,9 +25,6 @@ export async function PublicGuide({ kind }: { kind: Guide }) {
   return (
     <article className="mx-auto max-w-3xl px-4 py-8 [overflow-wrap:anywhere] sm:px-8 sm:py-12">
       <header className="border-b pb-6">
-        <p className="mb-3 inline-flex rounded-md bg-primary/10 px-2.5 py-1 text-sm font-medium text-foreground">
-          {labels('draft')}
-        </p>
         <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
           {labels(kind)}
         </h1>
