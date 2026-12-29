@@ -6,6 +6,7 @@ import type { SessionPayload } from './auth';
 import type { AccountContext } from './accountEntry';
 import { verifyAccountPassword } from './accountPassword';
 import { mobileCredentialHash } from './mobile/session';
+import { AccountManagementError } from './accountManagementError';
 import { withMongoTransaction } from './mongoDeadline';
 import { revokeAccountSessionSchema } from './validation';
 
@@ -18,12 +19,6 @@ export type AccountSession = {
   handle: string | null;
 };
 
-export class SessionManagementError extends Error {
-  constructor(public code: 'UNAUTHORIZED' | 'RESOURCE_CHANGED' | 'VALIDATION_ERROR') {
-    super(code);
-  }
-}
-
 export async function accountSessions(
   db: mongo.Db,
   actor: SessionPayload,
@@ -31,7 +26,7 @@ export async function accountSessions(
   operation: { kind: 'list' } | { kind: 'revoke'; input: unknown }
 ): Promise<AccountSession[]> {
   const caller = actor.jti;
-  if (!caller) throw new SessionManagementError('UNAUTHORIZED');
+  if (!caller) throw new AccountManagementError('UNAUTHORIZED');
   const user = new mongo.ObjectId(actor.userId);
   const authVersion = actor.authVersion ?? 0;
   const web = db.collection<WebSessionDoc>('websessions');
@@ -46,7 +41,7 @@ export async function accountSessions(
   let revoke: { handle: string; checkedPassword: string } | undefined;
   if (operation.kind === 'revoke') {
     const parsed = revokeAccountSessionSchema.safeParse(operation.input);
-    if (!parsed.success) throw new SessionManagementError('VALIDATION_ERROR');
+    if (!parsed.success) throw new AccountManagementError('VALIDATION_ERROR');
     // Expensive work stays outside the transaction and uses the shared quota.
     revoke = {
       handle: parsed.data.handle,
@@ -74,7 +69,7 @@ export async function accountSessions(
           (account.authVersion ?? 0) !== authVersion ||
           (revoke && account.password !== revoke.checkedPassword)
         )
-          throw new SessionManagementError('UNAUTHORIZED');
+          throw new AccountManagementError('UNAUTHORIZED');
         const active = () => ({ user, revokedAt: null, expiresAt: { $gt: new Date() } });
         const credentialHash = mobileCredentialHash(account.password);
         const projection = { createdAt: 1, expiresAt: 1 };
@@ -85,7 +80,7 @@ export async function accountSessions(
           )
           .toArray();
         if (!browsers.some((row) => row._id === caller))
-          throw new SessionManagementError('UNAUTHORIZED');
+          throw new AccountManagementError('UNAUTHORIZED');
         const devices = await app
           .find({ ...active(), credentialHash }, { ...options(), projection })
           .toArray();
@@ -97,7 +92,7 @@ export async function accountSessions(
           const device = devices.find(
             (row) => handle('app', row._id.toHexString()) === revoke.handle
           );
-          if (!browser && !device) throw new SessionManagementError('RESOURCE_CHANGED');
+          if (!browser && !device) throw new AccountManagementError('RESOURCE_CHANGED');
           // Force a write conflict if the initiating login was concurrently
           // signed out or revoked, including two browsers revoking each other.
           const locked = await web.updateOne(
@@ -105,7 +100,7 @@ export async function accountSessions(
             { $inc: { managementRevision: 1 } },
             options()
           );
-          if (locked.matchedCount !== 1) throw new SessionManagementError('UNAUTHORIZED');
+          if (locked.matchedCount !== 1) throw new AccountManagementError('UNAUTHORIZED');
           const update = { $set: { revokedAt: new Date() } };
           const result = browser
             ? await web.updateOne({ ...active(), authVersion, _id: browser._id }, update, options())
@@ -114,7 +109,7 @@ export async function accountSessions(
                 update,
                 options()
               );
-          if (result.modifiedCount !== 1) throw new SessionManagementError('RESOURCE_CHANGED');
+          if (result.modifiedCount !== 1) throw new AccountManagementError('RESOURCE_CHANGED');
         }
 
         const rows: AccountSession[] = [

@@ -4,6 +4,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import bcrypt from 'bcryptjs';
 import { SignJWT } from 'jose';
 import { up, down } from '../../migrations/20261228223000-account-sessions.js';
+import {
+  up as indexDeletions,
+  down as unindexDeletions,
+} from '../../migrations/20261229173000-account-deletion-receipts.js';
 import mongoose from 'mongoose';
 import { NextRequest } from 'next/server';
 import { User } from '@/models/User';
@@ -13,6 +17,9 @@ import { createSession, getSession, getSessionFromRequest } from '@/lib/auth';
 import { loginMobile, refreshMobile, requireMobileUser } from '@/lib/mobile/session';
 import { accountSessions } from '@/lib/accountSessions';
 import { listAccountSessions, revokeAccountSession } from '@/actions/session.actions';
+import { getAccountDeletionPreview, deleteAccount } from '@/actions/accountDeletion.actions';
+import { deletionConfirmed } from '@/lib/accountDeletion';
+import { POST } from '@/app/(auth)/session/route';
 import { changeAccountPassword } from '@/lib/accountPassword';
 
 const h = vi.hoisted(() => ({
@@ -28,6 +35,7 @@ vi.mock('next/headers', () => ({
     },
   }),
 }));
+vi.mock('next-intl/server', () => ({ getTranslations: async () => () => 'Deleted account' }));
 vi.mock('@/lib/env', () => ({ getEnv: () => ({ JWT_SECRET: h.secret }) }));
 vi.mock('@/lib/mongodb', () => ({ dbConnect: async () => mongoose }));
 
@@ -56,6 +64,8 @@ describe.skipIf(!uri || !allowed)('Web management of individual logins', () => {
     return result.data;
   };
   const input = (handle: string | null) => ({ handle, current_password: password });
+  const deletion = () => ({ confirmed: true, current_password: password, requestId: randomUUID() });
+  const initialDeletion = { success: true, data: { username: 'member', trips: [] } };
   const native = (access: string) =>
     requireMobileUser(
       new Request('https://example.invalid/', {
@@ -263,13 +273,333 @@ describe.skipIf(!uri || !allowed)('Web management of individual logins', () => {
     expect(await WebSession.countDocuments({ user: owner, revokedAt: null })).toBe(1);
   });
 
-  it('shares password verification limits with password changes and still allows a read', async () => {
+  it('rolls back a deletion for active and archived trips, including a sole real admin', async () => {
+    const user = new mongoose.Types.ObjectId(owner);
+    const other = new mongoose.Types.ObjectId();
+    const trips = db().collection('trips');
+    await db().collection('users').insertOne({ _id: other, isVirtual: true });
+    await trips.insertOne({
+      name: 'Tokyo',
+      hashCode: 'tokyo1',
+      members: [
+        { user, role: 'admin', archivedAt: new Date() },
+        { user: other, role: 'admin' },
+      ],
+    });
+    expect(await getAccountDeletionPreview(owner)).toEqual({
+      success: true,
+      data: {
+        username: 'member',
+        trips: [{ name: 'Tokyo', code: 'tokyo1', soleAdmin: true, archived: true }],
+      },
+    });
+    expect(await deleteAccount(deletion(), owner)).toMatchObject({ code: 'RESOURCE_CHANGED' });
+    await trips.deleteMany({ 'members.user': user });
+    expect(await getAccountDeletionPreview(owner)).toEqual(initialDeletion);
+    await trips.insertOne({ name: 'New', hashCode: 'after1', members: [{ user, role: 'member' }] });
+    expect(await deleteAccount(deletion(), owner)).toMatchObject({ code: 'RESOURCE_CHANGED' });
+    expect((await getSession())?.userId).toBe(owner);
+    expect(await list()).toHaveLength(2);
+    expect(await User.findById(owner)).toMatchObject({ username: 'member', password: hash });
+  });
+
+  it('erases personal data and access, preserving shared ledger and attachments under an anonymous id', async () => {
+    const user = new mongoose.Types.ObjectId(owner);
+    const peer = new mongoose.Types.ObjectId();
+    const trip = new mongoose.Types.ObjectId();
+    const key = 'avatars/' + owner + '/test.jpg';
+    await User.updateOne(
+      { _id: user },
+      {
+        $set: {
+          avatarUrl: 'https://example.invalid/' + key,
+          mapShareCode: 'shared1',
+          footprintShare: { code: 'shared2', year: null, through: '2026-01-01' },
+        },
+      }
+    );
+    const personal = [
+      'flightrecords',
+      'stayrecords',
+      'passwordresetcodes',
+      'emailchangecodes',
+      'pushsubscriptions',
+      'notifications',
+    ];
+    for (const collection of personal)
+      await db()
+        .collection(collection)
+        .insertMany([{ user }, { user: peer }]);
+    await db()
+      .collection('friendships')
+      .insertMany([
+        { requester: user, recipient: peer },
+        { requester: peer, recipient: user },
+      ]);
+    for (const collection of ['mcpoauthgrants', 'mcptripdrafts', 'mcpbudgetdrafts']) {
+      await db()
+        .collection(collection)
+        .insertMany([{ actorId: owner }, { actorId: peer.toString() }]);
+    }
+    const expense = {
+      trip,
+      payer: user,
+      amount: 100,
+      splits: [{ user, shareAmount: 100 }],
+      attachments: [{ key: 'shared' }],
+    };
+    const payment = { trip, from: user, to: peer, amount: 100 };
+    await db().collection('expenses').insertOne(expense);
+    await db().collection('payments').insertOne(payment);
+    await db().collection('activitylogs').insertOne({ actor: user, actorName: 'One', trip });
+    const input = deletion();
+    const status = (id: string) =>
+      POST(
+        new Request('https://budget.example/session', {
+          method: 'POST',
+          headers: {
+            host: 'budget.example',
+            origin: 'https://budget.example',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ action: 'deletionStatus', expectedAccount: owner, requestId: id }),
+        })
+      );
+    const existing = db().collection('comments');
+    await existing.createIndex({ author: 1 }, { name: 'deletion_author' });
+    await indexDeletions(db());
+    await indexDeletions(db());
+    const receipts = db().collection('accountdeletionreceipts');
+    expect(await receipts.listIndexes().toArray()).toContainEqual(
+      expect.objectContaining({ key: { expiresAt: 1 }, expireAfterSeconds: 0 })
+    );
+    expect((await status(input.requestId)).status).toBe(404);
+    const result = await deleteAccount(input, owner);
+    expect(result).toEqual({ success: true, data: { deleted: true } });
+    expect(await getSession()).toBeNull();
+    await expect(native(mobile.accessToken)).rejects.toMatchObject({ status: 401 });
+    expect(await deleteAccount(input, owner)).toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(await db().collection('users').findOne({ _id: user })).toEqual({
+      _id: user,
+      username: expect.stringMatching(/^deleted-/),
+      email: expect.stringMatching(/@example.invalid$/),
+      displayName: 'Deleted account',
+      password: '!',
+      isVirtual: true,
+      notifyByEmail: false,
+    });
+    for (const collection of [...personal, 'websessions', 'mobilesessions']) {
+      expect(await db().collection(collection).countDocuments({ user })).toBe(0);
+      if (personal.includes(collection))
+        expect(await db().collection(collection).countDocuments({ user: peer })).toBe(1);
+    }
+    for (const collection of ['mcpoauthgrants', 'mcptripdrafts', 'mcpbudgetdrafts']) {
+      expect(await db().collection(collection).countDocuments({ actorId: owner })).toBe(0);
+      expect(await db().collection(collection).countDocuments({ actorId: peer.toString() })).toBe(
+        1
+      );
+    }
+    expect(
+      await db()
+        .collection('friendships')
+        .countDocuments({ $or: [{ requester: user }, { recipient: user }] })
+    ).toBe(0);
+    expect(await db().collection('avatarcleanupjobs').findOne({ actor: owner })).toMatchObject({
+      _id: key,
+      retired: true,
+    });
+    expect(await db().collection('expenses').findOne({ trip })).toEqual(expense);
+    expect(await db().collection('payments').findOne({ trip })).toEqual(payment);
+    expect(await db().collection('activitylogs').findOne({ trip })).toMatchObject({
+      actorName: 'Deleted account',
+    });
+    await unindexDeletions(db());
+    await unindexDeletions(db());
+    expect(await existing.indexExists('deletion_author')).toBe(true);
+    expect(await receipts.indexExists('deletion_expiresAt')).toBe(false);
+    expect(await deletionConfirmed(db(), owner, input.requestId)).toBe(true);
+    expect(await deletionConfirmed(db(), peer.toHexString(), input.requestId)).toBe(false);
+    expect((await status(input.requestId)).status).toBe(204);
+    expect((await status(randomUUID())).status).toBe(404);
+    const receipt = await receipts.findOne({});
+    expect(Object.keys(receipt!).sort()).toEqual(['_id', 'expiresAt']);
+    await receipts.updateOne({ _id: receipt!._id }, { $set: { expiresAt: new Date(0) } });
+    expect((await status(input.requestId)).status).toBe(404);
+    h.cookie = '';
+    expect((await status(input.requestId)).status).toBe(401);
+  });
+
+  it('anonymizes historical author names without changing shared content or a namesake', async () => {
+    const user = new mongoose.Types.ObjectId(owner);
+    const peer = new mongoose.Types.ObjectId();
+    const trip = new mongoose.Types.ObjectId();
+    const deleted = 'Deleted account';
+    const shared = [
+      ['notifications', 'actor', 'actorName', { user: peer, type: 'expense_added' }],
+      ['activitylogs', 'actor', 'actorName', { type: 'expense_added' }],
+      ['comments', 'author', 'authorName', { body: 'Former name paid for lunch' }],
+      ['notes', 'createdBy', 'authorName', { text: 'Lunch', attachments: [{ key: 'menu.jpg' }] }],
+      ['photos', 'uploadedBy', 'uploadedByName', { key: 'food.jpg', thumbKey: 'food_t.webp' }],
+    ] as const;
+    for (const [collection, author, name, content] of shared) {
+      await db()
+        .collection(collection)
+        .insertMany(
+          [user, peer].map((id) => ({ trip, [author]: id, [name]: 'Former name', ...content }))
+        );
+    }
+    const event = { actorId: owner, actorName: 'Former name', amount: 100 };
+    await db().collection('expenses').insertOne({ trip, expenseDeliveryEvent: event });
+
+    expect(await deleteAccount(deletion(), owner)).toMatchObject({ success: true });
+    for (const [collection, author, name, content] of shared) {
+      const history = db().collection(collection);
+      expect(await history.findOne({ trip, [author]: user })).toMatchObject({
+        ...content,
+        [name]: deleted,
+      });
+      expect(await history.findOne({ trip, [author]: peer })).toMatchObject({
+        ...content,
+        [name]: 'Former name',
+      });
+    }
+    expect(await db().collection('expenses').findOne({ trip })).toMatchObject({
+      expenseDeliveryEvent: { ...event, actorName: deleted },
+    });
+  });
+
+  it('preserves peers’ payment receipts and drafts while anonymizing only the deleted participant', async () => {
+    const peer = new mongoose.Types.ObjectId().toHexString();
+    const deleted = 'Deleted account';
+    const requests = db().collection('mutationrequests');
+    const outgoing = { fromId: owner, fromName: 'One', toId: peer, toName: 'One', amount: 35 };
+    const incoming = { fromId: peer, fromName: 'One', toId: owner, toName: 'One', amount: 75 };
+    const sent = await requests.insertOne({ payment: outgoing });
+    const received = await requests.insertOne({ payment: incoming });
+    const ledger = db().collection('mcpledgerdrafts');
+    const checklists = db().collection('mcpchecklistdrafts');
+    const members = [owner, peer].map((id) => ({ id, displayName: 'One' }));
+    const splits = members.map(({ id, displayName }) => ({
+      userId: id,
+      displayName,
+      shareAmount: 10,
+    }));
+    const items = members.map(({ id, displayName }) => ({
+      assigneeId: id,
+      assigneeName: displayName,
+      text: 'Pack',
+    }));
+    await ledger.insertOne({
+      actorId: peer,
+      members,
+      before: { payerId: owner, payerName: 'One', splits },
+    });
+    await checklists.insertOne({
+      actorId: peer,
+      memberNames: { [owner]: 'One', [peer]: 'One' },
+      before: { items },
+    });
+    const unrelated = await checklists.insertOne({ actorId: peer, memberNames: {}, before: null });
+
+    expect(await deleteAccount(deletion(), owner)).toMatchObject({ success: true });
+    expect((await requests.findOne({ _id: sent.insertedId }))?.payment).toEqual({
+      ...outgoing,
+      fromName: deleted,
+    });
+    expect((await requests.findOne({ _id: received.insertedId }))?.payment).toEqual({
+      ...incoming,
+      toName: deleted,
+    });
+    expect(await ledger.findOne({ actorId: peer })).toMatchObject({
+      members: [{ ...members[0], displayName: deleted }, members[1]],
+      before: {
+        payerId: owner,
+        payerName: deleted,
+        splits: [{ ...splits[0], displayName: deleted }, splits[1]],
+      },
+    });
+    expect(
+      await checklists.findOne({ actorId: peer, 'before.items.assigneeId': owner })
+    ).toMatchObject({
+      memberNames: { [owner]: deleted, [peer]: 'One' },
+      before: { items: [{ ...items[0], assigneeName: deleted }, items[1]] },
+    });
+    expect((await checklists.findOne({ _id: unrelated.insertedId }))?.memberNames).toEqual({});
+  });
+
+  it('requires explicit confirmation and a correct password, and accepts only one concurrent deletion', async () => {
+    const input = deletion();
+    expect(await deleteAccount({ ...input, confirmed: false }, owner)).toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    expect(await deleteAccount({ ...input, current_password: 'wrong' }, owner)).toMatchObject({
+      error: 'INVALID_CURRENT_PASSWORD',
+    });
+    expect(await getAccountDeletionPreview(owner)).toEqual(initialDeletion);
+    const results = await Promise.all([
+      deleteAccount(input, owner),
+      deleteAccount(deletion(), owner),
+    ]);
+    expect(results.filter((r) => r.success)).toHaveLength(1);
+    expect(await getSession()).toBeNull();
+  });
+
+  it('restricts deletion requests to the signed-in account, even after a tab switches users', async () => {
+    const request = deletion();
+    h.cookie = '';
+    expect(await getAccountDeletionPreview(owner)).toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(await deleteAccount(request, owner)).toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+
+    const other = await User.create({
+      username: 'other',
+      displayName: 'Two',
+      email: 'two@example.invalid',
+      password: hash,
+    });
+    const otherId = other._id.toString();
+    await browser(otherId);
+    expect(await getAccountDeletionPreview(owner)).toMatchObject({ error: 'ACCOUNT_CHANGED' });
+    expect(await deleteAccount(request, owner)).toMatchObject({
+      error: 'ACCOUNT_CHANGED',
+    });
+    for (const invalid of [
+      { ...request, user: owner },
+      { ...request, operation: 'delete' },
+      { ...request, revision: 'invalid' },
+      { operation: 'request', current_password: password },
+    ]) {
+      expect(await deleteAccount(invalid, otherId)).toMatchObject({
+        code: 'VALIDATION_ERROR',
+      });
+    }
+    expect(await getAccountDeletionPreview(otherId)).toEqual({
+      success: true,
+      data: { username: 'other', trips: [] },
+    });
+    h.cookie = original;
+    expect(await getAccountDeletionPreview(owner)).toEqual(initialDeletion);
+  });
+
+  it('shares password limits across session, deletion and password changes and still allows reads', async () => {
     const target = (await list()).find((row) => row.kind === 'app')!;
     const wrong = { handle: target.handle, current_password: 'incorrect' };
-    for (let attempt = 0; attempt < 10; attempt++)
+    for (let attempt = 0; attempt < 9; attempt++)
       expect(await revokeAccountSession(wrong, owner)).toMatchObject({
         error: 'INVALID_CURRENT_PASSWORD',
       });
+    const request = deletion();
+    expect(await deleteAccount({ ...request, current_password: 'incorrect' }, owner)).toMatchObject(
+      {
+        error: 'INVALID_CURRENT_PASSWORD',
+      }
+    );
+    expect(await deleteAccount(request, owner)).toMatchObject({
+      code: 'RATE_LIMITED',
+      retryAfter: expect.any(Number),
+    });
+    expect(await getAccountDeletionPreview(owner)).toEqual(initialDeletion);
     expect(await revokeAccountSession(input(target.handle), owner)).toMatchObject({
       code: 'RATE_LIMITED',
       retryAfter: expect.any(Number),

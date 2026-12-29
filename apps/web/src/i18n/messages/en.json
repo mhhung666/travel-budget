@@ -606,6 +606,29 @@
     "entry": "Assistant drafts and connections"
   },
   "settings": {
+    "deletion": {
+      "title": "Delete account",
+      "effect": "Deletion is permanent. It removes your profile, friendships and private collections and signs you out on all devices.",
+      "prepare": "Trip members keep shared financial records and attachments. Check your text, receipts and photos for any personal details you want to remove first.",
+      "recovery": "Sync changes across devices and back up anything you need. This browser will clear your drafts and offline data. Copies on other devices may remain.",
+      "blocked": "Resolve these trips first",
+      "archived": "Archived",
+      "transfer": "You are the only admin with an account. Promote another member with an account before leaving. For a solo trip, you can back it up and delete it.",
+      "leave": "Open trip settings and select Leave trip.",
+      "confirm": "I understand that my account will be deleted immediately and cannot be recovered.",
+      "remove": "Delete account permanently",
+      "saving": "Deleting account…",
+      "deletedName": "Deleted account",
+      "deleted": "Your account has been permanently deleted.",
+      "incomplete": "Your account has been permanently deleted. Check this browser’s site data for any remaining offline copies.",
+      "signedOut": "Your session has expired. Sign in again.",
+      "offline": "Go online to check your account and trips.",
+      "failed": "Unable to check your account. Please refresh.",
+      "unknown": "Deletion is unconfirmed. Refresh to check the result without submitting another request.",
+      "changed": "Your trip memberships changed. Please refresh.",
+      "pending": "Some changes have not synced. Resolve pending or failed changes and refresh.",
+      "unavailable": "Unable to check offline data. Check this browser’s storage permissions and refresh."
+    },
     "sessions": {
       "title": "Signed-in sessions",
       "help": "These browsers and apps are signed in to your account. Times are local to this device.",

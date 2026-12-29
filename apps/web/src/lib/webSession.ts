@@ -57,3 +57,19 @@ export const login = (input: LoginInput) => changeSession({ action: 'login', inp
 export const register = (input: RegisterInput) => changeSession({ action: 'register', input });
 export const logout = (expectedAccount?: string) =>
   changeSession({ action: 'logout', expectedAccount });
+
+/** A status check cannot sign out a replacement login or repeat a deletion. */
+export async function checkDeletionResult(expectedAccount: string, requestId: string) {
+  const response = await fetch(ROUTES.WEB_SESSION, {
+    method: 'POST',
+    mode: 'same-origin',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'deletionStatus', expectedAccount, requestId }),
+  });
+  if (response.status === 204) return 'deleted';
+  if (response.status === 404) return 'unconfirmed';
+  return response.status === 401 ? 'signedOut' : 'unknown';
+}

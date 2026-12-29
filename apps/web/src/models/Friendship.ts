@@ -16,8 +16,7 @@ export function friendshipPairKey(userIdA: string, userIdB: string): string {
  * 是一次原子更新（Mongo 無 cascade，雙陣列有不一致風險），也預留未來 blocked 狀態。
  * 虛擬成員（User.isVirtual）不參與好友關係，由 actions 層擋下。
  *
- * 無 cascade：目前唯一會刪 User 的路徑只刪虛擬成員（不可能有好友關係）；
- * 未來若新增「刪除帳號」路徑，必須手動刪除該使用者的 Friendship 文件。
+ * 刪除帳號時，accountDeletion 會在同一交易內移除這個帳號的所有好友關係與邀請。
  */
 const FriendshipSchema = new Schema(
   {

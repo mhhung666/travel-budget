@@ -247,6 +247,11 @@ export const revokeAccountSessionSchema = z.strictObject({
   handle: accountActionReference,
   current_password: passwordChangeInput.shape.current_password,
 });
+export const deleteAccountSchema = z.strictObject({
+  confirmed: z.literal(true),
+  requestId: z.uuidv4(),
+  current_password: passwordChangeInput.shape.current_password,
+});
 export const cancelEmailChangeReferenceSchema = accountActionReference.optional();
 
 // 個人資料 / 密碼更新。換信箱須另經原信箱核准及新信箱驗證，不接受 new_email。

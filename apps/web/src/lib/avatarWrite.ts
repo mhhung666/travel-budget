@@ -122,6 +122,20 @@ async function retire(
     { upsert: true, ...options() }
   );
 }
+// Keep delayed sweeps for outstanding PUTs. The account may disappear while
+// object storage is disabled, so validate the owner path independently of R2.
+export async function retireDeletedAvatar(
+  db: mongo.Db,
+  options: TransactionOptions,
+  actor: string,
+  url?: string
+) {
+  const path = url && URL.parse(url)?.pathname;
+  const prefix = '/avatars/' + actor + '/';
+  if (path && path.includes(prefix))
+    await retire(db, options, actor, path.slice(path.lastIndexOf(prefix) + 1));
+  await jobs(db).deleteMany({ actor }, options());
+}
 async function apply(
   db: mongo.Db,
   options: TransactionOptions,

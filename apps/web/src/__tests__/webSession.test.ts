@@ -9,6 +9,11 @@ vi.mock('@/actions/auth.actions', () => ({ login: vi.fn(), register: vi.fn(), lo
 
 const origin = 'https://budget.example';
 const input = { username: 'traveller', password: 'Password123' };
+const deletionStatus = {
+  action: 'deletionStatus',
+  expectedAccount: 'a'.repeat(24),
+  requestId: crypto.randomUUID(),
+};
 const signup = {
   ...input,
   password: 'Password123!',
@@ -64,6 +69,7 @@ it.each(foreignRequests)(
       { action: 'login', input },
       { action: 'register', input: signup },
       { action: 'logout' },
+      deletionStatus,
     ]) {
       const response = await post(command, headers);
       expect(response.status).toBe(403);
@@ -89,6 +95,9 @@ it('rejects non-JSON, malformed, oversized or ambiguous commands without process
   for (const data of [
     '{',
     { action: 'unknown' },
+    { ...deletionStatus, requestId: 'broken' },
+    { ...deletionStatus, expectedAccount: '' },
+    { ...deletionStatus, current_password: input.password },
     { action: 'logout', input },
     { action: 'logout', expectedAccount: 'not-an-account' },
     { action: 'logout', expectedAccount: { userId: 'a'.repeat(24) } },
@@ -261,4 +270,30 @@ it('retains retry guidance and credentials errors and fails closed for unexpecte
     code: 'UNAUTHORIZED',
     error: 'UNAUTHORIZED',
   });
+});
+
+it.each([
+  [204, 'deleted'],
+  [404, 'unconfirmed'],
+  [401, 'signedOut'],
+  [503, 'unknown'],
+  [200, 'unknown'],
+] as const)('only treats an explicit deletion receipt as final (%i)', async (status, expected) => {
+  const request = vi.fn().mockResolvedValue(new Response(null, { status }));
+  vi.stubGlobal('fetch', request);
+  expect(
+    await web.checkDeletionResult(deletionStatus.expectedAccount, deletionStatus.requestId)
+  ).toBe(expected);
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    ROUTES.WEB_SESSION,
+    expect.objectContaining({
+      method: 'POST',
+      mode: 'same-origin',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      body: JSON.stringify(deletionStatus),
+    })
+  );
+  expect(logout).not.toHaveBeenCalled();
 });
