@@ -20,6 +20,7 @@ import {
   checkSlowMap,
   verifyItineraryLedgerBrowser,
 } from './verify-itinerary-ledger-browser.mjs';
+import { up as migrateDeletions } from '../migrations/20261229173000-account-deletion-receipts.js';
 import { up as migrateRequests } from '../migrations/20260912160000-expense-create-requests.js';
 
 const exec = promisify(execFile);
@@ -352,6 +353,8 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
       await remote.addCookies([{ name: 'NEXT_LOCALE', value: 'en', url: home }]);
       const other = await remote.newPage();
       await other.goto(home);
+      // As on the first browser, wait for hydration before filling controlled fields.
+      await other.waitForFunction(() => !!navigator.serviceWorker.controller);
       await other.locator('#username').fill('second-fixture');
       await other.locator('#password').fill(secondPassword);
       await other.locator('form:has(#username) button[type=submit]').click();
@@ -466,6 +469,127 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     );
     await verifySessionChange(2);
     pass('WebKit opens assistant permissions on demand without caching the private response');
+
+    // Archived trips still require an explicit exit. Leave a real admin in
+    // charge and keep this fixture separate from the Chromium offline tests.
+    const joinedAt = new Date();
+    const code = randomBytes(4).toString('hex');
+    const { insertedId } = await db.collection('trips').insertOne({
+      name: 'Shared departure fixture',
+      hashCode: code,
+      description: '',
+      members: [
+        { user: userId, role: 'admin', joinedAt, archivedAt: null, budget: null },
+        { user: second._id, role: 'admin', joinedAt, archivedAt: joinedAt, budget: null },
+      ],
+      startDate: joinedAt,
+      endDate: joinedAt,
+      createdAt: joinedAt,
+      currencySettings: null,
+    });
+    const deletion = home + 'settings/delete-account';
+    const tripSettings = `/trips/${code}/settings`;
+    const credential = tab.locator('#deletion-password');
+    const remove = tab.getByRole('button', { name: 'Delete account permanently', exact: true });
+    await tab.goto(deletion);
+    const tripLink = tab.locator(`main a[href^="${tripSettings}"]`);
+    await tripLink.waitFor();
+    assert.equal(await credential.count(), 0);
+    assert.equal(await remove.count(), 0);
+    await checkAccessibility(tab, 'account deletion blocked by archived trip');
+    await tripLink.click();
+    await tab.waitForURL((url) => url.pathname === tripSettings);
+    const leave = { name: 'Leave trip', exact: true };
+    await tab.getByRole('button', leave).click();
+    const confirmExit = tab.getByRole('alertdialog').getByRole('button', leave);
+    await confirmExit.waitFor();
+    // Measure the dialog at full opacity after Radix's entrance animation.
+    await tab.getByRole('alertdialog').evaluate(async (dialog) => {
+      await Promise.all(dialog.getAnimations().map((animation) => animation.finished));
+    });
+    await checkAccessibility(tab, 'confirm trip exit', '[role="alertdialog"]');
+    await confirmExit.click();
+    await tab.waitForURL(home + 'trips');
+    const shared = await db.collection('trips').findOne({ _id: insertedId });
+    assert.deepEqual(
+      shared.members.map((member) => String(member.user)),
+      [String(userId)]
+    );
+    assert.equal(shared.members[0].role, 'admin');
+    pass('WebKit blocks deletion until the member leaves an archived trip and preserves its admin');
+
+    await tab.locator('.app-tabs a[href="/settings"]').click();
+    await tab.waitForURL(home + 'settings');
+    await tab.locator('main a[href="/settings/delete-account"]').click();
+    await tab.waitForURL(deletion);
+    await credential.waitFor();
+    await checkAccessibility(tab, 'permanent account deletion');
+    assert(await remove.isDisabled());
+    await credential.fill(secondPassword);
+    assert(await remove.isDisabled());
+    await tab.getByRole('main').getByRole('checkbox').check();
+    await remove.click();
+    await tab.waitForURL(home);
+    await tab.locator('#username').waitFor();
+    await tab.getByText('Your account has been permanently deleted.').waitFor();
+    assert.deepEqual(errors, []);
+    assert(!(await tab.context().cookies(home)).some((cookie) => cookie.name === 'session'));
+    assert.equal(await db.collection('websessions').countDocuments({ user: second._id }), 0);
+    const deleted = await db.collection('users').findOne({ _id: second._id });
+    assert.equal(deleted?.isVirtual, true);
+    assert.notEqual(deleted.username, 'second-fixture');
+    assert.equal(await tab.evaluate(async () => !!(await caches.match('/trips'))), false);
+    assert.equal(await tab.evaluate(async (url) => !!(await caches.match(url)), deletion), false);
+    await verifySessionChange(3);
+    await db.collection('trips').deleteOne({ _id: insertedId });
+    pass('WebKit permanently removes the test login after password and checkbox confirmation');
+
+    // Reusing a username creates a new identity. Simulate losing only the
+    // deletion response and require an explicit read of the original receipt.
+    await tab.getByRole('tab', { name: 'Register', exact: true }).click();
+    await tab.locator('#username').fill('second-fixture');
+    await tab.locator('#display_name').fill('New Tester');
+    await tab.locator('#email').fill('second@example.invalid');
+    await tab.locator('#password').fill(secondPassword);
+    await tab.locator('form:has(#username) button[type=submit]').click();
+    await tab.waitForURL(home + 'trips');
+    await verifySessionChange(4);
+    const fresh = await db.collection('users').findOne({ username: 'second-fixture' });
+    assert(fresh && !fresh._id.equals(second._id));
+    await tab.getByText('No trip records yet', { exact: true }).waitFor();
+    await tab.locator('.app-tabs a[href="/settings"]').click();
+    await tab.waitForURL(home + 'settings');
+    await tab.locator('main a[href="/settings/delete-account"]').click();
+    await tab.waitForURL(deletion);
+    await credential.fill(secondPassword);
+    await tab.getByRole('main').getByRole('checkbox').check();
+    await tab.evaluate((url) => {
+      const send = window.fetch;
+      window.fetch = async (input, init) => {
+        const request = input instanceof Request ? input : null;
+        if (
+          (init?.method ?? request?.method) === 'POST' &&
+          new URL(request?.url ?? input, location.href).href === url
+        ) {
+          window.fetch = send;
+          const response = await send(input, init);
+          await response.arrayBuffer();
+          throw new TypeError('Fixture lost the response');
+        }
+        return send(input, init);
+      };
+    }, deletion);
+    await remove.click();
+    await tab.getByText(/^Deletion is unconfirmed/).waitFor();
+    assert.equal(await credential.count(), 0);
+    assert.equal((await db.collection('users').findOne({ _id: fresh._id })).isVirtual, true);
+    await tab.getByRole('button', { name: 'Refresh list', exact: true }).click();
+    await tab.waitForURL(home);
+    await tab.getByText('Your account has been permanently deleted.').waitFor();
+    await verifySessionChange(6);
+    assert.equal((await changes[5].response()).status(), 204);
+    assert.equal(await db.collection('accountdeletionreceipts').countDocuments(), 2);
+    pass('WebKit checks a lost deletion result without resubmitting or restoring the old identity');
   } finally {
     await safari.close();
   }
@@ -588,6 +712,7 @@ try {
     currencySettings: null,
   });
   await migrateRequests(db);
+  await migrateDeletions(db);
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const jwtSecret = randomBytes(48).toString('hex');

@@ -5,7 +5,16 @@ import { ROUTES } from '@/constants/routes';
 import { Link } from '@/i18n/navigation';
 
 const topics = {
-  privacy: ['account', 'members', 'public', 'local', 'assistant', 'services', 'metrics'],
+  privacy: [
+    'account',
+    'deletion',
+    'members',
+    'public',
+    'local',
+    'assistant',
+    'services',
+    'metrics',
+  ],
   terms: ['account', 'sharing', 'ledger', 'settle', 'offline', 'assistant'],
 } as const;
 

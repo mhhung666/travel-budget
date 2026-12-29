@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 import Hero from '@/components/home/Hero';
@@ -15,6 +16,25 @@ import { InstallPrompt } from '@/components/pwa/InstallPrompt';
 export default function HomePage({ redirectTo }: { redirectTo?: string }) {
   const tNav = useTranslations('nav');
   const t = useTranslations('home.help');
+  const deletion = useTranslations('settings.deletion');
+  const [notice, setNotice] = useState<'deleted' | 'incomplete'>();
+  useEffect(() => {
+    // Consume the one-time notice after hydration so screen readers can
+    // announce the update to the live region.
+    const frame = requestAnimationFrame(() => {
+      try {
+        const key = 'travel-budget:deletion';
+        const value = sessionStorage.getItem(key);
+        if (value === 'deleted' || value === 'incomplete') {
+          sessionStorage.removeItem(key);
+          setNotice(value);
+        }
+      } catch {
+        // Storage can be disabled in this browser.
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   return (
     <div className="relative isolate min-h-screen bg-background text-foreground [overflow-wrap:anywhere]">
@@ -46,6 +66,11 @@ export default function HomePage({ redirectTo }: { redirectTo?: string }) {
       </header>
 
       <main className="mx-auto w-full max-w-6xl px-[16px] pt-6 sm:px-6 sm:pt-10 lg:px-8 lg:pt-14">
+        <div role="status">
+          {notice && (
+            <p className="mb-6 rounded-xl border bg-card p-4 font-medium">{deletion(notice)}</p>
+          )}
+        </div>
         <div className="mx-auto max-w-2xl lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.9fr)] lg:grid-rows-[auto_min-content_auto] lg:gap-x-14">
           <Hero />
           <LoginForm hideBackToHome redirectTo={redirectTo} />

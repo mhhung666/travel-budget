@@ -88,6 +88,8 @@
       "intro": "See what information is used when you sign in, share a ledger or publish a link, and who can see it.",
       "accountTitle": "Your account and sign-ins",
       "account": "Your username, display name, email and password hash support sign-in, account verification and identifying trip members. The site uses cookies for sign-in and language. Session records include sign-in and expiry times. A browser and operating system label can help you recognize a device.",
+      "deletionTitle": "Delete account",
+      "deletion": "On the web, open Me and select Delete account. Leave or resolve all trips, including archived ones. Once you confirm with your current password, you cannot recover your account. Your profile and sign-in access are removed. Shared financial records and attachments remain. Text and files you shared may still contain personal information.",
       "membersTitle": "What trip members share",
       "members": "Trip members can see the itinerary, expenses, payers, splits and settlement. Each person sets their own budget. Check receipts and tickets for names and booking details before uploading. Photos may include the time and location where they were taken.",
       "publicTitle": "Who can open a public link",

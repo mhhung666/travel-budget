@@ -19,6 +19,7 @@ import {
   Medal,
   Palette,
   Sparkles,
+  UserRoundMinus,
   Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -49,8 +50,11 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function MenuLink({ icon: Icon, href, label }: { icon: LucideIcon; href: string; label: string }) {
-  // Network-only pages read private grants or logins. Avoid speculative reads.
-  const privatePage = href === ROUTES.SETTINGS_ASSISTANTS || href === ROUTES.SETTINGS_SESSIONS;
+  // Avoid speculative requests for network-only account pages.
+  const privatePage =
+    href === ROUTES.SETTINGS_ASSISTANTS ||
+    href === ROUTES.SETTINGS_SESSIONS ||
+    href === ROUTES.SETTINGS_DELETE_ACCOUNT;
   return (
     <Link
       href={href}
@@ -159,6 +163,11 @@ export default function SettingsPage() {
           href={ROUTES.SETTINGS_SESSIONS}
         />
         <MenuLink icon={Bot} label={tAssistants('entry')} href={ROUTES.SETTINGS_ASSISTANTS} />
+        <MenuLink
+          icon={UserRoundMinus}
+          label={t('deletion.title')}
+          href={ROUTES.SETTINGS_DELETE_ACCOUNT}
+        />
       </Group>
       <Group title={t('preferences')}>
         <CurrencyPreferenceRow key={user.id} />
