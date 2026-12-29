@@ -3,9 +3,13 @@ import type { QueryClient } from '@tanstack/react-query';
 import { tripKeys } from '@/hooks/queries/keys';
 import type { TripShell } from '@/types';
 const scopes = new WeakMap<QueryClient, { key: string; scope: string }>();
+export const getWebWriteCoordinationKey = (scope: string) =>
+  `travel-budget-write-coordination:${encodeURIComponent(scope)}`;
+export const getConfirmedWebWriteKey = (scope: string) =>
+  `travel-budget-confirmed-v2:${encodeURIComponent(scope)}`;
 export function bindWebWriteCoordination(client: QueryClient, scope: string) {
   scopes.set(client, {
-    key: `travel-budget-write-coordination:${encodeURIComponent(scope)}`,
+    key: getWebWriteCoordinationKey(scope),
     scope,
   });
 }
@@ -21,7 +25,7 @@ export async function claimWebTripWrite(client: QueryClient, tripId: string, req
       `travel-budget-expense-outbox:${encodeURIComponent(scope)}`
     ),
     get<Record<string, { status: string; request?: { body?: { client_request_id?: string } } }>>(
-      `travel-budget-confirmed-v2:${encodeURIComponent(scope)}`
+      getConfirmedWebWriteKey(scope)
     ),
   ]);
   const terminalIds = new Set([

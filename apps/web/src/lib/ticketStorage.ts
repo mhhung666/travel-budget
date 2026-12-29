@@ -4,6 +4,7 @@ import type { TicketStorage } from '@travel-budget/companion';
 let db: ReturnType<typeof createStore> | undefined;
 const vault = () => (db ??= createStore('travel-budget-tickets', 'sealed'));
 let generation = 0;
+const deletedScopes = new Set<string>();
 
 // Per-user non-extractable key. AAD binds encrypted bytes to account, trip,
 // booking, expiry and file. This protects stored copies, not an unlocked session.
@@ -11,7 +12,12 @@ export function webTickets(scope: string, trip: string, code: string): TicketSto
   const prefix = [scope, trip, code, ''].join('|');
   const created = generation;
   const check = () => {
-    if (!scope.startsWith('user:') || created !== generation || !crypto.subtle)
+    if (
+      !scope.startsWith('user:') ||
+      deletedScopes.has(scope) ||
+      created !== generation ||
+      !crypto.subtle
+    )
       throw new Error('UNAVAILABLE');
   };
   async function key(create: boolean) {
@@ -23,7 +29,14 @@ export function webTickets(scope: string, trip: string, code: string): TicketSto
         'decrypt',
       ]);
       check();
-      await update<CryptoKey>(scope, (existing) => existing ?? candidate, vault());
+      await update<CryptoKey>(
+        scope,
+        (existing) => {
+          check();
+          return existing ?? candidate;
+        },
+        vault()
+      );
       key = await get<CryptoKey>(scope, vault());
     }
     check();
@@ -80,14 +93,26 @@ export function webTickets(scope: string, trip: string, code: string): TicketSto
   };
 }
 
-export async function forgetTripTickets(trip: string) {
+export async function forgetTripTickets(trip: string, scope?: string) {
   if (typeof indexedDB === 'undefined' || !trip) return;
   const all = await keys(vault());
-  const entries = all.filter((name) => String(name).split('|').slice(1, 3).includes(trip));
+  const entries = all.filter((name) => {
+    const [owner, id, code] = String(name).split('|');
+    return (!scope || owner === scope) && (trip === id || trip === code);
+  });
   if (entries.length) await delMany(entries, vault());
 }
 
 export async function clearWebTickets() {
   generation++;
   if (typeof indexedDB !== 'undefined') await clear(vault());
+}
+
+/** Erase both the account key and its sealed files, including old trip codes. */
+export async function forgetAccountTickets(scope: string) {
+  deletedScopes.add(scope);
+  const entries = (await keys(vault())).filter(
+    (name) => name === scope || String(name).startsWith(scope + '|')
+  );
+  if (entries.length) await delMany(entries, vault());
 }

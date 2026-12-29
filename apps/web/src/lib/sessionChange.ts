@@ -14,6 +14,13 @@ export function announceSessionChange() {
   }
 }
 
+/** Retire this document too, so an already scheduled cache flush cannot
+ * recreate private data while the account is being removed from storage. */
+export function retireSessionDocuments() {
+  announceSessionChange();
+  window.dispatchEvent(new Event(signal));
+}
+
 export function onSessionChange(listener: () => void) {
   const otherTab = (event: StorageEvent) => {
     if (event.key === signal && event.newValue === 'changed') listener();

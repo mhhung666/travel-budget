@@ -1,6 +1,7 @@
 import {
   bindWebWriteCoordination,
   claimWebTripWrite,
+  getConfirmedWebWriteKey,
   getWebReservedRequestIds,
   releaseWebTripWrite,
 } from './webWriteCoordination';
@@ -121,7 +122,7 @@ export function bindConfirmedWebWrites(client: QueryClient, scope: string) {
   const previous = bindings.get(client);
   if (previous) previous.active = false;
   bindWebWriteCoordination(client, scope);
-  const key = `travel-budget-confirmed-v2:${encodeURIComponent(scope)}`;
+  const key = getConfirmedWebWriteKey(scope);
   bindings.set(client, {
     key,
     active: true,
