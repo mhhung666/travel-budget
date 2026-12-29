@@ -115,11 +115,12 @@ it('uses the menu layout through restore and network read, then retains cached d
   expect(screen.getByRole('link', { name: 'login' })).toHaveAttribute('href', ROUTES.LOGIN);
 });
 
-it('identifies the page build even before an offline worker answers', () => {
+it('retains both build rows when the browser has no offline worker', () => {
   vi.stubEnv('APP_BUILD_ID', 'P4gE-012');
   mocks.user.mockReturnValue({ data: { id: 'u', username: 'ux', display_name: 'Traveler' } });
   render(<SettingsPage />);
   expect(screen.getByText('version · P4gE-012')).toBeVisible();
+  expect(screen.getByText('offlineVersionUnavailable')).toBeVisible();
   expect(screen.queryByText('offlineVersion')).toBeNull();
 });
 

@@ -3003,6 +3003,8 @@
   },
   "pwa": {
     "offlineVersion": "離線資源 v{version} · {build}",
+    "offlineVersionChecking": "正在確認離線資源版本…",
+    "offlineVersionUnavailable": "目前無法確認離線資源版本",
     "buildMatch": "網頁與離線資源的建置相同",
     "buildMismatch": "建置不同。請先儲存內容，再套用更新或重開分頁。",
     "updateDownloading": "正在下載更新…",

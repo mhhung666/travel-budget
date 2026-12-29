@@ -3003,6 +3003,8 @@
   },
   "pwa": {
     "offlineVersion": "オフライン用ファイル v{version} · {build}",
+    "offlineVersionChecking": "オフライン用ファイルのバージョンを確認中…",
+    "offlineVersionUnavailable": "オフライン用ファイルのバージョンを確認できません",
     "buildMatch": "ページとオフライン用ファイルのビルドは同じです。",
     "buildMismatch": "ビルドが異なります。作業を保存してから、更新するかタブを開き直してください。",
     "updateDownloading": "更新をダウンロード中…",

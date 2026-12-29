@@ -3003,6 +3003,8 @@
   },
   "pwa": {
     "offlineVersion": "离线资源 v{version} · {build}",
+    "offlineVersionChecking": "正在确认离线资源版本…",
+    "offlineVersionUnavailable": "暂时无法确认离线资源版本",
     "buildMatch": "网页与离线资源的构建版本一致",
     "buildMismatch": "构建版本不同。请先保存内容，再应用更新或重新打开标签页。",
     "updateDownloading": "正在下载更新…",

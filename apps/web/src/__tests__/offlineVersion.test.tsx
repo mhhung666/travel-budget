@@ -31,6 +31,7 @@ it('compares both version and build when another tab activates a worker', () => 
   vi.stubEnv('APP_BUILD_ID', 'def-5678');
   const { workers, active, channels } = browser();
   const view = render(<OfflineVersion />);
+  expect(screen.getByText('offlineVersionChecking')).toBeVisible();
   expect(active.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'GET_OFFLINE_BUILD' }, [
     channels[0].port2,
   ]);
@@ -42,7 +43,8 @@ it('compares both version and build when another tab activates a worker', () => 
   const next = worker('activating');
   workers.controller = next;
   act(() => workers.dispatchEvent(new Event('controllerchange')));
-  expect(view.container).toBeEmptyDOMElement();
+  expect(screen.getByText('offlineVersionChecking')).toBeVisible();
+  expect(screen.queryByText(/ABC_1234|buildMismatch/)).toBeNull();
   expect(next.postMessage).not.toHaveBeenCalled();
   next.state = 'activated';
   act(() => next.dispatchEvent(new Event('statechange')));
@@ -78,40 +80,69 @@ it('makes no comparison if the page has no release build identifier', () => {
 it('drops late replies, invalid metadata and silent legacy workers', () => {
   vi.useFakeTimers();
   const { workers, channels } = browser();
-  const { container } = render(<OfflineVersion />);
+  render(<OfflineVersion />);
   workers.controller = worker();
   act(() => workers.dispatchEvent(new Event('controllerchange')));
   expect(channels[0].port1.onmessage).toBeNull();
   channels[1].reply({ version: '1.2.3', build: 'invalid/identifier' });
-  expect(container).toBeEmptyDOMElement();
+  expect(screen.getByText('offlineVersionUnavailable')).toBeVisible();
   workers.controller = worker();
   act(() => workers.dispatchEvent(new Event('controllerchange')));
+  expect(screen.getByText('offlineVersionChecking')).toBeVisible();
   act(() => vi.advanceTimersByTime(3000));
   expect(channels[2].port1.close).toHaveBeenCalledOnce();
   expect(channels[2].port1.onmessage).toBeNull();
-  expect(container).toBeEmptyDOMElement();
+  channels[2].reply({ version: '1.2.3', build: 'late_001' });
+  expect(screen.getByText('offlineVersionUnavailable')).toBeVisible();
+  expect(screen.queryByText(/late_001|buildMatch|buildMismatch/)).toBeNull();
 });
 
-it('checks the controller again on back-forward cache restore only', () => {
+it('keeps the verified version on restore until the controller changes', () => {
   const { workers, channels } = browser();
-  const { container } = render(<OfflineVersion />);
+  render(<OfflineVersion />);
   channels[0].reply({ version: '1.2.3', build: 'previous' });
+  act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  expect(screen.getByText('v1.2.3 · previous')).toBeVisible();
+  workers.controller = worker();
   act(() => window.dispatchEvent(new PageTransitionEvent('pageshow')));
   expect(channels).toHaveLength(1);
-  workers.controller = worker();
   act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  expect(container).toBeEmptyDOMElement();
+  expect(screen.getByText('offlineVersionChecking')).toBeVisible();
+  expect(screen.queryByText(/previous/)).toBeNull();
   channels[1].reply({ version: '1.2.4', build: 'NEWBUILD' });
   expect(screen.getByText('v1.2.4 · NEWBUILD')).toBeVisible();
 });
 
-it('leaves the footer alone when the browser denies service worker access', () => {
+it('keeps the row visible until the first controller takes over', () => {
+  const workers = Object.assign(new EventTarget(), {
+    controller: null as ReturnType<typeof worker> | null,
+  });
+  vi.stubGlobal('navigator', { serviceWorker: workers });
+  const channels = stubBuildChannels();
+  render(<OfflineVersion />);
+  expect(screen.getByText('offlineVersionUnavailable')).toBeVisible();
+  workers.controller = worker();
+  act(() => workers.dispatchEvent(new Event('controllerchange')));
+  expect(screen.getByText('offlineVersionChecking')).toBeVisible();
+  channels[0].reply({ version: '1.2.3', build: 'first_01' });
+  expect(screen.getByText('v1.2.3 · first_01')).toBeVisible();
+});
+
+it('shows that the version is unavailable when access is denied', () => {
   vi.stubGlobal('navigator', {
     get serviceWorker() {
       throw new Error('Storage unavailable');
     },
   });
-  expect(render(<OfflineVersion />).container).toBeEmptyDOMElement();
+  render(<OfflineVersion />);
+  expect(screen.getByText('offlineVersionUnavailable')).toBeVisible();
+});
+
+it('leaves the checking state when MessageChannel is unavailable', () => {
+  browser();
+  vi.stubGlobal('MessageChannel', undefined);
+  render(<OfflineVersion />);
+  expect(screen.getByText('offlineVersionUnavailable')).toBeVisible();
 });
 
 it('does not replace the page version with a guess when messaging is unavailable', () => {
@@ -119,8 +150,9 @@ it('does not replace the page version with a guess when messaging is unavailable
   active.postMessage.mockImplementation(() => {
     throw new Error('Worker stopped');
   });
-  const { container } = render(<OfflineVersion />);
+  render(<OfflineVersion />);
   expect(channels[0].port1.close).toHaveBeenCalledOnce();
   expect(channels[0].port2.close).toHaveBeenCalledOnce();
-  expect(container).toBeEmptyDOMElement();
+  expect(screen.getByText('offlineVersionUnavailable')).toBeVisible();
+  expect(screen.queryByText(/buildMatch|buildMismatch/)).toBeNull();
 });

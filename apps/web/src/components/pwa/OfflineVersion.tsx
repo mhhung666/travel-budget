@@ -8,33 +8,44 @@ import { readOfflineBuild, type OfflineBuild } from './offlineBuild';
  * never a waiting worker or the server, and tolerate older silent workers. */
 export function OfflineVersion() {
   const t = useTranslations('pwa');
-  const [current, setCurrent] = useState<OfflineBuild | null>(null);
+  const [current, setCurrent] = useState<OfflineBuild | 'checking' | 'unavailable'>('checking');
 
   useEffect(() => {
+    const unavailable = () => setCurrent('unavailable');
     let workers: ServiceWorkerContainer;
     try {
       workers = navigator.serviceWorker;
     } catch {
-      return;
+      return unavailable();
     }
-    if (!workers) return;
+    if (!workers) return unavailable();
 
     let cancel: (() => void) | undefined;
+    let confirmed: ServiceWorker | undefined;
     function read() {
-      cancel?.();
-      setCurrent(null);
       const worker = workers.controller;
-      if (!worker) return;
+      // A restored page can still be controlled by the very same build.
+      if (worker?.state === 'activated' && worker === confirmed) return;
+      cancel?.();
+      confirmed = undefined;
+      if (!worker) return unavailable();
+      setCurrent('checking');
       if (worker.state === 'activating') {
         worker.addEventListener('statechange', read, { once: true });
         cancel = () => worker.removeEventListener('statechange', read);
         return;
       }
-      if (worker.state !== 'activated') return;
+      if (worker.state !== 'activated') return unavailable();
 
-      cancel = readOfflineBuild(worker, (value) => {
-        if (workers.controller === worker) setCurrent(value);
-      });
+      cancel = readOfflineBuild(
+        worker,
+        (value) => {
+          if (workers.controller !== worker) return;
+          confirmed = worker;
+          setCurrent(value);
+        },
+        unavailable
+      );
     }
 
     function restore(event: PageTransitionEvent) {
@@ -50,7 +61,13 @@ export function OfflineVersion() {
     };
   }, []);
 
-  if (!current) return null;
+  if (typeof current === 'string') {
+    return (
+      <span className="block">
+        {current === 'checking' ? t('offlineVersionChecking') : t('offlineVersionUnavailable')}
+      </span>
+    );
+  }
   const matches =
     current.version === process.env.APP_VERSION && current.build === process.env.APP_BUILD_ID;
   return (

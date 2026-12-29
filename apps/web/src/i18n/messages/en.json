@@ -3014,6 +3014,8 @@
   },
   "pwa": {
     "offlineVersion": "Offline assets v{version} · {build}",
+    "offlineVersionChecking": "Checking offline asset version…",
+    "offlineVersionUnavailable": "Offline asset version unavailable",
     "buildMatch": "The page and offline assets use the same build.",
     "buildMismatch": "The builds differ. Save your work, then apply the update or reopen this tab.",
     "updateDownloading": "Downloading update…",
