@@ -1913,6 +1913,17 @@
     "dangerZone": "危险操作",
     "deleteTrip": "删除此旅行",
     "deleteWarning": "删除后将无法恢复，包括所有支出记录",
+    "leave": {
+      "action": "退出旅行",
+      "confirm": "确定退出“{name}”？",
+      "effect": "退出后将无法查看这趟旅行的成员专属内容。其他成员仍可查看原有账务记录，也可以邀请你重新加入。",
+      "blocked": "你是唯一的真人管理员。请先将另一位非虚拟成员设为管理员，再退出旅行。",
+      "offline": "连接网络后才能退出旅行。",
+      "unsynced": "尚未确认所有更改都已同步。请先检查待处理的操作。",
+      "changed": "旅行数据已更改，请重新确认后再退出。",
+      "failed": "无法确认当前的成员资格，请重新查询。",
+      "refresh": "重新查询"
+    },
     "deleteConfirmTitle": "确认删除旅行",
     "deleteConfirmWarning": "此操作无法恢复！",
     "deleteConfirmMessage": "确定要删除「{name}」吗？",

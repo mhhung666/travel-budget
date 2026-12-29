@@ -1917,6 +1917,17 @@
     "dangerZone": "Danger Zone",
     "deleteTrip": "Delete Trip",
     "deleteWarning": "This cannot be undone. All expense records will be deleted.",
+    "leave": {
+      "action": "Leave trip",
+      "confirm": "Leave “{name}”?",
+      "effect": "You’ll lose access to member-only details. Other members can still see past expenses and payments and can invite you back.",
+      "blocked": "You’re the only admin with an account. Make another member with an account an admin before you leave.",
+      "offline": "Connect to the internet to leave this trip.",
+      "unsynced": "Some changes may still be syncing. Check for pending changes before leaving.",
+      "changed": "Trip details have changed. Review them again before leaving.",
+      "failed": "We couldn’t verify your membership. Check again.",
+      "refresh": "Check again"
+    },
     "deleteConfirmTitle": "Confirm Delete Trip",
     "deleteConfirmWarning": "This action cannot be undone!",
     "deleteConfirmMessage": "Are you sure you want to delete \"{name}\"?",

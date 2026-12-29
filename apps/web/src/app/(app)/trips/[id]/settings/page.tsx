@@ -27,6 +27,7 @@ import {
 } from '@/components/trips/detail/dialogs';
 
 import { useTripSettingsPage } from '@/hooks/useTripSettingsPage';
+import { LeaveTrip } from '@/components/trips/detail/LeaveTrip';
 
 import { TripSettingsSkeleton } from '@/components/skeletons';
 import { ErrorState } from '@/components/common';
@@ -113,6 +114,7 @@ export default function TripSettingsPage() {
             onCopyInviteLink={handleCopyInviteLink}
             onVirtualMemberClick={openVirtualConvert}
           />
+          <LeaveTrip key={trip.id} tripId={trip.id} members={members} isAdmin={isAdmin} />
         </div>
 
         {/* 幣別設定（常用幣別／自訂匯率／預設幣別；admin 可改） */}
