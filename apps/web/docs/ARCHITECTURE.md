@@ -53,7 +53,7 @@ Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/rou
 
 同一瀏覽器的分頁共用 Cookie。旅行清單、帳號、個人統計、通知與設定操作會帶上原分頁的帳號，伺服器核對目前登入，不符即拒絕。這個值只能阻止操作，不能授權。登出可帶 `expectedAccount` 核對已驗簽的 Cookie，保留舊請求格式。符合時先移除 Cookie，再嘗試撤銷這次登入。若資料庫無法連線，仍可在本機登出，伺服器會記錄警告，其他已持有該 Cookie 的副本仍可能有效。
 
-「我的」只在使用者點選後才載入 `/settings/assistants` 和 `/settings/sessions`，避免切頁或登出時 WebKit 中斷私人頁面的背景請求。這兩頁只走網路。工作階段清單不寫入持久化查詢。
+「我的」只在使用者點選後才載入 `/settings/assistants`、`/settings/sessions` 和 `/settings/delete-account`，避免切頁或登出時 WebKit 中斷私人頁面的背景請求。這三頁只走網路。工作階段及刪帳清單不寫入持久化查詢。
 
 登入、註冊取得新登入、登出或改密碼成功後，Web 用短暫的 `storage` 事件通知其他分頁，不傳送帳號或憑證。已登入的舊分頁收到通知或帳號不符的回應時，隱藏內容並暫停同步，保留原帳號的待送資料。還原快取時若本人資料與分區不符，捨棄混用的讀取結果。原信箱核准頁的操作獨立於登入狀態。
 
@@ -206,6 +206,10 @@ Web `getCurrentUser`／名稱版 `updateProfile` 與 Mobile `/api/v2/me/profile`
 新登入使用隨機 `jti` 對應 [WebSession](../src/models/WebSession.ts)，有效期沿用七天。[每次驗證](../src/lib/webSessionStore.ts)一併核對帳號、密碼版本和未撤銷的有效紀錄，缺少紀錄或資料庫失敗都不放行。舊簽章 Cookie 沒有 `jti`，第一次使用時以已驗簽的內容摘要登記，保留原期限和已撤銷狀態，之後一般查詢不寫入。
 
 [工作階段管理](../src/lib/accountSessions.ts)只列本人有效登入，以綁定目前登入的代碼選擇其他瀏覽器或 App。撤銷與修改密碼共用驗證次數限制。先在交易外核對密碼，再於快照交易重查密碼版本、憑證和兩筆登入，更新發起者及撤銷目標，避免互相撤銷都成功。撤銷不會清除離線資料，詳見[使用範圍](../../../docs/design/README.md#工作階段管理)。
+
+[永久刪帳](../src/lib/accountDeletion.ts)與工作階段管理共用密碼驗證和限流。Web 退出沿用 `tripAccess` 的成員版本與交易。刪帳在同一筆交易內驗證本人登入、密碼版本和零旅行，移除私人資料及授權，以原 ID 保留無法登入的匿名關聯，並為頭像排定清理。建立或加入旅行、加入好友及新增私人紀錄時會寫入同一筆使用者資料，避免在刪帳後重新建立關聯。[共享資料的保留範圍](../../../docs/design/README.md#退出旅行與永久刪帳)。
+
+上線前執行 `pnpm --filter @travel-budget/web migrate:up` 套用[刪帳索引](../migrations/20261229173000-account-deletion-receipts.js)。回執只存帳號 ID 與請求 UUID 的合併雜湊及到期時間，24 小時後失效。原頁可用原簽章 Cookie 與 UUID 經 `POST /session` 查詢結果。回滾索引不會復原帳號或清除有效回執。
 
 上線前核對目標資料庫並執行 `pnpm --filter @travel-budget/web migrate:status` 和 `pnpm --filter @travel-budget/web migrate:up`。這次的[索引遷移](../migrations/20261228223000-account-sessions.js)只建立登入清單查詢索引及 Web 到期清理索引，回退只移除這些索引。若回退應用程式，須保留個別登入的撤銷檢查。只核對帳號密碼版本的舊程式仍可能接受已撤銷、尚未到期的 Web Cookie。
 
