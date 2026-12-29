@@ -19,6 +19,7 @@ it('shows distinct visits newest first and routes with member trip codes', async
     <FootprintList
       places={places}
       trips={trips}
+      totalTrips={trips.length}
       selectedKeys={[places[0].key]}
       onSelect={select}
       names={null}
@@ -27,6 +28,7 @@ it('shows distinct visits newest first and routes with member trip codes', async
     />
   );
   expect(screen.getByText('revisited')).toBeInTheDocument();
+  expect(screen.queryByText('tripScope')).toBeNull();
   expect(screen.getAllByRole('link').map((e) => e.getAttribute('href'))).toEqual([
     '/trips/secondaa',
     '/trips/firstaaa',
@@ -41,6 +43,7 @@ it('shows the place once for a city-state and uses the only known date', () => {
   const props = {
     places: city,
     trips: [{ ...trips[0], start_date: null, end_date: '2025-09-10' }],
+    totalTrips: 1,
     onSelect: vi.fn(),
     names: new Intl.DisplayNames('en', { type: 'region' }),
     planned: false,
@@ -57,6 +60,7 @@ it('provides a path back to trips without a destination', () => {
     <FootprintList
       places={places}
       trips={trips}
+      totalTrips={trips.length}
       selectedKeys={[]}
       onSelect={vi.fn()}
       names={null}
@@ -64,6 +68,7 @@ it('provides a path back to trips without a destination', () => {
       onFlights={vi.fn()}
     />
   );
+  expect(screen.getByText('tripScope')).toBeInTheDocument();
   expect(screen.getByText('noCoordinates')).toBeInTheDocument();
   expect(screen.getByText('No location').closest('a')).toHaveAttribute('href', '/trips/newagain');
 });

@@ -607,6 +607,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             <FootprintList
               places={countryGroup ? allPlaces : places}
               trips={shownTrips}
+              totalTrips={filteredTrips.length}
               planned={showingPlans}
               countryGroup={countryGroup}
               selectedKeys={selectedKeys}

@@ -12,6 +12,7 @@ export default function FootprintList({
   selectedKeys,
   onSelect,
   trips,
+  totalTrips,
   planned,
   countryGroup = false,
   onFlights,
@@ -21,6 +22,7 @@ export default function FootprintList({
   selectedKeys: string[];
   onSelect: (keys: string[]) => void;
   trips: TripWithMembers[];
+  totalTrips: number;
   planned: boolean;
   countryGroup?: boolean;
   onFlights: () => void;
@@ -89,10 +91,13 @@ export default function FootprintList({
   return (
     <section className="flex min-w-0 flex-col gap-3 lg:max-h-full" aria-label={t('overviewTitle')}>
       <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg leading-snug font-semibold wrap-anywhere" aria-live="polite">
-            {title}
-          </h2>
+        <div className="min-w-0 flex-1" aria-live="polite" aria-atomic="true">
+          {!focus.length && totalTrips > 0 && (
+            <p className="mb-1 text-xs text-muted-foreground">
+              {t('tripScope', { count: totalTrips })}
+            </p>
+          )}
+          <h2 className="text-lg leading-snug font-semibold wrap-anywhere">{title}</h2>
           {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
         </div>
         {focus.length > 0 && (
