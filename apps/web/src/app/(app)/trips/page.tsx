@@ -182,12 +182,9 @@ export default function TripsPage() {
 
   // A restored empty snapshot has no usable rows yet. Keep the list layout
   // while verifying it, instead of a blank page or premature onboarding.
+  const refreshing = online && tripsQuery.isFetching;
   const verifyingEmpty =
-    online &&
-    tripsQuery.isFetching &&
-    tripsQuery.data?.length === 0 &&
-    !showCreateModal &&
-    !showJoinModal;
+    refreshing && tripsQuery.data?.length === 0 && !showCreateModal && !showJoinModal;
   if (!hydrated || needsInitialPlaceholder(tripsQuery, online) || verifyingEmpty) {
     return (
       <TripsPageSkeleton
@@ -221,9 +218,21 @@ export default function TripsPage() {
     onToggleArchive: requestArchive,
     disabled: !online || archiveSending,
   };
+  // Keep navigation and search available while an empty view is being checked.
+  const checkingEmptyView = refreshing && visible.length === 0;
+  const pendingTab = checkingEmptyView && (
+    <p role="status" className="py-12 text-center text-muted-foreground">
+      {t('card.loading')}
+    </p>
+  );
   const list = (
     <>
-      <TripListControls key={tab} value={view} count={visible.length} onChange={setView} />
+      <TripListControls
+        key={tab}
+        value={view}
+        count={checkingEmptyView ? null : visible.length}
+        onChange={setView}
+      />
       {spotlight && (
         <JourneySpotlight
           {...cardActions}
@@ -258,7 +267,7 @@ export default function TripsPage() {
           {t('title')}
         </h1>
         {trips.length > 0 &&
-          (online && tripsQuery.isFetching ? (
+          (refreshing && visible.length > 0 ? (
             <span
               role="status"
               className="min-w-0 text-sm font-medium text-primary [overflow-wrap:anywhere]"
@@ -331,28 +340,28 @@ export default function TripsPage() {
           </TabsList>
 
           <TabsContent value="active">
-            {activeTrips.length === 0 ? (
-              <div className="py-12 text-center">
-                <p className="text-muted-foreground">{t('noActiveTrips')}</p>
-                <Button
-                  variant="ghost"
-                  className="mt-4 min-h-12"
-                  onClick={() => setTab('archived')}
-                >
-                  {t('tabArchived')}
-                </Button>
-              </div>
-            ) : (
-              list
-            )}
+            {activeTrips.length === 0
+              ? pendingTab || (
+                  <div className="py-12 text-center">
+                    <p className="text-muted-foreground">{t('noActiveTrips')}</p>
+                    <Button
+                      variant="ghost"
+                      className="mt-4 min-h-12"
+                      onClick={() => setTab('archived')}
+                    >
+                      {t('tabArchived')}
+                    </Button>
+                  </div>
+                )
+              : list}
           </TabsContent>
 
           <TabsContent value="archived">
-            {archivedTrips.length === 0 ? (
-              <p className="py-12 text-center text-muted-foreground">{t('noArchivedTrips')}</p>
-            ) : (
-              list
-            )}
+            {archivedTrips.length === 0
+              ? pendingTab || (
+                  <p className="py-12 text-center text-muted-foreground">{t('noArchivedTrips')}</p>
+                )
+              : list}
           </TabsContent>
         </Tabs>
       )}

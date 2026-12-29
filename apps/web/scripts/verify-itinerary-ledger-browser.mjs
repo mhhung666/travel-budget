@@ -148,8 +148,10 @@ export async function verifyItineraryLedgerBrowser({
     }
   }
 
-  await checkTripRevalidation(browser, origin, session, db, userId, now);
-  pass('Saved trip counts update together and a failed refresh survives the next offline reload');
+  await checkTripRevalidation(browser, origin, session, db, userId, now, date);
+  pass(
+    'Saved trip phases and counts refresh, and a failed refresh survives the next offline reload'
+  );
   await checkOfflineBooking(browser, origin, session, fixture, now, eventually);
   pass(
     'P13/P14 offline wallet, departure time, sticky header and text exports without booking codes'
@@ -488,12 +490,14 @@ async function checkTripOpening(page, origin, { hashCode }) {
   assert.equal(await page.getByRole('main').count(), 1);
 }
 
-// The user archived a trip elsewhere. Hold the normal server read while a
-// returning desktop page is showing the previously saved list.
-async function checkTripRevalidation(browser, origin, session, db, user, now) {
+// A companion shortened the trip, then the user archived it elsewhere. Hold
+// the real reads while the returning desktop page still has the previous list.
+async function checkTripRevalidation(browser, origin, session, db, user, now, date) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 920 } });
   const trips = db.collection('trips');
   const createdAt = new Date();
+  const today = new Date(date + 'T00:00:00.000Z');
+  const yesterday = new Date(+today - 86_400_000);
   const rows = [null, createdAt].map((archivedAt) => {
     const _id = new Types.ObjectId();
     return {
@@ -501,6 +505,8 @@ async function checkTripRevalidation(browser, origin, session, db, user, now) {
       hashCode: String(_id).slice(-8),
       name: 'Returning trip ' + _id,
       baseCurrency: 'TWD',
+      startDate: yesterday,
+      endDate: today,
       createdAt,
       createdBy: user,
       members: [{ user, role: 'admin', joinedAt: createdAt, archivedAt }],
@@ -521,24 +527,40 @@ async function checkTripRevalidation(browser, origin, session, db, user, now) {
     const labels = await tabs.allTextContents();
     const archived = Number(labels[1].match(/\((\d+)\)/)[1]);
     assert.deepEqual(labels, ['Trips (' + total + ')', 'Archived (' + archived + ')']);
-    await trips.updateOne({ _id: rows[0]._id }, { $set: { 'members.0.archivedAt': createdAt } });
     const updating = page.getByText('Saved trips · Updating…', { exact: true });
-    const release = await pauseActions(page, url);
-    try {
-      await page.clock.setSystemTime(now + 60_000);
+    const returnToList = async (time) => {
+      await page.clock.setSystemTime(time);
       // The browser's visibilitychange bubbles from document to window,
       // where TanStack observes whether the saved query needs a refresh.
       await page.evaluate(() =>
         document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
       );
-      await updating.waitFor({ timeout: 8000 });
-      assert(await card.isVisible());
-      assert.deepEqual(await tabs.allTextContents(), labels);
-    } finally {
-      await release();
-    }
+    };
+    const changeWhileAway = async (update, time, phase) => {
+      await trips.updateOne({ _id: rows[0]._id }, { $set: update });
+      const release = await pauseActions(page, url);
+      try {
+        await returnToList(time);
+        await updating.waitFor({ timeout: 8000 });
+        assert(await card.getByText(phase, { exact: true }).isVisible());
+        assert.deepEqual(await tabs.allTextContents(), labels);
+        const search = page.getByRole('searchbox', { name: 'Search trips or places' });
+        await search.fill('missing-' + rows[0]._id);
+        await page.getByText('Loading trips', { exact: true }).waitFor();
+        assert.equal(await updating.count(), 0);
+        assert.equal(await page.getByText('No matching trips', { exact: true }).count(), 0);
+        await search.clear();
+        await updating.waitFor();
+      } finally {
+        await release();
+      }
+      await updating.waitFor({ state: 'hidden' });
+    };
+    await changeWhileAway({ endDate: yesterday }, now + 60_000, 'Ongoing');
+    await card.getByText('Ended', { exact: true }).waitFor();
+    assert.deepEqual(await tabs.allTextContents(), labels);
+    await changeWhileAway({ 'members.0.archivedAt': createdAt }, now + 120_000, 'Ended');
     await card.waitFor({ state: 'detached' });
-    await updating.waitFor({ state: 'hidden' });
     assert.equal(await cards.count(), total - 1);
     assert.deepEqual(await tabs.allTextContents(), [
       'Trips (' + (total - 1) + ')',
@@ -556,10 +578,7 @@ async function checkTripRevalidation(browser, origin, session, db, user, now) {
     await page.route(url, (route) =>
       route.request().method() === 'POST' ? route.abort('failed') : route.continue()
     );
-    await page.clock.setSystemTime(now + 120_000);
-    await page.evaluate(() =>
-      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
-    );
+    await returnToList(now + 180_000);
     await page.getByText('Update failed. Showing the last successfully loaded data.').waitFor();
     await page.unrouteAll({ behavior: 'wait' });
     // Flush the one-second IndexedDB throttle after the failed refresh.

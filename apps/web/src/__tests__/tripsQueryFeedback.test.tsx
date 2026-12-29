@@ -1,6 +1,7 @@
 import { bindQueryAccount } from '@/components/providers/PrivateScope';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TripWithMembers } from '@/types';
 
@@ -222,6 +223,40 @@ describe('trip list query feedback', () => {
     expect(await screen.findByText('Updated,New')).toBeVisible();
     expect(screen.getByRole('tab', { name: 'tabActive (2)' })).toBeVisible();
     expect(screen.queryByText('refreshingList')).toBeNull();
+  });
+
+  it('checks an empty tab or filter without labelling it as a visible saved list', async () => {
+    const user = userEvent.setup();
+    const archived = {
+      id: 'old',
+      name: 'Kyoto',
+      archived_at: '2026-01-01',
+      ledger: { baseCurrency: 'JPY', moneyScale: 2 },
+    };
+    client.setQueryData(tripKeys.list, [archived]);
+    const read = Promise.withResolvers<unknown>();
+    mocks.getTrips.mockReturnValueOnce(read.promise);
+    mount();
+    expect(screen.getByText('card.loading')).toBeVisible();
+    expect(screen.queryByText('noActiveTrips')).toBeNull();
+    expect(screen.queryByText('refreshingList')).toBeNull();
+
+    await user.click(screen.getByRole('tab', { name: 'tabArchived (1)' }));
+    expect(screen.getByText('Kyoto')).toBeVisible();
+    expect(screen.getByText('refreshingList')).toBeVisible();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'Osaka' } });
+    expect(screen.getByText('card.loading')).toBeVisible();
+    expect(screen.queryByText('refreshingList')).toBeNull();
+    expect(screen.queryByText('noMatchingTrips')).toBeNull();
+    expect(screen.getByRole('button', { name: 'resetTripView' })).toBeEnabled();
+
+    await act(async () => read.resolve({ success: true, data: [archived] }));
+    expect(await screen.findByText('noMatchingTrips')).toBeVisible();
+    expect(search).toHaveValue('Osaka');
+    await user.click(screen.getByRole('tab', { name: 'tabActive (0)' }));
+    expect(screen.getByText('noActiveTrips')).toBeVisible();
+    expect(screen.queryByText('card.loading')).toBeNull();
   });
 
   it('does not offer first-trip onboarding while checking a restored empty list', async () => {

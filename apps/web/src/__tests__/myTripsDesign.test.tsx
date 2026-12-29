@@ -137,6 +137,36 @@ it('shows a current trip once and keeps menu actions when switching to a search 
   expect(document.querySelectorAll('[data-trip-card]')).toHaveLength(2);
 });
 
+it('labels a stale ongoing trip until its corrected end date moves it out of the spotlight', async () => {
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const before = {
+    ...trip('a'),
+    name: 'Kyoto',
+    start_date: localDateKey(yesterday),
+    end_date: localDateKey(now),
+  };
+  client.setQueryData(tripKeys.currentUser, null);
+  client.setQueryData(tripKeys.list, [before]);
+  await client.invalidateQueries({ queryKey: tripKeys.list, refetchType: 'none' });
+  const read = Promise.withResolvers<TripWithMembers[]>();
+  h.read.mockReturnValueOnce(read.promise);
+  mount();
+  const pass = screen.getByTestId('journey-pass');
+  expect(within(pass).getByText('card.phase.ongoing')).toBeVisible();
+  expect(screen.getByText('refreshingList')).toBeVisible();
+
+  await act(async () => read.resolve([{ ...before, end_date: before.start_date }]));
+  expect(await screen.findByRole('heading', { name: before.start_date.slice(0, 4) })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Kyoto' })).toBeVisible();
+  expect(screen.queryByTestId('journey-pass')).toBeNull();
+  expect(screen.queryByText('refreshingList')).toBeNull();
+  expect(
+    within(document.querySelector<HTMLElement>('[data-trip-card]')!).getByText('card.phase.past')
+  ).toBeVisible();
+});
+
 it('updates the phase filter, group and status together after local midnight without a request', () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   try {

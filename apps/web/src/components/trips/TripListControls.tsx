@@ -14,7 +14,7 @@ export function TripListControls({
 }: {
   value: TripView;
   onChange: (view: TripView) => void;
-  count: number;
+  count: number | null;
 }) {
   const t = useTranslations('trips');
   const [expanded, setExpanded] = useState(false);
@@ -91,7 +91,11 @@ export function TripListControls({
         <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
           <p role="status" className="text-muted-foreground">
             {[
-              count ? t('matches', { count }) : t('noMatchingTrips'),
+              count === null
+                ? t('card.loading')
+                : count
+                  ? t('matches', { count })
+                  : t('noMatchingTrips'),
               value.phase !== 'all' && t('card.phase.' + value.phase),
               value.sort !== 'default' && t('order.' + value.sort),
             ]
