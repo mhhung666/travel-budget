@@ -89,18 +89,20 @@ export function TripListControls({
       </div>
       {(filtered || value.search.trim()) && (
         <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
-          <p role="status" className="text-muted-foreground">
+          <p role="status" aria-busy={count === null} className="text-muted-foreground">
             {[
-              count === null
-                ? t('card.loading')
-                : count
-                  ? t('matches', { count })
-                  : t('noMatchingTrips'),
+              count !== null && (count ? t('matches', { count }) : t('noMatchingTrips')),
               value.phase !== 'all' && t('card.phase.' + value.phase),
               value.sort !== 'default' && t('order.' + value.sort),
             ]
               .filter(Boolean)
               .join(' · ')}
+            {count === null && (
+              <span className="animate-[defer-placeholder_0s_300ms_backwards]">
+                {filtered && ' · '}
+                {t('checkingMatches')}
+              </span>
+            )}
           </p>
           <Button
             type="button"

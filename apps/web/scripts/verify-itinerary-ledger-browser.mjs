@@ -536,7 +536,9 @@ async function checkTripRevalidation(browser, origin, session, db, user, now, da
         document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
       );
     };
-    const changeWhileAway = async (update, time, phase) => {
+    const search = page.getByRole('searchbox', { name: 'Search trips or places' });
+    const noMatches = page.getByText('No matching trips', { exact: true });
+    const changeWhileAway = async (update, time, phase, keepSearch = false) => {
       await trips.updateOne({ _id: rows[0]._id }, { $set: update });
       const release = await pauseActions(page, url);
       try {
@@ -544,19 +546,34 @@ async function checkTripRevalidation(browser, origin, session, db, user, now, da
         await updating.waitFor({ timeout: 8000 });
         assert(await card.getByText(phase, { exact: true }).isVisible());
         assert.deepEqual(await tabs.allTextContents(), labels);
-        const search = page.getByRole('searchbox', { name: 'Search trips or places' });
         await search.fill('missing-' + rows[0]._id);
-        await page.getByText('Loading trips', { exact: true }).waitFor();
+        const pending = page.getByText('Checking for new matches…', { exact: true });
+        await pending.waitFor();
+        assert.equal(await page.getByText('Loading trips', { exact: true }).count(), 0);
+        assert.equal(
+          await pending.evaluate((node) => getComputedStyle(node).animationDelay),
+          '0.3s'
+        );
+        await pending.evaluate((node) => Promise.all(node.getAnimations().map((a) => a.finished)));
+        assert.equal(await pending.evaluate((node) => getComputedStyle(node).opacity), '1');
         assert.equal(await updating.count(), 0);
-        assert.equal(await page.getByText('No matching trips', { exact: true }).count(), 0);
-        await search.clear();
-        await updating.waitFor();
+        assert.equal(await noMatches.count(), 0);
+        if (!keepSearch) {
+          await search.clear();
+          await updating.waitFor();
+          assert.equal(await pending.count(), 0);
+        }
       } finally {
         await release();
       }
+      if (keepSearch) {
+        await noMatches.waitFor();
+        assert.equal(await search.inputValue(), 'missing-' + rows[0]._id);
+        await search.clear();
+      }
       await updating.waitFor({ state: 'hidden' });
     };
-    await changeWhileAway({ endDate: yesterday }, now + 60_000, 'Ongoing');
+    await changeWhileAway({ endDate: yesterday }, now + 60_000, 'Ongoing', true);
     await card.getByText('Ended', { exact: true }).waitFor();
     assert.deepEqual(await tabs.allTextContents(), labels);
     await changeWhileAway({ 'members.0.archivedAt': createdAt }, now + 120_000, 'Ended');

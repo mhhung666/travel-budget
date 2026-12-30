@@ -246,17 +246,57 @@ describe('trip list query feedback', () => {
     expect(screen.getByText('refreshingList')).toBeVisible();
     const search = screen.getByRole('searchbox');
     fireEvent.change(search, { target: { value: 'Osaka' } });
-    expect(screen.getByText('card.loading')).toBeVisible();
+    expect(screen.queryByText('card.loading')).toBeNull();
+    expect(screen.getByText('checkingMatches').closest('[role="status"]')).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
     expect(screen.queryByText('refreshingList')).toBeNull();
     expect(screen.queryByText('noMatchingTrips')).toBeNull();
     expect(screen.getByRole('button', { name: 'resetTripView' })).toBeEnabled();
 
     await act(async () => read.resolve({ success: true, data: [archived] }));
     expect(await screen.findByText('noMatchingTrips')).toBeVisible();
+    expect(screen.queryByText('checkingMatches')).toBeNull();
     expect(search).toHaveValue('Osaka');
     await user.click(screen.getByRole('tab', { name: 'tabActive (0)' }));
     expect(screen.getByText('noActiveTrips')).toBeVisible();
     expect(screen.queryByText('card.loading')).toBeNull();
+  });
+
+  it('keeps the search and sort when the updated list contains a new match', async () => {
+    const saved = {
+      id: 't',
+      name: 'Kyoto',
+      archived_at: null,
+      ledger: { baseCurrency: 'JPY', moneyScale: 2 },
+    };
+    client.setQueryData(tripKeys.list, [saved]);
+    const read = Promise.withResolvers<unknown>();
+    mocks.getTrips.mockReturnValueOnce(read.promise);
+    mount();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'Osaka' } });
+    fireEvent.click(screen.getByRole('button', { name: 'sortAndFilter' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'sortTrips' }), {
+      target: { value: 'latest' },
+    });
+    const status = screen.getByRole('status', { busy: true });
+    expect(status).toHaveTextContent('order.latest');
+    expect(status).toHaveTextContent('checkingMatches');
+    expect(status).not.toHaveTextContent('noMatchingTrips');
+    expect(screen.queryByText('card.loading')).toBeNull();
+
+    await act(async () =>
+      read.resolve({ success: true, data: [saved, { ...saved, id: 'new', name: 'Osaka' }] })
+    );
+    expect(await screen.findByText('Osaka')).toBeVisible();
+    expect(status).toHaveAttribute('aria-busy', 'false');
+    expect(status).toHaveTextContent('matches');
+    expect(status).toHaveTextContent('order.latest');
+    expect(status).not.toHaveTextContent('checkingMatches');
+    expect(search).toHaveValue('Osaka');
+    expect(mocks.getTrips).toHaveBeenCalledOnce();
   });
 
   it('does not offer first-trip onboarding while checking a restored empty list', async () => {

@@ -1203,6 +1203,7 @@
     "allPhases": "全部阶段",
     "order": { "default": "默认顺序", "earliest": "出发日从早到晚", "latest": "出发日从晚到早" },
     "matches": "找到 {count} 趟旅行",
+    "checkingMatches": "正在核对最新结果…",
     "noMatchingTrips": "找不到符合条件的旅行",
     "resetTripView": "清除条件",
     "currentGroup": "旅行中与即将出发",

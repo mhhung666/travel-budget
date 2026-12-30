@@ -1207,6 +1207,7 @@
       "latest": "Latest departure"
     },
     "matches": "{count, plural, one {# trip found} other {# trips found}}",
+    "checkingMatches": "Checking for new matches…",
     "noMatchingTrips": "No matching trips",
     "resetTripView": "Reset",
     "currentGroup": "On trip & upcoming",

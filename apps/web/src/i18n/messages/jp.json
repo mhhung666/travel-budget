@@ -1203,6 +1203,7 @@
     "allPhases": "すべて",
     "order": { "default": "標準", "earliest": "出発日が早い順", "latest": "出発日が遅い順" },
     "matches": "旅行 {count} 件",
+    "checkingMatches": "最新の結果を確認中…",
     "noMatchingTrips": "条件に合う旅行はありません",
     "resetTripView": "リセット",
     "currentGroup": "旅行中・出発予定",
