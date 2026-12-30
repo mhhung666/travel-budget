@@ -46,6 +46,12 @@ for (const kind of ['privacy', 'terms'] as const) {
       expect(screen.getByRole('link', { name: guideLabels.home })).toHaveAttribute('href', '/');
       for (const text of Object.values(publicGuides[kind]))
         expect(screen.getByText(text)).toBeVisible();
+      if (kind === 'privacy') {
+        const { title, accountSecurity, deletion } = catalogs[locale].settings;
+        const instructions = container.querySelector('#deletion p');
+        expect(instructions).toHaveTextContent([title, accountSecurity, deletion.title].join(' → '));
+        expect(instructions).toHaveTextContent(deletion.remove);
+      }
       const meta = await guideMetadata(kind);
       expect(meta.title).toContain(guideLabels[kind]);
       expect(meta.description).toEqual(publicGuides[kind].intro);
