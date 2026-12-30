@@ -25,6 +25,8 @@ export interface VisitedPlace {
   countryCode?: string;
   /** 此座標出現在行程日的次數。 */
   weight: number;
+  /** Day numbers are only meaningful within a single trip on the member map. */
+  dayNumbers?: number[];
   /** 來自尚未出發（或未排日期）的旅程；同一座標已出發與計畫中各自一列。 */
   planned: boolean;
 }
@@ -37,6 +39,7 @@ type AggRow = {
   names?: LocalizedNames;
   countryCode?: string;
   weight: number;
+  dayNumbers?: number[];
   planned: boolean;
 };
 
@@ -89,6 +92,7 @@ async function read(
         },
         weight: { $sum: 1 },
         tripIds: { $addToSet: '$trip' },
+        ...(byTrip ? {} : { dayNumbers: { $addToSet: '$dayNumber' } }),
         planned: { $first: '$planned' },
         lat: { $first: '$location.lat' },
         lon: { $first: '$location.lon' },
@@ -109,6 +113,7 @@ async function read(
     names: r.names,
     countryCode: r.countryCode,
     weight: r.weight,
+    ...(r.tripIds.length === 1 && r.dayNumbers ? { dayNumbers: r.dayNumbers } : {}),
     tripIds: r.tripIds.map(String),
     planned: r.planned,
   }));

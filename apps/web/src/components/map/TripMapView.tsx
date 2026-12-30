@@ -19,9 +19,10 @@ import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
 import { MapToolbar } from './MapToolbar';
 import FootprintList from './FootprintList';
+import { placeHints } from './placeHints';
 import {
   groupMapPlaces,
-  locationKey,
+  mapPlaceKey,
   validCoordinate,
   countryBreakdown,
 } from '@travel-budget/companion';
@@ -149,6 +150,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           lon: p.lon,
           weight: p.weight,
           tripIds: p.tripIds,
+          dayNumbers: p.dayNumbers,
           name: pickLocalizedName(p.names, locale, p.name),
           countryCode: p.countryCode,
           planned: p.planned,
@@ -240,6 +242,10 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
         ...visitsPoints,
       ]),
     [filteredDestinations, visitsPoints]
+  );
+  const hints = useMemo(
+    () => placeHints(allPlaces, filteredDestinations, visitsPoints, filteredTrips, locale, t),
+    [allPlaces, filteredDestinations, visitsPoints, filteredTrips, locale, t]
   );
   const plannedCount = filteredTrips.filter((tr) =>
     isPlannedTrip(tr.start_date, tr.end_date, dateFromLocalDateKey(today) ?? undefined)
@@ -414,37 +420,39 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                     </p>
                   ) : (
                     <ol className="space-y-2">
-                      {rankedPlaces.map((p, index) => (
-                        <li key={`${p.lat},${p.lon}`}>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openPlaces(
-                                allPlaces
-                                  .filter(
-                                    (place) =>
-                                      !place.planned && locationKey(place) === locationKey(p)
-                                  )
-                                  .map((place) => place.key)
-                              )
-                            }
-                            className="flex w-full items-center justify-between gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-muted"
-                          >
-                            <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                              <span className="w-5 shrink-0 text-center text-xs font-medium text-muted-foreground">
-                                {index + 1}
+                      {rankedPlaces.map((p, index) => {
+                        const key = mapPlaceKey(p);
+                        const hint = hints.get(key);
+                        return (
+                          <li key={`${p.lat},${p.lon}`}>
+                            <button
+                              type="button"
+                              onClick={() => openPlaces([key])}
+                              className="flex w-full items-center justify-between gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-muted"
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5 text-sm">
+                                <span className="w-5 shrink-0 text-center text-xs font-medium text-muted-foreground">
+                                  {index + 1}
+                                </span>
+                                <span className="shrink-0 text-base">
+                                  {countryCodeToFlag(p.countryCode)}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block truncate font-medium">{p.name}</span>
+                                  {hint && (
+                                    <span className="block text-xs wrap-anywhere text-muted-foreground">
+                                      {hint}
+                                    </span>
+                                  )}
+                                </span>
                               </span>
-                              <span className="shrink-0 text-base">
-                                {countryCodeToFlag(p.countryCode)}
-                              </span>
-                              <span className="truncate font-medium">{p.name}</span>
-                            </span>
-                            <Badge variant="secondary" className="shrink-0">
-                              {t('heatVisits', { count: p.weight })}
-                            </Badge>
-                          </button>
-                        </li>
-                      ))}
+                              <Badge variant="secondary" className="shrink-0">
+                                {t('heatVisits', { count: p.weight })}
+                              </Badge>
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ol>
                   )}
                 </>
@@ -606,6 +614,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           <aside className="order-2 min-w-0 rounded-xl bg-card px-2 py-2 lg:min-h-0 lg:border lg:p-4">
             <FootprintList
               places={countryGroup ? allPlaces : places}
+              hints={hints}
               trips={shownTrips}
               totalTrips={filteredTrips.length}
               planned={showingPlans}
@@ -624,6 +633,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
         <div className="relative order-1 h-[clamp(310px,49svh,540px)] min-w-0 overflow-hidden rounded-2xl border bg-muted lg:h-full">
           <TripMapCanvas
             mode={mode}
+            placeHints={hints}
             destinations={filteredDestinations}
             places={
               isOverview

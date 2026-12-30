@@ -30,12 +30,16 @@ export function locationKey(p: MapCoordinate) {
   return Number(p.lat.toFixed(2)) + ',' + Number(p.lon.toFixed(2));
 }
 
+export function mapPlaceKey(p: MapStop) {
+  return (p.planned ? 'plan/' : 'past/') + locationKey(p);
+}
+
 /** A place is stable across filters and zoom. Repeat days within one trip count only once. */
 export function groupMapPlaces(stops: readonly MapStop[]): MapPlace[] {
   const groups = new Map<string, MapPlace>();
   for (const s of stops) {
     if (!validCoordinate(s)) continue;
-    const key = (s.planned ? 'plan/' : 'past/') + locationKey(s);
+    const key = mapPlaceKey(s);
     let row = groups.get(key);
     if (!row) {
       row = { key, lat: s.lat, lon: s.lon, name: '', planned: !!s.planned, tripIds: [] };

@@ -44,10 +44,12 @@ function placeIcon(pin: PlacePin, active: boolean) {
 
 export function PlaceMarkers({
   places,
+  hints,
   selected,
   onSelect,
 }: {
   places: MapPlace[];
+  hints?: ReadonlyMap<string, string>;
   selected?: string;
   onSelect?: (keys: string[]) => void;
 }) {
@@ -90,7 +92,9 @@ export function PlaceMarkers({
         const label =
           pin.members.length > 1 && !active
             ? t('nearby', { count: pin.members.length })
-            : p.name || t(onSelect ? 'unnamed' : 'public.area');
+            : [p.name || t(onSelect ? 'unnamed' : 'public.area'), hints?.get(p.key)]
+                .filter(Boolean)
+                .join(' · ');
         return (
           <Marker
             key={p.key + '|' + label}

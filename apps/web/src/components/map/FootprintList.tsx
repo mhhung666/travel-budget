@@ -9,6 +9,7 @@ import type { TripWithMembers } from '@/types';
 
 export default function FootprintList({
   places,
+  hints,
   selectedKeys,
   onSelect,
   trips,
@@ -19,6 +20,7 @@ export default function FootprintList({
   names,
 }: {
   places: MapPlace[];
+  hints?: ReadonlyMap<string, string>;
   selectedKeys: string[];
   onSelect: (keys: string[]) => void;
   trips: TripWithMembers[];
@@ -31,6 +33,7 @@ export default function FootprintList({
   const t = useTranslations('map');
   const focus = places.filter((p) => selectedKeys.includes(p.key));
   const visible = focus.length ? focus : places;
+  const focusedHint = focus.length === 1 && hints?.get(focus[0].key);
   const linked = new Set(places.flatMap((p) => p.tripIds));
   const missing = trips.filter((trip) => !linked.has(trip.id));
   const related =
@@ -99,6 +102,7 @@ export default function FootprintList({
           )}
           <h2 className="text-lg leading-snug font-semibold wrap-anywhere">{title}</h2>
           {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
+          {focusedHint && <p className="mt-1 text-sm wrap-anywhere">{focusedHint}</p>}
         </div>
         {focus.length > 0 && (
           <Button
@@ -137,6 +141,7 @@ export default function FootprintList({
         <ul className="min-h-0 divide-y divide-border/70 lg:overflow-y-auto">
           {visible.map((p) => {
             const country = countryFor(p);
+            const hint = hints?.get(p.key);
             return (
               <li key={p.key}>
                 <button
@@ -154,6 +159,11 @@ export default function FootprintList({
                     {country && (
                       <span className="block truncate text-xs text-muted-foreground">
                         {country}
+                      </span>
+                    )}
+                    {hint && (
+                      <span className="block text-xs wrap-anywhere text-muted-foreground">
+                        {hint}
                       </span>
                     )}
                   </span>

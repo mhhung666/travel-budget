@@ -27,6 +27,7 @@ export type MapMode = 'footprints' | 'planned' | 'flights' | 'heat' | 'countries
 interface TripMapCanvasProps {
   mode?: MapMode;
   places?: MapPlace[];
+  placeHints?: ReadonlyMap<string, string>;
   selectedPlace?: string;
   onSelectPlaces?: (keys: string[]) => void;
   detailed?: boolean;
@@ -289,6 +290,7 @@ export default function TripMapCanvas({
   mode = 'footprints',
   places,
   selectedPlace,
+  placeHints,
   onSelectPlaces,
   detailed = false,
   onDetailUnavailable,
@@ -431,7 +433,12 @@ export default function TripMapCanvas({
         ))}
 
       {!isFlights && !isPhotos && !isHeat && (
-        <PlaceMarkers places={pins} selected={selectedPlace} onSelect={onSelectPlaces} />
+        <PlaceMarkers
+          places={pins}
+          hints={placeHints}
+          selected={selectedPlace}
+          onSelect={onSelectPlaces}
+        />
       )}
     </MapContainer>
   );
