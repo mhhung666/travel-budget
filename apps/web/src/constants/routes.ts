@@ -78,6 +78,8 @@ export const ROUTES = {
   },
 } as const;
 
+export const MAP_LOGIN = `${ROUTES.LOGIN}?redirect=${encodeURIComponent(ROUTES.MAP)}`;
+
 /**
  * 需要登入的路由。proxy.ts 以「完整路徑精確相符」比對，故只保護頁面本身：
  * 例如 '/wrapped' 保護回顧頁，但 '/wrapped/share/[code]/[year]' 因多路徑段不相符而維持公開

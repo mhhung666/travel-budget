@@ -2544,6 +2544,8 @@
   },
   "map": {
     "title": "旅行マップ",
+    "signInTitle": "ログインして自分の旅行マップを見る",
+    "sharedLinkHint": "同行者のマップを見るには、共有されたリンクを直接開いてください。",
     "loadingStep": "ステップ {step} / 3",
     "loadingTrips": "旅行一覧を読み込んでいます…",
     "loadingData": "旅行とスポットを読み込んでいます…",

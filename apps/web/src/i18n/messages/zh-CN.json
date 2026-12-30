@@ -2544,6 +2544,8 @@
   },
   "map": {
     "title": "旅行地图",
+    "signInTitle": "登录后查看旅行地图",
+    "sharedLinkHint": "想看旅伴的地图？请直接打开对方分享的链接。",
     "loadingStep": "步骤 {step} / 3",
     "loadingTrips": "正在读取旅行列表…",
     "loadingData": "正在读取旅行和地点…",

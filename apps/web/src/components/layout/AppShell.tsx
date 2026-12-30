@@ -29,7 +29,7 @@ import { PageNavigation, usePageNavigation, pageLink } from './PageNavigation';
 import { QUICK_ADD_LAST_TRIP_KEY, tripIdFromPath } from '@/lib/quickAdd';
 import { lazyDialog } from '@/components/common/lazyDialog';
 import { ExpenseFormSheet } from '@/components/trips/DeferredDialogs';
-import { ROUTES } from '@/constants/routes';
+import { MAP_LOGIN, ROUTES } from '@/constants/routes';
 import { cn } from '@/lib/utils';
 import { trackNavigation } from '@/lib/navigationEvents';
 
@@ -209,7 +209,7 @@ export function AppShell({
           <div className="flex shrink-0 items-center justify-self-end gap-2">
             {!user ? (
               <Button asChild size="sm">
-                <Link href="/login">{t('login')}</Link>
+                <Link href={pathname === ROUTES.MAP ? MAP_LOGIN : ROUTES.LOGIN}>{t('login')}</Link>
               </Button>
             ) : (
               <>

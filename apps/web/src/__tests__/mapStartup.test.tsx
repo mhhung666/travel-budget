@@ -6,7 +6,10 @@ import { MapLoadingBoundary, MapWait } from '@/components/map/MapLoadingBoundary
 import { tripKeys } from '@/hooks/queries/keys';
 import { useUnreadNotificationCount } from '@/hooks/queries/useNotifications';
 
-const reads = vi.hoisted(() => ({ list: vi.fn(), places: vi.fn(), count: vi.fn() }));
+const reads = vi.hoisted(() => ({ list: vi.fn(), places: vi.fn(), count: vi.fn(), member: true }));
+vi.mock('@/components/providers/QueryProvider', () => ({
+  useAuthenticatedSession: () => reads.member,
+}));
 vi.mock('@/actions', () => ({
   getTrips: reads.list,
   getVisitedPlaces: reads.places,
@@ -32,7 +35,38 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }
 afterEach(() => {
   cleanup();
   client.clear();
+  reads.member = true;
   vi.resetAllMocks();
+});
+
+it('offers guests a return to the map without starting any member reads', () => {
+  reads.member = false;
+  client.setQueryData(tripKeys.list, [{ id: 'private', name: 'Cached trip' }]);
+  render(
+    <QueryClientProvider client={client}>
+      <MapPage />
+    </QueryClientProvider>
+  );
+  expect(screen.getByRole('heading', { name: 'signInTitle' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'login' })).toHaveAttribute('href', '/login?redirect=%2Fmap');
+  expect(screen.queryByText('Cached trip')).toBeNull();
+  expect(screen.queryByText('queryLoadFailed')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'retry' })).toBeNull();
+  expect(reads.list).not.toHaveBeenCalled();
+  expect(reads.places).not.toHaveBeenCalled();
+});
+
+it('offers sign-in when the session expires while loading a map layer', async () => {
+  reads.list.mockResolvedValue({ success: true, data: [] });
+  reads.places.mockResolvedValue({ success: false, code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' });
+  render(
+    <QueryClientProvider client={client}>
+      <MapPage />
+    </QueryClientProvider>
+  );
+  expect(await screen.findByRole('link', { name: 'login' })).toHaveAttribute('href', '/login?redirect=%2Fmap');
+  expect(screen.queryByText('canvas')).toBeNull();
+  expect(screen.queryByText('queryLoadFailed')).toBeNull();
 });
 
 function Badge() {

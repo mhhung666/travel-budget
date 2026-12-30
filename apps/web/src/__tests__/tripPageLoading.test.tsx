@@ -8,6 +8,7 @@ import { MapCanvasSkeleton, MapSkeleton } from '@/components/map/MapSkeleton';
 import type { Expense } from '@/types';
 
 const reads = vi.hoisted(() => ({ trip: vi.fn(), rows: vi.fn(), retry: vi.fn(), online: true }));
+vi.mock('@/components/providers/QueryProvider', () => ({ useAuthenticatedSession: () => true }));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'local' }),
   useSearchParams: () => new URLSearchParams(),

@@ -1,6 +1,7 @@
 'use client';
 import { Map as MapIcon, PanelRightClose, PanelRightOpen } from 'lucide-react';
-import { queryAccessChanged } from '@/lib/actionQuery';
+import { queryAccessChanged, queryRequiresLogin } from '@/lib/actionQuery';
+import { MapSignIn } from './MapSignIn';
 import { QueryStatus } from '@/components/common/QueryStatus';
 import { MapSkeleton, MapCanvasSkeleton } from './MapSkeleton';
 import { needsInitialPlaceholder, combineReadStates, type ReadState } from '@/lib/queryReadState';
@@ -348,6 +349,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     });
   }, [waitingForData]);
 
+  if (layers.some(queryRequiresLogin)) return <MapSignIn />;
   if (denied) return <QueryStatus query={{ ...query, data: undefined }} />;
   if (loading)
     return <MapSkeleton step={query.data === undefined ? 'loadingData' : 'loadingTrips'} />;

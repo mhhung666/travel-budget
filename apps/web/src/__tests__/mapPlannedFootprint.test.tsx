@@ -30,6 +30,7 @@ const state = vi.hoisted(() => ({
   denied: false,
   tripIds: ['trip-1'],
 }));
+vi.mock('@/components/providers/QueryProvider', () => ({ useAuthenticatedSession: () => true }));
 vi.mock('@/hooks/queries', () => ({
   useTrips: () => read([]),
   useVisitedPlaces: () =>

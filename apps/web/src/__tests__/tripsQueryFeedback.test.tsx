@@ -12,7 +12,7 @@ vi.mock('@/hooks/queries/useTripShareEstimates', () => ({
 }));
 vi.mock('@/actions/tripLanding.actions', () => ({ getTripLanding: vi.fn() }));
 vi.mock('@/components/providers/QueryProvider', () => ({ useAuthenticatedSession: () => true }));
-vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push: mocks.push }), Link: 'a' }));
 vi.mock('@/hooks/queries', async () => {
   const { useTrips } = await import('@/hooks/queries/useTripQueries');
   const { tripKeys } = await import('@/hooks/queries/keys');
@@ -97,7 +97,13 @@ describe('trip list query feedback', () => {
       );
       expect(screen.getByText('map-ready')).toBeVisible();
       expect(screen.getByText('Private trip')).toBeVisible();
-      await waitFor(() => expect(screen.getAllByText('queryLoadFailed')).toHaveLength(2));
+      if (code === 'UNAUTHORIZED') {
+        expect(await screen.findByRole('link', { name: 'login' })).toHaveAttribute('href', '/login?redirect=%2Fmap');
+        expect(screen.getByText('queryLoadFailed')).toBeVisible();
+      } else {
+        await waitFor(() => expect(screen.getAllByText('queryLoadFailed')).toHaveLength(2));
+        expect(screen.queryByRole('link', { name: 'login' })).toBeNull();
+      }
       expect(screen.queryByText('Private trip')).toBeNull();
       expect(screen.queryByText('map-ready')).toBeNull();
       expect(screen.queryByText('empty-trips')).toBeNull();

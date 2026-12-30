@@ -2555,6 +2555,8 @@
   },
   "map": {
     "title": "Travel Map",
+    "signInTitle": "Sign in to view your travel map",
+    "sharedLinkHint": "To view someone else’s map, open the link they shared with you.",
     "loadingStep": "Step {step} of 3",
     "loadingTrips": "Loading trips…",
     "loadingData": "Loading trips and places…",

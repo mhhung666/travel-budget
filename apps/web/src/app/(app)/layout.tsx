@@ -10,10 +10,8 @@ export const dynamic = 'force-dynamic';
  * Navbar / user 映射 / pt-24。
  *
  * 這裡**不做**登入導向：真正私密的頂層頁（/trips、/settings、/stats、
- * /wrapped）已由 proxy.ts 精確比對保護；而 /map 與 /trips/[id]/* 刻意允許
- * 未登入訪客用 hash_code 公開唯讀檢視（見 hooks/queries/fetcher.ts 的
- * fetchWithPublicFallback 與 /api/public/v2/trips/*）。故 user 可能為 null，
- * 由 AppShell 以訪客模式渲染。
+ * /wrapped）已由 proxy.ts 精確比對保護。/map 由頁面提示訪客登入，
+ * /trips/[id]/* 則允許訪客用 hash_code 公開唯讀檢視。
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const result = await getCurrentUser();

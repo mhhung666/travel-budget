@@ -29,6 +29,12 @@ export function queryAccessChanged(read: { error: unknown; failureReason: unknow
   return reportAccessChanged(read.error) || reportAccessChanged(read.failureReason);
 }
 
+export function queryRequiresLogin(read: { error: unknown; failureReason: unknown }) {
+  return [read.error, read.failureReason].some(
+    (error) => error instanceof ActionQueryError && error.code === 'UNAUTHORIZED'
+  );
+}
+
 export function unwrapActionResult<T>(result: ActionResult<T>): T {
   if (!result.success) {
     checkTabAccount(result);
