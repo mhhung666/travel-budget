@@ -12,6 +12,7 @@ import {
 import { useTheme } from 'next-themes';
 import 'leaflet/dist/leaflet.css';
 import type { TripDestinationPoint, HeatPoint, FlightSegment } from './types';
+import type { PlaceHint } from './placeHints';
 import { mergePhotoPins, type PhotoPin } from './photos';
 import { countryCodeToFlag } from './country';
 import { flightPaths } from './arc';
@@ -27,7 +28,7 @@ export type MapMode = 'footprints' | 'planned' | 'flights' | 'heat' | 'countries
 interface TripMapCanvasProps {
   mode?: MapMode;
   places?: MapPlace[];
-  placeHints?: ReadonlyMap<string, string>;
+  placeHints?: ReadonlyMap<string, PlaceHint>;
   selectedPlace?: string;
   onSelectPlaces?: (keys: string[]) => void;
   detailed?: boolean;

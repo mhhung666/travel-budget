@@ -98,7 +98,10 @@ describe('trip list query feedback', () => {
       expect(screen.getByText('map-ready')).toBeVisible();
       expect(screen.getByText('Private trip')).toBeVisible();
       if (code === 'UNAUTHORIZED') {
-        expect(await screen.findByRole('link', { name: 'login' })).toHaveAttribute('href', '/login?redirect=%2Fmap');
+        expect(await screen.findByRole('link', { name: 'login' })).toHaveAttribute(
+          'href',
+          '/login?redirect=%2Fmap'
+        );
         expect(screen.getByText('queryLoadFailed')).toBeVisible();
       } else {
         await waitFor(() => expect(screen.getAllByText('queryLoadFailed')).toHaveLength(2));

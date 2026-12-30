@@ -2635,6 +2635,7 @@
     "mainDestination": "主要目的地",
     "placeDays": "第 {days} 天",
     "placeNumber": "地点 {number}",
+    "placeCountHint": "目的地和行程日按坐标分组，同一城市可以有多个地点。",
     "tripDatesAll": "不限旅行日期，包含未定日期的旅行。",
     "tripDatesYear": "旅行日期只要涵盖 {year} 年的任意一天就计入。",
     "nearby": "附近 {count} 个地点",

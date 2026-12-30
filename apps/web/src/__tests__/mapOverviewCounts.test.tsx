@@ -64,9 +64,13 @@ it('distinguishes same-name pins from one trip in the list, detail and itinerary
   );
   for (const hint of ['主要目的地 · 第 5 天', '第 1–3 天']) {
     expect(screen.getByRole('heading', { name: '已出發 1 趟 · 2 個地點' })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: new RegExp('曼谷\\s*泰國\\s*' + hint) }));
+    expect(screen.getByText(/同一城市可有多個地點/)).toBeVisible();
+    const row = screen.getByRole('button', { name: new RegExp('曼谷\\s*泰國\\s*' + hint) });
+    expect(within(row).getByText('2025 · 泰國旅行')).toBeVisible();
+    await user.click(row);
     expect(screen.getByText(hint)).toBeVisible();
     expect(screen.queryByText(/不限旅行日期/)).toBeNull();
+    expect(screen.queryByText(/同一城市可有多個地點/)).toBeNull();
     expect(screen.getByRole('link', { name: /泰國旅行/ })).toHaveAttribute(
       'href',
       '/trips/sample11'
@@ -76,7 +80,7 @@ it('distinguishes same-name pins from one trip in the list, detail and itinerary
   }
   await user.click(screen.getByRole('button', { name: '地圖圖層' }));
   await user.click(screen.getByRole('menuitem', { name: '行程日分布' }));
-  await user.click(screen.getByRole('button', { name: /曼谷.*第 1–3 天/ }));
+  await user.click(screen.getByRole('button', { name: /曼谷.*第 1–3 天.*2025 · 泰國旅行/ }));
   expect(screen.getByText('第 1–3 天')).toBeVisible();
 });
 
@@ -143,10 +147,60 @@ it('distinguishes identical destinations on different trips even when trip names
       <TripMapView trips={trips} loading={false} error="" />
     </NextIntlClientProvider>
   );
-  expect(screen.getByText('冬遊 · 主要目的地')).toBeVisible();
-  expect(screen.getByText('春遊 · 主要目的地 · 地點 2')).toBeVisible();
-  await user.click(screen.getByRole('button', { name: /春遊 · 主要目的地 · 地點 1/ }));
+  expect(screen.getByRole('button', { name: /主要目的地.*2025 · 冬遊/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /主要目的地 · 地點 2.*2025 · 春遊/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /主要目的地 · 地點 1.*2025 · 春遊/ }));
   expect(screen.getByRole('link', { name: /春遊/ })).toHaveAttribute('href', '/trips/sample01');
+});
+
+it('uses travel years for cross-year, end-only and undated trips and keeps shared pins distinct', async () => {
+  const user = userEvent.setup();
+  const dates = [
+    ['2024-12-31', '2025-01-03'],
+    [null, '2023-01-02'],
+    [null, null],
+    ['2099-01-01', null],
+  ];
+  const trips = dates.map(([start_date, end_date], i) => ({
+    ...tripDefaults,
+    id: String(i),
+    name: '跨年旅行',
+    hash_code: 'sample0' + i,
+    start_date,
+    end_date,
+    archived_at: null,
+    destination_location: { lat: 13.5 + i / 10, lon: 100.5, name: '曼谷', display_name: '曼谷' },
+  }));
+  visited.mockReturnValue({
+    data: [
+      {
+        lat: 13.9,
+        lon: 100.5,
+        name: '曼谷',
+        weight: 2,
+        tripIds: ['1', '0'],
+        dayNumbers: [1, 2],
+        planned: false,
+      },
+    ],
+  });
+  render(
+    <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
+      <TripMapView trips={trips} loading={false} error="" />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getByRole('button', { name: /主要目的地.*2024–2025 · 跨年旅行/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /主要目的地.*2023 · 跨年旅行/ })).toBeVisible();
+  const shared = screen.getByRole('button', { name: /曼谷.*2 趟旅行/ });
+  expect(shared).toHaveTextContent('2024–2025 · 跨年旅行');
+  expect(shared).toHaveTextContent('2023 · 跨年旅行');
+  expect(shared).not.toHaveTextContent('第 1–2 天');
+  expect(screen.queryByText(/地點 [12]/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: '計畫' }));
+  expect(screen.getByText(/同一城市可有多個地點/)).toBeVisible();
+  expect(screen.getByText('未排日期 · 跨年旅行')).toBeVisible();
+  expect(screen.getByText('2099 · 跨年旅行')).toBeVisible();
+  expect(screen.queryByText(/2024–2025/)).toBeNull();
 });
 
 it('counts missing locations within the current tab and both tabs within the selected years', async () => {
@@ -194,6 +248,7 @@ it('counts missing locations within the current tab and both tabs within the sel
   await user.click(screen.getByRole('button', { name: '計畫' }));
   expect(screen.getByText('足跡與計畫共 12 趟（含已封存）')).toBeVisible();
   expect(screen.getByRole('heading', { name: '計畫中 1 趟 · 0 個地點' })).toBeVisible();
+  expect(screen.queryByText(/同一城市可有多個地點/)).toBeNull();
   expect(screen.getByRole('link', { name: /Trip 11/ })).toBeVisible();
   await user.selectOptions(screen.getByRole('combobox', { name: '選擇年份' }), '2025');
   expect(screen.getByText('足跡與計畫共 11 趟（含已封存）')).toBeVisible();

@@ -48,7 +48,10 @@ it('offers guests a return to the map without starting any member reads', () => 
     </QueryClientProvider>
   );
   expect(screen.getByRole('heading', { name: 'signInTitle' })).toBeVisible();
-  expect(screen.getByRole('link', { name: 'login' })).toHaveAttribute('href', '/login?redirect=%2Fmap');
+  expect(screen.getByRole('link', { name: 'login' })).toHaveAttribute(
+    'href',
+    '/login?redirect=%2Fmap'
+  );
   expect(screen.queryByText('Cached trip')).toBeNull();
   expect(screen.queryByText('queryLoadFailed')).toBeNull();
   expect(screen.queryByRole('button', { name: 'retry' })).toBeNull();
@@ -64,7 +67,10 @@ it('offers sign-in when the session expires while loading a map layer', async ()
       <MapPage />
     </QueryClientProvider>
   );
-  expect(await screen.findByRole('link', { name: 'login' })).toHaveAttribute('href', '/login?redirect=%2Fmap');
+  expect(await screen.findByRole('link', { name: 'login' })).toHaveAttribute(
+    'href',
+    '/login?redirect=%2Fmap'
+  );
   expect(screen.queryByText('canvas')).toBeNull();
   expect(screen.queryByText('queryLoadFailed')).toBeNull();
 });

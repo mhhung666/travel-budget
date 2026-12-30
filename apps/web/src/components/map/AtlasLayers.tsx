@@ -6,6 +6,7 @@ import { divIcon } from 'leaflet';
 import { useTranslations } from 'next-intl';
 import { land } from '@travel-budget/companion/land';
 import { layoutMapPins, type MapPlace, type PlacePin } from '@travel-budget/companion';
+import type { PlaceHint } from './placeHints';
 
 const geography = { type: 'MultiPolygon' as const, coordinates: land };
 const attribution = '<a href="https://www.naturalearthdata.com/">Natural Earth</a>';
@@ -49,7 +50,7 @@ export function PlaceMarkers({
   onSelect,
 }: {
   places: MapPlace[];
-  hints?: ReadonlyMap<string, string>;
+  hints?: ReadonlyMap<string, PlaceHint>;
   selected?: string;
   onSelect?: (keys: string[]) => void;
 }) {
@@ -88,11 +89,12 @@ export function PlaceMarkers({
     <>
       {pins.map((pin) => {
         const p = pin.place;
+        const hint = hints?.get(p.key);
         const active = p.key === selected;
         const label =
           pin.members.length > 1 && !active
             ? t('nearby', { count: pin.members.length })
-            : [p.name || t(onSelect ? 'unnamed' : 'public.area'), hints?.get(p.key)]
+            : [p.name || t(onSelect ? 'unnamed' : 'public.area'), hint?.detail, hint?.trips]
                 .filter(Boolean)
                 .join(' · ');
         return (

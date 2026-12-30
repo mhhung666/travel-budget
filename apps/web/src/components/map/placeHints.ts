@@ -1,7 +1,18 @@
-import { mapPlaceKey, type MapPlace } from '@travel-budget/companion';
+import { mapPlaceKey, mapYears, type MapPlace } from '@travel-budget/companion';
 import type { useTranslations } from 'next-intl';
 import type { TripWithMembers } from '@/types';
 import type { HeatPoint, TripDestinationPoint } from './types';
+
+export interface PlaceHint {
+  detail: string;
+  trips: string;
+}
+
+function tripLabel(trip: TripWithMembers, undated: string) {
+  const years = mapYears(trip.start_date, trip.end_date);
+  const period = years.length > 1 ? `${years[0]}–${years.at(-1)}` : (years[0] ?? undated);
+  return [period, trip.name].filter(Boolean).join(' · ');
+}
 
 function dayRanges(days: number[]) {
   const ranges: string[] = [];
@@ -29,10 +40,11 @@ export function placeHints(
     group.push(place);
     groups.set(label, group);
   }
-  const hints = new Map<string, string>();
+  const hints = new Map<string, PlaceHint>();
   if (groups.size === places.length) return hints;
   const primary = new Set(destinations.map(mapPlaceKey));
-  const tripNames = new Map(trips.map((trip) => [trip.id, trip.name]));
+  const byId = new Map(trips.map((trip) => [trip.id, trip]));
+  const undated = t('undated');
   const daysByPlace = new Map<string, Set<number>>();
   for (const visit of visits) {
     if (!visit.dayNumbers?.length) continue;
@@ -43,16 +55,9 @@ export function placeHints(
   }
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    const sameTrip = group.every(
-      (p) => p.tripIds.length === 1 && p.tripIds[0] === group[0].tripIds[0]
-    );
-    const labels = new Map<string, string[]>();
+    const labels = new Map<string, { hint: PlaceHint; keys: string[] }>();
     for (const { key, tripIds } of group) {
       const parts: string[] = [];
-      if (!sameTrip && tripIds.length === 1) {
-        const name = tripNames.get(tripIds[0]);
-        if (name) parts.push(name);
-      }
       if (primary.has(key)) parts.push(t('mainDestination'));
       // Never combine day numbers from different trips into a continuous range.
       const days = daysByPlace.get(key);
@@ -62,16 +67,31 @@ export function placeHints(
           t('placeDays', { count: days.size, days: ranges.join(locale === 'en' ? ', ' : '、') })
         );
       }
-      const label = parts.join(' · ');
-      const keys = labels.get(label) ?? [];
-      keys.push(key);
-      labels.set(label, keys);
+      const hint = {
+        detail: parts.join(' · '),
+        trips: tripIds
+          .map((id) => byId.get(id))
+          .filter((trip) => trip !== undefined)
+          .sort(
+            (a, b) =>
+              (b.start_date ?? '').localeCompare(a.start_date ?? '') || a.id.localeCompare(b.id)
+          )
+          .map((trip) => tripLabel(trip, undated))
+          .join(' / '),
+      };
+      const label = JSON.stringify(hint);
+      const entry = labels.get(label) ?? { hint, keys: [] };
+      entry.keys.push(key);
+      labels.set(label, entry);
     }
     // Identical trip titles and multi-trip places can still tie. Keep numbering stable on refresh.
-    for (const [label, keys] of labels) {
+    for (const { hint, keys } of labels.values()) {
       keys.sort().forEach((key, index) => {
-        const number = keys.length > 1 || !label ? t('placeNumber', { number: index + 1 }) : '';
-        hints.set(key, [label, number].filter(Boolean).join(' · '));
+        const number =
+          keys.length > 1 || (!hint.trips && !hint.detail)
+            ? t('placeNumber', { number: index + 1 })
+            : '';
+        hints.set(key, { ...hint, detail: [hint.detail, number].filter(Boolean).join(' · ') });
       });
     }
   }

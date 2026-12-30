@@ -2646,6 +2646,7 @@
     "mainDestination": "Main destination",
     "placeDays": "{count, plural, one {Day {days}} other {Days {days}}}",
     "placeNumber": "Location {number}",
+    "placeCountHint": "Destinations and itinerary days are grouped by coordinates. One city can have several places.",
     "tripDatesAll": "All travel dates, including unscheduled trips.",
     "tripDatesYear": "Includes trips with at least one travel day in {year}.",
     "nearby": "{count} nearby places",

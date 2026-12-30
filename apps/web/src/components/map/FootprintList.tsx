@@ -6,6 +6,16 @@ import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import type { MapPlace } from '@travel-budget/companion';
 import type { TripWithMembers } from '@/types';
+import type { PlaceHint } from './placeHints';
+
+export function PlaceHintText({ hint }: { hint: PlaceHint }) {
+  return (
+    <span className="block w-full text-xs leading-relaxed text-muted-foreground">
+      {hint.detail && <span className="block font-medium text-primary">{hint.detail}</span>}
+      {hint.trips}
+    </span>
+  );
+}
 
 export default function FootprintList({
   places,
@@ -21,7 +31,7 @@ export default function FootprintList({
   names,
 }: {
   places: MapPlace[];
-  hints?: ReadonlyMap<string, string>;
+  hints?: ReadonlyMap<string, PlaceHint>;
   selectedKeys: string[];
   onSelect: (keys: string[]) => void;
   trips: TripWithMembers[];
@@ -35,7 +45,7 @@ export default function FootprintList({
   const t = useTranslations('map');
   const focus = places.filter((p) => selectedKeys.includes(p.key));
   const visible = focus.length ? focus : places;
-  const focusedHint = focus.length === 1 && hints?.get(focus[0].key);
+  const focusedDetail = focus.length === 1 && hints?.get(focus[0].key)?.detail;
   const linked = new Set(places.flatMap((p) => p.tripIds));
   const missing = trips.filter((trip) => !linked.has(trip.id));
   const related =
@@ -51,7 +61,7 @@ export default function FootprintList({
         href={ROUTES.TRIP_DETAIL(trip.hash_code)}
       >
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{trip.name}</span>
+          <span className="block text-sm font-semibold">{trip.name}</span>
           <span className="block text-xs text-muted-foreground">
             {trip.start_date || trip.end_date || t('undated')}
             {trip.start_date && trip.end_date && trip.end_date !== trip.start_date
@@ -94,7 +104,10 @@ export default function FootprintList({
           ? t('regions', { count: countryCount })
           : undefined;
   return (
-    <section className="flex min-w-0 flex-col gap-3 lg:max-h-full" aria-label={t('overviewTitle')}>
+    <section
+      className="min-w-0 space-y-3 [overflow-wrap:anywhere] lg:max-h-full lg:overflow-y-auto"
+      aria-label={t('overviewTitle')}
+    >
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1" aria-live="polite" aria-atomic="true">
           {!focus.length && totalTrips > 0 && (
@@ -103,9 +116,14 @@ export default function FootprintList({
               <p>{year === null ? t('tripDatesAll') : t('tripDatesYear', { year })}</p>
             </div>
           )}
-          <h2 className="text-lg leading-snug font-semibold wrap-anywhere">{title}</h2>
+          <h2 className="text-lg leading-snug font-semibold">{title}</h2>
           {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
-          {focusedHint && <p className="mt-1 text-sm wrap-anywhere">{focusedHint}</p>}
+          {!focus.length && places.length > 0 && (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              {t('placeCountHint')}
+            </p>
+          )}
+          {focusedDetail && <p className="mt-1 text-sm">{focusedDetail}</p>}
         </div>
         {focus.length > 0 && (
           <Button
@@ -119,7 +137,7 @@ export default function FootprintList({
         )}
       </div>
       {focus.length === 1 ? (
-        <div className="min-h-0 lg:overflow-y-auto">
+        <div>
           <p className="mb-1 text-xs font-medium text-primary">
             {related.length
               ? t(related.length > 1 && !planned ? 'revisited' : 'tripCount', {
@@ -130,7 +148,7 @@ export default function FootprintList({
           <ul className="divide-y divide-border/70">{related.map(tripLink)}</ul>
         </div>
       ) : !places.length ? (
-        <div className="min-h-0 space-y-3 lg:overflow-y-auto">
+        <div className="space-y-3">
           <ul className="divide-y divide-border/70">{missing.map(tripLink)}</ul>
           <Button asChild variant="outline">
             <Link href={ROUTES.TRIPS}>{t('openTrips')}</Link>
@@ -141,7 +159,7 @@ export default function FootprintList({
           </Button>
         </div>
       ) : (
-        <ul className="min-h-0 divide-y divide-border/70 lg:overflow-y-auto">
+        <ul className="divide-y divide-border/70">
           {visible.map((p) => {
             const country = countryFor(p);
             const hint = hints?.get(p.key);
@@ -152,23 +170,21 @@ export default function FootprintList({
                   className="flex min-h-13 w-full items-center gap-3 rounded-lg py-2 pr-1 text-left hover:bg-muted/60"
                   onClick={() => onSelect([p.key])}
                 >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/8 text-primary">
+                  <span className="grid size-9 max-h-11 max-w-11 shrink-0 place-items-center rounded-full bg-primary/8 text-primary">
                     <MapPin className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {p.name || t('unnamed')}
+                    <span className={hint ? 'flex flex-wrap items-baseline gap-x-2' : 'block'}>
+                      <span className="block truncate text-sm font-medium">
+                        {p.name || t('unnamed')}
+                      </span>
+                      {country && (
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {country}
+                        </span>
+                      )}
                     </span>
-                    {country && (
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {country}
-                      </span>
-                    )}
-                    {hint && (
-                      <span className="block text-xs wrap-anywhere text-muted-foreground">
-                        {hint}
-                      </span>
-                    )}
+                    {hint && <PlaceHintText hint={hint} />}
                   </span>
                   {countryGroup && p.planned && (
                     <span className="text-xs text-muted-foreground">{t('countryPlanned')}</span>

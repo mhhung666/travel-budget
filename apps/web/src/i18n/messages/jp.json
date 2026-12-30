@@ -2635,6 +2635,7 @@
     "mainDestination": "主な目的地",
     "placeDays": "{days}日目",
     "placeNumber": "地点 {number}",
+    "placeCountHint": "目的地と各日の訪問先を座標でまとめます。同じ都市でも複数の地点に分かれることがあります。",
     "tripDatesAll": "旅行日を問わず、日程未定の旅行も含めます。",
     "tripDatesYear": "旅行期間が {year} 年に1日でも重なると対象になります。",
     "nearby": "周辺 {count} 地点",

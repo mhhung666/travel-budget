@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
 import { MapToolbar } from './MapToolbar';
-import FootprintList from './FootprintList';
+import FootprintList, { PlaceHintText } from './FootprintList';
 import { placeHints } from './placeHints';
 import {
   groupMapPlaces,
@@ -386,7 +386,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
         }
       >
         {activeMeta && ActiveModeIcon && !countryGroup ? (
-          <aside className="order-2 min-w-0 overflow-hidden rounded-xl border border-border bg-card lg:flex lg:min-h-0 lg:flex-col">
+          <aside className="order-2 min-w-0 overflow-hidden rounded-xl border border-border bg-card [overflow-wrap:anywhere] lg:min-h-0 lg:overflow-y-auto">
             <div className="border-b border-border px-4 py-3">
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 rounded-md bg-primary/10 p-1.5 text-primary">
@@ -413,7 +413,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
               </div>
             </div>
 
-            <div className="p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            <div className="p-3">
               {mode === 'heat' ? (
                 <>
                   {rankedPlaces.length === 0 ? (
@@ -430,27 +430,21 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                             <button
                               type="button"
                               onClick={() => openPlaces([key])}
-                              className="flex w-full items-center justify-between gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-muted"
+                              className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg p-2.5 text-left transition-colors hover:bg-muted"
                             >
-                              <span className="flex min-w-0 items-center gap-2.5 text-sm">
+                              <span className="flex min-w-[min(100%,8rem)] flex-1 items-center gap-2 text-sm">
                                 <span className="w-5 shrink-0 text-center text-xs font-medium text-muted-foreground">
                                   {index + 1}
                                 </span>
                                 <span className="shrink-0 text-base">
                                   {countryCodeToFlag(p.countryCode)}
                                 </span>
-                                <span className="min-w-0">
-                                  <span className="block truncate font-medium">{p.name}</span>
-                                  {hint && (
-                                    <span className="block text-xs wrap-anywhere text-muted-foreground">
-                                      {hint}
-                                    </span>
-                                  )}
-                                </span>
+                                <span className="min-w-0 font-medium">{p.name}</span>
                               </span>
-                              <Badge variant="secondary" className="shrink-0">
+                              <Badge variant="secondary" className="max-w-full">
                                 {t('heatVisits', { count: p.weight })}
                               </Badge>
+                              {hint && <PlaceHintText hint={hint} />}
                             </button>
                           </li>
                         );
@@ -633,7 +627,8 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             />
           </aside>
         )}
-        <div className="relative order-1 h-[clamp(310px,49svh,540px)] min-w-0 overflow-hidden rounded-2xl border bg-muted lg:h-full">
+        {/* Keep the heat canvas drawable while the grid switches between one and two columns. */}
+        <div className="relative order-1 h-[clamp(310px,49svh,540px)] min-h-[160px] min-w-0 overflow-hidden rounded-2xl border bg-muted transition-none lg:h-full">
           <TripMapCanvas
             mode={mode}
             placeHints={hints}
