@@ -159,11 +159,43 @@ it.each(['unknown', 'changed'])('refreshes only the preview after %s', async (ki
   expect(await screen.findByRole('alert')).toHaveTextContent(kind);
   expect(screen.queryByLabelText('current')).toBeNull();
   h.read.mockResolvedValueOnce(blocked);
-  fireEvent.click(screen.getByRole('button', { name: 'refresh' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: kind === 'unknown' ? 'checkResult' : 'refresh' })
+  );
   expect(await screen.findByText(/Tokyo/)).toBeVisible();
+  if (kind === 'unknown') {
+    expect(screen.queryByRole('button', { name: 'cancel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'checkResult' })).toBeEnabled();
+  } else {
+    expect(screen.getByRole('button', { name: 'cancel' })).toBeEnabled();
+  }
   expect(h.read).toHaveBeenCalledTimes(2);
   expect(h.remove).toHaveBeenCalledOnce();
   expect(h.clear).not.toHaveBeenCalled();
+});
+
+it('keeps checking the original request if the receipt is not available on the first read', async () => {
+  h.remove.mockRejectedValueOnce(new Error('lost response'));
+  h.check.mockResolvedValueOnce('unconfirmed').mockResolvedValueOnce('deleted');
+  h.logout.mockReturnValueOnce(Promise.withResolvers<void>().promise);
+  openPage();
+  fireEvent.click(await confirmDeletion());
+  const checkResult = () => screen.getByRole('button', { name: 'checkResult' });
+  await screen.findByRole('alert');
+  fireEvent.click(checkResult());
+  expect(await screen.findByLabelText('current')).toHaveValue('');
+  expect(screen.getByRole('alert')).toHaveTextContent('unknown');
+  expect(screen.queryByRole('button', { name: 'cancel' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'remove' })).toBeDisabled();
+  fireEvent.click(checkResult());
+  await waitFor(() => expect(h.logout).toHaveBeenCalledWith('first'));
+  const requestId = h.remove.mock.calls[0][0].requestId;
+  expect(h.check.mock.calls).toEqual([
+    ['first', requestId],
+    ['first', requestId],
+  ]);
+  expect(h.remove).toHaveBeenCalledOnce();
+  sessionStorage.removeItem('travel-budget:deletion');
 });
 
 it('avoids private reads while signed out or offline', () => {
@@ -213,7 +245,7 @@ it('checks the original receipt after a lost response and never repeats the writ
   expect(await screen.findByRole('alert')).toHaveTextContent('unknown');
   expect(screen.queryByRole('button', { name: 'cancel' })).toBeNull();
   expect(h.clear).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'refresh' }));
+  fireEvent.click(screen.getByRole('button', { name: 'checkResult' }));
   await waitFor(() => expect(h.logout).toHaveBeenCalledWith('first'));
   expect(h.check).toHaveBeenCalledExactlyOnceWith('first', h.remove.mock.calls[0][0].requestId);
   expect(h.remove).toHaveBeenCalledOnce();

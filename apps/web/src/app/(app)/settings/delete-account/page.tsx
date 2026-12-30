@@ -74,6 +74,7 @@ function DeletionForm({
   const { hasPausedMutations } = useQueryPersistenceControls();
   const [preview, setPreview] = useState<DeletionPreview>();
   const [failure, setFailure] = useState<Failure>();
+  const [receiptPending, setReceiptPending] = useState(false);
   const [credential, setCredential] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [invalid, setInvalid] = useState(false);
@@ -115,6 +116,7 @@ function DeletionForm({
         if (status !== 'unconfirmed') return setFailure(status);
         // The transaction may still be committing. Keep its id until a
         // fresh, explicitly confirmed submission replaces it.
+        setReceiptPending(true);
       }
       const result = await getAccountDeletionPreview(account);
       if (cancelled) return;
@@ -170,6 +172,7 @@ function DeletionForm({
       if (restoring || hasPausedMutations() || client.isMutating()) return setFailure('pending');
       if (!navigator.onLine) return setFailure('failed');
       const requestId = crypto.randomUUID();
+      setReceiptPending(false);
       attemptRef.current = { account, id: requestId };
       const result = checkTabAccount(
         await deleteAccount(
@@ -225,25 +228,29 @@ function DeletionForm({
       {common('cancel')}
     </Button>
   );
+  const canCheckResult = receiptPending || failure === 'unknown';
+  const reload = (
+    <Button
+      type="button"
+      variant="outline"
+      className={buttonClass}
+      disabled={busy}
+      onClick={() => {
+        if (lock.current) return;
+        clearConfirmation();
+        setFailure(undefined);
+        setPreview(undefined);
+        setRefresh((v) => v + 1);
+      }}
+    >
+      <RefreshCw aria-hidden />
+      {canCheckResult ? t('checkResult') : sessions('refresh')}
+    </Button>
+  );
   const reviewActions = (
     <div className="flex flex-wrap gap-3">
-      {failure !== 'unknown' && cancel}
-      <Button
-        type="button"
-        variant="outline"
-        className={buttonClass}
-        disabled={busy}
-        onClick={() => {
-          if (lock.current) return;
-          clearConfirmation();
-          setFailure(undefined);
-          setPreview(undefined);
-          setRefresh((v) => v + 1);
-        }}
-      >
-        <RefreshCw aria-hidden />
-        {sessions('refresh')}
-      </Button>
+      {!canCheckResult && cancel}
+      {reload}
     </div>
   );
   if (failure)
@@ -260,9 +267,11 @@ function DeletionForm({
       </div>
     );
   if (!preview) return <p role="status">{common('loading')}</p>;
+  const receiptWarning = receiptPending && <p role="alert">{t('unknown')}</p>;
   if (preview.trips.length)
     return (
       <section className="space-y-3">
+        {receiptWarning}
         <h2 className="font-semibold">{t('blocked')}</h2>
         <ul className="divide-y rounded-xl border bg-card">
           {preview.trips.map((trip) => (
@@ -294,6 +303,7 @@ function DeletionForm({
   const limited = waitUntil > now;
   return (
     <form onSubmit={submit} className="space-y-4 rounded-xl border bg-card p-4">
+      {receiptWarning}
       <p className="font-semibold">@{preview.username}</p>
       <div className="space-y-2">
         <Label htmlFor="deletion-password">{password('current')}</Label>
@@ -334,7 +344,7 @@ function DeletionForm({
         {t('confirm')}
       </label>
       <div className="flex flex-wrap gap-3">
-        {cancel}
+        {receiptPending ? reload : cancel}
         <Button
           type="submit"
           variant="destructive"

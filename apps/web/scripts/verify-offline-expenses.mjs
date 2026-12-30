@@ -641,7 +641,7 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     assert.equal(await credential.count(), 0);
     assert.equal(await cancelDeletion.count(), 0);
     assert.equal((await db.collection('users').findOne({ _id: fresh._id })).isVirtual, true);
-    await tab.getByRole('button', { name: 'Refresh list', exact: true }).click();
+    await tab.getByRole('button', { name: 'Check deletion status', exact: true }).click();
     await tab.waitForURL(home);
     await tab.getByText('Your account has been permanently deleted.').waitFor();
     await verifySessionChange(6);

@@ -626,7 +626,8 @@
       "signedOut": "Your session has expired. Sign in again.",
       "offline": "Go online to check your account and trips.",
       "failed": "Unable to check your account. Please refresh.",
-      "unknown": "Deletion is unconfirmed. Refresh to check the result without submitting another request.",
+      "unknown": "Deletion is unconfirmed. You cannot cancel a submitted request. Checking the status will not submit another request.",
+      "checkResult": "Check deletion status",
       "changed": "Your trip memberships changed. Please refresh.",
       "pending": "Some changes have not synced. Resolve pending or failed changes and refresh.",
       "unavailable": "Unable to check offline data. Check this browser’s storage permissions and refresh."
