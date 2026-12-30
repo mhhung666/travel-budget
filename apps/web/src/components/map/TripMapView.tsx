@@ -617,6 +617,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
               hints={hints}
               trips={shownTrips}
               totalTrips={filteredTrips.length}
+              year={selectedYear}
               planned={showingPlans}
               countryGroup={countryGroup}
               selectedKeys={selectedKeys}

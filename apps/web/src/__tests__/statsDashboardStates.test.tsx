@@ -149,6 +149,13 @@ describe('personal statistics recovery states', () => {
     expect(screen.getByRole('region', { name: 'statsSummary' })).toBeVisible();
   });
 
+  it('explains the expense-date scope alongside the trip count in the summary', () => {
+    renderDashboard({ stats: populatedStats });
+    const metric = screen.getByText('tripCount').closest('div');
+    expect(metric).toHaveTextContent('tripCountValue');
+    expect(metric).toHaveTextContent('tripCountHint');
+  });
+
   it('keeps short cache refreshes silent and announces a slow one without hiding the summary', () => {
     vi.useFakeTimers();
     const { props, rerender } = renderDashboard({

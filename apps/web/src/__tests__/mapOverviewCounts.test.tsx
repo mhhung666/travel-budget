@@ -66,6 +66,7 @@ it('distinguishes same-name pins from one trip in the list, detail and itinerary
     expect(screen.getByRole('heading', { name: '已出發 1 趟 · 2 個地點' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: new RegExp('曼谷\\s*泰國\\s*' + hint) }));
     expect(screen.getByText(hint)).toBeVisible();
+    expect(screen.queryByText(/不限旅行日期/)).toBeNull();
     expect(screen.getByRole('link', { name: /泰國旅行/ })).toHaveAttribute(
       'href',
       '/trips/sample11'
@@ -179,6 +180,7 @@ it('counts missing locations within the current tab and both tabs within the sel
     </NextIntlClientProvider>
   );
   expect(screen.getByText('足跡與計畫共 12 趟（含已封存）')).toBeVisible();
+  expect(screen.getByText('不限旅行日期，含未排日期的旅行。')).toBeVisible();
   expect(screen.getByRole('heading', { name: '已出發 11 趟 · 21 個地點' })).toBeVisible();
   const summary = screen.getByText('其中 3 趟還沒有地點');
   await user.click(summary);
@@ -195,5 +197,7 @@ it('counts missing locations within the current tab and both tabs within the sel
   expect(screen.getByRole('link', { name: /Trip 11/ })).toBeVisible();
   await user.selectOptions(screen.getByRole('combobox', { name: '選擇年份' }), '2025');
   expect(screen.getByText('足跡與計畫共 11 趟（含已封存）')).toBeVisible();
+  expect(screen.getByText('旅行日期只要涵蓋 2025 年的任一天就計入。')).toBeVisible();
+  expect(screen.queryByText(/不限旅行日期/)).toBeNull();
   expect(screen.getByRole('heading', { name: '已出發 11 趟 · 21 個地點' })).toBeVisible();
 });

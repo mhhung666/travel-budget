@@ -49,7 +49,11 @@ export function SpendingOverview({
               ]
             : []),
         ]),
-    { label: t('tripCount'), value: t('tripCountValue', { count: stats.tripCount }) },
+    {
+      label: t('tripCount'),
+      value: t('tripCountValue', { count: stats.tripCount }),
+      hint: t('tripCountHint'),
+    },
     { label: t('expenseTotal'), value: t('expenseCount', { count: stats.totalExpenses }) },
   ];
   return (
