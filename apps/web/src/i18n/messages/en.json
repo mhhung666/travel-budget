@@ -51,7 +51,7 @@
     "checkSession": "Check sign-in",
     "pendingOfflineLogout": "Some expenses or operation results are unresolved. Signing out pauses sending and keeps the original records for recovery under this account. Sign out?",
     "queryOfflineCached": "You are offline. Showing saved data.",
-    "queryOfflineMissing": "You are offline and this data is not saved on this device. It will load when you reconnect.",
+    "queryOfflineMissing": "You are offline. Missing data will load when you reconnect.",
     "shareLink": "Share link"
   },
   "nav": {
@@ -1064,10 +1064,10 @@
     "stale": "Refresh to see an up-to-date recap."
   },
   "journeyDemo": {
-    "start": "Try the Tokyo demo without signing up",
-    "try": "Try the Tokyo demo",
-    "sample": "Sample trip · {step} / 4",
-    "notice": "This example resets when you leave.",
+    "start": "Explore the Tokyo demo without signing up",
+    "try": "Explore the Tokyo demo",
+    "sample": "Tokyo demo · {step} / 4",
+    "notice": "The demo data resets when you close it.",
     "route": "When should we leave?",
     "tip": "We leave Sensō-ji at 13:25. Try both routes to see which one works.",
     "label": "Tokyo · Day 3",
@@ -1084,12 +1084,12 @@
     "solo": "All mine",
     "share": "My share",
     "remaining": "Budget left",
-    "confirm": "Add to sample ledger",
+    "confirm": "Add to demo ledger",
     "summary": "How much per day now?",
     "today": "My share today",
     "daily": "Per day for 3 days, including today",
     "before": "You had {amount} per day. Only your share comes out of your budget.",
-    "reset": "Try again",
+    "reset": "Restart demo",
     "back": "Back",
     "exit": "Exit demo",
     "register": "Create account",

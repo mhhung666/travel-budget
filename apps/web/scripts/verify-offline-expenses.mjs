@@ -70,6 +70,38 @@ function pass(name) {
   console.log(`PASS ${name}`);
 }
 
+async function verifyGuestMapAndDemo(browser, origin) {
+  const tab = await browser.newPage({
+    viewport: { width: 320, height: 736 },
+    colorScheme: 'light',
+    reducedMotion: 'reduce',
+  });
+  try {
+    await tab.context().addCookies([{ name: 'NEXT_LOCALE', value: 'zh', url: origin }]);
+    await tab.goto(origin + '/map');
+    const login = tab.locator('main a[href="/login?redirect=%2Fmap"]');
+    await login.hover();
+    await checkAccessibility(tab, 'Guest map sign-in', 'main');
+    await login.click();
+    const demo = tab.getByRole('button', { name: '免註冊，先逛逛東京示範旅行' });
+    await demo.waitFor();
+    assert.equal(new URL(tab.url()).searchParams.get('redirect'), '/map');
+    await tab.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 320);
+    await demo.click();
+    const next = tab.getByTestId('demo-next');
+    for (let step = 0; step < 3; step++) await next.click();
+    await next.hover();
+    await checkAccessibility(tab, 'Tokyo demo registration', '[role="dialog"]');
+    await tab.getByRole('button', { name: '從頭看示範' }).click();
+    await tab.getByRole('button', { name: '離開示範' }).click();
+    assert.equal(new URL(tab.url()).searchParams.get('redirect'), '/map');
+    pass('Guest sign-in preserves the map destination through the Tokyo demo at 200% text');
+  } finally {
+    await tab.close();
+  }
+}
+
 async function verifyPublicGuides(safari, home) {
   const context = await safari.newContext({
     ...devices['iPhone 15'],
@@ -879,6 +911,7 @@ try {
   );
   if (mailbox) await verifyWebKitLogin(port, password, userId, db, origin);
   browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  await verifyGuestMapAndDemo(browser, origin);
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     serviceWorkers: 'allow',
@@ -1372,7 +1405,7 @@ try {
     'Browser did not stay offline across reload'
   );
   await page
-    .getByText('You are offline and this data is not saved on this device.', { exact: false })
+    .getByText('You are offline. Missing data will load when you reconnect.', { exact: true })
     .first()
     .waitFor();
   assert.equal(

@@ -39,7 +39,7 @@ export function JourneyDemo({ member, disabled, onFinish }: Props) {
         }}
       >
         <Ticket className="size-4 shrink-0" aria-hidden />
-        {t(member ? 'try' : 'start')}
+        <span className="min-w-0 text-balance">{t(member ? 'try' : 'start')}</span>
       </Button>
       {open && (
         <SampleTrip

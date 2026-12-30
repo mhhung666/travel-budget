@@ -9,7 +9,9 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow hover:bg-primary/90',
+        // Keep white labels legible on light pages when hovering a primary action.
+        default:
+          'bg-primary text-primary-foreground shadow hover:bg-[color-mix(in_srgb,hsl(var(--primary))_90%,black)]',
         destructive: 'bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90',
         outline:
           'border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground',

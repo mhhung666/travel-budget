@@ -73,8 +73,13 @@ it.each([
     }
 
     const demo = messages.journeyDemo;
-    for (const title of [example.label, demo.start, demo.try]) {
-      expect(title).toMatch(/東京旅行|东京旅行|Tokyo (trip|demo)/i);
+    expect(example.label).toMatch(/東京旅行|东京旅行|Tokyo trip/i);
+    for (const title of [demo.start, demo.try, help.members]) {
+      expect(title).toMatch(/東京示範旅行|东京示例旅行|Tokyo demo|東京旅行のサンプル/i);
+    }
+    if (locale === 'zh') {
+      expect(demo.start).toBe('免註冊，先逛逛東京示範旅行');
+      expect([demo.try, help.members, demo.reset].join(' ')).not.toMatch(/試玩|再玩一次|試用/);
     }
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: demo.start }));
@@ -84,6 +89,9 @@ it.each([
     await user.click(screen.getByTestId('demo-next'));
     expect(screen.getByRole('dialog')).toHaveTextContent(demo.daily);
     expect(screen.getByRole('dialog')).toHaveTextContent('5,300');
+    await user.click(screen.getByRole('button', { name: demo.reset }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(demo.route);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(demo.daily);
   }
 );
 
