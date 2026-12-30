@@ -174,7 +174,11 @@ it('groups security, preferences and personal pages with a single profile link a
     'href',
     ROUTES.SETTINGS_DELETE_ACCOUNT
   );
-  expect(account.getByText('deletion.title')).toHaveAttribute('data-prefetch', 'false');
+  const deletion = account.getByRole('link', { name: 'deletion.title' });
+  expect(deletion).toHaveAttribute('data-prefetch', 'false');
+  expect(deletion).toHaveClass('text-destructive');
+  expect(deletion.querySelector('svg')).not.toHaveClass('text-primary');
+  expect(account.getByText('sessions.title')).not.toHaveClass('text-destructive');
   expect(account.getByText('entry')).toHaveAttribute('href', ROUTES.SETTINGS_ASSISTANTS);
   expect(account.getByText('entry')).toHaveAttribute('data-prefetch', 'false');
   expect(account.getByText('password.title')).not.toHaveAttribute('data-prefetch', 'false');

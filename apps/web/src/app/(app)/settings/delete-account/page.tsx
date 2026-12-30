@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { ROUTES } from '@/constants/routes';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { Link } from '@/i18n/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import type { DeletionPreview } from '@/lib/accountDeletion';
 import { checkLocalDeletion, clearDeletedAccount } from '@/lib/accountDeletionLocal';
 import { checkTabAccount } from '@/lib/sessionChange';
@@ -68,6 +68,7 @@ function DeletionForm({
   const password = useTranslations('settings.password');
   const sessions = useTranslations('settings.sessions');
   const common = useTranslations('common');
+  const router = useRouter();
   const client = useQueryClient();
   const restoring = useIsRestoring();
   const { hasPausedMutations } = useQueryPersistenceControls();
@@ -141,6 +142,12 @@ function DeletionForm({
     return () => clearInterval(timer);
   }, [waitUntil]);
 
+  function clearConfirmation() {
+    setCredential('');
+    setConfirmed(false);
+    setInvalid(false);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
@@ -155,9 +162,7 @@ function DeletionForm({
       return;
     lock.current = true;
     setBusy(true);
-    setCredential('');
-    setConfirmed(false);
-    setInvalid(false);
+    clearConfirmation();
     try {
       const local = await checkLocalDeletion(account);
       if (!mounted.current) return;
@@ -205,7 +210,7 @@ function DeletionForm({
     }
   }
 
-  const reload = (
+  const cancel = (
     <Button
       type="button"
       variant="outline"
@@ -213,17 +218,33 @@ function DeletionForm({
       disabled={busy}
       onClick={() => {
         if (lock.current) return;
-        setCredential('');
-        setConfirmed(false);
-        setInvalid(false);
-        setFailure(undefined);
-        setPreview(undefined);
-        setRefresh((v) => v + 1);
+        clearConfirmation();
+        router.replace(ROUTES.SETTINGS);
       }}
     >
-      <RefreshCw aria-hidden />
-      {sessions('refresh')}
+      {common('cancel')}
     </Button>
+  );
+  const reviewActions = (
+    <div className="flex flex-wrap gap-3">
+      {failure !== 'unknown' && cancel}
+      <Button
+        type="button"
+        variant="outline"
+        className={buttonClass}
+        disabled={busy}
+        onClick={() => {
+          if (lock.current) return;
+          clearConfirmation();
+          setFailure(undefined);
+          setPreview(undefined);
+          setRefresh((v) => v + 1);
+        }}
+      >
+        <RefreshCw aria-hidden />
+        {sessions('refresh')}
+      </Button>
+    </div>
   );
   if (failure)
     return (
@@ -234,7 +255,7 @@ function DeletionForm({
             <Link href={ROUTES.LOGIN}>{password('login')}</Link>
           </Button>
         ) : (
-          reload
+          reviewActions
         )}
       </div>
     );
@@ -266,7 +287,7 @@ function DeletionForm({
             </li>
           ))}
         </ul>
-        {reload}
+        {reviewActions}
       </section>
     );
 
@@ -312,14 +333,17 @@ function DeletionForm({
         />
         {t('confirm')}
       </label>
-      <Button
-        type="submit"
-        variant="destructive"
-        disabled={busy || !confirmed || !credential || limited || restoring}
-        className={buttonClass}
-      >
-        {busy ? t('saving') : t('remove')}
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        {cancel}
+        <Button
+          type="submit"
+          variant="destructive"
+          disabled={busy || !confirmed || !credential || limited || restoring}
+          className={buttonClass}
+        >
+          {busy ? t('saving') : t('remove')}
+        </Button>
+      </div>
     </form>
   );
 }

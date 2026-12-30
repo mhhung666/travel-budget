@@ -6,6 +6,7 @@ import DeleteAccountPage from '@/app/(app)/settings/delete-account/page';
 import { PROTECTED_ROUTES, ROUTES } from '@/constants/routes';
 
 const h = vi.hoisted(() => ({
+  replace: vi.fn(),
   read: vi.fn(),
   remove: vi.fn(),
   local: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('@/components/providers/PrivateScope', () => ({ useExpectedAccount: () =
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => h.online }));
 vi.mock('@/i18n/navigation', () => ({
   Link: (props: ComponentProps<'a'>) => <a {...props} />,
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: h.replace }),
 }));
 
 const preview = { success: true, data: { username: 'tester', trips: [] } };
@@ -93,7 +94,27 @@ it('links every remaining trip to its settings instead of offering deletion', as
   );
   expect(screen.queryByLabelText('current')).toBeNull();
   expect(screen.queryByRole('button', { name: 'remove' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+  expect(h.replace).toHaveBeenCalledExactlyOnceWith(ROUTES.SETTINGS);
+  expect(h.read).toHaveBeenCalledOnce();
   expect(h.remove).not.toHaveBeenCalled();
+});
+
+it('can cancel a fully confirmed form without submitting or retaining credentials', async () => {
+  openPage();
+  const submit = await confirmDeletion();
+  const cancel = screen.getByRole('button', { name: 'cancel' });
+  expect(cancel).toHaveAttribute('type', 'button');
+  fireEvent.click(cancel);
+  expect(h.replace).toHaveBeenCalledExactlyOnceWith(ROUTES.SETTINGS);
+  // The transition to Settings can take time. The old form is already safe.
+  expect(screen.getByLabelText('current')).toHaveValue('');
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(submit).toBeDisabled();
+  expect(h.local).not.toHaveBeenCalled();
+  expect(h.remove).not.toHaveBeenCalled();
+  expect(h.clear).not.toHaveBeenCalled();
+  expect(h.logout).not.toHaveBeenCalled();
 });
 
 it('checks credentials and confirmation once, clearing the password on refusal', async () => {
@@ -106,6 +127,10 @@ it('checks credentials and confirmation once, clearing the password on refusal',
   fireEvent.click(submit);
   fireEvent.submit(form);
   await waitFor(() => expect(h.remove).toHaveBeenCalledOnce());
+  const cancel = screen.getByRole('button', { name: 'cancel' });
+  expect(cancel).toBeDisabled();
+  fireEvent.click(cancel);
+  expect(h.replace).not.toHaveBeenCalled();
   expect(h.local).toHaveBeenCalledWith('first');
   expect(h.remove).toHaveBeenCalledExactlyOnceWith(
     {
@@ -119,6 +144,8 @@ it('checks credentials and confirmation once, clearing the password on refusal',
     write.resolve({ success: false, error: 'INVALID_CURRENT_PASSWORD', code: 'VALIDATION_ERROR' })
   );
   expect(screen.getByRole('alert')).toHaveTextContent('currentInvalid');
+  expect(cancel).toBeEnabled();
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
   expect(screen.getByLabelText('current')).toHaveValue('');
   expect(screen.getByRole('button', { name: 'remove' })).toBeDisabled();
   expect(h.clear).not.toHaveBeenCalled();
@@ -184,6 +211,7 @@ it('checks the original receipt after a lost response and never repeats the writ
   openPage();
   fireEvent.click(await confirmDeletion());
   expect(await screen.findByRole('alert')).toHaveTextContent('unknown');
+  expect(screen.queryByRole('button', { name: 'cancel' })).toBeNull();
   expect(h.clear).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'refresh' }));
   await waitFor(() => expect(h.logout).toHaveBeenCalledWith('first'));

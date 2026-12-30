@@ -19,7 +19,7 @@ import {
   Medal,
   Palette,
   Sparkles,
-  UserRoundMinus,
+  TriangleAlert,
   Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -29,6 +29,7 @@ import { ROUTES } from '@/constants/routes';
 import { useCurrentUser } from '@/hooks/queries';
 import { useLogoutFlow } from '@/hooks/useLogoutFlow';
 import { logger } from '@/lib/logger';
+import { cn } from '@/lib/utils';
 import { trackNavigation, type NavigationTarget } from '@/lib/navigationEvents';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -51,17 +52,19 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 function MenuLink({ icon: Icon, href, label }: { icon: LucideIcon; href: string; label: string }) {
   // Avoid speculative requests for network-only account pages.
+  const destructive = href === ROUTES.SETTINGS_DELETE_ACCOUNT;
   const privatePage =
-    href === ROUTES.SETTINGS_ASSISTANTS ||
-    href === ROUTES.SETTINGS_SESSIONS ||
-    href === ROUTES.SETTINGS_DELETE_ACCOUNT;
+    destructive || href === ROUTES.SETTINGS_ASSISTANTS || href === ROUTES.SETTINGS_SESSIONS;
   return (
     <Link
       href={href}
       prefetch={privatePage ? false : undefined}
-      className="flex min-h-12 items-center gap-[12px] rounded-lg px-[12px] py-2 text-sm font-medium transition-colors [overflow-wrap:anywhere] hover:bg-muted"
+      className={cn(
+        'flex min-h-12 items-center gap-[12px] rounded-lg px-[12px] py-2 text-sm font-medium transition-colors [overflow-wrap:anywhere] hover:bg-muted',
+        destructive && 'font-semibold text-destructive'
+      )}
     >
-      <Icon className="size-[16px] shrink-0 text-primary" aria-hidden />
+      <Icon className={cn('size-[16px] shrink-0', !destructive && 'text-primary')} aria-hidden />
       {label}
       <ChevronRight className="ml-auto size-[16px] shrink-0 text-muted-foreground" aria-hidden />
     </Link>
@@ -164,7 +167,7 @@ export default function SettingsPage() {
         />
         <MenuLink icon={Bot} label={tAssistants('entry')} href={ROUTES.SETTINGS_ASSISTANTS} />
         <MenuLink
-          icon={UserRoundMinus}
+          icon={TriangleAlert}
           label={t('deletion.title')}
           href={ROUTES.SETTINGS_DELETE_ACCOUNT}
         />

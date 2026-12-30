@@ -211,6 +211,8 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     await checkBuild();
     await tab.locator('main a[href="/privacy"]').waitFor();
     await tab.locator('main a[href="/terms"]').waitFor();
+    const deletionEntry = 'main a[href="/settings/delete-account"]';
+    await checkAccessibility(tab, 'account deletion entry', deletionEntry);
     const viewport = tab.viewportSize();
     await tab.setViewportSize({ width: 320, height: 736 });
     await tab.evaluate(async () => {
@@ -490,13 +492,36 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     const deletion = home + 'settings/delete-account';
     const tripSettings = `/trips/${code}/settings`;
     const credential = tab.locator('#deletion-password');
+    const consent = tab.getByRole('main').getByRole('checkbox');
     const remove = tab.getByRole('button', { name: 'Delete account permanently', exact: true });
+    const cancelDeletion = tab
+      .getByRole('main')
+      .getByRole('button', { name: 'Cancel', exact: true });
+    const openDeletion = async () => {
+      await tab.locator(deletionEntry).click();
+      await tab.waitForURL(deletion);
+    };
+    const checkAccountIntact = async () => {
+      assert.equal(await db.collection('accountdeletionreceipts').countDocuments(), 0);
+      assert.equal(
+        (await db.collection('users').findOne({ _id: second._id })).username,
+        'second-fixture'
+      );
+    };
     await tab.goto(deletion);
     const tripLink = tab.locator(`main a[href^="${tripSettings}"]`);
     await tripLink.waitFor();
     assert.equal(await credential.count(), 0);
     assert.equal(await remove.count(), 0);
     await checkAccessibility(tab, 'account deletion blocked by archived trip');
+    await cancelDeletion.click();
+    await tab.waitForURL(home + 'settings');
+    await checkAccountIntact();
+    assert.equal(
+      await db.collection('trips').countDocuments({ _id: insertedId, 'members.user': second._id }),
+      1
+    );
+    await openDeletion();
     await tripLink.click();
     await tab.waitForURL((url) => url.pathname === tripSettings);
     const leave = { name: 'Leave trip', exact: true };
@@ -520,14 +545,47 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
 
     await tab.locator('.app-tabs a[href="/settings"]').click();
     await tab.waitForURL(home + 'settings');
-    await tab.locator('main a[href="/settings/delete-account"]').click();
-    await tab.waitForURL(deletion);
+    await openDeletion();
     await credential.waitFor();
     await checkAccessibility(tab, 'permanent account deletion');
     assert(await remove.isDisabled());
     await credential.fill(secondPassword);
     assert(await remove.isDisabled());
-    await tab.getByRole('main').getByRole('checkbox').check();
+    await consent.check();
+    assert(await remove.isEnabled());
+    await tab.setViewportSize({ width: 320, height: 736 });
+    await tab.evaluate(async () => {
+      document.documentElement.style.fontSize = '200%';
+      await document.fonts.ready;
+    });
+    assert(
+      await tab.locator('main').evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+      'The deletion form and both actions must fit at 200%'
+    );
+    await checkAccessibility(tab, 'confirmed account deletion before submission');
+    await cancelDeletion.click();
+    await tab.waitForURL(home + 'settings');
+    await checkAccountIntact();
+    await tab.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+    await tab.setViewportSize(viewport);
+    await openDeletion();
+    assert.equal(await credential.inputValue(), '');
+    assert(!(await consent.isChecked()));
+    assert(await remove.isDisabled());
+    pass(
+      'WebKit can cancel before leaving a trip or submitting a confirmed deletion without changing the account'
+    );
+
+    await credential.fill('wrong-fixture-password');
+    await consent.check();
+    await remove.click();
+    await tab.getByText('The current password is incorrect.', { exact: true }).waitFor();
+    await checkAccountIntact();
+    assert.equal(await credential.inputValue(), '');
+    assert(!(await consent.isChecked()));
+    assert(await remove.isDisabled());
+    await credential.fill(secondPassword);
+    await consent.check();
     await remove.click();
     await tab.waitForURL(home);
     await tab.locator('#username').waitFor();
@@ -559,10 +617,9 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     await tab.getByText('No trip records yet', { exact: true }).waitFor();
     await tab.locator('.app-tabs a[href="/settings"]').click();
     await tab.waitForURL(home + 'settings');
-    await tab.locator('main a[href="/settings/delete-account"]').click();
-    await tab.waitForURL(deletion);
+    await openDeletion();
     await credential.fill(secondPassword);
-    await tab.getByRole('main').getByRole('checkbox').check();
+    await consent.check();
     await tab.evaluate((url) => {
       const send = window.fetch;
       window.fetch = async (input, init) => {
@@ -582,6 +639,7 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     await remove.click();
     await tab.getByText(/^Deletion is unconfirmed/).waitFor();
     assert.equal(await credential.count(), 0);
+    assert.equal(await cancelDeletion.count(), 0);
     assert.equal((await db.collection('users').findOne({ _id: fresh._id })).isVirtual, true);
     await tab.getByRole('button', { name: 'Refresh list', exact: true }).click();
     await tab.waitForURL(home);
