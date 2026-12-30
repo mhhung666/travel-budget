@@ -53,6 +53,10 @@ for (const kind of ['privacy', 'terms'] as const) {
           [title, accountSecurity, deletion.title].join(' → ')
         );
         expect(instructions).toHaveTextContent(deletion.remove);
+      } else {
+        const offline = container.querySelector('#offline p');
+        expect(offline).toHaveTextContent('TWD');
+        expect(offline).toHaveTextContent('JPY');
       }
       const meta = await guideMetadata(kind);
       expect(meta.title).toContain(guideLabels[kind]);

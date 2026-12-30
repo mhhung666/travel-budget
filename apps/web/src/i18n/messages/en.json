@@ -114,7 +114,7 @@
       "settleTitle": "Settle up",
       "settle": "Settlement shows who owes whom based on the ledger. Recording a repayment updates the ledger only. No money is transferred. Check the recipient, currency and amount with your companions and confirm the payment was received.",
       "offlineTitle": "Work offline and retry",
-      "offline": "On the web, you can queue expenses offline for TWD ledgers. Other ledger currencies require a connection to post expenses. Check the sync result when you reconnect. If an entry is pending, check the ledger and drafts before adding it again. Clearing browser data can remove unsynced work.",
+      "offline": "Only ledgers with TWD as their base currency support offline entries. Open the ledger online first. You can then record expenses offline even if you paid in another currency, such as JPY. Other ledgers require a connection to post expenses. Check the sync result when you reconnect. If an entry is pending, check the ledger and drafts before adding it again. Clearing browser data can remove unsynced work.",
       "assistantTitle": "Review assistant drafts and actions",
       "assistant": "Check the trip, dates, people and amounts before approving a draft. If you enable direct MCP actions, the assistant can add, edit or delete data within the permissions you selected without asking each time. Review the activity log and adjust permissions on the web."
     }
@@ -155,8 +155,8 @@
         "description": "Use MCP to let your assistant check plans and draft expenses. By default, you review expenses before they are saved."
       },
       "track": {
-        "title": "Budget and log offline",
-        "description": "Track your budget across currencies. Open the ledger online first, then add expenses offline and sync when you reconnect."
+        "title": "Track spending and budgets",
+        "description": "Record expenses in multiple currencies. Only TWD ledgers support offline entries. Open the ledger online first. Entries sync when you reconnect."
       },
       "split": {
         "title": "Split costs together",

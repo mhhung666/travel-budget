@@ -56,6 +56,7 @@ it.each([
       features.remember.title,
     ]);
     expect(screen.getByText(features.plan.description)).toHaveTextContent('MCP');
+    expect(screen.getByText(features.track.description)).toHaveTextContent('TWD');
     expect(screen.getByText(help.public)).toBeVisible();
     const footer = within(container.querySelector('footer')!);
     expect(footer.getByRole('link', { name: messages.guideLabels.privacy })).toHaveAttribute(

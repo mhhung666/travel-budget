@@ -65,6 +65,38 @@ afterEach(() => {
   onlineManager.setOnline(true);
 });
 describe('expense optimistic and offline acceptance', () => {
+  it('uses the ledger currency for offline entries even when the receipt currency differs', async () => {
+    onlineManager.setOnline(false);
+    const { result } = renderHook(() => useExpenseMutations('trip'), { wrapper });
+    await act(async () => {
+      await expect(
+        result.current.create.enqueue({
+          ...vars,
+          input: { ...vars.input, base_currency: 'JPY', original_amount: 20, exchange_rate: 5 },
+        })
+      ).rejects.toThrow('ledger.onlineOnly');
+      expect(client.getQueryData(key)).toBeUndefined();
+
+      const input = { ...vars.input, currency: 'JPY', original_amount: 500, exchange_rate: 0.2 };
+      createLedgerExpense.mockResolvedValueOnce({
+        success: true,
+        data: buildOptimisticExpense(input, {
+          id: saved.id,
+          tripId: vars.tripId,
+          createdAt: saved.created_at,
+          members: [],
+        }),
+      });
+      const queued = await result.current.create.enqueue({ ...vars, input });
+      expect(queued.wasOffline).toBe(true);
+      expect(createLedgerExpense).not.toHaveBeenCalled();
+      onlineManager.setOnline(true);
+      await expect(queued.settled).resolves.toBe('saved');
+      expect(createLedgerExpense).toHaveBeenCalledOnce();
+      expect(client.getQueryData(key)).toMatchObject([{ currency: 'JPY', amount: 100 }]);
+    });
+  });
+
   it.each([true, false])(
     'separates local acknowledgement and server outcome (online=%s)',
     async (online) => {
