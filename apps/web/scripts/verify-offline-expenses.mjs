@@ -98,7 +98,12 @@ async function verifyPublicGuides(safari, home) {
         await tab.locator('footer a[href="/' + route + '"]').click();
         await tab.waitForURL(home + route);
         await tab.getByRole('heading', { name: title, level: 1, exact: true }).waitFor();
-        assert((await tab.title()).includes(title));
+        // Next can stream the localized metadata after the heading is visible.
+        await eventually(
+          async () => (await tab.title()).startsWith(title + ' · '),
+          `Missing ${locale} page title for /${route}: ${title}`,
+          5000
+        );
         assert.equal(await tab.locator('html').getAttribute('lang'), language);
         titles.add(title);
         const width = await tab.evaluate(async () => {
@@ -212,7 +217,24 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
     await tab.locator('main a[href="/privacy"]').waitFor();
     await tab.locator('main a[href="/terms"]').waitFor();
     const deletionEntry = 'main a[href="/settings/delete-account"]';
-    await checkAccessibility(tab, 'account deletion entry', deletionEntry);
+    for (const theme of ['dark', 'light']) {
+      await tab.emulateMedia({ colorScheme: theme });
+      await tab.locator(theme === 'dark' ? 'html.dark' : 'html.light').waitFor();
+      const color = (node) => getComputedStyle(node).color;
+      const warning = await tab.locator(deletionEntry).evaluate(color);
+      assert.equal(
+        await tab
+          .locator(deletionEntry + ' svg')
+          .first()
+          .evaluate(color),
+        warning
+      );
+      assert.notEqual(
+        await tab.locator('main a[href="/settings/sessions"]').evaluate(color),
+        warning
+      );
+      await checkAccessibility(tab, theme + ' account deletion entry', deletionEntry);
+    }
     const viewport = tab.viewportSize();
     await tab.setViewportSize({ width: 320, height: 736 });
     await tab.evaluate(async () => {
