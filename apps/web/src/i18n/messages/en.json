@@ -121,7 +121,7 @@
   },
   "home": {
     "example": {
-      "label": "Tokyo · Sample split",
+      "label": "Tokyo trip · Sample split",
       "title": "Two Skytree tickets",
       "purchase": "You paid {amount} and split it equally with Haru.",
       "transfer": "Suggested transfer",
@@ -1064,8 +1064,8 @@
     "stale": "Refresh to see an up-to-date recap."
   },
   "journeyDemo": {
-    "start": "Try a day in Tokyo without signing up",
-    "try": "Try a day in Tokyo",
+    "start": "Try the Tokyo demo without signing up",
+    "try": "Try the Tokyo demo",
     "sample": "Sample trip · {step} / 4",
     "notice": "This example resets when you leave.",
     "route": "When should we leave?",

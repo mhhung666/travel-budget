@@ -37,12 +37,13 @@ it.each([
   ['jp', jp],
 ] as const)(
   'shows one headline, the actual sample split, feature order and disclosure links in %s',
-  (locale, messages) => {
+  async (locale, messages) => {
     const { container } = show(locale, messages);
     const { hero, example, features, help } = messages.home;
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(hero.title);
     const sample = screen.getByRole('figure', { name: example.title });
+    expect(sample).toHaveTextContent(example.label);
     expect(sample).toHaveTextContent('4,200');
     expect(sample).toHaveTextContent('2,100');
     expect(within(sample).queryByRole('button')).toBeNull();
@@ -69,6 +70,19 @@ it.each([
     for (const link of container.querySelectorAll<HTMLAnchorElement>('footer a[href^="#"]')) {
       expect(document.getElementById(link.hash.slice(1))).not.toBeNull();
     }
+
+    const demo = messages.journeyDemo;
+    for (const title of [example.label, demo.start, demo.try]) {
+      expect(title).toMatch(/東京旅行|东京旅行|Tokyo (trip|demo)/i);
+    }
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: demo.start }));
+    await user.click(screen.getByTestId('demo-next'));
+    expect(screen.getByRole('dialog')).toHaveTextContent(demo.label);
+    await user.click(screen.getByTestId('demo-next'));
+    await user.click(screen.getByTestId('demo-next'));
+    expect(screen.getByRole('dialog')).toHaveTextContent(demo.daily);
+    expect(screen.getByRole('dialog')).toHaveTextContent('5,300');
   }
 );
 
