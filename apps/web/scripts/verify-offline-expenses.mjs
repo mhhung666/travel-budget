@@ -941,6 +941,15 @@ try {
     { name: 'NEXT_LOCALE', value: 'en', url: origin },
   ]);
   const pageErrors = [];
+  context.on('console', (message) => {
+    if (
+      /The width\(-?\d+\) and height\(-?\d+\) of chart should be greater than 0/.test(
+        message.text()
+      )
+    ) {
+      pageErrors.push(message.text());
+    }
+  });
   context.on('page', (tab) =>
     tab.on('pageerror', (error) => {
       const detail = `${new URL(tab.url()).pathname} (${results.length} checks completed): ${error.message}`;

@@ -2,16 +2,7 @@
 
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, MoveHorizontal, X } from 'lucide-react';
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-} from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts';
 import {
   aggregateExpensesByInterval,
   availableTimelineIntervals,
@@ -47,6 +38,7 @@ interface ExpenseHistogramProps {
 }
 
 type ChartPoint = HistogramDataPoint;
+const CHART_HEIGHT = 320;
 
 function compactNumber(value: number, locale: string) {
   return new Intl.NumberFormat(locale, {
@@ -129,6 +121,7 @@ export default function ExpenseHistogram({
   const scrollHintId = useId();
   const viewport = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
+  const chartWidth = Math.max(minimumChartWidth, viewportWidth);
   const needsScroll = viewportWidth > 0 && minimumChartWidth > viewportWidth;
 
   useLayoutEffect(() => {
@@ -218,7 +211,7 @@ export default function ExpenseHistogram({
             {needsScroll && (
               <p
                 id={scrollHintId}
-                className="mb-2 flex items-center gap-1.5 text-sm text-muted-foreground"
+                className="mb-2 flex items-center gap-1.5 px-3 text-sm text-muted-foreground sm:px-0"
               >
                 <MoveHorizontal aria-hidden className="size-4 shrink-0" />
                 {t('chartScrollHint')}
@@ -232,9 +225,12 @@ export default function ExpenseHistogram({
               aria-describedby={needsScroll ? scrollHintId : undefined}
               tabIndex={0}
             >
-              <div className="h-[320px]" style={{ width: `max(100%, ${minimumChartWidth}px)` }}>
-                <ResponsiveContainer>
+              {/* Reserve the height while hidden. Only mount a chart with a measured width. */}
+              <div style={{ height: CHART_HEIGHT }}>
+                {viewportWidth > 0 && (
                   <BarChart
+                    width={chartWidth}
+                    height={CHART_HEIGHT}
                     data={points}
                     barCategoryGap="20%"
                     barGap={2}
@@ -301,7 +297,7 @@ export default function ExpenseHistogram({
                       ))}
                     </Bar>
                   </BarChart>
-                </ResponsiveContainer>
+                )}
               </div>
             </div>
             <div

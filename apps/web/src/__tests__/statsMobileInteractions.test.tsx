@@ -6,8 +6,19 @@ import ExpenseHistogram from '@/components/stats/ExpenseHistogram';
 import type { CategoryStat, StatsTimelineData } from '@/types';
 
 vi.mock('recharts', () => ({
-  ResponsiveContainer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  BarChart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  BarChart: ({
+    children,
+    width,
+    height,
+  }: {
+    children: React.ReactNode;
+    width: number;
+    height: number;
+  }) => (
+    <div data-testid="plot" style={{ width, height }}>
+      {children}
+    </div>
+  ),
   Bar: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   Cell: () => null,
   XAxis: () => null,
@@ -305,6 +316,33 @@ describe('personal statistics mobile chart controls', () => {
     expect(screen.queryByText('chartScrollHint')).toBeNull();
     view.unmount();
     expect(disconnect).toHaveBeenCalled();
+  });
+
+  it('waits for a measurable viewport and sizes the plot even without ResizeObserver', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    render(
+      <ExpenseHistogram
+        categoryStats={categoryStats}
+        startDate="2026-07-01"
+        endDate="2026-07-31"
+        formatCurrency={String}
+        t={t}
+        locale="zh-TW"
+      />
+    );
+    const region = screen.getByRole('region', { name: 'expenseHistogram' });
+    expect(screen.queryByTestId('plot')).toBeNull();
+    expect(screen.getByRole('region', { name: 'chartData' })).toBeVisible();
+    let width = 320;
+    Object.defineProperty(region, 'clientWidth', { get: () => width });
+    fireEvent.resize(window);
+    expect(screen.getByTestId('plot')).toHaveStyle({ width: '744px', height: '320px' });
+    width = 960;
+    fireEvent.resize(window);
+    expect(screen.getByTestId('plot')).toHaveStyle({ width: '960px', height: '320px' });
+    width = 0;
+    fireEvent.resize(window);
+    expect(screen.queryByTestId('plot')).toBeNull();
   });
 
   it('exposes horizontally scrollable chart regions to touch and keyboard users', () => {
