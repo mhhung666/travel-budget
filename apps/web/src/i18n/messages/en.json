@@ -2650,7 +2650,7 @@
       "copyManually": "Select the link and copy it manually.",
       "postcard": "Postcard",
       "publicLink": "Public link",
-      "privateImage": "Only the year, trip count and approximate areas are included. Saving an image keeps your link settings unchanged.",
+      "privateImage": "Choose all years or one year. The image shows trip counts and approximate areas for trips with locations that have started. Saving keeps link settings unchanged.",
       "cardTrips": "{count, plural, one {# trip} other {# trips}}",
       "cardRegions": "{count, plural, one {# area} other {# areas}}",
       "cardTitle": "My travels",

@@ -8,7 +8,7 @@ import type { PublicFootprints } from '@/lib/publicFootprints';
 import { Button } from '@/components/ui/button';
 import { downloadPng, sharePng } from '@/lib/sharePng';
 import { useToast } from '@/hooks/use-toast';
-import { regionPreview } from './regionPreview';
+import { regionPreview, atlasPosterSvg } from './regionPreview';
 
 type Props = { source: PublicFootprints; year: number | null };
 const svgImage = (svg: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
@@ -36,18 +36,19 @@ export function LinkPreview({ source, year }: Props) {
 
 export default function AnnualPostcard({ source, year, through }: Props & { through: string }) {
   const t = useTranslations('map.share');
+  const allYears = useTranslations('map')('allYears');
   const { toast } = useToast();
   const years = useMemo(
     () => source.years.filter((y) => y <= Number(through.slice(0, 4))).sort((a, b) => a - b),
     [source, through]
   );
   const [index, setIndex] = useState(() =>
-    year !== null && years.includes(year) ? years.indexOf(year) : years.length - 1
+    year === null ? -1 : years.includes(year) ? years.indexOf(year) : years.length - 1
   );
   const [playing, setPlaying] = useState(false);
   const [saving, setSaving] = useState(false);
   const image = useRef<HTMLImageElement>(null);
-  const active = years[index];
+  const active = index < 0 ? null : years[index];
   useEffect(() => {
     if (!playing || index >= years.length - 1) return;
     const id = setTimeout(() => {
@@ -57,15 +58,18 @@ export default function AnnualPostcard({ source, year, through }: Props & { thro
     return () => clearTimeout(id);
   }, [index, playing, years.length]);
   const card = useMemo(() => {
-    if (!active) return null;
-    const annual = regionPreview(source, active);
-    if (!annual.trips || !annual.points.length) return null;
-    const trips = t('cardTrips', { count: annual.trips });
-    const regions = t('cardRegions', { count: annual.points.length });
+    const preview = regionPreview(source, active);
+    if (!preview.trips || !preview.points.length) return null;
+    const trips = t('cardTrips', { count: preview.trips });
+    const regions = t('cardRegions', { count: preview.points.length });
     const title = t('cardTitle');
-    const src = svgImage(postcardSvg({ ...annual, year: active }, { title, trips, regions }));
-    return { src, label: [title, active, trips, regions].join(' · ') };
-  }, [active, source, t]);
+    const src = svgImage(
+      active === null
+        ? atlasPosterSvg(preview.points, { title, trips, regions, period: allYears })
+        : postcardSvg({ ...preview, year: active }, { title, trips, regions })
+    );
+    return { src, label: [title, active ?? allYears, trips, regions].join(' · ') };
+  }, [active, source, allYears, t]);
   const save = async (share: boolean) => {
     const node = image.current;
     if (!node || !card || saving) return;
@@ -80,7 +84,7 @@ export default function AnnualPostcard({ source, year, through }: Props & { thro
       if (!context) throw new Error('No canvas');
       context.drawImage(node, 0, 0);
       const url = canvas.toDataURL('image/png');
-      const name = 'travel-budget-' + active + '.png';
+      const name = 'travel-budget-' + (active ?? 'all-years') + '.png';
       if (share) await sharePng(url, name, t('postcard'));
       else downloadPng(url, name);
     } catch (err) {
@@ -97,25 +101,26 @@ export default function AnnualPostcard({ source, year, through }: Props & { thro
   };
   return (
     <div className="grid min-w-0 gap-3">
-      {years.length > 1 && (
-        <div className="flex items-center justify-between gap-2">
+      {years.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t('earlier')}
-              disabled={saving || index <= 0}
+              aria-label={index === 0 ? allYears : t('earlier')}
+              disabled={saving || index < 0}
               onClick={() => show(index - 1)}
             >
               <ChevronLeft />
             </Button>
             <select
-              className="h-10 rounded-lg bg-muted px-3 text-sm font-medium"
+              className="h-11 rounded-lg bg-muted px-2 text-sm font-medium"
               aria-label={t('cardYear')}
               disabled={saving}
               value={index}
               onChange={(e) => show(Number(e.target.value))}
             >
+              <option value={-1}>{allYears}</option>
               {years.map((y, i) => (
                 <option value={i} key={y}>
                   {y}
@@ -132,19 +137,21 @@ export default function AnnualPostcard({ source, year, through }: Props & { thro
               <ChevronRight />
             </Button>
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-10 gap-1.5 text-primary"
-            disabled={saving}
-            onClick={() => {
-              if (!playing && index === years.length - 1) setIndex(0);
-              setPlaying(!playing);
-            }}
-          >
-            {playing ? <Pause /> : <Play />}
-            {t(playing ? 'pause' : 'play')}
-          </Button>
+          {years.length > 1 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-11 gap-1.5 text-primary"
+              disabled={saving}
+              onClick={() => {
+                if (!playing && (index < 0 || index === years.length - 1)) setIndex(0);
+                setPlaying(!playing);
+              }}
+            >
+              {playing ? <Pause /> : <Play />}
+              {t(playing ? 'pause' : 'play')}
+            </Button>
+          )}
         </div>
       )}
       {/* eslint-disable-next-line @next/next/no-img-element -- The same generated SVG goes to the local export canvas. */}
