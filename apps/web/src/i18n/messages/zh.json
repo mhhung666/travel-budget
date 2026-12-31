@@ -2558,6 +2558,12 @@
     }
   },
   "map": {
+    "chooseRegion": "篩選國家與地區",
+    "anyRegion": "所有國家與地區",
+    "routeToggle": "顯示逐日路線",
+    "routeCount": "查看 {count} 段移動",
+    "routeHelp": "只連接相鄰兩天的不同地區，線條代表移動順序。",
+    "routeEmpty": "相鄰兩天有不同地區時，就能顯示逐日路線。",
     "fitMap": "查看全部足跡",
     "mapCenter": "地圖中心",
     "mapWorld": "世界地圖",

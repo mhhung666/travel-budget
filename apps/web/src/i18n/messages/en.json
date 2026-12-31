@@ -2569,6 +2569,12 @@
     }
   },
   "map": {
+    "chooseRegion": "Filter country or region",
+    "anyRegion": "All countries and regions",
+    "routeToggle": "Show day-to-day route",
+    "routeCount": "View {count, plural, one {# leg} other {# legs}}",
+    "routeHelp": "Lines link different areas on consecutive days and show the order of stops.",
+    "routeEmpty": "A route appears when consecutive days have different areas.",
     "fitMap": "Fit all places",
     "mapCenter": "Map center",
     "mapWorld": "World map",

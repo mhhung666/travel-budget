@@ -19,14 +19,14 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { ArrowLeftRight, Camera, Plane, Plus, Globe2, Images } from 'lucide-react';
 import { pickLocalizedName } from '@/lib/utils';
 import { mapYears, mapInYear } from '@/lib/mapYears';
-import { localDateKey } from '@/lib/tripStatus';
+import { localDateKey, isPlannedTrip } from '@/lib/tripStatus';
 import { useVisitedPlaces, useMapPhotos, useCollections, useAirports } from '@/hooks/queries';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
 import { MapToolbar } from './MapToolbar';
 import FootprintList, { defaultFilters, type RailFilters } from './FootprintList';
-import { footprints } from '@/lib/places/footprints';
+import { footprints, tripLegs } from '@/lib/places/footprints';
 import PhotoPinDialog from './PhotoPinDialog';
 import { computeMapStats } from './stats';
 import { groupPhotoAreas, groupPhotoPins, type PhotoPin } from './photos';
@@ -91,6 +91,8 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     setHovered(undefined);
     setSheet(true);
     if (next === 'countries' || next === 'flights' || next === 'photos') setFilters(defaultFilters);
+    else if (filters.tripId && (next === 'planned') !== showingPlans)
+      setFilters({ ...filters, tripId: '', route: false });
     setCollapsed(false);
   };
   const [selectedFlightKey, setSelectedFlightKey] = useState<string | null>(null);
@@ -200,6 +202,10 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const showingPlans = mode === 'planned';
   const scope = showingPlans ? plans : past;
   const places = scope.places;
+  const legs = useMemo(
+    () => (mode === 'heat' ? [] : tripLegs(places, filters.tripId)),
+    [places, filters.tripId, mode]
+  );
   const heatPoints = useMemo(() => past.places.filter((p) => p.weight > 0), [past]);
   const distanceKm = useMemo(
     () => computeMapStats(0, [], [], flightSegments).distanceKm,
@@ -524,12 +530,17 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                 heat={mode === 'heat'}
                 year={selectedYear}
                 filters={filters}
+                legs={legs}
                 onFilters={(next) => {
                   setSelectedKeys([]);
                   setHovered(undefined);
                   setFilters(next);
-                  if (mode !== 'heat')
-                    setRequested(next.tripId && next.tripId !== filters.tripId ? null : mode);
+                  const selectedTrip = filteredTrips.find((trip) => trip.id === next.tripId);
+                  if (selectedTrip && next.tripId !== filters.tripId) {
+                    if (isPlannedTrip(selectedTrip.start_date, selectedTrip.end_date))
+                      setRequested('planned');
+                    else if (mode !== 'heat') setRequested('footprints');
+                  } else if (mode !== 'heat') setRequested(mode);
                 }}
                 hovered={hovered}
                 onHover={setHovered}
@@ -546,6 +557,8 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             places={isOverview ? places : mode === 'countries' ? allPlaces : []}
             selectedPlace={isOverview && selectedKeys.length === 1 ? selectedKeys[0] : undefined}
             localities={localities}
+            singleTrip={isOverview && !!filters.tripId}
+            itineraryLegs={isOverview && filters.route ? legs : undefined}
             hoveredPlace={hovered}
             onHoverPlace={isOverview ? setHovered : undefined}
             onSelectPlaces={isOverview || mode === 'countries' ? openPlaces : undefined}
@@ -597,7 +610,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             <div className="pointer-events-none absolute inset-0 grid grid-cols-1 place-items-center p-3 sm:p-8">
               <p className="rounded-xl border bg-card/95 p-3 text-center text-sm shadow-sm [overflow-wrap:anywhere]">
                 {t(
-                  filters.search || filters.filter !== 'all' || filters.tripId
+                  filters.search || filters.filter !== 'all' || filters.tripId || filters.region
                     ? 'noResults'
                     : scope.review.length
                       ? 'reviewHint'

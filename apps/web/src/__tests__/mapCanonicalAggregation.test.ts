@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { footprints, type FootprintOptions } from '@/lib/places/footprints';
+import { footprints, tripLegs, type FootprintOptions } from '@/lib/places/footprints';
 import { resolveLocation } from '@/lib/places/resolve';
 import type { VisitedPlace } from '@/lib/memberFootprints';
 import type { Location, TripWithMembers } from '@/types';
@@ -127,4 +127,35 @@ it('sorts by most recent trip, most days, and name, and supports region and city
     expect(
       footprints(trips, data, { ...opts, search: query }).past.places.map((p) => p.name)
     ).toEqual(['成都市']);
+});
+
+it('links distinct regions only on adjacent days of a single selected trip', () => {
+  const kyoto = spot('京都市', 35.01, 135.76, 'JP');
+  const trips = [trip('a', bangkok), trip('b', airport), trip('missing', null)];
+  const rows = [
+    visits(airport, [4, 7]),
+    visits(bangkok, [1, 2, 3, 5, 8]),
+    visits(kyoto, [6]),
+    visits(airport, [2], 'a', 'activity'),
+    visits(kyoto, [5], 'b'),
+  ];
+  const single = footprints(trips, rows, { ...opts, tripId: 'a', sort: 'name' });
+  const route = tripLegs(single.past.places, 'a');
+  expect(route.map((leg) => [leg.from.stay.end, leg.to.stay.start])).toEqual([
+    [3, 4],
+    [4, 5],
+    [5, 6],
+    [6, 7],
+    [7, 8],
+  ]);
+  expect(route[0].to.stay.place.id).toBe('iata:BKK');
+  expect(tripLegs(single.past.places, '')).toEqual([]);
+  expect(tripLegs(single.past.places, 'b')).toEqual([]);
+  const th = footprints(trips, rows, { ...opts, region: 'TH', tripId: 'a' });
+  expect(th.past.trips).toHaveLength(1);
+  expect(th.past.days).toBe(7);
+  expect(th.past.review).toEqual([]);
+  expect([...th.visitedCountries]).toEqual(['TH']);
+  expect(tripLegs(th.past.places, 'a').map((leg) => leg.from.stay.end)).toEqual([3, 4, 7]);
+  expect(footprints(trips, rows, { ...opts, region: 'MO' }).past.trips).toEqual([]);
 });

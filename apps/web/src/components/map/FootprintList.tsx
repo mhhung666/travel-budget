@@ -24,6 +24,7 @@ import {
   type Observation,
   type PlaceFilter,
   type SortPlaces,
+  type TripLeg,
 } from '@/lib/places/footprints';
 import type { TripWithMembers } from '@/types';
 import {
@@ -35,12 +36,17 @@ import {
 } from './FootprintDetails';
 import { countryCodeToFlag } from './country';
 
-export type RailFilters = Pick<FootprintOptions, 'sort' | 'filter' | 'search' | 'tripId'>;
+export type RailFilters = Pick<FootprintOptions, 'sort' | 'filter' | 'search' | 'tripId'> & {
+  region: string;
+  route: boolean;
+};
 export const defaultFilters: RailFilters = {
   sort: 'recent',
   filter: 'all',
   search: '',
   tripId: '',
+  region: '',
+  route: false,
 };
 
 interface ListProps {
@@ -52,6 +58,7 @@ interface ListProps {
   heat: boolean;
   year: number | null;
   filters: RailFilters;
+  legs?: TripLeg[];
   onFilters: (next: RailFilters) => void;
   selectedKeys: string[];
   hovered?: string;
@@ -66,11 +73,20 @@ function Filters({
   filters,
   onFilters,
   allTrips,
-}: Pick<ListProps, 'filters' | 'onFilters' | 'allTrips'>) {
+  names,
+  records,
+  legs = [],
+  heat,
+}: Pick<ListProps, 'filters' | 'onFilters' | 'allTrips' | 'names' | 'records' | 'legs' | 'heat'>) {
+  const locale = useLocale();
+  const countries = [...new Set(records.map((r) => r.place.countryCode))]
+    .map((code) => ({ code, name: regionLabel(code, names) }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale === 'jp' ? 'ja' : locale));
   const t = useTranslations('map');
   const [open, setOpen] = useState(false);
   const patch = (change: Partial<RailFilters>) => onFilters({ ...filters, ...change });
-  const active = filters.filter !== 'all' || !!filters.tripId || filters.sort !== 'recent';
+  const active =
+    filters.filter !== 'all' || !!filters.region || !!filters.tripId || filters.sort !== 'recent';
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-1.5">
@@ -104,13 +120,26 @@ function Filters({
           <select
             aria-label={t('chooseTrip')}
             value={filters.tripId}
-            onChange={(e) => patch({ tripId: e.target.value })}
+            onChange={(e) => patch({ tripId: e.target.value, route: false })}
             className={control}
           >
             <option value="">{t('allTrips')}</option>
             {allTrips.map((trip) => (
               <option key={trip.id} value={trip.id}>
                 {tripPeriod(trip, t('undated'))} · {trip.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('chooseRegion')}
+            value={filters.region}
+            onChange={(e) => patch({ region: e.target.value })}
+            className={control}
+          >
+            <option value="">{t('anyRegion')}</option>
+            {countries.map(({ code, name }) => (
+              <option key={code} value={code}>
+                {name}
               </option>
             ))}
           </select>
@@ -149,6 +178,7 @@ function Filters({
           <span className="min-w-0 truncate">
             {[
               allTrips.find((trip) => trip.id === filters.tripId)?.name,
+              filters.region && regionLabel(filters.region, names),
               filters.filter !== 'all' &&
                 t(
                   (
@@ -167,6 +197,41 @@ function Filters({
           <X className="size-4 shrink-0" aria-hidden />
         </button>
       )}
+      {filters.tripId &&
+        !heat &&
+        (legs.length ? (
+          <div className="rounded-lg border px-2 text-sm">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={filters.route}
+                onChange={(e) => patch({ route: e.target.checked })}
+              />
+              {t('routeToggle')}
+            </label>
+            {filters.route && (
+              <details className="pb-2 text-xs">
+                <summary className="cursor-pointer py-2 font-medium">
+                  {t('routeCount', { count: legs.length })}
+                </summary>
+                <p className="pb-2 text-muted-foreground">{t('routeHelp')}</p>
+                <ol className="space-y-1.5">
+                  {legs.map(({ from, to }) => (
+                    <li key={from.stay.end}>
+                      {t('placeDays', { days: String(from.stay.end) })}{' '}
+                      {label(from.stay.place, locale)} →{' '}
+                      {t('placeDays', { days: String(to.stay.start) })}{' '}
+                      {label(to.stay.place, locale)}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">{t('routeEmpty')}</p>
+        ))}
     </div>
   );
 }
@@ -215,7 +280,12 @@ export default function FootprintList(props: ListProps) {
       trips: new Set(rows.flatMap((p) => p.tripIds)).size,
       days: rows.reduce((n, p) => n + p.weight, 0),
     });
-  const filtered = !!(filters.search || filters.tripId || filters.filter !== 'all');
+  const filtered = !!(
+    filters.search ||
+    filters.tripId ||
+    filters.region ||
+    filters.filter !== 'all'
+  );
   function buttonForPin(pin: FootprintPin, title = pin.name, flag = false, region?: string) {
     const selected = selectedKeys.includes(pin.key);
     const open = selected && selectedKeys.length === 1;

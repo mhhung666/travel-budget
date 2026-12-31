@@ -2558,6 +2558,12 @@
     }
   },
   "map": {
+    "chooseRegion": "国・地域で絞り込む",
+    "anyRegion": "すべての国・地域",
+    "routeToggle": "日ごとのルートを表示",
+    "routeCount": "移動区間を表示（{count} 件）",
+    "routeHelp": "連続する日付の異なるエリアを訪問順に結びます。",
+    "routeEmpty": "連続する日付の滞在エリアが異なる場合にルートを表示できます。",
     "fitMap": "全体を表示",
     "mapCenter": "地図の中心",
     "mapWorld": "世界地図",

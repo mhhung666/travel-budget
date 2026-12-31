@@ -13,6 +13,7 @@ export type FootprintOptions = {
   sort: SortPlaces;
   search: string;
   tripId: string;
+  region?: string;
   filter: PlaceFilter;
 };
 export type Observation = {
@@ -53,6 +54,24 @@ export interface FootprintScope {
   stays: number;
   days: number;
 }
+export function tripLegs(pins: FootprintPin[], tripId: string) {
+  if (!tripId) return [];
+  const stops = pins
+    .flatMap((pin) =>
+      pin.stays
+        .filter((stay) => stay.tripId === tripId)
+        .map((stay) => ({ key: pin.key, lat: pin.lat, lon: pin.lon, stay }))
+    )
+    .sort((a, b) => a.stay.start - b.stay.start);
+  return stops.flatMap((to, index) => {
+    const from = stops[index - 1];
+    // Never bridge a missing, unconfirmed, or filtered-out day. Route lines
+    // are schematic and terminate at the same anchors as the visible pins.
+    return from && from.key !== to.key && from.stay.end + 1 === to.stay.start ? [{ from, to }] : [];
+  });
+}
+export type TripLeg = ReturnType<typeof tripLegs>[number];
+
 export function regionLabel(code: string, names: Intl.DisplayNames | null) {
   if (!names || !/^[A-Z]{2}$/.test(code)) return code;
   const name = names.of(code) ?? code;
@@ -184,16 +203,18 @@ export function footprints(
   const query = options.search.trim().toLowerCase();
   const matchTrip = (id: string) => !options.tripId || id === options.tripId;
   const named = (id: string) => lookup.get(id)!.name.toLowerCase().includes(query);
-  const conditions = options.filter !== 'all' || !!query;
+  const conditions = options.filter !== 'all' || !!options.region || !!query;
   const chosen = records.filter(
     (r) =>
       matchTrip(r.tripId) &&
+      (!options.region || options.region === r.place.countryCode) &&
       (options.filter === 'all' || kindFilter(r.place.type) === options.filter) &&
       (named(r.tripId) || matchesQuery(r.place, query, options))
   );
   const pending = review.filter(
     (r) =>
       matchTrip(r.tripId) &&
+      !options.region &&
       options.filter === 'all' &&
       (named(r.tripId) || r.name?.toLowerCase().includes(query))
   );
@@ -201,7 +222,9 @@ export function footprints(
   const scope = trips.filter(
     (t) =>
       matchTrip(t.id) &&
-      (!conditions || hits.has(t.id) || (options.filter === 'all' && named(t.id)))
+      (!conditions ||
+        hits.has(t.id) ||
+        (!options.region && options.filter === 'all' && named(t.id)))
   );
   // A transfer or attraction on its own is not evidence of a city stay.
   // When the city itself is present, nest the POI under that same pin.

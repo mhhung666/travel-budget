@@ -2,6 +2,7 @@
 
 import { LocateFixed } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import type { TripLeg } from '@/lib/places/footprints';
 import type { CanonicalPlace } from '@/types/common/location';
 import { useRef, useEffect, useState, useMemo, Suspense, lazy } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
@@ -32,6 +33,8 @@ export type MapMode = 'footprints' | 'planned' | 'flights' | 'heat' | 'countries
 interface TripMapCanvasProps {
   mode?: MapMode;
   places?: MapPlace[];
+  singleTrip?: boolean;
+  itineraryLegs?: TripLeg[];
   localities?: CanonicalPlace[];
   hoveredPlace?: string;
   onHoverPlace?: (key?: string) => void;
@@ -108,7 +111,9 @@ function BasemapLayers({ isDark, onFail }: { isDark: boolean; onFail?: () => voi
 function FitBounds({
   coords,
   clear,
+  singleTrip,
 }: {
+  singleTrip: boolean;
   coords: [number, number][];
   clear?: (keys: string[]) => void;
 }) {
@@ -138,7 +143,11 @@ function FitBounds({
           { animate: false, maxZoom: 2 }
         );
       else
-        map.fitBounds(new LatLngBounds(coords), { padding: [38, 52], maxZoom: 6, animate: false });
+        map.fitBounds(new LatLngBounds(coords), {
+          padding: [38, 52],
+          maxZoom: singleTrip ? 10 : 6,
+          animate: false,
+        });
     };
     reset.current = fit;
     fit();
@@ -149,7 +158,7 @@ function FitBounds({
     observer?.observe(map.getContainer());
     return () => observer?.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, key]);
+  }, [map, key, singleTrip]);
   return clear ? (
     <button
       type="button"
@@ -331,6 +340,8 @@ function PhotoPinsLayer({
 export default function TripMapCanvas({
   mode = 'footprints',
   places,
+  singleTrip = false,
+  itineraryLegs,
   selectedPlace,
   localities,
   hoveredPlace,
@@ -379,6 +390,13 @@ export default function TripMapCanvas({
         : [],
     [isFlights, flightSegments]
   );
+  const dayPaths = useMemo(
+    () =>
+      itineraryLegs?.flatMap(({ from, to }) =>
+        flightPaths([from.lat, from.lon], [to.lat, to.lon])
+      ) ?? [],
+    [itineraryLegs]
+  );
   const activeRoute = routes.find((s) => s.key === selectedFlightKey);
   const fitCoords: [number, number][] =
     isHeat && !onSelectPlaces
@@ -411,7 +429,20 @@ export default function TripMapCanvas({
       ) : (
         <LandLayer />
       )}
-      <FitBounds coords={fitCoords} clear={onSelectPlaces} />
+      <FitBounds coords={fitCoords} clear={onSelectPlaces} singleTrip={singleTrip} />
+      {singleTrip && dayPaths.length > 0 && (mode === 'footprints' || mode === 'planned') && (
+        <Polyline
+          positions={dayPaths}
+          className="atlas-day-route"
+          interactive={false}
+          pathOptions={{
+            color: isDark ? '#ffc08b' : '#a64a23',
+            weight: 3.5,
+            opacity: 0.9,
+            dashArray: mode === 'planned' ? '7 6' : undefined,
+          }}
+        />
+      )}
 
       {isHeat && <HeatLayer points={heatTuples} max={maxWeight} />}
 
