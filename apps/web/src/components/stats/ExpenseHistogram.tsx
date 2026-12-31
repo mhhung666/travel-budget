@@ -120,9 +120,17 @@ export default function ExpenseHistogram({
   const hasPoints = points.length > 0;
   const scrollHintId = useId();
   const viewport = useRef<HTMLDivElement>(null);
+  const dataViewport = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
   const chartWidth = Math.max(minimumChartWidth, viewportWidth);
   const needsScroll = viewportWidth > 0 && minimumChartWidth > viewportWidth;
+
+  // Cached ranges reuse both scroll containers. Keep the position for a new
+  // metric or filtered result, but start each new time axis at its first date.
+  useLayoutEffect(() => {
+    if (viewport.current) viewport.current.scrollLeft = 0;
+    if (dataViewport.current) dataViewport.current.scrollLeft = 0;
+  }, [effectiveStart, effectiveEnd, interval]);
 
   useLayoutEffect(() => {
     const region = viewport.current;
@@ -301,6 +309,7 @@ export default function ExpenseHistogram({
               </div>
             </div>
             <div
+              ref={dataViewport}
               className="mt-2 flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1"
               role="region"
               aria-label={t('chartData')}

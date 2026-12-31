@@ -178,6 +178,47 @@ const serverTimeline: StatsTimelineData = {
 };
 
 describe('personal statistics mobile chart controls', () => {
+  it('resets both scroll positions only when the displayed dates or interval change', () => {
+    const props = {
+      startDate: '2026-07-01',
+      endDate: '2026-07-31',
+      interval: 'day' as const,
+      categoryStats,
+      formatCurrency: String,
+      locale: 'zh-TW',
+      t,
+      onPeriodSelect: vi.fn(),
+    };
+    const { rerender } = render(<ExpenseHistogram {...props} />);
+    const plot = screen.getByRole('region', { name: 'expenseHistogram' });
+    const dates = screen.getByLabelText('chartData');
+    const scroll = () => {
+      plot.scrollLeft = 280;
+      dates.scrollLeft = 240;
+    };
+    scroll();
+    rerender(
+      <ExpenseHistogram
+        {...props}
+        categoryStats={[...categoryStats]}
+        metric="count"
+        selectedPeriod={{ startDate: '2026-07-12', endDate: '2026-07-12' }}
+      />
+    );
+    expect([plot.scrollLeft, dates.scrollLeft]).toEqual([280, 240]);
+
+    for (const change of [
+      { startDate: '2026-07-02' },
+      { startDate: '2026-07-02', endDate: '2026-08-01' },
+      {},
+      { interval: 'week' as const },
+    ]) {
+      scroll();
+      rerender(<ExpenseHistogram {...props} {...change} />);
+      expect([plot.scrollLeft, dates.scrollLeft]).toEqual([0, 0]);
+    }
+  });
+
   it('supports tap selection, deselection, metric changes, and interval changes', async () => {
     const user = userEvent.setup();
     const onMetricChange = vi.fn();
