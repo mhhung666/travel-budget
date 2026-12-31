@@ -1076,6 +1076,51 @@ it('keeps advanced editing and deletion opt-in, clearing both when draft access 
   expect(screen.getByLabelText('editActivities')).not.toBeChecked();
   expect(screen.queryByLabelText('deleteActivities')).toBeNull();
 });
+it('shows just the proposed area and the effect on borrowed coordinates before approval', async () => {
+  const decide = vi.fn(async (_previous: unknown, _form: FormData) => null);
+  render(
+    <BatchReview
+      edits={[
+        {
+          date: '2027-01-12',
+          expectedDay: { id: '0'.repeat(24), revision: 0 },
+          place: { id: 'iata:BKK' },
+          changes: [],
+        },
+      ]}
+      areas={[
+        {
+          before: 'TH · 曼谷',
+          after: 'TH · 素萬那普國際機場',
+          target: {
+            id: 'iata:BKK',
+            name: '素萬那普國際機場',
+            countryCode: 'TH',
+            level: 'poi',
+            type: 'airport',
+            city: null,
+            parentId: 'admin:TH-11',
+            admin1: { id: 'admin:TH-11', name: '沙沒巴干府' },
+            lat: 13.69,
+            lon: 100.75,
+          },
+        },
+      ]}
+      labels={[]}
+      overlap={false}
+      decide={decide}
+    />
+  );
+  expect(screen.getByText('placeBefore')).toBeVisible();
+  expect(screen.getByText('placeAfter')).toBeVisible();
+  expect(screen.getByText('13.69000, 100.75000')).toBeVisible();
+  expect(screen.getByText('placePhotos')).toBeVisible();
+  expect(decide).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'applyBatch' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledOnce());
+  expect(decide.mock.calls[0][1].get('place:0')).toBeNull();
+});
+
 it('shows the target and requests explicit deletion confirmation on an editable batch', async () => {
   const decide = vi.fn(async (_previous: unknown, _form: FormData) => null);
   const id = '0'.repeat(24);
@@ -1786,6 +1831,7 @@ it('keeps reads and booking code writes opt-in and cascades ticket permissions i
         'itinerary:edit',
         'itinerary:delete',
         'itinerary:attach',
+        'itinerary:places:read',
         'itinerary:attachments:read',
         'itinerary:attachments:remove',
         'itinerary:confirmation:write',
@@ -1795,6 +1841,9 @@ it('keeps reads and booking code writes opt-in and cascades ticket permissions i
   );
   const feature = screen.getByLabelText('features.itinerary');
   fireEvent.change(feature, { target: { value: 'read' } });
+  const coords = screen.getByLabelText('readCoordinates');
+  expect(coords).not.toBeChecked();
+  expect(coords).toHaveAttribute('name', 'ack:itinerary:places:read');
   const read = screen.getByLabelText('readTickets');
   expect(read).not.toBeChecked();
   expect(read).toHaveAttribute('name', 'ack:itinerary:attachments:read');

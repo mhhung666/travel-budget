@@ -113,3 +113,21 @@ it('keeps the selected airport identity instead of assigning the enclosing city 
     })
   );
 });
+
+it('can explicitly clear a saved day area without submitting the editor', async () => {
+  const onChange = vi.fn();
+  const onSubmit = vi.fn((event) => event.preventDefault());
+  render(
+    <form onSubmit={onSubmit}>
+      <LocationAutocomplete
+        value={{ name: '曼谷', display_name: '曼谷', lat: 13.71, lon: 100.5 }}
+        onChange={onChange}
+        label="Area"
+      />
+    </form>
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'clearSelection' }));
+  expect(onChange).toHaveBeenCalledWith(null);
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(screen.getByRole('combobox', { name: 'Area' })).toHaveFocus();
+});

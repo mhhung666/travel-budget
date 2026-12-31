@@ -163,8 +163,15 @@ export default function ItineraryDayCard({
                 <span className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
                   <MapPin className="h-3 w-3 shrink-0" />
                   <span className="min-w-0 break-words">
-                    {countryCodeToFlag(day.location.country_code)}{' '}
-                    {pickLocalizedName(day.location.names, locale, day.location.name)}
+                    {countryCodeToFlag(
+                      day.location.place?.countryCode ?? day.location.country_code
+                    )}{' '}
+                    {day.location.place
+                      ? pickLocalizedName(day.location.place.names, locale, day.location.place.name)
+                      : pickLocalizedName(day.location.names, locale, day.location.name)}
+                    {day.location.placeReview && (
+                      <span className="ml-1 text-warning">{tItinerary('placePending')}</span>
+                    )}
                   </span>
                 </span>
               )}

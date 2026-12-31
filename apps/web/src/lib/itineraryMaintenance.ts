@@ -18,7 +18,10 @@ import {
   withItineraryDayUpdateTransaction,
   ItineraryDayUpdateError,
 } from '@/lib/itineraryDayUpdate';
-import { rebindAutoPhotosInTransaction } from '@/lib/photoItineraryTransaction';
+import {
+  rebindAutoPhotosInTransaction,
+  borrowedPhotoChange,
+} from '@/lib/photoItineraryTransaction';
 import { ItineraryDay, Photo } from '@/models';
 import {
   createItineraryDayAtomically,
@@ -360,22 +363,10 @@ export async function updateItineraryDayForActor(
         // 只動 source 'itinerary' 或原本無座標的：相片自己的 GPS 與手動釘比整天共用的
         // 城市座標精確，不可覆蓋；先前因當日沒地點而借不到座標的相片則可在這次補上。
         if (validated.location !== undefined) {
-          const { lat, lon } = validated.location ?? {};
-          const borrowed =
-            typeof lat === 'number' && typeof lon === 'number'
-              ? { lat, lon, source: 'itinerary' as const }
-              : null;
+          const { match, location } = borrowedPhotoChange(validated.location);
           await Photo.updateMany(
-            {
-              trip: membership.tripId,
-              itineraryDay: dayId,
-              ...(borrowed
-                ? {
-                    $or: [{ 'location.source': 'itinerary' }, { location: null }],
-                  }
-                : { 'location.source': 'itinerary' }),
-            },
-            { $set: { location: borrowed } },
+            { trip: membership.tripId, itineraryDay: dayId, ...match },
+            { $set: { location } },
             options()
           );
         }

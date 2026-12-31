@@ -6,6 +6,7 @@ import { getEnv } from '@/lib/env';
 import { restoreExpense } from '@/lib/expenseMaintenance';
 import { dateForDayNumber, toDateOnly } from '@/lib/itineraryDayTarget';
 import type { LeanActivity } from '@/lib/itineraryRead';
+import { syncDayPhotoLocations } from '@/lib/photoItineraryTransaction';
 import { rescheduleInTransaction } from '@/lib/itineraryWrite';
 import { withLedgerV2 } from '@/lib/ledger';
 import { manageMember } from '@/lib/memberManagement';
@@ -318,6 +319,9 @@ export async function undoActivity(db: mongo.Db, actorId: string, input: unknown
                 {
                   $set: {
                     activities,
+                    ...(undo.previousDayLocation !== undefined && {
+                      location: undo.previousDayLocation,
+                    }),
                     ...(undo.previousDayTitle !== undefined
                       ? { title: undo.previousDayTitle }
                       : {}),
@@ -332,6 +336,14 @@ export async function undoActivity(db: mongo.Db, actorId: string, input: unknown
                 options()
               );
               if (!updated.matchedCount) throw new TripWriteError('CONFLICT');
+              if (undo.previousDayLocation !== undefined)
+                await syncDayPhotoLocations(
+                  db,
+                  tripObjectId,
+                  dayObjectId,
+                  undo.previousDayLocation,
+                  options()
+                );
             }
 
             const saved = await collection.updateOne(

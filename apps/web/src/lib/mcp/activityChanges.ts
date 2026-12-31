@@ -14,7 +14,8 @@ import {
 import { isSupportedCurrency } from '@/constants/currencies';
 import { isCalendarDate } from '@/lib/itineraryDayTarget';
 import { roundMoney } from '@/lib/money';
-import type { LeanActivity } from '@/lib/itineraryRead';
+import type { LeanActivity, LeanDay } from '@/lib/itineraryRead';
+import { dayAreaLabel } from './itineraryPlaces';
 import type { PlannedDay } from './itineraryEdits';
 import type { DayProposal } from './itineraryProposal';
 import type { LinkedActivity } from './ledgerDrafts';
@@ -39,6 +40,7 @@ export type ActivityChange = {
     | 'pinRemoved'
     | 'payerChanged'
     | 'dayTitle'
+    | 'dayPlace'
     | 'amount'
     | 'payer'
     | 'shares'
@@ -128,6 +130,7 @@ type Inverse =
       dayId: string;
       dayRevision: number;
       previousDayTitle?: string;
+      previousDayLocation?: LeanDay['location'];
       activities: ItineraryUndoActivity[];
     }
   | ({
@@ -244,6 +247,12 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
       field: 'dayTitle',
       before: day.source?.title ?? null,
       after: day.edit.dayTitle,
+    });
+  if (day.location !== undefined)
+    changes.push({
+      field: 'dayPlace',
+      before: dayAreaLabel(day.source?.location),
+      after: dayAreaLabel(day.location),
     });
   const prior = day.source?.activities ?? [];
   const describe = (list: typeof prior) =>
@@ -379,6 +388,7 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
       dayId: day.source!._id.toString(),
       dayRevision,
       ...(previousDayTitle !== undefined ? { previousDayTitle } : {}),
+      ...(day.location !== undefined && { previousDayLocation: day.source!.location ?? null }),
       activities,
     },
     String(dayRevision)

@@ -9,6 +9,7 @@ import { readBudget } from '@/lib/budgetRead';
 import { sortActivities } from '@/lib/itineraryActivities';
 import { dateForDayNumber, dayNumberForDate, toDateOnly } from '@/lib/itineraryDayTarget';
 import type { LeanDay } from '@/lib/itineraryRead';
+import { findItineraryPlaces, itineraryPlace } from './itineraryPlaces';
 import { baseCurrency, validateLedgerChildrenBatch } from '@/lib/ledger';
 import { TripWriteError, withTripReadInDatabase } from '@/lib/tripWriteTransaction';
 import type { ReadGrant, OAuthGrant } from './access';
@@ -77,6 +78,8 @@ type DayRange = {
   from?: string;
   to?: string;
   afterDay?: number;
+  placeQuery?: string;
+  includePlaceCoordinates?: boolean;
   includeAttachments?: boolean;
   includeConfirmationStatus?: boolean;
   today?: string;
@@ -88,7 +91,7 @@ const pageSize = 14;
 function assistantDay(
   day: LeanDay,
   startDate: string | null,
-  details: { tripId: string; ticketGrantId?: string; confirmation?: boolean }
+  details: { tripId: string; ticketGrantId?: string; confirmation?: boolean; coordinates?: boolean }
 ) {
   const activities = sortActivities(
     (day.activities ?? []).map((a) => {
@@ -102,6 +105,9 @@ function assistantDay(
         endTime: a.endTime ?? null,
         endDayOffset: a.endDayOffset ?? null,
         locationName: a.locationName ?? '',
+        ...(a.location?.place && {
+          place: { id: a.location.place.id, name: a.location.place.name },
+        }),
         ...(estimate?.success && { travelTime: estimate.data }),
         ...(details.ticketGrantId && {
           attachments: (a.attachments ?? []).flatMap((file) => {
@@ -125,6 +131,8 @@ function assistantDay(
     title: day.title,
     revision: day.revision,
     date: startDate ? dateForDayNumber(startDate, day.dayNumber) : null,
+    place: itineraryPlace(day.location?.place, details.coordinates === true),
+    ...(day.location?.placeReview && { placeNeedsReview: true }),
     activities: activities.map((a) => {
       const connection = connections.get(a.id);
       return connection?.departure
@@ -195,7 +203,10 @@ function localSchedule(
 export function getItinerary(db: mongo.Db, actorId: string, range: DayRange, grant?: OAuthGrant) {
   const { tripId } = range;
   return withTripReadInDatabase(db, tripId, actorId, async (_, options) => {
-    const needed: ('itinerary:attachments:read' | 'itinerary:confirmation:write')[] = [];
+    const needed: (
+      'itinerary:places:read' | 'itinerary:attachments:read' | 'itinerary:confirmation:write'
+    )[] = [];
+    if (range.includePlaceCoordinates) needed.push('itinerary:places:read');
     if (range.includeAttachments) needed.push('itinerary:attachments:read');
     if (range.includeConfirmationStatus) needed.push('itinerary:confirmation:write');
     if (
@@ -207,6 +218,7 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange, gra
       throw new TripWriteError('FORBIDDEN');
     const details = {
       tripId,
+      coordinates: range.includePlaceCoordinates,
       ticketGrantId: range.includeAttachments ? grant?.grantId : undefined,
       confirmation: range.includeConfirmationStatus,
     };
@@ -218,6 +230,7 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange, gra
         projection: {
           startDate: 1,
           endDate: 1,
+          ...(!range.today && { 'destinationLocation.place': 1 }),
           ...(range.today && { 'members.user': 1, 'members.archivedAt': 1 }),
         },
       }
@@ -240,6 +253,10 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange, gra
       'activities.endTime': 1,
       'activities.endDayOffset': 1,
       'activities.locationName': 1,
+      'location.place': 1,
+      'location.placeReview': 1,
+      'activities.location.place.id': 1,
+      'activities.location.place.name': 1,
       'activities.travelTime.mode': 1,
       'activities.travelTime.minutes': 1,
       ...(details.ticketGrantId && ticketProjection),
@@ -310,6 +327,13 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange, gra
       tripId,
       startDate,
       endDate,
+      ...(parent?.destinationLocation?.place && {
+        destinationPlace: {
+          id: parent.destinationLocation.place.id,
+          name: parent.destinationLocation.place.name,
+        },
+      }),
+      ...(range.placeQuery && { placeMatches: findItineraryPlaces(range.placeQuery) }),
       nextAfterDay: days.length > pageSize ? days[pageSize - 1].dayNumber : null,
       days: days.slice(0, pageSize).map((day) => assistantDay(day, startDate, details)),
     };

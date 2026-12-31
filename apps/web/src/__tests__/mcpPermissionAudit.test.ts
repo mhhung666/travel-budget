@@ -437,7 +437,7 @@ describe('P21 MCP feature & permission audit', () => {
 
   it('maintains structural parity across scopes, permissions, 48 MCP tools, activity types, and all 4 locales', () => {
     // 1. Scopes & prerequisites
-    expect(tripScopes).toHaveLength(35);
+    expect(tripScopes).toHaveLength(36);
     expect(new Set(Object.keys(scopeLabels))).toEqual(new Set(tripScopes));
     expect(Object.keys(scopeLabels)).toHaveLength(tripScopes.length);
     expect(validScopes(tripScopes)).toBe(true);
@@ -450,11 +450,12 @@ describe('P21 MCP feature & permission audit', () => {
       }
     }
 
-    // 2. Every scope is mapped in permissions.ts features or the 9 extra scopes
+    // 2. Every scope is mapped in permissions.ts features or the extra scopes
     const extraScopes = new Set<TripScope>([
       'itinerary:edit',
       'itinerary:delete',
       'itinerary:attach',
+      'itinerary:places:read',
       'itinerary:attachments:read',
       'itinerary:attachments:remove',
       'itinerary:confirmation:write',
@@ -485,12 +486,13 @@ describe('P21 MCP feature & permission audit', () => {
       code_challenge_method: 'S256',
       scope: fullOAuthScope,
     });
-    expect(fullAuthReq?.requested).toHaveLength(37);
+    expect(fullAuthReq?.requested).toHaveLength(38);
     expect(selection(permForm(tripScopes), fullAuthReq!)).toEqual({
       allTripScopes: [...tripScopes],
     });
 
     for (const scope of [
+      'itinerary:places:read',
       'itinerary:attachments:read',
       'itinerary:attachments:remove',
       'itinerary:confirmation:write',

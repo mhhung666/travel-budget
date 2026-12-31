@@ -1,5 +1,9 @@
 import { mongo } from 'mongoose';
-import { buildItineraryDayDateMap, type PhotoItineraryDay } from '@/lib/photoItinerary';
+import {
+  buildItineraryDayDateMap,
+  itineraryCoordinates,
+  type PhotoItineraryDay,
+} from '@/lib/photoItinerary';
 
 /** Recompute auto links in the caller's transaction; preserve manual choices and own GPS. */
 export async function rebindAutoPhotosInTransaction(
@@ -31,11 +35,7 @@ export async function rebindAutoPhotosInTransaction(
     const target = photo.takenLocalDate ? byDate.get(photo.takenLocalDate) : undefined;
     const set: Record<string, unknown> = { itineraryDay: target?._id ?? null };
     if (!photo.location || photo.location.source === 'itinerary') {
-      const { lat, lon } = target?.location ?? {};
-      set.location =
-        typeof lat === 'number' && typeof lon === 'number'
-          ? { lat, lon, source: 'itinerary' }
-          : null;
+      set.location = itineraryCoordinates(target?.location);
     }
     return {
       updateOne: {
@@ -46,4 +46,29 @@ export async function rebindAutoPhotosInTransaction(
   });
   if (photoUpdates.length)
     await db.collection('photos').bulkWrite(photoUpdates, { ...options(), ordered: true });
+}
+
+/** A day can supply missing coordinates but never replace EXIF or a manual pin. */
+export function borrowedPhotoChange(source: PhotoItineraryDay['location']) {
+  const location = itineraryCoordinates(source);
+  const borrowed = { 'location.source': 'itinerary' as const };
+  const match = location ? { $or: [borrowed, { location: null }] } : borrowed;
+  return { match, location };
+}
+
+export async function syncDayPhotoLocations(
+  db: mongo.Db,
+  trip: mongo.ObjectId,
+  itineraryDay: mongo.ObjectId,
+  source: PhotoItineraryDay['location'],
+  options: mongo.UpdateOptions
+) {
+  const { match, location } = borrowedPhotoChange(source);
+  await db
+    .collection('photos')
+    .updateMany(
+      { trip, itineraryDay, ...match },
+      { $set: { location }, $max: { updatedAt: new Date() } },
+      options
+    );
 }

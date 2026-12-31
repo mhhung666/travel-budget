@@ -30,6 +30,8 @@ import {
 
 import { mergeTicketSuggestion } from '../ticketDetails';
 import { ticketId } from './itineraryTickets';
+import { tripPlaceLookup } from './itineraryPlaces';
+import type { Location } from '@/types/common/location';
 
 const id = idSchema.toLowerCase();
 const target = { activityId: id, expectedActivityRevision: revision };
@@ -93,6 +95,15 @@ const edit = z.strictObject({
   date: dateSchema,
   expectedDay: expectedDay.nullable(),
   dayTitle: z.string().trim().min(1).max(limits.dayTitleCharacters).optional(),
+  place: z
+    .strictObject({
+      id: z
+        .string()
+        .max(100)
+        .regex(/^[a-z]+:[a-zA-Z0-9:-]+$/),
+    })
+    .nullable()
+    .optional(),
   changes: z
     .array(change)
     .max(2 * limits.activitiesPerDay)
@@ -214,16 +225,24 @@ export function reviewedEdits(input: ItineraryEdits, form: FormData) {
   }
   if (
     hasTicketSuggestions(input) &&
-    !result.edits.some((day) => day.changes.length || day.dayTitle || day.order)
+    !result.edits.some(
+      (day) => day.changes.length || day.dayTitle || day.order || day.place !== undefined
+    )
   )
     return;
   return itineraryEditsSchema.safeParse(result).data;
 }
 
-export type EditSource = CalendarDay & { title?: string; updatedAt?: Date };
+export type EditSource = CalendarDay & {
+  title?: string;
+  updatedAt?: Date;
+  location?: Location | null;
+};
+export type EditContext = DayDates & { destinationLocation?: Location | null };
 export type PlannedDay = {
   edit: EditDay;
   source?: EditSource;
+  location?: Location | null;
   dayNumber: number;
   activities: LeanActivity[];
   overlap: boolean;
@@ -237,7 +256,7 @@ const key = (a: LeanActivity) => a._id.toString();
 // subdocument and never masquerade as an attachment deletion plus a new activity.
 export function planEdits(
   input: ItineraryEdits,
-  dates: DayDates,
+  dates: EditContext,
   calendar: EditSource[],
   resolvedUploads?: { actorId: string; byId: Map<string, StoredDraftAttachment> },
   grantId?: string,
@@ -260,6 +279,9 @@ export function planEdits(
       };
     });
   };
+  const findPlace = input.edits.some((e) => e.place)
+    ? tripPlaceLookup(calendar, dates.destinationLocation)
+    : undefined;
   const byDate = new Map<string, PlannedDay>();
   const byNumber = new Map<number, PlannedDay>();
   for (const edit of input.edits) {
@@ -268,13 +290,20 @@ export function planEdits(
     const error = checkDayVersion(edit, dates, source);
     if (error) return { error };
     if (!source && !edit.dayTitle) return invalid;
+    let location: Location | null | undefined;
+    if (edit.place === null && source?.location) location = null;
+    if (edit.place && edit.place.id !== source?.location?.place?.id) {
+      location = findPlace?.(edit.place.id);
+      if (!location) return invalid;
+    }
     const day = {
       edit,
+      ...(location !== undefined && { location }),
       dayNumber,
       source,
       activities: [...(source?.activities ?? [])],
       overlap: false,
-      changed: !!edit.dayTitle && edit.dayTitle !== source?.title,
+      changed: location !== undefined || (!!edit.dayTitle && edit.dayTitle !== source?.title),
     };
     byDate.set(edit.date, day);
     byNumber.set(dayNumber, day);

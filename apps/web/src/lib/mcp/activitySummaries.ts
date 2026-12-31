@@ -13,7 +13,7 @@ export type ActivitySummary = { title?: string; amount?: number; currency?: stri
 // proposal, rollback payload, participant labels or content of private notes.
 const fields = {
   trip: ['name'],
-  itinerary: ['dayTitle', 'activity'],
+  itinerary: ['dayTitle', 'activity', 'dayPlace'],
   ledger: ['description', 'amount', 'payment'],
   budget: ['total'],
   checklist: ['checklistTitle'],

@@ -13,6 +13,7 @@ import { recentActivity } from '@/lib/mcp/activity';
 import { activitySummaries } from '@/lib/mcp/activitySummaries';
 import { activityDetail, undoActivity } from '@/lib/mcp/activityDetail';
 import { checklistReview, decideChecklist } from '@/lib/mcp/checklistDrafts';
+import { resolveLocation } from '@/lib/places/resolve';
 import { decideItinerary, itineraryReview } from '@/lib/mcp/itineraryDrafts';
 import { decideLedger, ledgerReview } from '@/lib/mcp/ledgerDrafts';
 import { decideNote, noteReview } from '@/lib/mcp/noteDrafts';
@@ -820,6 +821,201 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     fields: { flightNumber: 'CX489', gate: 'B4', to: 'HKG' },
     source,
   };
+  const areaEdit = (day: { id: string; revision: number }, place: object | null) => ({
+    ...dates,
+    requestId: randomUUID(),
+    edits: [{ date: start, expectedDay: { id: day.id, revision: day.revision }, place }],
+  });
+  const areaPick = (name = '曼谷', lat = 13.71, lon = 100.5) =>
+    resolveLocation({ name, display_name: 'private address', lat, lon, country_code: 'TH' })!;
+
+  it('reviews one day area, applies exactly once and carries borrowed photo locations through clear and undo', async () => {
+    const destination = areaPick();
+    const airport = areaPick('素万那普国际机场', 13.69, 100.75);
+    await db
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { destinationLocation: destination } });
+    await invoke(alice, 'update_itinerary', ticketAppend({}));
+    const [day] = await webDays();
+    const dayId = new mongo.ObjectId(day.id);
+    await db
+      .collection('itinerarydays')
+      .updateOne(
+        { _id: dayId },
+        { $set: { 'activities.0.location': airport, 'activities.0.note': 'private note' } }
+      );
+    const pinned = { source: 'manual', lat: 10, lon: 20 },
+      gps = { source: 'exif', lat: 11, lon: 21 };
+    await db
+      .collection('photos')
+      .insertMany(
+        [null, pinned, gps].map((location, idx) => ({ trip, itineraryDay: dayId, location, idx }))
+      );
+    const photos = async () =>
+      (await db.collection('photos').find({ trip }).sort({ idx: 1 }).toArray()).map(
+        (p) => p.location
+      );
+    const read = () => invoke(alice, 'get_itinerary');
+    const initial = await read();
+    expect(initial).toMatchObject({
+      destinationPlace: { id: destination.place!.id, name: '曼谷' },
+      days: [
+        { place: null, activities: [{ place: { id: 'iata:BKK', name: '素萬那普國際機場' } }, {}] },
+      ],
+    });
+    expect(JSON.stringify(initial)).not.toMatch(/private|picker|display_name/);
+    const request = areaEdit(day, { id: destination.place!.id });
+    const { review, ref, form, decide } = await ticketReview(request);
+    expect(review?.days[0].proposal).toMatchObject({
+      areas: [
+        {
+          before: null,
+          after: expect.stringContaining('曼谷'),
+          target: { lat: 13.71, lon: 100.5 },
+        },
+      ],
+    });
+    expect(await itineraryReview(db, bob.actorId, ref.id)).toBeNull();
+    expect((await webDays())[0].location).toBeNull();
+    // Editing a form parameter cannot replace the reviewed, server-resolved pick.
+    form.set('place:0', 'iata:BKK');
+    expect(await decide()).toBe('applied');
+    expect(await decide()).toBe('applied');
+    expect(await photos()).toEqual([{ source: 'itinerary', lat: 13.71, lon: 100.5 }, pinned, gps]);
+    const [saved] = await webDays();
+    expect(saved.revision).toBe(day.revision + 1);
+    expect(saved.location?.place).toMatchObject({ name: '曼谷', countryCode: 'TH' });
+    const limited = await read();
+    expect(limited).toMatchObject({
+      days: [{ place: { id: destination.place!.id, name: '曼谷' } }],
+    });
+    expect(JSON.stringify(limited)).not.toMatch(/"(lat|lon)":/);
+    const precise = { includePlaceCoordinates: true };
+    const oldGrant = {
+      ...alice,
+      trips: alice.trips.map((t) => ({
+        ...t,
+        scopes: t.scopes.filter((s) => s !== 'itinerary:places:read'),
+      })),
+    };
+    expect(await invoke(oldGrant, 'get_itinerary', precise)).toMatchObject({ error: 'NOT_FOUND' });
+    const selected = await invoke(alice, 'get_itinerary', precise);
+    expect(selected).toMatchObject({
+      days: [
+        {
+          place: {
+            id: destination.place!.id,
+            name: '曼谷',
+            level: 'city',
+            countryCode: 'TH',
+            admin1: { id: 'admin:TH-10' },
+            lat: 13.71,
+            lon: 100.5,
+          },
+        },
+      ],
+    });
+    expect(JSON.stringify(selected)).not.toMatch(/private|picker|display_name/);
+    expect(
+      await invoke(alice, 'edit_itinerary', areaEdit(saved, { id: destination.place!.id }))
+    ).toMatchObject({ error: 'NO_CHANGES' });
+    const before = await history(alice);
+    const clear = areaEdit(saved, null);
+    const result = await invoke(alice, 'edit_itinerary', clear);
+    expect(result).toMatchObject({ status: 'applied' });
+    expect(await invoke(alice, 'edit_itinerary', clear)).toEqual(result);
+    expect(await read()).toMatchObject({ days: [{ place: null }] });
+    expect(await photos()).toEqual([null, pinned, gps]);
+    const entry = (await history(alice)).find((row) => !before.some((old) => old.key === row.key))!;
+    expect(await activityDetail(db, alice.actorId, entry)).toMatchObject({
+      canUndo: true,
+      changes: [{ field: 'dayPlace', after: null }],
+    });
+    await undoActivity(db, alice.actorId, entry);
+    expect(await photos()).toEqual([{ source: 'itinerary', lat: 13.71, lon: 100.5 }, pinned, gps]);
+    const [restored] = await webDays();
+    expect(restored.location).toEqual(saved.location);
+    expect(restored.revision).toBe(saved.revision + 2);
+    expect(restored.activities[0].note).toBe('private note');
+    expect(
+      await invoke(alice, 'edit_itinerary', areaEdit(restored, { id: 'iata:BKK' }))
+    ).toMatchObject({ status: 'applied' });
+    expect(await read()).toMatchObject({
+      days: [{ place: { id: 'iata:BKK', type: 'airport', parentId: 'admin:TH-11' } }],
+    });
+    const proposal = await ticketReview(areaEdit((await webDays())[0], null));
+    expect(proposal.review?.days[0].proposal).toMatchObject({
+      areas: [{ before: expect.stringContaining('素萬那普'), after: null }],
+    });
+    expect(await proposal.decide()).toBe('applied');
+    expect(await photos()).toEqual([null, pinned, gps]);
+  });
+
+  it('can set a future day from a catalogue search but rejects raw coordinates, names and foreign pins', async () => {
+    const matches = await invoke(alice, 'get_itinerary', { placeQuery: 'Bangkok' });
+    const { id } = z
+      .object({ placeMatches: z.array(z.object({ id: z.string(), name: z.literal('曼谷') })) })
+      .parse(matches).placeMatches[0];
+    const make = (place: object) => ({
+      ...dates,
+      requestId: randomUUID(),
+      edits: [{ expectedDay: null, date: start, dayTitle: 'Summer', place }],
+    });
+    const foreign = areaPick('素万那普国际机场', 13.69, 100.75);
+    await db
+      .collection('itinerarydays')
+      .insertOne({ trip: oid(), dayNumber: 1, location: foreign });
+    for (const place of [
+      { name: '曼谷' },
+      { id, lat: 1, lon: 2 },
+      { id: 'iata:BKK' },
+      { id: 'osm:node:1234' },
+    ]) {
+      expect(await invoke(alice, 'edit_itinerary', make(place))).toMatchObject({
+        error: 'INVALID_ARGUMENTS',
+      });
+    }
+    expect(await webDays()).toHaveLength(0);
+    expect(await invoke(alice, 'edit_itinerary', make({ id }))).toMatchObject({
+      status: 'applied',
+    });
+    const [day] = await webDays();
+    expect(day.location?.place?.id).toBe(id);
+    const update = {
+      ...dates,
+      requestId: randomUUID(),
+      edits: [
+        { date: start, expectedDay: { id: day.id, revision: day.revision }, dayTitle: 'New title' },
+      ],
+    };
+    expect(await invoke(alice, 'edit_itinerary', update)).toMatchObject({ status: 'applied' });
+    expect((await webDays())[0].location).toEqual(day.location);
+    expect(await invoke(alice, 'edit_itinerary', areaEdit(day, null))).toMatchObject({
+      error: 'RESOURCE_CHANGED',
+    });
+    expect((await webDays())[0].location).toEqual(day.location);
+  });
+
+  it('does not apply a different pick with the same city ID after review or a role downgrade', async () => {
+    const destination = areaPick();
+    const trips = db.collection('trips');
+    await trips.updateOne({ _id: trip }, { $set: { destinationLocation: destination } });
+    await invoke(alice, 'update_itinerary', ticketAppend({}));
+    const [day] = await webDays();
+    const input = () => areaEdit(day, { id: destination.place!.id });
+    const moved = await ticketReview(input());
+    const replacement = areaPick('曼谷', 13.76, 100.55);
+    expect(replacement.place!.id).toBe(destination.place!.id);
+    await trips.updateOne({ _id: trip }, { $set: { destinationLocation: replacement } });
+    expect(await moved.decide()).toBe('conflict');
+    expect((await webDays())[0].location).toBeNull();
+    const revoked = await ticketReview(input());
+    await trips.updateOne({ _id: trip }, { $set: { 'members.0.role': 'member' } });
+    expect(await itineraryReview(db, alice.actorId, revoked.ref.id)).toBeNull();
+    await expect(revoked.decide()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect((await db.collection('itinerarydays').findOne({ trip }))?.location ?? null).toBeNull();
+  });
+
   it('applies only reviewed ticket fields and keeps the code, files and private fields out of MCP replies', async () => {
     const uploadId = await uploadTicket();
     await invoke(

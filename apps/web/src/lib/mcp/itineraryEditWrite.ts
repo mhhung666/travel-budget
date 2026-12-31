@@ -2,6 +2,7 @@ import { unlinkActivityExpenses } from '@/lib/activityExpenses';
 import { mongo } from 'mongoose';
 import { assertBlobsAvailable, retireUnreferencedBlobs } from '@/lib/blobReferences';
 import { TripWriteError, type TripTransactionOptions } from '@/lib/tripWriteTransaction';
+import { syncDayPhotoLocations } from '@/lib/photoItineraryTransaction';
 import type { LeanActivity } from '@/lib/itineraryRead';
 import type { ItineraryEdits, PlannedDay } from './itineraryEdits';
 
@@ -22,7 +23,7 @@ export async function writeEdits(
   if (!session.inTransaction()) throw new TripWriteError('FORBIDDEN');
   const trip = new mongo.ObjectId(input.tripId);
   await assertBlobsAvailable(db, session, keys(plan.days.flatMap((d) => d.activities)), options);
-  for (const { source, edit, activities, changed } of plan.days) {
+  for (const { source, edit, activities, location, changed } of plan.days) {
     if (!changed) continue;
     if (!source) {
       const { createItineraryDayAtomically } = await import('@/lib/itineraryDayCreation');
@@ -33,7 +34,7 @@ export async function writeEdits(
         {
           title: edit.dayTitle!,
           content: '',
-          location: null,
+          location: location ?? null,
           activities,
           target: {
             date: edit.date,
@@ -45,15 +46,20 @@ export async function writeEdits(
       );
       continue;
     }
+    const dayId = new mongo.ObjectId(source._id.toString());
     const updated = await db.collection('itinerarydays').updateOne(
       {
-        _id: new mongo.ObjectId(source._id.toString()),
+        _id: dayId,
         trip,
         dayNumber: source.dayNumber,
         revision: source.revision,
       },
       {
-        $set: { activities, ...(edit.dayTitle ? { title: edit.dayTitle } : {}) },
+        $set: {
+          activities,
+          ...(location !== undefined && { location }),
+          ...(edit.dayTitle ? { title: edit.dayTitle } : {}),
+        },
         $inc: { revision: 1 },
         $max: {
           updatedAt: new Date(Math.max(Date.now(), (source.updatedAt?.getTime() ?? 0) + 1)),
@@ -62,6 +68,7 @@ export async function writeEdits(
       options()
     );
     if (!updated.matchedCount) throw new TripWriteError('CONFLICT');
+    if (location !== undefined) await syncDayPhotoLocations(db, trip, dayId, location, options());
   }
   await unlinkActivityExpenses(
     db,

@@ -135,7 +135,7 @@ const editInstructions =
   ticketInstructions +
   travelInstructions +
   'On update omit travelTime to keep it or use null to clear. For legacy transport omit type to preserve or select flight or ground_transport. ' +
-  'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
+  'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. On each edit use place: {id} from get_itinerary to set the day area, place: null to clear it, or omit to preserve it. Never supply coordinates or guess an ID. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
 const changeInstructions =
   'Use get_expense revision as expectedRevision and ledger.baseCurrency. Retry only with identical input and requestId.';
 const updateInstructions =
@@ -197,22 +197,24 @@ const tools = {
   get_itinerary: {
     scope: 'itinerary:read',
     description:
-      'Read up to 14 itinerary days ordered by activity start day. travelTime is a time allowance before a stop. departure.time is local and previousDay marks the preceding date. Cross-midnight activities are listed on their start day only. Ticket files, codes and notes are excluded. Set includeAttachments=true (itinerary:attachments:read) for each activity’s attachments [{id, fileName (generated label), contentType, size in bytes, uploadedAt}]. IDs are scoped to this connection and activity. Set includeConfirmationStatus=true (itinerary:confirmation:write) for hasConfirmationCode only. For a local-day summary instead of a range or cursor, pass both today (YYYY-MM-DD) and localTime (HH:mm) in the user’s time zone. today.active includes overnight stays. today.next gives the next timed stop. A negative bufferMinutes means insufficient time. Archived or out-of-trip dates return today=null. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
+      'Read up to 14 itinerary days ordered by activity start day. days[].place is the area or null. Saved lat/lon require includePlaceCoordinates=true and itinerary:places:read. Use IDs from destinationPlace, day or activity place, or optional placeQuery (city name, up to 8 local gazetteer results in placeMatches, not in today mode). Ask about ambiguous matches. travelTime is a time allowance before a stop. departure.time is local and previousDay marks the preceding date. Cross-midnight activities are listed on their start day only. Ticket files, codes and notes are excluded. Set includeAttachments=true (itinerary:attachments:read) for each activity’s attachments [{id, fileName (generated label), contentType, size in bytes, uploadedAt}]. IDs are scoped to this connection and activity. Set includeConfirmationStatus=true (itinerary:confirmation:write) for hasConfirmationCode only. For a local-day summary instead of a range or cursor, pass both today (YYYY-MM-DD) and localTime (HH:mm) in the user’s time zone. today.active includes overnight stays. today.next gives the next timed stop. A negative bufferMinutes means insufficient time. Archived or out-of-trip dates return today=null. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
     schema: z
       .strictObject({
         tripId: idSchema,
         from: dateSchema.optional(),
         to: dateSchema.optional(),
         afterDay: z.number().int().min(0).max(MAX_ITINERARY_DAY_NUMBER).optional(),
+        placeQuery: z.string().trim().min(2).max(80).optional(),
+        includePlaceCoordinates: z.boolean().optional(),
         includeAttachments: z.boolean().optional(),
         includeConfirmationStatus: z.boolean().optional(),
         today: dateSchema.optional(),
         localTime: itineraryActivityInput.shape.time.unwrap().optional(),
       })
       .refine(
-        ({ today, localTime, from, to, afterDay }) =>
+        ({ today, localTime, from, to, afterDay, placeQuery }) =>
           (!today && !localTime) ||
-          (!!today && !!localTime && !from && !to && afterDay === undefined)
+          (!!today && !!localTime && !from && !to && afterDay === undefined && !placeQuery)
       )
       .refine(
         ({ from, to }) => (!from && !to) || (!!from && !!to && from <= to && dayDiff(from, to) < 14)

@@ -31,10 +31,10 @@ export function buildItineraryDayDateMap(
   return map;
 }
 
-function borrowedLocation(
-  day: PhotoItineraryDay | undefined
+export function itineraryCoordinates(
+  location: PhotoItineraryDay['location']
 ): { lat: number; lon: number; source: 'itinerary' } | null {
-  const { lat, lon } = day?.location ?? {};
+  const { lat, lon } = location ?? {};
   return typeof lat === 'number' && typeof lon === 'number'
     ? { lat, lon, source: 'itinerary' }
     : null;
@@ -69,7 +69,7 @@ export async function rebindAutoPhotosToItinerary(
     };
     // EXIF／手動座標比行程日精確，不覆蓋；無座標或借自舊行程日的座標跟著新關聯移動。
     if (!photo.location || photo.location.source === 'itinerary') {
-      set.location = borrowedLocation(day);
+      set.location = itineraryCoordinates(day?.location);
     }
     return {
       updateOne: {
@@ -99,6 +99,6 @@ export function autoItineraryFields(
     itineraryDay: day?._id ?? null,
     // 即使目前沒有相符 Day 仍標 auto，之後新增行程日或延長日期時才能自動補綁。
     itineraryDaySource: 'auto',
-    borrowedLocation: borrowedLocation(day),
+    borrowedLocation: itineraryCoordinates(day?.location),
   };
 }

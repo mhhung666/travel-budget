@@ -323,7 +323,9 @@ export async function canReadItineraryDetails(
   db: mongo.Db,
   grant: OAuthGrant,
   tripId: string,
-  needed: readonly ('itinerary:attachments:read' | 'itinerary:confirmation:write')[],
+  needed: readonly (
+    'itinerary:places:read' | 'itinerary:attachments:read' | 'itinerary:confirmation:write'
+  )[],
   options?: TransactionOptions
 ) {
   const requestScopes = grant.trips.find((t) => t.tripId === tripId)?.scopes;

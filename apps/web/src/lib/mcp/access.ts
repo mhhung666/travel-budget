@@ -20,6 +20,7 @@ export const tripScopes = [
   'itinerary:edit',
   'itinerary:delete',
   'itinerary:attach',
+  'itinerary:places:read',
   'itinerary:attachments:read',
   'itinerary:attachments:remove',
   'itinerary:confirmation:write',
@@ -58,6 +59,7 @@ export const scopeLabels = {
   'itinerary:edit': 'permissions.editActivities',
   'itinerary:delete': 'permissions.deleteActivities',
   'itinerary:attach': 'permissions.attachItinerary',
+  'itinerary:places:read': 'permissions.readCoordinates',
   'itinerary:attachments:read': 'permissions.readTickets',
   'itinerary:attachments:remove': 'permissions.removeTickets',
   'itinerary:confirmation:write': 'permissions.writeConfirmation',
@@ -92,6 +94,7 @@ export const prerequisites: Partial<Record<TripScope, TripScope[]>> = {
   'itinerary:edit': ['itinerary:draft'],
   'itinerary:delete': ['itinerary:edit'],
   'itinerary:attach': ['itinerary:draft'],
+  'itinerary:places:read': ['itinerary:read'],
   'itinerary:attachments:read': ['itinerary:read'],
   'itinerary:attachments:remove': ['itinerary:edit', 'itinerary:attachments:read'],
   'itinerary:confirmation:write': ['itinerary:draft'],
@@ -127,6 +130,7 @@ export type ExtraScope =
   | 'itinerary:edit'
   | 'itinerary:delete'
   | 'itinerary:attach'
+  | 'itinerary:places:read'
   | 'itinerary:attachments:read'
   | 'itinerary:attachments:remove'
   | 'itinerary:confirmation:write'
@@ -153,6 +157,7 @@ export function requiresAcknowledgement(scope: TripScope) {
     scope.endsWith(':edit') ||
     scope.endsWith(':delete') ||
     scope.endsWith(':attach') ||
+    scope === 'itinerary:places:read' ||
     scope === 'itinerary:attachments:read' ||
     scope === 'itinerary:attachments:remove'
   );

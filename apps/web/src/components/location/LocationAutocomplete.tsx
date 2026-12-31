@@ -2,7 +2,7 @@
 
 import { useId, useState, useEffect } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { MapPin, Loader2, ChevronsUpDown, Check } from 'lucide-react';
+import { MapPin, Loader2, ChevronsUpDown, Check, X } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -226,104 +226,124 @@ export default function LocationAutocomplete({
         </Label>
       )}
 
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
+      <div className="flex min-w-0 gap-2">
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              id={fieldId}
+              aria-labelledby={label ? `${fieldId}-label` : undefined}
+              aria-label={label ? undefined : placeholder || t('selectPlaceholder')}
+              aria-describedby={helperText ? `${fieldId}-help` : undefined}
+              aria-invalid={error}
+              variant="outline"
+              role="combobox"
+              aria-expanded={open}
+              className={cn(
+                'h-auto min-h-11 flex-1 min-w-0 justify-between whitespace-normal bg-background px-3 text-left font-normal',
+                !value && 'text-muted-foreground',
+                error && 'border-destructive focus-visible:ring-destructive'
+              )}
+              disabled={disabled}
+            >
+              <span className="min-w-0">
+                {value ? value.name : placeholder || t('selectPlaceholder')}
+              </span>
+              <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+            <Command shouldFilter={false}>
+              <CommandInput
+                className="min-w-0"
+                aria-label={t('searchPlaceholder')}
+                placeholder={t('searchPlaceholder')}
+                value={query}
+                onValueChange={(value) => {
+                  setQuery(value);
+                  setOptions([]);
+                  setSearchFailed(false);
+                  setLoading(value.length >= 2);
+                }}
+              />
+              <CommandList>
+                {loading && (
+                  <div className="py-6 text-center text-sm text-muted-foreground flex items-center justify-center">
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {t('searching')}
+                  </div>
+                )}
+
+                {searchFailed && (
+                  <div role="alert" className="p-3 text-sm">
+                    <p>{t('searchFailed')}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="mt-2"
+                      onClick={() => setRetry((n) => n + 1)}
+                    >
+                      {t('retry')}
+                    </Button>
+                  </div>
+                )}
+                {!loading && !searchFailed && options.length === 0 && query.length >= 2 && (
+                  <CommandEmpty>{t('noResults')}</CommandEmpty>
+                )}
+
+                {!loading && options.length === 0 && query.length < 2 && (
+                  <div className="py-6 text-center text-sm text-muted-foreground">
+                    {t('minChars')}
+                  </div>
+                )}
+
+                {!loading &&
+                  options.map((option) => (
+                    <CommandItem
+                      key={option.picker?.osm ?? option.display_name}
+                      value={`${option.name} ${option.display_name}`}
+                      onSelect={() => {
+                        onChange(option);
+                        setOpen(false);
+                        setQuery(''); // Reset query? Or keep it? Usually reset.
+                      }}
+                    >
+                      <MapPin className="mr-2 h-4 w-4 text-muted-foreground shrink-0 mt-0.5 self-start" />
+                      <div className="flex flex-col overflow-hidden">
+                        <span className="truncate font-medium">{option.name}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {option.display_name}
+                        </span>
+                      </div>
+                      {(option.picker
+                        ? value?.picker?.osm === option.picker.osm
+                        : value?.display_name === option.display_name) && (
+                        <Check className="ml-auto h-4 w-4 opacity-100 shrink-0" />
+                      )}
+                    </CommandItem>
+                  ))}
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+        {value && (
           <Button
-            id={fieldId}
-            aria-labelledby={label ? `${fieldId}-label` : undefined}
-            aria-label={label ? undefined : placeholder || t('selectPlaceholder')}
-            aria-describedby={helperText ? `${fieldId}-help` : undefined}
-            aria-invalid={error}
+            type="button"
             variant="outline"
-            role="combobox"
-            aria-expanded={open}
-            className={cn(
-              'h-auto w-full min-w-0 justify-between whitespace-normal bg-background px-3 text-left font-normal',
-              !value && 'text-muted-foreground',
-              error && 'border-destructive focus-visible:ring-destructive'
-            )}
+            size="icon"
+            className="size-11 shrink-0"
+            aria-label={t('clearSelection', { name: value.name })}
+            title={t('clearSelection', { name: value.name })}
             disabled={disabled}
+            onClick={() => {
+              onChange(null);
+              document.getElementById(fieldId)?.focus();
+            }}
           >
-            <span className="min-w-0">
-              {value ? value.name : placeholder || t('selectPlaceholder')}
-            </span>
-            <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+            <X aria-hidden className="size-4" />
           </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-          <Command shouldFilter={false}>
-            <CommandInput
-              className="min-w-0"
-              aria-label={t('searchPlaceholder')}
-              placeholder={t('searchPlaceholder')}
-              value={query}
-              onValueChange={(value) => {
-                setQuery(value);
-                setOptions([]);
-                setSearchFailed(false);
-                setLoading(value.length >= 2);
-              }}
-            />
-            <CommandList>
-              {loading && (
-                <div className="py-6 text-center text-sm text-muted-foreground flex items-center justify-center">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {t('searching')}
-                </div>
-              )}
-
-              {searchFailed && (
-                <div role="alert" className="p-3 text-sm">
-                  <p>{t('searchFailed')}</p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="mt-2"
-                    onClick={() => setRetry((n) => n + 1)}
-                  >
-                    {t('retry')}
-                  </Button>
-                </div>
-              )}
-              {!loading && !searchFailed && options.length === 0 && query.length >= 2 && (
-                <CommandEmpty>{t('noResults')}</CommandEmpty>
-              )}
-
-              {!loading && options.length === 0 && query.length < 2 && (
-                <div className="py-6 text-center text-sm text-muted-foreground">
-                  {t('minChars')}
-                </div>
-              )}
-
-              {!loading &&
-                options.map((option) => (
-                  <CommandItem
-                    key={option.picker?.osm ?? option.display_name}
-                    value={`${option.name} ${option.display_name}`}
-                    onSelect={() => {
-                      onChange(option);
-                      setOpen(false);
-                      setQuery(''); // Reset query? Or keep it? Usually reset.
-                    }}
-                  >
-                    <MapPin className="mr-2 h-4 w-4 text-muted-foreground shrink-0 mt-0.5 self-start" />
-                    <div className="flex flex-col overflow-hidden">
-                      <span className="truncate font-medium">{option.name}</span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {option.display_name}
-                      </span>
-                    </div>
-                    {(option.picker
-                      ? value?.picker?.osm === option.picker.osm
-                      : value?.display_name === option.display_name) && (
-                      <Check className="ml-auto h-4 w-4 opacity-100 shrink-0" />
-                    )}
-                  </CommandItem>
-                ))}
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+        )}
+      </div>
 
       {helperText && (
         <p

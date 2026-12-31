@@ -63,7 +63,8 @@ vi.mock('@/lib/permissions', () => ({
   getTripMembership: (...args: unknown[]) => getTripMembership(...args),
 }));
 
-vi.mock('@/lib/photoItinerary', () => ({
+vi.mock('@/lib/photoItinerary', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/photoItinerary')>()),
   rebindAutoPhotosToItinerary: (...args: unknown[]) => rebindAutoPhotosToItinerary(...args),
 }));
 

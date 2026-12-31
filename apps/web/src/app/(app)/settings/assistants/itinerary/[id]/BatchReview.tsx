@@ -7,18 +7,21 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
 import type { AttachmentPreview } from '@/lib/mcp/attachmentSchemas';
+import type { PlaceComparison } from '@/lib/mcp/itineraryPlaces';
 import type { EditDay, EditLabel } from '@/lib/mcp/itineraryEdits';
 import type { Feedback } from './DayReview';
 
 export function BatchReview({
   edits,
   labels,
+  areas = [],
   attachments = [],
   overlap,
   decide,
 }: {
   edits: EditDay[];
   labels: EditLabel[];
+  areas?: (PlaceComparison | null)[];
   attachments?: readonly AttachmentPreview[];
   overlap: boolean;
   decide: (previous: Feedback, form: FormData) => Promise<Feedback>;
@@ -83,6 +86,19 @@ export function BatchReview({
       {edits.map((day, i) => (
         <fieldset key={day.date} className="min-w-0 space-y-3 border-t pt-3">
           <legend className="pr-2 text-sm font-semibold">{day.date}</legend>
+          {areas[i] && (
+            <div className="space-y-1 rounded-lg bg-muted/60 px-3 py-2 text-sm [overflow-wrap:anywhere]">
+              <p className="font-semibold">{trip('dayLocation')}</p>
+              <p>{trip('placeBefore', { place: areas[i].before ?? trip('placeUnset') })}</p>
+              <p>{trip('placeAfter', { place: areas[i].after ?? trip('placeUnset') })}</p>
+              {areas[i].target?.lat !== undefined && areas[i].target.lon !== undefined && (
+                <p className="text-xs tabular-nums text-muted-foreground">
+                  {areas[i].target.lat.toFixed(5)}, {areas[i].target.lon.toFixed(5)}
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">{trip('placePhotos')}</p>
+            </div>
+          )}
           {day.dayTitle !== undefined &&
             field('dayTitle:' + i, trip('dayTitle'), day.dayTitle, 200, true)}
           {edits.flatMap((from) =>

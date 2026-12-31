@@ -212,7 +212,7 @@ P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，�
 
 ## P21 功能與權限盤點
 
-已逐項核對 [MCP 工具定義](../../src/lib/mcp/tools.ts)（48 項工具）、[OAuth 權限清單](../../src/lib/mcp/access.ts)（35 項可選權限與 `trips:read`）、[Web 權限編輯器](../../src/lib/mcp/permissions.ts)（10 項功能與 9 項額外選項）、OAuth 同意頁與繁中／簡中／英／日四語系文案。每項可選權限皆有標籤及控制項，有前置條件的權限須一併授予所需權限。建立旅行屬帳號層級授權，不要求使用者已是其他旅行的管理員。既有旅行的管理操作則逐趟檢查本人角色。
+已逐項核對 [MCP 工具定義](../../src/lib/mcp/tools.ts)（48 項工具）、[OAuth 權限清單](../../src/lib/mcp/access.ts)（36 項可選權限與 `trips:read`）、[Web 權限編輯器](../../src/lib/mcp/permissions.ts)（10 項功能與 10 項額外選項）、OAuth 同意頁與繁中／簡中／英／日四語系文案。每項可選權限皆有標籤及控制項，有前置條件的權限須一併授予所需權限。建立旅行屬帳號層級授權，不要求使用者已是其他旅行的管理員。既有旅行的管理操作則逐趟檢查本人角色。
 
 [權限盤點測試](../../src/__tests__/mcpPermissionAudit.test.ts)逐一比對[工具契約](#工具契約)的工具名稱與程式註記，並透過 OAuth 和 MCP 路由驗證一般成員、舊連線、重新授權、降權與撤銷。[設定頁測試](../../src/__tests__/mcpConsent.test.tsx)驗證新增權限時保留既有勾選。舊連線不自動取得新權限。降權後，同一權杖只能使用保留的權限，失去必要權限的草稿無法查詢或套用。撤銷後整條連線失效。
 
@@ -258,7 +258,7 @@ P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，�
 
 本人從 Web「助理草稿與連線設定 → 操作紀錄」復原已套用的變更，包含審核後套用與直接寫入。沿用 [P15](#p15-操作紀錄明細與復原) 的復原流程，無須增加環境變數、資料庫遷移或 MCP 工具。
 
-- **行程**可按日復原時間調整、當日標題和同日活動的文字及時間。純文字地點取代地圖標記時，復原會帶回原座標。備註和標記僅顯示變更提示。含新增、刪除、跨日移動、排序、確認碼或附件變更的批次編輯整批不提供復原。
+- **行程**可按日復原時間調整、當日標題、每日地區和同日活動的文字及時間。純文字地點取代地圖標記時，復原會帶回原座標。備註和標記僅顯示變更提示。含新增、刪除、跨日移動、排序、確認碼或附件變更的批次編輯整批不提供復原。
 - **支出**可復原原有支出的基本資料、金額、匯率、付款人及逐人分攤。[支出維護服務](../../src/lib/expenseMaintenance.ts)在同一筆交易保存修改前資料和寫入後版本。復原保留收據、標籤和行程日關聯，並更新結算頁快取。
 - [復原交易](../../src/lib/mcp/activityDetail.ts)重查授權與角色，核對行程日期、當日及活動版本，或支出與成員名單版本。資料已變更、權限失效或原資料不完整時停止復原。行程按日記錄復原時間，重送不重複套用。
 
@@ -356,6 +356,14 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 | --- | --- |
 | `propose_itinerary_edits`、`edit_itinerary` | `itinerary:read`、`itinerary:draft`、`itinerary:edit`（限管理員，直接寫入另需 `itinerary:write`，刪除另需 `itinerary:delete`，含 `uploadIds` 另需 `itinerary:attach`） | 批次編輯多日標題、活動（含唯寫備註）、跨日移動、排序、附加票券及刪除活動。[訂位碼與票券管理](#p28-行程票券與訂位確認碼)另需授權 |
 | `edit_itinerary` | 依明確指示立即套用整批，成功回傳 `applied`。若偵測到新增的時間重疊，改送草稿或調整時間。 |
+
+### 每日地區
+
+- `get_itinerary` 的 `days[].place` 回傳地點 ID、名稱、層級、類型、國碼、上層和所屬城市、行政區。無地區時是 `null`，舊地點仍待確認時另有 `placeNeedsReview`。只有明確授予 `itinerary:places:read` 並要求 `includePlaceCoordinates: true` 才會回傳每日選點的 `lat`、`lon`。舊授權不會自動增加這項權限。
+- `propose_itinerary_edits`、`edit_itinerary` 共用 `edits[].place`。提供 `{"id":"…"}` 設定，明傳 `null` 清除，省略就保留。ID 取自該趟 `destinationPlace`、行程日或活動的 `place`。也可在一般日期查詢帶 `placeQuery` 搜尋內建城市，從最多八筆 `placeMatches` 選取。確認同名地點後再送出，不能用自由文字、地址或自填座標寫入。查不到的地區請先在 Web 選點。
+- 審核頁列出原地區和變更內容。確認時重新解析同團選點，來源異動時需重讀。變更與復原同步更新借用行程日位置的相片，保留相片 GPS 與手動標記。詳見[旅行地圖](../../../../docs/design/TRAVEL_MAP.md)。
+
+### 批次編輯範例
 
 先從 `list_trips` 確認該趟的角色與權限，再從 `get_itinerary` 取得日期、行程日及活動的 ID 與版本。以下範例將午餐移到隔天、改名並新增咖啡行程。實際呼叫須用查到的 ID 與版本，以及新的請求 UUID。
 
@@ -651,7 +659,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `get_trip_settings` | `trip-settings:read`（限管理員） | 讀取旅行名稱、說明、起訖日期、目的地座標、基準幣別與版本 |
 | `propose_trip_create`、`create_trip` | `trip-create:draft`（直接寫入需 `trip-create:write`，僅全旅行授權） | 建立新旅行草稿或直接建立，由本人擔任管理員 |
 | `propose_trip_update`、`update_trip` | `trip-settings:read`、`trip-settings:draft`（直接寫入需 `trip-settings:write`，限管理員） | 提案或直接修改旅行名稱、說明、起訖日期與目的地座標 |
-| `get_itinerary` | `itinerary:read` | 指定旅行與日期範圍讀取日和活動 ID、標題、時間、跨日、[交通預留](#活動前的交通預留)、地點名稱與版本，排除日說明、備註、訂位碼原文與票券檔案。另行授權後可選[票券清單與確認碼狀態](#p28-行程票券與訂位確認碼)。可指定當地日期與時刻查[今日行程](#p27-今日行程預算與旅程回顧) |
+| `get_itinerary` | `itinerary:read` | 指定旅行與日期範圍讀取日和活動 ID、標題、時間、跨日、[交通預留](#活動前的交通預留)、[每日地區](#每日地區)、地點名稱與版本，排除日說明、備註、訂位碼原文與票券檔案。另行授權後可選[票券清單與確認碼狀態](#p28-行程票券與訂位確認碼)。可指定當地日期與時刻查[今日行程](#p27-今日行程預算與旅程回顧) |
 | `propose_itinerary` | `itinerary:read`、`itinerary:draft`（限管理員，含 `uploadIds` 另需 `itinerary:attach`） | 1–14 天，每日可追加活動或調整一個活動在原日的時間，逐日審核。追加活動可另行授權[填寫確認碼](#p28-行程票券與訂位確認碼) |
 | `update_itinerary` | 同上，另需 `itinerary:write` | 直接寫入，限 1 天，追加活動或調整一個活動在原日的時間 |
 | `propose_itinerary_batch`、`append_itinerary_batch` | `itinerary:read`、`itinerary:draft`（限管理員，直接寫入另需 `itinerary:write`，含 `uploadIds` 另需 `itinerary:attach`） | 1–10 天，僅追加活動，每個日期使用獨立的 `requestId`，可逐日重試。填寫 `confirmationCode` 另需 `itinerary:confirmation:write` |
