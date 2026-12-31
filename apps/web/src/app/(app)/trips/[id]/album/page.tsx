@@ -11,6 +11,7 @@ import { usePhotos, usePhotoMutations, useItinerary, useTripMembership } from '@
 import { useToast } from '@/hooks/use-toast';
 import { queryAccessChanged } from '@/lib/actionQuery';
 import { AlbumSkeleton } from '@/components/skeletons';
+import { tripColumns } from '@/components/trips/space/tripLayout';
 import { ConfirmDialog, EmptyState } from '@/components/common';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
 import { Button } from '@/components/ui/button';
@@ -132,7 +133,7 @@ export default function AlbumPage() {
 
   // 頁首由行程空間殼提供（分頁列已標示所在位置）
   return (
-    <div className="container mx-auto max-w-5xl px-4 py-4 sm:px-6">
+    <div className={`${tripColumns.album} py-4`}>
       <QueryStatus query={membership.query} />
       <QueryStatus query={daysQuery} />
       {feedback}

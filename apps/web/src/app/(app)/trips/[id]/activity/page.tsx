@@ -3,6 +3,7 @@
 import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ActivityFeed } from '@/components/activity';
+import { tripColumns } from '@/components/trips/space/tripLayout';
 import { Card, CardContent } from '@/components/ui/card';
 
 export default function TripActivityPage() {
@@ -12,7 +13,7 @@ export default function TripActivityPage() {
 
   // 返回鍵由行程空間殼提供（「更多」頁返回行程空間）
   return (
-    <div className="container mx-auto max-w-2xl py-4 px-4 sm:px-6">
+    <div className={`${tripColumns.activity} py-4`}>
       <h2 className="mb-4 text-lg font-semibold">{tActivity('title')}</h2>
       <Card>
         <CardContent className="p-2 sm:p-3">

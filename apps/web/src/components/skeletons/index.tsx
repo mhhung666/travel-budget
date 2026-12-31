@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { ROUTES } from '@/constants/routes';
 import type { TripSpaceActions } from '@/components/trips/space/TripSpaceContext';
-import { expenseColumn } from '@/components/trips/space/expenseLayout';
+import { tripColumns, tripPaneForPath } from '@/components/trips/space/tripLayout';
 import { TripCardSkeleton } from '@/components/trips/TripCardLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -41,9 +40,13 @@ function PageSkeleton({
   );
 }
 
-export function RouteSkeleton() {
+export function RouteSkeleton({
+  column = 'container mx-auto max-w-3xl px-4',
+}: {
+  column?: string;
+}) {
   return (
-    <PageSkeleton className="container mx-auto max-w-3xl space-y-4 px-4 py-5">
+    <PageSkeleton className={`${column} space-y-4 py-5`}>
       <Skeleton className="mb-4 h-5 w-1/3" />
       <Skeleton className="h-12 w-full" />
     </PageSkeleton>
@@ -143,7 +146,7 @@ export function TripDetailSkeleton({ expenseCount }: { expenseCount?: number }) 
   // Direct visits and public links have no reliable count. Keep the preview small.
   const rows = expenseCount !== undefined && expenseCount >= 0 ? Math.min(5, expenseCount) : 1;
   return (
-    <PageSkeleton immediate className={`${expenseColumn} py-4`}>
+    <PageSkeleton immediate className={`${tripColumns.expenses} py-4`}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Skeleton className="h-11 min-w-0 flex-[1_1_10rem]" />
         <div className="ml-auto flex flex-wrap gap-2">
@@ -228,7 +231,7 @@ function PaymentChartSkeleton() {
 
 export function TripStatsSkeleton({ layout }: { layout?: StatsLayout }) {
   const t = useTranslations('stats');
-  const className = 'container mx-auto max-w-6xl px-4 py-4 sm:px-6';
+  const className = `${tripColumns.stats} py-4`;
   if (layout?.kind !== 'soloMultiple') {
     const memberRows = layout && 'memberRows' in layout ? layout.memberRows : 0;
     const dayRows = layout?.dayRows ?? 0;
@@ -368,7 +371,7 @@ export function AlbumSkeleton() {
   // Photo queries stay in memory only. A cold read has no trustworthy count,
   // so reserve the toolbars and a single neutral panel instead of thumbnails.
   return (
-    <PageSkeleton immediate className="container mx-auto max-w-5xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className={`${tripColumns.album} py-4`}>
       <Skeleton
         data-copy={t('share.button')}
         className={button + ' mb-4 ml-auto px-[min(0.75rem,4vw)] text-xs'}
@@ -394,7 +397,7 @@ export function AlbumSkeleton() {
 
 export function ChecklistsSkeleton() {
   return (
-    <PageSkeleton immediate className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className={`${tripColumns.checklists} py-4`}>
       <Skeleton className="mb-4 ml-auto h-11 w-1/3" />
       <div className="space-y-3 rounded-xl border p-4">
         <Skeleton className="h-5 w-1/2" />
@@ -409,7 +412,7 @@ export function ChecklistsSkeleton() {
 /** The notes composer and two compact notes, with no itinerary card chrome. */
 export function NotesSkeleton() {
   return (
-    <PageSkeleton immediate className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className={`${tripColumns.notes} py-4`}>
       <div className="mb-4 space-y-4 rounded-lg border p-3">
         <Skeleton className="h-4 w-2/5" />
         <div className="flex justify-between">
@@ -431,7 +434,7 @@ export function NotesSkeleton() {
 
 export function SettlementSkeleton() {
   return (
-    <PageSkeleton immediate className="container mx-auto max-w-6xl px-4 py-4 sm:px-6">
+    <PageSkeleton immediate className={`${tripColumns.settlement} py-4`}>
       <Skeleton className="mb-4 ml-auto h-11 w-20 max-w-full" />
       <Card className="mb-6">
         <CardContent className="flex flex-col gap-4 px-[min(1.5rem,5vw)] pt-6 sm:flex-row sm:items-end sm:justify-between">
@@ -476,7 +479,7 @@ export function SettlementSkeleton() {
 
 export function ItinerarySkeleton() {
   return (
-    <PageSkeleton immediate className="container mx-auto max-w-4xl py-4 px-4 sm:px-6">
+    <PageSkeleton immediate className={`${tripColumns.itinerary} py-4`}>
       <div className="mb-3 space-y-2 rounded-xl border bg-card px-[min(1rem,4vw)] py-3">
         <div className="flex h-9 items-center justify-between gap-2">
           <Skeleton className="h-4 w-1/2" />
@@ -521,21 +524,25 @@ export function tripTabSkeleton(
   path: string,
   layout?: Pick<TripSpaceActions, 'statsLayout' | 'expenseCount'>
 ) {
-  switch (path) {
-    case ROUTES.TRIP_DETAIL(id):
+  switch (tripPaneForPath(id, path)) {
+    case 'itinerary':
       return <ItinerarySkeleton />;
-    case ROUTES.TRIP_CHECKLISTS(id):
+    case 'checklists':
       return <ChecklistsSkeleton />;
-    case ROUTES.TRIP_EXPENSES(id):
+    case 'expenses':
       return <TripDetailSkeleton expenseCount={layout?.expenseCount} />;
-    case ROUTES.TRIP_STATS(id):
+    case 'stats':
       return <TripStatsSkeleton layout={layout?.statsLayout} />;
-    case ROUTES.TRIP_ALBUM(id):
+    case 'album':
       return <AlbumSkeleton />;
-    case ROUTES.TRIP_SETTLEMENT(id):
+    case 'settlement':
       return <SettlementSkeleton />;
-    case ROUTES.TRIP_NOTES(id):
+    case 'notes':
       return <NotesSkeleton />;
+    case 'activity':
+      return <RouteSkeleton column={tripColumns.activity} />;
+    case 'settings':
+      return <TripSettingsSkeleton />;
     default:
       return null;
   }
@@ -543,7 +550,7 @@ export function tripTabSkeleton(
 
 export function TripSettingsSkeleton() {
   return (
-    <PageSkeleton className="container mx-auto max-w-3xl py-4 px-4 sm:px-6">
+    <PageSkeleton className={`${tripColumns.settings} py-4`}>
       <Skeleton className="h-6 w-24 max-w-full mb-6" />
       <div className="space-y-6">
         {Array.from({ length: 3 }).map((_, i) => (

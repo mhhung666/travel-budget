@@ -14,6 +14,7 @@ import { useNotes, useNoteMutations, useTripMembership } from '@/hooks/queries';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { NotesSkeleton } from '@/components/skeletons';
+import { tripColumns } from '@/components/trips/space/tripLayout';
 import { ConfirmDialog, EmptyState } from '@/components/common';
 import { QueryFeedback } from '@/components/common/QueryFeedback';
 import { NoteComposer, NoteCard } from '@/components/trips/detail/notes';
@@ -112,7 +113,7 @@ export default function NotesPage() {
 
   // 頁首由行程空間殼提供（分頁列已標示所在位置）
   return (
-    <div className="container mx-auto max-w-3xl px-4 py-4 sm:px-6">
+    <div className={`${tripColumns.notes} py-4`}>
       <QueryStatus query={membership.query} />
       {feedback}
       {canEdit && (

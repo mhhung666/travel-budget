@@ -213,7 +213,7 @@ export default function RuleBasedInsights({
                 <Button
                   type="button"
                   variant={selected ? 'secondary' : 'outline'}
-                  className="mt-auto w-full justify-between"
+                  className="mt-auto h-auto w-full justify-between whitespace-normal px-[min(1rem,4vw)] text-left text-balance [container-type:inline-size] [overflow-wrap:anywhere]"
                   aria-pressed={selected}
                   aria-label={t('advancedInsight.viewDetailsLabel', { insight: title })}
                   onClick={(event) => onSelect(insight, event.currentTarget)}
@@ -221,7 +221,11 @@ export default function RuleBasedInsights({
                   {selected
                     ? t('advancedInsight.viewingDetails')
                     : t('advancedInsight.viewDetails')}
-                  <ArrowRight size={16} aria-hidden />
+                  <ArrowRight
+                    size={16}
+                    aria-hidden
+                    className="[@container(max-width:10rem)]:hidden"
+                  />
                 </Button>
               </CardContent>
             </Card>

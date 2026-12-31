@@ -6,6 +6,7 @@ import { TripStatsView } from '@/components/stats';
 import { useTripStats } from '@/hooks/queries';
 import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
 import { TripStatsSkeleton } from '@/components/skeletons';
+import { tripColumns } from '@/components/trips/space/tripLayout';
 import { usePageLoading } from '@/hooks/usePageLoading';
 
 export default function TripStatsPage() {
@@ -25,7 +26,7 @@ export default function TripStatsPage() {
 
   // 頁首由行程空間殼提供（分頁列已標示所在位置）
   return (
-    <div className="container mx-auto max-w-6xl py-4 px-4 sm:px-6">
+    <div className={`${tripColumns.stats} py-4`}>
       <QueryStatus query={query} />
       {stats && <TripStatsView stats={stats} />}
     </div>

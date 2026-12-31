@@ -108,11 +108,13 @@ it.each(['guest', 'invalidated', 'error'])('ignores a %s list snapshot', async (
   expect(container.querySelectorAll('[data-trip-card-skeleton]')).toHaveLength(2);
 });
 
-it.each(['/trips/test/activity', '/trips/test/settings', '/settings/assistants'])(
-  'keeps the usual delayed fallback for %s',
-  (pathname) => {
-    path.mockReturnValue(pathname);
-    render(<Loading />);
-    expect(screen.getByRole('status')).not.toHaveAttribute('data-immediate');
-  }
-);
+it.each([
+  ['/trips/test/activity', 'max-w-2xl'],
+  ['/trips/test/settings', 'max-w-4xl'],
+  ['/settings/assistants', 'max-w-3xl'],
+])('keeps the usual delayed fallback for %s', (pathname, width) => {
+  path.mockReturnValue(pathname);
+  render(<Loading />);
+  expect(screen.getByRole('status')).not.toHaveAttribute('data-immediate');
+  expect(screen.getByRole('status')).toHaveClass(width);
+});

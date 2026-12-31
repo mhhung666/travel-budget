@@ -12,6 +12,7 @@ import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
 import type { Checklist, ChecklistKind } from '@/types';
 import { useChecklists, useTripMembership, useChecklistMutations } from '@/hooks/queries';
 import { ChecklistsSkeleton } from '@/components/skeletons';
+import { tripColumns } from '@/components/trips/space/tripLayout';
 import { EmptyState } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import {
@@ -81,7 +82,7 @@ export default function ChecklistsPage() {
 
   // 頁首由行程空間殼提供（分頁列已標示所在位置）
   return (
-    <div className="container mx-auto max-w-3xl py-4 px-4 sm:px-6">
+    <div className={`${tripColumns.checklists} py-4`}>
       <QueryStatus query={query} />
       <QueryStatus query={membership.query} />
       {/* Add new list */}

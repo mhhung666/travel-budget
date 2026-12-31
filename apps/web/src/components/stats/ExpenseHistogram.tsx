@@ -197,6 +197,9 @@ export default function ExpenseHistogram({
   }, [categoryStats, timeline, interval, effectiveStart, effectiveEnd, locale]);
 
   const selectedKey = selectedPeriod ? periodKey(selectedPeriod) : undefined;
+  // Recharts can retain a stale auto-width for the value axis on a cached
+  // range change. Reset the plot and tab stop together, keeping both viewports.
+  const timeAxisKey = `${effectiveStart}:${effectiveEnd}:${interval}`;
   const valueKey = metric === 'amount' ? 'amount' : 'count';
   const chartPointWidth = 24;
   const minimumChartWidth = points.length * chartPointWidth;
@@ -322,6 +325,7 @@ export default function ExpenseHistogram({
               <div style={{ height: CHART_HEIGHT }}>
                 {viewportWidth > 0 && (
                   <BarChart
+                    key={timeAxisKey}
                     width={chartWidth}
                     height={CHART_HEIGHT}
                     data={points}
@@ -403,7 +407,7 @@ export default function ExpenseHistogram({
               onKeyDown={onPeriodSelect ? navigatePeriods : undefined}
             >
               <TimelinePoints
-                key={`${effectiveStart}:${effectiveEnd}:${interval}`}
+                key={timeAxisKey}
                 points={points}
                 metric={metric}
                 formatCurrency={formatCurrency}

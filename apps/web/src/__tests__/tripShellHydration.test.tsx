@@ -182,6 +182,11 @@ it.each([
     expect(screen.queryByRole('link', { name: 'tabs.notes' })).toBeNull();
     expect(screen.getByRole('button', { name: 'more' })).toBeEnabled();
     if (authenticated) {
+      expect(document.querySelector('.trip-summary-placeholder > div')).toHaveClass(
+        'max-w-6xl',
+        'px-4',
+        'sm:px-6'
+      );
       const album = screen.getByText('tabs.album');
       expect(album).toBeVisible();
       expect(album).not.toHaveClass('text-transparent');
@@ -404,29 +409,56 @@ it('stops announcing a cached analysis link when superseded or already on screen
   }
 });
 
-it('sizes the budget to the expense column during preview and after navigation', () => {
+it('aligns the budget and its progress bar with the visible pane, including the preview', () => {
   const navigation = vi.spyOn(tripNavigation, 'useTripTabNavigation');
   const idle = { navigate: vi.fn(), pendingHref: undefined };
-  const expenses = '/trips/t1/expenses';
   navigation.mockReturnValue(idle);
   const { view, queryClient, refresh } = renderMemberShell(true, true, 2, 500);
   try {
-    const button = view.container.querySelector('.trip-summary button');
-    const track = screen.getByRole('progressbar').parentElement;
-    expect(button).toHaveClass('max-w-6xl');
-    navigation.mockReturnValue({ ...idle, pendingHref: expenses });
-    refresh();
-    for (const column of [button, track, view.container.querySelector('.page-placeholder')]) {
-      expect(column).toHaveClass('max-w-3xl', 'px-[min(1rem,5vw)]', 'sm:px-6');
+    const check = (width: string, padding: string) => {
+      expect(view.container.querySelector('.trip-summary button')).toHaveClass(
+        width,
+        padding,
+        'sm:px-6',
+        'transition-none'
+      );
+      expect(screen.getByRole('progressbar').parentElement).toHaveClass(
+        width,
+        padding,
+        'sm:px-6',
+        'transition-none'
+      );
+    };
+    check('max-w-4xl', 'px-4');
+    for (const [href, width] of [
+      ['/trips/t1/checklists', 'max-w-3xl'],
+      ['/trips/t1/expenses', 'max-w-3xl'],
+      ['/trips/t1/stats', 'max-w-6xl'],
+      ['/trips/t1/album', 'max-w-5xl'],
+      ['/trips/t1/settlement', 'max-w-6xl'],
+      ['/trips/t1/notes', 'max-w-3xl'],
+      ['/trips/t1', 'max-w-4xl'],
+    ]) {
+      const padding = href.endsWith('/expenses') ? 'px-[min(1rem,5vw)]' : 'px-4';
+      navigation.mockReturnValue({ ...idle, pendingHref: href });
+      refresh();
+      check(width, padding);
+      expect(view.container.querySelector('.page-placeholder')).toHaveClass(
+        width,
+        padding,
+        'sm:px-6'
+      );
+      vi.mocked(usePathname).mockReturnValue(href);
+      navigation.mockReturnValue(idle);
+      refresh();
+      check(width, padding);
     }
-    vi.mocked(usePathname).mockReturnValue(expenses);
-    navigation.mockReturnValue(idle);
+    vi.mocked(usePathname).mockReturnValue('/trips/t1/activity');
     refresh();
-    expect(button).toHaveClass('max-w-3xl');
-    navigation.mockReturnValue({ ...idle, pendingHref: '/trips/t1/settlement' });
+    check('max-w-2xl', 'px-4');
+    vi.mocked(usePathname).mockReturnValue('/trips/t1/settings');
     refresh();
-    expect(button).toHaveClass('max-w-6xl');
-    expect(track).toHaveClass('max-w-6xl');
+    check('max-w-4xl', 'px-4');
   } finally {
     view.unmount();
     queryClient.clear();

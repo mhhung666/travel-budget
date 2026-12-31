@@ -35,6 +35,8 @@ export async function verifyItineraryLedgerBrowser({
     createdAt: new Date(),
   });
   const fixture = await seedItineraryLedger(db, userId, companion, date);
+  await checkBudgetColumns(page, origin, fixture.hashCode);
+  pass('Trip budget summary and progress match the content edges on every pane');
   const run = async (tab, locale, theme, width, height, size, touch) => {
     const messages = JSON.parse(
       await readFile(new URL(`../src/i18n/messages/${locale}.json`, import.meta.url), 'utf8')
@@ -179,6 +181,52 @@ export async function verifyItineraryLedgerBrowser({
   pass(
     'Touch viewport, friend, activity, double submit, quick checklist, immediate notes, delayed trip settings and preloaded splits'
   );
+}
+
+async function checkBudgetColumns(page, origin, hashCode) {
+  const viewport = page.viewportSize();
+  const base = `${origin}/trips/${hashCode}`;
+  const content = page
+    .locator('.trip-space-header + div .container:not(.page-placeholder)')
+    .first();
+  for (const pane of [
+    '',
+    'checklists',
+    'expenses',
+    'stats',
+    'album',
+    'settlement',
+    'notes',
+    'activity',
+    'settings',
+  ]) {
+    await page.goto(pane ? `${base}/${pane}` : base);
+    await page.locator('.trip-summary [role="progressbar"]').waitFor();
+    await content.waitFor();
+    for (const width of [1440, 1280, 1024, 900, 768, 640, 639, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await setTextSize(page, width === 320 ? 200 : 100);
+      const edges = await content.evaluate((pane) => {
+        function bounds(element) {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return [
+            Math.round(rect.left + parseFloat(style.paddingLeft)),
+            Math.round(rect.right - parseFloat(style.paddingRight)),
+          ];
+        }
+        return {
+          pane: bounds(pane),
+          button: bounds(document.querySelector('.trip-summary button')),
+          bar: bounds(document.querySelector('.trip-summary [role="progressbar"]')),
+        };
+      });
+      assert.ok(edges.pane[1] > edges.pane[0]);
+      assert.deepEqual(edges.bar, edges.pane, `Progress on ${pane || 'itinerary'} at ${width}px`);
+      assert.deepEqual(edges.button, edges.pane, `Summary on ${pane || 'itinerary'} at ${width}px`);
+    }
+  }
+  await page.setViewportSize(viewport);
 }
 
 // This isolated page owns one intercept at a time. Drain it after opening

@@ -55,7 +55,7 @@ import {
   type TripSpaceActions,
 } from './TripSpaceContext';
 import { usePersonalBudget } from './usePersonalBudget';
-import { expenseColumn } from './expenseLayout';
+import { tripColumns, tripPaneForPath } from './tripLayout';
 import { tripEstimate } from '../tripCardFormat';
 
 const bottomControlsKey = 'travel-budget:bottom-trip-controls';
@@ -203,18 +203,20 @@ export function TripSpaceShell({
   const summaryRef = useRef<HTMLDivElement>(null);
   const compactAt = useRef(64);
   // Size the summary for the visible pane before the route commits.
-  const visiblePane = pendingHref ?? pathname;
-  const isExpensePane = visiblePane.startsWith(ROUTES.TRIP_EXPENSES(tripId));
-  const summaryColumn = isExpensePane ? expenseColumn : 'container mx-auto max-w-6xl px-4';
+  const visiblePath = pendingHref ?? pathname;
+  const visiblePane = tripPaneForPath(tripId, visiblePath);
+  // Even the reduced-motion duration can hold the old width for the first frame.
+  const summaryColumn = cn(
+    visiblePane ? tripColumns[visiblePane] : 'container mx-auto max-w-6xl px-4',
+    'transition-none'
+  );
   // Two 20px lines plus vertical padding fit without shifting the first row of content.
   const summaryRow = cn(
     summaryColumn,
     'flex min-h-12 w-full items-center justify-between gap-x-3 py-1'
   );
   const isFinancialContext =
-    isExpensePane ||
-    visiblePane.startsWith(ROUTES.TRIP_SETTLEMENT(tripId)) ||
-    visiblePane.startsWith(ROUTES.TRIP_STATS(tripId));
+    visiblePane === 'expenses' || visiblePane === 'settlement' || visiblePane === 'stats';
 
   useEffect(() => {
     // 進出門檻差需大於收合高度，避免短頁在捲動位置被夾回來時反覆切換。
@@ -268,7 +270,7 @@ export function TripSpaceShell({
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [visiblePane]);
+  }, [visiblePath]);
 
   const openAddExpense = addExpenseDialog.openDialog;
   const openBudget = isMember ? budgetDialog.openDialog : undefined;
@@ -349,8 +351,7 @@ export function TripSpaceShell({
   const { total, totalSpent } = budgetProgress;
   // On solo Analysis the headline already includes the share. Budget
   // progress and a second currency still have their own meaning.
-  const hideRepeatedShare =
-    visiblePane === ROUTES.TRIP_STATS(tripId) && memberCount === 1 && estimate?.spent == null;
+  const hideRepeatedShare = visiblePane === 'stats' && memberCount === 1 && estimate?.spent == null;
   const showBudgetSummary =
     !hideRepeatedShare || total !== null || !!trip?.budget?.categories?.length;
   const overBudget = total !== null && totalSpent > total;

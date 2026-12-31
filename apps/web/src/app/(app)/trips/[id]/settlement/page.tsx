@@ -25,6 +25,7 @@ import { exportSettlement, type ExportFormat } from '@/lib/exporters';
 import type { Transaction } from '@/types';
 import type { RecordPaymentInput } from '@/lib/validation';
 import { SettlementSkeleton } from '@/components/skeletons';
+import { tripColumns } from '@/components/trips/space/tripLayout';
 import { usePageLoading } from '@/hooks/usePageLoading';
 import { MONEY_EPSILON } from '@/lib/money';
 import { memberChoices } from '@/lib/memberNames';
@@ -222,7 +223,7 @@ export default function SettlementPage() {
 
   return (
     <TripLedgerProvider value={settlementQuery.data.ledger?.baseCurrency ?? null}>
-      <div className="container mx-auto max-w-6xl py-4 px-4 sm:px-6">
+      <div className={`${tripColumns.settlement} py-4`}>
         <QueryStatus query={reads} />
         {/* 頁首由行程空間殼提供，此列只放匯出 */}
         <div className="mb-4 flex items-center justify-end">

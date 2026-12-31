@@ -355,6 +355,20 @@ export async function verifyWebLedgerBrowser({
   const switchInterval = async (name, count) => {
     await page.getByRole('button', { name, exact: true }).click();
     await eventually(async () => (await dates.count()) === count, `Expected ${count} periods`);
+    await eventually(
+      () =>
+        chart.evaluate((region) => {
+          const left = region.getBoundingClientRect().left;
+          const ticks = region.querySelectorAll(
+            '.recharts-yAxis-tick-labels text, .recharts-yAxis text'
+          );
+          return (
+            ticks.length >= 2 &&
+            Array.from(ticks).every((tick) => tick.getBoundingClientRect().left >= left - 1)
+          );
+        }),
+      `The ${count}-period chart must keep all value labels inside the viewport`
+    );
   };
   await dates.nth(365).waitFor();
   await switchInterval(en.stats.intervalWeek, 53);

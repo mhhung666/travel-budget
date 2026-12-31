@@ -709,6 +709,7 @@ describe('personal statistics dashboard interactions', () => {
     const detailButtons = screen.getAllByRole('button', {
       name: 'advancedInsight.viewDetailsLabel',
     });
+    expect(detailButtons[0]).toHaveClass('h-auto', 'whitespace-normal');
     detailButtons[0].focus();
     await user.keyboard('{Enter}');
     expect(onViewStateChange).toHaveBeenCalledWith({

@@ -8,6 +8,7 @@ import { QueryStatus } from '@/components/common/QueryStatus';
 import { ExportMenu } from '@/components/export';
 import ItineraryExportDialog from '@/components/export/ItineraryExportDialog';
 import { ItinerarySkeleton } from '@/components/skeletons';
+import { tripColumns } from '@/components/trips/space/tripLayout';
 import {
   ItineraryDayCard,
   ItineraryDayNav,
@@ -97,7 +98,7 @@ function ItineraryPageContent() {
       <div
         ref={itineraryContent}
         tabIndex={-1}
-        className="container mx-auto max-w-4xl scroll-mt-[calc(var(--trip-space-header-height,50svh)+4rem)] py-4 px-4 sm:px-6"
+        className={`${tripColumns.itinerary} py-4 scroll-mt-[calc(var(--trip-space-header-height,50svh)+4rem)]`}
       >
         <QueryStatus query={tripQuery} />
         {phase === 'preTrip' && <QueryStatus query={checklistQuery} />}
