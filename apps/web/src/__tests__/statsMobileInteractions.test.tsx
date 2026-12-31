@@ -393,17 +393,23 @@ describe('personal statistics mobile chart controls', () => {
     );
   });
 
-  it('describes overflow only while the current chart exceeds its viewport', () => {
-    let resize: () => void;
-    const disconnect = vi.fn();
+  it('describes overflow only while the plot or date row exceeds its own viewport', async () => {
+    const observers = new Set<() => void>();
+    const resize = () =>
+      act(async () => {
+        observers.forEach((measure) => measure());
+        await new Promise(requestAnimationFrame);
+      });
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(callback: () => void) {
-          resize = callback;
+        constructor(private callback: () => void) {}
+        observe() {
+          observers.add(this.callback);
         }
-        observe() {}
-        disconnect = disconnect;
+        disconnect() {
+          observers.delete(this.callback);
+        }
       }
     );
     const chart = (endDate: string) => (
@@ -418,23 +424,99 @@ describe('personal statistics mobile chart controls', () => {
     );
     const view = render(chart('2026-07-31'));
     const region = screen.getByRole('region', { name: 'expenseHistogram' });
+    const dates = screen.getByRole('region', { name: 'chartData' });
     let width = 320;
     Object.defineProperty(region, 'clientWidth', { get: () => width });
+    Object.defineProperty(dates, 'clientWidth', { get: () => width });
+    Object.defineProperty(dates, 'scrollWidth', {
+      get: () => Math.max(width, dates.childElementCount * 90),
+    });
     expect(region).not.toHaveAttribute('aria-describedby');
-    act(() => resize());
+    await resize();
     expect(screen.getByText('chartScrollHint')).toBeVisible();
     expect(region).toHaveAccessibleDescription('chartScrollHint');
+    expect(dates).toHaveAccessibleDescription('chartDateScrollHint');
     view.rerender(chart('2026-07-03'));
     expect(screen.queryByText('chartScrollHint')).toBeNull();
     expect(region).not.toHaveAttribute('aria-describedby');
+    expect(dates).not.toHaveAttribute('aria-describedby');
     view.rerender(chart('2026-07-31'));
     expect(region).toHaveAccessibleDescription('chartScrollHint');
     width = 31 * 24;
-    act(() => resize());
+    await resize();
     expect(screen.queryByText('chartScrollHint')).toBeNull();
+    expect(dates).toHaveAccessibleDescription('chartDateScrollHint');
+    width = 31 * 90;
+    await resize();
+    expect(dates).not.toHaveAttribute('aria-describedby');
     view.unmount();
-    expect(disconnect).toHaveBeenCalled();
+    expect(observers.size).toBe(0);
   });
+
+  it.each([true, false])(
+    'pages the date row independently of a plot that fits (interactive=%s)',
+    (interactive) => {
+      vi.stubGlobal('ResizeObserver', undefined);
+      const select = vi.fn();
+      const chart = (endDate: string) => (
+        <ExpenseHistogram
+          categoryStats={categoryStats}
+          startDate="2026-07-01"
+          endDate={endDate}
+          formatCurrency={String}
+          locale="en"
+          t={t}
+          onPeriodSelect={interactive ? select : undefined}
+        />
+      );
+      const view = render(chart('2026-07-12'));
+      const plot = screen.getByRole('region', { name: 'expenseHistogram' });
+      const dates = screen.getByRole(interactive ? 'toolbar' : 'region', { name: 'chartData' });
+      Object.defineProperty(plot, 'clientWidth', { value: 360 });
+      Object.defineProperty(dates, 'clientWidth', { value: 360 });
+      let contentWidth = 920;
+      Object.defineProperty(dates, 'scrollWidth', { get: () => contentWidth });
+      fireEvent.resize(window);
+      expect(screen.queryByText('chartScrollHint')).toBeNull();
+      expect(screen.getByText('chartDateScrollHint')).toBeVisible();
+      expect(dates).toHaveAccessibleDescription(
+        interactive ? 'chartDateScrollHint chartKeyboardHint' : 'chartDateScrollHint'
+      );
+      const previous = screen.getByRole('button', { name: 'chartEarlierPeriods' });
+      const next = screen.getByRole('button', { name: 'chartLaterPeriods' });
+      expect(previous).toBeDisabled();
+      expect(next).toBeEnabled();
+      expect(next).toHaveAttribute('aria-controls', dates.id);
+      fireEvent.click(next);
+      expect(dates.scrollLeft).toBeGreaterThan(0);
+      fireEvent.scroll(dates);
+      expect(previous).toBeEnabled();
+      expect(next).toBeEnabled();
+      dates.scrollLeft = contentWidth - dates.clientWidth;
+      fireEvent.scroll(dates);
+      expect(next).toBeDisabled();
+      fireEvent.click(previous);
+      expect(dates.scrollLeft).toBeLessThan(contentWidth - dates.clientWidth);
+      expect(plot.scrollLeft).toBe(0);
+      expect(select).not.toHaveBeenCalled();
+      view.rerender(chart('2026-07-11'));
+      expect(previous).toBeDisabled();
+      expect(dates.scrollLeft).toBe(0);
+      contentWidth = 360;
+      fireEvent.resize(window);
+      expect(screen.queryByText('chartDateScrollHint')).toBeNull();
+      expect(previous).not.toBeInTheDocument();
+      expect(next).not.toBeInTheDocument();
+      // A touch bounce at either edge must not recreate controls for a row that fits.
+      for (const offset of [-12, 12]) {
+        dates.scrollLeft = offset;
+        fireEvent.scroll(dates);
+        expect(screen.queryByText('chartDateScrollHint')).toBeNull();
+      }
+      if (interactive) expect(dates).toHaveAccessibleDescription('chartKeyboardHint');
+      else expect(dates).not.toHaveAttribute('aria-describedby');
+    }
+  );
 
   it('waits for a measurable viewport and sizes the plot even without ResizeObserver', () => {
     vi.stubGlobal('ResizeObserver', undefined);

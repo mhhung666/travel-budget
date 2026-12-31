@@ -346,12 +346,55 @@ export async function verifyWebLedgerBrowser({
     'All-time personal report shows the newest rows without a second loading state and keeps the chart in bounds'
   );
   const viewport = page.viewportSize();
+  const periods = page.getByRole('toolbar', { name: en.stats.chartData });
+  const dates = periods.getByRole('button');
+  // A month of bars fits on desktop, but its date cards need their own controls.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin + '/stats?start=2024-02-01&end=2024-02-29&interval=day&currency=JPY');
+  await dates.nth(28).waitFor();
+  await page.getByText(en.stats.chartDateScrollHint, { exact: true }).waitFor();
+  assert.ok(await chart.evaluate((el) => el.scrollWidth === el.clientWidth));
+  assert.equal(await page.getByText(en.stats.chartScrollHint, { exact: true }).count(), 0);
+  const earlier = page.getByRole('button', { name: en.stats.chartEarlierPeriods });
+  const later = page.getByRole('button', { name: en.stats.chartLaterPeriods });
+  const visibleDates = () =>
+    periods.evaluate((row) => {
+      const bounds = row.getBoundingClientRect();
+      const cards = Array.from(row.children, (card) => card.getBoundingClientRect());
+      return cards.flatMap(({ left, right }, index) => {
+        if (right <= bounds.left + 1 || left >= bounds.right - 1) return [];
+        return [left >= bounds.left - 1 && right <= bounds.right + 1 ? index : 'clipped'];
+      });
+    });
+  assert.ok(await earlier.isDisabled());
+  const firstPage = await visibleDates();
+  assert.ok(firstPage.length > 0 && !firstPage.includes('clipped'));
+  await later.click();
+  await eventually(() => earlier.isEnabled(), 'The date row must advance');
+  const secondPage = await visibleDates();
+  assert.equal(secondPage[0], firstPage.length);
+  assert.ok(!secondPage.includes('clipped'));
+  assert.equal(await periods.locator('[aria-pressed=true]').count(), 0);
+  await earlier.click();
+  await eventually(() => earlier.isDisabled(), 'The date row must return to its start');
+  assert.deepEqual(await visibleDates(), firstPage);
+
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
+  await eventually(async () => {
+    const visible = await visibleDates();
+    return visible.length === 1 && visible[0] === 0;
+  }, 'Large text should give the first date the full width of the narrow row');
+  await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+  await eventually(async () => {
+    const visible = await visibleDates();
+    return visible.length > 1 && !visible.includes('clipped');
+  }, 'Restoring text size should fit multiple whole dates again');
+  pass('Date cards page independently and adapt to text size without clipping or filtering');
+
   // Both intervals overflow at this width. Warm the weekly report before
   // returning to it so remounting a cold placeholder cannot hide stale offsets.
   await page.goto(origin + '/stats?start=2024-01-01&end=2024-12-31&interval=day&currency=JPY');
-  const periods = page.getByRole('toolbar', { name: en.stats.chartData });
-  const dates = periods.getByRole('button');
   const switchInterval = async (name, count) => {
     await page.getByRole('button', { name, exact: true }).click();
     await eventually(async () => (await dates.count()) === count, `Expected ${count} periods`);

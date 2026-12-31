@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, MoveHorizontal, X } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts';
 import {
@@ -14,6 +14,7 @@ import type { CategoryStat, TimeInterval, HistogramDataPoint, StatsTimelineData 
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { HistogramPeriods } from './HistogramPeriods';
 
 type Metric = 'amount' | 'count';
 
@@ -51,25 +52,6 @@ function compactNumber(value: number, locale: string) {
   }).format(value);
 }
 
-function navigatePeriods(event: KeyboardEvent<HTMLDivElement>) {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const button = event.target;
-  if (!(button instanceof HTMLButtonElement)) return;
-  const row = event.currentTarget;
-  const next = {
-    ArrowLeft: button.previousElementSibling,
-    ArrowRight: button.nextElementSibling,
-    Home: row.firstElementChild,
-    End: row.lastElementChild,
-  }[event.key];
-  if (next === undefined) return;
-  event.preventDefault();
-  if (next instanceof HTMLButtonElement) {
-    next.focus({ preventScroll: true });
-    next.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-  }
-}
-
 // Keep keyboard movement local to the row without redrawing the chart or
 // reformatting a year of amounts on every arrow press.
 function TimelinePoints({
@@ -105,7 +87,7 @@ function TimelinePoints({
     );
     if (!onPeriodSelect)
       return (
-        <div key={key} className="shrink-0 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+        <div key={key} className="min-w-0 snap-start rounded-lg bg-muted/50 px-2 py-2 text-sm">
           {detail}
         </div>
       );
@@ -122,7 +104,7 @@ function TimelinePoints({
           onPeriodSelect(selected ? null : { startDate: point.startDate, endDate: point.endDate });
         }}
         className={cn(
-          'min-h-11 shrink-0 scroll-mt-20 scroll-mb-24 rounded-lg border px-3 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+          'min-h-11 min-w-0 snap-start scroll-mt-20 scroll-mb-24 rounded-lg border px-2 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
           selected && 'border-primary bg-primary/10'
         )}
       >
@@ -205,10 +187,7 @@ export default function ExpenseHistogram({
   const minimumChartWidth = points.length * chartPointWidth;
   const hasPoints = points.length > 0;
   const scrollHintId = useId();
-  const keyboardHintId = useId();
-  const showKeyboardHint = onPeriodSelect && points.length > 1;
   const viewport = useRef<HTMLDivElement>(null);
-  const dataViewport = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
   const chartWidth = Math.max(minimumChartWidth, viewportWidth);
   const needsScroll = viewportWidth > 0 && minimumChartWidth > viewportWidth;
@@ -217,7 +196,6 @@ export default function ExpenseHistogram({
   // metric or filtered result, but start each new time axis at its first date.
   useLayoutEffect(() => {
     if (viewport.current) viewport.current.scrollLeft = 0;
-    if (dataViewport.current) dataViewport.current.scrollLeft = 0;
   }, [effectiveStart, effectiveEnd, interval]);
 
   useLayoutEffect(() => {
@@ -397,14 +375,11 @@ export default function ExpenseHistogram({
                 )}
               </div>
             </div>
-            <div
-              ref={dataViewport}
-              className="peer mt-2 flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1"
-              role={onPeriodSelect ? 'toolbar' : 'region'}
-              aria-label={t('chartData')}
-              aria-describedby={showKeyboardHint ? keyboardHintId : undefined}
-              tabIndex={onPeriodSelect ? -1 : 0}
-              onKeyDown={onPeriodSelect ? navigatePeriods : undefined}
+            <HistogramPeriods
+              axisKey={timeAxisKey}
+              count={points.length}
+              interactive={!!onPeriodSelect}
+              t={t}
             >
               <TimelinePoints
                 key={timeAxisKey}
@@ -414,15 +389,7 @@ export default function ExpenseHistogram({
                 selectedKey={selectedKey}
                 onPeriodSelect={onPeriodSelect}
               />
-            </div>
-            {showKeyboardHint && (
-              <p
-                id={keyboardHintId}
-                className="hidden text-sm text-muted-foreground peer-has-[:focus-visible]:block"
-              >
-                {t('chartKeyboardHint')}
-              </p>
-            )}
+            </HistogramPeriods>
             {selectedPeriod && (
               <Button
                 variant="ghost"
