@@ -1,6 +1,7 @@
 'use client';
 
-import { lazy, memo, Suspense, useEffect, useReducer } from 'react';
+import { lazy, memo, Suspense, useEffect, useReducer, useState, type ComponentProps } from 'react';
+import { createPortal } from 'react-dom';
 import { GeoJSON, Marker, useMap } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { useTranslations } from 'next-intl';
@@ -24,25 +25,47 @@ export const LandLayer = memo(function LandLayer() {
   );
 });
 
-function placeIcon(pin: PlacePin, active: boolean) {
-  const cluster = pin.members.length > 1 && !active;
-  const dot = document.createElement('span');
-  dot.className = [
+// Retain the Leaflet icon and its event target across hover and selection.
+// Replacing the dot between mousedown and mouseup can cancel a WebKit click.
+function PlaceMarker({
+  pin,
+  highlighted,
+  ...marker
+}: ComponentProps<typeof Marker> & { pin: PlacePin; highlighted: boolean }) {
+  const [{ host, icon }] = useState(() => {
+    const host = document.createElement('span');
+    const icon = divIcon({
+      html: host,
+      className: 'atlas-pin',
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+    });
+    return { host, icon };
+  });
+  const cluster = pin.members.length > 1 && !highlighted;
+  const classes = [
     'atlas-dot',
     pin.place.planned ? 'is-plan' : '',
-    active ? 'is-selected' : '',
+    highlighted ? 'is-selected' : '',
     cluster ? 'is-group' : '',
   ].join(' ');
-  if (cluster) dot.textContent = String(pin.members.length);
-  if (pin.side !== 'none') {
-    const label = document.createElement('span');
-    label.className = 'atlas-label ' + pin.side;
-    label.style.maxWidth = pin.labelWidth + 'px';
-    label.textContent =
-      pin.place.name + (pin.place.tripIds.length > 1 ? ' ×' + pin.place.tripIds.length : '');
-    dot.appendChild(label);
-  }
-  return divIcon({ html: dot, className: 'atlas-pin', iconSize: [44, 44], iconAnchor: [22, 22] });
+  return (
+    <>
+      <Marker {...marker} icon={icon} />
+      {createPortal(
+        <span className={classes}>
+          {cluster && pin.members.length}
+          {pin.side !== 'none' && (
+            <span className={'atlas-label ' + pin.side} style={{ maxWidth: pin.labelWidth }}>
+              {pin.place.name}
+              {pin.place.tripIds.length > 1 && ' ×' + pin.place.tripIds.length}
+            </span>
+          )}
+        </span>,
+        host
+      )}
+    </>
+  );
 }
 
 export function PlaceMarkers({
@@ -123,18 +146,20 @@ export function PlaceMarkers({
             ? t('nearby', { count: pin.members.length })
             : p.name || t(onSelect ? 'unnamed' : 'public.area');
         return (
-          <Marker
+          <PlaceMarker
             key={p.key + '|' + label}
             title={label}
             alt={label}
             position={[p.lat, p.lon]}
-            icon={placeIcon(pin, active || p.key === hovered)}
+            pin={pin}
+            highlighted={active || p.key === hovered}
             zIndexOffset={active ? 1000 : 0}
             keyboard={!!onSelect || pin.members.length > 1}
             interactive={!!onSelect || pin.members.length > 1}
             eventHandlers={{
               mouseover: () => {
-                if (pin.members.length === 1) onHover?.(p.key);
+                if (pin.members.length === 1 && window.matchMedia?.('(any-hover: hover)').matches)
+                  onHover?.(p.key);
               },
               mouseout: () => onHover?.(),
               keydown: ({ originalEvent, target }) => {
@@ -147,7 +172,11 @@ export function PlaceMarkers({
                 if (!active && pin.members.length > 1 && map.getZoom() < map.getMaxZoom()) {
                   map.fitBounds(
                     pin.members.map((m) => [m.lat, m.lon] as [number, number]),
-                    { padding: [60, 70], maxZoom: Math.min(map.getMaxZoom(), map.getZoom() + 3) }
+                    {
+                      padding: [60, 70],
+                      maxZoom: Math.min(map.getMaxZoom(), map.getZoom() + 3),
+                      animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+                    }
                   );
                   return;
                 }

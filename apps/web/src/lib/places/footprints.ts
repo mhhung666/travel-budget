@@ -150,13 +150,12 @@ function collect(trips: TripWithMembers[], rows: VisitedPlace[]) {
   }
   // MongoDB groups do not preserve the itinerary order. Keep each trip's
   // daily stops in sequence, including the first anchor of a regional pin.
-  records.sort(
-    (a, b) =>
-      a.tripId.localeCompare(b.tripId) ||
-      (a.dayNumber ?? 0) - (b.dayNumber ?? 0) ||
-      Number(a.source === 'activity') - Number(b.source === 'activity') ||
-      a.place.id.localeCompare(b.place.id)
-  );
+  const byDay = (a: Observation | ReviewItem, b: Observation | ReviewItem) =>
+    a.tripId.localeCompare(b.tripId) ||
+    (a.dayNumber ?? 0) - (b.dayNumber ?? 0) ||
+    Number(a.source === 'activity') - Number(b.source === 'activity');
+  records.sort((a, b) => byDay(a, b) || a.place.id.localeCompare(b.place.id));
+  review.sort(byDay);
   return { records, review };
 }
 

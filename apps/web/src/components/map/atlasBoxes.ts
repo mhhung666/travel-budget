@@ -9,7 +9,8 @@ export function overlap(a: AtlasBox, b: AtlasBox) {
 }
 export function controlBoxes(w: number, h: number): AtlasBox[] {
   return [
-    { x: 34, y: 80, w: 68, h: 154 }, // zoom + fit all (incl. larger touch targets)
+    // On a narrow map the fit button moves to the reserved top-right corner.
+    w <= 440 ? { x: 34, y: 53, w: 68, h: 104 } : { x: 34, y: 80, w: 68, h: 154 },
     { x: w - 33, y: 34, w: 66, h: 68 },
     { x: w / 2, y: 28, w: Math.min(240, w - 128), h: 42 },
     { x: 59, y: h - 16, w: 118, h: 32 },

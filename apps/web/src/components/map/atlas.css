@@ -213,6 +213,16 @@
   border-radius: 10px;
   box-shadow: 0 2px 8px #09292210;
 }
+/* On a narrow atlas keep the space under the zoom buttons available for
+   regional labels. The photos map uses this corner for its basemap switch. */
+.travel-atlas.atlas-regions {
+  container-type: inline-size;
+}
+@container (max-width: 440px) {
+  .travel-atlas.atlas-regions .atlas-fit {
+    inset: 10px 10px auto auto;
+  }
+}
 .travel-atlas .atlas-fit:focus-visible,
 .travel-atlas .atlas-pin:focus-visible {
   outline: 3px solid var(--dot);

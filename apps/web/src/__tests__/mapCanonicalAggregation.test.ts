@@ -117,11 +117,12 @@ it('does not combine same labels or colocated OSM objects, and discards stale gr
 });
 it('keeps malformed legacy names in the review queue without breaking search', () => {
   const bad = resolveLocation({ ...bangkok, name: 7 })!;
-  const data = [visits(bad, [1])];
+  const data = [visits(bad, [2]), visits(bad, [1])];
   const trips = [trip('a', bad)];
   expect(footprints(trips, data, opts).past.review).toMatchObject([
     { source: 'destination', reason: 'invalid', name: '' },
-    { source: 'day', reason: 'invalid', name: '' },
+    { source: 'day', dayNumber: 1, reason: 'invalid', name: '' },
+    { source: 'day', dayNumber: 2, reason: 'invalid', name: '' },
   ]);
   expect(footprints(trips, data, { ...opts, search: '曼谷' }).past.review).toHaveLength(0);
 });

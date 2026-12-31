@@ -86,6 +86,7 @@ export function referenceLabels({
   localities?: CanonicalPlace[];
 }) {
   const taken = controlBoxes(width, height);
+  const anchors = zoom < 7 ? countries.map(project) : [];
   const labels: AtlasLabel[] = [];
   const drawn = new Map<string, AtlasBox[]>();
   function reserve(name: string, box: AtlasBox) {
@@ -128,8 +129,18 @@ export function referenceLabels({
     // Keep Hong Kong east and Macao west of a shared marker. At the
     // viewport edge, wide province names may need to clear the zoom stack too.
     const sar = p.id === 'HK' || p.id === 'MO';
-    const offsets =
-      p.level === 'country' || p.level === 'admin1'
+    // At world scale even a short shift can put a country on the wrong
+    // side of a neighbour. Omit a label when its own anchor has no room.
+    const country = p.level === 'country' && !sar;
+    const offsets = country
+      ? [
+          [0, 0],
+          [0, 8],
+          [0, -8],
+          [pad, 0],
+          [-pad, 0],
+        ]
+      : sar || p.level === 'admin1'
         ? [
             [0, 0],
             ...(sar
@@ -145,6 +156,7 @@ export function referenceLabels({
             [-shift * pad, 0],
             [shift * pad, 28],
             [-shift * pad, 28],
+            [0, 40],
             [0, 55],
             [0, -55],
             [shift * pad, 54],
@@ -157,14 +169,23 @@ export function referenceLabels({
             [0, 20],
             [0, -20],
           ];
-    for (const [dx, dy] of offsets) {
+    for (const [shiftX, dy] of offsets) {
+      // A long region name may extend off-screen even while its geographic
+      // anchor is visible. Keep the whole label within the viewport.
+      const dx =
+        p.level === 'admin1' && !shiftX
+          ? Math.min(width - w / 2 - 4, Math.max(w / 2 + 4, x)) - x
+          : shiftX;
       const box = { x: x + dx, y: y + dy, w, h };
       if (
         box.x < w / 2 + 3 ||
         box.x + w / 2 > width - 3 ||
         box.y < h / 2 + 3 ||
         box.y + h / 2 > height - 3 ||
-        taken.some((b) => overlap(b, box))
+        taken.some((b) => overlap(b, box)) ||
+        (country &&
+          (dx || dy) &&
+          anchors.some((a) => (box.x - a.x) ** 2 + (box.y - a.y) ** 2 < dx ** 2 + dy ** 2 - 1))
       )
         continue;
       labels.push({

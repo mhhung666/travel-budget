@@ -144,7 +144,8 @@ function FitBounds({
         );
       else
         map.fitBounds(new LatLngBounds(coords), {
-          padding: [38, 52],
+          // Keep each 44px touch target clear of the two corner controls.
+          padding: [enabled && map.getSize().x <= 440 ? 76 : 38, 52],
           maxZoom: singleTrip ? 10 : 6,
           animate: false,
         });
@@ -158,7 +159,7 @@ function FitBounds({
     observer?.observe(map.getContainer());
     return () => observer?.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, key, singleTrip]);
+  }, [map, key, singleTrip, enabled]);
   return clear ? (
     <button
       type="button"
@@ -422,7 +423,9 @@ export default function TripMapCanvas({
         [85.05, 180],
       ]}
       scrollWheelZoom
-      className="travel-atlas h-full w-full"
+      className={
+        isPhotos ? 'travel-atlas h-full w-full' : 'travel-atlas atlas-regions h-full w-full'
+      }
     >
       {isPhotos && detailed ? (
         <BasemapLayers key={String(isDark)} isDark={isDark} onFail={onDetailUnavailable} />

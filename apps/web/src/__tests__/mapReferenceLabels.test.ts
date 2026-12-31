@@ -63,6 +63,9 @@ it.each([
   [364, 304, 5.75],
   [330, 245, 5.5],
   [364, 303, 6, 23.48, 112.33],
+  [334, 254, 6, 23.48, 112.33],
+  [294, 204, 5.5, 23.48, 112.33],
+  [349, 218, 5.75, 23.48, 112.33],
   [349, 270, 6, 23.45, 112.35],
 ])('keeps the southern China labels apart on %i × %i', (w, h, z, lat?, lon?) => {
   const { pins, labels, reserved } = layout(w, h, z, lat, lon);
@@ -90,6 +93,14 @@ it('progresses through country, region, city, and named locality zooms', () => {
   expect(regional.some((l) => l.level === 'locality')).toBe(false);
   const town = layout(950, 520, 9, 36.65, 137.87).labels;
   expect(town.find((l) => l.id === 'jp:20485')?.name).toBe('白馬村');
+});
+it('does not swap north and south labels to clear mobile controls', () => {
+  for (const zoom of [3, 3.25, 3.5, 3.75, 4, 4.25]) {
+    const { labels } = layout(364, 302, zoom, 25.76, 120.19);
+    const north = labels.find((p) => p.id === 'KP');
+    const south = labels.find((p) => p.id === 'KR');
+    if (north && south) expect(north.y).toBeLessThan(south.y);
+  }
 });
 it('uses only the area containing the center for the breadcrumb', () => {
   expect(centerRegion(23.13, 113.27, names, 'zh')).toBe('中國 · 廣東省');

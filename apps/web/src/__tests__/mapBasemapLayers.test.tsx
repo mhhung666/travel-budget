@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import type { DivIcon } from 'leaflet';
+import { PlaceMarkers } from '@/components/map/AtlasLayers';
 import TripMapCanvas from '@/components/map/TripMapCanvas';
 import { basemapFor, TILE_ERROR_THRESHOLD } from '@/components/map/basemaps';
 
@@ -13,6 +15,7 @@ interface TileProps {
 }
 
 const tiles: TileProps[] = [];
+const icons: DivIcon[] = [];
 
 vi.mock('react-leaflet', () => ({
   MapContainer: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
@@ -20,11 +23,19 @@ vi.mock('react-leaflet', () => ({
     tiles.push(props);
     return null;
   },
-  Marker: () => null,
+  Marker: ({ icon }: { icon: DivIcon }) => {
+    icons.push(icon);
+    return null;
+  },
   GeoJSON: () => <div data-testid="land" />,
   Polyline: () => null,
   Tooltip: () => null,
   useMap: () => ({
+    on: () => {},
+    off: () => {},
+    whenReady: () => {},
+    getSize: () => ({ x: 360, y: 300 }),
+    latLngToContainerPoint: () => ({ x: 180, y: 150 }),
     invalidateSize: () => {},
     getContainer: () => document.createElement('div'),
     setView: () => {},
@@ -37,6 +48,7 @@ vi.mock('@/components/map/CountriesLayer', () => ({ default: () => null }));
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 
 beforeEach(() => {
+  icons.length = 0;
   tiles.length = 0;
 });
 afterEach(cleanup);
@@ -58,6 +70,33 @@ function failTiles(pick: (layers: TileProps[]) => TileProps): TileProps[] {
   }
   return layers;
 }
+
+it('keeps the pin and its label as stable click targets when a pointer highlights a place', () => {
+  const places = [
+    {
+      key: 'hk',
+      lat: 22.32,
+      lon: 114.17,
+      countryCode: 'HK',
+      planned: false,
+      tripIds: ['a'],
+      name: '香港',
+    },
+  ];
+  const { rerender } = render(<PlaceMarkers places={places} />);
+  const icon = icons.at(-1)!;
+  const pin = icon.createIcon();
+  const dot = pin.querySelector('.atlas-dot');
+  const label = pin.querySelector('.atlas-label');
+  expect(label).toHaveTextContent('香港');
+  rerender(<PlaceMarkers places={places} hovered="hk" />);
+  expect(icons.at(-1)).toBe(icon);
+  expect(pin.querySelector('.atlas-dot')).toBe(dot);
+  expect(dot).toHaveClass('is-selected');
+  expect(pin.querySelector('.atlas-label')).toBe(label);
+  rerender(<PlaceMarkers places={places} />);
+  expect(dot).not.toHaveClass('is-selected');
+});
 
 it('uses only local contours until street detail is requested', () => {
   const { getByTestId, rerender } = render(<TripMapCanvas mode="flights" />);
