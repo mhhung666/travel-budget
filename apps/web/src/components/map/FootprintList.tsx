@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   ChevronDown,
@@ -29,6 +29,7 @@ import {
 import type { TripWithMembers } from '@/types';
 import {
   FootprintDetails,
+  dayLabel,
   kindMessage,
   ReviewQueue,
   TripLink,
@@ -219,10 +220,8 @@ function Filters({
                 <ol className="space-y-1.5">
                   {legs.map(({ from, to }) => (
                     <li key={from.stay.end}>
-                      {t('placeDays', { days: String(from.stay.end) })}{' '}
-                      {label(from.stay.place, locale)} →{' '}
-                      {t('placeDays', { days: String(to.stay.start) })}{' '}
-                      {label(to.stay.place, locale)}
+                      {dayLabel(t, from.stay.end)} {label(from.stay.place, locale)} →{' '}
+                      {dayLabel(t, to.stay.start)} {label(to.stay.place, locale)}
                     </li>
                   ))}
                 </ol>
@@ -244,6 +243,19 @@ function grouped(places: FootprintPin[], key: (p: FootprintPin) => string) {
     groups.set(id, rows);
   }
   return [...groups.entries()];
+}
+
+// Scroll just the list. Scrolling the button into view can leave its newly
+// expanded stays below the sheet or push the map itself off the screen.
+function revealDetails(block?: HTMLElement | null) {
+  const panel = block?.closest<HTMLElement>('#map-list');
+  if (!block || !panel) return;
+  const frame = panel.getBoundingClientRect();
+  const item = block.getBoundingClientRect();
+  const top = item.top - frame.top - 8;
+  const bottom = item.bottom - frame.bottom + 8;
+  if (top < 0) panel.scrollTop += top;
+  else if (bottom > 0) panel.scrollTop += Math.min(top, bottom);
 }
 
 export default function FootprintList(props: ListProps) {
@@ -270,11 +282,27 @@ export default function FootprintList(props: ListProps) {
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const groups = grouped(places, (p) => p.countryCode);
   const selection = selectedKeys.join('|');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!selection) return;
     const row = list.current?.querySelector<HTMLElement>('[data-active="true"]');
-    row?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    revealDetails(row?.parentElement);
   }, [selection]);
+  useEffect(() => {
+    const panel = list.current;
+    if (!panel || !places.length) return;
+    // A native details toggle does not bubble. Wait for the timeline to mount
+    // its days before measuring, and keep the map stationary.
+    function onToggle(event: Event) {
+      const block = event.target;
+      if (block instanceof HTMLDetailsElement && block.open) {
+        requestAnimationFrame(() => {
+          if (block.open) revealDetails(block);
+        });
+      }
+    }
+    panel.addEventListener('toggle', onToggle, true);
+    return () => panel.removeEventListener('toggle', onToggle, true);
+  }, [places.length]);
   const count = (rows: FootprintPin[]) =>
     t('groupCount', {
       trips: new Set(rows.flatMap((p) => p.tripIds)).size,
@@ -311,7 +339,10 @@ export default function FootprintList(props: ListProps) {
           onClick={() => onSelect(open ? [] : [pin.key])}
         >
           {!flag ? (
-            <MapPin aria-hidden className="size-4 shrink-0 text-primary" />
+            <MapPin
+              aria-hidden
+              className="size-4 shrink-0 text-primary [@container(max-width:18rem)]:hidden"
+            />
           ) : (
             <span aria-hidden>{countryCodeToFlag(pin.countryCode)}</span>
           )}
@@ -395,7 +426,11 @@ export default function FootprintList(props: ListProps) {
             aria-hidden
           />
         </button>
-        {show && <div className="ml-2 space-y-0.5 border-l pl-1.5">{content()}</div>}
+        {show && (
+          <div className="ml-2 space-y-0.5 border-l pl-1.5 [@container(max-width:18rem)]:ml-0 [@container(max-width:18rem)]:pl-[6px]">
+            {content()}
+          </div>
+        )}
       </div>
     );
   }
@@ -425,7 +460,7 @@ export default function FootprintList(props: ListProps) {
   return (
     <section
       ref={list}
-      className="min-w-0 space-y-2.5 p-3 [overflow-wrap:anywhere] lg:p-4"
+      className="min-w-0 space-y-2.5 p-3 [overflow-wrap:anywhere] lg:p-4 [@container(max-width:18rem)]:p-[10px]"
       aria-label={t('overviewTitle')}
     >
       <div aria-live="polite" aria-atomic="true" className="space-y-1.5">

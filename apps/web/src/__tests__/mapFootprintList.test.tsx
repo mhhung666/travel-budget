@@ -87,6 +87,26 @@ it('shows the place once for a city-state and uses the only known date', () => {
   expect(screen.getAllByText('Singapore')).toHaveLength(1);
   expect(screen.getByText('2025-09-10')).toBeVisible();
 });
+it('keeps stays in the visible sheet when the selected button is at the bottom', () => {
+  const props = setup();
+  const view = (selectedKeys: string[]) => (
+    <div id="map-list">
+      <FootprintList {...props} selectedKeys={selectedKeys} />
+    </div>
+  );
+  const { container, rerender } = render(view([]));
+  const panel = container.querySelector<HTMLElement>('#map-list')!;
+  const card = panel.querySelector<HTMLElement>('[data-place]')!.parentElement!;
+  panel.getBoundingClientRect = () => new DOMRect(0, 400, 360, 270);
+  card.getBoundingClientRect = () => new DOMRect(0, 610, 320, 190);
+  rerender(view([props.scope.places[0].key]));
+  expect(panel.scrollTop).toBe(138);
+  rerender(view([]));
+  card.getBoundingClientRect = () => new DOMRect(0, 455, 320, 500);
+  rerender(view([props.scope.places[0].key]));
+  expect(panel.scrollTop).toBe(185);
+});
+
 it('provides a path back to unlocated trips', async () => {
   const user = userEvent.setup();
   render(<FootprintList {...setup()} selectedKeys={[]} />);

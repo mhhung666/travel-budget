@@ -37,14 +37,14 @@ export function MapToolbar({
   const t = useTranslations('map');
   const active = layers.find((item) => item.mode === mode);
   return (
-    <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 pb-3 sm:gap-3">
+    <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 pb-3 sm:gap-3">
       <div className="flex max-w-full flex-wrap items-center rounded-xl bg-muted p-0.5">
         {(['footprints', 'planned'] as const).map((id) => (
           <Button
             key={id}
             size="sm"
             variant={mode === id ? 'default' : 'ghost'}
-            className="h-10 min-w-11 rounded-[10px] px-2 text-[13px] shadow-none sm:px-4 sm:text-sm"
+            className="h-10 min-w-11 rounded-[10px] px-2 text-[0.8125rem] shadow-none max-[360px]:px-1 sm:px-4 sm:text-sm"
             onClick={() => changeMode(id)}
             aria-pressed={mode === id}
           >
@@ -53,7 +53,7 @@ export function MapToolbar({
         ))}
       </div>
       <MapYear years={years} year={year} onChange={changeYear} />
-      <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

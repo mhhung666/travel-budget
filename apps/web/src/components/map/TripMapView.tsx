@@ -12,7 +12,7 @@ import { QueryStatus } from '@/components/common/QueryStatus';
 import { MapSkeleton, MapCanvasSkeleton } from './MapSkeleton';
 import { needsInitialPlaceholder, combineReadStates, type ReadState } from '@/lib/queryReadState';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -55,7 +55,7 @@ function MapLayout({
 }) {
   const online = useOnlineStatus();
   return (
-    <div className="container mx-auto px-3 pt-2 pb-8 sm:px-5 sm:pt-4 lg:flex lg:h-[calc(100dvh-6rem)] lg:min-h-[480px] lg:flex-col lg:overflow-hidden lg:pb-4">
+    <div className="container mx-auto flex min-h-[calc(100dvh-8.625rem-max(env(safe-area-inset-top),var(--offline-inset,0px))-env(safe-area-inset-bottom))] flex-col px-3 pt-2 pb-1 sm:px-5 sm:pt-4 md:min-h-[calc(100dvh-6.125rem-max(env(safe-area-inset-top),var(--offline-inset,0px)))] lg:pb-4">
       {toolbar}
       <QueryStatus query={query}>{children}</QueryStatus>
       {needsInitialPlaceholder(query, online) && <MapSkeleton step="loadingLayer" />}
@@ -83,7 +83,9 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const [filters, setFilters] = useState<RailFilters>(defaultFilters);
   const [hovered, setHovered] = useState<string>();
   const [sheet, setSheet] = useState(true);
+  const listPanel = useRef<HTMLDivElement>(null);
   const chooseMode = (next: MapMode | null) => {
+    if (listPanel.current) listPanel.current.scrollTop = 0;
     setDetail('off');
     setSelectedKeys([]);
     setSelectedFlightKey(null);
@@ -289,6 +291,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           years={years}
           changeMode={chooseMode}
           changeYear={(year) => {
+            if (listPanel.current) listPanel.current.scrollTop = 0;
             setSelectedYear(year);
             setFilters(defaultFilters);
             setHovered(undefined);
@@ -301,9 +304,11 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
         />
       }
     >
+      {/* A definite flex basis keeps a long list from sizing the map. Allow
+          the page to grow when enlarged text wraps the toolbar. */}
       <div
         className={
-          'grid min-h-0 gap-2 max-lg:h-[max(490px,calc(100dvh-13rem-env(safe-area-inset-bottom)))] lg:flex-1 lg:gap-4 lg:grid-rows-1 ' +
+          'grid min-h-0 flex-[1_0_max(360px,20rem)] gap-2 lg:min-h-[380px] lg:gap-4 lg:grid-rows-1 ' +
           (sheet
             ? 'max-lg:grid-rows-[minmax(186px,48%)_minmax(0,1fr)] '
             : 'max-lg:grid-rows-[minmax(186px,1fr)_auto] ') +
@@ -312,22 +317,28 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             : 'lg:grid-cols-[minmax(0,1fr)_316px] xl:grid-cols-[minmax(0,1fr)_340px]')
         }
       >
-        <aside className="order-2 flex min-h-0 min-w-0 flex-col overflow-hidden rounded-t-2xl border bg-card shadow-sm [overflow-wrap:anywhere] lg:rounded-2xl">
+        <aside className="order-2 flex min-h-0 min-w-0 flex-col overflow-hidden rounded-t-2xl border bg-card shadow-sm [container-type:inline-size] [overflow-wrap:anywhere] lg:rounded-2xl">
           <button
             type="button"
             aria-expanded={sheet}
             aria-controls="map-list"
             onClick={() => setSheet(!sheet)}
-            className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:hidden"
+            className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b px-[min(1rem,4vw)] text-left text-sm font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:hidden"
           >
             <span>{activeMeta?.title ?? t('overviewTitle')}</span>
-            <span aria-hidden className="h-1 w-10 rounded-full bg-muted-foreground/40" />
+            <span
+              aria-hidden
+              className="h-1 w-10 rounded-full bg-muted-foreground/40 [@container(max-width:18rem)]:hidden"
+            />
             <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              {t(sheet ? 'hideList' : 'showList')}
+              <span className="[@container(max-width:18rem)]:sr-only">
+                {t(sheet ? 'hideList' : 'showList')}
+              </span>
               {sheet ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
             </span>
           </button>
           <div
+            ref={listPanel}
             id="map-list"
             className={
               'min-h-0 flex-1 overflow-y-auto overscroll-contain ' + (sheet ? '' : 'max-lg:hidden')

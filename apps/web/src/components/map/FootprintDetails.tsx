@@ -54,9 +54,15 @@ export function TripLink({ trip }: { trip: TripWithMembers }) {
   );
 }
 
+export function dayLabel(t: ReturnType<typeof useTranslations<'map'>>, start: number, end = start) {
+  return t('placeDays', {
+    count: end - start + 1,
+    days: start === end ? String(start) : start + '–' + end,
+  });
+}
+
 function stayLabel(stay: Stay, t: ReturnType<typeof useTranslations<'map'>>) {
-  const days = stay.start === stay.end ? String(stay.start) : stay.start + '–' + stay.end;
-  return [stay.primary && t('mainDestination'), t('placeDays', { days })]
+  return [stay.primary && t('mainDestination'), dayLabel(t, stay.start, stay.end)]
     .filter(Boolean)
     .join(' · ');
 }
@@ -79,7 +85,7 @@ export function FootprintDetails({
       (b.start_date ?? b.end_date ?? '').localeCompare(a.start_date ?? a.end_date ?? '')
     );
   return (
-    <div className="mx-1 mb-2 rounded-xl border bg-background px-3 pb-1">
+    <div className="mx-1 mb-2 rounded-xl border bg-background px-3 pb-1 [@container(max-width:18rem)]:px-[8px]">
       {related.length > 1 && (
         <p className="pt-2 text-xs font-medium text-primary">
           {t(pin.planned ? 'tripCount' : 'revisited', { count: related.length })}
@@ -151,13 +157,11 @@ export function FootprintDetails({
                   <summary className="min-h-11 cursor-pointer content-center text-xs font-semibold text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring">
                     {t('timeline')}
                   </summary>
-                  <ol className="mb-1 ml-1 space-y-1 border-l pl-3 text-xs">
+                  <ol className="mb-1 ml-1 space-y-1.5 border-l pl-3 text-xs">
                     {opened.has(trip.id) &&
                       timeline.map((r) => (
-                        <li key={r.dayNumber} className="flex flex-wrap gap-x-2 py-1">
-                          <span className="text-muted-foreground">
-                            {t('placeDays', { days: String(r.dayNumber) })}
-                          </span>
+                        <li key={r.dayNumber} className="flex flex-wrap gap-x-2">
+                          <span className="text-muted-foreground">{dayLabel(t, r.dayNumber!)}</span>
                           <span
                             className={places.has(r.place.id) ? 'font-semibold text-primary' : ''}
                           >
@@ -205,7 +209,7 @@ export function ReviewQueue({ items, trips }: { items: ReviewItem[]; trips: Trip
                         item.source === 'destination'
                           ? t('mainDestination')
                           : item.dayNumber
-                            ? t('placeDays', { days: String(item.dayNumber) })
+                            ? dayLabel(t, item.dayNumber)
                             : '',
                         item.source === 'activity' && t('activityPin'),
                         t(

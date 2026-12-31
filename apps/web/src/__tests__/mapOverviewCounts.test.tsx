@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import TripMapView from '@/components/map/TripMapView';
 import zh from '@/i18n/messages/zh.json';
+import en from '@/i18n/messages/en.json';
 import type { TripWithMembers } from '@/types';
 
 vi.unmock('next-intl');
@@ -112,6 +113,23 @@ it('shows Bangkok as one city, two stays, four days plus one distinct airport da
     await user.click(screen.getByRole('button', { name: '所有地點' }));
   }
 });
+it('formats an English stay range, individual days and singular totals without ICU errors', async () => {
+  const user = userEvent.setup();
+  visited.mockReturnValue({ data: [row(bangkok, [1, 2, 3]), row(airport, [4])] });
+  const onError = vi.fn();
+  render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Taipei" onError={onError}>
+      <TripMapView trips={[trip]} loading={false} error="" />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getByText('1 trip · 1 city · 2 stays')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /Bangkok.*1 trip · 3 days/ }));
+  expect(screen.getByText(/Days 1–3/)).toBeVisible();
+  await user.click(screen.getByText(en.map.timeline));
+  expect(await screen.findByText('Day 4')).toBeVisible();
+  expect(onError).not.toHaveBeenCalled();
+});
+
 it('retains distinct visits, identical trip names, undated plans and cross-year labels', async () => {
   const user = userEvent.setup();
   const trips = [
