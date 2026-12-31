@@ -38,7 +38,7 @@ export async function verifyItineraryLedgerBrowser({
   await checkBudgetColumns(page, origin, fixture.hashCode);
   pass('Trip budget summary and progress match the content edges on every pane');
   await checkMemberShortcut(page, origin, fixture.hashCode);
-  pass('The members shortcut clears the sticky navigation on desktop, short and mobile screens');
+  pass('The members shortcut shows and focuses the heading, then Tab reaches the invitation');
   const run = async (tab, locale, theme, width, height, size, touch) => {
     const messages = JSON.parse(
       await readFile(new URL(`../src/i18n/messages/${locale}.json`, import.meta.url), 'utf8')
@@ -243,22 +243,36 @@ async function checkMemberShortcut(page, origin, hashCode) {
     await page.setViewportSize({ width, height });
     await page.goto(base);
     await page.locator('.trip-summary [role="progressbar"]').waitFor();
-    await page.locator('a[href$="/settings#members"]').press('Enter');
+    const shortcut = page.locator('a[href$="/settings#members"]');
+    await shortcut.press('Enter');
     await page.waitForURL(`${base}/settings#members`);
     const members = page.locator('#members');
-    await members.waitFor();
-    const gap = await members.evaluate(async (section) => {
-      // The compact trip header can resize after the initial scroll.
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      const bars = [...document.querySelectorAll('.app-header, .trip-space-header')];
-      const bottom = Math.max(
-        ...bars.map((el) =>
-          getComputedStyle(el).position === 'sticky' ? el.getBoundingClientRect().bottom : 0
-        )
-      );
-      return section.getBoundingClientRect().top - bottom;
-    });
-    assert.ok(gap >= 0, `Members overlap the header by ${-gap}px at ${width} × ${height}`);
+    const focusedTitle = members.locator('h3:focus');
+    await focusedTitle.waitFor();
+    const gap = () =>
+      members.evaluate(async (section) => {
+        // The compact trip header can resize after the initial scroll.
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const bars = [...document.querySelectorAll('.app-header, .trip-space-header')];
+        const bottom = Math.max(
+          ...bars.map((el) =>
+            getComputedStyle(el).position === 'sticky' ? el.getBoundingClientRect().bottom : 0
+          )
+        );
+        return section.getBoundingClientRect().top - bottom;
+      });
+    assert.ok((await gap()) >= 0, `Members overlap the header at ${width} × ${height}`);
+    await page.keyboard.press('Tab');
+    assert.ok(
+      await members
+        .getByRole('button', { name: 'Invite members', exact: true })
+        .evaluate((button) => button === document.activeElement)
+    );
+    // A second jump from settings itself must also transfer focus.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await shortcut.press('Enter');
+    await focusedTitle.waitFor();
+    assert.ok((await gap()) >= 0, 'Repeat navigation must reveal the members section');
   }
   await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: null });

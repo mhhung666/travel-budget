@@ -55,6 +55,7 @@ import {
   type TripSpaceActions,
 } from './TripSpaceContext';
 import { usePersonalBudget } from './usePersonalBudget';
+import { focusTripMembers } from './memberAnchor';
 import { tripColumns, tripPaneForPath } from './tripLayout';
 import { tripEstimate } from '../tripCardFormat';
 
@@ -513,6 +514,12 @@ export function TripSpaceShell({
                     <Link
                       href={ROUTES.TRIP_MEMBERS(tripId)}
                       prefetch={false}
+                      onNavigate={(event) => {
+                        // A fragment-only navigation does not remount the settings page.
+                        if (pathname !== ROUTES.TRIP_SETTINGS(tripId)) return;
+                        if (window.location.hash === '#members') event.preventDefault();
+                        focusTripMembers();
+                      }}
                       aria-label={membersLabel}
                       title={membersLabel}
                       className="trip-members-link inline-flex min-h-11 min-w-12 items-center justify-center gap-1 rounded-full px-1 text-sm font-medium tabular-nums hover:bg-muted"

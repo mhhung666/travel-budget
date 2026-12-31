@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ShareCode } from '@/components/trips/ShareCode';
 import TripMembers from '@/components/trips/detail/TripMembers';
 import TripDangerZone from '@/components/trips/detail/TripDangerZone';
@@ -12,9 +13,42 @@ vi.mock('@/lib/productEvents', () => ({ trackProductEvent: mocks.trackProductEve
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+it.each(['', '#members'])(
+  'only moves focus on arrival at the members shortcut (%s)',
+  async (hash) => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', ROUTES.TRIP_SETTINGS('test') + hash);
+    const section = () => (
+      <div id="members">
+        <TripMembers
+          tripHashCode="invite123"
+          currentUser={{ id: 'me' } as User}
+          members={[]}
+          isCurrentUserAdmin={false}
+          onAddVirtualMember={vi.fn()}
+          onRemoveMember={vi.fn()}
+          onToggleAdmin={vi.fn()}
+          onCopyInviteLink={vi.fn()}
+        />
+      </div>
+    );
+    const view = render(section());
+    const title = screen.getByRole('heading', { level: 3, name: 'title' });
+    expect(title.tabIndex).toBe(-1);
+    if (hash) expect(title).toHaveFocus();
+    else expect(document.body).toHaveFocus();
+    await user.tab();
+    const invite = screen.getByRole('button', { name: 'invite' });
+    expect(invite).toHaveFocus();
+    view.rerender(section());
+    expect(invite).toHaveFocus();
+  }
+);
 
 it.each([true, false])(
   'offers a single invitation entry and preserves permissions for admin=%s',

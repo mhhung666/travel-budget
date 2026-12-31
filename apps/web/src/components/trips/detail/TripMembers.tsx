@@ -1,14 +1,15 @@
 'use client';
 
 import { ShareCode } from '../ShareCode';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ChevronDown, UserPlus, Users, Shield, UserMinus, ShieldCheck, Link } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Member, User } from '@/types';
 import { memberChoices } from '@/lib/memberNames';
+import { focusTripMembers } from '../space/memberAnchor';
 
 import { AddFriendButton } from '@/components/friends';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -45,6 +46,16 @@ export default function TripMembers({
   const [invite, setInvite] = useState(false);
   const [share, setShare] = useState(false);
   const actionsId = useId();
+
+  // A cold settings page may still be a skeleton when the router handles the
+  // fragment. Only act on arrival, never on subsequent member list refreshes.
+  useEffect(() => {
+    if (window.location.hash !== '#members') return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.matches('a[href$="#members"]')) return;
+    focusTripMembers();
+  }, []);
+
   const choices = memberChoices(members);
   const actionStyle =
     'h-auto min-h-11 min-w-0 justify-start gap-2 whitespace-normal px-3 text-left [overflow-wrap:anywhere]';
@@ -53,7 +64,12 @@ export default function TripMembers({
     <Card>
       <CardHeader className="p-4 sm:p-6 pb-2 sm:pb-4">
         <div className="flex items-center gap-2">
-          <CardTitle className="text-lg font-semibold">{tMember('title')}</CardTitle>
+          <h3
+            tabIndex={-1}
+            className="rounded-sm text-lg font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          >
+            {tMember('title')}
+          </h3>
           <Badge variant="secondary" className="px-2 py-0.5 min-w-[1.5rem] justify-center">
             {members.length}
           </Badge>
