@@ -115,6 +115,16 @@ it('does not combine same labels or colocated OSM objects, and discards stale gr
   expect(model.past.review).toMatchObject([{ name: 'unknown', tripId: 'a', dayNumber: 2 }]);
   expect(model.records.every((r) => r.place.name === 'San José')).toBe(true);
 });
+it('keeps malformed legacy names in the review queue without breaking search', () => {
+  const bad = resolveLocation({ ...bangkok, name: 7 })!;
+  const data = [visits(bad, [1])];
+  const trips = [trip('a', bad)];
+  expect(footprints(trips, data, opts).past.review).toMatchObject([
+    { source: 'destination', reason: 'invalid', name: '' },
+    { source: 'day', reason: 'invalid', name: '' },
+  ]);
+  expect(footprints(trips, data, { ...opts, search: '曼谷' }).past.review).toHaveLength(0);
+});
 it('sorts by most recent trip, most days, and name, and supports region and city aliases', () => {
   const trips = [trip('a', null), trip('b', null, '2024-01-01')];
   const data = [visits(spot('成都市', 30.67, 104.06, 'CN'), [1]), visits(bangkok, [1, 2, 3], 'b')];
@@ -127,6 +137,21 @@ it('sorts by most recent trip, most days, and name, and supports region and city
     expect(
       footprints(trips, data, { ...opts, search: query }).past.places.map((p) => p.name)
     ).toEqual(['成都市']);
+});
+
+it('keeps regional stops and their anchor stable when the database returns groups out of order', () => {
+  const first = spot('灣仔', 22.28, 114.17, 'CN');
+  const last = spot('元朗', 22.44, 114.02, 'CN');
+  const trips = [trip('a', null)];
+  for (const rows of [
+    [visits(last, [3]), visits(first, [2, 1])],
+    [visits(first, [1, 2]), visits(last, [3])],
+  ]) {
+    const { past } = footprints(trips, rows, opts);
+    expect(past.places).toHaveLength(1);
+    expect(past.places[0]).toMatchObject({ lat: first.lat, lon: first.lon });
+    expect(past.places[0].records.map((r) => r.dayNumber)).toEqual([1, 2, 3]);
+  }
 });
 
 it('links distinct regions only on adjacent days of a single selected trip', () => {

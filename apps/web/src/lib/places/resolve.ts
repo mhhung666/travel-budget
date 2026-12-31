@@ -156,12 +156,33 @@ function make(
     },
   };
 }
-function terms(point: Location) {
-  return [point.name, ...Object.values(point.names ?? {}), point.picker?.original]
-    .filter((n): n is string => typeof n === 'string' && !!n.trim())
-    .map(normalize);
-}
 const matches = (names: string[]) => new Set(names.flatMap((name) => index.get(name) ?? []));
+
+function terms(point: Location) {
+  const name = normalize(point.name);
+  const translations = Object.values(point.names ?? {})
+    .filter(Boolean)
+    .map(normalize);
+  if (point.picker) {
+    return [
+      name,
+      ...translations,
+      ...(point.picker.original ? [normalize(point.picker.original)] : []),
+    ];
+  }
+  // The old picker stored address.city as the short name, but namedetails
+  // described the actual feature. Only prefer that feature when it has one
+  // unambiguous identity and the short name denotes its documented parent.
+  const translated = matches(translations);
+  const [subject] = translated;
+  if (
+    translated.size === 1 &&
+    subject?.cityId &&
+    index.get(name)?.some((parent) => parent.id === subject.cityId)
+  )
+    return translations;
+  return [name, ...translations];
+}
 function regionMatches(candidate: Candidate, region?: string) {
   return (
     !region ||
@@ -180,8 +201,22 @@ export function placeMetadata(point: Location): Resolution {
     !point.name.trim()
   )
     return review('invalid');
-  const located = regionAt(point.lat, point.lon);
   const picker = point.picker;
+  if (
+    (point.names != null &&
+      (typeof point.names !== 'object' ||
+        Array.isArray(point.names) ||
+        Object.values(point.names).some((n) => typeof n !== 'string'))) ||
+    (picker != null &&
+      (typeof picker !== 'object' ||
+        typeof picker.osm !== 'string' ||
+        !/^(node|way|relation):[1-9]\d{0,17}$/.test(picker.osm) ||
+        typeof picker.kind !== 'string' ||
+        !picker.kind.trim() ||
+        Object.values(picker).some((s) => s != null && typeof s !== 'string')))
+  )
+    return review('invalid');
+  const located = regionAt(point.lat, point.lon);
   const provided = typeof point.country_code === 'string' ? point.country_code.toUpperCase() : '';
   const names = terms(point);
   const choices = [...matches(names)];
@@ -261,7 +296,7 @@ export function placeMetadata(point: Location): Resolution {
   if (!picker) return review(choices.length ? 'conflict' : 'unresolved');
   // An explicit new pick outside the gazetteer stays its own OSM object.
   // Never accept a client-supplied canonical id, parent id, or hierarchy.
-  if (!/^(node|way|relation):[1-9]\d{0,17}$/.test(picker.osm) || !kind) return review('invalid');
+  if (!kind) return review('invalid');
   const identity = {
     id: 'osm:' + picker.osm,
     name: point.names?.zh || point.name,

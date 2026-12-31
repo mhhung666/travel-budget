@@ -56,6 +56,34 @@ describe('place identity at the write boundary', () => {
       if (name === '素万那普国际机场') expect(place?.name).toBe('素萬那普國際機場');
     }
   );
+  it('distinguishes an old picker’s city field from unambiguous labels of its child', () => {
+    const hk = point('香港', 22.28, 114.17, 'CN');
+    const wanChai = { ...hk, names: { en: 'Wan Chai', zh: '灣仔' } };
+    expect(placeMetadata(wanChai).place).toMatchObject({
+      id: 'hk:wan-chai',
+      city: { name: '香港' },
+    });
+    expect(
+      placeMetadata({ ...point('常滑市', 34.86, 136.81, 'JP'), names: { jp: '中部国際空港' } })
+        .place?.id
+    ).toBe('iata:NGO');
+    expect(placeMetadata({ ...wanChai, lat: 22.44, lon: 114.02 })).toEqual({
+      placeReview: 'conflict',
+    });
+    expect(placeMetadata({ ...hk, names: { zh: '灣仔', en: 'Hong Kong' } })).toEqual({
+      placeReview: 'ambiguous',
+    });
+    expect(placeMetadata({ ...hk, names: { zh: 42 } } as unknown as Location)).toEqual({
+      placeReview: 'invalid',
+    });
+    expect(
+      placeMetadata({
+        ...hk,
+        picker: { osm: 'way:72', kind: 'cafe', city: 12 },
+      } as unknown as Location)
+    ).toEqual({ placeReview: 'invalid' });
+  });
+
   it('requires more than equivalent coordinates, names, or an untrusted id', () => {
     const known = point('曼谷', 13.75, 100.5, 'TH');
     expect(placeMetadata({ ...known, name: 'unlisted' })).toEqual({ placeReview: 'unresolved' });
