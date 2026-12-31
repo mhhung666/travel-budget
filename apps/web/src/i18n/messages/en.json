@@ -1848,6 +1848,7 @@
     "countMetric": "Count",
     "interval": "Time interval",
     "chartData": "Chart data points",
+    "chartKeyboardHint": "Use the left and right arrows to move, Home or End to jump to the first or last period, Enter or Space to toggle the filter, and Tab to leave the row.",
     "clearChartFilter": "Clear chart filter",
     "dimensionItem": "Items",
     "itemHint": "Expenses with the same name and category are grouped together. Up to 20 items are shown.",

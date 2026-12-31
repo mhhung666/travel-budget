@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { BarChart3, MoveHorizontal, X } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts';
 import {
@@ -40,11 +40,96 @@ interface ExpenseHistogramProps {
 type ChartPoint = HistogramDataPoint;
 const CHART_HEIGHT = 320;
 
+function periodKey(period: Pick<ChartPoint, 'startDate' | 'endDate'>) {
+  return `${period.startDate}:${period.endDate}`;
+}
+
 function compactNumber(value: number, locale: string) {
   return new Intl.NumberFormat(locale, {
     notation: value >= 1000 ? 'compact' : 'standard',
     maximumFractionDigits: 1,
   }).format(value);
+}
+
+function navigatePeriods(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const button = event.target;
+  if (!(button instanceof HTMLButtonElement)) return;
+  const row = event.currentTarget;
+  const next = {
+    ArrowLeft: button.previousElementSibling,
+    ArrowRight: button.nextElementSibling,
+    Home: row.firstElementChild,
+    End: row.lastElementChild,
+  }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  if (next instanceof HTMLButtonElement) {
+    next.focus({ preventScroll: true });
+    next.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
+}
+
+// Keep keyboard movement local to the row without redrawing the chart or
+// reformatting a year of amounts on every arrow press.
+function TimelinePoints({
+  points,
+  metric,
+  formatCurrency,
+  selectedKey,
+  onPeriodSelect,
+}: Pick<ExpenseHistogramProps, 'formatCurrency' | 'onPeriodSelect'> & {
+  points: ChartPoint[];
+  metric: Metric;
+  selectedKey?: string;
+}) {
+  const [lastFocused, setLastFocused] = useState<string>();
+  const entry = lastFocused ?? selectedKey;
+  const tabStop = entry
+    ? Math.max(
+        0,
+        points.findIndex((point) => periodKey(point) === entry)
+      )
+    : 0;
+  const labels = useMemo(
+    () => points.map((point) => (metric === 'amount' ? formatCurrency(point.amount) : point.count)),
+    [points, metric, formatCurrency]
+  );
+  return points.map((point, index) => {
+    const key = periodKey(point);
+    const detail = (
+      <>
+        <span className="block font-medium">{point.period}</span>
+        <span className="text-muted-foreground">{labels[index]}</span>
+      </>
+    );
+    if (!onPeriodSelect)
+      return (
+        <div key={key} className="shrink-0 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+          {detail}
+        </div>
+      );
+    const selected = selectedKey === key;
+    return (
+      <button
+        type="button"
+        key={key}
+        aria-pressed={selected}
+        tabIndex={index === tabStop ? 0 : -1}
+        onFocus={() => setLastFocused(key)}
+        onClick={() => {
+          setLastFocused(key);
+          onPeriodSelect(selected ? null : { startDate: point.startDate, endDate: point.endDate });
+        }}
+        className={cn(
+          'min-h-11 shrink-0 scroll-mt-20 scroll-mb-24 rounded-lg border px-3 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+          selected && 'border-primary bg-primary/10'
+        )}
+      >
+        {detail}
+      </button>
+    );
+  });
 }
 
 export default function ExpenseHistogram({
@@ -111,14 +196,14 @@ export default function ExpenseHistogram({
     ).dataPoints;
   }, [categoryStats, timeline, interval, effectiveStart, effectiveEnd, locale]);
 
-  const selectedKey = selectedPeriod
-    ? `${selectedPeriod.startDate}:${selectedPeriod.endDate}`
-    : undefined;
+  const selectedKey = selectedPeriod ? periodKey(selectedPeriod) : undefined;
   const valueKey = metric === 'amount' ? 'amount' : 'count';
   const chartPointWidth = 24;
   const minimumChartWidth = points.length * chartPointWidth;
   const hasPoints = points.length > 0;
   const scrollHintId = useId();
+  const keyboardHintId = useId();
+  const showKeyboardHint = onPeriodSelect && points.length > 1;
   const viewport = useRef<HTMLDivElement>(null);
   const dataViewport = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
@@ -295,9 +380,9 @@ export default function ExpenseHistogram({
                     <Bar dataKey={valueKey} radius={[5, 5, 0, 0]} maxBarSize={20}>
                       {points.map((point) => (
                         <Cell
-                          key={`${point.startDate}:${point.endDate}`}
+                          key={periodKey(point)}
                           fill={
-                            selectedKey === `${point.startDate}:${point.endDate}`
+                            selectedKey === periodKey(point)
                               ? 'hsl(var(--foreground))'
                               : 'hsl(var(--primary))'
                           }
@@ -310,48 +395,30 @@ export default function ExpenseHistogram({
             </div>
             <div
               ref={dataViewport}
-              className="mt-2 flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1"
-              role="region"
+              className="peer mt-2 flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1"
+              role={onPeriodSelect ? 'toolbar' : 'region'}
               aria-label={t('chartData')}
-              tabIndex={0}
+              aria-describedby={showKeyboardHint ? keyboardHintId : undefined}
+              tabIndex={onPeriodSelect ? -1 : 0}
+              onKeyDown={onPeriodSelect ? navigatePeriods : undefined}
             >
-              {points.map((point) => {
-                const selected = selectedKey === `${point.startDate}:${point.endDate}`;
-                const detail = (
-                  <>
-                    <span className="block font-medium">{point.period}</span>
-                    <span className="text-muted-foreground">
-                      {metric === 'amount' ? formatCurrency(point.amount) : point.count}
-                    </span>
-                  </>
-                );
-                const key = `${point.startDate}:${point.endDate}`;
-                if (!onPeriodSelect)
-                  return (
-                    <div key={key} className="shrink-0 rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                      {detail}
-                    </div>
-                  );
-                return (
-                  <button
-                    type="button"
-                    key={key}
-                    aria-pressed={selected}
-                    onClick={() =>
-                      onPeriodSelect(
-                        selected ? null : { startDate: point.startDate, endDate: point.endDate }
-                      )
-                    }
-                    className={cn(
-                      'min-h-11 shrink-0 rounded-lg border px-3 text-left text-xs',
-                      selected && 'border-primary bg-primary/10'
-                    )}
-                  >
-                    {detail}
-                  </button>
-                );
-              })}
+              <TimelinePoints
+                key={`${effectiveStart}:${effectiveEnd}:${interval}`}
+                points={points}
+                metric={metric}
+                formatCurrency={formatCurrency}
+                selectedKey={selectedKey}
+                onPeriodSelect={onPeriodSelect}
+              />
             </div>
+            {showKeyboardHint && (
+              <p
+                id={keyboardHintId}
+                className="hidden text-sm text-muted-foreground peer-has-[:focus-visible]:block"
+              >
+                {t('chartKeyboardHint')}
+              </p>
+            )}
             {selectedPeriod && (
               <Button
                 variant="ghost"

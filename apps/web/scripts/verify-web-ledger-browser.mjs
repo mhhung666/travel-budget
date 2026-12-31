@@ -346,6 +346,52 @@ export async function verifyWebLedgerBrowser({
     'All-time personal report shows the newest rows without a second loading state and keeps the chart in bounds'
   );
   const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Both intervals overflow at this width. Warm the weekly report before
+  // returning to it so remounting a cold placeholder cannot hide stale offsets.
+  await page.goto(origin + '/stats?start=2024-01-01&end=2024-12-31&interval=day&currency=JPY');
+  const periods = page.getByRole('toolbar', { name: en.stats.chartData });
+  const dates = periods.getByRole('button');
+  const switchInterval = async (name, count) => {
+    await page.getByRole('button', { name, exact: true }).click();
+    await eventually(async () => (await dates.count()) === count, `Expected ${count} periods`);
+  };
+  await dates.nth(365).waitFor();
+  await switchInterval(en.stats.intervalWeek, 53);
+  await switchInterval(en.stats.intervalDay, 366);
+  await dates.first().press('End');
+  const focused = (locator) => locator.evaluate((el) => el === document.activeElement);
+  assert.ok(await focused(dates.last()));
+  await page.getByText(en.stats.chartKeyboardHint, { exact: true }).waitFor();
+  await page.keyboard.press('Tab');
+  assert.ok(
+    await focused(page.getByRole('button', { name: en.stats.dimensionCategory, exact: true }))
+  );
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await focused(dates.last()));
+  assert.ok(await periods.evaluate((row) => row.scrollLeft > 0));
+  await chart.evaluate((region) => (region.scrollLeft = 280));
+  assert.ok(await chart.evaluate((region) => region.scrollLeft > 0));
+  await switchInterval(en.stats.intervalWeek, 53);
+  for (const region of [chart, periods]) {
+    assert.ok(
+      await region.evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollLeft === 0)
+    );
+  }
+  const insight = page
+    .getByRole('region', { name: en.stats.travelInsights })
+    .getByRole('button')
+    .first();
+  await insight.press('Enter');
+  assert.ok(await focused(page.getByRole('heading', { name: en.stats.filteredExpenses })));
+  await page.keyboard.press('Tab');
+  assert.ok(await focused(page.getByRole('combobox', { name: en.stats.expenseSort })));
+  await page.getByRole('button', { name: en.stats.clearFilters, exact: true }).first().click();
+  assert.ok(await focused(insight));
+  pass(
+    'Keyboard navigation, cached chart offsets and expense detail focus on a narrow leap-year report'
+  );
+
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(origin + '/settings#display-currency');
   await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));

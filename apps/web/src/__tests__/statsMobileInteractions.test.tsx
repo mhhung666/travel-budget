@@ -178,6 +178,83 @@ const serverTimeline: StatsTimelineData = {
 };
 
 describe('personal statistics mobile chart controls', () => {
+  it('visits the whole year in one Tab stop and only filters on activation', async () => {
+    const user = userEvent.setup();
+    const onPeriodSelect = vi.fn();
+    const chart = (startDate: string) => (
+      <>
+        <ExpenseHistogram
+          categoryStats={categoryStats}
+          startDate={startDate}
+          endDate="2026-12-31"
+          interval="day"
+          formatCurrency={String}
+          locale="en"
+          t={t}
+          onPeriodSelect={onPeriodSelect}
+        />
+        <button type="button">Next filter</button>
+      </>
+    );
+    const { rerender } = render(chart('2026-01-01'));
+    const plot = screen.getByRole('region', { name: 'expenseHistogram' });
+    const row = screen.getByRole('toolbar', { name: 'chartData' });
+    expect(row).toHaveAccessibleDescription('chartKeyboardHint');
+    const dates = row.querySelectorAll('button');
+    expect(dates).toHaveLength(365);
+    expect(Array.from(dates).filter((date) => date.tabIndex === 0)).toEqual([dates[0]]);
+
+    plot.focus();
+    await user.tab();
+    expect(dates[0]).toHaveFocus();
+    await user.keyboard('{ArrowLeft}{ArrowRight}');
+    expect(dates[1]).toHaveFocus();
+    await user.keyboard('{End}{ArrowRight}');
+    expect(dates[364]).toHaveFocus();
+    await user.tab();
+    expect(screen.getByText('Next filter')).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(dates[364]).toHaveFocus();
+    await user.keyboard('{Home}{ArrowRight}{ArrowLeft}');
+    expect(dates[0]).toHaveFocus();
+    expect(onPeriodSelect).not.toHaveBeenCalled();
+    await user.keyboard('{End}{Enter}');
+    expect(onPeriodSelect).toHaveBeenCalledWith({ startDate: '2026-12-31', endDate: '2026-12-31' });
+
+    rerender(chart('2026-12-01'));
+    const month = screen.getByRole('toolbar', { name: 'chartData' });
+    expect(month.querySelectorAll('button[tabindex="0"]')).toHaveLength(1);
+    expect(month.firstElementChild).toHaveAttribute('tabindex', '0');
+  });
+
+  it('starts on a bookmarked date and keeps the last focused button across refreshes', async () => {
+    const user = userEvent.setup();
+    const onPeriodSelect = vi.fn();
+    const props = {
+      startDate: '2026-07-01',
+      endDate: '2026-07-02',
+      selectedPeriod: { startDate: '2026-07-02', endDate: '2026-07-02' },
+      timeline: serverTimeline,
+      formatCurrency: String,
+      locale: 'en',
+      t,
+      onPeriodSelect,
+    };
+    const { rerender } = render(<ExpenseHistogram {...props} />);
+    const row = screen.getByRole('toolbar', { name: 'chartData' });
+    const [first, second] = row.querySelectorAll('button');
+    expect(second).toHaveAttribute('tabindex', '0');
+    expect(second).toHaveAttribute('aria-pressed', 'true');
+    second.focus();
+    await user.keyboard(' ');
+    expect(onPeriodSelect).toHaveBeenLastCalledWith(null);
+    await user.click(first);
+    rerender(<ExpenseHistogram {...props} timeline={{ ...serverTimeline }} metric="count" />);
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(second).toHaveAttribute('tabindex', '-1');
+  });
+
   it('resets both scroll positions only when the displayed dates or interval change', () => {
     const props = {
       startDate: '2026-07-01',

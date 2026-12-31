@@ -1844,6 +1844,7 @@
     "countMetric": "筆數",
     "interval": "時間粒度",
     "chartData": "圖表資料點",
+    "chartKeyboardHint": "用左右方向鍵移動，Home 或 End 跳到首尾。按 Enter 或空白鍵切換篩選，Tab 離開日期列。",
     "clearChartFilter": "清除圖表篩選",
     "dimensionItem": "消費項目",
     "itemHint": "同類別、同名稱的支出合併顯示，最多列出前 20 項。",
