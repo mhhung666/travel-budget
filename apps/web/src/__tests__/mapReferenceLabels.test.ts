@@ -1,0 +1,101 @@
+import { expect, it } from 'vitest';
+import { CRS, latLng } from 'leaflet';
+import { layoutMapPins, type MapPlace } from '@travel-budget/companion';
+import { referenceLabels, centerRegion } from '@/components/map/referenceLabels';
+import { controlBoxes, overlap } from '@/components/map/atlasBoxes';
+import { resolveLocation } from '@/lib/places/resolve';
+
+const names = new Intl.DisplayNames('zh-TW', { type: 'region', style: 'short' });
+const points: MapPlace[] = [
+  {
+    key: 'a',
+    lat: 22.32,
+    lon: 114.17,
+    name: '香港',
+    countryCode: 'HK',
+    planned: false,
+    tripIds: ['1'],
+  },
+  {
+    key: 'b',
+    lat: 22.16,
+    lon: 113.55,
+    name: '澳門',
+    countryCode: 'MO',
+    planned: false,
+    tripIds: ['2'],
+  },
+  {
+    key: 'c',
+    lat: 24.78,
+    lon: 110.49,
+    name: '桂林市',
+    countryCode: 'CN',
+    planned: false,
+    tripIds: ['3'],
+  },
+];
+function layout(width: number, height: number, zoom: number, lat = 23.4, lon = 111.5) {
+  const center = CRS.EPSG3857.latLngToPoint(latLng(lat, lon), zoom);
+  function project(p: { lat: number; lon: number }) {
+    const pt = CRS.EPSG3857.latLngToPoint(latLng(p.lat, p.lon), zoom);
+    return { x: pt.x - center.x + width / 2, y: pt.y - center.y + height / 2 };
+  }
+  const reserved = controlBoxes(width, height);
+  const pins = layoutMapPins(points, project, width, height, undefined, reserved);
+  const localities = [
+    resolveLocation({ name: '白馬村', lat: 36.69, lon: 137.86, country_code: 'JP' })!.place!,
+  ];
+  const labels = referenceLabels({
+    zoom,
+    width,
+    height,
+    locale: 'zh',
+    names,
+    pins,
+    project,
+    localities,
+  });
+  return { pins, labels, reserved };
+}
+it.each([
+  [1050, 700, 6.75],
+  [364, 304, 5.75],
+  [330, 245, 5.5],
+  [364, 303, 6, 23.48, 112.33],
+  [349, 270, 6, 23.45, 112.35],
+])('keeps the southern China labels apart on %i × %i', (w, h, z, lat?, lon?) => {
+  const { pins, labels, reserved } = layout(w, h, z, lat, lon);
+  const titles = [
+    ...labels.map((l) => l.name),
+    ...pins.filter((p) => p.side !== 'none').map((p) => p.place.name),
+  ];
+  for (const title of ['廣西壯族自治區', '廣東省', '香港', '澳門']) expect(titles).toContain(title);
+  const boxes = [...reserved, ...pins.map((p) => ({ x: p.x, y: p.y, w: 38, h: 38 }))];
+  for (const l of labels) {
+    expect(
+      boxes.some((box) => overlap(l, box)),
+      l.name
+    ).toBe(false);
+    boxes.push(l);
+  }
+});
+it('progresses through country, region, city, and named locality zooms', () => {
+  const world = layout(1080, 720, 2.75).labels;
+  expect(world.length).toBeGreaterThan(0);
+  expect(world.every((l) => l.level === 'country')).toBe(true);
+  const regional = layout(1060, 700, 6.5).labels;
+  expect(regional.some((l) => l.level === 'city')).toBe(true);
+  expect(regional.some((l) => l.level === 'admin1')).toBe(true);
+  expect(regional.some((l) => l.level === 'locality')).toBe(false);
+  const town = layout(950, 520, 9, 36.65, 137.87).labels;
+  expect(town.find((l) => l.id === 'jp:20485')?.name).toBe('白馬村');
+});
+it('uses only the area containing the center for the breadcrumb', () => {
+  expect(centerRegion(23.13, 113.27, names, 'zh')).toBe('中國 · 廣東省');
+  expect(centerRegion(22.32, 114.17, names, 'zh')).toBe('香港');
+  expect(centerRegion(22.19, 113.54, names, 'zh')).toBe('澳門');
+  const alternate = { of: () => '中國大陸', resolvedOptions: () => names.resolvedOptions() };
+  expect(centerRegion(23.13, 113.27, alternate, 'zh')).toBe('中國 · 廣東省');
+  expect(centerRegion(0, 0, names, 'zh')).toBe('');
+});

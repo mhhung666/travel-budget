@@ -2560,6 +2560,9 @@
     }
   },
   "map": {
+    "fitMap": "Fit all places",
+    "mapCenter": "Map center",
+    "mapWorld": "World map",
     "searchPlaces": "Search cities, regions or trips",
     "sortPlaces": "Sort by",
     "recent": "Most recent",

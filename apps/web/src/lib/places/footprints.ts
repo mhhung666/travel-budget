@@ -54,7 +54,10 @@ export interface FootprintScope {
   days: number;
 }
 export function regionLabel(code: string, names: Intl.DisplayNames | null) {
-  return /^[A-Z]{2}$/.test(code) ? (names?.of(code) ?? code) : code;
+  if (!names || !/^[A-Z]{2}$/.test(code)) return code;
+  const name = names.of(code) ?? code;
+  // WebKit's zh-TW short form can differ from the city index and other engines.
+  return code === 'CN' && name === '中國大陸' ? '中國' : name;
 }
 export function label(ref: PlaceRef, locale: string) {
   return ref.names[locale] || ref.name;

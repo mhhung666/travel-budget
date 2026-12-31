@@ -1,12 +1,15 @@
 'use client';
 
-import { memo, useEffect, useReducer } from 'react';
+import { lazy, memo, Suspense, useEffect, useReducer } from 'react';
 import { GeoJSON, Marker, useMap } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { useTranslations } from 'next-intl';
 import { land } from '@travel-budget/companion/land';
 import { layoutMapPins, type MapPlace, type PlacePin } from '@travel-budget/companion';
 
+import { controlBoxes } from './atlasBoxes';
+import type { CanonicalPlace } from '@/types/common/location';
+const ReferenceLayer = lazy(() => import('./ReferenceLayer'));
 const geography = { type: 'MultiPolygon' as const, coordinates: land };
 const attribution = '<a href="https://www.naturalearthdata.com/">Natural Earth</a>';
 export const LandLayer = memo(function LandLayer() {
@@ -44,12 +47,14 @@ function placeIcon(pin: PlacePin, active: boolean) {
 
 export function PlaceMarkers({
   places,
+  localities,
   hovered,
   onHover,
   selected,
   onSelect,
 }: {
   places: MapPlace[];
+  localities?: CanonicalPlace[];
   hovered?: string;
   onHover?: (key?: string) => void;
   selected?: string;
@@ -70,12 +75,23 @@ export function PlaceMarkers({
   const lat = target?.lat,
     lon = target?.lon;
   useEffect(() => {
-    if (lat !== undefined && lon !== undefined)
-      map.flyTo([lat, lon], Math.max(map.getZoom(), 7), {
-        duration: 0.48,
-        animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-      });
-  }, [map, lat, lon]);
+    if (lat === undefined || lon === undefined) return;
+    // Separate adjacent city and airport pins when focusing from the list.
+    // Leave colocated points selectable through the cluster at maximum zoom.
+    let zoom = Math.max(map.getZoom(), 7);
+    const origin = map.project([lat, lon], 7);
+    for (const point of places) {
+      if (point.key === selected) continue;
+      const other = map.project([point.lat, point.lon], 7);
+      const gap = Math.max(Math.abs(origin.x - other.x), Math.abs(origin.y - other.y));
+      if (gap < 48)
+        zoom = Math.max(zoom, gap ? 7 + Math.ceil(Math.log2(48 / gap)) : map.getMaxZoom());
+    }
+    map.flyTo([lat, lon], Math.min(map.getMaxZoom(), zoom), {
+      duration: 0.48,
+      animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    });
+  }, [map, lat, lon, selected, places]);
   const { x: w, y: h } = map.getSize();
   if (!w || !h) return null;
   const pins = layoutMapPins(
@@ -84,13 +100,20 @@ export function PlaceMarkers({
     w,
     h,
     hovered ?? selected,
-    [
-      { x: 30, y: 54, w: 56, h: 104 },
-      { x: w - 61, y: h - 9, w: 122, h: 18 },
-    ]
+    onSelect
+      ? controlBoxes(w, h)
+      : [
+          { x: 30, y: 54, w: 56, h: 104 },
+          { x: w - 61, y: h - 9, w: 122, h: 18 },
+        ]
   );
   return (
     <>
+      {onSelect && (
+        <Suspense fallback={null}>
+          <ReferenceLayer pins={pins} localities={localities ?? []} />
+        </Suspense>
+      )}
       {pins.map((pin) => {
         const p = pin.place;
 
@@ -110,8 +133,16 @@ export function PlaceMarkers({
             keyboard={!!onSelect || pin.members.length > 1}
             interactive={!!onSelect || pin.members.length > 1}
             eventHandlers={{
-              mouseover: () => onHover?.(p.key),
+              mouseover: () => {
+                if (pin.members.length === 1) onHover?.(p.key);
+              },
               mouseout: () => onHover?.(),
+              keydown: ({ originalEvent, target }) => {
+                if (originalEvent.key !== 'Enter' && originalEvent.key !== ' ') return;
+                originalEvent.preventDefault();
+                originalEvent.stopPropagation();
+                if (!originalEvent.repeat) target.fire('click');
+              },
               click: () => {
                 if (!active && pin.members.length > 1 && map.getZoom() < map.getMaxZoom()) {
                   map.fitBounds(

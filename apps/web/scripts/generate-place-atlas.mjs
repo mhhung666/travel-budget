@@ -17,6 +17,12 @@ async function source(file, hash, url = base + file) {
   return data;
 }
 
+const countries = JSON.parse(
+  await source(
+    'ne_50m_admin_0_countries.geojson',
+    '3e458fc036ad0a66411f2c1e6cac49c5d7bfb81cb1123bc513b22511a2b7fdeb'
+  )
+).features;
 const admins = JSON.parse(
   await source(
     'ne_10m_admin_1_states_provinces.geojson',
@@ -159,6 +165,18 @@ for (const [feature] of gml.matchAll(/<gml:featureMember>[\s\S]*?<\/gml:featureM
   });
 }
 
+const anchors = countries
+  .map((f) => f.properties)
+  .filter((p) => /^[A-Z]{2}$/.test(p.ISO_A2_EH))
+  .map((p) => ({
+    code: p.ISO_A2_EH,
+    lat: rounded(p.LABEL_Y),
+    lon: rounded(p.LABEL_X),
+    zoom: p.MIN_LABEL,
+    rank: p.LABELRANK,
+  }))
+  .sort((a, b) => a.rank - b.rank || a.zoom - b.zoom)
+  .filter((item, i, all) => all.findIndex((c) => c.code === item.code) === i);
 const labels = cities
   .map((f) => f.properties)
   .filter((p) => ['CN', 'JP', 'TH', 'TW', 'HK', 'MO'].includes(p.ISO_A2))
@@ -185,6 +203,7 @@ if (
   throw Error('Incomplete atlas');
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 for (const [file, items] of [
+  ['countries', anchors],
   ['admin1', regions],
   ['cities', labels],
 ]) {

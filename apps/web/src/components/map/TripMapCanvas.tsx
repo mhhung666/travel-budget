@@ -1,9 +1,13 @@
 'use client';
 
-import { useEffect, useState, useMemo, Suspense, lazy } from 'react';
+import { LocateFixed } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import type { CanonicalPlace } from '@/types/common/location';
+import { useRef, useEffect, useState, useMemo, Suspense, lazy } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import {
+  DomEvent,
   LatLngBounds,
   divIcon,
   type Marker as LeafletMarker,
@@ -28,6 +32,7 @@ export type MapMode = 'footprints' | 'planned' | 'flights' | 'heat' | 'countries
 interface TripMapCanvasProps {
   mode?: MapMode;
   places?: MapPlace[];
+  localities?: CanonicalPlace[];
   hoveredPlace?: string;
   onHoverPlace?: (key?: string) => void;
   selectedPlace?: string;
@@ -100,10 +105,26 @@ function BasemapLayers({ isDark, onFail }: { isDark: boolean; onFail?: () => voi
 }
 
 /** 初次載入時把視野框到所有點；座標變動時重框。 */
-function FitBounds({ coords }: { coords: [number, number][] }) {
+function FitBounds({
+  coords,
+  clear,
+}: {
+  coords: [number, number][];
+  clear?: (keys: string[]) => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const t = useTranslations('map');
+  const reset = useRef<() => void>(() => {});
+  const enabled = !!clear;
+  useEffect(() => {
+    if (button.current) DomEvent.disableClickPropagation(button.current);
+  }, [enabled]);
   const map = useMap();
   // 以座標字串為依賴，避免每次 render 都重框。
-  const key = coords.map((c) => c.join(',')).join('|');
+  const key = coords
+    .map((c) => c.join(','))
+    .sort()
+    .join('|');
   useEffect(() => {
     map.attributionControl?.setPrefix(false);
     const fit = () => {
@@ -119,13 +140,32 @@ function FitBounds({ coords }: { coords: [number, number][] }) {
       else
         map.fitBounds(new LatLngBounds(coords), { padding: [38, 52], maxZoom: 6, animate: false });
     };
+    reset.current = fit;
     fit();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => map.invalidateSize({ pan: false }));
     observer?.observe(map.getContainer());
     return () => observer?.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, key]);
-  return null;
+  return clear ? (
+    <button
+      type="button"
+      ref={button}
+      title={t('fitMap')}
+      aria-label={t('fitMap')}
+      className="atlas-fit"
+      onClick={() => {
+        clear([]);
+        map.stop();
+        reset.current();
+      }}
+    >
+      <LocateFixed className="size-4" aria-hidden />
+    </button>
+  ) : null;
 }
 
 /** 飛行航線圖的機場點：實心小圓（用主線色），tooltip 顯示 IATA + 城市。 */
@@ -292,6 +332,7 @@ export default function TripMapCanvas({
   mode = 'footprints',
   places,
   selectedPlace,
+  localities,
   hoveredPlace,
   onHoverPlace,
   onSelectPlaces,
@@ -356,7 +397,7 @@ export default function TripMapCanvas({
       center={[20, 0]}
       zoom={2}
       minZoom={0}
-      maxZoom={isPhotos ? 18 : 9}
+      maxZoom={isPhotos ? 18 : onSelectPlaces ? 11 : 9}
       zoomSnap={0.25}
       maxBounds={[
         [-85.05, -180],
@@ -370,7 +411,7 @@ export default function TripMapCanvas({
       ) : (
         <LandLayer />
       )}
-      <FitBounds coords={fitCoords} />
+      <FitBounds coords={fitCoords} clear={onSelectPlaces} />
 
       {isHeat && <HeatLayer points={heatTuples} max={maxWeight} />}
 
@@ -439,6 +480,7 @@ export default function TripMapCanvas({
       {!isFlights && !isPhotos && (!isHeat || !!onSelectPlaces) && (
         <PlaceMarkers
           places={pins}
+          localities={localities}
           hovered={hoveredPlace}
           onHover={onHoverPlace}
           selected={selectedPlace}

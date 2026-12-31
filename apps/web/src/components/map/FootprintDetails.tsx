@@ -37,7 +37,7 @@ export function TripLink({ trip }: { trip: TripWithMembers }) {
   const t = useTranslations('map');
   return (
     <Link
-      className="flex min-h-11 items-center gap-2 rounded-lg py-1.5 text-left hover:text-teal-800 dark:hover:text-teal-200 focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex min-h-11 items-center gap-2 rounded-lg py-1.5 text-left hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
       href={ROUTES.TRIP_DETAIL(trip.hash_code)}
     >
       <span className="min-w-0 flex-1">
@@ -81,7 +81,7 @@ export function FootprintDetails({
   return (
     <div className="mx-1 mb-2 rounded-xl border bg-background px-3 pb-1">
       {related.length > 1 && (
-        <p className="pt-2 text-xs font-medium text-teal-800 dark:text-teal-200">
+        <p className="pt-2 text-xs font-medium text-primary">
           {t(pin.planned ? 'tripCount' : 'revisited', { count: related.length })}
         </p>
       )}
@@ -113,14 +113,14 @@ export function FootprintDetails({
                           </span>
                         </span>
                       )}
-                      <span className="flex flex-wrap gap-1 text-teal-800 dark:text-teal-200">
+                      <span className="flex flex-wrap gap-1 text-primary">
                         {primary && !stays.some((s) => s.primary) && (
                           <span>{t('mainDestination')}</span>
                         )}
                         {stays.map((stay) => (
                           <span
                             key={stay.start}
-                            className="rounded-md bg-teal-50 dark:bg-teal-950 px-1.5 py-0.5"
+                            className="rounded-md bg-primary/10 px-1.5 py-0.5 text-foreground"
                           >
                             {stayLabel(stay, t)}
                           </span>
@@ -159,11 +159,7 @@ export function FootprintDetails({
                             {t('placeDays', { days: String(r.dayNumber) })}
                           </span>
                           <span
-                            className={
-                              places.has(r.place.id)
-                                ? 'font-semibold text-teal-800 dark:text-teal-200'
-                                : ''
-                            }
+                            className={places.has(r.place.id) ? 'font-semibold text-primary' : ''}
                           >
                             {label(r.place, locale)}
                           </span>

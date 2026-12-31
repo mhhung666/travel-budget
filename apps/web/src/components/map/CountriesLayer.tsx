@@ -1,5 +1,6 @@
 'use client';
 
+import { regionLabel } from '@/lib/places/footprints';
 import { GeoJSON } from 'react-leaflet';
 import { useLocale } from 'next-intl';
 import { regionPolygons } from '@travel-budget/companion/regions';
@@ -18,7 +19,7 @@ export default function CountriesLayer({
   const locale = useLocale();
   const names = new Intl.DisplayNames(
     [locale === 'jp' ? 'ja' : locale === 'zh' ? 'zh-TW' : locale],
-    { type: 'region' }
+    { type: 'region', style: 'short' }
   );
   const color = isDark ? '#69d5c1' : '#10776b';
   return (
@@ -41,7 +42,7 @@ export default function CountriesLayer({
             onEachFeature={(_, layer) => {
               const content = document.createElement('span');
               content.textContent =
-                (names.of(code) ?? code) + (future && plannedLabel ? ' · ' + plannedLabel : '');
+                regionLabel(code, names) + (future && plannedLabel ? ' · ' + plannedLabel : '');
               layer.bindTooltip(content, { direction: 'top', sticky: true });
             }}
           />

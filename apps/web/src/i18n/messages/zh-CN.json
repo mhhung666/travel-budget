@@ -2549,6 +2549,9 @@
     }
   },
   "map": {
+    "fitMap": "查看全部足迹",
+    "mapCenter": "地图中心",
+    "mapWorld": "世界地图",
     "searchPlaces": "搜索城市、省份或旅行",
     "sortPlaces": "排序方式",
     "recent": "最近到访",

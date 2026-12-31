@@ -205,7 +205,24 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     () => computeMapStats(0, [], [], flightSegments).distanceKm,
     [flightSegments]
   );
+  const localities = useMemo(
+    () => [
+      ...new Map(
+        (isOverview ? places : allPlaces).flatMap((p) =>
+          p.records
+            .filter((r) => r.place.level === 'locality')
+            .map((r) => [r.place.id, r.place] as const)
+        )
+      ).values(),
+    ],
+    [isOverview, places, allPlaces]
+  );
   const openPlaces = (keys: string[]) => {
+    if (!keys.length) {
+      setSelectedKeys([]);
+      setHovered(undefined);
+      return;
+    }
     const chosen = allPlaces.find((p) => keys.includes(p.key));
     if (!chosen) return;
     if (mode === 'countries') chooseMode(chosen.planned ? 'planned' : 'footprints');
@@ -528,6 +545,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             mode={mode}
             places={isOverview ? places : mode === 'countries' ? allPlaces : []}
             selectedPlace={isOverview && selectedKeys.length === 1 ? selectedKeys[0] : undefined}
+            localities={localities}
             hoveredPlace={hovered}
             onHoverPlace={isOverview ? setHovered : undefined}
             onSelectPlaces={isOverview || mode === 'countries' ? openPlaces : undefined}

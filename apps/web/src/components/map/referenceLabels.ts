@@ -1,0 +1,196 @@
+import cities from '../../../data/cities.json';
+import countries from '../../../data/countries.json';
+import { regions, regionAt } from '@/lib/places/regions';
+import { label, regionLabel } from '@/lib/places/footprints';
+import type { PlacePin } from '@travel-budget/companion';
+import type { CanonicalPlace } from '@/types/common/location';
+
+import { type AtlasBox, controlBoxes, overlap } from './atlasBoxes';
+type Level = 'country' | 'admin1' | 'city' | 'locality';
+interface LabelPoint {
+  lat: number;
+  lon: number;
+  level: Level;
+  name: string;
+  id: string;
+}
+export interface AtlasLabel extends LabelPoint, AtlasBox {
+  dx: number;
+  dy: number;
+}
+
+function* candidates(
+  zoom: number,
+  locale: string,
+  names: Intl.DisplayNames,
+  localities: CanonicalPlace[]
+): Generator<LabelPoint> {
+  // Keep the two SARs legible even when the user's nearby pins form one cluster.
+  for (const r of regions) {
+    if (r.code.length === 2 && zoom >= 4.75)
+      yield { ...r, level: 'country', id: r.code, name: regionLabel(r.code, names) };
+  }
+  for (const r of regions) {
+    if (r.code.length === 2) continue;
+    const threshold = r.code.startsWith('CN') ? 4.75 : r.code.startsWith('TW') ? 7.5 : 6.5;
+    if (zoom >= threshold)
+      yield {
+        id: r.code,
+        level: 'admin1',
+        lat: r.lat,
+        lon: r.lon,
+        name: r.names[locale] || r.names.zh,
+      };
+  }
+  if (zoom < 7) {
+    for (const c of countries) {
+      if (zoom < c.zoom || c.code === 'HK' || c.code === 'MO') continue;
+      yield { ...c, id: c.code, name: regionLabel(c.code, names), level: 'country' };
+    }
+  }
+  if (zoom >= 5.25) {
+    for (const c of cities) {
+      if (c.code === 'HK' || c.code === 'MO' || zoom < c.zoom + 1.3) continue;
+      const small = /(區|鎮|町|村|縣|街道)$/.test(c.names.zh);
+      if (small && zoom < 8) continue;
+      yield {
+        ...c,
+        name: c.names[locale as keyof typeof c.names] || c.names.zh,
+        level: small ? 'locality' : 'city',
+      };
+    }
+  }
+  if (zoom >= 8)
+    for (const p of localities) {
+      yield { id: p.id, name: label(p, locale), level: 'locality', lat: p.lat, lon: p.lon };
+    }
+}
+
+export function referenceLabels({
+  zoom,
+  width,
+  height,
+  locale,
+  names,
+  pins,
+  project,
+  localities = [],
+}: {
+  zoom: number;
+  width: number;
+  height: number;
+  locale: string;
+  names: Intl.DisplayNames;
+  pins: PlacePin[];
+  project: (point: { lat: number; lon: number }) => { x: number; y: number };
+  localities?: CanonicalPlace[];
+}) {
+  const taken = controlBoxes(width, height);
+  const labels: AtlasLabel[] = [];
+  const drawn = new Map<string, AtlasBox[]>();
+  function reserve(name: string, box: AtlasBox) {
+    taken.push(box);
+    const items = drawn.get(name) ?? [];
+    items.push(box);
+    drawn.set(name, items);
+  }
+  for (const pin of pins) {
+    taken.push({ x: pin.x, y: pin.y, w: 38, h: 38 });
+    if (pin.side !== 'none')
+      reserve(pin.place.name, {
+        x: pin.x,
+        y: pin.y + (pin.side === 'above' ? -31 : 31),
+        w: pin.labelWidth,
+        h: 26,
+      });
+  }
+  for (const p of candidates(zoom, locale, names, localities)) {
+    const { x, y } = project(p);
+    if (x < 0 || y < 0 || x > width || y > height) continue;
+    if (
+      labels.some((item) => item.id === p.id) ||
+      drawn.get(p.name)?.some((box) => Math.abs(box.x - x) < 155 && Math.abs(box.y - y) < 110)
+    )
+      continue;
+    const size = p.level === 'country' ? 15 : p.level === 'admin1' ? 14 : 12;
+    const w = Math.min(
+      184,
+      Math.ceil(
+        Array.from(p.name).reduce(
+          (sum, ch) => sum + (ch.charCodeAt(0) > 255 ? size : size * 0.67),
+          0
+        )
+      ) + 14
+    );
+    const h = size + 8;
+    const shift = p.id === 'MO' ? -1 : 1;
+    const pad = Math.round(w / 2) + 25;
+    // Keep Hong Kong east and Macao west of a shared marker. At the
+    // viewport edge, wide province names may need to clear the zoom stack too.
+    const sar = p.id === 'HK' || p.id === 'MO';
+    const offsets =
+      p.level === 'country' || p.level === 'admin1'
+        ? [
+            [0, 0],
+            ...(sar
+              ? [
+                  [shift * (pad + 9), 0],
+                  [shift * (pad + 9), 20],
+                  [shift * (pad + 9), -20],
+                ]
+              : []),
+            [0, -27],
+            [0, 27],
+            [shift * pad, 0],
+            [-shift * pad, 0],
+            [shift * pad, 28],
+            [-shift * pad, 28],
+            [0, 55],
+            [0, -55],
+            [shift * pad, 54],
+            [-shift * pad, 54],
+            [shift * pad, -34],
+            [-shift * pad, -34],
+          ]
+        : [
+            [0, 0],
+            [0, 20],
+            [0, -20],
+          ];
+    for (const [dx, dy] of offsets) {
+      const box = { x: x + dx, y: y + dy, w, h };
+      if (
+        box.x < w / 2 + 3 ||
+        box.x + w / 2 > width - 3 ||
+        box.y < h / 2 + 3 ||
+        box.y + h / 2 > height - 3 ||
+        taken.some((b) => overlap(b, box))
+      )
+        continue;
+      labels.push({
+        id: p.id,
+        name: p.name,
+        lat: p.lat,
+        lon: p.lon,
+        level: p.level,
+        ...box,
+        dx,
+        dy,
+      });
+      reserve(p.name, box);
+      break;
+    }
+  }
+  return labels;
+}
+
+/** The center must be inside the region. Never label an offshore center with
+ * the nearest city or infer the administrative area from selected records. */
+export function centerRegion(lat: number, lon: number, names: Intl.DisplayNames, locale: string) {
+  const region = regionAt(lat, lon);
+  if (!region) return '';
+  const country = regionLabel(region.code.slice(0, 2), names);
+  return region.code.length === 2
+    ? country
+    : [country, region.names[locale] || region.names.zh].join(' · ');
+}

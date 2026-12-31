@@ -141,7 +141,7 @@ function Filters({
       )}
       {active && (
         <button
-          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-teal-50 dark:bg-teal-950 px-2 text-left text-xs text-teal-800 dark:text-teal-200"
+          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-primary/10 px-2 text-left text-xs text-foreground"
           type="button"
           aria-label={t('resetFilters')}
           onClick={() => onFilters(defaultFilters)}
@@ -231,7 +231,7 @@ export default function FootprintList(props: ListProps) {
             'flex min-h-12 w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
             flag && 'bg-muted/60',
             hovered === pin.key && 'bg-accent ring-1 ring-primary',
-            selected && 'bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-200'
+            selected && 'bg-primary/10 text-foreground'
           )}
           aria-expanded={open}
           onMouseEnter={() => onHover(pin.key)}
@@ -241,7 +241,7 @@ export default function FootprintList(props: ListProps) {
           onClick={() => onSelect(open ? [] : [pin.key])}
         >
           {!flag ? (
-            <MapPin aria-hidden className="size-4 shrink-0 text-teal-800 dark:text-teal-200" />
+            <MapPin aria-hidden className="size-4 shrink-0 text-primary" />
           ) : (
             <span aria-hidden>{countryCodeToFlag(pin.countryCode)}</span>
           )}
@@ -294,7 +294,8 @@ export default function FootprintList(props: ListProps) {
           type="button"
           className={cn(
             'flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
-            flag ? 'bg-muted/65 font-semibold' : 'font-medium'
+            flag ? 'bg-muted/65 font-semibold' : 'font-medium',
+            !show && rows.some((row) => row.key === hovered) && 'bg-accent ring-1 ring-primary'
           )}
           aria-expanded={show}
           onClick={() => {
@@ -362,7 +363,7 @@ export default function FootprintList(props: ListProps) {
           {t(planned ? 'plannedSummary' : 'pastSummary', { trips: trips.length, cities, stays })}
         </h2>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="rounded-md bg-teal-50 dark:bg-teal-950 px-2 py-1 font-medium text-teal-800 dark:text-teal-200">
+          <span className="rounded-md bg-primary/10 px-2 py-1 font-medium text-foreground">
             {t('heatVisits', { count: days })}
           </span>
           <span className="text-muted-foreground">{t('regions', { count: groups.length })}</span>
@@ -387,7 +388,7 @@ export default function FootprintList(props: ListProps) {
         </details>
         {selectedKeys.length > 0 ? (
           <button
-            className="min-h-10 rounded-lg px-1 font-medium text-teal-800 dark:text-teal-200"
+            className="min-h-10 rounded-lg px-1 font-medium text-primary"
             type="button"
             onClick={() => onSelect([])}
           >
@@ -397,7 +398,7 @@ export default function FootprintList(props: ListProps) {
           !!groups.length && (
             <button
               type="button"
-              className="min-h-10 rounded-lg px-1 font-medium text-teal-800 dark:text-teal-200"
+              className="min-h-10 rounded-lg px-1 font-medium text-primary"
               onClick={() => setClosed(new Set(folded ? [] : groups.map(([code]) => code)))}
             >
               {t(folded ? 'showAllGroups' : 'hideAllGroups')}
@@ -406,7 +407,7 @@ export default function FootprintList(props: ListProps) {
         )}
       </div>
       {selectedKeys.length > 1 && (
-        <p className="text-xs font-medium text-teal-800 dark:text-teal-200">
+        <p className="text-xs font-medium text-primary">
           {t('nearby', { count: selectedKeys.length })}
         </p>
       )}
