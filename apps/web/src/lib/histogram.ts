@@ -1,4 +1,5 @@
 import { moneyTotal } from './money';
+import { intlLocale } from './relativeTime';
 import type {
   CategoryStat,
   ExpenseDetail,
@@ -159,13 +160,12 @@ function formatPeriodLabel(
 ): string {
   const startDate = new Date(period.startDate + 'T00:00:00');
   const endDate = new Date(period.endDate + 'T00:00:00');
-  const intlLocale =
-    locale === 'zh' ? 'zh-TW' : locale === 'jp' ? 'ja-JP' : locale === 'zh-CN' ? 'zh-CN' : 'en-US';
 
   switch (interval) {
     case 'month':
-      // "1月", "Jan", "1月" 或跨年時顯示 "2024/1月"
-      const monthLabel = new Intl.DateTimeFormat(intlLocale, { month: 'short' }).format(startDate);
+      const monthLabel = new Intl.DateTimeFormat(intlLocale(locale), { month: 'short' }).format(
+        startDate
+      );
       // 如果是跨年數據，加上年份
       const currentYear = new Date().getFullYear();
       if (startDate.getFullYear() !== currentYear) {

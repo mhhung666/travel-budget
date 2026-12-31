@@ -179,6 +179,22 @@ describe('server timeline aggregation', () => {
     });
   });
 
+  it.each([
+    ['zh', '12月', '1月'],
+    ['zh-TW', '12月', '1月'],
+    ['zh-CN', '12月', '1月'],
+    ['jp', '12月', '1月'],
+    ['ja-JP', '12月', '1月'],
+    ['en', 'Dec', 'Jan'],
+    ['en-US', 'Dec', 'Jan'],
+  ])('labels months across years for %s', (locale, december, january) => {
+    const year = new Date().getFullYear();
+    const timeline = aggregateTimeline([], 'month', `${year - 1}-12-01`, `${year}-01-31`);
+    const { dataPoints } = localizeTimeline(timeline, locale);
+
+    expect(dataPoints.map((point) => point.period)).toEqual([`${year - 1}/${december}`, january]);
+  });
+
   it('falls back to a valid interval when a URL requests an unavailable one', () => {
     expect(resolveTimelineInterval('2026-01-01', '2026-01-03', 'month')).toBe('day');
     expect(resolveTimelineInterval('2024-01-01', '2026-06-01', 'day')).toBe('month');
