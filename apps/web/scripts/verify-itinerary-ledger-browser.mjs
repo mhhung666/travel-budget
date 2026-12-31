@@ -37,6 +37,8 @@ export async function verifyItineraryLedgerBrowser({
   const fixture = await seedItineraryLedger(db, userId, companion, date);
   await checkBudgetColumns(page, origin, fixture.hashCode);
   pass('Trip budget summary and progress match the content edges on every pane');
+  await checkMemberShortcut(page, origin, fixture.hashCode);
+  pass('The members shortcut clears the sticky navigation on desktop, short and mobile screens');
   const run = async (tab, locale, theme, width, height, size, touch) => {
     const messages = JSON.parse(
       await readFile(new URL(`../src/i18n/messages/${locale}.json`, import.meta.url), 'utf8')
@@ -227,6 +229,39 @@ async function checkBudgetColumns(page, origin, hashCode) {
     }
   }
   await page.setViewportSize(viewport);
+}
+
+async function checkMemberShortcut(page, origin, hashCode) {
+  const viewport = page.viewportSize();
+  const base = `${origin}/trips/${hashCode}`;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 480],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(base);
+    await page.locator('.trip-summary [role="progressbar"]').waitFor();
+    await page.locator('a[href$="/settings#members"]').press('Enter');
+    await page.waitForURL(`${base}/settings#members`);
+    const members = page.locator('#members');
+    await members.waitFor();
+    const gap = await members.evaluate(async (section) => {
+      // The compact trip header can resize after the initial scroll.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const bars = [...document.querySelectorAll('.app-header, .trip-space-header')];
+      const bottom = Math.max(
+        ...bars.map((el) =>
+          getComputedStyle(el).position === 'sticky' ? el.getBoundingClientRect().bottom : 0
+        )
+      );
+      return section.getBoundingClientRect().top - bottom;
+    });
+    assert.ok(gap >= 0, `Members overlap the header by ${-gap}px at ${width} × ${height}`);
+  }
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({ reducedMotion: null });
 }
 
 // This isolated page owns one intercept at a time. Drain it after opening

@@ -101,8 +101,11 @@ export default function TripSettingsPage() {
       <h2 className="mb-6 text-lg font-semibold text-foreground">{tTrip('settings')}</h2>
 
       <div className="flex flex-col gap-8">
-        {/* 成员管理 */}
-        <div id="members" className="scroll-mt-[calc(var(--trip-space-header-height,0px)+1rem)]">
+        {/* Desktop keeps the 4rem app bar even when the trip header scrolls away. */}
+        <div
+          id="members"
+          className="scroll-mt-[calc(var(--trip-space-header-height,0px)+1rem)] md:scroll-mt-[calc(var(--trip-space-header-height,0px)+5rem)]"
+        >
           <TripMembers
             tripHashCode={trip.hash_code}
             members={members}
