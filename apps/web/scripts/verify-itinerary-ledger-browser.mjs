@@ -1453,6 +1453,16 @@ async function walkTrip(page, { hashCode, dayId, activityId }, messages, eventua
   await page.locator(`a[href="/trips/${hashCode}/expenses"]:visible`).first().press('Enter');
   const filters = page.getByRole('button', { name: messages.expense.filters, exact: true });
   await filters.waitFor();
+  assert(
+    await filters.evaluate((button) => {
+      const list = button.closest('section').getBoundingClientRect();
+      const bar = document
+        .querySelector('.trip-summary [role="progressbar"]')
+        .getBoundingClientRect();
+      return Math.abs(bar.left - list.left) <= 1 && Math.abs(bar.right - list.right) <= 1;
+    }),
+    'The budget bar must line up with both edges of the expense list'
+  );
   const amountInRow = page
     .getByRole('button', { name: /東京夜航/ })
     .getByText('NT$100', { exact: true });

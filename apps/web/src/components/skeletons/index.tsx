@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { ROUTES } from '@/constants/routes';
 import type { TripSpaceActions } from '@/components/trips/space/TripSpaceContext';
+import { expenseColumn } from '@/components/trips/space/expenseLayout';
 import { TripCardSkeleton } from '@/components/trips/TripCardLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -142,7 +143,7 @@ export function TripDetailSkeleton({ expenseCount }: { expenseCount?: number }) 
   // Direct visits and public links have no reliable count. Keep the preview small.
   const rows = expenseCount !== undefined && expenseCount >= 0 ? Math.min(5, expenseCount) : 1;
   return (
-    <PageSkeleton immediate className="container mx-auto max-w-3xl px-[min(1rem,5vw)] py-4 sm:px-6">
+    <PageSkeleton immediate className={`${expenseColumn} py-4`}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Skeleton className="h-11 min-w-0 flex-[1_1_10rem]" />
         <div className="ml-auto flex flex-wrap gap-2">

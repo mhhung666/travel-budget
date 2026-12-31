@@ -55,6 +55,7 @@ import {
   type TripSpaceActions,
 } from './TripSpaceContext';
 import { usePersonalBudget } from './usePersonalBudget';
+import { expenseColumn } from './expenseLayout';
 import { tripEstimate } from '../tripCardFormat';
 
 const bottomControlsKey = 'travel-budget:bottom-trip-controls';
@@ -82,10 +83,6 @@ function useBottomControls() {
 // The pending label and the link must occupy the same slot before and after authorization.
 const tabClass =
   'relative flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 py-[6px] text-center text-sm font-medium transition-none [overflow-wrap:anywhere] md:px-4';
-
-// Two 20px lines plus vertical padding fit without shifting the first row of content.
-const summaryRow =
-  'container mx-auto flex min-h-12 w-full max-w-6xl items-center justify-between gap-x-3 px-4 py-1';
 
 function PendingLink({ preparing, label }: { preparing: boolean; label: string }) {
   const t = useTranslations('trip.tabs');
@@ -207,8 +204,15 @@ export function TripSpaceShell({
   const compactAt = useRef(64);
   // Size the summary for the visible pane before the route commits.
   const visiblePane = pendingHref ?? pathname;
+  const isExpensePane = visiblePane.startsWith(ROUTES.TRIP_EXPENSES(tripId));
+  const summaryColumn = isExpensePane ? expenseColumn : 'container mx-auto max-w-6xl px-4';
+  // Two 20px lines plus vertical padding fit without shifting the first row of content.
+  const summaryRow = cn(
+    summaryColumn,
+    'flex min-h-12 w-full items-center justify-between gap-x-3 py-1'
+  );
   const isFinancialContext =
-    visiblePane.startsWith(ROUTES.TRIP_EXPENSES(tripId)) ||
+    isExpensePane ||
     visiblePane.startsWith(ROUTES.TRIP_SETTLEMENT(tripId)) ||
     visiblePane.startsWith(ROUTES.TRIP_STATS(tripId));
 
@@ -644,17 +648,21 @@ export function TripSpaceShell({
                 </button>
                 {total !== null && total > 0 && (
                   <div
-                    role="progressbar"
-                    aria-label={tBudget('title')}
-                    aria-valuemin={0}
-                    aria-valuemax={total}
-                    aria-valuenow={Math.min(totalSpent, total)}
-                    className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto h-1 w-[calc(100%-2rem)] max-w-[70rem] overflow-hidden rounded-full bg-muted"
+                    className={cn(summaryColumn, 'pointer-events-none absolute inset-x-0 bottom-0')}
                   >
                     <div
-                      className={cn('h-full', overBudget ? 'bg-destructive-text' : 'bg-primary')}
-                      style={{ width: `${percent}%` }}
-                    />
+                      role="progressbar"
+                      aria-label={tBudget('title')}
+                      aria-valuemin={0}
+                      aria-valuemax={total}
+                      aria-valuenow={Math.min(totalSpent, total)}
+                      className="h-1 overflow-hidden rounded-full bg-muted"
+                    >
+                      <div
+                        className={cn('h-full', overBudget ? 'bg-destructive-text' : 'bg-primary')}
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
                   </div>
                 )}
               </div>

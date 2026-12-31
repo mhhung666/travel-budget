@@ -10,6 +10,7 @@ import { useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { TripExpenses } from '@/components/trips/detail';
 import { useTripSpaceActions } from '@/components/trips/space/TripSpaceContext';
+import { expenseColumn } from '@/components/trips/space/expenseLayout';
 
 // Dialogs（新增支出與預算已上移到行程空間殼）
 import { ExpenseFormSheet } from '@/components/trips/DeferredDialogs';
@@ -102,7 +103,7 @@ function ExpensePageContent() {
   }
 
   return (
-    <div className="container mx-auto max-w-3xl py-4 px-[min(1rem,5vw)] sm:px-6">
+    <div className={`${expenseColumn} py-4`}>
       <QueryStatus query={query} />
       <QueryStatus query={formQuery} />
       <TripExpenses

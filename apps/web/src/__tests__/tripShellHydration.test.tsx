@@ -404,6 +404,37 @@ it('stops announcing a cached analysis link when superseded or already on screen
   }
 });
 
+it('sizes the budget to the expense column during preview and after navigation', () => {
+  const navigation = vi.spyOn(tripNavigation, 'useTripTabNavigation');
+  const idle = { navigate: vi.fn(), pendingHref: undefined };
+  const expenses = '/trips/t1/expenses';
+  navigation.mockReturnValue(idle);
+  const { view, queryClient, refresh } = renderMemberShell(true, true, 2, 500);
+  try {
+    const button = view.container.querySelector('.trip-summary button');
+    const track = screen.getByRole('progressbar').parentElement;
+    expect(button).toHaveClass('max-w-6xl');
+    navigation.mockReturnValue({ ...idle, pendingHref: expenses });
+    refresh();
+    for (const column of [button, track, view.container.querySelector('.page-placeholder')]) {
+      expect(column).toHaveClass('max-w-3xl', 'px-[min(1rem,5vw)]', 'sm:px-6');
+    }
+    vi.mocked(usePathname).mockReturnValue(expenses);
+    navigation.mockReturnValue(idle);
+    refresh();
+    expect(button).toHaveClass('max-w-3xl');
+    navigation.mockReturnValue({ ...idle, pendingHref: '/trips/t1/settlement' });
+    refresh();
+    expect(button).toHaveClass('max-w-6xl');
+    expect(track).toHaveClass('max-w-6xl');
+  } finally {
+    view.unmount();
+    queryClient.clear();
+    navigation.mockRestore();
+    vi.mocked(usePathname).mockReturnValue('/trips/t1');
+  }
+});
+
 it.each(['stats', 'settlement', 'expenses', 'album', 'checklists', 'notes'])(
   'immediately previews the requested %s pane without unmounting the previous one',
   (tab) => {
