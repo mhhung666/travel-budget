@@ -2,7 +2,7 @@
 import { SpendingOverview } from './SpendingOverview';
 import { CategoryIcon } from '@/components/TravelIcon';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -223,7 +223,30 @@ export default function StatsDashboard({
     updateViewState({ detailFilters: { ...detailFilters, ...patch } });
   const [requestedSort, setSort] = useState<Sort>('amount');
   const sort = partial && requestedSort === 'amount' ? 'count' : requestedSort;
-  const selectedAdvancedInsight = useRef<StatsInsight['type'] | null>(null);
+  const detailsHeading = useRef<HTMLHeadingElement>(null);
+  const detailsOrigin = useRef<{
+    trigger: HTMLButtonElement;
+    insightType?: StatsInsight['type'];
+  } | null>(null);
+  const focusRequest = useRef<'details' | 'origin' | null>(null);
+  const jumpToDetails = (trigger: HTMLButtonElement, insightType?: StatsInsight['type']) => {
+    detailsOrigin.current = { trigger, insightType };
+    focusRequest.current = 'details';
+  };
+
+  // Wait for the filter chips to settle before positioning the heading. A
+  // subsequent manual filter change ends the jump, and refetches never refocus.
+  useLayoutEffect(() => {
+    const request = focusRequest.current;
+    focusRequest.current = null;
+    const trigger = detailsOrigin.current?.trigger;
+    if (request !== 'details') detailsOrigin.current = null;
+    if (!request) return;
+    const restore = request === 'origin' && trigger?.isConnected;
+    const target = restore ? trigger : detailsHeading.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: restore ? 'center' : 'start', behavior: 'instant' });
+  }, [detailFilters]);
 
   const items = useMemo(() => {
     if (!stats) return [];
@@ -274,25 +297,20 @@ export default function StatsDashboard({
     !expenseDetails.length &&
     !expenseDetailsError &&
     !expenseDetailsPaused;
-  const selectInsight = (insight: InsightItem) => {
+  const selectInsight = (insight: InsightItem, trigger: HTMLButtonElement) => {
     const filterKey =
       insight.dimension === 'trip' ? 'tripId' : insight.dimension === 'tag' ? 'tag' : 'category';
+    jumpToDetails(trigger);
     updateViewState({
       dimension: insight.dimension,
       detailFilters: {
         [filterKey]: insight.item.id,
       },
     });
-    globalThis.requestAnimationFrame?.(() => {
-      document.getElementById('stats-expense-details')?.scrollIntoView?.({
-        behavior: 'auto',
-        block: 'start',
-      });
-    });
   };
 
-  const selectAdvancedInsight = (insight: StatsInsight) => {
-    selectedAdvancedInsight.current = insight.type;
+  const selectAdvancedInsight = (insight: StatsInsight, trigger: HTMLButtonElement) => {
+    jumpToDetails(trigger, insight.type);
     trackProductEvent('stats_insight_action', {
       ruleVersion: stats!.insightRuleVersion,
       insightType: insight.type,
@@ -309,23 +327,18 @@ export default function StatsDashboard({
         expenseId: insight.filter.expenseId,
       },
     });
-    globalThis.requestAnimationFrame?.(() => {
-      document.getElementById('stats-expense-details')?.scrollIntoView?.({
-        behavior: 'auto',
-        block: 'start',
-      });
-    });
   };
 
   const clearDetailFilters = () => {
-    if (selectedAdvancedInsight.current) {
+    const origin = detailsOrigin.current;
+    if (origin?.insightType) {
       trackProductEvent('stats_insight_action', {
         ruleVersion: stats!.insightRuleVersion,
-        insightType: selectedAdvancedInsight.current,
+        insightType: origin.insightType,
         action: 'clear_filters',
       });
-      selectedAdvancedInsight.current = null;
     }
+    if (origin) focusRequest.current = 'origin';
     updateViewState({ detailFilters: {} });
   };
 
@@ -482,7 +495,7 @@ export default function StatsDashboard({
                         insight: insight.label,
                         name: insight.item.name,
                       })}
-                      onClick={() => selectInsight(insight)}
+                      onClick={(event) => selectInsight(insight, event.currentTarget)}
                       className="min-w-0 text-left"
                     >
                       <Card
@@ -682,13 +695,19 @@ export default function StatsDashboard({
                           type="button"
                           className="min-h-11 w-full text-left"
                           aria-pressed={dimensionValue === item.id}
-                          onClick={() => {
+                          onClick={(event) => {
                             const filterKey = {
                               trip: 'tripId',
                               tag: 'tag',
                               category: 'category',
                               item: 'itemId',
                             }[dimension];
+                            if (
+                              dimensionValue !== item.id &&
+                              window.matchMedia?.('(max-width: 1023px)').matches
+                            ) {
+                              jumpToDetails(event.currentTarget);
+                            }
                             updateDetailFilters({
                               ...(dimension === 'item'
                                 ? { category: undefined }
@@ -698,16 +717,6 @@ export default function StatsDashboard({
                               [filterKey]: dimensionValue === item.id ? undefined : item.id,
                               expenseId: undefined,
                             });
-                            if (
-                              dimensionValue !== item.id &&
-                              window.matchMedia?.('(max-width: 1023px)').matches
-                            ) {
-                              globalThis.requestAnimationFrame?.(() =>
-                                document
-                                  .getElementById('stats-expense-details')
-                                  ?.scrollIntoView?.({ block: 'start' })
-                              );
-                            }
                           }}
                         >
                           <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
@@ -767,7 +776,12 @@ export default function StatsDashboard({
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <ReceiptText size={18} className="text-primary" aria-hidden />
-                    <h2 id="stats-expense-heading" className="font-semibold">
+                    <h2
+                      id="stats-expense-heading"
+                      ref={detailsHeading}
+                      tabIndex={-1}
+                      className="scroll-mt-24 rounded-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+                    >
                       {t('filteredExpenses')}
                     </h2>
                   </div>

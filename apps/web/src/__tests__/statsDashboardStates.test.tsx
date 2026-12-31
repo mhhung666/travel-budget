@@ -35,6 +35,7 @@ vi.mock('@/components/stats/ExpenseHistogram', () => ({
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -531,8 +532,32 @@ describe('personal statistics dashboard interactions', () => {
       .getAllByRole('button', { name: 'filterInsight' })
       .find((button) => button.textContent?.includes('food'));
     expect(selectedCategoryInsight?.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'filteredExpenses' })).toHaveFocus();
     expect(screen.queryByText('Dinner')).not.toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'clearFilters' }));
+    rerender(<StatsDashboard {...props} />);
+    expect(categoryInsight).toHaveFocus();
   });
+
+  it.each([true, false])(
+    'moves focus with a narrow analysis row jump only (narrow=%s)',
+    async (narrow) => {
+      vi.stubGlobal('matchMedia', () => ({ matches: narrow }));
+      const user = userEvent.setup();
+      const { rerender, props } = renderDashboard({ stats: populatedStats });
+      const row = screen.getByRole('button', { name: /food.*100%/ });
+      await user.click(row);
+      rerender(
+        <StatsDashboard
+          {...props}
+          viewState={{ ...viewState, detailFilters: { category: 'food' } }}
+        />
+      );
+      const heading = screen.getByRole('heading', { name: 'filteredExpenses' });
+      expect(narrow ? heading : row).toHaveFocus();
+    }
+  );
 
   it('requests the next cursor page and sends sorting changes to the query owner', async () => {
     const user = userEvent.setup();
@@ -684,7 +709,8 @@ describe('personal statistics dashboard interactions', () => {
     const detailButtons = screen.getAllByRole('button', {
       name: 'advancedInsight.viewDetailsLabel',
     });
-    await user.click(detailButtons[0]);
+    detailButtons[0].focus();
+    await user.keyboard('{Enter}');
     expect(onViewStateChange).toHaveBeenCalledWith({
       ...viewState,
       dimension: 'trip',
@@ -698,24 +724,25 @@ describe('personal statistics dashboard interactions', () => {
       },
     });
 
-    rerender(
-      <StatsDashboard
-        {...props}
-        stats={stats}
-        viewState={{
-          ...viewState,
-          dimension: 'trip',
-          detailFilters: { tripId: 'trip-1', expenseId: 'flight' },
-        }}
-        expenseDetails={[details[0]]}
-      />
-    );
+    const filtered = { ...props, viewState: onViewStateChange.mock.calls[0][0] };
+    rerender(<StatsDashboard {...filtered} expenseDetails={[]} expenseDetailsLoading />);
     expect(
       screen
         .getAllByRole('button', { name: 'advancedInsight.viewDetailsLabel' })[0]
         .getAttribute('aria-pressed')
     ).toBe('true');
+    const heading = screen.getByRole('heading', { name: 'filteredExpenses' });
+    expect(heading).toHaveFocus();
+    await user.tab();
+    const sort = screen.getByRole('combobox', { name: 'expenseSort' });
+    expect(sort).toHaveFocus();
+    // Resolving the request must not move focus back from the user's next control.
+    rerender(<StatsDashboard {...filtered} expenseDetails={[details[0]]} />);
+    expect(sort).toHaveFocus();
     expect(screen.queryByText('Flight')).not.toBeNull();
     expect(screen.queryByText('Lunch')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'clearFilters' }));
+    rerender(<StatsDashboard {...props} />);
+    expect(detailButtons[0]).toHaveFocus();
   });
 });

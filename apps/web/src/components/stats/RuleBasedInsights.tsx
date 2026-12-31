@@ -31,7 +31,7 @@ interface RuleBasedInsightsProps {
     periodEnd?: string;
     expenseId?: string;
   };
-  onSelect: (insight: StatsInsight) => void;
+  onSelect: (insight: StatsInsight, trigger: HTMLButtonElement) => void;
 }
 
 const EMPTY_INSIGHTS: StatsInsight[] = [];
@@ -216,7 +216,7 @@ export default function RuleBasedInsights({
                   className="mt-auto w-full justify-between"
                   aria-pressed={selected}
                   aria-label={t('advancedInsight.viewDetailsLabel', { insight: title })}
-                  onClick={() => onSelect(insight)}
+                  onClick={(event) => onSelect(insight, event.currentTarget)}
                 >
                   {selected
                     ? t('advancedInsight.viewingDetails')
