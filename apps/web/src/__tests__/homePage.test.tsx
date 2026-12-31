@@ -39,6 +39,7 @@ it.each([
   'shows one headline, the actual sample split, feature order and disclosure links in %s',
   async (locale, messages) => {
     const { container } = show(locale, messages);
+    const user = userEvent.setup();
     const { hero, example, features, help } = messages.home;
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(hero.title);
@@ -58,6 +59,18 @@ it.each([
     expect(screen.getByText(features.plan.description)).toHaveTextContent('MCP');
     expect(screen.getByText(features.track.description)).toHaveTextContent('TWD');
     expect(screen.getByText(help.public)).toBeVisible();
+    const faq = screen.getByText(help.assistant).closest('details')!;
+    await user.click(within(faq).getByText(help.assistant));
+    const answer = faq.querySelector('p')!;
+    expect(answer).toBeVisible();
+    for (const label of [
+      messages.nav.settings,
+      messages.nav.me,
+      messages.settings.accountSecurity,
+      messages.assistants.entry,
+    ]) {
+      expect(answer).toHaveTextContent(label);
+    }
     const footer = within(container.querySelector('footer')!);
     expect(footer.getByRole('link', { name: messages.guideLabels.privacy })).toHaveAttribute(
       'href',
@@ -81,7 +94,6 @@ it.each([
       expect(demo.start).toBe('免註冊，先逛逛東京示範旅行');
       expect([demo.try, help.members, demo.reset].join(' ')).not.toMatch(/試玩|再玩一次|試用/);
     }
-    const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: demo.start }));
     await user.click(screen.getByTestId('demo-next'));
     expect(screen.getByRole('dialog')).toHaveTextContent(demo.label);

@@ -139,7 +139,8 @@
       "install": "怎么添加到手机主屏幕？",
       "installAnswer": "在 iPhone 的 Safari 点「分享」，再选「添加到主屏幕」。Android 请在支持安装的浏览器菜单中找「安装应用」或「添加到主屏幕」。",
       "assistant": "AI 助手能直接改账本吗？",
-      "assistantAnswer": "新连接会分享当前和未来所有旅行的基本信息。默认由你确认支出草稿，直接记账需另行授权。到「我的」可查看或撤销连接。"
+      "assistantAnswer": "新连接会分享当前和未来所有旅行的基本信息。默认由你确认支出草稿，直接记账需另行授权。",
+      "assistantSettings": "电脑版从右上角菜单打开「{desktop}」，手机版点底部的「{mobile}」。再进入「{security} → {connections}」查看或撤销连接。"
     },
     "title": "旅行记账",
     "hero": {

@@ -139,7 +139,8 @@
       "install": "How do I add it to my home screen?",
       "installAnswer": "On iPhone, open Safari and choose Share, then Add to Home Screen. On Android, look for Install app or Add to Home screen in a supported browser menu.",
       "assistant": "Can an AI assistant change my ledger?",
-      "assistantAnswer": "New connections share basic information about all current and future trips. You review expense drafts by default. Direct entries require separate permission. Review or revoke connections in your account settings."
+      "assistantAnswer": "New connections share basic information about all current and future trips. You review expense drafts by default. Direct entries require separate permission.",
+      "assistantSettings": "On a computer, open {desktop} from the top-right menu. On a phone, tap {mobile} at the bottom. Then go to {security} → {connections} to review or revoke connections."
     },
     "title": "Travel Budget",
     "hero": {

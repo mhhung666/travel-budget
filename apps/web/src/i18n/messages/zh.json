@@ -139,7 +139,8 @@
       "install": "怎麼加到手機主畫面？",
       "installAnswer": "在 iPhone 的 Safari 點「分享」，再選「加入主畫面」。Android 請在支援安裝的瀏覽器選單中找「安裝應用程式」或「加到主畫面」。",
       "assistant": "AI 助理能直接改帳本嗎？",
-      "assistantAnswer": "新連線會分享目前和未來所有旅行的基本資料。預設由你確認支出草稿，直接記帳需另行授權。到「我的」可查看或撤銷連線。"
+      "assistantAnswer": "新連線會分享目前和未來所有旅行的基本資料。預設由你確認支出草稿，直接記帳需另行授權。",
+      "assistantSettings": "電腦版從右上角選單開啟「{desktop}」，手機版點下方的「{mobile}」。再進入「{security} → {connections}」查看或撤銷連線。"
     },
     "title": "旅行記帳",
     "hero": {

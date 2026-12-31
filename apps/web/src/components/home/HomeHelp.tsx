@@ -5,6 +5,7 @@ const questions = ['start', 'install', 'assistant'] as const;
 
 export function HomeHelp() {
   const t = useTranslations('home.help');
+  const labels = useTranslations();
   return (
     <div className="mt-10 grid gap-x-16 gap-y-8 border-t border-border/70 pt-8 lg:mt-12 lg:grid-cols-2">
       <section id="sharing" tabIndex={-1} aria-labelledby="sharing-title" className="scroll-mt-6">
@@ -31,6 +32,16 @@ export function HomeHelp() {
               </summary>
               <p className="pb-4 text-sm leading-relaxed text-muted-foreground">
                 {t(`${key}Answer`)}
+                {key === 'assistant' && (
+                  <span className="mt-2 block">
+                    {t('assistantSettings', {
+                      desktop: labels('nav.settings'),
+                      mobile: labels('nav.me'),
+                      security: labels('settings.accountSecurity'),
+                      connections: labels('assistants.entry'),
+                    })}
+                  </span>
+                )}
               </p>
             </details>
           ))}
