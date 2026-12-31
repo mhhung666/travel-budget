@@ -1840,6 +1840,7 @@
     "topSpendingTag": "Highest-spend tag",
     "filterInsight": "View expenses for {insight}: {name}",
     "chartHint": "Select a period to filter expenses",
+    "chartScrollHint": "Scroll left or right to see more periods.",
     "trendByPaymentDate": "By payment date",
     "metric": "Chart metric",
     "amountMetric": "Amount",

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DateRangeFilter from '@/components/stats/DateRangeFilter';
 import ExpenseHistogram from '@/components/stats/ExpenseHistogram';
@@ -18,6 +18,7 @@ vi.mock('recharts', () => ({
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -261,6 +262,49 @@ describe('personal statistics mobile chart controls', () => {
     expect(screen.getByRole('button', { name: 'intervalDay' })).toHaveAccessibleDescription(
       'intervalLong'
     );
+  });
+
+  it('describes overflow only while the current chart exceeds its viewport', () => {
+    let resize: () => void;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      }
+    );
+    const chart = (endDate: string) => (
+      <ExpenseHistogram
+        categoryStats={categoryStats}
+        startDate="2026-07-01"
+        endDate={endDate}
+        formatCurrency={String}
+        t={t}
+        locale="zh-TW"
+      />
+    );
+    const view = render(chart('2026-07-31'));
+    const region = screen.getByRole('region', { name: 'expenseHistogram' });
+    let width = 320;
+    Object.defineProperty(region, 'clientWidth', { get: () => width });
+    expect(region).not.toHaveAttribute('aria-describedby');
+    act(() => resize());
+    expect(screen.getByText('chartScrollHint')).toBeVisible();
+    expect(region).toHaveAccessibleDescription('chartScrollHint');
+    view.rerender(chart('2026-07-03'));
+    expect(screen.queryByText('chartScrollHint')).toBeNull();
+    expect(region).not.toHaveAttribute('aria-describedby');
+    view.rerender(chart('2026-07-31'));
+    expect(region).toHaveAccessibleDescription('chartScrollHint');
+    width = 31 * 24;
+    act(() => resize());
+    expect(screen.queryByText('chartScrollHint')).toBeNull();
+    view.unmount();
+    expect(disconnect).toHaveBeenCalled();
   });
 
   it('exposes horizontally scrollable chart regions to touch and keyboard users', () => {

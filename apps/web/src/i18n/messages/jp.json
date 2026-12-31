@@ -1836,6 +1836,7 @@
     "topSpendingTag": "支出が最も多いタグ",
     "filterInsight": "{insight}「{name}」の支出を表示",
     "chartHint": "期間を選択して支出を絞り込み",
+    "chartScrollHint": "グラフを左右にスクロールすると、他の期間も確認できます。",
     "trendByPaymentDate": "支払日ごとに集計",
     "metric": "グラフ指標",
     "amountMetric": "金額",

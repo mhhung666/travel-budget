@@ -1836,6 +1836,7 @@
     "topSpendingTag": "最高支出标签",
     "filterInsight": "查看{insight}“{name}”的支出明细",
     "chartHint": "选择时段可同步筛选支出",
+    "chartScrollHint": "左右滚动图表，查看更多时段。",
     "trendByPaymentDate": "按付款日期整理",
     "metric": "图表指标",
     "amountMetric": "金额",

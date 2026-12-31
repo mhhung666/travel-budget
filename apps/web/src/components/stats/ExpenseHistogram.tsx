@@ -1,7 +1,7 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
-import { BarChart3, X } from 'lucide-react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, MoveHorizontal, X } from 'lucide-react';
 import {
   BarChart,
   Bar,
@@ -125,6 +125,25 @@ export default function ExpenseHistogram({
   const valueKey = metric === 'amount' ? 'amount' : 'count';
   const chartPointWidth = 24;
   const minimumChartWidth = points.length * chartPointWidth;
+  const hasPoints = points.length > 0;
+  const scrollHintId = useId();
+  const viewport = useRef<HTMLDivElement>(null);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  const needsScroll = viewportWidth > 0 && minimumChartWidth > viewportWidth;
+
+  useLayoutEffect(() => {
+    const region = viewport.current;
+    if (!hasPoints || !region) return;
+    const measure = () => setViewportWidth(region.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(region);
+    return () => observer.disconnect();
+  }, [hasPoints]);
 
   return (
     <Card className="expense-histogram border-muted bg-card/60 [overflow-wrap:anywhere]">
@@ -194,12 +213,23 @@ export default function ExpenseHistogram({
         </p>
       )}
       <CardContent className="px-2 pb-5 sm:px-5">
-        {points.length ? (
+        {hasPoints ? (
           <>
+            {needsScroll && (
+              <p
+                id={scrollHintId}
+                className="mb-2 flex items-center gap-1.5 text-sm text-muted-foreground"
+              >
+                <MoveHorizontal aria-hidden className="size-4 shrink-0" />
+                {t('chartScrollHint')}
+              </p>
+            )}
             <div
+              ref={viewport}
               className="w-full touch-pan-x overflow-x-auto overscroll-x-contain pb-2"
               role="region"
               aria-label={t('expenseHistogram')}
+              aria-describedby={needsScroll ? scrollHintId : undefined}
               tabIndex={0}
             >
               <div className="h-[320px]" style={{ width: `max(100%, ${minimumChartWidth}px)` }}>
