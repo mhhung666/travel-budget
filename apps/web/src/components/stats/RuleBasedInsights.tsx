@@ -154,7 +154,13 @@ export default function RuleBasedInsights({
         </h2>
         <p className="text-sm text-muted-foreground">{t('advancedInsight.hint')}</p>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-3',
+          insights.length === 2 && 'md:grid-cols-2',
+          insights.length >= 3 && 'md:grid-cols-3'
+        )}
+      >
         {insights.map((insight) => {
           const selected = isSelected(insight, activeFilters);
           const title = insightText(insight, t, categoryName, formatDate);

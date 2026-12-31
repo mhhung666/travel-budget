@@ -23,10 +23,10 @@ function insight(tripStartDate: string | null): StatsInsight {
   };
 }
 
-function renderWith(item: StatsInsight) {
+function renderWith(...items: StatsInsight[]) {
   render(
     <RuleBasedInsights
-      stats={{ insights: [item] } as unknown as StatsData}
+      stats={{ insights: items } as unknown as StatsData}
       t={t}
       categoryName={(key) => key}
       formatCurrency={(amount) => String(amount)}
@@ -36,6 +36,19 @@ function renderWith(item: StatsInsight) {
     />
   );
 }
+
+it.each([1, 2, 3])(
+  'fills the available row with %i insights and stacks them on mobile',
+  (count) => {
+    renderWith(...Array.from({ length: count }, (_, i) => ({ ...insight(null), id: String(i) })));
+    const section = screen.getByRole('region', { name: 'advancedInsight.heading' });
+    const grid = section.querySelector('.grid')!;
+    expect(grid.children).toHaveLength(count);
+    expect(grid).toHaveClass('grid-cols-1');
+    if (count > 1) expect(grid).toHaveClass(`md:grid-cols-${count}`);
+    else expect(grid.className).not.toContain('md:grid-cols-');
+  }
+);
 
 describe('RuleBasedInsights pre-trip note', () => {
   afterEach(() => vi.useRealTimers());
