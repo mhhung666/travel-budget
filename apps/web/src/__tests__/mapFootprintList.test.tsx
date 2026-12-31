@@ -1,74 +1,97 @@
 import { afterEach, it, expect, vi } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import FootprintList from '@/components/map/FootprintList';
+import FootprintList, { defaultFilters } from '@/components/map/FootprintList';
+import { footprints } from '@/lib/places/footprints';
+import { resolveLocation } from '@/lib/places/resolve';
 import type { TripWithMembers } from '@/types';
-import { groupMapPlaces } from '@travel-budget/companion';
 afterEach(cleanup);
+const tainan = resolveLocation({
+  name: 'Tainan',
+  display_name: 'Tainan',
+  lat: 22.99,
+  lon: 120.21,
+  country_code: 'TW',
+});
 const trips = [
-  { id: 't1', hash_code: 'firstaaa', name: 'First', start_date: '2023-07-07' },
-  { id: 't2', hash_code: 'secondaa', name: 'Again', start_date: '2025-04-11' },
-  { id: 't3', hash_code: 'newagain', name: 'No location' },
+  {
+    id: 't1',
+    hash_code: 'firstaaa',
+    name: 'First',
+    start_date: '2023-07-07',
+    destination_location: tainan,
+  },
+  {
+    id: 't2',
+    hash_code: 'secondaa',
+    name: 'Again',
+    start_date: '2025-04-11',
+    destination_location: tainan,
+  },
+  { id: 't3', hash_code: 'newagain', name: 'No location', start_date: '2024-05-06' },
 ] as TripWithMembers[];
-const p = { name: 'Tainan', lat: 22.99, lon: 120.21, tripIds: ['t1'] };
-const places = groupMapPlaces([p, { ...p, tripIds: ['t1', 't2'] }]);
+function setup(allTrips = trips) {
+  const names = new Intl.DisplayNames('en', { type: 'region', style: 'short' });
+  const { past, records } = footprints(allTrips, [], {
+    today: '2026-01-01',
+    locale: 'en',
+    countries: names,
+    ...defaultFilters,
+  });
+  return {
+    scope: past,
+    allTrips,
+    records,
+    planned: false,
+    heat: false,
+    names,
+    onFlights: vi.fn(),
+    onSelect: vi.fn(),
+    onHover: vi.fn(),
+    year: null,
+    filters: defaultFilters,
+    onFilters: vi.fn(),
+  };
+}
 it('shows distinct visits newest first and routes with member trip codes', async () => {
   const user = userEvent.setup(),
-    select = vi.fn();
-  render(
-    <FootprintList
-      places={places}
-      trips={trips}
-      totalTrips={trips.length}
-      selectedKeys={[places[0].key]}
-      onSelect={select}
-      names={null}
-      planned={false}
-      onFlights={vi.fn()}
-    />
-  );
-  expect(screen.getByText('revisited')).toBeInTheDocument();
-  expect(screen.queryByText('tripScope')).toBeNull();
+    props = setup(trips.slice(0, 2));
+  render(<FootprintList {...props} selectedKeys={[props.scope.places[0].key]} />);
+  expect(screen.getByText('revisited')).toBeVisible();
   expect(screen.getAllByRole('link').map((e) => e.getAttribute('href'))).toEqual([
     '/trips/secondaa',
     '/trips/firstaaa',
   ]);
   await user.click(screen.getByRole('button', { name: 'clearPlace' }));
-  expect(select).toHaveBeenCalledWith([]);
+  expect(props.onSelect).toHaveBeenCalledWith([]);
 });
 it('shows the place once for a city-state and uses the only known date', () => {
-  const city = groupMapPlaces([
-    { ...p, lat: 1.29, lon: 103.85, name: 'Singapore', countryCode: 'SG' },
+  const props = setup([
+    {
+      ...trips[0],
+      start_date: null,
+      end_date: '2025-09-10',
+      destination_location: resolveLocation({
+        name: 'Singapore',
+        display_name: 'Singapore',
+        lat: 1.29,
+        lon: 103.85,
+        country_code: 'SG',
+        picker: { osm: 'relation:1', kind: 'city' },
+      }),
+    },
   ]);
-  const props = {
-    places: city,
-    trips: [{ ...trips[0], start_date: null, end_date: '2025-09-10' }],
-    totalTrips: 1,
-    onSelect: vi.fn(),
-    names: new Intl.DisplayNames('en', { type: 'region' }),
-    planned: false,
-    onFlights: vi.fn(),
-  };
   const { rerender } = render(<FootprintList {...props} selectedKeys={[]} />);
   expect(screen.getAllByText('Singapore')).toHaveLength(1);
-  rerender(<FootprintList {...props} selectedKeys={[city[0].key]} />);
+  rerender(<FootprintList {...props} selectedKeys={[props.scope.places[0].key]} />);
   expect(screen.getAllByText('Singapore')).toHaveLength(1);
-  expect(screen.getByText('2025-09-10')).toBeInTheDocument();
+  expect(screen.getByText('2025-09-10')).toBeVisible();
 });
-it('provides a path back to trips without a destination', () => {
-  render(
-    <FootprintList
-      places={places}
-      trips={trips}
-      totalTrips={trips.length}
-      selectedKeys={[]}
-      onSelect={vi.fn()}
-      names={null}
-      planned={false}
-      onFlights={vi.fn()}
-    />
-  );
-  expect(screen.getByText('tripScope')).toBeInTheDocument();
-  expect(screen.getByText('noCoordinates')).toBeInTheDocument();
+it('provides a path back to unlocated trips', async () => {
+  const user = userEvent.setup();
+  render(<FootprintList {...setup()} selectedKeys={[]} />);
+  await user.click(screen.getByText('countRules'));
+  expect(screen.getByText('tripScope')).toBeVisible();
+  await user.click(screen.getByText('noCoordinates'));
   expect(screen.getByText('No location').closest('a')).toHaveAttribute('href', '/trips/newagain');
 });

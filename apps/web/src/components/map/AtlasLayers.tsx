@@ -6,7 +6,6 @@ import { divIcon } from 'leaflet';
 import { useTranslations } from 'next-intl';
 import { land } from '@travel-budget/companion/land';
 import { layoutMapPins, type MapPlace, type PlacePin } from '@travel-budget/companion';
-import type { PlaceHint } from './placeHints';
 
 const geography = { type: 'MultiPolygon' as const, coordinates: land };
 const attribution = '<a href="https://www.naturalearthdata.com/">Natural Earth</a>';
@@ -45,12 +44,14 @@ function placeIcon(pin: PlacePin, active: boolean) {
 
 export function PlaceMarkers({
   places,
-  hints,
+  hovered,
+  onHover,
   selected,
   onSelect,
 }: {
   places: MapPlace[];
-  hints?: ReadonlyMap<string, PlaceHint>;
+  hovered?: string;
+  onHover?: (key?: string) => void;
   selected?: string;
   onSelect?: (keys: string[]) => void;
 }) {
@@ -70,7 +71,10 @@ export function PlaceMarkers({
     lon = target?.lon;
   useEffect(() => {
     if (lat !== undefined && lon !== undefined)
-      map.panInside([lat, lon], { paddingTopLeft: [72, 76], paddingBottomRight: [64, 72] });
+      map.flyTo([lat, lon], Math.max(map.getZoom(), 7), {
+        duration: 0.48,
+        animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+      });
   }, [map, lat, lon]);
   const { x: w, y: h } = map.getSize();
   if (!w || !h) return null;
@@ -79,7 +83,7 @@ export function PlaceMarkers({
     (p) => map.latLngToContainerPoint([p.lat, p.lon]),
     w,
     h,
-    selected,
+    hovered ?? selected,
     [
       { x: 30, y: 54, w: 56, h: 104 },
       { x: w - 61, y: h - 9, w: 122, h: 18 },
@@ -89,26 +93,33 @@ export function PlaceMarkers({
     <>
       {pins.map((pin) => {
         const p = pin.place;
-        const hint = hints?.get(p.key);
+
         const active = p.key === selected;
         const label =
           pin.members.length > 1 && !active
             ? t('nearby', { count: pin.members.length })
-            : [p.name || t(onSelect ? 'unnamed' : 'public.area'), hint?.detail, hint?.trips]
-                .filter(Boolean)
-                .join(' · ');
+            : p.name || t(onSelect ? 'unnamed' : 'public.area');
         return (
           <Marker
             key={p.key + '|' + label}
             title={label}
             alt={label}
             position={[p.lat, p.lon]}
-            icon={placeIcon(pin, active)}
+            icon={placeIcon(pin, active || p.key === hovered)}
             zIndexOffset={active ? 1000 : 0}
             keyboard={!!onSelect || pin.members.length > 1}
             interactive={!!onSelect || pin.members.length > 1}
             eventHandlers={{
+              mouseover: () => onHover?.(p.key),
+              mouseout: () => onHover?.(),
               click: () => {
+                if (!active && pin.members.length > 1 && map.getZoom() < map.getMaxZoom()) {
+                  map.fitBounds(
+                    pin.members.map((m) => [m.lat, m.lon] as [number, number]),
+                    { padding: [60, 70], maxZoom: Math.min(map.getMaxZoom(), map.getZoom() + 3) }
+                  );
+                  return;
+                }
                 if (onSelect) onSelect(active ? [p.key] : pin.members.map((place) => place.key));
                 else if (pin.members.length > 1) map.setView([p.lat, p.lon], map.getZoom() + 1);
               },

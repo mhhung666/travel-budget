@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { resolveLocation } from '@/lib/places/resolve';
 import { computeMapStats, plannedCountrySet, visitedCountrySet } from '@/components/map/stats';
 import type { TripDestinationPoint } from '@/components/map/types';
 import { ActionQueryError } from '@/lib/actionQuery';
@@ -44,6 +45,21 @@ vi.mock('@/hooks/queries', () => ({
               name: 'Tokyo',
               countryCode: 'JP',
               weight: 2,
+              place: {
+                id: 'ne:1159151609',
+                level: 'city',
+                type: 'city',
+                countryCode: 'JP',
+                name: '東京',
+                names: { en: 'Tokyo' },
+              },
+              records: [1, 2].map((dayNumber) => ({
+                tripId: 'trip-1',
+                dayNumber,
+                source: 'day',
+                lat: 35.68,
+                lon: 139.69,
+              })),
               planned: true,
               tripIds: state.tripIds,
             },
@@ -165,7 +181,13 @@ describe('TripMapView planned footprint and flight entry', () => {
       name: 'Tokyo',
       start_date: '2099-01-01',
       end_date: '2099-01-05',
-      destination_location: { name: 'Tokyo', lat: 35.68, lon: 139.69, country_code: 'JP' },
+      destination_location: resolveLocation({
+        name: 'Tokyo',
+        display_name: 'Tokyo',
+        lat: 35.68,
+        lon: 139.69,
+        country_code: 'JP',
+      }),
     },
   ] as unknown as TripWithMembers[];
 
@@ -174,7 +196,7 @@ describe('TripMapView planned footprint and flight entry', () => {
     render(<TripMapView trips={trips} loading={false} error="" />);
 
     expect(screen.getByRole('button', { name: 'planned' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Tokyo')).toBeInTheDocument();
+    expect(screen.getByText('東京')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'layers' }));
     await user.click(screen.getByRole('menuitem', { name: 'modeCountries' }));
     expect(screen.getByText('statPlannedCountries')).toBeInTheDocument();
@@ -191,7 +213,7 @@ describe('TripMapView planned footprint and flight entry', () => {
     state.denied = true;
     view.rerender(page());
     expect(screen.queryByTestId('map-canvas')).toBeNull();
-    expect(screen.queryByText('Tokyo')).toBeNull();
+    expect(screen.queryByText('東京')).toBeNull();
     expect(screen.getByText('queryLoadFailed')).toBeVisible();
   });
 
@@ -199,10 +221,10 @@ describe('TripMapView planned footprint and flight entry', () => {
     const rows = trips.map((trip) => ({ ...trip, name: 'Holiday', destination_location: null }));
     const page = () => <TripMapView trips={rows} loading={false} error="" />;
     const view = render(page());
-    expect(screen.getByText('Tokyo')).toBeVisible();
+    expect(screen.getByText('東京')).toBeVisible();
     state.tripIds = ['trip-1', 'removed'];
     view.rerender(page());
-    expect(screen.queryByText('Tokyo')).toBeNull();
+    expect(screen.queryByText('東京')).toBeNull();
     expect(screen.getByTestId('map-canvas')).toBeVisible();
   });
 
@@ -230,7 +252,8 @@ describe('TripMapView planned footprint and flight entry', () => {
     await user.click(screen.getByRole('button', { name: 'layers' }));
     await user.click(screen.getByRole('menuitem', { name: 'modeHeat' }));
     expect(screen.getByText('heatEmpty')).toBeInTheDocument();
-    expect(screen.queryByText('heatVisits')).not.toBeInTheDocument();
+    expect(screen.queryByText('東京')).not.toBeInTheDocument();
+    expect(screen.queryByText('heatRule')).not.toBeInTheDocument();
   });
 
   it('keeps the controls usable after a failed photo read and retries only that layer', async () => {
@@ -244,7 +267,7 @@ describe('TripMapView planned footprint and flight entry', () => {
     await user.click(screen.getByRole('button', { name: 'retry' }));
     expect(state.retryPhotos).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('button', { name: 'planned' }));
-    expect(screen.getByText('Tokyo')).toBeInTheDocument();
+    expect(screen.getByText('東京')).toBeInTheDocument();
     expect(screen.queryByText('queryLoadFailed')).not.toBeInTheDocument();
   });
 

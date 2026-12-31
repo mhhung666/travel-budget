@@ -62,22 +62,39 @@ afterEach(() => {
 });
 
 describe('planned trips use the browser calendar day on both sides', () => {
-  it('returns itinerary day numbers only for single-trip Web places and keeps native stops unchanged', async () => {
+  it('preserves per-trip day evidence for Web places and keeps native stops unchanged', async () => {
     const trips = ['a', 'b'].map((_id) => ({ _id, startDate: new Date('2025-01-01') }));
     mocks.tripFind.mockReturnValue({ select: () => ({ lean: async () => trips }) });
     const point = { name: 'Bangkok', lat: 13.71, lon: 100.5, planned: false };
-    const single = { ...point, tripIds: ['a'], weight: 1, dayNumbers: [5] };
+    const single = {
+      ...point,
+      tripIds: ['a'],
+      weight: 1,
+      records: [{ tripId: 'a', source: 'day', dayNumber: 5 }],
+    };
     mocks.aggregate.mockResolvedValueOnce([
       single,
-      { ...point, lat: 13.78, tripIds: ['a', 'b'], weight: 2, dayNumbers: [1, 2] },
+      {
+        ...point,
+        lat: 13.78,
+        tripIds: ['a', 'b'],
+        weight: 2,
+        records: [
+          { tripId: 'a', source: 'day', dayNumber: 1 },
+          { tripId: 'b', source: 'day', dayNumber: 2 },
+        ],
+      },
     ]);
     const result = await getVisitedPlaces({ today: '2025-02-01' });
-    expect(mocks.aggregate.mock.calls[0][0][2].$group.dayNumbers).toEqual({
-      $addToSet: '$dayNumber',
-    });
+    const group = mocks.aggregate.mock.calls[0][0].at(-1).$group;
+    expect(group._id.id.$ifNull[0]).toBe('$pins.point.place.id');
+    expect(group.records.$push.dayNumber).toBe('$dayNumber');
     if (!result.success) throw new Error(result.error);
-    expect(result.data[0].dayNumbers).toEqual([5]);
-    expect(result.data[1]).not.toHaveProperty('dayNumbers');
+    expect(result.data[0].records).toMatchObject([{ tripId: 'a', dayNumber: 5 }]);
+    expect(result.data[1].records).toMatchObject([
+      { tripId: 'a', dayNumber: 1 },
+      { tripId: 'b', dayNumber: 2 },
+    ]);
     expect(result.data[1].weight).toBe(2);
 
     mocks.aggregate.mockResolvedValueOnce([single]);

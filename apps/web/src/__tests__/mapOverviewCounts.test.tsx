@@ -30,229 +30,186 @@ const tripDefaults = {
   my_balance: 0,
 };
 
-it('distinguishes same-name pins from one trip in the list, detail and itinerary day layer', async () => {
-  const user = userEvent.setup();
-  const pin = {
-    name: 'Bangkok',
-    names: { zh: '曼谷' },
-    countryCode: 'TH',
+import { resolveLocation } from '@/lib/places/resolve';
+const bangkok = resolveLocation({
+  name: 'Bangkok',
+  display_name: 'Bangkok',
+  lat: 13.71,
+  lon: 100.5,
+  country_code: 'TH',
+})!;
+const airport = resolveLocation({
+  name: '素万那普国际机场',
+  display_name: 'BKK',
+  lat: 13.69,
+  lon: 100.75,
+  country_code: 'TH',
+})!;
+const trip: TripWithMembers = {
+  ...tripDefaults,
+  id: 'a',
+  name: '泰國旅行',
+  hash_code: 'sample11',
+  start_date: '2025-01-01',
+  end_date: '2025-01-05',
+  archived_at: '2025-02-01',
+  destination_location: bangkok,
+};
+function row(p: typeof bangkok, days: number[], id = 'a', source = 'day') {
+  return {
+    place: p.place,
+    tripIds: [id],
+    name: p.name,
     planned: false,
-    lat: 13.71,
-    lon: 100.5,
-    tripIds: ['trip1'],
+    weight: days.length,
+    lat: p.lat,
+    lon: p.lon,
+    records: days.map((dayNumber) => ({ tripId: id, source, dayNumber, lat: p.lat, lon: p.lon })),
   };
-  visited.mockReturnValue({
-    data: [
-      { ...pin, weight: 1, dayNumbers: [5] },
-      { ...pin, lat: 13.78, weight: 3, dayNumbers: [3, 1, 2] },
-    ],
-  });
-  const trip: TripWithMembers = {
-    ...tripDefaults,
-    id: 'trip1',
-    name: '泰國旅行',
-    hash_code: 'sample11',
-    start_date: '2025-01-01',
-    end_date: '2025-01-05',
-    archived_at: '2025-02-01',
-    destination_location: { ...pin, lat: 13.711, country_code: 'TH', display_name: 'Bangkok' },
-  };
-  render(
+}
+function map(trips: TripWithMembers[]) {
+  return (
     <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
-      <TripMapView trips={[trip]} loading={false} error="" />
+      <TripMapView trips={trips} loading={false} error="" />
     </NextIntlClientProvider>
   );
-  for (const hint of ['主要目的地 · 第 5 天', '第 1–3 天']) {
-    expect(screen.getByRole('heading', { name: '已出發 1 趟 · 2 個地點' })).toBeVisible();
-    expect(screen.getByText(/同一城市可有多個地點/)).toBeVisible();
-    const row = screen.getByRole('button', { name: new RegExp('曼谷\\s*泰國\\s*' + hint) });
-    expect(within(row).getByText('2025 · 泰國旅行')).toBeVisible();
-    await user.click(row);
-    expect(screen.getByText(hint)).toBeVisible();
-    expect(screen.queryByText(/不限旅行日期/)).toBeNull();
-    expect(screen.queryByText(/同一城市可有多個地點/)).toBeNull();
+}
+it('shows Bangkok as one city, two stays, four days plus one distinct airport day in both views', async () => {
+  const user = userEvent.setup();
+  visited.mockReturnValue({
+    data: [
+      row(bangkok, [5]),
+      row({ ...bangkok, lat: 13.78 }, [3, 1, 2]),
+      row(airport, [4]),
+      row(bangkok, [5], 'a', 'activity'),
+    ],
+  });
+  render(map([trip]));
+  for (const heat of [false, true]) {
+    if (heat) {
+      await user.click(screen.getByRole('button', { name: '地圖圖層' }));
+      await user.click(screen.getByRole('menuitem', { name: '行程日分布' }));
+      expect(screen.getByText(/熱力只計已出發/)).toBeVisible();
+    }
+    expect(screen.getByRole('heading', { name: '已出發 1 趟 · 1 城市 · 3 停留段' })).toBeVisible();
+    expect(screen.getByText('5 筆行程日')).toBeVisible();
+    expect(screen.getAllByText('曼谷')).toHaveLength(1);
+    expect(screen.queryByText('素萬那普國際機場')).toBeNull();
+    const city = screen.getByRole('button', { name: /曼谷.*1 趟 · 4 天.*2 段停留/ });
+    city.focus();
+    await user.keyboard('{Enter}');
+    expect(city).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('第 1–3 天')).toBeVisible();
+    expect(screen.getByText('主要目的地 · 第 5 天')).toBeVisible();
     expect(screen.getByRole('link', { name: /泰國旅行/ })).toHaveAttribute(
       'href',
       '/trips/sample11'
     );
     expect(screen.queryByText(/重遊/)).toBeNull();
+    await user.click(screen.getByText('逐日地區'));
+    expect(await screen.findByText('素萬那普國際機場')).toBeVisible();
+    expect(screen.getByText('機場')).toBeVisible();
     await user.click(screen.getByRole('button', { name: '所有地點' }));
   }
-  await user.click(screen.getByRole('button', { name: '地圖圖層' }));
-  await user.click(screen.getByRole('menuitem', { name: '行程日分布' }));
-  await user.click(screen.getByRole('button', { name: /曼谷.*第 1–3 天.*2025 · 泰國旅行/ }));
-  expect(screen.getByText('第 1–3 天')).toBeVisible();
 });
-
-it('keeps gaps between days and never combines planned places with past visits', () => {
-  const pin = {
-    name: '曼谷',
-    countryCode: 'TH',
-    planned: false,
-    lat: 13.7,
-    lon: 100.5,
-    tripIds: ['a'],
-  };
-  visited.mockReturnValue({
-    data: [
-      { ...pin, weight: 4, dayNumbers: [6, 2, 3, 1] },
-      { ...pin, lat: 13.8, weight: 1, dayNumbers: [4] },
-      { ...pin, planned: true, weight: 1, dayNumbers: [5], tripIds: ['b'] },
-      { ...pin, countryCode: 'US', lat: 40, weight: 1, dayNumbers: [7] },
-    ],
-  });
-  const trip = {
-    ...tripDefaults,
-    id: 'a',
-    hash_code: 'sample01',
-    name: 'A',
-    start_date: '2025-01-01',
-    end_date: '2025-01-07',
-    archived_at: null,
-    destination_location: null,
-  };
-  const plan = {
-    ...trip,
-    id: 'b',
-    hash_code: 'sample02',
-    name: 'B',
-    start_date: null,
-    end_date: null,
-  };
-  render(
-    <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
-      <TripMapView trips={[trip, plan]} loading={false} error="" />
-    </NextIntlClientProvider>
-  );
-  expect(screen.getByText('第 1–3、6 天')).toBeVisible();
-  expect(screen.getByText('第 4 天')).toBeVisible();
-  expect(screen.queryByText(/第 [57] 天/)).toBeNull();
-});
-
-it('distinguishes identical destinations on different trips even when trip names match', async () => {
+it('retains distinct visits, identical trip names, undated plans and cross-year labels', async () => {
   const user = userEvent.setup();
-  visited.mockReturnValue({ data: [] });
-  const trips = ['春遊', '春遊', '冬遊'].map((name, i) => ({
-    ...tripDefaults,
-    name,
-    id: String(i),
-    hash_code: 'sample0' + i,
-    start_date: '2025-01-01',
-    end_date: '2025-01-07',
-    archived_at: null,
-    destination_location: { lat: 13.8 - i / 10, lon: 100.5, name: '曼谷', display_name: '曼谷' },
-  }));
-  render(
-    <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
-      <TripMapView trips={trips} loading={false} error="" />
-    </NextIntlClientProvider>
-  );
-  expect(screen.getByRole('button', { name: /主要目的地.*2025 · 冬遊/ })).toBeVisible();
-  expect(screen.getByRole('button', { name: /主要目的地 · 地點 2.*2025 · 春遊/ })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: /主要目的地 · 地點 1.*2025 · 春遊/ }));
-  expect(screen.getByRole('link', { name: /春遊/ })).toHaveAttribute('href', '/trips/sample01');
-});
-
-it('uses travel years for cross-year, end-only and undated trips and keeps shared pins distinct', async () => {
-  const user = userEvent.setup();
-  const dates = [
-    ['2024-12-31', '2025-01-03'],
-    [null, '2023-01-02'],
-    [null, null],
-    ['2099-01-01', null],
+  const trips = [
+    trip,
+    { ...trip, id: 'b', hash_code: 'sample12', start_date: '2024-12-28', end_date: '2025-01-02' },
+    { ...trip, id: 'c', hash_code: 'sample13', start_date: null, end_date: '2023-11-08' },
+    { ...trip, id: 'd', hash_code: 'sample14', start_date: null, end_date: null },
+    { ...trip, id: 'e', hash_code: 'sample15', start_date: '2099-01-01', end_date: null },
   ];
-  const trips = dates.map(([start_date, end_date], i) => ({
-    ...tripDefaults,
-    id: String(i),
-    name: '跨年旅行',
-    hash_code: 'sample0' + i,
-    start_date,
-    end_date,
-    archived_at: null,
-    destination_location: { lat: 13.5 + i / 10, lon: 100.5, name: '曼谷', display_name: '曼谷' },
-  }));
   visited.mockReturnValue({
-    data: [
-      {
-        lat: 13.9,
-        lon: 100.5,
-        name: '曼谷',
-        weight: 2,
-        tripIds: ['1', '0'],
-        dayNumbers: [1, 2],
-        planned: false,
-      },
-    ],
+    data: [row(bangkok, [1, 2]), row(bangkok, [3], 'b'), row(bangkok, [4], 'd')],
   });
-  render(
-    <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
-      <TripMapView trips={trips} loading={false} error="" />
-    </NextIntlClientProvider>
-  );
-  expect(screen.getByRole('button', { name: /主要目的地.*2024–2025 · 跨年旅行/ })).toBeVisible();
-  expect(screen.getByRole('button', { name: /主要目的地.*2023 · 跨年旅行/ })).toBeVisible();
-  const shared = screen.getByRole('button', { name: /曼谷.*2 趟旅行/ });
-  expect(shared).toHaveTextContent('2024–2025 · 跨年旅行');
-  expect(shared).toHaveTextContent('2023 · 跨年旅行');
-  expect(shared).not.toHaveTextContent('第 1–2 天');
-  expect(screen.queryByText(/地點 [12]/)).toBeNull();
+  render(map(trips));
+  expect(screen.getByText('已出發 3 趟 · 1 城市 · 2 停留段')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /曼谷/ }));
+  expect(screen.getByText('重遊 · 共 3 趟旅行')).toBeVisible();
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+    '/trips/sample11',
+    '/trips/sample12',
+    '/trips/sample13',
+  ]);
+  expect(screen.getByText('主要目的地 · 第 1–2 天')).toBeVisible();
+  expect(screen.getByText('主要目的地 · 第 3 天')).toBeVisible();
+  expect(screen.queryByText(/第 1–3 天/)).toBeNull();
   await user.click(screen.getByRole('button', { name: '計畫' }));
-  expect(screen.getByText(/同一城市可有多個地點/)).toBeVisible();
-  expect(screen.getByText('未排日期 · 跨年旅行')).toBeVisible();
-  expect(screen.getByText('2099 · 跨年旅行')).toBeVisible();
-  expect(screen.queryByText(/2024–2025/)).toBeNull();
+  expect(screen.getByText('計畫中 2 趟 · 1 城市 · 1 停留段')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /排序方式/ }));
+  const options = within(screen.getByRole('combobox', { name: '篩選旅行' }));
+  for (const period of ['2024–2025', '2023', '未排日期', '2099'])
+    expect(options.getByText(period + ' · 泰國旅行')).toBeVisible();
+  await user.selectOptions(screen.getByLabelText('篩選旅行'), 'b');
+  expect(screen.getByText('已出發 1 趟 · 1 城市 · 1 停留段')).toBeVisible();
 });
-
-it('counts missing locations within the current tab and both tabs within the selected years', async () => {
+it('preserves trip totals including archived and unlocated trips within the selected years', async () => {
   const user = userEvent.setup();
-  visited.mockReturnValue({
-    data: Array.from({ length: 21 }, (_, index) => ({
-      lat: 25,
-      lon: 120 + index,
-      name: `Place ${index}`,
-      planned: false,
-      weight: 2,
-      tripIds: ['trip0', 'trip7'],
-    })),
-  });
-  // Ten archived and two active. Trip 7 has only itinerary pins, trips 8–10
-  // have no pins, and the undated trip belongs to Plans in All years.
-  const trips: TripWithMembers[] = Array.from({ length: 12 }, (_, index) => ({
-    ...tripDefaults,
-    id: `trip${index}`,
-    name: `Trip ${index}`,
-    hash_code: `sample${index}`,
+  visited.mockReturnValue({ data: [row(bangkok, [1, 2], 'trip7')] });
+  const trips = Array.from({ length: 12 }, (_, index) => ({
+    ...trip,
+    id: 'trip' + index,
+    name: 'Trip ' + index,
+    hash_code: 'sample' + index,
     archived_at: index < 10 ? '2025-02-01' : null,
     start_date: index < 11 ? '2024-12-31' : null,
     end_date: index < 11 ? '2025-01-02' : null,
-    destination_location:
-      index < 7 ? { name: 'Place 0', display_name: 'Place 0', lat: 25, lon: 120 } : null,
+    destination_location: index < 7 ? bangkok : null,
   }));
-  render(
-    <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
-      <TripMapView trips={trips} loading={false} error="" />
-    </NextIntlClientProvider>
-  );
+  render(map(trips));
+  await user.click(screen.getByText('如何計算'));
   expect(screen.getByText('足跡與計畫共 12 趟（含已封存）')).toBeVisible();
   expect(screen.getByText('不限旅行日期，含未排日期的旅行。')).toBeVisible();
-  expect(screen.getByRole('heading', { name: '已出發 11 趟 · 21 個地點' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '已出發 11 趟 · 1 城市 · 1 停留段' })).toBeVisible();
   const summary = screen.getByText('其中 3 趟還沒有地點');
   await user.click(summary);
-  const missing = within(summary.closest('details')!);
-  expect(missing.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-    '/trips/sample8',
-    '/trips/sample9',
-    '/trips/sample10',
-  ]);
-
+  expect(
+    within(summary.closest('details')!)
+      .getAllByRole('link')
+      .map((e) => e.getAttribute('href'))
+  ).toEqual(['/trips/sample8', '/trips/sample9', '/trips/sample10']);
   await user.click(screen.getByRole('button', { name: '計畫' }));
-  expect(screen.getByText('足跡與計畫共 12 趟（含已封存）')).toBeVisible();
-  expect(screen.getByRole('heading', { name: '計畫中 1 趟 · 0 個地點' })).toBeVisible();
-  expect(screen.queryByText(/同一城市可有多個地點/)).toBeNull();
+  expect(screen.getByRole('heading', { name: '計畫中 1 趟 · 0 城市 · 0 停留段' })).toBeVisible();
   expect(screen.getByRole('link', { name: /Trip 11/ })).toBeVisible();
-  await user.selectOptions(screen.getByRole('combobox', { name: '選擇年份' }), '2025');
+  await user.selectOptions(screen.getByLabelText('選擇年份'), '2025');
   expect(screen.getByText('足跡與計畫共 11 趟（含已封存）')).toBeVisible();
   expect(screen.getByText('旅行日期只要涵蓋 2025 年的任一天就計入。')).toBeVisible();
-  expect(screen.queryByText(/不限旅行日期/)).toBeNull();
-  expect(screen.getByRole('heading', { name: '已出發 11 趟 · 21 個地點' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '已出發 11 趟 · 1 城市 · 1 停留段' })).toBeVisible();
+});
+it('groups SARs separately and filters typed children, unresolved names and original trip links', async () => {
+  const user = userEvent.setup();
+  const wanChai = resolveLocation({
+    name: '灣仔',
+    display_name: '灣仔',
+    country_code: 'CN',
+    lat: 22.28,
+    lon: 114.17,
+  })!;
+  const taipa = resolveLocation({
+    name: '氹仔',
+    display_name: '氹仔',
+    country_code: 'CN',
+    lat: 22.16,
+    lon: 113.55,
+  })!;
+  visited.mockReturnValue({ data: [row(wanChai, [1]), row(taipa, [2]), row(airport, [3])] });
+  render(map([{ ...trip, destination_location: resolveLocation({ ...bangkok, name: '未核對' }) }]));
+  expect(screen.getByText('香港')).toBeVisible();
+  expect(screen.getByText('澳門')).toBeVisible();
+  expect(screen.queryByText('中國大陸')).toBeNull();
+  expect(screen.queryByText('灣仔')).toBeNull();
+  await user.click(screen.getByRole('button', { name: /香港/ }));
+  expect(screen.getByText('灣仔')).toBeVisible();
+  await user.click(screen.getByText('1 筆地點待確認'));
+  expect(screen.getByText('未核對')).toBeVisible();
+  await user.type(screen.getByRole('searchbox'), '灣仔');
+  expect(screen.getByText('1 筆行程日')).toBeVisible();
+  expect(screen.queryByText('澳門')).toBeNull();
+  await user.clear(screen.getByRole('searchbox'));
+  await user.click(screen.getByRole('button', { name: /排序方式/ }));
+  await user.selectOptions(screen.getByLabelText('地點類型'), 'airports');
+  expect(screen.getByRole('button', { name: /素萬那普國際機場.*機場/ })).toBeVisible();
+  expect(screen.getByText('1 筆行程日')).toBeVisible();
 });

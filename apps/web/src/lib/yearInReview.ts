@@ -85,7 +85,7 @@ function inclusiveDayCount(start?: string | null, end?: string | null): number {
   return Math.floor((e - s) / MS_PER_DAY) + 1;
 }
 
-/** 座標四捨五入到小數兩位（約 ~1km），與 getVisitedPlaces 的城市去重一致。 */
+/** 座標四捨五入到小數兩位（約 ~1km），只供年度回顧的概略地點統計。 */
 function coordKey(lat: number, lon: number): string {
   return `${Math.round(lat * 100) / 100},${Math.round(lon * 100) / 100}`;
 }

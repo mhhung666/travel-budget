@@ -3,6 +3,7 @@ import mongoose, { Types } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { up, down } from '../../migrations/20261218173000-footprint-link.js';
+import { resolveLocation } from '@/lib/places/resolve';
 import { getVisitedPlaces } from '@/actions/map.actions';
 import { GET } from '@/app/api/public/map/[code]/route';
 import {
@@ -141,9 +142,15 @@ describe.skipIf(!uri || !optIn)('independent footprint links', () => {
         .collection('itinerarydays')
         .insertMany(
           [1, 2, 3, 4].map((day) => ({
-            day,
+            dayNumber: day,
             trip: id,
-            location: { name: 'Kyoto', lat: 35.0116, lon: 135.7681, country_code: 'JP' },
+            location: resolveLocation({
+              name: 'Kyoto',
+              display_name: 'Kyoto',
+              lat: 35.0116 + day * 0.001,
+              lon: 135.7681,
+              country_code: 'JP',
+            }),
           }))
         );
     }
@@ -154,6 +161,14 @@ describe.skipIf(!uri || !optIn)('independent footprint links', () => {
     const past = places.find((p) => !p.planned);
     expect(past?.tripIds.sort()).toEqual(tripIds.slice(0, 2).map(String).sort());
     expect(past?.weight).toBe(8);
+    expect(past?.records).toHaveLength(8);
+    expect(
+      past?.records
+        .filter((r) => r.tripId === String(tripIds[0]))
+        .map((r) => r.dayNumber)
+        .sort()
+    ).toEqual([1, 2, 3, 4]);
+    expect(JSON.stringify(data)).not.toContain('display_name');
     expect(await previewFootprints({ ...scope, year: 2016 })).toMatchObject({
       success: true,
       data: {

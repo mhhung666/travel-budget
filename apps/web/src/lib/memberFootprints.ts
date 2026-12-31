@@ -14,35 +14,32 @@ type TripRow = {
   startDate?: Date | null;
   endDate?: Date | null;
 };
-/** 旅行地圖熱點的一個地點：座標 + 造訪次數。多語地名保留，供前端依語系顯示。 */
+export interface VisitRecord {
+  tripId: string;
+  dayNumber: number;
+  source: 'day' | 'activity';
+  lat: number;
+  lon: number;
+}
+/** Only this member's evidence for one canonical id and one departure status.
+ * Unknown points are individual review items, never coordinate buckets. */
 export interface VisitedPlace {
-  /** Member-only reverse lookup. Never used by the public route. */
   tripIds: string[];
+  planned: boolean;
   lat: number;
   lon: number;
   name: string;
   names?: LocalizedNames;
   countryCode?: string;
-  /** 此座標出現在行程日的次數。 */
+  place?: Location['place'];
+  placeReview?: Location['placeReview'];
+  records: VisitRecord[];
   weight: number;
-  /** Day numbers are only meaningful within a single trip on the member map. */
-  dayNumbers?: number[];
-  /** 來自尚未出發（或未排日期）的旅程；同一座標已出發與計畫中各自一列。 */
-  planned: boolean;
 }
-
-type AggRow = {
+type AggRow = Omit<VisitedPlace, 'tripIds' | 'records'> & {
   tripIds: Types.ObjectId[];
-  lat: number;
-  lon: number;
-  name?: string;
-  names?: LocalizedNames;
-  countryCode?: string;
-  weight: number;
-  dayNumbers?: number[];
-  planned: boolean;
+  records: VisitRecord[];
 };
-
 /** 與 trip DTO 的 `start_date` 同格式（UTC 日期字串），讓伺服器與前端用同一套日曆日判斷。 */
 function dateOnly(date: Date | null | undefined): string | null {
   return date ? date.toISOString().slice(0, 10) : null;
@@ -73,51 +70,118 @@ async function read(
     .filter((t) => isPlannedTrip(dateOnly(t.startDate), dateOnly(t.endDate), now))
     .map((t) => t._id);
 
-  const pipeline: PipelineStage[] = [
-    {
-      $match: {
-        trip: { $in: tripIds },
-        'location.lat': { $type: 'number' },
-        'location.lon': { $type: 'number' },
-      },
-    },
-    { $addFields: { planned: { $in: ['$trip', plannedTripIds] } } },
-    {
-      $group: {
-        _id: {
-          lat: { $round: ['$location.lat', 2] },
-          lon: { $round: ['$location.lon', 2] },
-          planned: '$planned',
-          ...(byTrip ? { trip: '$trip' } : {}),
+  const pipeline: PipelineStage[] = byTrip
+    ? [
+        {
+          $match: {
+            trip: { $in: tripIds },
+            'location.lat': { $type: 'number' },
+            'location.lon': { $type: 'number' },
+          },
         },
-        weight: { $sum: 1 },
-        tripIds: { $addToSet: '$trip' },
-        ...(byTrip ? {} : { dayNumbers: { $addToSet: '$dayNumber' } }),
-        planned: { $first: '$planned' },
-        lat: { $first: '$location.lat' },
-        lon: { $first: '$location.lon' },
-        name: { $first: '$location.name' },
-        names: { $first: '$location.names' },
-        countryCode: { $first: '$location.country_code' },
-      },
-    },
-    { $project: { _id: 0 } },
-  ];
-
+        { $addFields: { planned: { $in: ['$trip', plannedTripIds] } } },
+        // The native contract still carries coordinate buckets and no private identities.
+        {
+          $group: {
+            _id: {
+              trip: '$trip',
+              lat: { $round: ['$location.lat', 2] },
+              lon: { $round: ['$location.lon', 2] },
+              planned: '$planned',
+            },
+            weight: { $sum: 1 },
+            tripIds: { $addToSet: '$trip' },
+            planned: { $first: '$planned' },
+            lat: { $first: '$location.lat' },
+            lon: { $first: '$location.lon' },
+            name: { $first: '$location.name' },
+            names: { $first: '$location.names' },
+            countryCode: { $first: '$location.country_code' },
+            records: { $first: [] },
+          },
+        },
+      ]
+    : [
+        { $match: { trip: { $in: tripIds } } },
+        { $addFields: { planned: { $in: ['$trip', plannedTripIds] } } },
+        // No notes, confirmation codes, activity titles, raw addresses or text-only pins.
+        {
+          $project: {
+            trip: 1,
+            dayNumber: 1,
+            planned: 1,
+            pins: {
+              $concatArrays: [
+                [{ source: 'day', point: '$location' }],
+                {
+                  $map: {
+                    input: { $ifNull: ['$activities', []] },
+                    as: 'activity',
+                    in: { source: 'activity', point: '$$activity.location' },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        { $unwind: { path: '$pins', includeArrayIndex: 'position' } },
+        { $match: { 'pins.point': { $type: 'object' } } },
+        {
+          $group: {
+            _id: {
+              id: { $ifNull: ['$pins.point.place.id', { day: '$_id', position: '$position' }] },
+              planned: '$planned',
+            },
+            tripIds: { $addToSet: '$trip' },
+            planned: { $first: '$planned' },
+            place: { $first: '$pins.point.place' },
+            placeReview: { $first: '$pins.point.placeReview' },
+            lat: { $first: '$pins.point.lat' },
+            lon: { $first: '$pins.point.lon' },
+            name: { $first: '$pins.point.name' },
+            names: { $first: '$pins.point.names' },
+            countryCode: { $first: '$pins.point.place.countryCode' },
+            records: {
+              $push: {
+                source: '$pins.source',
+                tripId: { $toString: '$trip' },
+                dayNumber: '$dayNumber',
+                lat: '$pins.point.lat',
+                lon: '$pins.point.lon',
+              },
+            },
+            weight: { $sum: { $cond: [{ $eq: ['$pins.source', 'day'] }, 1, 0] } },
+          },
+        },
+      ];
   const rows = await ItineraryDay.aggregate<AggRow>(pipeline);
-
-  const places: VisitedPlace[] = rows.map((r) => ({
-    lat: r.lat,
-    lon: r.lon,
-    name: r.name || '',
-    names: r.names,
-    countryCode: r.countryCode,
-    weight: r.weight,
-    ...(r.tripIds.length === 1 && r.dayNumbers ? { dayNumbers: r.dayNumbers } : {}),
-    tripIds: r.tripIds.map(String),
-    planned: r.planned,
-  }));
-
+  const places: VisitedPlace[] = rows.map(
+    ({
+      tripIds,
+      planned,
+      lat,
+      lon,
+      name,
+      names,
+      countryCode,
+      weight,
+      records,
+      place,
+      placeReview,
+    }) => ({
+      tripIds: tripIds.map(String),
+      planned,
+      lat,
+      lon,
+      name: name || '',
+      names,
+      countryCode,
+      weight,
+      records,
+      ...(place ? { place } : {}),
+      ...(placeReview ? { placeReview } : {}),
+    })
+  );
   return { trips: selected, places, planned: new Set(plannedTripIds.map(String)) };
 }
 
@@ -127,7 +191,6 @@ export async function readVisitedPlaces(
 ) {
   return (await read(actor, options, false)).places;
 }
-
 // The app filters years locally. Keep itinerary counts per trip rather than
 // attributing a multi-trip aggregate to every year that touches the location.
 function stop(

@@ -4,8 +4,6 @@
  */
 export interface HeatPoint {
   tripIds?: string[];
-  /** Member-only, for a point visited within one trip. */
-  dayNumbers?: number[];
   lat: number;
   lon: number;
   weight: number;

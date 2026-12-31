@@ -87,6 +87,8 @@ Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/rou
 
 ## 地圖的公開範圍
 
+[會員地圖](../src/lib/memberFootprints.ts)先限定成員與年份，Web 依地點 ID 和出發狀態分組，保留每筆所屬旅行、行程日與來源。目的地、行程日及活動圖釘由[共用彙整](../src/lib/places/footprints.ts)產生城市、停留段和熱力權重。待確認的地點不自動合併。原生版回應和公開分享不傳入識別碼、選點資料或待確認清單。
+
 `/api/public/map/` 與 `/api/v2/me/map` 由 Service Worker 依路徑強制連線，不接受離線 API 快取。公開頁對每次讀取加上獨立查詢值並使用 `no-store`，避開舊版已儲存的連結內容。公開頁的讀取失敗和分享失效分開顯示。
 
 [地圖分享](../../../docs/design/TRAVEL_MAP.md)使用獨立的 `User.footprintShare`。新連結的預覽與公開 API 共用 `lib/publicFootprints.ts`，每次依當前旅行成員、截止日與年份篩選，位置降精度後才回傳。唯一稀疏索引由 `20261218173000-footprint-link` 建立，不搬移原始資料。舊 `mapShareCode` 仍供年度回顧和徽章使用，只有尚未分離的舊連結能開舊版地圖。分離標記與地圖碼一起原子更新，舊視窗不能覆蓋後來的分享。部署環境需執行 `pnpm --filter @travel-budget/web migrate:up`。

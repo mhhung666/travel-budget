@@ -1,215 +1,446 @@
 'use client';
-import { useTranslations } from 'next-intl';
-import { ChevronRight, MapPin, Plane, X } from 'lucide-react';
+
+import { useEffect, useRef, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import {
+  ChevronDown,
+  ChevronRight,
+  MapPin,
+  Plane,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
-import type { MapPlace } from '@travel-budget/companion';
+import { cn } from '@/lib/utils';
+import {
+  label,
+  regionLabel,
+  type FootprintOptions,
+  type FootprintPin,
+  type FootprintScope,
+  type Observation,
+  type PlaceFilter,
+  type SortPlaces,
+} from '@/lib/places/footprints';
 import type { TripWithMembers } from '@/types';
-import type { PlaceHint } from './placeHints';
+import {
+  FootprintDetails,
+  kindMessage,
+  ReviewQueue,
+  TripLink,
+  tripPeriod,
+} from './FootprintDetails';
+import { countryCodeToFlag } from './country';
 
-export function PlaceHintText({ hint }: { hint: PlaceHint }) {
-  return (
-    <span className="block w-full text-xs leading-relaxed text-muted-foreground">
-      {hint.detail && <span className="block font-medium text-primary">{hint.detail}</span>}
-      {hint.trips}
-    </span>
-  );
+export type RailFilters = Pick<FootprintOptions, 'sort' | 'filter' | 'search' | 'tripId'>;
+export const defaultFilters: RailFilters = {
+  sort: 'recent',
+  filter: 'all',
+  search: '',
+  tripId: '',
+};
+
+interface ListProps {
+  scope: FootprintScope;
+  records: Observation[];
+  allTrips: TripWithMembers[];
+  names: Intl.DisplayNames | null;
+  planned: boolean;
+  heat: boolean;
+  year: number | null;
+  filters: RailFilters;
+  onFilters: (next: RailFilters) => void;
+  selectedKeys: string[];
+  hovered?: string;
+  onHover: (key?: string) => void;
+  onSelect: (keys: string[]) => void;
+  onFlights: () => void;
 }
 
-export default function FootprintList({
-  places,
-  hints,
-  selectedKeys,
-  onSelect,
-  trips,
-  totalTrips,
-  year = null,
-  planned,
-  countryGroup = false,
-  onFlights,
-  names,
-}: {
-  places: MapPlace[];
-  hints?: ReadonlyMap<string, PlaceHint>;
-  selectedKeys: string[];
-  onSelect: (keys: string[]) => void;
-  trips: TripWithMembers[];
-  totalTrips: number;
-  year?: number | null;
-  planned: boolean;
-  countryGroup?: boolean;
-  onFlights: () => void;
-  names: Intl.DisplayNames | null;
-}) {
+const control =
+  'min-h-11 min-w-0 w-full rounded-lg border bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring';
+function Filters({
+  filters,
+  onFilters,
+  allTrips,
+}: Pick<ListProps, 'filters' | 'onFilters' | 'allTrips'>) {
   const t = useTranslations('map');
-  const focus = places.filter((p) => selectedKeys.includes(p.key));
-  const visible = focus.length ? focus : places;
-  const focusedDetail = focus.length === 1 && hints?.get(focus[0].key)?.detail;
-  const linked = new Set(places.flatMap((p) => p.tripIds));
-  const missing = trips.filter((trip) => !linked.has(trip.id));
-  const related =
-    focus.length === 1
-      ? trips
-          .filter((trip) => focus[0].tripIds.includes(trip.id))
-          .sort((a, b) => (b.start_date ?? '').localeCompare(a.start_date ?? ''))
-      : [];
-  const tripLink = (trip: TripWithMembers) => (
-    <li key={trip.id}>
-      <Link
-        className="flex min-h-14 items-center gap-2 rounded-lg px-1 py-2 text-left hover:bg-muted/60"
-        href={ROUTES.TRIP_DETAIL(trip.hash_code)}
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold">{trip.name}</span>
-          <span className="block text-xs text-muted-foreground">
-            {trip.start_date || trip.end_date || t('undated')}
-            {trip.start_date && trip.end_date && trip.end_date !== trip.start_date
-              ? ' – ' + trip.end_date
-              : ''}
+  const [open, setOpen] = useState(false);
+  const patch = (change: Partial<RailFilters>) => onFilters({ ...filters, ...change });
+  const active = filters.filter !== 'all' || !!filters.tripId || filters.sort !== 'recent';
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-1.5">
+        <label className="relative min-w-0 flex-1">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted-foreground"
+          />
+          <input
+            className={cn(control, 'pl-9 text-base placeholder:text-muted-foreground lg:text-sm')}
+            type="search"
+            aria-label={t('searchPlaces')}
+            placeholder={t('searchPlaces')}
+            value={filters.search}
+            onChange={(event) => patch({ search: event.target.value })}
+          />
+        </label>
+        <Button
+          type="button"
+          variant={active ? 'default' : 'outline'}
+          className="size-11 shrink-0"
+          aria-expanded={open}
+          aria-label={t('sortPlaces') + ' · ' + t('chooseTrip') + ' · ' + t('placeType')}
+          onClick={() => setOpen(!open)}
+        >
+          <SlidersHorizontal aria-hidden />
+        </Button>
+      </div>
+      {open && (
+        <div className="space-y-2">
+          <select
+            aria-label={t('chooseTrip')}
+            value={filters.tripId}
+            onChange={(e) => patch({ tripId: e.target.value })}
+            className={control}
+          >
+            <option value="">{t('allTrips')}</option>
+            {allTrips.map((trip) => (
+              <option key={trip.id} value={trip.id}>
+                {tripPeriod(trip, t('undated'))} · {trip.name}
+              </option>
+            ))}
+          </select>
+          <div className="grid grid-cols-2 gap-1.5">
+            <select
+              className={control}
+              aria-label={t('sortPlaces')}
+              value={filters.sort}
+              onChange={(e) => patch({ sort: e.target.value as SortPlaces })}
+            >
+              <option value="recent">{t('recent')}</option>
+              <option value="days">{t('days')}</option>
+              <option value="name">{t('nameOrder')}</option>
+            </select>
+            <select
+              className={control}
+              aria-label={t('placeType')}
+              value={filters.filter}
+              onChange={(e) => patch({ filter: e.target.value as PlaceFilter })}
+            >
+              <option value="all">{t('allKinds')}</option>
+              <option value="towns">{t('townFilter')}</option>
+              <option value="airports">{t('airportFilter')}</option>
+              <option value="sights">{t('sightFilter')}</option>
+            </select>
+          </div>
+        </div>
+      )}
+      {active && (
+        <button
+          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-teal-50 dark:bg-teal-950 px-2 text-left text-xs text-teal-800 dark:text-teal-200"
+          type="button"
+          aria-label={t('resetFilters')}
+          onClick={() => onFilters(defaultFilters)}
+        >
+          <span className="min-w-0 truncate">
+            {[
+              allTrips.find((trip) => trip.id === filters.tripId)?.name,
+              filters.filter !== 'all' &&
+                t(
+                  (
+                    {
+                      towns: 'townFilter',
+                      airports: 'airportFilter',
+                      sights: 'sightFilter',
+                    } as const
+                  )[filters.filter]
+                ),
+              filters.sort !== 'recent' && t(filters.sort === 'days' ? 'days' : 'nameOrder'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
-        </span>
-        <ChevronRight className="size-4 text-muted-foreground" />
-      </Link>
-    </li>
+          <X className="size-4 shrink-0" aria-hidden />
+        </button>
+      )}
+    </div>
   );
-  const countryFor = (place: MapPlace) => {
-    const code = place.countryCode;
-    const country = code ? (names?.of(code) ?? code) : undefined;
-    return country === place.name ? undefined : country;
-  };
-  const countries = new Set(visible.map((p) => p.countryCode).filter(Boolean));
-  const countryCount = countries.size;
-  const sameCountry =
-    countryGroup && focus.length > 1 && countryCount === 1 && focus.every((p) => !!p.countryCode)
-      ? focus[0].countryCode
-      : undefined;
-  const title =
-    focus.length === 1
-      ? focus[0].name || t('unnamed')
-      : focus.length
-        ? sameCountry
-          ? (names?.of(sameCountry) ?? sameCountry)
-          : t('nearby', { count: focus.length })
-        : t(planned ? 'plannedSummary' : 'pastSummary', {
-            trips: trips.length,
-            places: places.length,
-          });
-  const detail =
-    focus.length === 1
-      ? countryFor(focus[0])
-      : sameCountry
-        ? t('countryCities', { count: focus.length })
-        : countryCount
-          ? t('regions', { count: countryCount })
-          : undefined;
+}
+function grouped(places: FootprintPin[], key: (p: FootprintPin) => string) {
+  const groups = new Map<string, FootprintPin[]>();
+  for (const p of places) {
+    const id = key(p),
+      rows = groups.get(id) ?? [];
+    rows.push(p);
+    groups.set(id, rows);
+  }
+  return [...groups.entries()];
+}
+
+export default function FootprintList(props: ListProps) {
+  const {
+    scope,
+    records,
+    names,
+    planned,
+    heat,
+    year,
+    allTrips,
+    selectedKeys,
+    onSelect,
+    onHover,
+    hovered,
+    filters,
+    onFlights,
+  } = props;
+  const { places, trips, review, missing, days, cities, stays } = scope;
+  const locale = useLocale();
+  const t = useTranslations('map');
+  const list = useRef<HTMLElement>(null);
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useState<Set<string>>(new Set());
+  const groups = grouped(places, (p) => p.countryCode);
+  const selection = selectedKeys.join('|');
+  useEffect(() => {
+    if (!selection) return;
+    const row = list.current?.querySelector<HTMLElement>('[data-active="true"]');
+    row?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [selection]);
+  const count = (rows: FootprintPin[]) =>
+    t('groupCount', {
+      trips: new Set(rows.flatMap((p) => p.tripIds)).size,
+      days: rows.reduce((n, p) => n + p.weight, 0),
+    });
+  const filtered = !!(filters.search || filters.tripId || filters.filter !== 'all');
+  function buttonForPin(pin: FootprintPin, title = pin.name, flag = false, region?: string) {
+    const selected = selectedKeys.includes(pin.key);
+    const open = selected && selectedKeys.length === 1;
+    const showType = pin.level === 'poi' || pin.level === 'locality';
+
+    return (
+      <div key={pin.key} className="min-w-0">
+        <button
+          type="button"
+          data-place={pin.key}
+          data-active={selected}
+          className={cn(
+            'flex min-h-12 w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+            flag && 'bg-muted/60',
+            hovered === pin.key && 'bg-accent ring-1 ring-primary',
+            selected && 'bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-200'
+          )}
+          aria-expanded={open}
+          onMouseEnter={() => onHover(pin.key)}
+          onMouseLeave={() => onHover()}
+          onFocus={() => onHover(pin.key)}
+          onBlur={() => onHover()}
+          onClick={() => onSelect(open ? [] : [pin.key])}
+        >
+          {!flag ? (
+            <MapPin aria-hidden className="size-4 shrink-0 text-teal-800 dark:text-teal-200" />
+          ) : (
+            <span aria-hidden>{countryCodeToFlag(pin.countryCode)}</span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">
+              {title}
+              {region && (
+                <span className="ml-1.5 text-xs font-normal text-muted-foreground">{region}</span>
+              )}
+            </span>
+            <span className="block text-xs leading-relaxed text-muted-foreground">
+              {[
+                showType ? t(kindMessage[pin.records[0].place.type]) : null,
+                count([pin]),
+                pin.stays.length > 1 && t('stayCount', { count: pin.stays.length }),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </span>
+          <ChevronRight
+            className={cn('size-4 shrink-0 text-muted-foreground', open && 'rotate-90')}
+            aria-hidden
+          />
+        </button>
+        {open && <FootprintDetails pin={pin} trips={trips} records={records} />}
+      </div>
+    );
+  }
+  function group(
+    id: string,
+    title: string,
+    rows: FootprintPin[],
+    content: () => React.ReactNode,
+    flag = false
+  ) {
+    const active = rows.some((p) => selectedKeys.includes(p.key));
+    const show =
+      active || (flag ? !closed.has(id) : opened.has(id) || (!closed.has(id) && filtered));
+    const preview =
+      flag || show
+        ? ''
+        : rows
+            .filter((r) => r.level === 'city')
+            .map((r) => r.name)
+            .join(' · ');
+    return (
+      <div key={id} className="min-w-0">
+        <button
+          type="button"
+          className={cn(
+            'flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+            flag ? 'bg-muted/65 font-semibold' : 'font-medium'
+          )}
+          aria-expanded={show}
+          onClick={() => {
+            if (active) onSelect([]);
+            const next = new Set(closed);
+            if (show) next.add(id);
+            else next.delete(id);
+            setClosed(next);
+            if (!flag) {
+              const expanded = new Set(opened);
+              if (show) expanded.delete(id);
+              else expanded.add(id);
+              setOpened(expanded);
+            }
+          }}
+        >
+          {flag && <span aria-hidden>{countryCodeToFlag(rows[0].countryCode)}</span>}
+          <span className="min-w-0 flex-1 text-sm">
+            {title}
+            {preview && (
+              <span className="block truncate text-xs text-muted-foreground">{preview}</span>
+            )}
+          </span>
+          <span className="text-xs text-muted-foreground">{count(rows)}</span>
+          <ChevronDown
+            className={cn('size-4 shrink-0 text-muted-foreground', !show && '-rotate-90')}
+            aria-hidden
+          />
+        </button>
+        {show && <div className="ml-2 space-y-0.5 border-l pl-1.5">{content()}</div>}
+      </div>
+    );
+  }
+  function country([code, rows]: [string, FootprintPin[]]) {
+    const country = regionLabel(code, names);
+    if (rows.length === 1 && rows[0].name === country) return buttonForPin(rows[0], country, true);
+    return group(
+      code,
+      country,
+      rows,
+      () =>
+        grouped(rows, (p) => p.admin1?.id ?? '').map(([id, pins]) => {
+          const admin = pins[0].admin1;
+          const title = admin ? label(admin, locale) : null;
+          if (!title || (pins.length === 1 && pins[0].name === title))
+            return pins.map((p) => buttonForPin(p, p.name === country ? t('otherAreas') : p.name));
+          if (pins.length === 1) return buttonForPin(pins[0], pins[0].name, false, title);
+          return group(id, title, pins, () =>
+            pins.map((pin) => buttonForPin(pin, pin.name === title ? t('otherAreas') : pin.name))
+          );
+        }),
+      true
+    );
+  }
+  const folded =
+    groups.length > 0 && groups.every(([code]) => closed.has(code)) && !selectedKeys.length;
   return (
     <section
-      className="min-w-0 space-y-3 [overflow-wrap:anywhere] lg:max-h-full lg:overflow-y-auto"
+      ref={list}
+      className="min-w-0 space-y-2.5 p-3 [overflow-wrap:anywhere] lg:p-4"
       aria-label={t('overviewTitle')}
     >
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1" aria-live="polite" aria-atomic="true">
-          {!focus.length && totalTrips > 0 && (
-            <div className="mb-1 text-xs leading-relaxed text-muted-foreground">
-              <p>{t('tripScope', { count: totalTrips })}</p>
-              <p>{year === null ? t('tripDatesAll') : t('tripDatesYear', { year })}</p>
-            </div>
-          )}
-          <h2 className="text-lg leading-snug font-semibold">{title}</h2>
-          {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
-          {!focus.length && places.length > 0 && (
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {t('placeCountHint')}
-            </p>
-          )}
-          {focusedDetail && <p className="mt-1 text-sm">{focusedDetail}</p>}
+      <div aria-live="polite" aria-atomic="true" className="space-y-1.5">
+        <h2 className="text-base leading-snug font-semibold tracking-tight">
+          {t(planned ? 'plannedSummary' : 'pastSummary', { trips: trips.length, cities, stays })}
+        </h2>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="rounded-md bg-teal-50 dark:bg-teal-950 px-2 py-1 font-medium text-teal-800 dark:text-teal-200">
+            {t('heatVisits', { count: days })}
+          </span>
+          <span className="text-muted-foreground">{t('regions', { count: groups.length })}</span>
         </div>
-        {focus.length > 0 && (
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label={t('clearPlace')}
+      </div>
+      {heat && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(days ? 'heatRule' : 'heatEmpty')}
+        </p>
+      )}
+      <Filters {...props} />
+      <div className="flex flex-wrap items-start justify-between gap-x-1 text-xs">
+        <details className="min-w-0 flex-1 text-muted-foreground open:basis-full">
+          <summary className="min-h-10 cursor-pointer content-center font-medium focus-visible:ring-2 focus-visible:ring-ring">
+            {t('countRules')}
+          </summary>
+          <div className="space-y-1 rounded-lg bg-muted/50 px-3 py-2 leading-relaxed">
+            <p>{t('placeCountHint')}</p>
+            <p>{t('tripScope', { count: allTrips.length })}</p>
+            <p>{year === null ? t('tripDatesAll') : t('tripDatesYear', { year })}</p>
+          </div>
+        </details>
+        {selectedKeys.length > 0 ? (
+          <button
+            className="min-h-10 rounded-lg px-1 font-medium text-teal-800 dark:text-teal-200"
+            type="button"
             onClick={() => onSelect([])}
           >
-            <X />
-          </Button>
+            {t('clearPlace')}
+          </button>
+        ) : (
+          !!groups.length && (
+            <button
+              type="button"
+              className="min-h-10 rounded-lg px-1 font-medium text-teal-800 dark:text-teal-200"
+              onClick={() => setClosed(new Set(folded ? [] : groups.map(([code]) => code)))}
+            >
+              {t(folded ? 'showAllGroups' : 'hideAllGroups')}
+            </button>
+          )
         )}
       </div>
-      {focus.length === 1 ? (
-        <div>
-          <p className="mb-1 text-xs font-medium text-primary">
-            {related.length
-              ? t(related.length > 1 && !planned ? 'revisited' : 'tripCount', {
-                  count: related.length,
-                })
-              : t('unlinked')}
-          </p>
-          <ul className="divide-y divide-border/70">{related.map(tripLink)}</ul>
-        </div>
-      ) : !places.length ? (
-        <div className="space-y-3">
-          <ul className="divide-y divide-border/70">{missing.map(tripLink)}</ul>
+      {selectedKeys.length > 1 && (
+        <p className="text-xs font-medium text-teal-800 dark:text-teal-200">
+          {t('nearby', { count: selectedKeys.length })}
+        </p>
+      )}
+      <div className="space-y-2">{groups.map(country)}</div>
+      {!trips.length && (
+        <p className="py-2 text-sm text-muted-foreground">
+          {t(filtered ? 'noResults' : 'noPlaces')}
+        </p>
+      )}
+      {!!review.length && <ReviewQueue items={review} trips={trips} />}
+      {!!missing.length && (
+        <details open={!places.length} className="text-sm">
+          <summary className="min-h-11 cursor-pointer content-center font-medium text-muted-foreground">
+            {t('noCoordinates', { count: missing.length })}
+          </summary>
+          <ul>
+            {missing.map((trip) => (
+              <li key={trip.id}>
+                <TripLink trip={trip} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {!places.length && !filtered && (
+        <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
             <Link href={ROUTES.TRIPS}>{t('openTrips')}</Link>
           </Button>
-          <Button onClick={onFlights} variant="ghost">
-            <Plane />
+          <Button type="button" variant="outline" onClick={onFlights}>
+            <Plane aria-hidden />
             {t('modeFlights')}
           </Button>
         </div>
-      ) : (
-        <ul className="divide-y divide-border/70">
-          {visible.map((p) => {
-            const country = countryFor(p);
-            const hint = hints?.get(p.key);
-            return (
-              <li key={p.key}>
-                <button
-                  type="button"
-                  className="flex min-h-13 w-full items-center gap-3 rounded-lg py-2 pr-1 text-left hover:bg-muted/60"
-                  onClick={() => onSelect([p.key])}
-                >
-                  <span className="grid size-9 max-h-11 max-w-11 shrink-0 place-items-center rounded-full bg-primary/8 text-primary">
-                    <MapPin className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className={hint ? 'flex flex-wrap items-baseline gap-x-2' : 'block'}>
-                      <span className="block truncate text-sm font-medium">
-                        {p.name || t('unnamed')}
-                      </span>
-                      {country && (
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {country}
-                        </span>
-                      )}
-                    </span>
-                    {hint && <PlaceHintText hint={hint} />}
-                  </span>
-                  {countryGroup && p.planned && (
-                    <span className="text-xs text-muted-foreground">{t('countryPlanned')}</span>
-                  )}
-                  {p.tripIds.length > 1 && (
-                    <span className="text-xs font-medium text-primary">
-                      {t('tripCount', { count: p.tripIds.length })}
-                    </span>
-                  )}
-                  <ChevronRight className="size-4 text-muted-foreground" />
-                </button>
-              </li>
-            );
-          })}
-          {!focus.length && missing.length > 0 && (
-            <li>
-              <details className="py-2">
-                <summary className="cursor-pointer py-1 text-xs text-muted-foreground">
-                  {t('noCoordinates', { count: missing.length })}
-                </summary>
-                <ul>{missing.map(tripLink)}</ul>
-              </details>
-            </li>
-          )}
-        </ul>
       )}
     </section>
   );

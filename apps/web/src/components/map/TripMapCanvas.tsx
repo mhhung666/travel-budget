@@ -12,7 +12,7 @@ import {
 import { useTheme } from 'next-themes';
 import 'leaflet/dist/leaflet.css';
 import type { TripDestinationPoint, HeatPoint, FlightSegment } from './types';
-import type { PlaceHint } from './placeHints';
+
 import { mergePhotoPins, type PhotoPin } from './photos';
 import { countryCodeToFlag } from './country';
 import { flightPaths } from './arc';
@@ -28,7 +28,8 @@ export type MapMode = 'footprints' | 'planned' | 'flights' | 'heat' | 'countries
 interface TripMapCanvasProps {
   mode?: MapMode;
   places?: MapPlace[];
-  placeHints?: ReadonlyMap<string, PlaceHint>;
+  hoveredPlace?: string;
+  onHoverPlace?: (key?: string) => void;
   selectedPlace?: string;
   onSelectPlaces?: (keys: string[]) => void;
   detailed?: boolean;
@@ -291,7 +292,8 @@ export default function TripMapCanvas({
   mode = 'footprints',
   places,
   selectedPlace,
-  placeHints,
+  hoveredPlace,
+  onHoverPlace,
   onSelectPlaces,
   detailed = false,
   onDetailUnavailable,
@@ -337,13 +339,14 @@ export default function TripMapCanvas({
     [isFlights, flightSegments]
   );
   const activeRoute = routes.find((s) => s.key === selectedFlightKey);
-  const fitCoords: [number, number][] = isHeat
-    ? heatPoints.map((p) => [p.lat, p.lon])
-    : isPhotos
-      ? photoPins.map((p) => [p.lat, p.lon])
-      : isFlights
-        ? (activeRoute ? [activeRoute] : routes).flatMap((route) => route.paths.flat())
-        : pins.map((p) => [p.lat, p.lon]);
+  const fitCoords: [number, number][] =
+    isHeat && !onSelectPlaces
+      ? heatPoints.map((p) => [p.lat, p.lon])
+      : isPhotos
+        ? photoPins.map((p) => [p.lat, p.lon])
+        : isFlights
+          ? (activeRoute ? [activeRoute] : routes).flatMap((route) => route.paths.flat())
+          : pins.map((p) => [p.lat, p.lon]);
   const maxWeight = heatPoints.reduce((m, p) => Math.max(m, p.weight), 0);
   const heatTuples = heatPoints.map((p) => [p.lat, p.lon, p.weight] as [number, number, number]);
 
@@ -433,10 +436,11 @@ export default function TripMapCanvas({
           </Marker>
         ))}
 
-      {!isFlights && !isPhotos && !isHeat && (
+      {!isFlights && !isPhotos && (!isHeat || !!onSelectPlaces) && (
         <PlaceMarkers
           places={pins}
-          hints={placeHints}
+          hovered={hoveredPlace}
+          onHover={onHoverPlace}
           selected={selectedPlace}
           onSelect={onSelectPlaces}
         />

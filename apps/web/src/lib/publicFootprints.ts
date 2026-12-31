@@ -69,9 +69,12 @@ export function publicFootprints(
       p = trip.destinationLocation;
     if (!bucket || !p || !valid(p)) continue;
     represented.add(String(trip._id));
-    const countryCode = /^[a-z]{2}$/i.test(p.country_code ?? '')
-      ? p.country_code?.toUpperCase()
-      : undefined;
+    // Older CN-coded picks in the two SARs use the resolved region. Never include the place itself.
+    const code =
+      p.place?.countryCode === 'HK' || p.place?.countryCode === 'MO'
+        ? p.place.countryCode
+        : p.country_code;
+    const countryCode = code && /^[a-z]{2}$/i.test(code) ? code.toUpperCase() : undefined;
     const point = scope
       ? { name: '', lat: region(p.lat), lon: region(p.lon), countryCode }
       : { name: p.name, names: p.names, lat: p.lat, lon: p.lon, countryCode };
