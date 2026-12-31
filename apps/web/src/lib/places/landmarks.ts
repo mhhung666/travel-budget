@@ -1,0 +1,164 @@
+// Explicit, typed gazetteer supplements. The bounds below are rejection guards,
+// never a source of coordinates or identity by proximity. Pins keep their pick.
+// See docs/design/TRAVEL_MAP.md for the boundary, airport and locality sources.
+import type { PlaceRef, PlaceType } from '../../types/common/location.ts';
+
+type Entry = PlaceRef & {
+  type: PlaceType;
+  region: string;
+  cityId?: string;
+  aliases: string[];
+  bounds: [number, number, number, number];
+};
+function entry(
+  id: string,
+  region: string,
+  type: PlaceType,
+  bounds: Entry['bounds'],
+  [zh, cn, en, jp]: string[],
+  aliases: string[] = [],
+  cityId?: string
+): Entry {
+  return {
+    id,
+    region,
+    type,
+    name: zh,
+    names: { zh, 'zh-CN': cn, en, jp },
+    bounds,
+    aliases,
+    cityId,
+  };
+}
+export const landmarks = [
+  entry(
+    'iata:BKK',
+    'TH-11',
+    'airport',
+    [100.7, 13.64, 100.81, 13.75],
+    ['素萬那普國際機場', '素万那普国际机场', 'Suvarnabhumi Airport', 'スワンナプーム国際空港'],
+    [
+      '素萬那普機場',
+      '蘇凡納布機場',
+      'Suvarnabhumi International Airport',
+      'ท่าอากาศยานสุวรรณภูมิ',
+      'BKK',
+    ]
+  ),
+  entry(
+    'jp:23216',
+    'JP-23',
+    'city',
+    [136.78, 34.81, 136.93, 35],
+    ['常滑市', '常滑市', 'Tokoname', '常滑市']
+  ),
+  entry(
+    'iata:NGO',
+    'JP-23',
+    'airport',
+    [136.77, 34.82, 136.85, 34.91],
+    ['中部國際機場', '中部国际机场', 'Chubu Centrair International Airport', '中部国際空港'],
+    ['Chubu International Airport', 'Centrair', '中部國際機場 新特麗亞'],
+    'jp:23216'
+  ),
+  entry(
+    'jp:tokyo-bay',
+    'JP',
+    'water',
+    [139.55, 35.1, 140.14, 35.71],
+    ['東京灣', '东京湾', 'Tokyo Bay', '東京湾']
+  ),
+  entry(
+    'jp:20485',
+    'JP-20',
+    'town',
+    [137.66, 36.58, 137.97, 36.86],
+    ['白馬村', '白马村', 'Hakuba', '白馬村'],
+    ['Hakuba Village']
+  ),
+  entry(
+    'jp:20212',
+    'JP-20',
+    'city',
+    [137.45, 36.35, 138.04, 36.67],
+    ['大町市', '大町市', 'Omachi', '大町市'],
+    ['Ōmachi', 'Omachi City']
+  ),
+  entry(
+    'jp:19424',
+    'JP-19',
+    'town',
+    [138.78, 35.4, 138.93, 35.53],
+    ['忍野村', '忍野村', 'Oshino', '忍野村'],
+    ['Oshino Village']
+  ),
+  entry(
+    'jp:19430',
+    'JP-19',
+    'town',
+    [138.53, 35.32, 138.84, 35.59],
+    ['富士河口湖町', '富士河口湖町', 'Fujikawaguchiko', '富士河口湖町'],
+    ['Fujikawaguchiko Town']
+  ),
+  entry(
+    'jp:31364',
+    'JP-31',
+    'town',
+    [133.76, 35.2, 134.08, 35.47],
+    ['三朝町', '三朝町', 'Misasa', '三朝町'],
+    ['Misasa Town']
+  ),
+  entry(
+    'jp:27140',
+    'JP-27',
+    'city',
+    [135.39, 34.41, 135.61, 34.64],
+    ['堺市', '堺市', 'Sakai', '堺市'],
+    ['Sakai City']
+  ),
+  entry(
+    'cn:450321',
+    'CN-GX',
+    'district',
+    [110.17, 24.62, 110.76, 25.1],
+    ['陽朔縣', '阳朔县', 'Yangshuo County', '陽朔県'],
+    ['陽朔', '阳朔', 'Yangshuo'],
+    'ne:1159150821'
+  ),
+  entry(
+    'hk:wan-chai',
+    'HK',
+    'district',
+    [114.15, 22.25, 114.22, 22.3],
+    ['灣仔', '湾仔', 'Wan Chai', '湾仔'],
+    ['灣仔區', '湾仔区', 'Wan Chai District'],
+    'ne:1159151629'
+  ),
+  entry(
+    'hk:yuen-long',
+    'HK',
+    'district',
+    [113.93, 22.34, 114.13, 22.53],
+    ['元朗', '元朗', 'Yuen Long', '元朗'],
+    ['元朗區', '元朗区', 'Yuen Long District'],
+    'ne:1159151629'
+  ),
+  entry(
+    'hk:sha-tin-racecourse',
+    'HK',
+    'attraction',
+    [114.18, 22.38, 114.23, 22.44],
+    ['沙田馬場', '沙田马场', 'Sha Tin Racecourse', '沙田競馬場'],
+    ['Shatin Racecourse'],
+    'ne:1159151629'
+  ),
+  entry(
+    'mo:taipa',
+    'MO',
+    'district',
+    [113.52, 22.135, 113.6, 22.18],
+    ['氹仔', '氹仔', 'Taipa', 'タイパ'],
+    ['凼仔', 'Ilha da Taipa'],
+    'ne:1159149085'
+  ),
+];

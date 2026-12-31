@@ -164,6 +164,7 @@ export default function ItineraryDayDialog({
                 lon: day.location.lon,
                 country: day.location.country,
                 country_code: day.location.country_code,
+                ...(day.location.picker ? { picker: day.location.picker } : {}),
               }
             : null
         );

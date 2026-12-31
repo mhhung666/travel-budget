@@ -1,3 +1,4 @@
+import { resolveLocation } from './places/resolve';
 import type { LedgerMutationRequest } from '@travel-budget/contracts';
 import {
   parseLedgerInput,
@@ -250,7 +251,9 @@ export async function enterTrip(
                   description: fields.description,
                   ...(fields.start_date ? { startDate: new Date(fields.start_date) } : {}),
                   ...(fields.end_date ? { endDate: new Date(fields.end_date) } : {}),
-                  ...(webDestination ? { destinationLocation: webDestination } : {}),
+                  ...(webDestination
+                    ? { destinationLocation: resolveLocation(webDestination) }
+                    : {}),
                   hashCode: code(),
                   members: [
                     {

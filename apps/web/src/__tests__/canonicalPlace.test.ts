@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { locationSchema } from '@/lib/validation';
+import { placeMetadata, resolveLocation } from '@/lib/places/resolve';
+import { locationForViewer } from '@/lib/places/project';
+import { regionAt, regions } from '@/lib/places/regions';
+import type { Location } from '@/types';
+
+function point(name: string, lat: number, lon: number, country_code: string): Location {
+  return { name, lat, lon, country_code, display_name: name };
+}
+describe('place identity at the write boundary', () => {
+  it('shares an id across scripts and different picks without changing the chosen coordinates', () => {
+    const a = placeMetadata(point('曼谷', 13.71, 100.5, 'TH')).place!;
+    const b = placeMetadata({
+      ...point('Bangkok', 13.78, 100.55, 'th'),
+      picker: { osm: 'relation:1234', kind: 'city', original: 'กรุงเทพมหานคร' },
+    }).place!;
+    expect(b.id).toBe(a.id);
+    expect(b).toMatchObject({
+      name: '曼谷',
+      level: 'city',
+      parentId: 'admin:TH-10',
+      lat: 13.78,
+      originalName: 'กรุงเทพมหานคร',
+    });
+    expect(a.lat).toBe(13.71);
+    expect(
+      placeMetadata({ ...point('曼谷', 13.71, 100.5, 'TH'), names: { en: 'Private hotel' } })
+    ).toEqual({ placeReview: 'ambiguous' });
+  });
+  it.each([
+    ['香港', 22.32, 114.17, 'CN', 'HK', 'city', 'country:HK'],
+    ['灣仔', 22.28, 114.17, 'CN', 'HK', 'district', 'ne:1159151629'],
+    ['元朗', 22.44, 114.02, 'CN', 'HK', 'district', 'ne:1159151629'],
+    ['沙田馬場', 22.4, 114.2, 'CN', 'HK', 'attraction', 'ne:1159151629'],
+    ['氹仔', 22.16, 113.55, 'CN', 'MO', 'district', 'ne:1159149085'],
+    ['澳門', 22.19, 113.54, 'CN', 'MO', 'city', 'country:MO'],
+    ['素万那普国际机场', 13.69, 100.75, 'TH', 'TH', 'airport', 'admin:TH-11'],
+    ['東京灣', 35.51, 139.87, 'JP', 'JP', 'water', 'country:JP'],
+    ['中部國際機場', 34.86, 136.81, 'JP', 'JP', 'airport', 'jp:23216'],
+    ['白馬村', 36.69, 137.86, 'JP', 'JP', 'town', 'admin:JP-20'],
+    ['大町市', 36.5, 137.85, 'JP', 'JP', 'city', 'admin:JP-20'],
+    ['松本市', 36.24, 137.97, 'JP', 'JP', 'city', 'admin:JP-20'],
+    ['富士河口湖町', 35.5, 138.75, 'JP', 'JP', 'town', 'admin:JP-19'],
+    ['忍野村', 35.46, 138.84, 'JP', 'JP', 'town', 'admin:JP-19'],
+    ['三朝町', 35.4, 133.86, 'JP', 'JP', 'town', 'admin:JP-31'],
+    ['大阪市', 34.68, 135.5, 'JP', 'JP', 'city', 'admin:JP-27'],
+    ['堺市', 34.57, 135.48, 'JP', 'JP', 'city', 'admin:JP-27'],
+    ['陽朔縣', 24.78, 110.49, 'CN', 'CN', 'district', 'ne:1159150821'],
+    ['成都市', 30.67, 104.06, 'CN', 'CN', 'city', 'admin:CN-SC'],
+  ] as const)(
+    '%s has a typed and verified parent',
+    (name, lat, lon, country, code, type, parentId) => {
+      const { place } = placeMetadata(point(name, lat, lon, country));
+      expect(place).toMatchObject({ countryCode: code, type, parentId });
+      if (name === '素万那普国际机场') expect(place?.name).toBe('素萬那普國際機場');
+    }
+  );
+  it('requires more than equivalent coordinates, names, or an untrusted id', () => {
+    const known = point('曼谷', 13.75, 100.5, 'TH');
+    expect(placeMetadata({ ...known, name: 'unlisted' })).toEqual({ placeReview: 'unresolved' });
+    expect(placeMetadata({ ...known, country_code: 'FR' })).toEqual({ placeReview: 'conflict' });
+    expect(placeMetadata({ ...known, lon: 120 })).toEqual({ placeReview: 'conflict' });
+    expect(placeMetadata({ ...known, lat: NaN })).toEqual({ placeReview: 'invalid' });
+    const pick = {
+      ...known,
+      name: 'A café',
+      picker: { kind: 'cafe', osm: 'node:42', city: 'Bangkok' },
+    };
+    const input = locationSchema.parse({ ...pick, place: { id: 'ne:1' }, placeReview: 'invalid' });
+    const a = resolveLocation(input);
+    expect(a?.place).toMatchObject({
+      id: 'osm:node:42',
+      type: 'poi',
+      parentId: placeMetadata(known).place?.id,
+    });
+    const other = resolveLocation({ ...input, picker: { ...pick.picker, osm: 'node:43' } });
+    expect(other?.place?.id).not.toBe(a?.place?.id);
+    expect(locationForViewer(a)).toEqual({ ...known, name: 'A café' });
+    expect(locationForViewer(a, true)?.place).toEqual(a?.place);
+    expect(resolveLocation(null)).toBeNull();
+    expect(
+      locationSchema.safeParse({ ...known, picker: { kind: 'city', osm: 'place:1' } }).success
+    ).toBe(false);
+  });
+  it('uses separate province and special-region shapes, including outlying islands', () => {
+    for (const [code, count] of Object.entries({ TH: 77, CN: 31, JP: 47, TW: 22 })) {
+      expect(regions.filter((r) => r.code.startsWith(code + '-'))).toHaveLength(count);
+    }
+    expect(regionAt(23.13, 113.27)?.code).toBe('CN-GD');
+    expect(regionAt(25.28, 110.27)?.code).toBe('CN-GX');
+    expect(regionAt(22.32, 114.17)?.code).toBe('HK');
+    expect(regionAt(22.19, 113.54)?.code).toBe('MO');
+    expect(regionAt(26.16, 119.95)?.code).toBe('TW-LIE');
+    expect(regionAt(25.04, 121.55)?.code).toBe('TW-TPE');
+  });
+});

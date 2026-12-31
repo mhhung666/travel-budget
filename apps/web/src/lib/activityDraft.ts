@@ -74,6 +74,7 @@ export function dayActivitiesToDrafts(activities: Activity[]): ActivityDraft[] {
           lon: a.location.lon,
           country: a.location.country,
           country_code: a.location.country_code,
+          ...(a.location.picker ? { picker: a.location.picker } : {}),
         }
       : null,
     locationName: a.location_name ?? '',

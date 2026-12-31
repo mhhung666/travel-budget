@@ -14,6 +14,13 @@ Web 訪客開啟 `/map` 時只看到登入提示，登入後返回自己的地�
 - 年份依旅行的起訖日，跨年旅行可在每個涵蓋年份找到。「全部年份」只計一次。出發日依檢視者的本地日曆判斷。未出發和未排日期的旅行留在計畫。僅有結束日的舊旅行在結束後列入足跡。
 - 依目的地與行程日地點統計。座標各取小數兩位分組，代表地點，不能推算實際城市數。行程日分布只統計已出發旅行的行程日筆數，航線與里程只取私人飛行紀錄。
 
+## 會員地點識別
+
+目的地、每日地區、活動圖釘都保留選取名稱和經緯度。Web 寫入時在伺服器比對同一份地名表，保存地點識別碼、原名、各語系標籤、層級、類型及上層。新選取的地點會帶 OpenStreetMap 物件類型與編號。純文字活動地點不產生座標。只有名稱、父層和地理證據相符才對應到已知地點，同名或相近本身不足以合併。未辨識或互相矛盾的舊地點標為待確認，可到原旅行重新選取。[資料遷移與回退](../../apps/web/docs/archive/details/MIGRATIONS.md#旅行地圖地點識別)保留原始資料。
+
+- [圖資產生器](../../apps/web/scripts/generate-place-atlas.mjs)以 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 的公開領域行政界與地名為基礎。台灣界線採用內政部國土測繪中心於 2025 年提供的[直轄市、縣市界線（TWD97 經緯度）](https://data.gov.tw/dataset/7442)，依[政府資料開放授權條款第 1 版](https://data.gov.tw/license)簡化及編碼，僅供旅行定位。在 `apps/web` 執行 `node scripts/generate-place-atlas.mjs` 可用核對過雜湊的來源重建圖資。建置及資料遷移都直接用已入庫的檔案。
+- [補充地名](../../apps/web/src/lib/places/landmarks.ts)包含[素萬那普國際機場](https://suvarnabhumi.airportthai.co.th/contact-us)、[中部國際機場](https://www.centrair.jp/en/help/faq/other/1216651_2179.html)、[沙田馬場](https://entertainment.hkjc.com/en-us/hospitality-venues/sha-tin-racecourse)及[白馬村](https://www.japan.travel/en/spot/ma_95/)。香港和澳門各自為獨立地區。有些鄉鎮沒有可確認的上層城市，直接歸到所屬府縣。跨區水域可只歸到國家。簡化邊界不能拿來裁定行政歸屬。
+
 ## 從地圖回到旅行
 
 點選地點會列出符合年份與狀態的旅行，最新出發的排前面。地名與國家或地區同名時，清單和詳情都只顯示一次。目的地與行程日指向相同位置時，同一趟只計一次，重遊需有不同旅行。只有行程日填地點也能從這裡開啟旅行。完全缺座標的旅行另列，不猜位置。這些連結只在成員版顯示。

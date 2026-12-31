@@ -1,3 +1,4 @@
+import { locationForViewer } from './places/project';
 import { itinerarySchema } from '@travel-budget/contracts';
 import { sortActivities } from '@/lib/itineraryActivities';
 import { dateForDayNumber, toDateOnly } from '@/lib/itineraryDayTarget';
@@ -23,7 +24,7 @@ export function projectMobileItinerary(
         outsideTripRange: !!date && !!endDate && date > endDate,
         title: day.title,
         content: day.content,
-        location: day.location,
+        location: locationForViewer(day.location),
         activities: sortActivities(day.activities).map((activity) => ({
           id: activity.id,
           title: activity.title,
@@ -32,7 +33,7 @@ export function projectMobileItinerary(
           ...(activity.travel_time ? { travelTime: activity.travel_time } : {}),
           endTime: activity.end_time,
           endDayOffset: activity.end_day_offset ?? null,
-          location: activity.location,
+          location: locationForViewer(activity.location),
           locationName: activity.location_name ?? '',
           note: activity.note,
           confirmationCode: activity.confirmation_code,

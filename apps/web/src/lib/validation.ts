@@ -71,6 +71,20 @@ export const locationSchema = z.object({
   lon: z.number().min(-180).max(180),
   country: z.string().optional(),
   country_code: z.string().optional(),
+  picker: z
+    .strictObject({
+      osm: z.string().regex(/^(node|way|relation):[1-9]\d{0,17}$/),
+      kind: z.string().trim().min(1).max(80),
+      category: z.string().max(80).optional(),
+      original: z.string().max(500).optional(),
+      regionCode: z
+        .string()
+        .regex(/^[A-Z]{2}-[A-Z0-9]{1,5}$/)
+        .optional(),
+      region: z.string().max(240).optional(),
+      city: z.string().max(240).optional(),
+    })
+    .optional(),
 });
 
 // Trip schemas

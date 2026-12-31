@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Label } from '@/components/ui/label';
+import type { Location, LocationPicker } from '@/types/common/location';
 import { logger } from '@/lib/logger';
 
 // Nominatim API 回傳的地點資料
@@ -23,6 +24,10 @@ interface NominatimPlace {
   licence: string;
   osm_type: string;
   osm_id: number;
+  name?: string;
+  type?: string;
+  category?: string;
+  addresstype?: string;
   lat: string;
   lon: string;
   display_name: string;
@@ -31,6 +36,7 @@ interface NominatimPlace {
     town?: string;
     village?: string;
     state?: string;
+    'ISO3166-2-lvl4'?: string;
     country?: string;
     country_code?: string;
   };
@@ -40,15 +46,7 @@ interface NominatimPlace {
 }
 
 // 組件內部使用的地點格式
-export interface LocationOption {
-  name: string;
-  names?: Record<string, string>;
-  display_name: string;
-  lat: number;
-  lon: number;
-  country?: string;
-  country_code?: string;
-}
+export type LocationOption = Location;
 
 // 從 Nominatim namedetails 抓出各 app locale 的在地化地名。
 // OSM 的中文標籤不一定齊全，繁/簡缺值時退回通用的 name:zh。
@@ -125,7 +123,7 @@ export default function LocationAutocomplete({
       `https://nominatim.openstreetmap.org/search?` +
         new URLSearchParams({
           q: searchQuery,
-          format: 'json',
+          format: 'jsonv2',
           addressdetails: '1',
           namedetails: '1', // 一併取得各語言地名，建立時存下供之後在地化顯示
           limit: '5',
@@ -146,17 +144,34 @@ export default function LocationAutocomplete({
     const data: NominatimPlace[] = await response.json();
 
     return data.map((place) => {
-      // 取得地點的簡短名稱
+      // A feature name belongs to the picked object. address.city may be its parent.
+      const names = buildLocalizedNames(place.namedetails);
       const name =
+        names?.[locale] ||
+        place.name ||
+        place.display_name.split(',')[0] ||
         place.address.city ||
-        place.address.town ||
-        place.address.village ||
-        place.address.state ||
-        place.display_name.split(',')[0];
-
+        place.display_name;
+      const code = place.address['ISO3166-2-lvl4'];
+      const picker: LocationPicker | undefined =
+        place.osm_id && ['node', 'way', 'relation'].includes(place.osm_type)
+          ? {
+              osm: place.osm_type + ':' + place.osm_id,
+              kind:
+                place.type && place.type !== 'administrative'
+                  ? place.type
+                  : place.addresstype || 'poi',
+              category: place.category,
+              original: place.namedetails?.name || place.name,
+              city: place.address.city,
+              region: place.address.state,
+              ...(code && /^[A-Z]{2}-[A-Z0-9]{1,5}$/.test(code) ? { regionCode: code } : {}),
+            }
+          : undefined;
       return {
         name,
-        names: buildLocalizedNames(place.namedetails),
+        ...(picker ? { picker } : {}),
+        names,
         display_name: place.display_name,
         lat: parseFloat(place.lat),
         lon: parseFloat(place.lon),
@@ -283,7 +298,7 @@ export default function LocationAutocomplete({
               {!loading &&
                 options.map((option) => (
                   <CommandItem
-                    key={`${option.lat}-${option.lon}`}
+                    key={option.picker?.osm ?? option.display_name}
                     value={`${option.name} ${option.display_name}`}
                     onSelect={() => {
                       onChange(option);
@@ -298,7 +313,9 @@ export default function LocationAutocomplete({
                         {option.display_name}
                       </span>
                     </div>
-                    {value?.lat === option.lat && value?.lon === option.lon && (
+                    {(option.picker
+                      ? value?.picker?.osm === option.picker.osm
+                      : value?.display_name === option.display_name) && (
                       <Check className="ml-auto h-4 w-4 opacity-100 shrink-0" />
                     )}
                   </CommandItem>

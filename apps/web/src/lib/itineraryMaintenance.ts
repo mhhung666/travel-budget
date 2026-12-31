@@ -1,3 +1,4 @@
+import { resolveLocation } from './places/resolve';
 import { unlinkActivityExpenses } from '@/lib/activityExpenses';
 import {
   assertBlobsAvailable,
@@ -93,7 +94,7 @@ async function buildActivitiesStorage(
           : ((a.id ? existingById.get(a.id)?.endDayOffset : null) ?? null),
       title: a.title,
       type: a.type,
-      location: a.location ?? null,
+      location: resolveLocation(a.location),
       locationName: a.location_name ?? '',
       note: a.note ?? '',
       confirmationCode: a.confirmation_code ?? '',
@@ -172,7 +173,7 @@ export async function createItineraryDayForActor(
       {
         title: validated.title,
         content: validated.content || '',
-        location: validated.location ?? null,
+        location: resolveLocation(validated.location),
         activities: built.storage,
         target: validated.target,
       },
@@ -258,7 +259,7 @@ export async function updateItineraryDayForActor(
         ? validated.day_number
         : null;
     // location 可被設為 null 以清除；故只要欄位有出現（!== undefined）就寫入。
-    if (validated.location !== undefined) set.location = validated.location;
+    if (validated.location !== undefined) set.location = resolveLocation(validated.location);
 
     // activities 暫時仍整陣列覆寫；保留已驗證的既有 ID，只有 id: null 的新列產生 ID。
     // 票券附件以 key 為穩定身分跨整天 diff：新 key 走 headObject 驗證、舊 key 沿用、

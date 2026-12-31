@@ -1,0 +1,194 @@
+// Manual, reproducible build. node scripts/generate-place-atlas.mjs [source-directory]
+// Natural Earth 5.1.2 (public domain) and 內政部國土測繪中心 114-03-18
+// 直轄市、縣市界線 https://data.gov.tw/dataset/7442 (https://data.gov.tw/license).
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const base = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/';
+const tgos =
+  'https://www.tgos.tw/tgos/VirtualDir/Product/85bc9c19-a076-4d83-8955-eeecf2ebdae8/COUNTY_MOI_1140318_.zip';
+async function source(file, hash, url = base + file) {
+  const data = process.argv[2]
+    ? await readFile(join(process.argv[2], file))
+    : Buffer.from(await (await fetch(url)).arrayBuffer());
+  if (createHash('sha256').update(data).digest('hex') !== hash) throw Error('Unexpected ' + file);
+  return data;
+}
+
+const admins = JSON.parse(
+  await source(
+    'ne_10m_admin_1_states_provinces.geojson',
+    '22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5'
+  )
+).features;
+const cities = JSON.parse(
+  await source(
+    'ne_10m_populated_places.geojson',
+    '9b8e3de09048ef00dfc70357dbb9fa324493f214b5e0ae4daf1aa79a8d10116b'
+  )
+).features;
+const tw = await source(
+  'tw.zip',
+  'f4589a7c65bbb905e40b1eaee332df71f4000a366f2a6f2221a64f64ef314d61',
+  tgos
+);
+// One pinned, verified GML entry. Read stdout only, never extract an archive into the repo.
+const gml = execFileSync('tar', ['-xOf', '-', 'COUNTY_MOI_1140318.gml'], {
+  input: tw,
+  maxBuffer: 64 * 1024 * 1024,
+  encoding: 'utf8',
+});
+
+const rounded = (n) => Math.round(n * 10000) / 10000;
+// Some Natural Earth NAME_ZHT entries still contain simplified characters.
+const variants = new Map(
+  [...'台镇县乌庄来兴红统龙骚莱阳尔结图东农兰辉门区腾冈绥长岭'].map((v, i) => [
+    v,
+    [...'臺鎮縣烏莊來興紅統龍騷萊陽爾結圖東農蘭輝門區騰岡綏長嶺'][i],
+  ])
+);
+const traditional = (name) => name && [...name].map((ch) => variants.get(ch) ?? ch).join('');
+// Douglas–Peucker in degrees. Keep small islands, holes, and more detail near HK/MO.
+function simplify(points, tolerance) {
+  const result = [];
+  function split(start, end) {
+    const [x, y] = points[start],
+      dx = points[end][0] - x,
+      dy = points[end][1] - y;
+    const length = dx * dx + dy * dy;
+    let furthest = -1,
+      bound = tolerance * tolerance;
+    for (let i = start + 1; i < end; i++) {
+      const a = points[i][0] - x,
+        b = points[i][1] - y;
+      const t = length ? Math.max(0, Math.min(1, (a * dx + b * dy) / length)) : 0;
+      const distance = (a - t * dx) ** 2 + (b - t * dy) ** 2;
+      if (distance > bound) {
+        furthest = i;
+        bound = distance;
+      }
+    }
+    if (furthest === -1) result.push(points[start]);
+    else {
+      split(start, furthest);
+      split(furthest, end);
+    }
+  }
+  split(0, points.length - 1);
+  return result;
+}
+function encode(parts, tolerance) {
+  return parts.flatMap((poly) => {
+    const rings = poly.map((ring) => {
+      const points = simplify(ring, tolerance);
+      let x = 0,
+        y = 0;
+      return points.flatMap(([lon, lat]) => {
+        const nx = Math.round(lon * 10000),
+          ny = Math.round(lat * 10000);
+        const pair = [nx - x, ny - y];
+        x = nx;
+        y = ny;
+        return pair;
+      });
+    });
+    return rings[0].length >= 6 ? [rings.filter((r) => r.length >= 6)] : [];
+  });
+}
+const regions = [];
+for (const { geometry, properties: p } of admins) {
+  if (!['CHN', 'JPN', 'THA', 'HKG', 'MAC'].includes(p.adm0_a3) || p.iso_3166_2 === 'CN-X01~')
+    continue;
+  const code = p.iso_3166_2;
+  const names = {
+    zh: code === 'JP-13' ? '東京都' : p.name_zht,
+    'zh-CN': p.name_zh,
+    en: p.name_en || p.name,
+    jp: p.name_ja,
+  };
+  const parts = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  // Special regions use one independent parent. The districts are not provinces.
+  const sar = ['HKG', 'MAC'].includes(p.adm0_a3);
+  const polygons = encode(parts, sar ? 0.001 : code.startsWith('CN-') ? 0.017 : 0.006);
+  if (sar) {
+    const region = regions.find((r) => r.code === code.slice(0, 2));
+    if (region) {
+      region.polygons.push(...polygons);
+      continue;
+    }
+    const hk = p.adm0_a3 === 'HKG';
+    regions.push({
+      code: hk ? 'HK' : 'MO',
+      lat: hk ? 22.32 : 22.17,
+      lon: hk ? 114.17 : 113.55,
+      names: hk
+        ? { zh: '香港', 'zh-CN': '香港', en: 'Hong Kong', jp: '香港' }
+        : { zh: '澳門', 'zh-CN': '澳门', en: 'Macao', jp: 'マカオ' },
+      polygons,
+    });
+  } else
+    regions.push({ code, names, lat: rounded(p.latitude), lon: rounded(p.longitude), polygons });
+}
+for (const [feature] of gml.matchAll(/<gml:featureMember>[\s\S]*?<\/gml:featureMember>/g)) {
+  const zh = feature.match(/<名稱>(.*?)<\/名稱>/)[1];
+  const p = admins.find(
+    ({ properties: a }) => a.adm0_a3 === 'TWN' && traditional(a.name_zht) === zh
+  )?.properties;
+  if (!p && zh !== '連江縣') throw Error(zh);
+  const parts = [...feature.matchAll(/<gml:Polygon>[\s\S]*?<\/gml:Polygon>/g)].map(([polygon]) =>
+    [...polygon.matchAll(/<gml:coordinates>(.*?)<\/gml:coordinates>/g)].map(([, ring]) =>
+      ring
+        .trim()
+        .split(/\s+/)
+        .map((pair) => pair.split(',').map(Number))
+    )
+  );
+  regions.push({
+    code: p?.iso_3166_2 ?? 'TW-LIE',
+    lat: rounded(p?.latitude ?? 26.16),
+    lon: rounded(p?.longitude ?? 119.95),
+    names: {
+      zh,
+      en: p?.name_en ?? 'Lienchiang County',
+      'zh-CN': p?.name_zh ?? '连江县',
+      jp: p?.name_ja ?? '連江県',
+    },
+    polygons: encode(parts, 0.0015),
+  });
+}
+
+const labels = cities
+  .map((f) => f.properties)
+  .filter((p) => ['CN', 'JP', 'TH', 'TW', 'HK', 'MO'].includes(p.ISO_A2))
+  .map((p) => ({
+    id: 'ne:' + p.NE_ID,
+    code: p.ISO_A2,
+    lat: rounded(p.LATITUDE),
+    lon: rounded(p.LONGITUDE),
+    names: {
+      zh: p.NAME_ZHT === '北榄府' ? '沙沒巴干市' : traditional(p.NAME_ZHT) || p.NAME_EN || p.NAME,
+      'zh-CN': p.NAME_ZH || p.NAME_EN || p.NAME,
+      en: p.NAME_EN || p.NAME,
+      jp: p.NAME_JA || p.NAME_EN || p.NAME,
+    },
+    zoom: p.MIN_ZOOM,
+    pop: p.POP_MAX,
+  }))
+  .sort((a, b) => a.zoom - b.zoom || b.pop - a.pop);
+if (
+  regions.length !== 179 ||
+  regions.some((r) => !r.polygons.length || !r.names.zh || !r.lat || !r.lon) ||
+  new Set(labels.map((c) => c.id)).size !== labels.length
+)
+  throw Error('Incomplete atlas');
+await mkdir(new URL('../data/', import.meta.url), { recursive: true });
+for (const [file, items] of [
+  ['admin1', regions],
+  ['cities', labels],
+]) {
+  const text = JSON.stringify(items) + '\n';
+  await writeFile(new URL('../data/' + file + '.json', import.meta.url), text);
+  console.info(file, items.length, Buffer.byteLength(text));
+}

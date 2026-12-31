@@ -68,3 +68,48 @@ it('does not let an older response replace results for the latest query', async 
   await waitFor(() => expect(input).toHaveValue('Osaka'));
   expect(screen.getByRole('option')).toHaveTextContent('Osaka');
 });
+
+it('keeps the selected airport identity instead of assigning the enclosing city name', async () => {
+  const change = vi.fn();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          ...place('Centrair, Tokoname, Aichi'),
+          osm_type: 'way',
+          osm_id: 412,
+          place_id: 9,
+          type: 'aerodrome',
+          category: 'aeroway',
+          address: {
+            city: 'Tokoname',
+            country_code: 'jp',
+            state: 'Aichi',
+            'ISO3166-2-lvl4': 'JP-23',
+          },
+          namedetails: { 'name:zh-Hant': '中部國際機場', name: '中部国際空港' },
+        },
+      ],
+    })
+  );
+  render(<LocationAutocomplete value={null} onChange={change} label="Airport" />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox', { name: 'Airport' }));
+  fireEvent.change(screen.getByPlaceholderText('searchPlaceholder'), { target: { value: 'NGO' } });
+  await user.click(await screen.findByRole('option'));
+  expect(change).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: expect.not.stringMatching(/^Tokoname$/),
+      country_code: 'JP',
+      picker: expect.objectContaining({
+        osm: 'way:412',
+        kind: 'aerodrome',
+        regionCode: 'JP-23',
+        original: '中部国際空港',
+        city: 'Tokoname',
+      }),
+    })
+  );
+});

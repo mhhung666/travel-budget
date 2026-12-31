@@ -23,4 +23,41 @@ export interface Location {
   country?: string;
   /** 國家代碼 */
   country_code?: string;
+  picker?: LocationPicker;
+  /** Server-resolved. A review never supplies a grouping key. */
+  place?: CanonicalPlace;
+  placeReview?: PlaceReview;
 }
+
+export type PlaceType =
+  'country' | 'admin1' | 'city' | 'town' | 'district' | 'airport' | 'attraction' | 'water' | 'poi';
+export type PlaceLevel = 'country' | 'admin1' | 'city' | 'locality' | 'poi';
+
+export interface PlaceRef {
+  id: string;
+  name: string;
+  names: LocalizedNames;
+}
+export interface CanonicalPlace extends PlaceRef {
+  originalName: string;
+  level: PlaceLevel;
+  type: PlaceType;
+  parentId: string | null;
+  countryCode: string;
+  admin1?: PlaceRef;
+  city?: PlaceRef;
+  lat: number;
+  lon: number;
+}
+
+/** OSM object identity survives locale changes and Nominatim re-indexes. */
+export interface LocationPicker {
+  osm: string;
+  kind: string;
+  category?: string;
+  original?: string;
+  regionCode?: string;
+  region?: string;
+  city?: string;
+}
+export type PlaceReview = 'unresolved' | 'ambiguous' | 'conflict' | 'invalid';

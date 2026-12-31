@@ -1,3 +1,4 @@
+import { locationForViewer } from './places/project';
 import { ItineraryDay } from '@/models';
 import type { Activity as ActivityDto, ItineraryDay as ItineraryDayDto, Location } from '@/types';
 type LeanAttachment = {
@@ -47,7 +48,7 @@ function toActivityDto(a: LeanActivity): ActivityDto {
     end_day_offset: a.endDayOffset ?? null,
     title: a.title,
     type: a.type,
-    location: a.location ?? null,
+    location: locationForViewer(a.location, true),
     location_name: a.locationName ?? '',
     note: a.note ?? '',
     confirmation_code: a.confirmationCode ?? '',
@@ -68,10 +69,16 @@ export function toDayDto(d: LeanDay, privateFields = true): ItineraryDayDto {
     revision: d.revision,
     title: d.title,
     content: d.content,
-    location: d.location ?? null,
+    location: locationForViewer(d.location, privateFields),
     activities: (d.activities ?? []).map((a) => {
       const dto = toActivityDto(a);
-      if (!privateFields) return { ...dto, confirmation_code: '', attachments: [] };
+      if (!privateFields)
+        return {
+          ...dto,
+          location: locationForViewer(a.location),
+          confirmation_code: '',
+          attachments: [],
+        };
       if (a.ticketDetails) dto.ticket_details = a.ticketDetails;
       if (a.travelTime)
         dto.travel_time = { mode: a.travelTime.mode, minutes: a.travelTime.minutes };

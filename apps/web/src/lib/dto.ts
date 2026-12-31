@@ -1,3 +1,4 @@
+import { locationForViewer } from './places/project';
 import { webSettingsRevision } from './webSettingsWrite';
 import { ledgerOf } from './ledger';
 import { roundMoney, normalizeShares } from '@/lib/money';
@@ -169,7 +170,10 @@ export function toTripDto(t: TripDtoInput, viewerId?: string): TripDto {
     description: t.description ?? null,
     start_date: t.startDate ? t.startDate.toISOString().slice(0, 10) : null,
     end_date: t.endDate ? t.endDate.toISOString().slice(0, 10) : null,
-    destination_location: (t.destinationLocation ?? null) as TripDto['destination_location'],
+    destination_location: locationForViewer(
+      t.destinationLocation as TripDto['destination_location'],
+      !!viewerId
+    ),
     hash_code: t.hashCode,
     created_at: t.createdAt.toISOString(),
     archived_at: self?.archivedAt ? new Date(self.archivedAt).toISOString() : null,

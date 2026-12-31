@@ -80,6 +80,7 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
               lon: loc.lon,
               country: loc.country,
               country_code: loc.country_code,
+              ...(loc.picker ? { picker: loc.picker } : {}),
             }
           : null;
       setDestinationLocation(toOption(trip.destination_location));
