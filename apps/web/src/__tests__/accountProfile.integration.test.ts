@@ -98,6 +98,9 @@ describe.skipIf(!uri || !allowed)('M1 self profile on an owned database', () => 
       name: 'Tokyo',
       names: { zh: '東京', other: 'private-label' },
       display_name: 'private-street',
+      picker: { id: 'private-picker' },
+      place: { id: 'private-place', name: 'private-name' },
+      placeBackfill: 'private-marker',
       country_code: 'jp',
     };
     const ids = [0, 1, 2].map(() => new mongoose.Types.ObjectId());

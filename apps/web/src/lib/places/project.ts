@@ -6,7 +6,7 @@ export function locationForViewer(
   point: Location | null | undefined,
   member = false
 ): Location | null {
-  if (!point) return null;
+  if (!point || typeof point !== 'object') return null;
   const { name, display_name, lat, lon, country_code, country, names, place, placeReview, picker } =
     point;
   return {
@@ -17,6 +17,9 @@ export function locationForViewer(
     ...(names !== undefined ? { names } : {}),
     ...(country_code !== undefined ? { country_code } : {}),
     ...(country !== undefined ? { country } : {}),
+    // Preserve a stored longitude labelled "lng" in the member DTO. It is
+    // not a validated picker coordinate and supplies no grouping identity.
+    ...(member && 'lng' in point && typeof point.lng === 'number' ? { lng: point.lng } : {}),
     ...(member && picker ? { picker } : {}),
     ...(member && place ? { place } : {}),
     ...(member && placeReview ? { placeReview } : {}),

@@ -38,7 +38,7 @@ export interface VisitedPlace {
 }
 type AggRow = Omit<VisitedPlace, 'tripIds' | 'records'> & {
   tripIds: Types.ObjectId[];
-  records: VisitRecord[];
+  records?: VisitRecord[];
 };
 /** 與 trip DTO 的 `start_date` 同格式（UTC 日期字串），讓伺服器與前端用同一套日曆日判斷。 */
 function dateOnly(date: Date | null | undefined): string | null {
@@ -97,7 +97,6 @@ async function read(
             name: { $first: '$location.name' },
             names: { $first: '$location.names' },
             countryCode: { $first: '$location.country_code' },
-            records: { $first: [] },
           },
         },
       ]
@@ -165,7 +164,7 @@ async function read(
       names,
       countryCode,
       weight,
-      records,
+      records = [],
       place,
       placeReview,
     }) => ({
