@@ -9,6 +9,8 @@ import { rebindAutoPhotosInTransaction } from '@/lib/photoItineraryTransaction';
 import { ItineraryDay } from '@/models';
 import type { TravelTime } from '@travel-budget/contracts';
 import { activitySchema } from '@/lib/validation';
+import { resolveLocation } from '@/lib/places/resolve';
+import type { Location } from '@/types/common/location';
 import mongoose from 'mongoose';
 
 type AppendOptions = () => { session: mongoose.mongo.ClientSession };
@@ -38,6 +40,7 @@ export type ItineraryAppendActivity = {
   title: string;
   type: ItineraryAppendActivityType;
   locationName?: string;
+  location?: Location;
   travelTime?: TravelTime;
   note?: string;
   confirmationCode?: string;
@@ -78,7 +81,7 @@ function activityStorage(activity: ImportActivityWithAttachments): Record<string
     travel_time: activity.travelTime,
     title: activity.title,
     type: activity.type,
-    location: null,
+    location: activity.location ?? null,
     location_name: activity.locationName ?? '',
     note: activity.note ?? '',
     confirmation_code: activity.confirmationCode ?? '',
@@ -91,8 +94,8 @@ function activityStorage(activity: ImportActivityWithAttachments): Record<string
     ...(validated.travel_time && { travelTime: validated.travel_time }),
     title: validated.title,
     type: validated.type,
-    location: null,
-    locationName: validated.location_name,
+    location: resolveLocation(validated.location),
+    locationName: validated.location ? '' : validated.location_name,
     note: validated.note,
     confirmationCode: validated.confirmation_code,
     attachments: activity.attachments ?? [],

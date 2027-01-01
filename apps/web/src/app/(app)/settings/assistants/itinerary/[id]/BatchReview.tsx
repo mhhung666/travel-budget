@@ -3,6 +3,7 @@ import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { TicketReview } from './TicketReview';
 import { TravelTimeReview } from './TravelTimeReview';
+import { ActivityPlaceReview, type ActivityPlaces } from './ActivityPlaceReview';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DraftAttachmentList } from '@/components/settings/DraftAttachmentList';
@@ -16,6 +17,7 @@ export function BatchReview({
   labels,
   areas = [],
   attachments = [],
+  places = {},
   overlap,
   decide,
 }: {
@@ -23,6 +25,7 @@ export function BatchReview({
   labels: EditLabel[];
   areas?: (PlaceComparison | null)[];
   attachments?: readonly AttachmentPreview[];
+  places?: ActivityPlaces;
   overlap: boolean;
   decide: (previous: Feedback, form: FormData) => Promise<Feedback>;
 }) {
@@ -136,6 +139,16 @@ export function BatchReview({
                 )}
                 {item.title !== undefined &&
                   field('title' + suffix, trip('activities.title'), item.title, 200, true)}
+                {item.place !== undefined && (
+                  <ActivityPlaceReview
+                    point={item.place ? places[item.place.id] : null}
+                    previous={
+                      item.kind === 'update'
+                        ? labels.find((a) => a.id === item.activityId)?.previousPlace
+                        : undefined
+                    }
+                  />
+                )}
                 {item.locationName !== undefined &&
                   field('locationName' + suffix, t('replaceLocation'), item.locationName, 300)}
                 {item.confirmationCode !== undefined &&

@@ -115,6 +115,7 @@ export default async function ItineraryReviewPage({
               row.proposal.kind === 'batch' ? (
                 <BatchReview
                   {...row.proposal}
+                  places={review.places}
                   attachments={review.attachments}
                   overlap={row.overlap}
                   decide={decide}
@@ -122,6 +123,7 @@ export default async function ItineraryReviewPage({
               ) : (
                 <DayReview
                   proposal={row.proposal}
+                  places={review.places}
                   original={row.original}
                   attachments={review.attachments}
                   overlap={row.overlap}

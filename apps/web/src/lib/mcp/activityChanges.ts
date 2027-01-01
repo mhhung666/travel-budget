@@ -37,6 +37,7 @@ export type ActivityChange = {
     | 'noteChanged'
     | 'confirmationChanged'
     | 'ticketsChanged'
+    | 'pinChanged'
     | 'pinRemoved'
     | 'payerChanged'
     | 'dayTitle'
@@ -193,6 +194,10 @@ function activityText(
     .join(' · ');
 }
 
+function pinChanged(label?: string): ActivityChange {
+  return { field: 'pinChanged', summaryOnly: true, label, before: null, after: null };
+}
+
 export function dayChanges(
   day: DayProposal,
   original?: Clock & { title: string },
@@ -215,6 +220,7 @@ export function dayChanges(
         afterType: a.type,
         ...(a.travelTime && { afterTravelTime: a.travelTime }),
       });
+      if (a.place) changes.push(pinChanged(a.title));
       if (a.confirmationCode)
         changes.push({
           field: 'confirmationChanged',
@@ -288,6 +294,7 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
         ? prior.find((a) => a._id.toString() === change.activityId)
         : undefined;
     const label = change.title ?? source?.title;
+    if (change.place) changes.push(pinChanged(label));
     if (
       change.confirmationCode !== undefined &&
       change.confirmationCode !== source?.confirmationCode
@@ -360,7 +367,7 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
     const previous: ItineraryUndoActivity['previous'] = {};
     if (item.title !== undefined) previous.title = source.title;
     if (item.type !== undefined) previous.type = source.type;
-    if (item.locationName !== undefined) {
+    if (item.locationName !== undefined || item.place !== undefined) {
       previous.locationName = source.locationName ?? '';
       previous.location = source.location ?? null;
     }

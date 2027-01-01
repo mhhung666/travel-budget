@@ -50,6 +50,23 @@ export const searchItineraryPlacesResult = z.strictObject({
 });
 
 export type SelectedPoint = { id: string; location: Location };
+export type PointPreview = { name: string; city?: string; address: string };
+export function pointPreviews(points: SelectedPoint[] = []): Record<string, PointPreview> {
+  return Object.fromEntries(
+    points.map(({ id, location }) => [
+      id,
+      {
+        name: location.name,
+        city: location.picker?.city,
+        address: location.display_name,
+      },
+    ])
+  );
+}
+
+export const pointIndex = (points: SelectedPoint[] = []) =>
+  new Map(points.map(({ id, location }) => [id, location]));
+
 type Choice = {
   _id: string;
   binding: string;

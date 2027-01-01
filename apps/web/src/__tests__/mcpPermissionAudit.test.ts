@@ -561,6 +561,7 @@ describe('P21 MCP feature & permission audit', () => {
       'noteChanged',
       'confirmationChanged',
       'ticketsChanged',
+      'pinChanged',
       'pinRemoved',
       'payerChanged',
       'dayTitle',

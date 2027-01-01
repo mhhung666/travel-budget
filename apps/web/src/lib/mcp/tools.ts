@@ -127,7 +127,10 @@ const createExpenseInstructions =
   splitInstructions +
   categoryInstructions;
 const expenseBatchInstructions = createExpenseInstructions + batchInstructions;
+const activityPlaceInstructions =
+  'For a hotel, restaurant or sight use activity place:{id} from search_itinerary_places (itinerary:places:write), never with locationName. For multiple matches ask which branch, then set branchConfirmed:true inside place for direct writes, or propose for review. Omit both to keep a pin. On activity update use place:null to clear. ';
 const travelInstructions =
+  activityPlaceInstructions +
   'Optional travelTime {mode, minutes} reserves 1–1440 whole minutes BEFORE the stop. Use a user-supplied estimate, never invent a route. ';
 const ticketInstructions =
   'Use confirmationCode for booking references / PNR (itinerary:confirmation:write). Never put codes in notes or titles. If unavailable, leave the code for the user. uploadIds from prepare_attachment_upload append tickets (itinerary:attach). Omit to keep existing files. Maximum 10 per activity. With itinerary:attachments:read check ticketReceipts (uploadId, activityId, attachmentId) after application. ';

@@ -1121,6 +1121,64 @@ it('shows just the proposed area and the effect on borrowed coordinates before a
   expect(decide.mock.calls[0][1].get('place:0')).toBeNull();
 });
 
+it('reviews the exact branch and address without posting a replaceable location', async () => {
+  const id = 'pick_' + 'a'.repeat(24);
+  const places = {
+    [id]: { name: '華爾道夫酒店', city: '成都市', address: '成都市，天府大道北段' },
+  };
+  const decide = vi.fn(async (_previous: unknown, _form: FormData) => null);
+  const { unmount } = render(
+    <DayReview
+      places={places}
+      proposal={{
+        kind: 'append',
+        expectedDay: null,
+        date: '2027-03-01',
+        dayTitle: 'Visit',
+        activities: [{ title: 'Dinner', type: 'food', place: { id } }],
+      }}
+      overlap={false}
+      decide={decide}
+    />
+  );
+  expect(screen.getByText('成都市 · 華爾道夫酒店')).toBeVisible();
+  expect(screen.getByText(places[id].address)).toBeVisible();
+  expect(screen.getByRole('link', { name: /OpenStreetMap/ })).toHaveAttribute(
+    'href',
+    'https://www.openstreetmap.org/copyright'
+  );
+  expect(screen.queryByLabelText('activities.locationName')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'applyDay' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledOnce());
+  const form = decide.mock.calls[0][1];
+  expect(form.has('location:0')).toBe(false);
+  expect(form.has('place:0')).toBe(false);
+  unmount();
+  const target = 'a'.repeat(24);
+  render(
+    <BatchReview
+      places={places}
+      labels={[{ id: target, title: 'Stay', time: null, previousPlace: 'Original' }]}
+      edits={[
+        {
+          date: '2027-03-01',
+          expectedDay: { id: target, revision: 1 },
+          changes: [
+            { kind: 'update', activityId: target, expectedActivityRevision: 1, place: null },
+            { kind: 'add', title: 'Hotel', type: 'accommodation', place: { id } },
+          ],
+        },
+      ]}
+      overlap={false}
+      decide={decide}
+    />
+  );
+  expect(screen.getByText('clearActivityPlace')).toBeVisible();
+  expect(screen.getByText('placeBefore')).toBeVisible();
+  expect(screen.getByText(places[id].address)).toBeVisible();
+  expect(screen.queryByLabelText('replaceLocation')).toBeNull();
+});
+
 it('shows the target and requests explicit deletion confirmation on an editable batch', async () => {
   const decide = vi.fn(async (_previous: unknown, _form: FormData) => null);
   const id = '0'.repeat(24);

@@ -942,6 +942,369 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
   const areaPick = (name = '曼谷', lat = 13.71, lon = 100.5) =>
     resolveLocation({ name, display_name: 'private address', lat, lon, country_code: 'TH' })!;
 
+  const searchVenue = async (query = hotelQuery.query) =>
+    searchItineraryPlacesResult.parse(
+      await invoke(alice, 'search_itinerary_places', { ...hotelQuery, query })
+    );
+  const venueAppend = (place: object | null) => ({
+    ...dates,
+    requestId: randomUUID(),
+    days: [
+      {
+        kind: 'append',
+        date: start,
+        expectedDay: null,
+        dayTitle: 'Chengdu',
+        activities: [{ title: 'Dinner', type: 'food', place }],
+      },
+    ],
+  });
+  function venueEdit(
+    day: Awaited<ReturnType<typeof webDays>>[number],
+    patch: object,
+    extra: object[] = []
+  ) {
+    const [stop] = day.activities;
+    return {
+      ...dates,
+      requestId: randomUUID(),
+      edits: [
+        {
+          date: start,
+          expectedDay: { id: day.id, revision: day.revision },
+          changes: [
+            {
+              kind: 'update',
+              activityId: stop.id,
+              expectedActivityRevision: stop.revision,
+              ...patch,
+            },
+            ...extra,
+          ],
+        },
+      ],
+    };
+  }
+
+  it('saves the selected hotel to an activity, preserves it on text-free edits and clears or undoes only the pin', async () => {
+    await withProvider([wrongBranch, hotelPoint], async (provider) => {
+      const { id } = (await searchVenue()).places[0];
+      const input = venueAppend({ id });
+      const send = () => invoke(alice, 'update_itinerary', input);
+      const applied = await send();
+      expect(applied).toMatchObject({ status: 'applied' });
+      await db.collection('placesearches').deleteMany({});
+      expect(await send()).toEqual(applied);
+      expect(await invoke(alice, 'propose_itinerary', venueAppend({ id }))).toMatchObject({
+        error: 'PLACE_SELECTION_EXPIRED',
+      });
+      const [day] = await webDays();
+      expect(day.location).toBeNull();
+      const expected = {
+        name: hotelPoint.name,
+        display_name: hotelPoint.display_name,
+        lat: 30.58,
+        lon: 104.06,
+        place: { id: 'osm:way:512', countryCode: 'CN' },
+      };
+      expect(day.activities).toMatchObject([{ location: expected, location_name: '' }]);
+      const stored = (await db.collection('itinerarydays').findOne({ trip }))!.activities[0];
+      expect(stored.location).toMatchObject({
+        ...expected,
+        picker: { osm: 'way:512', kind: 'hotel', city: '成都市' },
+      });
+      expect(stored).not.toHaveProperty('place');
+      expect(JSON.stringify(stored)).not.toContain('pick_');
+      const read = await invoke(alice, 'get_itinerary');
+      expect(read).toMatchObject({
+        days: [
+          { place: null, activities: [{ place: { id: 'osm:way:512', name: expect.any(String) } }] },
+        ],
+      });
+      expect(JSON.stringify(read)).not.toMatch(/"lat"|"lon"|display_name|天府大道|pick_|picker/);
+      expect(
+        await invoke(alice, 'edit_itinerary', venueEdit(day, { title: 'Late dinner' }))
+      ).toMatchObject({ status: 'applied' });
+      const [renamed] = await webDays();
+      expect(renamed.activities[0].location).toEqual(day.activities[0].location);
+      const before = await history(alice);
+      expect(
+        await invoke(alice, 'edit_itinerary', venueEdit(renamed, { place: null }))
+      ).toMatchObject({ status: 'applied' });
+      expect((await webDays())[0].activities[0].location).toBeNull();
+      const entry = (await history(alice)).find(
+        (row) => !before.some((old) => old.key === row.key)
+      )!;
+      expect(await activityDetail(db, alice.actorId, entry)).toMatchObject({
+        canUndo: true,
+        changes: [{ field: 'pinRemoved' }],
+      });
+      await undoActivity(db, alice.actorId, entry);
+      expect((await webDays())[0].activities[0].location).toEqual(day.activities[0].location);
+      expect(provider).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('allows a reviewed venue selection to outlive the search and ignores injected address and pin fields', async () => {
+    await withProvider(
+      [
+        hotelPoint,
+        { ...hotelPoint, osm_id: 522, name: '成都二店', display_name: '成都二店, 成都市' },
+      ],
+      async (provider) => {
+        const result = await searchVenue();
+        expect(result.needsChoice).toBe(true);
+        const [first, second] = result.places;
+        const request = venueAppend({ id: second.id });
+        expect(await invoke(alice, 'update_itinerary', request)).toMatchObject({
+          error: 'PLACE_CHOICE_REQUIRED',
+        });
+        expect(await webDays()).toHaveLength(0);
+        const proposed = await invoke(alice, 'propose_itinerary', request);
+        const { draftId: id } = z
+          .object({ draftId: z.string(), status: z.literal('pending') })
+          .parse(proposed);
+        expect(JSON.stringify(proposed)).not.toMatch(/pick_|成都二店/);
+        await db.collection('placesearches').deleteMany({});
+        const review = await itineraryReview(db, alice.actorId, id);
+        expect(review!.places).toEqual({
+          [second.id]: { name: second.name, city: second.city, address: second.address },
+        });
+        expect(await webDays()).toHaveLength(0);
+        const form = new FormData();
+        for (const [key, value] of Object.entries({
+          decision: 'apply',
+          'dayTitle:0': 'Day 1',
+          'title:0': 'Stay',
+          'time:0': '',
+          'endTime:0': '',
+          'endDate:0': '',
+          'location:0': '北京',
+          'place:0': first.id,
+        }))
+          form.set(key, value);
+        const ref = {
+          actorId: alice.actorId,
+          tripId,
+          id,
+          operationId: review!.operationId,
+          date: start,
+        };
+        expect(await decideItinerary(db, ref, form)).toBe('applied');
+        expect((await webDays())[0].activities).toMatchObject([
+          {
+            title: 'Stay',
+            location_name: '',
+            location: {
+              name: second.name,
+              display_name: second.address,
+              place: { id: 'osm:way:522' },
+            },
+          },
+        ]);
+        expect(provider).toHaveBeenCalledTimes(1);
+      }
+    );
+  });
+
+  it('requires a branch decision on direct batch appends, including when retrying after a proposal', async () => {
+    await withProvider([hotelPoint, { ...hotelPoint, osm_id: 514, name: '成都分店' }], async () => {
+      const { id } = (await searchVenue()).places[1];
+      const batch = (confirmed: boolean) => ({
+        ...dates,
+        days: [
+          {
+            requestId: randomUUID(),
+            date: start,
+            dayTitle: 'Stay',
+            expectedDay: null,
+            activities: [
+              {
+                title: 'Stay',
+                type: 'accommodation',
+                place: { id, ...(confirmed && { branchConfirmed: true }) },
+              },
+            ],
+          },
+        ],
+      });
+      expect(await invoke(alice, 'propose_itinerary_batch', batch(false))).toMatchObject({
+        results: [{ status: 'pending' }],
+      });
+      expect(await invoke(alice, 'append_itinerary_batch', batch(false))).toMatchObject({
+        results: [{ error: 'PLACE_CHOICE_REQUIRED' }],
+      });
+      expect(await webDays()).toHaveLength(0);
+      expect(await invoke(alice, 'append_itinerary_batch', batch(true))).toMatchObject({
+        results: [{ status: 'applied' }],
+      });
+      expect((await webDays())[0].activities[0].location?.place?.id).toBe('osm:way:514');
+    });
+  });
+
+  it('reviews restaurant replacements and attraction additions with one snapshot per chosen place', async () => {
+    const restaurant = {
+      ...hotelPoint,
+      osm_id: 515,
+      name: '成都小館',
+      display_name: '成都小館, 成都市',
+      type: 'restaurant',
+      category: 'amenity',
+    };
+    const museum = {
+      ...hotelPoint,
+      osm_id: 516,
+      name: '成都博物館',
+      display_name: '成都博物館, 成都市',
+      type: 'museum',
+    };
+    await withProvider([hotelPoint], async () => {
+      const { id } = (await searchVenue()).places[0];
+      await invoke(alice, 'update_itinerary', venueAppend({ id }));
+    });
+    await withProvider([restaurant, museum], async (provider) => {
+      const [lunch, art] = (await searchVenue('成都')).places;
+      const [day] = await webDays();
+      const request = venueEdit(day, { place: { id: lunch.id } }, [
+        { kind: 'add', title: 'Exhibition', type: 'sightseeing', place: { id: art.id } },
+      ]);
+      const { review, form, decide, status } = await ticketReview(request);
+      expect(review?.days[0].proposal).toMatchObject({
+        kind: 'batch',
+        labels: [{ previousPlace: '成都市 · ' + hotelPoint.name }],
+      });
+      expect(Object.keys(review!.places)).toHaveLength(2);
+      expect(JSON.stringify(review?.places)).not.toMatch(/lat|lon|picker|way:/);
+      expect((await webDays())[0]).toEqual(day);
+      form.set('title:0:1', 'Exhibition');
+      form.set('place:0:0', art.id);
+      form.set('locationName:0:0', '北京');
+      await db.collection('placesearches').deleteMany({});
+      expect(await decide()).toBe('applied');
+      expect(await decide()).toBe('applied');
+      expect(await status()).toMatchObject({ status: 'applied' });
+      const [updated] = await webDays();
+      expect(updated.activities).toMatchObject([
+        {
+          title: 'Dinner',
+          location_name: '',
+          location: {
+            name: lunch.name,
+            display_name: lunch.address,
+            lat: 30.58,
+            lon: 104.06,
+            place: { id: 'osm:way:515' },
+          },
+        },
+        {
+          title: 'Exhibition',
+          location_name: '',
+          location: { name: art.name, display_name: art.address, place: { id: 'osm:way:516' } },
+        },
+      ]);
+      expect(
+        JSON.stringify((await db.collection('itinerarydays').findOne({ trip }))!.activities)
+      ).not.toMatch(/pick_|branchConfirmed/);
+      expect(provider).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('keeps venue changes versioned, reversible, private in history and subject to live pin consent', async () => {
+    await withProvider([hotelPoint], async () => {
+      const { id } = (await searchVenue()).places[0];
+      await invoke(alice, 'update_itinerary', ticketAppend({ locationName: 'Lobby' }));
+      const [day] = await webDays();
+      const input = () => venueEdit(day, { place: { id } });
+      const oldGrant = {
+        ...alice,
+        trips: alice.trips.map((t) => ({
+          ...t,
+          scopes: t.scopes.filter((s) => s !== 'itinerary:places:write'),
+        })),
+      };
+      for (const [name, args] of [
+        ['update_itinerary', venueAppend({ id })],
+        ['propose_itinerary', venueAppend({ id })],
+        ['edit_itinerary', input()],
+        ['propose_itinerary_edits', input()],
+        ['edit_itinerary', venueEdit(day, { place: null })],
+      ] as const)
+        expect(await invoke(oldGrant, name, args)).toMatchObject({ error: 'NOT_FOUND' });
+      const stale = await ticketReview(input());
+      const before = await history(alice);
+      expect(await invoke(alice, 'edit_itinerary', input())).toMatchObject({ status: 'applied' });
+      expect(await stale.decide()).toBe('conflict');
+      const [saved] = await webDays();
+      expect(saved.activities[0]).toMatchObject({
+        location_name: '',
+        location: { name: hotelPoint.name },
+      });
+      const entry = (await history(alice)).find(
+        (row) => row.status === 'applied' && !before.some((old) => old.key === row.key)
+      )!;
+      const detail = await activityDetail(db, alice.actorId, entry);
+      expect(detail).toMatchObject({
+        canUndo: true,
+        changes: expect.arrayContaining([expect.objectContaining({ field: 'pinChanged' })]),
+      });
+      expect(JSON.stringify(detail)).not.toMatch(/pick_|天府大道|30\.58|104\.06|way:512/);
+      await undoActivity(db, alice.actorId, entry);
+      const [restored] = await webDays();
+      expect(restored.activities[0]).toMatchObject({ location_name: 'Lobby', location: null });
+      const revoke = await ticketReview(venueEdit(restored, { place: { id } }));
+      await db
+        .collection<mongo.Document & { _id: string }>('mcpoauthgrants')
+        .updateOne({ _id: alice.grantId }, { $set: { allTripScopes: oldGrant.trips[0].scopes } });
+      expect(await revoke.status()).toMatchObject({ error: 'NOT_FOUND' });
+      expect(await itineraryReview(db, alice.actorId, revoke.ref.id)).toBeNull();
+      await expect(revoke.decide()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect((await webDays())[0]).toEqual(restored);
+    });
+  });
+
+  it('rejects place IDs mixed with text, coordinates, day IDs, or expired selections without changing any day', async () => {
+    const id = 'pick_' + 'z'.repeat(24);
+    for (const bad of [
+      { id: 'osm:way:512' },
+      { id, lat: 30, lon: 104 },
+      { id, branchConfirmed: false },
+      null,
+    ]) {
+      expect(await invoke(alice, 'update_itinerary', venueAppend(bad))).toMatchObject({
+        error: 'INVALID_ARGUMENTS',
+      });
+    }
+    expect(await invoke(alice, 'update_itinerary', venueAppend({ id }))).toMatchObject({
+      error: 'PLACE_SELECTION_EXPIRED',
+    });
+    expect(
+      await invoke(
+        alice,
+        'propose_itinerary',
+        ticketAppend({ place: { id }, locationName: 'Wrong' })
+      )
+    ).toMatchObject({ error: 'INVALID_ARGUMENTS' });
+    expect(await webDays()).toHaveLength(0);
+    await invoke(alice, 'update_itinerary', ticketAppend({}));
+    const [day] = await webDays();
+    for (const patch of [
+      { place: { id }, locationName: '' },
+      { place: null, locationName: 'x' },
+      { place: { id, lat: 30 } },
+      { location: hotelPoint },
+      { place: { id: 'iata:BKK' } },
+    ]) {
+      for (const name of ['edit_itinerary', 'propose_itinerary_edits'])
+        expect(await invoke(alice, name, venueEdit(day, patch))).toMatchObject({
+          error: 'INVALID_ARGUMENTS',
+        });
+    }
+    expect(await invoke(alice, 'edit_itinerary', areaEdit(day, { id }))).toMatchObject({
+      error: 'INVALID_ARGUMENTS',
+    });
+    expect((await webDays())[0]).toEqual(day);
+  });
+
   it('uses the same unmigrated day, activity and destination IDs in MCP reads, drafts and direct writes', async () => {
     await invoke(alice, 'update_itinerary', ticketAppend({}));
     const airport = {

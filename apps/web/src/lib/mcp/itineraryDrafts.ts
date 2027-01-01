@@ -22,6 +22,7 @@ import {
 } from './itineraryEdits';
 import { writeEdits } from './itineraryEditWrite';
 import { placeComparison, type PlaceComparison } from './itineraryPlaces';
+import { loadSelections, pointIndex, pointPreviews, type SelectedPoint } from './placeSearch';
 import { z } from 'zod';
 import { idSchema, type TravelTime } from '@travel-budget/contracts';
 import { ROUTES } from '@/constants/routes';
@@ -85,6 +86,7 @@ type Draft = {
   requiredScope?: ReturnType<typeof editScope>;
   requiredScopes?: ExtraScope[];
   attachments?: StoredDraftAttachment[];
+  points?: SelectedPoint[];
   ticketReceipts?: TicketReceipt[];
   _id: string;
   actorId: string;
@@ -132,9 +134,20 @@ function summary(draft: Draft, issuer: string) {
     expiresAt: draft.expiresAt.toISOString(),
   };
 }
+function requestedPlaces(proposal: Draft['proposal']) {
+  return 'edits' in proposal
+    ? proposal.edits.flatMap((d) =>
+        d.changes.flatMap((c) => (c.kind !== 'delete' && c.place ? [c.place] : []))
+      )
+    : proposal.days.flatMap((d) =>
+        d.kind === 'append' ? d.activities.flatMap((a) => (a.place ? [a.place] : [])) : []
+      );
+}
+
 function extraScopes(proposal: Draft['proposal']): ExtraScope[] {
   if ('edits' in proposal) return editScopes(proposal);
   const scopes: ExtraScope[] = [];
+  if (requestedPlaces(proposal).length) scopes.push('itinerary:places:write');
   if (itineraryProposalUploadIds(proposal).length) scopes.push('itinerary:attach');
   if (
     proposal.days.some(
@@ -255,6 +268,14 @@ function previewEdits(
     labels: (day.source?.activities ?? []).map((a) => {
       const id = a._id.toString();
       const change = day.edit.changes.find((c) => c.kind === 'update' && c.activityId === id);
+      const previousPlace =
+        change?.kind === 'update' && change.place !== undefined
+          ? a.location
+            ? [a.location.picker?.city ?? a.location.place?.city?.name, a.location.name]
+                .filter(Boolean)
+                .join(' · ')
+            : a.locationName
+          : undefined;
       const offered = change?.kind === 'update' && change.ticketDetails;
       // Preserve only proposed fields for comparison, never the rest of a booking.
       const ticketFields =
@@ -270,6 +291,7 @@ function previewEdits(
         title: a.title,
         time: a.time ?? null,
         ...(a.travelTime && { travelTime: a.travelTime }),
+        ...(previousPlace && { previousPlace }),
         ...(ticketFields && { ticketFields }),
       };
     }),
@@ -404,6 +426,8 @@ export async function itineraryDraftTool(
   const guard = requestGuard(db, lookup, authorize, response);
   if (!(await withinLimit(db, 'itinerary:' + actorId + ':' + clientId, 20)))
     return guard.recover('RATE_LIMITED');
+  const selected = await loadSelections(db, ref, requestedPlaces(proposal), direct);
+  if (selected.error) return guard.recover(selected.error);
   const { readItineraryAdmin } = await import('@/lib/itineraryWrite');
   const preview = await readItineraryAdmin(db, actorId, tripId, async (_, parent, options) => {
     const days = await calendar(
@@ -411,10 +435,20 @@ export async function itineraryDraftTool(
       parent._id,
       options(),
       'edits' in proposal && hasTicketSuggestions(proposal),
-      'edits' in proposal && proposal.edits.some((edit) => edit.place !== undefined)
+      'edits' in proposal &&
+        proposal.edits.some(
+          (edit) =>
+            edit.place !== undefined ||
+            edit.changes.some((c) => c.kind === 'update' && c.place !== undefined)
+        )
     );
     return 'edits' in proposal
-      ? previewEdits(proposal, datesOf(parent), days, grantId)
+      ? previewEdits(
+          proposal,
+          { ...datesOf(parent), points: pointIndex(selected.points) },
+          days,
+          grantId
+        )
       : inspectProposal(proposal, datesOf(parent), days, previewDays);
   });
   if ('error' in preview) return guard.recover(preview.error);
@@ -430,6 +464,7 @@ export async function itineraryDraftTool(
     ...(extras.length ? { requiredScopes: extras } : {}),
     operationId: randomUUID(),
     proposal: transformDraftCodes(proposal, _id, 'seal'),
+    ...(selected.points.length && { points: selected.points }),
     rows: preview.rows,
     createdAt: new Date(now),
     expiresAt,
@@ -519,6 +554,7 @@ export async function itineraryReview(db: mongo.Db, actorId: string, id: string)
     tripName: trip.name,
     clientName: grant.clientName,
     attachments,
+    places: pointPreviews(draft.points),
     expiresAt: draft.expiresAt,
     operationId: draft.operationId,
     days:
@@ -589,6 +625,7 @@ export async function decideItinerary(
         if (state !== 'pending') return state;
         if (decision === 'apply') draft.proposal = transformDraftCodes(draft.proposal, id, 'open');
         const trip = new mongo.ObjectId(tripId);
+        const points = pointIndex(draft.points);
         const byUploadId = new Map((draft.attachments ?? []).map((a) => [a.uploadId, a]));
         const scopedUploads =
           'edits' in draft.proposal
@@ -636,7 +673,7 @@ export async function decideItinerary(
           const days = existing.map((day) => byId.get(day._id.toString()) ?? day);
           const plan = planEdits(
             input,
-            datesOf(parent),
+            { ...datesOf(parent), points },
             days,
             { actorId, byId: byUploadId },
             draft.grantId,
@@ -696,6 +733,8 @@ export async function decideItinerary(
           const error = checkDay(day, dates, current);
           if (
             !datesMatch(draft.proposal, dates) ||
+            (day.kind === 'append' &&
+              day.activities.some((a) => a.place && !points.has(a.place.id))) ||
             error === 'RESOURCE_CHANGED' ||
             error === 'ACTIVITY_LIMIT'
           )
@@ -715,23 +754,26 @@ export async function decideItinerary(
                 options
               );
             }
-            const activities = day.activities.map(({ uploadIds: activityUploads, ...rest }) => ({
-              ...rest,
-              ...(activityUploads?.length
-                ? {
-                    attachments: activityUploads.map((uploadId) => {
-                      const item = byUploadId.get(uploadId)!;
-                      return {
-                        key: item.key,
-                        contentType: item.contentType,
-                        size: item.size,
-                        uploadedBy: actorId,
-                        uploadedAt: new Date(),
-                      };
-                    }),
-                  }
-                : {}),
-            }));
+            const activities = day.activities.map(
+              ({ uploadIds: activityUploads, place, ...rest }) => ({
+                ...rest,
+                ...(place && { location: points.get(place.id) }),
+                ...(activityUploads?.length
+                  ? {
+                      attachments: activityUploads.map((uploadId) => {
+                        const item = byUploadId.get(uploadId)!;
+                        return {
+                          key: item.key,
+                          contentType: item.contentType,
+                          size: item.size,
+                          uploadedBy: actorId,
+                          uploadedAt: new Date(),
+                        };
+                      }),
+                    }
+                  : {}),
+              })
+            );
             const result = await appendImportDay(
               db,
               {

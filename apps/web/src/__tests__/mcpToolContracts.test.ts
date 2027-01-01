@@ -72,6 +72,11 @@ it('advertises the same six travel modes and eight selectable types for every it
     expect(contract).toContain(JSON.stringify(ITINERARY_APPEND_ACTIVITY_TYPES));
     expect(contract).not.toContain('"transport"');
     expect(description).toContain('travelTime');
+    expect(description).toContain('search_itinerary_places');
+    expect(description).toContain('itinerary:places:write');
+    expect(contract).toContain('"branchConfirmed"');
+    expect(contract).toContain('pick_');
+    expect(contract).not.toMatch(/"lat"|"lon"|"picker"|"display_name"/);
   }
   expect(find('get_itinerary').description).toContain('previousDay');
 });

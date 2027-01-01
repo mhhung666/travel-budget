@@ -14,6 +14,7 @@ import {
 import { dayDiff, dayNumberForDate, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itineraryDayTarget';
 import type { LeanDay } from '@/lib/itineraryRead';
 import { uploadIdListSchema } from './attachmentSchemas';
+import { activityPlace } from './placeSearch';
 
 export const confirmationCodeSchema = z
   .string()
@@ -45,10 +46,12 @@ const appendActivity = z
     type: z.enum(ITINERARY_APPEND_ACTIVITY_TYPES),
     travelTime: travelTimeSchema.optional(),
     locationName: z.string().trim().min(1).max(limits.locationNameCharacters).optional(),
+    place: activityPlace.optional(),
     confirmationCode: confirmationCodeSchema.optional(),
     uploadIds: ticketUploads.optional(),
   })
-  .strict();
+  .strict()
+  .refine((a) => a.place === undefined || a.locationName === undefined);
 export const appendDaySchema = z.strictObject({
   kind: z.literal('append'),
   date: dateSchema,
@@ -236,7 +239,7 @@ export function editDay(day: DayProposal, form: FormData) {
   }
   const activities = day.activities.map((item, i) => {
     const t = times(i);
-    const location = field('location', i);
+    const location = item.place ? '' : field('location', i);
     if (!t || location === null) return null;
     return {
       ...item,

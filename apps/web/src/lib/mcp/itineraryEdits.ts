@@ -31,6 +31,7 @@ import {
 import { mergeTicketSuggestion } from '../ticketDetails';
 import { ticketId } from './itineraryTickets';
 import { savedPlace, tripPlaceLookup } from './itineraryPlaces';
+import { activityPlace } from './placeSearch';
 import type { Location } from '@/types/common/location';
 
 const id = idSchema.toLowerCase();
@@ -58,6 +59,7 @@ const fields = itineraryActivityInput
   .partial();
 const add = fields.extend({
   kind: z.literal('add'),
+  place: activityPlace.optional(),
   title: fields.shape.title.unwrap(),
   type: fields.shape.type.unwrap(),
   travelTime: travelTimeSchema.optional(),
@@ -65,6 +67,7 @@ const add = fields.extend({
 });
 const update = fields.extend({
   kind: z.literal('update'),
+  place: activityPlace.nullable().optional(),
   ...target,
   toDate: dateSchema.optional(),
   uploadIds: ticketUploads.optional(),
@@ -127,6 +130,11 @@ export const itineraryEditsSchema = z
     );
     const removals = ticketRemovalIds({ edits });
     return (
+      edits.every((day) =>
+        day.changes.every(
+          (c) => c.kind === 'delete' || c.place === undefined || c.locationName === undefined
+        )
+      ) &&
       new Set(removals).size === removals.length &&
       new Set(edits.map((d) => d.date)).size === edits.length &&
       edits.reduce((sum, d) => sum + d.changes.length, 0) <= limits.totalActivities &&
@@ -154,6 +162,7 @@ export type EditLabel = {
   time: string | null;
   travelTime?: TravelTime;
   ticketFields?: TicketFields;
+  previousPlace?: string;
 };
 
 export function hasTicketSuggestions(input: ItineraryEdits) {
@@ -177,6 +186,10 @@ export function editScope(input: ItineraryEdits) {
 }
 export function editScopes(input: ItineraryEdits): ExtraScope[] {
   const scopes: ExtraScope[] = [editScope(input)];
+  if (
+    input.edits.some((day) => day.changes.some((c) => c.kind !== 'delete' && c.place !== undefined))
+  )
+    scopes.push('itinerary:places:write');
   if (editUploadIds(input).length) scopes.push('itinerary:attach');
   if (ticketRemovalIds(input).length)
     scopes.push('itinerary:attachments:read', 'itinerary:attachments:remove');
@@ -241,7 +254,10 @@ export type EditSource = CalendarDay & {
   updatedAt?: Date;
   location?: Location | null;
 };
-export type EditContext = DayDates & { destinationLocation?: Location | null };
+export type EditContext = DayDates & {
+  destinationLocation?: Location | null;
+  points?: ReadonlyMap<string, Location>;
+};
 export type PlannedDay = {
   edit: EditDay;
   source?: EditSource;
@@ -318,7 +334,9 @@ export function planEdits(
   for (const day of byDate.values()) {
     for (const item of day.edit.changes) {
       if (item.kind === 'add') {
-        const { kind: _, uploadIds, ...fields } = item;
+        const { kind: _, uploadIds, place, ...fields } = item;
+        const point = place && dates.points?.get(place.id);
+        if (place && !point) return stale;
         const addedDocs = resolveAttachmentDocs(uploadIds);
         if (addedDocs.some((d) => d === null)) return invalid;
         const activity = {
@@ -327,7 +345,7 @@ export function planEdits(
           time: null,
           endTime: null,
           endDayOffset: null,
-          location: null,
+          location: point ?? null,
           locationName: '',
           note: '',
           confirmationCode: '',
@@ -360,6 +378,7 @@ export function planEdits(
         uploadIds,
         removeAttachmentIds,
         ticketDetails,
+        place,
         ...patch
       } = item;
       const destination = toDate ? byDate.get(toDate) : day;
@@ -367,6 +386,7 @@ export function planEdits(
         !destination ||
         (toDate && destination === day) ||
         (!toDate &&
+          place === undefined &&
           travelTime === undefined &&
           !ticketDetails &&
           !Object.keys(patch).length &&
@@ -423,7 +443,12 @@ export function planEdits(
       if (travelTime === null) delete activity.travelTime;
       else if (travelTime) activity.travelTime = travelTime;
       // Plain text cannot supply coordinates. Never keep a pin at a replaced place.
-      if (patch.locationName !== undefined) activity.location = null;
+      if (place !== undefined) {
+        const point = place && dates.points?.get(place.id);
+        if (place && !point) return stale;
+        activity.location = point ?? null;
+        activity.locationName = '';
+      } else if (patch.locationName !== undefined) activity.location = null;
       if (toDate || 'time' in patch || 'endTime' in patch || 'endDayOffset' in patch)
         timed.add(activity);
       if (destination === day) day.activities[index] = activity;

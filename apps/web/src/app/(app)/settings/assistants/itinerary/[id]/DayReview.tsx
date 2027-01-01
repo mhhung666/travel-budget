@@ -2,6 +2,7 @@
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { TravelTimeReview } from './TravelTimeReview';
+import { ActivityPlaceReview, type ActivityPlaces } from './ActivityPlaceReview';
 import { itineraryActivityTiming, type TravelTime } from '@travel-budget/contracts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,12 +34,14 @@ export function DayReview({
   proposal,
   original,
   attachments = [],
+  places = {},
   overlap,
   decide,
 }: {
   proposal: DayProposal;
   original?: Timing & { title: string };
   attachments?: readonly AttachmentPreview[];
+  places?: ActivityPlaces;
   overlap: boolean;
   decide: (previous: Feedback, form: FormData) => Promise<Feedback>;
 }) {
@@ -119,13 +122,17 @@ export function DayReview({
               <TravelTimeReview estimate={item.travelTime} />
               <div className="grid gap-3 sm:grid-cols-2">
                 {field('title:' + i, trip('activities.title'), item.title, 'text', true)}
-                {field(
-                  'location:' + i,
-                  trip('activities.locationName'),
-                  item.locationName ?? '',
-                  'text',
-                  false,
-                  300
+                {item.place ? (
+                  <ActivityPlaceReview point={places[item.place.id]} />
+                ) : (
+                  field(
+                    'location:' + i,
+                    trip('activities.locationName'),
+                    item.locationName ?? '',
+                    'text',
+                    false,
+                    300
+                  )
                 )}
               </div>
             </>
