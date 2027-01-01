@@ -325,6 +325,7 @@ export default function ItineraryDayDialog({
 
           <div className="space-y-2">
             <LocationAutocomplete
+              dayArea
               value={location}
               onChange={setLocation}
               label={tItinerary('dayLocation')}

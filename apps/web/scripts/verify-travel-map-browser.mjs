@@ -227,6 +227,60 @@ async function verifyMapNavigation(page, origin, pass) {
   pass('A touch on a cluster opens the collapsed mobile sheet and reveals its selected rows');
 }
 
+async function verifyDayDirectory({ db, page, origin, pass }) {
+  const trip = await db.collection('trips').findOne({ name: '花東鐵路' });
+  const field = page.getByRole('combobox', { name: '本日地點', exact: true });
+  const edit = async () => {
+    const settings = page.getByRole('button', { name: '本日設定', exact: true }).first();
+    // Keep the day header clear of the fixed bottom tabs and sticky trip summary.
+    await settings.evaluate((node) =>
+      node.scrollIntoView({ block: 'center', behavior: 'instant' })
+    );
+    await settings.tap();
+    await page.getByRole('menuitem', { name: '編輯本日資訊' }).tap();
+    await field.waitFor();
+  };
+  await page.goto(origin + '/trips/' + trip.hashCode);
+  await edit();
+  await field.tap();
+  const directory = page.getByRole('button', { name: '地區目錄' });
+  const input = page.getByRole('textbox', { name: '搜尋地點...' });
+  assert.equal(await directory.getAttribute('aria-pressed'), 'true');
+  await input.fill('東港');
+  await input.press('Enter');
+  const option = page.getByRole('option', { name: /東港鎮/ });
+  await option.waitFor();
+  assert.match(await option.innerText(), /屏東縣 · TW/);
+  await checkAccessibility(page, 'Daily area suggestions', '[role="listbox"]');
+  await option.tap();
+  assert.match(await field.innerText(), /東港鎮/);
+  await page.locator('button[form="itinerary-day-form"]').tap();
+  await field.waitFor({ state: 'hidden' });
+  await page.reload();
+  await edit();
+  assert.match(await field.innerText(), /東港鎮/);
+  const day = await db.collection('itinerarydays').findOne({ trip: trip._id, dayNumber: 1 });
+  assert.equal(day.location.place.id, 'tw:10013030');
+  assert.equal(day.location.place.admin1.id, 'admin:TW-PIF');
+  await page.goto(origin + '/map');
+  await page.locator('.atlas-dot').first().waitFor();
+  // The overview groups towns with no verified parent city under their
+  // county. The town filter exposes the original pick at its own coordinates.
+  const list = page.locator('#map-list');
+  const county = list.locator('[data-place="past/admin:TW-PIF"]');
+  assert.match(await county.innerText(), /包含 東港鎮/);
+  await county.tap();
+  await page.locator('.atlas-pin[title="屏東縣"] .is-selected').waitFor();
+  assert.equal(await county.getAttribute('data-active'), 'true');
+  await list.getByRole('button', { name: /排序方式/ }).tap();
+  await list.getByLabel('地點類型', { exact: true }).selectOption('towns');
+  const row = list.locator('[data-place="past/tw:10013030"]');
+  await row.tap();
+  await page.locator('.atlas-pin[title="東港鎮"] .is-selected').waitFor();
+  assert.equal(await row.getAttribute('data-active'), 'true');
+  pass('A day directory pick survives a reload and points to the selected township on the map');
+}
+
 export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, pass }) {
   const { token, pendingTrip } = await seed(db, jwtSecret);
   const page = await browser.newPage({
@@ -357,10 +411,11 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     assert.ok(saved.every((d) => d.revision === 1 && d.location.place && !d.location.placeReview));
     assert.equal(saved[4].location.place.id, 'hk:wan-chai');
     assert.equal(saved[4].location.country_code, 'CN');
-    assert.deepEqual(errors, []);
     pass(
       'Pending pins respect type and sort, bulk confirmation persists and Bangkok remains a single combined row'
     );
+    await verifyDayDirectory({ db, page, origin, pass });
+    assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }

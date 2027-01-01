@@ -31,6 +31,71 @@ afterEach(() => {
 const place = (name: string) => ({ name, display_name: name, lat: 35, lon: 139 });
 const result = (name: string) => ({ success: true, data: { places: [place(name)] } });
 
+it('offers verified areas only in day settings and accepts an explicit keyboard selection', async () => {
+  const option = {
+    ...place('東港鎮'),
+    lat: 22.465,
+    lon: 120.4383,
+    place: { id: 'tw:10013030', name: '東港鎮', countryCode: 'TW', admin1: { name: '屏東縣' } },
+  };
+  lookup.mockResolvedValueOnce({ success: true, data: { places: [option] } });
+  const change = vi.fn();
+  render(<LocationAutocomplete dayArea value={null} onChange={change} label="Day" />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox', { name: 'Day' }));
+  const input = screen.getByPlaceholderText('searchPlaceholder');
+  expect(input).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'areaCatalogue' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  expect(screen.queryByPlaceholderText('cityFilter')).toBeNull();
+  expect(screen.getByText('catalogueHint')).toBeInTheDocument();
+  await user.keyboard('東港');
+  expect(lookup).not.toHaveBeenCalled();
+  await user.keyboard('{Enter}');
+  expect(lookup).toHaveBeenCalledWith({
+    query: '東港',
+    locale: expect.any(String),
+    catalogue: true,
+  });
+  const row = await screen.findByRole('option');
+  expect(row).toHaveTextContent('東港鎮');
+  expect(row).toHaveTextContent('屏東縣 · TW');
+  expect(change).not.toHaveBeenCalled();
+  await user.keyboard('{ArrowDown}{Enter}');
+  expect(change).toHaveBeenCalledWith(option);
+  expect(screen.queryByRole('option')).toBeNull();
+});
+
+it('keeps the query across directory and map modes without leaking it or accepting stale results', async () => {
+  let finish!: (v: unknown) => void;
+  lookup
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    )
+    .mockResolvedValueOnce(result('地圖選點'));
+  render(<LocationAutocomplete dayArea value={null} onChange={vi.fn()} label="Day" />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox', { name: 'Day' }));
+  await user.keyboard('大鵬灣{Enter}');
+  await user.click(screen.getByRole('button', { name: 'mapSearch' }));
+  expect(screen.getByPlaceholderText('searchPlaceholder')).toHaveValue('大鵬灣');
+  expect(screen.getByPlaceholderText('cityFilter')).toBeInTheDocument();
+  expect(lookup).toHaveBeenCalledTimes(1);
+  await user.keyboard('{Enter}');
+  expect(lookup).toHaveBeenLastCalledWith({ query: '大鵬灣', locale: expect.any(String) });
+  expect(await screen.findByRole('option')).toHaveTextContent('地圖選點');
+  finish(result('已過期的目錄選點'));
+  await waitFor(() => expect(screen.getByRole('option')).toHaveTextContent('地圖選點'));
+  await user.click(screen.getByRole('button', { name: 'areaCatalogue' }));
+  expect(screen.queryByRole('option')).toBeNull();
+  expect(lookup).toHaveBeenCalledTimes(2);
+});
+
 it('requires an explicit search, never submits the activity and retries without losing the city', async () => {
   lookup.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(result('Chengdu'));
   const submit = vi.fn((e) => e.preventDefault());
@@ -42,6 +107,7 @@ it('requires an explicit search, never submits the activity and retries without 
   );
   const user = userEvent.setup();
   await user.click(screen.getByRole('combobox', { name: 'Destination' }));
+  expect(screen.queryByRole('button', { name: 'areaCatalogue' })).toBeNull();
   const input = screen.getByPlaceholderText('searchPlaceholder');
   const city = screen.getByPlaceholderText('cityFilter');
   await user.type(input, '华尔道夫酒店');

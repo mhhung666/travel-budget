@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { MapPin, Loader2, ChevronsUpDown, Check, Search, X } from 'lucide-react';
 
 import { searchLocations } from '@/actions/placeSearch.actions';
-import { locationName } from '@/lib/places/labels';
+import { locationName, placeLabel } from '@/lib/places/labels';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,8 +20,12 @@ function PlaceName({ place, locale }: { place: Location; locale: string }) {
   const name = locationName(place, locale);
   const known = place.place?.city;
   const city = known?.names?.[locale] || known?.name || place.picker?.city;
+  const admin = place.place?.admin1;
+  const region = admin ? placeLabel(admin, locale) : place.picker?.region;
   const area = [
-    ...new Set([city, place.picker?.region, place.country].filter((x) => x && x !== name)),
+    ...new Set(
+      [city, region, place.country || place.place?.countryCode].filter((x) => x && x !== name)
+    ),
   ].join(' · ');
   return (
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 [overflow-wrap:anywhere]">
@@ -41,6 +45,7 @@ interface LocationAutocompleteProps {
   helperText?: string;
   error?: boolean;
   disabled?: boolean;
+  dayArea?: boolean;
 }
 
 export default function LocationAutocomplete({
@@ -51,16 +56,19 @@ export default function LocationAutocomplete({
   helperText,
   error = false,
   disabled = false,
+  dayArea = false,
 }: LocationAutocompleteProps) {
   const fieldId = useId();
   const locale = useLocale();
   const t = useTranslations('location');
   const [open, setOpen] = useState(false);
+  const [catalogue, setCatalogue] = useState(dayArea);
 
   const [query, setQuery] = useState('');
   const [city, setCity] = useState('');
   const [result, setResult] = useState<SearchState>(null);
   const version = useRef(0);
+  const queryInput = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const ready = query.trim().length >= 2 && result !== 'loading' && !disabled;
   const invalidate = () => {
@@ -71,6 +79,7 @@ export default function LocationAutocomplete({
     invalidate();
     setQuery('');
     setCity('');
+    setCatalogue(dayArea);
   };
 
   async function search() {
@@ -80,7 +89,7 @@ export default function LocationAutocomplete({
     try {
       const response = await searchLocations({
         query: query.trim(),
-        ...(city.trim() && { city: city.trim() }),
+        ...(catalogue ? { catalogue: true } : city.trim() ? { city: city.trim() } : {}),
         locale,
       });
       if (current !== version.current) return;
@@ -157,10 +166,37 @@ export default function LocationAutocomplete({
           <PopoverContent
             align="start"
             aria-label={label || t('searchPlaceholder')}
+            onOpenAutoFocus={(event) => {
+              if (!dayArea) return;
+              event.preventDefault();
+              queryInput.current?.focus();
+            }}
             className="max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-0 [overflow-wrap:anywhere]"
           >
             <div className="grid min-w-0 grid-cols-1 gap-2 p-3" role="search">
+              {dayArea && (
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+                  {[true, false].map((local) => (
+                    <Button
+                      key={String(local)}
+                      type="button"
+                      variant={catalogue === local ? 'outline' : 'ghost'}
+                      className="h-auto min-h-11 whitespace-normal px-2"
+                      aria-pressed={catalogue === local}
+                      onClick={() => {
+                        if (catalogue === local) return;
+                        invalidate();
+                        setCatalogue(local);
+                        queryInput.current?.focus();
+                      }}
+                    >
+                      {t(local ? 'areaCatalogue' : 'mapSearch')}
+                    </Button>
+                  ))}
+                </div>
+              )}
               <Input
+                ref={queryInput}
                 autoComplete="off"
                 enterKeyHint="search"
                 aria-label={t('searchPlaceholder')}
@@ -174,23 +210,25 @@ export default function LocationAutocomplete({
                 }}
               />
               <div className="flex min-w-0 flex-wrap gap-2">
-                <Input
-                  className="min-w-0 flex-1 basis-24"
-                  autoComplete="off"
-                  enterKeyHint="search"
-                  aria-label={t('cityFilter')}
-                  placeholder={t('cityFilter')}
-                  value={city}
-                  maxLength={80}
-                  onKeyDown={onKeyDown}
-                  onChange={(e) => {
-                    invalidate();
-                    setCity(e.target.value);
-                  }}
-                />
+                {!catalogue && (
+                  <Input
+                    className="min-w-0 flex-1 basis-24"
+                    autoComplete="off"
+                    enterKeyHint="search"
+                    aria-label={t('cityFilter')}
+                    placeholder={t('cityFilter')}
+                    value={city}
+                    maxLength={80}
+                    onKeyDown={onKeyDown}
+                    onChange={(e) => {
+                      invalidate();
+                      setCity(e.target.value);
+                    }}
+                  />
+                )}
                 <Button
                   type="button"
-                  className="min-h-11"
+                  className={cn('min-h-11', catalogue && 'w-full')}
                   onClick={() => void search()}
                   disabled={!ready}
                 >
@@ -202,14 +240,16 @@ export default function LocationAutocomplete({
                   {result === 'searchFailed' || result === 'rateLimited' ? t('retry') : t('search')}
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">{t('privacyHint')}</p>
+              <p className="text-xs text-muted-foreground">
+                {t(catalogue ? 'catalogueHint' : 'privacyHint')}
+              </p>
               <div role="status" aria-live="polite" className="text-sm empty:hidden">
                 {!result && query.trim().length < 2 && t('minChars')}
                 {result === 'loading' && t('searching')}
                 {result &&
                   typeof result === 'object' &&
                   (result.places.length
-                    ? t('matches', { count: result.places.length })
+                    ? t(catalogue ? 'areaMatches' : 'matches', { count: result.places.length })
                     : result.city
                       ? t('noCityResults', { city: result.city })
                       : t('noResults'))}
@@ -228,13 +268,15 @@ export default function LocationAutocomplete({
                 className="divide-y border-t"
               >
                 {result.places.map((option, i) => {
-                  const selected = value?.picker?.osm
-                    ? value.picker.osm === option.picker?.osm
-                    : value?.display_name === option.display_name;
+                  const selected = option.place
+                    ? value?.place?.id === option.place.id
+                    : value?.picker?.osm
+                      ? value.picker.osm === option.picker?.osm
+                      : value?.display_name === option.display_name;
                   return (
                     <button
                       type="button"
-                      key={option.picker?.osm ?? option.display_name}
+                      key={option.place?.id ?? option.picker?.osm ?? option.display_name}
                       role="option"
                       aria-selected={selected}
                       className="flex min-h-11 w-full items-start gap-2 px-3 py-3 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -259,9 +301,11 @@ export default function LocationAutocomplete({
                       />
                       <span className="min-w-0 space-y-1">
                         <PlaceName place={option} locale={locale} />
-                        <span className="block text-xs leading-relaxed text-muted-foreground">
-                          {option.display_name}
-                        </span>
+                        {!catalogue && (
+                          <span className="block text-xs leading-relaxed text-muted-foreground">
+                            {option.display_name}
+                          </span>
+                        )}
                       </span>
                       {selected && <Check aria-hidden className="ml-auto size-4 shrink-0" />}
                     </button>
@@ -269,16 +313,18 @@ export default function LocationAutocomplete({
                 })}
               </div>
             )}
-            <div className="border-t px-3 py-2 text-xs text-muted-foreground">
-              <a
-                className="underline underline-offset-2"
-                href="https://www.openstreetmap.org/copyright"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                © OpenStreetMap contributors
-              </a>
-            </div>
+            {!catalogue && (
+              <div className="border-t px-3 py-2 text-xs text-muted-foreground">
+                <a
+                  className="underline underline-offset-2"
+                  href="https://www.openstreetmap.org/copyright"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  © OpenStreetMap contributors
+                </a>
+              </div>
+            )}
           </PopoverContent>
         </Popover>
         {value && (

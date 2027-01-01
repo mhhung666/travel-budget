@@ -803,6 +803,10 @@
     }
   },
   "location": {
+    "areaCatalogue": "Area directory",
+    "mapSearch": "Map search",
+    "catalogueHint": "The directory uses representative points. For other places or an exact address, use Map search.",
+    "areaMatches": "{count, plural, one {# area found.} other {# areas found.}} Check the region and country code.",
     "search": "Search",
     "cityFilter": "City (optional)",
     "matches": "{count, plural, one {# match} other {# matches}}. Check the city and address.",

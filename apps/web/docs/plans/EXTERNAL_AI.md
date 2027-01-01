@@ -374,7 +374,7 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 `day.place` 沿用三個行程工具。重新取得 `tools/list`，在 `get_itinerary` 的 [`outputSchema`](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#output-schema) 查看 `days[].place`，在 `propose_itinerary_edits` 和 `edit_itinerary` 的 `inputSchema` 查看 `edits[].place`。工具總數不變，工具可見性仍取決於該連線的授權。
 
 - `get_itinerary` 的 `days[].place` 回傳地點 ID、名稱、層級、類型、國碼、上層和所屬城市、行政區。與會員地圖共用同一個選點比對，尚未回填時也可讀取及套用。無地區時是 `null`，舊地點仍待確認時另有 `placeNeedsReview`。只有明確授予 `itinerary:places:read` 並要求 `includePlaceCoordinates: true` 才會回傳每日選點的 `lat`、`lon`。舊授權不會自動增加這項權限。
-- `propose_itinerary_edits`、`edit_itinerary` 共用 `edits[].place`。提供 `{"id":"…"}` 設定，明傳 `null` 清除，省略就保留。ID 取自該趟 `destinationPlace`、行程日或活動的 `place`。也可在一般日期查詢帶 `placeQuery` 搜尋本趟目的地、本頁的行程日與活動地點或內建城市，從最多八筆 `placeMatches` 選取。候選不含座標、原地址或待確認資訊。確認同名地點後再送出，不能用自由文字、地址或自填座標寫入。查不到的地區請先在 Web 選點。
+- `propose_itinerary_edits`、`edit_itinerary` 共用 `edits[].place`。提供 `{"id":"…"}` 設定，明傳 `null` 清除，省略就保留。ID 取自該趟 `destinationPlace`、行程日或活動的 `place`。也可在一般日期查詢帶 `placeQuery` 搜尋本趟目的地、本頁的行程日與活動地點或 Web 共用的[地區目錄](../../../../docs/design/TRAVEL_MAP.md#每日地區)。城市、鄉鎮、區域及水域可用多語名稱或別名搜尋。完整名稱與別名優先，最多回傳八筆 `placeMatches`。同一 ID 優先沿用本趟既有選點，否則使用目錄代表點。候選不含座標、原地址或待確認資訊。確認同名地點後再送出，不能用自由文字、地址或自填座標寫入。查不到的地區請先在 Web 選點。
 - 審核頁列出原地區和變更內容。確認時重新解析同團選點，來源異動時需重讀。變更與復原同步更新借用行程日位置的相片，保留相片 GPS 與手動標記。詳見[旅行地圖](../../../../docs/design/TRAVEL_MAP.md)。
 
 ### 批次編輯範例

@@ -803,6 +803,10 @@
     }
   },
   "location": {
+    "areaCatalogue": "地域一覧",
+    "mapSearch": "地図検索",
+    "catalogueHint": "地域の代表地点を使います。見つからない場合や正確な住所が必要な場合は地図検索を使ってください。",
+    "areaMatches": "{count} 件の地域が見つかりました。都道府県や国コードを確認してください。",
     "search": "検索",
     "cityFilter": "都市を指定（任意）",
     "matches": "{count} 件見つかりました。都市と住所をご確認ください。",

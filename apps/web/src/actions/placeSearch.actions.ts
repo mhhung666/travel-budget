@@ -1,15 +1,27 @@
 'use server';
 
+import { z } from 'zod';
+import { searchDayCatalogue } from '@/lib/places/dayCatalogue';
 import { dbConnect } from '@/lib/mongodb';
 import { placeSearchInput, type SearchResults } from '@/lib/places/placeSearch';
 import { searchPlaces } from '@/lib/places/searchService';
 import { withAuth } from './withAuth';
 
+const searchInput = z.union([
+  placeSearchInput,
+  placeSearchInput.omit({ city: true }).extend({ catalogue: z.literal(true) }),
+]);
+
 // The picker also runs before a trip exists. No trip or calendar data is read.
 export const searchLocations = withAuth<[unknown], SearchResults>(async (session, request) => {
-  const parsed = placeSearchInput.safeParse(request);
+  const parsed = searchInput.safeParse(request);
   if (!parsed.success)
     return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
+  // Never send a directory query to the provider, even on a miss.
+  if ('catalogue' in parsed.data) {
+    const places = searchDayCatalogue(parsed.data.query).map(({ location }) => location);
+    return { success: true, data: { places } };
+  }
   const result = await dbConnect()
     .then(({ connection }) => searchPlaces(connection.db!, session.userId, parsed.data))
     .catch(() => ({ error: 'PLACE_SEARCH_FAILED' }) as const);

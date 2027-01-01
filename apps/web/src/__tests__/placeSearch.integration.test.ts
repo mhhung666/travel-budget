@@ -84,6 +84,34 @@ describe.skipIf(!uri || !allowed)('shared place search on isolated Mongo', () =>
     const lock = await collection().findOne({ _id: 'provider' });
     expect(lock!.expiresAt.getTime()).toBeGreaterThan(Date.now());
   });
+  it('keeps explicit daily directory searches local, including misses and invalid requests', async () => {
+    const request = { catalogue: true, query: '東港' };
+    state.user = '';
+    expect(await searchLocations(request)).toMatchObject({ code: 'UNAUTHORIZED' });
+    state.user = 'actor1';
+    for (const extra of [{ lat: 22 }, { city: '台北' }, { catalogue: false }, { query: '東' }])
+      expect(await searchLocations({ ...request, ...extra })).toMatchObject({
+        code: 'VALIDATION_ERROR',
+      });
+    expect(await searchLocations(request)).toMatchObject({
+      success: true,
+      data: {
+        places: [
+          { lat: 22.465, lon: 120.4383, place: { id: 'tw:10013030', admin1: { name: '屏東縣' } } },
+        ],
+      },
+    });
+    expect(await searchLocations({ ...request, query: '裏磐梯', locale: 'jp' })).toMatchObject({
+      success: true,
+      data: { places: [{ place: { id: 'jp:urabandai', admin1: { id: 'admin:JP-07' } } }] },
+    });
+    expect(await searchLocations({ ...request, query: '旅遊地圖測試無結果' })).toEqual({
+      success: true,
+      data: { places: [] },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await collection().countDocuments()).toBe(0);
+  });
   it('requires a Web session, validates user keywords and never falls back from a hosted endpoint', async () => {
     state.user = '';
     expect(await searchLocations(query)).toMatchObject({ code: 'UNAUTHORIZED' });

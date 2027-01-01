@@ -803,6 +803,10 @@
     }
   },
   "location": {
+    "areaCatalogue": "地区目录",
+    "mapSearch": "地图搜索",
+    "catalogueHint": "目录使用地区代表点。如果找不到地区或需要精确地址，请改用地图搜索。",
+    "areaMatches": "找到 {count} 个地区，请核对所属地区与国家代码。",
     "search": "搜索",
     "cityFilter": "限定城市（选填）",
     "matches": "找到 {count} 个地点，请核对城市与地址。",
