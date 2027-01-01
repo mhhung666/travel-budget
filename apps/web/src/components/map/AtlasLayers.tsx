@@ -8,7 +8,7 @@ import { useTranslations } from 'next-intl';
 import { land } from '@travel-budget/companion/land';
 import { layoutMapPins, type MapPlace, type PlacePin } from '@travel-budget/companion';
 
-import { controlBoxes } from './atlasBoxes';
+import { controlBoxes, distinctPinLabels } from './atlasBoxes';
 import type { CanonicalPlace } from '@/types/common/location';
 const ReferenceLayer = lazy(() => import('./ReferenceLayer'));
 const geography = { type: 'MultiPolygon' as const, coordinates: land };
@@ -98,7 +98,7 @@ export function PlaceMarkers({
   const selected = selectedKeys?.length === 1 ? selectedKeys[0] : undefined;
   const { x: w, y: h } = map.getSize();
   if (!w || !h) return null;
-  const pins = layoutMapPins(
+  const layout = layoutMapPins(
     places,
     (p) => map.latLngToContainerPoint([p.lat, p.lon]),
     w,
@@ -111,6 +111,7 @@ export function PlaceMarkers({
           { x: w - 61, y: h - 9, w: 122, h: 18 },
         ]
   );
+  const pins = onSelect ? distinctPinLabels(layout) : layout;
   return (
     <>
       {onSelect && (

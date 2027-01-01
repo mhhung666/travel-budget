@@ -173,6 +173,10 @@ async function verifyMapNavigation(page, origin, pass) {
   assert.ok((await active.count()) > 1);
   await fit.click();
   await list.getByText('全部展開').click();
+  assert.equal(
+    await list.locator('[data-group="admin:JP-27"]').getAttribute('aria-expanded'),
+    'true'
+  );
   await list.locator('[data-group="admin:JP-27"]').click();
   await page.locator('.atlas-breadcrumb').filter({ hasText: '大阪府' }).waitFor();
   assert.equal(await active.count(), 2);
@@ -260,6 +264,11 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     const hongKong = list.getByRole('button', { name: /包含 沙田 · 灣仔 · 元朗 · 沙田馬場/ });
     assert.match(await hongKong.innerText(), /🇭🇰/u);
     await hongKong.tap();
+    await page.locator('.atlas-pin[title="待確認 · 香港"]').waitFor();
+    const hkLabels = page
+      .locator('.atlas-label, .atlas-reference, .atlas-breadcrumb')
+      .filter({ hasText: /^香港$/ });
+    assert.equal(await hkLabels.count(), 1);
     await list.getByText('第 1 天', { exact: true }).waitFor();
     assert.match(
       await list.innerText(),

@@ -6,7 +6,7 @@ import { label, regionLabel } from '@/lib/places/footprints';
 import type { PlacePin } from '@travel-budget/companion';
 import type { CanonicalPlace } from '@/types/common/location';
 
-import { type AtlasBox, controlBoxes, overlap } from './atlasBoxes';
+import { type AtlasBox, controlBoxes, nearbyLabel, overlap } from './atlasBoxes';
 type Level = 'country' | 'admin1' | 'city' | 'locality';
 interface LabelPoint {
   lat: number;
@@ -132,10 +132,7 @@ export function referenceLabels({
   for (const p of candidates(zoom, locale, names, localities)) {
     const { x, y } = project(p);
     if (x < 0 || y < 0 || x > width || y > height) continue;
-    if (
-      labelled.has(p.id) ||
-      drawn.get(p.name)?.some((box) => Math.abs(box.x - x) < 155 && Math.abs(box.y - y) < 110)
-    )
+    if (labelled.has(p.id) || drawn.get(p.name)?.some((box) => nearbyLabel(box, { x, y })))
       continue;
     const size = p.level === 'country' ? 15 : p.level === 'admin1' ? 14 : 12;
     const w = Math.min(

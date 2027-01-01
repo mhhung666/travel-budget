@@ -178,6 +178,10 @@ it('focuses the whole province, lets it fold, and opens it again for a marker', 
   expect(province()).toHaveAttribute('aria-expanded', 'false');
   await user.click(screen.getByText('hideAllGroups'));
   expect(province()).toBeNull();
+  await user.click(screen.getByText('showAllGroups'));
+  expect(province()).toHaveAttribute('aria-expanded', 'true');
+  expect(container.querySelectorAll('[data-place]')).toHaveLength(2);
+  await user.click(screen.getByText('hideAllGroups'));
   rerender(view([keys[0]]));
   expect(province()).toHaveAttribute('aria-expanded', 'true');
   expect(container.querySelector('[data-active="true"]')).toHaveAttribute('data-place', keys[0]);

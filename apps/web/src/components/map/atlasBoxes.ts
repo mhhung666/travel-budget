@@ -1,8 +1,39 @@
+import type { PlacePin } from '@travel-budget/companion';
+
 export interface AtlasBox {
   x: number;
   y: number;
   w: number;
   h: number;
+}
+type Point = Pick<AtlasBox, 'x' | 'y'>;
+export function nearbyLabel(a: Point, b: Point) {
+  return Math.abs(a.x - b.x) < 155 && Math.abs(a.y - b.y) < 110;
+}
+
+// layoutMapPins puts the focused pin first. A nearby unresolved pick may have
+// the same name as that pin. Keep both hit targets, titles and records while
+// drawing the name once. Separate verified homonyms remain distinct.
+export function distinctPinLabels(pins: PlacePin[]): PlacePin[] {
+  const shown = new Map<string, PlacePin[]>();
+  return pins.map((pin) => {
+    if (pin.side === 'none') return pin;
+    const { name, countryCode, key } = pin.place;
+    const matches = shown.get(name) ?? [];
+    if (
+      matches.some(
+        (other) =>
+          countryCode === other.place.countryCode &&
+          (key.replace(/^(past|plan)\//, '') === other.place.key.replace(/^(past|plan)\//, '') ||
+            ((key.startsWith('review/') || other.place.key.startsWith('review/')) &&
+              nearbyLabel(pin, other)))
+      )
+    )
+      return { ...pin, side: 'none' };
+    matches.push(pin);
+    shown.set(name, matches);
+    return pin;
+  });
 }
 export function overlap(a: AtlasBox, b: AtlasBox) {
   return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + 3 && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + 3;

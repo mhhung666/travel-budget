@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { CRS, latLng } from 'leaflet';
 import { layoutMapPins, type MapPlace } from '@travel-budget/companion';
 import { referenceLabels, centerRegion } from '@/components/map/referenceLabels';
-import { controlBoxes, overlap } from '@/components/map/atlasBoxes';
+import { controlBoxes, distinctPinLabels, overlap } from '@/components/map/atlasBoxes';
 import { regions, regionAt } from '@/lib/places/regions';
 import coverage from '../../data/admin1-coverage.json';
 import { resolveLocation } from '@/lib/places/resolve';
@@ -51,7 +51,9 @@ function layout(
     return { x: pt.x - center.x + width / 2, y: pt.y - center.y + height / 2 };
   }
   const reserved = controlBoxes(width, height);
-  const pins = layoutMapPins(places, project, width, height, undefined, reserved);
+  const pins = distinctPinLabels(
+    layoutMapPins(places, project, width, height, undefined, reserved)
+  );
   const localities = [
     resolveLocation({ name: '白馬村', lat: 36.69, lon: 137.86, country_code: 'JP' })!.place!,
   ];
@@ -67,6 +69,31 @@ function layout(
   });
   return { pins, labels, reserved };
 }
+it('keeps both Hong Kong targets but only one label when a review marker separates at high zoom', () => {
+  const city = { ...points[0], key: 'past/ne:1159151629' };
+  const review = { ...city, key: 'review/trip/pick', lat: 22.28 };
+  for (const order of [
+    [city, review],
+    [review, city],
+  ]) {
+    const { pins, labels } = layout(960, 650, 11, 22.3, 114.17, order);
+    expect(pins.map((p) => p.place.key)).toEqual(order.map((p) => p.key));
+    expect(pins.map((p) => p.members.length)).toEqual([1, 1]);
+    expect(pins[0].side).not.toBe('none');
+    expect(pins[1].side).toBe('none');
+    expect(labels.some((l) => l.name === '香港')).toBe(false);
+  }
+});
+it('keeps independent verified homonyms and distant unconfirmed labels', () => {
+  for (const other of [
+    { key: 'past/other', lat: 22.28 },
+    { key: 'review/trip/distant', lat: 22.17 },
+    { key: 'review/trip/foreign', lat: 22.28, countryCode: 'MO' },
+  ]) {
+    const { pins } = layout(960, 650, 11, 22.25, 114.17, [points[0], { ...points[0], ...other }]);
+    expect(pins.filter((pin) => pin.side !== 'none')).toHaveLength(2);
+  }
+});
 it.each([
   [1050, 700, 6.75],
   [364, 304, 5.75],

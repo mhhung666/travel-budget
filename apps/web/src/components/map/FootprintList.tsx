@@ -569,7 +569,13 @@ export default function FootprintList(props: ListProps) {
             <button
               type="button"
               className="min-h-10 rounded-lg px-1 font-medium text-primary"
-              onClick={() => setClosed(new Set(folded ? [] : groups.map(({ key }) => key)))}
+              onClick={() => {
+                const provinces = groups.flatMap((group) =>
+                  (group.children ?? []).filter((child) => child.children).map((child) => child.key)
+                );
+                setClosed(new Set(folded ? [] : [...groups.map(({ key }) => key), ...provinces]));
+                setOpened(new Set(folded ? provinces : []));
+              }}
             >
               {t(folded ? 'showAllGroups' : 'hideAllGroups')}
             </button>
