@@ -25,6 +25,9 @@ const location = {
   lat: 35,
   lon: 139,
 };
+// One coordinate agrees with the city label. The original whole-degree pick
+// conflicts with the city and should offer review only on the member Web map.
+const city = { ...location, lat: 35.68, lon: 139.77 };
 const activities = [
   { _id: oid(), title: 'Untimed', time: null, endTime: null },
   { _id: oid(), title: 'Second', time: '10:00', endTime: '11:00' },
@@ -82,7 +85,7 @@ describe.skipIf(!uri || !allowed)('member itinerary reader on isolated MongoDB',
         revision: 0,
         title: `Day ${n}`,
         content: '# Notes\n- test',
-        location,
+        location: n === 3 ? city : location,
         activities: n === 1 ? activities : [],
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -108,7 +111,14 @@ describe.skipIf(!uri || !allowed)('member itinerary reader on isolated MongoDB',
     for (const [i, day] of native.days.entries()) {
       expect(day.title).toBe(web.data[i].title);
       expect(day.content).toBe(web.data[i].content);
-      expect(day.location).toEqual(web.data[i].location);
+      const original = day.dayNumber === 3 ? city : location;
+      expect(day.location).toEqual(original);
+      expect(web.data[i].location).toMatchObject({
+        ...original,
+        ...(day.dayNumber === 3
+          ? { place: { countryCode: 'JP', type: 'city', name: '東京' } }
+          : { placeReview: 'conflict', reviewInfo: { choices: [] } }),
+      });
       expect(day.activities.map((a) => a.id)).toEqual(
         sortActivities(web.data[i].activities).map((a) => a.id)
       );
@@ -119,7 +129,9 @@ describe.skipIf(!uri || !allowed)('member itinerary reader on isolated MongoDB',
       note: '多行\n原文',
       location,
     });
-    expect(JSON.stringify(native)).not.toMatch(/private-ticket|attachments|uploadedBy/);
+    expect(JSON.stringify(native)).not.toMatch(
+      /private-ticket|attachments|uploadedBy|"place"|placeReview|reviewInfo|fingerprint|placeBackfill|placeReconciliation/
+    );
     expect(native.days[2].outsideTripRange).toBe(true);
   });
   it('allows ordinary members, rejects outsiders and shares, and never writes a delivery fence', async () => {
