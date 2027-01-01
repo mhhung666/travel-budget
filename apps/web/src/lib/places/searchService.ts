@@ -112,7 +112,7 @@ export async function searchPlaces(
         signal: AbortSignal.timeout(timeoutMs),
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'TravelBudget/1.0 (travel itinerary search; https://budget.mhhung.com)',
+          'User-Agent': `TravelBudget/${process.env.APP_VERSION ?? 'dev'} (travel itinerary search; https://budget.mhhung.com)`,
         },
       });
       if (response.status === 429 || response.status === 503) {

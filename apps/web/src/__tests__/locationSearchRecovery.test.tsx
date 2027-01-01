@@ -2,7 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import LocationAutocomplete from '@/components/location/LocationAutocomplete';
+import {
+  ActivityCard,
+  makeEmptyActivity,
+} from '@/components/trips/detail/itinerary/ActivityListEditor';
 
+vi.mock('@/components/trips/detail/ReceiptAttachments', () => ({ TicketUploader: () => null }));
 const lookup = vi.hoisted(() => vi.fn());
 vi.mock('@/actions/placeSearch.actions', () => ({ searchLocations: lookup }));
 
@@ -140,6 +145,31 @@ it('displays a throttled search separately from no matches without automatic ret
   expect(lookup).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole('button', { name: 'retry' }));
   expect(await screen.findByText('noResults')).toBeInTheDocument();
+});
+
+it('replaces earlier text only when a user explicitly picks or clears an activity location', async () => {
+  const change = vi.fn();
+  const activity = { ...makeEmptyActivity(), title: 'Dinner', locationName: 'Beijing' };
+  const { rerender } = render(<ActivityCard tripId="trip" activity={activity} onChange={change} />);
+  fireEvent.change(screen.getByLabelText('activityTitle'), { target: { value: 'Lunch' } });
+  expect(change).toHaveBeenLastCalledWith({ title: 'Lunch' });
+  fireEvent.change(screen.getByLabelText('startTime'), { target: { value: '12:00' } });
+  expect(change.mock.calls.at(-1)?.[0]).not.toHaveProperty('locationName');
+  lookup.mockResolvedValueOnce(result('Chengdu'));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox', { name: 'locationLabel' }));
+  await user.type(screen.getByPlaceholderText('searchPlaceholder'), 'Hotel{Enter}');
+  await user.click(await screen.findByRole('option', { name: /Chengdu/ }));
+  expect(change).toHaveBeenLastCalledWith({ location: place('Chengdu'), locationName: '' });
+  rerender(
+    <ActivityCard
+      tripId="trip"
+      activity={{ ...activity, location: place('Chengdu') }}
+      onChange={change}
+    />
+  );
+  await user.click(screen.getByRole('button', { name: 'clearSelection' }));
+  expect(change).toHaveBeenLastCalledWith({ location: null, locationName: '' });
 });
 
 it('can explicitly clear a saved day area without submitting the editor', async () => {

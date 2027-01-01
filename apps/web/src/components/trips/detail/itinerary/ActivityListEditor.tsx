@@ -109,7 +109,7 @@ export function ActivityCard({
       />
       <LocationAutocomplete
         value={activity.location}
-        onChange={(loc) => onChange({ location: loc })}
+        onChange={(loc) => onChange({ location: loc, locationName: '' })}
         label={t('locationLabel')}
         placeholder={t('locationPlaceholder')}
       />

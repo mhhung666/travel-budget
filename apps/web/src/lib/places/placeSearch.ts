@@ -3,6 +3,7 @@ import { defaultLocale, locales, type Locale } from '@/i18n/routing';
 import type { Location } from '@/types/common/location';
 import { regionalCities, otherCities, type GazetteerCity } from './gazetteer';
 import { regionAt } from './regions';
+import { placeMetadata } from './resolve';
 import { locationSchema } from '../validation';
 
 // Both callers submit a single, intentional query. Neither accepts an upstream
@@ -15,8 +16,8 @@ const text = z
 // Public searches never need links, emails or labelled booking secrets.
 const keyword = text.refine(
   (s) =>
-    !/(?:https?:\/\/|\S+@\S+\.\S+|(?:\bPNR\b|confirmation code|booking reference|訂位代碼|訂位編號|確認碼|确认码|予約番号)\s*[:：=#]?\s*[a-z0-9]{3,})/iu.test(
-      s
+    !/(?:https?:\/\/|\S+@\S+\.\S+|(?:\bPNR\b|confirmation (?:code|number)|booking (?:reference|code)|redemption code|訂位代碼|訂位編號|確認碼|兌換碼|订位代码|订位编号|订票代码|确认码|兑换码|予約番号|引換コード)\s*[:：=#]?\s*[a-z0-9][a-z0-9-]{2,})/iu.test(
+      s.normalize('NFKC')
     )
 );
 export const placeSearchInput = z.strictObject({
@@ -55,7 +56,7 @@ for (const city of [...regionalCities, ...otherCities]) {
 // Use an exact city expression, not a word anywhere in a hotel name or address.
 // Prefer the explicit field. A query for a city alone remains an ordinary search.
 function splitCity(query: string) {
-  const words = query.split(/[\s,，、]+/u).filter(Boolean);
+  const words = query.split(/[\s,、()【】[\]・·|]+/u).filter(Boolean);
   for (let n = Math.min(words.length - 1, 4); n >= 1; n--) {
     for (const end of [true, false]) {
       const city = (end ? words.slice(-n) : words.slice(0, n)).join(' ');
@@ -68,7 +69,8 @@ function splitCity(query: string) {
     for (const end of [false, true]) {
       const city = end ? query.slice(-n) : query.slice(0, n);
       if (!/^[\p{Script=Han}]+$/u.test(city) || !cityIndex.has(cityKey(city))) continue;
-      return { city, subject: query };
+      // Keep the brand's full original name when the city is part of it.
+      return { city, subject: query, embedded: true };
     }
   }
 }
@@ -81,9 +83,11 @@ export function prepareSearch(input: Search) {
     ...(city ? [cityKey(city)] : []),
     ...targets.flatMap((t) => Object.values(t.names).map(cityKey)),
   ]);
-  const subject = inline && aliases.has(cityKey(inline.city)) ? inline.subject : q;
+  const matched = inline && aliases.has(cityKey(inline.city)) ? inline : undefined;
+  const subject = matched?.subject ?? q;
+  const appendCity = city && !matched?.embedded && !aliases.has(cityKey(subject));
   const params = new URLSearchParams({
-    q: city ? [subject, city].join(', ') : q,
+    q: appendCity ? [subject, city].join(', ') : subject,
     format: 'jsonv2',
     addressdetails: '1',
     namedetails: '1',
@@ -212,7 +216,10 @@ export function searchResults(raw: unknown, search: Prepared): SearchResults {
     });
     if (!point.success || !point.data.name) continue;
     valid++;
-    if (matchesCity(point.data, search) && !unique.has(osm)) unique.set(osm, point.data);
+    if (unique.has(osm) || !matchesCity(point.data, search)) continue;
+    // Neither picker should offer a branch whose coordinates contradict its
+    // administrative metadata or would fail validation when the pick is saved.
+    if (placeMetadata(point.data).place) unique.set(osm, point.data);
   }
   if (raw.length && !valid) throw Error('Invalid search results');
   return { ...(search.city && { city: search.city }), places: [...unique.values()].slice(0, 8) };

@@ -35,6 +35,9 @@ describe('single place searches', () => {
     ['成都 华尔道夫酒店', undefined],
     ['成都华尔道夫酒店', undefined],
     ['華爾道夫酒店，成都市', undefined],
+    ['華爾道夫酒店（成都）', undefined],
+    ['華爾道夫酒店【成都】', undefined],
+    ['Waldorf Astoria (Chengdu)', undefined],
     ['Waldorf Astoria Chengdu', undefined],
     ['華爾道夫酒店', 'Chengdu'],
     ['华尔道夫酒店', '成都'],
@@ -64,6 +67,27 @@ describe('single place searches', () => {
       city: { name: '成都市' },
     });
   });
+  it('preserves a city inside a CJK business name and sends a separate qualifier just once', () => {
+    expect(search('成都华尔道夫酒店').params.get('q')).toBe('成都华尔道夫酒店');
+    expect(search('成都', '成都市').params.get('q')).toBe('成都');
+    expect(search('华尔道夫酒店（成都）').params.get('q')).toBe('华尔道夫酒店, 成都');
+    expect(search('华尔道夫酒店 成都').params.toString()).toBe(
+      search('华尔道夫酒店', '成都').params.toString()
+    );
+  });
+  it('never offers a branch whose province or country conflicts with its coordinates', () => {
+    const conflicting = (changes: object) => ({
+      ...chengdu,
+      address: { ...chengdu.address, ...changes },
+    });
+    for (const row of [
+      conflicting({ 'ISO3166-2-lvl4': 'CN-BJ' }),
+      conflicting({ country_code: 'jp' }),
+    ]) {
+      expect(searchResults([row], search('酒店')).places).toEqual([]);
+      expect(searchResults([row], search('酒店', '成都')).places).toEqual([]);
+    }
+  });
   it('requires both the right locality and plausible geography, even for a misleading name', () => {
     const wrongCity = { ...chengdu, address: beijing.address };
     const wrongPoint = { ...beijing, address: chengdu.address };
@@ -83,7 +107,16 @@ describe('single place searches', () => {
     expect(search('Bistro, New York').city).toBe('New York');
   });
   it('will not accept client geodata, malformed rows or a bad response as a successful empty search', () => {
-    for (const q of ['', 'x', 'x'.repeat(161), 'abc\ndef'])
+    for (const q of [
+      '',
+      'x',
+      'x'.repeat(161),
+      'abc\ndef',
+      '订位代码：F1234',
+      'ＰＮＲ：Ｘ１２３４',
+      'booking code: XY-12',
+      'me@example.invalid',
+    ])
       expect(placeSearchInput.safeParse({ query: q }).success).toBe(false);
     expect(placeSearchInput.safeParse({ query: '旅館', lat: 0, lon: 0 }).success).toBe(false);
     const s = search('Hotel');
