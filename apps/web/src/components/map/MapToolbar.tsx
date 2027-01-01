@@ -1,4 +1,5 @@
 'use client';
+import { useRef } from 'react';
 import coverage from '../../../data/admin1-coverage.json';
 import { regionLabel } from '@/lib/places/footprints';
 import { useTranslations } from 'next-intl';
@@ -43,6 +44,7 @@ export function MapToolbar({
   toggleRoute: () => void;
 }) {
   const t = useTranslations('map');
+  const openingRoute = useRef(false);
   const active = routeActive
     ? { icon: Route, label: 'modeRoute' as const }
     : layers.find((item) => item.mode === mode);
@@ -76,7 +78,21 @@ export function MapToolbar({
               <span className="hidden sm:inline">{t(active?.label ?? 'layers')}</span>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60 max-w-[calc(100vw-1rem)]">
+          <DropdownMenuContent
+            align="end"
+            className="w-60 max-w-[calc(100vw-1rem)]"
+            onCloseAutoFocus={(event) => {
+              // The menu otherwise restores its trigger after the route rail
+              // has opened, leaving the trip picker offscreen at enlarged text.
+              if (!openingRoute.current) return;
+              openingRoute.current = false;
+              const choice = document.getElementById('map-route-trip');
+              if (choice) {
+                event.preventDefault();
+                choice.focus();
+              }
+            }}
+          >
             {layers.map((item) => (
               <DropdownMenuItem key={item.mode} onSelect={() => changeMode(item.mode)}>
                 <item.icon className="size-4 text-primary" />
@@ -91,7 +107,12 @@ export function MapToolbar({
                 {item.mode === mode && <Check aria-hidden className="ml-auto" />}
               </DropdownMenuItem>
             ))}
-            <DropdownMenuItem onSelect={toggleRoute}>
+            <DropdownMenuItem
+              onSelect={() => {
+                openingRoute.current = !routeActive;
+                toggleRoute();
+              }}
+            >
               <Route className="size-4 text-primary" />
               {t('modeRoute')}
               {routeActive && <Check aria-hidden className="ml-auto" />}

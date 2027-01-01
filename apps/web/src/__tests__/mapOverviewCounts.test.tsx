@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -308,6 +308,7 @@ it('keeps both heat and route controls available across layers and draws only ad
   await menu(/每日路線/);
   const tripSelect = screen.getByRole('combobox', { name: '篩選旅行' });
   expect(tripSelect).toHaveDisplayValue('選一趟旅行查看路線');
+  await waitFor(() => expect(tripSelect).toHaveFocus());
   expect(screen.getByRole('checkbox', { name: '顯示逐日路線' })).toBeChecked();
   expect(canvas).toHaveAttribute('data-legs', '0');
   await user.selectOptions(tripSelect, 'a');

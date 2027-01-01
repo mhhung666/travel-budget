@@ -28,7 +28,7 @@ Web 訪客開啟 `/map` 時只看到登入提示，登入後返回自己的地�
 
 有原座標的待確認項目以問號標示，點選可在清單核對旅行與來源。待確認清單與圖釘一起套用地區、旅行、類型、搜尋和排序，無類型的選點只在「全部類型」出現。按行程日排序時計算原選點出現的行程日數，尚未確認前不加到城市、停留段、熱力或路線。
 
-旅行管理員可整批確認同一趟的地點。相同原選點只需決定一次，單一可保留的選項能全選，多個候選需手選。名稱與座標衝突、缺少有效座標時須回旅行修正。伺服器逐批重查成員權限、行程版本和選點原始資料，有任何變動就整批取消。確認只寫入地點識別，沿用原始座標。
+總覽顯示待確認筆數，可直接跳到清單。旅行管理員可整批確認同一趟的地點。相同原選點只需決定一次，單一可保留的選項能全選，多個候選需手選。名稱與座標衝突、缺少有效座標時須回旅行修正。伺服器逐批重查成員權限、行程版本和選點原始資料，有任何變動就整批取消。確認只寫入地點識別，沿用原始座標。
 
 - [圖資產生器](../../apps/web/scripts/generate-place-atlas.mjs)以 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 的公開領域行政界與地名為基礎。台灣界線採用內政部國土測繪中心於 2025 年提供的[直轄市、縣市界線（TWD97 經緯度）](https://data.gov.tw/dataset/7442)，依[政府資料開放授權條款第 1 版](https://data.gov.tw/license)簡化及編碼，僅供旅行定位。在 `apps/web` 執行 `node scripts/generate-place-atlas.mjs` 可用核對過雜湊的來源重建圖資。建置及資料遷移都直接用已入庫的檔案。
 - [補充地名](../../apps/web/src/lib/places/landmarks.ts)包含[素萬那普國際機場](https://suvarnabhumi.airportthai.co.th/contact-us)、[中部國際機場](https://www.centrair.jp/en/help/faq/other/1216651_2179.html)、[沙田馬場](https://entertainment.hkjc.com/en-us/hospitality-venues/sha-tin-racecourse)及[白馬村](https://www.japan.travel/en/spot/ma_95/)。香港和澳門各自為獨立地區。有些鄉鎮沒有可確認的上層城市，直接歸到所屬府縣。跨區水域可只歸到國家。簡化邊界不能拿來裁定行政歸屬。

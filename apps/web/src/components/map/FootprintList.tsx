@@ -90,18 +90,16 @@ function Filters({
     filters.filter !== 'all' || !!filters.region || !!filters.tripId || filters.sort !== 'recent';
   const tripChoice = useRef<HTMLSelectElement>(null);
   useLayoutEffect(() => {
-    if (!filters.route || filters.tripId) return;
+    if (!filters.route) return;
     const frame = requestAnimationFrame(() => {
       const choice = tripChoice.current;
-      if (choice && !choice.disabled) {
-        choice.focus({ preventScroll: true });
-        revealDetails(choice.parentElement);
-      }
+      if (choice) revealDetails(choice.parentElement);
     });
     return () => cancelAnimationFrame(frame);
-  }, [filters.route, filters.tripId]);
+  }, [filters.route]);
   const selectTrip = (
     <select
+      id={filters.route ? 'map-route-trip' : undefined}
       ref={tripChoice}
       aria-label={t('chooseTrip')}
       value={filters.tripId}
