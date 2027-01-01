@@ -169,6 +169,14 @@ function pickedType(p: LocationPicker): PlaceType {
     case 'water':
     case 'ocean':
       return 'water';
+    // OSM groups accommodation under tourism, but a lodging pin is not a sight.
+    case 'hotel':
+    case 'hostel':
+    case 'guest_house':
+    case 'motel':
+    case 'apartment':
+    case 'resort':
+      return 'poi';
     case 'attraction':
     case 'museum':
     case 'theme_park':

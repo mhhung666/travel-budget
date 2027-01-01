@@ -1,0 +1,132 @@
+// @vitest-environment node
+import { randomUUID } from 'node:crypto';
+import { mongo } from 'mongoose';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { searchPlaces } from '@/lib/places/searchService';
+import { searchLocations } from '@/actions/placeSearch.actions';
+
+const state = vi.hoisted(() => ({ db: null as unknown as mongo.Db, user: 'user', provider: '' }));
+vi.mock('@/lib/auth', () => ({
+  getSession: async () => (state.user ? { userId: state.user } : null),
+}));
+vi.mock('@/lib/mongodb', () => ({ dbConnect: async () => ({ connection: { db: state.db } }) }));
+vi.mock('@/lib/env', () => ({ getEnv: () => ({ NOMINATIM_SEARCH_URL: state.provider }) }));
+const uri = process.env.MONGODB_MEMBER_TEST_URI;
+const allowed = process.env.MONGODB_MEMBER_TEST_ALLOW_WRITES === '1';
+const query = { query: '四川飯店', locale: 'zh' } as const;
+const poi = {
+  osm_type: 'way',
+  osm_id: 3,
+  name: '四川飯店',
+  type: 'restaurant',
+  category: 'amenity',
+  display_name: '四川飯店, 成都市, 四川省',
+  lat: '30.56',
+  lon: '104.02',
+  address: { city: '成都市', country_code: 'cn' },
+};
+
+describe.skipIf(!uri || !allowed)('shared place search on isolated Mongo', () => {
+  let client: mongo.MongoClient;
+  let owned = false;
+  const collection = () => state.db.collection<{ _id: string; expiresAt: Date }>('placesearches');
+  const migration = async () => import('../../migrations/20270101195000-place-search-expiry.js');
+  beforeAll(async () => {
+    client = await mongo.MongoClient.connect(uri!);
+    state.db = client.db('tb_search_' + randomUUID().replaceAll('-', ''));
+    expect((await state.db.admin().command({ hello: 1 })).setName).toBeTruthy();
+    expect(await state.db.listCollections().toArray()).toHaveLength(0);
+    await state.db.createCollection('verification_owner');
+    owned = true;
+  });
+  afterAll(async () => {
+    try {
+      if (owned) await state.db.dropDatabase();
+    } finally {
+      await client?.close();
+    }
+  });
+  beforeEach(async () => {
+    state.user = 'actor1';
+    state.provider = '';
+    await (await migration()).up(state.db);
+    await collection().deleteMany({});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json([poi]))
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  it('enforces one global lease for concurrent workers and shares successful cached results', async () => {
+    const results = await Promise.all(
+      [1, 2, 3].map((n) =>
+        searchPlaces(state.db, 'actor' + n, { ...query, query: query.query + n })
+      )
+    );
+    expect(results.filter((r) => 'error' in r && r.error === 'RATE_LIMITED')).toHaveLength(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = vi.mocked(fetch).mock.calls[0];
+    expect(options).toMatchObject({
+      cache: 'no-store',
+      redirect: 'error',
+      headers: { 'User-Agent': expect.stringContaining('TravelBudget') },
+    });
+    const sent = new URL(String(url));
+    expect(sent.origin).toBe('https://nominatim.openstreetmap.org');
+    expect(sent.searchParams.has('tripId')).toBe(false);
+    const cached = await searchLocations({ query: sent.searchParams.get('q') });
+    expect(cached).toMatchObject({
+      success: true,
+      data: { places: [{ picker: { osm: 'way:3' } }] },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const lock = await collection().findOne({ _id: 'provider' });
+    expect(lock!.expiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+  it('requires a Web session, validates user keywords and never falls back from a hosted endpoint', async () => {
+    state.user = '';
+    expect(await searchLocations(query)).toMatchObject({ code: 'UNAUTHORIZED' });
+    state.user = 'actor1';
+    expect(await searchLocations({ ...query, lat: 42 })).toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    expect(await searchLocations({ query: 'PNR: XX9885' })).toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    state.provider = 'https://geo.example/search';
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(null, { status: 429, headers: { 'Retry-After': '120' } })
+    );
+    expect(await searchLocations(query)).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(await searchLocations(query)).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain('https://geo.example/search?');
+    expect((await collection().findOne({ _id: 'provider' }))!.expiresAt.getTime()).toBeGreaterThan(
+      Date.now() + 110000
+    );
+  });
+  it('expires results on read, also caches no matches and keeps the city filter in its key', async () => {
+    const outside = { ...query, city: '北京' };
+    expect(await searchPlaces(state.db, 'actor1', outside)).toEqual({ places: [], city: '北京' });
+    expect(await searchPlaces(state.db, 'actor2', outside)).toEqual({ places: [], city: '北京' });
+    expect(await searchPlaces(state.db, 'actor2', query)).toEqual({ error: 'RATE_LIMITED' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await collection().updateMany({}, { $set: { expiresAt: new Date(0) } });
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
+    expect(await searchLocations(outside)).toMatchObject({ code: 'INTERNAL_ERROR' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('applies and reverts TTL idempotently while leaving other collections alone', async () => {
+    const m = await migration();
+    await m.up(state.db);
+    expect(await collection().indexes()).toContainEqual(
+      expect.objectContaining({ expireAfterSeconds: 0 })
+    );
+    await m.down(state.db);
+    await m.down(state.db);
+    expect((await state.db.listCollections().toArray()).map((x) => x.name)).toEqual([
+      'verification_owner',
+    ]);
+  });
+});
