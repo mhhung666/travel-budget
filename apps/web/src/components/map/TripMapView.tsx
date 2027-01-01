@@ -26,7 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
 import { MapToolbar } from './MapToolbar';
 import FootprintList, { defaultFilters, type RailFilters } from './FootprintList';
-import { footprints, tripLegs, regionLabel } from '@/lib/places/footprints';
+import { footprints, tripLegs, regionLabel, type FootprintScope } from '@/lib/places/footprints';
 import PhotoPinDialog from './PhotoPinDialog';
 import { computeMapStats } from './stats';
 import { groupPhotoAreas, groupPhotoPins, type PhotoPin } from './photos';
@@ -42,6 +42,10 @@ const TripMapCanvas = dynamic(() => import('./TripMapCanvas'), {
   ssr: false,
   loading: () => <MapCanvasSkeleton />,
 });
+
+function hasPins(scope: FootprintScope) {
+  return scope.places.length > 0 || scope.reviewGroups.some((group) => !!group.pin);
+}
 
 // Keep the year and layer controls available even if the active layer cannot load.
 function MapLayout({
@@ -199,12 +203,13 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     plannedCountries,
     countries: rankedCountries,
   } = model;
-  const mode: MapMode =
-    requested ??
-    ((plans.places.length && !past.places.length && !past.review.length) ||
-    (!past.trips.length && plans.trips.length)
+  // Include the original coordinates of pending picks when choosing an
+  // initial tab. A manual tab selection always wins, even on an empty map.
+  const defaultMode =
+    (!hasPins(past) && hasPins(plans)) || (!past.trips.length && plans.trips.length)
       ? 'planned'
-      : 'footprints');
+      : 'footprints';
+  const mode: MapMode = requested ?? defaultMode;
   const isOverview = mode === 'footprints' || mode === 'planned' || mode === 'heat';
   const showingPlans = mode === 'planned';
   const scope = showingPlans ? plans : past;
@@ -302,10 +307,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           routeActive={filters.route}
           toggleRoute={() => {
             // Routes use the same footprint/plan pins and respect active filters.
-            const next =
-              showingPlans || (!isOverview && !past.trips.length && plans.trips.length)
-                ? 'planned'
-                : 'footprints';
+            const next = !isOverview ? defaultMode : showingPlans ? 'planned' : 'footprints';
             chooseMode(next);
             setFilters({ ...filters, route: !filters.route });
           }}

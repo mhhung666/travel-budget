@@ -100,14 +100,14 @@ const rows = [
   row(ambiguous, 6),
   row(conflict, 7),
 ];
-function mount(role: 'admin' | 'member' = 'admin', data = rows) {
+function mount(role: 'admin' | 'member' = 'admin', data = rows, trips = [trip]) {
   const client = new QueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   mock.read.mockReturnValue({ data });
   render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
-        <TripMapView trips={[{ ...trip, role }]} loading={false} error="" />
+        <TripMapView trips={trips.map((trip) => ({ ...trip, role }))} loading={false} error="" />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -130,6 +130,19 @@ it('keeps identical observations on one review pin, syncs the rail and never fab
   );
   expect(screen.getByTestId('map')).not.toHaveTextContent('管理員');
   expect(mock.confirm).not.toHaveBeenCalled();
+});
+it('prefers pending plan pins over an empty past and still respects an explicit tab choice', async () => {
+  const empty = { ...trip, id: 'old', destination_location: null };
+  const future = { ...trip, start_date: '2099-07-01', end_date: '2099-07-07' };
+  const { user } = mount('member', [row(town, 1)], [empty, future]);
+  const planned = screen.getByRole('button', { name: '計畫' });
+  expect(planned).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'pin 小村' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '足跡' }));
+  expect(planned).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByRole('button', { name: 'pin 小村' })).toBeNull();
+  await user.click(planned);
+  expect(screen.getByRole('button', { name: 'pin 小村' })).toBeVisible();
 });
 it('applies type, country, query and sort to pending rows and their pins', async () => {
   const { user } = mount();
