@@ -2558,6 +2558,11 @@
     }
   },
   "map": {
+    "cityHeat": "城市熱點圖",
+    "modeRoute": "每日路線",
+    "routeChooseTrip": "選一趟旅行查看路線",
+    "noRouteTrips": "這段期間沒有旅行可畫路線。",
+    "heatPending": "問號是待確認的原座標。確認每日地區後才會顯示熱力。",
     "adminCoverage": "省級邊界與地名支援範圍",
     "groupContains": "包含 {places}",
     "pendingPast": "已出發 {trips} 趟 · 地點待確認",

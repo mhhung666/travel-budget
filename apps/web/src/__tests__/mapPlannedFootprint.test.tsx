@@ -250,7 +250,7 @@ describe('TripMapView planned footprint and flight entry', () => {
     const user = userEvent.setup();
     render(<TripMapView trips={trips} loading={false} error="" />);
     await user.click(screen.getByRole('button', { name: 'layers' }));
-    await user.click(screen.getByRole('menuitem', { name: 'modeHeat' }));
+    await user.click(screen.getByRole('menuitem', { name: /cityHeat.*modeHeat/ }));
     expect(screen.getByText('heatEmpty')).toBeInTheDocument();
     expect(screen.queryByText('東京')).not.toBeInTheDocument();
     expect(screen.queryByText('heatRule')).not.toBeInTheDocument();

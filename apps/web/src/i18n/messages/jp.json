@@ -2558,6 +2558,11 @@
     }
   },
   "map": {
+    "cityHeat": "都市ヒートマップ",
+    "modeRoute": "日別ルート",
+    "routeChooseTrip": "ルートを表示する旅行を選択",
+    "noRouteTrips": "この期間にはルートを表示できる旅行がありません。",
+    "heatPending": "「？」は確認待ちの位置です。各日のエリアを確認するとヒートマップに反映されます。",
     "adminCoverage": "州・県の境界と地名の対応地域",
     "groupContains": "{places} を含む",
     "pendingPast": "出発済みの旅行 {trips} 件 · 場所の確認待ち",

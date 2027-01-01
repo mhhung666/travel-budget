@@ -93,8 +93,12 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     setHovered(undefined);
     setSheet(true);
     if (next === 'countries' || next === 'flights' || next === 'photos') setFilters(defaultFilters);
-    else if (filters.tripId && (next === 'planned') !== showingPlans)
-      setFilters({ ...filters, tripId: '', route: false });
+    else
+      setFilters({
+        ...filters,
+        tripId: (next === 'planned') === showingPlans ? filters.tripId : '',
+        route: false,
+      });
     setCollapsed(false);
   };
   const [selectedFlightKey, setSelectedFlightKey] = useState<string | null>(null);
@@ -295,6 +299,16 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           mode={mode}
           year={selectedYear}
           years={years}
+          routeActive={filters.route}
+          toggleRoute={() => {
+            // Routes use the same footprint/plan pins and respect active filters.
+            const next =
+              showingPlans || (!isOverview && !past.trips.length && plans.trips.length)
+                ? 'planned'
+                : 'footprints';
+            chooseMode(next);
+            setFilters({ ...filters, route: !filters.route });
+          }}
           changeMode={chooseMode}
           changeYear={(year) => {
             if (listPanel.current) listPanel.current.scrollTop = 0;

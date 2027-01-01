@@ -2569,6 +2569,11 @@
     }
   },
   "map": {
+    "cityHeat": "City heatmap",
+    "modeRoute": "Daily route",
+    "routeChooseTrip": "Choose one trip for the route",
+    "noRouteTrips": "No trips in this period.",
+    "heatPending": "Question marks show saved pins. Confirm daily locations to see their heat.",
     "adminCoverage": "Regional borders and labels available in",
     "groupContains": "Includes {places}",
     "pendingPast": "{trips, plural, one {# trip} other {# trips}} · Places to review",

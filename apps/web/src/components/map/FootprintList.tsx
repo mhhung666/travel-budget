@@ -87,8 +87,76 @@ function Filters({
   const patch = (change: Partial<RailFilters>) => onFilters({ ...filters, ...change });
   const active =
     filters.filter !== 'all' || !!filters.region || !!filters.tripId || filters.sort !== 'recent';
+  const tripChoice = useRef<HTMLSelectElement>(null);
+  useLayoutEffect(() => {
+    if (!filters.route || filters.tripId) return;
+    const frame = requestAnimationFrame(() => {
+      const choice = tripChoice.current;
+      if (choice && !choice.disabled) {
+        choice.focus({ preventScroll: true });
+        revealDetails(choice.parentElement);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [filters.route, filters.tripId]);
+  const selectTrip = (
+    <select
+      ref={tripChoice}
+      aria-label={t('chooseTrip')}
+      value={filters.tripId}
+      onChange={(e) => patch({ tripId: e.target.value })}
+      className={control}
+    >
+      <option value="">{t(filters.route ? 'routeChooseTrip' : 'allTrips')}</option>
+      {allTrips.map((trip) => (
+        <option key={trip.id} value={trip.id}>
+          {tripPeriod(trip, t('undated'))} · {trip.name}
+        </option>
+      ))}
+    </select>
+  );
   return (
     <div className="space-y-2">
+      {!heat && (filters.tripId || filters.route) && (
+        <div className="rounded-lg border px-2 text-sm">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={filters.route}
+              onChange={(e) => patch({ route: e.target.checked })}
+            />
+            {t('routeToggle')}
+          </label>
+          {filters.route && (
+            <div className="space-y-1.5 pb-2">
+              {allTrips.length > 0 && selectTrip}
+              {!filters.tripId || !legs.length ? (
+                <p role="status" className="text-xs leading-relaxed text-muted-foreground">
+                  {t(
+                    !allTrips.length ? 'noRouteTrips' : filters.tripId ? 'routeEmpty' : 'routeHelp'
+                  )}
+                </p>
+              ) : (
+                <details className="pb-2 text-xs">
+                  <summary className="cursor-pointer py-2 font-medium">
+                    {t('routeCount', { count: legs.length })}
+                  </summary>
+                  <p className="pb-2 text-muted-foreground">{t('routeHelp')}</p>
+                  <ol className="space-y-1.5">
+                    {legs.map(({ from, to }) => (
+                      <li key={from.stay.end}>
+                        {dayLabel(t, from.stay.end)} {label(from.stay.place, locale)} →{' '}
+                        {dayLabel(t, to.stay.start)} {label(to.stay.place, locale)}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex items-center gap-1.5">
         <label className="relative min-w-0 flex-1">
           <Search
@@ -117,19 +185,7 @@ function Filters({
       </div>
       {open && (
         <div className="space-y-2">
-          <select
-            aria-label={t('chooseTrip')}
-            value={filters.tripId}
-            onChange={(e) => patch({ tripId: e.target.value, route: false })}
-            className={control}
-          >
-            <option value="">{t('allTrips')}</option>
-            {allTrips.map((trip) => (
-              <option key={trip.id} value={trip.id}>
-                {tripPeriod(trip, t('undated'))} · {trip.name}
-              </option>
-            ))}
-          </select>
+          {!filters.route && selectTrip}
           <select
             aria-label={t('chooseRegion')}
             value={filters.region}
@@ -199,39 +255,6 @@ function Filters({
           <X className="size-4 shrink-0" aria-hidden />
         </button>
       )}
-      {filters.tripId &&
-        !heat &&
-        (legs.length ? (
-          <div className="rounded-lg border px-2 text-sm">
-            <label className="flex min-h-11 cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                className="size-4 accent-primary"
-                checked={filters.route}
-                onChange={(e) => patch({ route: e.target.checked })}
-              />
-              {t('routeToggle')}
-            </label>
-            {filters.route && (
-              <details className="pb-2 text-xs">
-                <summary className="cursor-pointer py-2 font-medium">
-                  {t('routeCount', { count: legs.length })}
-                </summary>
-                <p className="pb-2 text-muted-foreground">{t('routeHelp')}</p>
-                <ol className="space-y-1.5">
-                  {legs.map(({ from, to }) => (
-                    <li key={from.stay.end}>
-                      {dayLabel(t, from.stay.end)} {label(from.stay.place, locale)} →{' '}
-                      {dayLabel(t, to.stay.start)} {label(to.stay.place, locale)}
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            )}
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">{t('routeEmpty')}</p>
-        ))}
     </div>
   );
 }
@@ -502,7 +525,7 @@ export default function FootprintList(props: ListProps) {
       </div>
       {heat && (
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {t(days || review.length ? 'heatRule' : 'heatEmpty')}
+          {t(days ? 'heatRule' : review.length ? 'heatPending' : 'heatEmpty')}
         </p>
       )}
       <Filters {...props} />

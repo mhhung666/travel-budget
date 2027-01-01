@@ -2,7 +2,7 @@
 import coverage from '../../../data/admin1-coverage.json';
 import { regionLabel } from '@/lib/places/footprints';
 import { useTranslations } from 'next-intl';
-import { Flame, Globe2, Images, Layers, Plane } from 'lucide-react';
+import { Check, Flame, Globe2, Images, Layers, Plane, Route } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -30,7 +30,8 @@ export function MapToolbar({
   years,
   changeMode,
   changeYear,
-  extra,
+  routeActive,
+  toggleRoute,
 }: {
   mode: MapMode;
   countryNames: Intl.DisplayNames | null;
@@ -38,10 +39,13 @@ export function MapToolbar({
   years: number[];
   changeMode: (mode: MapMode) => void;
   changeYear: (year: number | null) => void;
-  extra?: React.ReactNode;
+  routeActive: boolean;
+  toggleRoute: () => void;
 }) {
   const t = useTranslations('map');
-  const active = layers.find((item) => item.mode === mode);
+  const active = routeActive
+    ? { icon: Route, label: 'modeRoute' as const }
+    : layers.find((item) => item.mode === mode);
   return (
     <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 pb-3 sm:gap-3">
       <div className="flex max-w-full flex-wrap items-center rounded-xl bg-muted p-0.5">
@@ -76,10 +80,22 @@ export function MapToolbar({
             {layers.map((item) => (
               <DropdownMenuItem key={item.mode} onSelect={() => changeMode(item.mode)}>
                 <item.icon className="size-4 text-primary" />
-                {t(item.label)}
+                {item.mode === 'heat' ? (
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    <span>{t('cityHeat')}</span>
+                    <span className="text-xs text-muted-foreground">{t(item.label)}</span>
+                  </span>
+                ) : (
+                  t(item.label)
+                )}
+                {item.mode === mode && <Check aria-hidden className="ml-auto" />}
               </DropdownMenuItem>
             ))}
-            {extra}
+            <DropdownMenuItem onSelect={toggleRoute}>
+              <Route className="size-4 text-primary" />
+              {t('modeRoute')}
+              {routeActive && <Check aria-hidden className="ml-auto" />}
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="pb-0 text-xs">{t('adminCoverage')}</DropdownMenuLabel>
             <p role="note" className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">

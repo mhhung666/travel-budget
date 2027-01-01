@@ -8,7 +8,11 @@ import en from '@/i18n/messages/en.json';
 import type { TripWithMembers } from '@/types';
 
 vi.unmock('next-intl');
-vi.mock('next/dynamic', () => ({ default: () => () => null }));
+vi.mock('next/dynamic', () => ({
+  default: () => (props: { itineraryLegs?: unknown[]; mode: string }) => (
+    <div data-testid="map-canvas" data-legs={props.itineraryLegs?.length} data-mode={props.mode} />
+  ),
+}));
 vi.mock('@/components/map/MapShareDialog', () => ({ default: () => null }));
 vi.mock('@/components/collections/DeferredDialogs', () => ({ FlightRecordDialog: () => null }));
 const visited = vi.hoisted(() => vi.fn());
@@ -89,7 +93,7 @@ it('shows Bangkok as one city, two stays, four days plus one distinct airport da
   for (const heat of [false, true]) {
     if (heat) {
       await user.click(screen.getByRole('button', { name: '地圖圖層' }));
-      await user.click(screen.getByRole('menuitem', { name: '行程日分布' }));
+      await user.click(screen.getByRole('menuitem', { name: /城市熱點圖.*行程日分布/ }));
       expect(screen.getByText(/熱力只計已出發/)).toBeVisible();
     }
     expect(screen.getByRole('heading', { name: '已出發 1 趟 · 1 城市 · 3 停留段' })).toBeVisible();
@@ -278,4 +282,51 @@ it('lists the actual first-level boundary coverage even with no trips', async ()
   expect(screen.getByRole('note')).toHaveTextContent(
     '中國 · 日本 · 泰國 · 台灣 · 南韓 · 馬來西亞 · 德國 · 埃及'
   );
+});
+
+it('keeps both heat and route controls available across layers and draws only adjacent filtered days', async () => {
+  const user = userEvent.setup();
+  const later = {
+    ...trip,
+    id: 'b',
+    name: '單日',
+    start_date: '2099-01-01',
+    end_date: '2099-01-01',
+  };
+  visited.mockReturnValue({
+    data: [row(bangkok, [1, 2, 3, 5]), row(airport, [4]), row(bangkok, [1], 'b')],
+  });
+  render(map([trip, later]));
+  const canvas = screen.getByTestId('map-canvas');
+  const menu = async (name: RegExp) => {
+    await user.click(screen.getByRole('button', { name: '地圖圖層' }));
+    for (const item of [/國家/, /飛行/, /相片/, /城市熱點圖.*行程日分布/, /每日路線/])
+      expect(screen.getByRole('menuitem', { name: item })).toBeEnabled();
+    await user.click(screen.getByRole('menuitem', { name }));
+  };
+  await menu(/國家/);
+  await menu(/每日路線/);
+  const tripSelect = screen.getByRole('combobox', { name: '篩選旅行' });
+  expect(tripSelect).toHaveDisplayValue('選一趟旅行查看路線');
+  expect(screen.getByRole('checkbox', { name: '顯示逐日路線' })).toBeChecked();
+  expect(canvas).toHaveAttribute('data-legs', '0');
+  await user.selectOptions(tripSelect, 'a');
+  expect(canvas).toHaveAttribute('data-legs', '2');
+  await user.click(screen.getByText('查看 2 段移動'));
+  expect(screen.getByText(/第 3 天 曼谷 → 第 4 天 素萬那普國際機場/)).toBeVisible();
+  expect(screen.getByText(/第 4 天 素萬那普國際機場 → 第 5 天 曼谷/)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /排序方式/ }));
+  await user.selectOptions(screen.getByLabelText('地點類型'), 'cities');
+  expect(canvas).toHaveAttribute('data-legs', '0');
+  expect(screen.getByText(/相鄰兩天有不同地區/)).toBeVisible();
+  await user.selectOptions(tripSelect, 'b');
+  expect(canvas).toHaveAttribute('data-mode', 'planned');
+  expect(screen.getByRole('checkbox', { name: '顯示逐日路線' })).toBeChecked();
+  await menu(/城市熱點圖/);
+  expect(canvas).toHaveAttribute('data-mode', 'heat');
+  expect(canvas).not.toHaveAttribute('data-legs');
+  await menu(/每日路線/);
+  expect(screen.getByRole('combobox', { name: '篩選旅行' })).toHaveValue('');
+  await menu(/每日路線/);
+  expect(canvas).not.toHaveAttribute('data-legs');
 });
