@@ -219,3 +219,52 @@ describe('original picker fields before and after place reconciliation', () => {
     }
   );
 });
+
+describe('city identity outside the province layer', () => {
+  it.each([
+    ['巴黎', 48.857, 2.352, 'FR', 'Paris'],
+    ['新加坡', 1.29, 103.85, 'SG', 'Singapore'],
+    ['羅馬', 41.9, 12.48, 'IT', 'Rome'],
+    ['馬尼拉', 14.61, 120.98, 'PH', 'Manila'],
+    ['河內', 21.04, 105.85, 'VN', 'Hanoi'],
+    ['金邊', 11.55, 104.91, 'KH', 'Phnom Penh'],
+    ['仰光', 16.79, 96.16, 'MM', 'Yangon'],
+  ] as const)(
+    'matches %s from name, country and position without inventing a province',
+    (name, lat, lon, code, en) => {
+      const before = locationForViewer(
+        { ...point(name, lat, lon, code), placeReview: 'unresolved' },
+        true
+      )!;
+      const alias = placeMetadata(point(en, lat + 0.005, lon, code.toLowerCase())).place!;
+      expect(before.place).toMatchObject({
+        type: 'city',
+        countryCode: code,
+        parentId: 'country:' + code,
+        names: { en },
+        lat,
+        lon,
+        id: alias.id,
+      });
+      expect(before.place).not.toHaveProperty('admin1');
+    }
+  );
+  it('checks the country and position of a homonym, and distinguishes an addressed feature', () => {
+    const spain = point('Barcelona', 41.39, 2.18, 'ES');
+    const other = point('Barcelona', 10.13, -64.72, 'VE');
+    const spanish = placeMetadata(spain).place!,
+      venezuelan = placeMetadata(other).place!;
+    expect(spanish.id).not.toBe(venezuelan.id);
+    expect(placeMetadata({ ...spain, country_code: 'VE' }).place).toBeUndefined();
+    expect(placeMetadata({ ...spain, country_code: undefined }).place).toBeUndefined();
+    expect(placeMetadata({ ...spain, lon: 2.8 }).place).toBeUndefined();
+    expect(placeMetadata({ ...spain, name: 'Unknown' }).place).toBeUndefined();
+    const hotel = placeMetadata({
+      ...spain,
+      display_name: 'My Hotel, Barcelona, Spain',
+      names: { en: 'My Hotel' },
+    }).place!;
+    expect(hotel).toMatchObject({ type: 'poi', parentId: spanish.id, city: { id: spanish.id } });
+    expect(hotel.id).not.toBe(spanish.id);
+  });
+});

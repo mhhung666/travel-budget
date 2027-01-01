@@ -207,9 +207,9 @@ const anchors = countries
   }))
   .sort((a, b) => a.rank - b.rank || a.zoom - b.zoom)
   .filter((item, i, all) => all.findIndex((c) => c.code === item.code) === i);
-const labels = cities
+const cityData = cities
   .map((f) => f.properties)
-  .filter((p) => Object.hasOwn(coverage, p.ISO_A2) || ['HK', 'MO'].includes(p.ISO_A2))
+  .filter((p) => /^[A-Z]{2}$/.test(p.ISO_A2))
   .map((p) => ({
     id: 'ne:' + p.NE_ID,
     code: p.ISO_A2,
@@ -225,6 +225,22 @@ const labels = cities
     pop: p.POP_MAX,
   }))
   .sort((a, b) => a.zoom - b.zoom || b.pop - a.pop);
+const hasRegions = (c) => Object.hasOwn(coverage, c.code) || ['HK', 'MO'].includes(c.code);
+const labels = cityData.filter(hasRegions);
+// The supplemental index is used only by the server and the migration.
+// Compact tuples omit repeated translations and display-only zoom/population.
+const lookup = cityData
+  .filter((c) => !hasRegions(c))
+  .map(({ id, code, lat, lon, names: n }) => [
+    id,
+    code,
+    lat,
+    lon,
+    n.en,
+    n.zh === n.en ? '' : n.zh,
+    n['zh-CN'] === n.zh ? '' : n['zh-CN'],
+    n.jp === n.en ? '' : n.jp,
+  ]);
 if (
   regions.length !== Object.values(coverage).reduce((a, b) => a + b, 2) ||
   new Set(regions.map((r) => r.code)).size !== regions.length ||
@@ -232,7 +248,11 @@ if (
     ([cc, count]) => regions.filter((r) => r.code.startsWith(cc + '-')).length !== count
   ) ||
   regions.some((r) => !r.polygons.length || !r.names.zh || !r.lat || !r.lon) ||
-  new Set(labels.map((c) => c.id)).size !== labels.length
+  new Set(cityData.map((c) => c.id)).size !== cityData.length ||
+  lookup.some(
+    ([id, code, lat, lon, name]) =>
+      !id || !code || !Number.isFinite(lat) || !Number.isFinite(lon) || !name
+  )
 )
   throw Error('Incomplete atlas');
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
@@ -241,6 +261,7 @@ for (const [file, items] of [
   ['admin1', regions],
   ['admin1-coverage', Object.keys(coverage)],
   ['cities', labels],
+  ['city-lookup', lookup],
 ]) {
   const text = JSON.stringify(items) + '\n';
   await writeFile(new URL('../data/' + file + '.json', import.meta.url), text);

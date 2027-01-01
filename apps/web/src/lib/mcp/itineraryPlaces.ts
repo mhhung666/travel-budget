@@ -1,8 +1,9 @@
-import cities from '../../../data/cities.json';
+import { regionalCities, otherCities, type GazetteerCity } from '@/lib/places/gazetteer';
 import { resolveLocation, storedPlaceMetadata } from '@/lib/places/resolve';
 import type { CanonicalPlace, Location, PlaceRef } from '@/types/common/location';
 import type { LeanDay } from '@/lib/itineraryRead';
 
+const cities = [...regionalCities, ...otherCities];
 type CalendarLocation = Pick<LeanDay, 'dayNumber' | 'location' | 'activities'>;
 export const namedPlace = (ref: PlaceRef) => ({ id: ref.id, name: ref.name });
 
@@ -31,7 +32,7 @@ export function itineraryPlace(place?: CanonicalPlace, coordinates = false) {
 // never leave the server. Do not turn arbitrary IDs or text into coordinates.
 const normalize = (text: string) =>
   text.normalize('NFKC').trim().toLowerCase().replaceAll('台', '臺');
-function cityLocation(city: (typeof cities)[number]) {
+function cityLocation(city: GazetteerCity) {
   const { names, lat, lon, code } = city;
   const location = resolveLocation({
     names,

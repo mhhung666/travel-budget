@@ -1,7 +1,7 @@
 // Shared with the offline migration. Never import this catalogue into a form,
 // public map, mobile projection or an MCP schema. All identity decisions happen here.
 import { createHash } from 'node:crypto';
-import cities from '../../../data/cities.json' with { type: 'json' };
+import { regionalCities, otherCities } from './gazetteer.ts';
 import type {
   CanonicalPlace,
   Location,
@@ -27,9 +27,41 @@ const review = (placeReview: PlaceReview): Resolution => ({ placeReview });
 function normalize(text: string) {
   return text.normalize('NFKC').toLowerCase().replaceAll('台', '臺').trim().replace(/\s+/g, ' ');
 }
-const index = new Map<string, Candidate[]>();
+type PlaceIndex = Map<string, Candidate[]>;
+const regional: PlaceIndex = new Map();
+const perCountry = new Map<string, PlaceIndex>();
+const supplementary = Map.groupBy(otherCities, (c) => c.code);
+// Outside polygon coverage require an explicit country, a matching label
+// and a tighter coordinate check. Never use a city's nearest neighbour.
+// Build each country index only on demand, keeping other aliases isolated.
+function indexFor(point: Location) {
+  const code = typeof point.country_code === 'string' ? point.country_code.toUpperCase() : '';
+  const cities = supplementary.get(code);
+  if (!cities) return regional;
+  let index = perCountry.get(code);
+  if (!index) {
+    index = new Map();
+    for (const c of cities) {
+      const name = c.names.zh;
+      add(
+        {
+          id: c.id,
+          region: code,
+          type: localityType(name),
+          name,
+          names: c.names,
+          accepts: (p) => Math.abs(c.lat - p.lat) < 0.12 && Math.abs(c.lon - p.lon) < 0.15,
+        },
+        name.endsWith('市') ? [name.slice(0, -1)] : [],
+        index
+      );
+    }
+    perCountry.set(code, index);
+  }
+  return index;
+}
 const byId = new Map<string, Candidate>();
-function add(item: Candidate, aliases: string[] = []) {
+function add(item: Candidate, aliases: string[] = [], index = regional) {
   byId.set(item.id, item);
   for (const term of new Set(
     [...Object.values(item.names), ...aliases].filter(Boolean).map(normalize)
@@ -44,7 +76,7 @@ function localityType(name: string): PlaceType {
   if (/(區|縣|旗|街道)$/.test(name)) return 'district';
   return 'city';
 }
-for (const c of cities) {
+for (const c of regionalCities) {
   const region = regionAt(c.lat, c.lon)?.code;
   if (!region || !region.startsWith(c.code)) continue;
   const name = c.names.zh;
@@ -165,7 +197,8 @@ function make(
     },
   };
 }
-const matches = (names: string[]) => new Set(names.flatMap((name) => index.get(name) ?? []));
+const matches = (names: string[], index: PlaceIndex) =>
+  new Set(names.flatMap((name) => index.get(name) ?? []));
 
 // Old Nominatim picks put address.city/town/state in "name". The subject
 // instead appears in namedetails and/or the leading display_name component.
@@ -179,7 +212,7 @@ function addressParts(point: Location) {
     : [];
 }
 
-function terms(point: Location) {
+function terms(point: Location, index: PlaceIndex) {
   const name = normalize(point.name);
   const translations = Object.values(point.names ?? {})
     .filter(Boolean)
@@ -205,7 +238,7 @@ function terms(point: Location) {
           (item.type === 'airport' && rest.length > 0)
       );
   if (addressed) features.push(head);
-  const translated = matches(features);
+  const translated = matches(features, index);
   const [subject] = translated;
   if (translated.size === 1 && subject) {
     const parent = subject.cityId && index.get(name)?.some((p) => p.id === subject.cityId);
@@ -230,7 +263,11 @@ function featureType(name: string): PlaceType | undefined {
 // identity when the stored address actually names a verified enclosing city
 // or region. Never guess the nearest city, infer a visit from a street
 // address, or merge distinct picks merely because their coordinates match.
-function addressedFeature(point: Location, region: string): Resolution | undefined {
+function addressedFeature(
+  point: Location,
+  region: string,
+  index: PlaceIndex
+): Resolution | undefined {
   const [head, ...parts] = addressParts(point);
   if (!head || !parts.length || head.length > 300 || /^\d+$/.test(head)) return;
   const name = normalize(point.name);
@@ -241,9 +278,9 @@ function addressedFeature(point: Location, region: string): Resolution | undefin
   // Without namedetails the address must repeat the picked parent or
   // start with the actual feature name. An indexed city alone is insufficient.
   if (translations.length && !translations.includes(subject)) return;
-  if (index.has(subject) || matches(translations).size) return;
+  if (index.has(subject) || matches(translations, index).size) return;
   const parents = parts.map(normalize);
-  const cities = [...matches(parents)].filter(
+  const cities = [...matches(parents, index)].filter(
     (c) => c.region === region && c.type === 'city' && c.accepts(point)
   );
   if (cities.length > 1) return;
@@ -318,8 +355,9 @@ export function placeMetadata(point: Location): Resolution {
     return review('invalid');
   const located = regionAt(point.lat, point.lon);
   const provided = typeof point.country_code === 'string' ? point.country_code.toUpperCase() : '';
-  const names = terms(point);
-  const choices = [...matches(names)];
+  const index = indexFor(point);
+  const names = terms(point, index);
+  const choices = [...matches(names, index)];
   // Older Nominatim results used CN for both SARs. Only a confirmed SAR
   // object in its own footprint can override this historic country field.
   const sar = (code: string) => code === 'HK' || code === 'MO';
@@ -335,7 +373,8 @@ export function placeMetadata(point: Location): Resolution {
   )
     return review('conflict');
   const kind = picker && pickedType(picker);
-  const feature = !picker && region && addressedFeature(point, region);
+  const area = region || (index !== regional && provided);
+  const feature = !picker && area && addressedFeature(point, area, index);
   if (feature) return feature;
   const picks = choices.filter(
     (c) =>
@@ -417,9 +456,10 @@ export function placeMetadata(point: Location): Resolution {
       : undefined);
   if (kind === 'admin1') return make(point, admin || identity, kind, country);
   const parents = [
-    ...matches([
-      normalize(sar(country) ? (country === 'HK' ? '香港' : '澳門') : picker.city || ''),
-    ]),
+    ...matches(
+      [normalize(sar(country) ? (country === 'HK' ? '香港' : '澳門') : picker.city || '')],
+      index
+    ),
   ].filter(
     (c) =>
       c.type === 'city' &&
@@ -489,8 +529,9 @@ export function placeReviewInfo(point: Location, reason: PlaceReview): PlaceRevi
   const info: PlaceReviewInfo = { fingerprint: fingerprint(point), choices: [] };
   if (reason === 'invalid') return info;
   const region = regionAt(point.lat, point.lon)?.code;
-  const labels = terms(point);
-  const candidates = [...matches(labels)];
+  const index = indexFor(point);
+  const labels = terms(point, index);
+  const candidates = [...matches(labels, index)];
   const provided = typeof point.country_code === 'string' && point.country_code.toUpperCase();
   // Simplified coastlines may omit the harbour. Use the same exact, bounded
   // SAR candidates as the matcher when an old picker returned CN.
