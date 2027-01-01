@@ -11,7 +11,8 @@ export type FlightEvidence = {
   from?: string | null;
   to?: string | null;
   route?: string[] | null;
-  time?: string | null;
+  departure?: string | null;
+  arrival?: string | null;
   endDayOffset?: number | null;
 };
 
@@ -32,14 +33,28 @@ const canInfer = {
   ],
 };
 const route = /\b([A-Z]{3})\s*(?:→|➡|⇒|⟶|->|[-–—]|✈️?|to|TO|往|至|到|飛|去)\s*([A-Z]{3})\b/;
+const airportDeparture =
+  /(?:機場|机场|空港)\s*(?:出發|出发|出境|起飛|起飞|報到|报到|登機|登机|出発)|\bairport departure\b/;
 const transfer =
   /轉機|转机|乗り?継ぎ?|\b(?:layover|flight connection|connecting flight|airport transit)\b/;
 export const flightProjection = {
-  flight: { $or: [{ $eq: ['$$activity.type', 'flight'] }, ticket] },
+  flight: {
+    $or: [
+      { $eq: ['$$activity.type', 'flight'] },
+      ticket,
+      {
+        $and: [
+          canInfer,
+          { $regexMatch: { input: title, regex: airportDeparture.source, options: 'i' } },
+        ],
+      },
+    ],
+  },
   cancelled: { $and: [ticket, { $eq: ['$$activity.ticketDetails.fields.status', 'cancelled'] }] },
   from: { $cond: [ticket, '$$activity.ticketDetails.fields.from', null] },
   to: { $cond: [ticket, '$$activity.ticketDetails.fields.to', null] },
-  time: '$$activity.time',
+  departure: { $ifNull: ['$$activity.ticketDetails.fields.departure', '$$activity.time'] },
+  arrival: { $ifNull: ['$$activity.ticketDetails.fields.arrival', '$$activity.endTime'] },
   endDayOffset: '$$activity.endDayOffset',
   route: {
     $let: {
@@ -69,11 +84,14 @@ type Leg = NonNullable<ReturnType<typeof leg>>;
 function connects(inbound: Leg, outbound: Leg) {
   const a = inbound.evidence,
     b = outbound.evidence;
+  // Compare times at the hub when available. An earlier departure from
+  // the origin alone cannot prove that the first flight arrived in time.
+  const arrival = a.arrival ?? a.departure;
   return (
     inbound.to.iata === outbound.from.iata &&
     inbound.from.iata !== outbound.to.iata &&
     !a.endDayOffset &&
-    (!a.time || !b.time || a.time < b.time)
+    (!arrival || !b.departure || arrival < b.departure)
   );
 }
 
@@ -92,19 +110,32 @@ function atHub(place: CanonicalPlace, hub: Leg['to']) {
 export function dayPassages(pins: FlightEvidence[]) {
   const legs = pins.map(leg);
   const flights = legs.filter((l): l is Leg => !!l);
+  const arrivals = new Set<Leg>(),
+    departures = new Set<Leg>();
+  for (const inbound of flights) {
+    for (const outbound of flights) {
+      if (!connects(inbound, outbound)) continue;
+      arrivals.add(inbound);
+      departures.add(outbound);
+    }
+  }
   return (position: number, place: CanonicalPlace): Passage | undefined => {
     const pin = pins[position];
     const current = legs[position];
-    if (pin.transfer && !pin.cancelled) return 'transfer';
-    if (
-      current &&
-      flights.some(
-        (other) =>
-          (connects(current, other) && atHub(place, current.to)) ||
-          (connects(other, current) && atHub(place, current.from))
-      )
-    )
-      return 'transfer';
+    if (pin.cancelled) return 'flight';
+    // An airport chosen for the day may be the only pin on either leg.
+    // An explicit city day still counts as a local visit.
+    if (current && (arrivals.has(current) || departures.has(current))) {
+      if (arrivals.has(current) && atHub(place, current.to)) return 'transfer';
+      if (departures.has(current) && atHub(place, current.from)) return 'transfer';
+      return 'flight';
+    }
+    if (!current && place.type === 'airport') {
+      for (const inbound of arrivals) {
+        if (atHub(place, inbound.to)) return 'transfer';
+      }
+    }
+    if (pin.transfer) return 'transfer';
     if (pin.flight || current || place.type === 'airport') return 'flight';
   };
 }

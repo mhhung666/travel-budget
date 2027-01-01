@@ -181,7 +181,7 @@ describe.skipIf(!uri || !optIn)('member map confirmation', () => {
           activities: [
             {
               ...activity,
-              title: 'CX443 TPE → HKG',
+              title: 'CX443 TPE → HKG（轉機）',
               location: {
                 name: '桃園國際機場',
                 lat: 25.078,
@@ -221,6 +221,77 @@ describe.skipIf(!uri || !optIn)('member map confirmation', () => {
     expect(JSON.stringify(places)).not.toMatch(
       /PRIVATE-|CX443|CX916|CX654|CX408|ticketDetails|confirmationCode|display_name/
     );
+  });
+
+  it('distinguishes airport departures from visits and checks arrival times before linking flights', async () => {
+    const city = {
+      name: '香港',
+      country_code: 'HK',
+      lat: 22.28,
+      lon: 114.17,
+      display_name: '香港',
+    };
+    const airport = {
+      ...city,
+      name: '香港國際機場',
+      display_name: '香港國際機場',
+      lat: 22.312,
+      lon: 113.915,
+    };
+    const inbound = { title: 'CX443 TPE → HKG', time: '09:00', endTime: '11:00' };
+    const onward = { title: 'CX916 HKG → CTU', time: '13:00' };
+    await db()
+      .collection('itinerarydays')
+      .insertMany([
+        { trip, dayNumber: 2, location: airport, activities: [inbound, onward] },
+        {
+          trip,
+          dayNumber: 3,
+          location: airport,
+          activities: [{ ...inbound, endDayOffset: 1 }, onward],
+        },
+        {
+          trip,
+          dayNumber: 4,
+          activities: [
+            { ...inbound, location: city },
+            { ...onward, time: '10:00' },
+          ],
+        },
+        {
+          trip,
+          dayNumber: 5,
+          activities: [
+            {
+              ...inbound,
+              location: city,
+              ticketDetails: { kind: 'flight', fields: { arrival: '13:30' } },
+            },
+            onward,
+          ],
+        },
+        {
+          trip,
+          dayNumber: 6,
+          activities: [
+            { title: '香港機場出發', type: 'transport', location: city },
+            { title: '機場出發層餐廳', type: 'food', location: city },
+          ],
+        },
+      ]);
+    const rows = await readVisitedPlaces(actor);
+    const passages = rows
+      .flatMap((p) => p.records)
+      .filter((r) => r.dayNumber > 1)
+      .sort((a, b) => a.dayNumber - b.dayNumber);
+    expect(passages.map((r) => [r.dayNumber, r.passage])).toEqual([
+      [2, 'transfer'],
+      [3, 'flight'],
+      [4, 'flight'],
+      [5, 'flight'],
+      [6, 'flight'],
+      [6, undefined],
+    ]);
   });
 
   it('keeps district search terms on individual picks when one city ID is shared', async () => {
