@@ -2558,6 +2558,8 @@
     }
   },
   "map": {
+    "reviewJump": "要確認 {count} 件",
+    "reviewOffline": "地点を確認するにはインターネット接続が必要です。",
     "cityHeat": "都市ヒートマップ",
     "modeRoute": "日別ルート",
     "routeChooseTrip": "ルートを表示する旅行を選択",

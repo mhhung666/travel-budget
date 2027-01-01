@@ -2569,6 +2569,8 @@
     }
   },
   "map": {
+    "reviewJump": "Review {count}",
+    "reviewOffline": "Connect to the internet to confirm places.",
     "cityHeat": "City heatmap",
     "modeRoute": "Daily route",
     "routeChooseTrip": "Choose one trip for the route",

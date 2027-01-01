@@ -2558,6 +2558,8 @@
     }
   },
   "map": {
+    "reviewJump": "待確認 {count} 筆",
+    "reviewOffline": "連上網路後才能確認地點。",
     "cityHeat": "城市熱點圖",
     "modeRoute": "每日路線",
     "routeChooseTrip": "選一趟旅行查看路線",

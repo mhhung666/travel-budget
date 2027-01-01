@@ -2558,6 +2558,8 @@
     }
   },
   "map": {
+    "reviewJump": "待确认 {count} 笔",
+    "reviewOffline": "联网后才能确认地点。",
     "cityHeat": "城市热点图",
     "modeRoute": "每日路线",
     "routeChooseTrip": "选择一次旅行查看路线",

@@ -75,15 +75,16 @@ function ConfirmButton({
     }
   }
   return (
-    <div className="space-y-1 py-2">
+    <div className="min-w-0 flex-1 basis-28 space-y-1 py-1">
       <Button
         type="button"
-        className="min-h-11 w-full whitespace-normal"
+        className="h-auto min-h-11 w-full whitespace-normal px-2"
         onClick={submit}
         disabled={busy || !online || !selections.length}
       >
         {t('confirmPlaces', { count: selections.length })}
       </Button>
+      {!online && <p className="text-xs text-muted-foreground">{t('reviewOffline')}</p>}
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {t(error)}
@@ -119,22 +120,37 @@ function TripReview({
       placeId,
     }));
   });
+  const confirm = editable && groups.some((g) => options(g).length > 0) && (
+    <ConfirmButton
+      trip={trip}
+      selections={selections}
+      busy={busy}
+      setBusy={setBusy}
+      clear={() => {
+        setChosen({});
+        onSelect([]);
+      }}
+    />
+  );
   return (
     <li className="space-y-1 pb-2">
       <TripLink trip={trip} />
       {editable && simple.length > 1 && (
-        <button
-          type="button"
-          disabled={busy}
-          className="min-h-11 text-left text-xs font-semibold text-primary"
-          onClick={() => {
-            const next = { ...chosen };
-            for (const group of simple) next[group.key] = all ? '' : options(group)[0].id;
-            setChosen(next);
-          }}
-        >
-          {t(all ? 'deselectSaved' : 'selectSaved')}
-        </button>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <button
+            type="button"
+            disabled={busy}
+            className="min-h-11 min-w-0 flex-1 basis-28 text-left text-xs font-semibold text-primary"
+            onClick={() => {
+              const next = { ...chosen };
+              for (const group of simple) next[group.key] = all ? '' : options(group)[0].id;
+              setChosen(next);
+            }}
+          >
+            {t(all ? 'deselectSaved' : 'selectSaved')}
+          </button>
+          {confirm}
+        </div>
       )}
       <ul className="divide-y">
         {groups.map((group) => {
@@ -246,18 +262,7 @@ function TripReview({
           );
         })}
       </ul>
-      {editable && groups.some((g) => options(g).length > 0) && (
-        <ConfirmButton
-          trip={trip}
-          selections={selections}
-          busy={busy}
-          setBusy={setBusy}
-          clear={() => {
-            setChosen({});
-            onSelect([]);
-          }}
-        />
-      )}
+      {simple.length <= 1 && confirm}
     </li>
   );
 }
@@ -276,7 +281,7 @@ export function ReviewQueue({ groups, count, trips, ...selection }: QueueProps) 
     byTrip.set(group.tripId, list);
   }
   return (
-    <details ref={details} className="rounded-xl border px-3 text-sm">
+    <details id="map-review" ref={details} className="rounded-xl border px-3 text-sm">
       <summary className="min-h-11 cursor-pointer content-center font-medium focus-visible:ring-2 focus-visible:ring-ring">
         {t('reviewCount', { count })}
       </summary>

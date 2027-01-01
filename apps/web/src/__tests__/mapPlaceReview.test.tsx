@@ -100,10 +100,10 @@ const rows = [
   row(ambiguous, 6),
   row(conflict, 7),
 ];
-function mount(role: 'admin' | 'member' = 'admin') {
+function mount(role: 'admin' | 'member' = 'admin', data = rows) {
   const client = new QueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
-  mock.read.mockReturnValue({ data: rows });
+  mock.read.mockReturnValue({ data });
   render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
@@ -194,6 +194,19 @@ it('selects only eligible choices and submits exact reviewed targets in one call
     tripKeys.detail(id),
   ])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: key });
+});
+it('opens pending items from a mixed summary and drops choices when the filter changes', async () => {
+  const { user } = mount('admin', [...rows, row(pick('曼谷'), 8)]);
+  await user.click(screen.getByRole('button', { name: '待確認 8 筆' }));
+  const summary = screen.getByText('8 筆地點待確認');
+  expect(summary).toHaveFocus();
+  expect(summary.closest('details')).toHaveAttribute('open');
+  await user.click(screen.getByText('全選可直接保留的地點'));
+  expect(screen.getByText('確認所選 6 筆')).toBeEnabled();
+  await user.type(screen.getByRole('searchbox'), 'Island');
+  expect(screen.getByText('確認所選 0 筆')).toBeDisabled();
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(mock.confirm).not.toHaveBeenCalled();
 });
 it('sorts pending evidence by recency and day count across trips without merging trips', () => {
   const other = { ...trip, id: 'b', start_date: '2026-06-01' };

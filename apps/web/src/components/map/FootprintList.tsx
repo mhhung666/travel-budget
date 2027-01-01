@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
+  ArrowDown,
   ChevronDown,
   ChevronRight,
   MapPin,
@@ -314,20 +315,23 @@ export default function FootprintList(props: ListProps) {
   }, [selection]);
   useEffect(() => {
     const panel = list.current;
-    if (!panel || !places.length) return;
+    if (!panel) return;
     // A native details toggle does not bubble. Wait for the timeline to mount
     // its days before measuring, and keep the map stationary.
     function onToggle(event: Event) {
       const block = event.target;
       if (block instanceof HTMLDetailsElement && block.open) {
         requestAnimationFrame(() => {
-          if (block.open) revealDetails(block);
+          if (!block.open) return;
+          // Selecting a pin can open a long queue. Keep the chosen row in view.
+          const active = block.querySelector<HTMLElement>('[data-active="true"]');
+          revealDetails(active?.parentElement ?? block);
         });
       }
     }
     panel.addEventListener('toggle', onToggle, true);
     return () => panel.removeEventListener('toggle', onToggle, true);
-  }, [places.length]);
+  }, []);
   const count = (rows: FootprintPin[]) =>
     t('groupCount', {
       trips: new Set(rows.flatMap((p) => p.tripIds)).size,
@@ -521,6 +525,23 @@ export default function FootprintList(props: ListProps) {
               ? t('pendingPins', { count: scope.reviewGroups.filter((g) => g.pin).length })
               : t('regions', { count: groups.length })}
           </span>
+          {!pendingOnly && review.length > 0 && (
+            <button
+              type="button"
+              className="inline-flex min-h-10 items-center gap-1 rounded-md px-1 font-medium text-primary hover:underline"
+              aria-controls="map-review"
+              onClick={() => {
+                const queue = list.current?.querySelector<HTMLDetailsElement>('#map-review');
+                if (!queue) return;
+                queue.open = true;
+                queue.querySelector('summary')?.focus({ preventScroll: true });
+                revealDetails(queue);
+              }}
+            >
+              {t('reviewJump', { count: review.length })}
+              <ArrowDown aria-hidden className="size-3.5" />
+            </button>
+          )}
         </div>
       </div>
       {heat && (
