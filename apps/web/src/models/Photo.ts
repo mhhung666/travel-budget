@@ -60,11 +60,8 @@ const PhotoLocationSchema = new Schema(
 /**
  * 反查地名快照，形狀對齊 ItineraryDay.location。
  *
- * **Phase 1 一律為 null**：repo 目前沒有反查地名（reverse geocode）的能力——
- * ItineraryDay.location 是使用者在前端用 Nominatim **正向搜尋**選好後整包送上來的，
- * server 端從不做地理查詢。座標反查是全新功能，且 Nominatim 政策限 1 req/sec，
- * 塞進上傳流程會讓「一次挑 20 張」變成 20 秒的 server action。
- * 形狀先留好（同 §10 的精神：形狀留好，值可以之後才有），Phase 3 地圖整合時再回頭填。
+ * 僅保留快照欄位。Web 與 MCP 的地點搜尋限使用者主動查詢，
+ * 上傳相片時不將 GPS 送往外部服務反查地名。
  */
 const PhotoPlaceSchema = new Schema(
   {

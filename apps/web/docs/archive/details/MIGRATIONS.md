@@ -2,6 +2,10 @@
 
 > 為「可重現的 schema / index 變更與資料 backfill」而引入。當前資料模型見 [ARCHITECTURE.md](../../ARCHITECTURE.md) §5。
 
+## 地點搜尋快取
+
+在每個環境從 `apps/web` 執行 `pnpm migrate:status` 和 `pnpm migrate:up`。[搜尋到期索引](../../../migrations/20270101195000-place-search-expiry.js) 為 `placesearches.expiresAt` 建立 TTL 索引。每次讀取也會核對期限，不依賴資料庫清理時間。回退只移除這個暫存集合，尚未建立草稿的選點須重新搜尋。已建立的草稿與儲存的活動不受影響。切換地圖服務的方式見[活動地點搜尋](../../../../../docs/design/TRAVEL_MAP.md#活動地點搜尋)。
+
 ## 旅行地圖地點識別
 
 [地點遷移](../../../migrations/20270101011000-canonical-places.js) 在 Node.js 24 執行。部署對應 Web 版本時，在各環境從 `apps/web` 執行 `pnpm migrate:status` 與 `pnpm migrate:up`。不連線外部地理服務。目的地、每日地區、活動圖釘的原始欄位保留，分別增加 `place` 或 `placeReview`。輸出只含成功、待確認和回退筆數，不含地點或旅行名稱。若執行期間原資料被改動，重新執行即可。回退只移除這支遷移加註且尚未由新寫入取代的欄位。判定規則見[旅行地圖](../../../../../docs/design/TRAVEL_MAP.md)。
