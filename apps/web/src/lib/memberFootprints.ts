@@ -138,6 +138,21 @@ async function read(
           $group: {
             _id: {
               id: { $ifNull: ['$pins.point.place.id', { day: '$_id', position: '$position' }] },
+              // The original backfill could have labelled several different
+              // districts with one city id. Keep their proofs separate for
+              // re-evaluation, before using $first on the group's location.
+              recheck: {
+                $cond: [
+                  {
+                    $and: [
+                      '$pins.point.placeBackfill',
+                      { $not: ['$pins.point.placeReconciliation'] },
+                    ],
+                  },
+                  { day: '$_id', position: '$position' },
+                  null,
+                ],
+              },
               planned: '$planned',
             },
             tripIds: { $addToSet: '$trip' },
@@ -183,7 +198,38 @@ async function read(
         }),
     };
   });
-  return { trips: selected, places, planned: new Set(plannedTripIds.map(String)) };
+  return {
+    trips: selected,
+    places: byTrip ? places : combineResolved(places),
+    planned: new Set(plannedTripIds.map(String)),
+  };
+}
+
+// Pending targets stay separate. Coalesce independently resolved observations
+// into the same wire shape as a fully migrated member map.
+function combineResolved(rows: VisitedPlace[]) {
+  const result: VisitedPlace[] = [];
+  const seen = new Map<string, { row: VisitedPlace; ids: Set<string> }>();
+  for (const row of rows) {
+    if (!row.place) {
+      result.push(row);
+      continue;
+    }
+    const key = String(row.planned) + '/' + row.place.id;
+    const current = seen.get(key);
+    if (!current) {
+      result.push(row);
+      seen.set(key, { row, ids: new Set(row.tripIds) });
+      continue;
+    }
+    for (const id of row.tripIds) {
+      if (!current.ids.has(id)) current.row.tripIds.push(id);
+      current.ids.add(id);
+    }
+    current.row.weight += row.weight;
+    current.row.records.push(...row.records);
+  }
+  return result;
 }
 
 export async function readVisitedPlaces(

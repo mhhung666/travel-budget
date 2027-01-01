@@ -143,6 +143,33 @@ describe('original picker fields before and after place reconciliation', () => {
     display_name: '素万那普国际机场, Sisa Chorakhe Yai, Bang Phli, Thailand',
   };
 
+  it('rebuilds incomplete identities and never treats a street number as a city selection', () => {
+    const area = resolveLocation(point('曼谷', 13.71, 100.5, 'TH'))!;
+    const saved = area.place!;
+    for (const invalid of [
+      { ...saved, type: 'not-a-place' },
+      { ...saved, level: 'poi' },
+      { ...saved, countryCode: 'unknown' },
+      { ...saved, admin1: { id: 'admin:broken' } },
+      { ...saved, names: { en: 2 } },
+    ]) {
+      const old = { ...area, place: invalid } as unknown as Location;
+      expect(locationForViewer(old, true)?.place).toEqual(saved);
+    }
+    const street = point('Bangkok', 13.71, 100.5, 'TH');
+    expect(placeMetadata({ ...street, display_name: '5, Some Road, Bangkok, Thailand' })).toEqual({
+      placeReview: 'ambiguous',
+    });
+    const chosen = { ...area, display_name: 'Example Hotel, 曼谷, 泰國' };
+    expect(locationForViewer(chosen, true)?.place?.id).toBe(saved.id);
+    const automatic = { ...chosen, placeBackfill: '20270101011000' };
+    expect(locationForViewer(automatic, true)?.place).toMatchObject({
+      name: 'Example Hotel',
+      type: 'poi',
+      parentId: saved.id,
+    });
+  });
+
   it('uses the feature label with its own bounds, never the municipality alone', () => {
     for (const pick of [
       airport,

@@ -2,6 +2,7 @@
 // public map, mobile projection or an MCP schema. All identity decisions happen here.
 import { createHash } from 'node:crypto';
 import { regionalCities, otherCities } from './gazetteer.ts';
+import { placeTypes } from '../../types/common/location.ts';
 import type {
   CanonicalPlace,
   Location,
@@ -399,6 +400,13 @@ export function placeMetadata(point: Location): Resolution {
   if (picks.length > 1) return review('ambiguous');
   if (picks.length === 1) {
     const selected = picks[0];
+    // A house number at the start of an old address is evidence of a
+    // different pick, even if its short name is the surrounding city.
+    if (!picker && selected.type === 'city' && !Object.values(point.names ?? {}).some(Boolean)) {
+      const [head, ...parts] = addressParts(point).map(normalize);
+      if (head && /^\d/.test(head) && parts.some((n) => index.get(n)?.includes(selected)))
+        return review('ambiguous');
+    }
     // If a legacy result stored the enclosing city's name but the feature's
     // translations, never silently turn a landmark into its parent city.
     if (
@@ -478,6 +486,19 @@ export function placeMetadata(point: Location): Resolution {
   );
 }
 
+function validReference(ref: PlaceRef) {
+  return (
+    typeof ref?.id === 'string' &&
+    !!ref.id &&
+    typeof ref.name === 'string' &&
+    !!ref.name &&
+    ref.names &&
+    typeof ref.names === 'object' &&
+    !Array.isArray(ref.names) &&
+    Object.values(ref.names).every((n) => typeof n === 'string')
+  );
+}
+
 /**
  * Derive a member's current identity from the saved picker evidence. Canonical
  * metadata is a materialized result, not a prerequisite for reading the map.
@@ -487,14 +508,26 @@ export function placeMetadata(point: Location): Resolution {
 export function storedPlaceMetadata(point: Location): Resolution {
   const saved = point.place;
   if (
-    typeof saved?.id === 'string' &&
-    saved.id &&
+    saved &&
+    validReference(saved) &&
+    placeTypes.includes(saved.type) &&
+    level(saved.type) === saved.level &&
+    (saved.parentId === null || typeof saved.parentId === 'string') &&
+    (!saved.admin1 || validReference(saved.admin1)) &&
+    (!saved.city || validReference(saved.city)) &&
+    Number.isFinite(saved.lat) &&
+    Math.abs(saved.lat) <= 90 &&
+    Number.isFinite(saved.lon) &&
+    Math.abs(saved.lon) <= 180 &&
     saved.lat === point.lat &&
     saved.lon === point.lon &&
-    typeof saved.name === 'string' &&
-    saved.names &&
-    typeof saved.countryCode === 'string'
+    typeof saved.countryCode === 'string' &&
+    /^[A-Z]{2}$/.test(saved.countryCode)
   ) {
+    // The original automatic pass could assign a city to all its districts.
+    // Only recheck those automatic results. A manual choice clears both markers.
+    if ('placeBackfill' in point && point.placeBackfill && !('placeReconciliation' in point))
+      return placeMetadata(point);
     // Keep explicit confirmations and stable catalogue identities. Older OSM
     // objects and Bangkok's province-only selection may now match a landmark.
     if (!saved.id.startsWith('osm:') && saved.id !== bangkok.area && saved.id !== 'country:CN')

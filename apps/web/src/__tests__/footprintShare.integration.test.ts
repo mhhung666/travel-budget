@@ -267,6 +267,7 @@ describe.skipIf(!uri || !optIn)('independent footprint links', () => {
           tripId: '',
         }
       );
+      expect(points.data).toHaveLength(2);
       expect(result.records).toHaveLength(108);
       expect(result.past).toMatchObject({ cities: 1, days: 5, stays: 3, review: [] });
       expect([...result.visitedCountries]).toEqual(['TH']);
@@ -297,6 +298,57 @@ describe.skipIf(!uri || !optIn)('independent footprint links', () => {
     await days.updateOne({ trip, dayNumber: 1 }, { $set: { location: replacement } });
     await undoReconciliation(db());
     expect((await saved())[0].location).toEqual(replacement);
+  });
+
+  it('rechecks districts even when the original backfill put them under the same Hong Kong id', async () => {
+    const trip = new Types.ObjectId();
+    const locations = [
+      ['沙田區', 22.385, 114.19],
+      ['灣仔', 22.278, 114.175],
+      ['元朗區', 22.44, 114.02],
+      ['沙田區', 22.385, 114.19],
+    ].map(([name, lat, lon]) => ({
+      ...resolveLocation({ name: '香港', display_name: '香港', lat, lon, country_code: 'CN' }),
+      display_name: name + ', 香港, 中國',
+      placeBackfill: '20270101011000',
+    }));
+    expect(locations.every((p) => p.place?.id === 'ne:1159151629')).toBe(true);
+    await db()
+      .collection('trips')
+      .insertOne({
+        _id: trip,
+        members: [{ user: actor }],
+        startDate: new Date('2013-09-01'),
+      });
+    const days = db().collection('itinerarydays');
+    await days.insertMany(locations.map((location, i) => ({ trip, dayNumber: i + 1, location })));
+    async function check() {
+      const response = await getVisitedPlaces({ year: 2013, today: '2026-01-01' });
+      if (!response.success) throw Error(response.error);
+      expect(response.data).toHaveLength(3);
+      expect(Object.fromEntries(response.data.map((p) => [p.place?.name, p.weight]))).toEqual({
+        沙田: 2,
+        灣仔: 1,
+        元朗: 1,
+      });
+      expect(response.data.every((p) => p.place?.countryCode === 'HK')).toBe(true);
+      expect(
+        response.data
+          .find((p) => p.place?.name === '沙田')!
+          .records.map((r) => r.dayNumber)
+          .sort()
+      ).toEqual([1, 4]);
+    }
+    const stored = async () =>
+      (await days.find({ trip }).sort({ dayNumber: 1 }).toArray()).map((d) => d.location);
+    await check();
+    expect(await stored()).toEqual(locations);
+    await reconcile(db());
+    expect((await stored()).map((l) => l.place.name)).toEqual(['沙田', '灣仔', '元朗', '沙田']);
+    await check();
+    await undoReconciliation(db());
+    expect(await stored()).toEqual(locations);
+    await check();
   });
 
   it('rejects scope tampering and invalid codes', async () => {
