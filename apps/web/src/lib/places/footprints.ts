@@ -1,6 +1,7 @@
 import { validCoordinate, type MapPlace } from '@travel-budget/companion';
 import { dateFromLocalDateKey, isPlannedTrip } from '../tripStatus';
 import { cityForArea } from './cityAreas';
+import { placeLabel as label, traditionalPlaceName } from './labels';
 import type { VisitedPlace } from '../memberFootprints';
 import type { TripWithMembers } from '@/types';
 import type {
@@ -110,9 +111,7 @@ export function regionLabel(code: string, names: Intl.DisplayNames | null) {
   // WebKit's zh-TW short form can differ from the city index and other engines.
   return code === 'CN' && name === '中國大陸' ? '中國' : name;
 }
-export function label(ref: PlaceRef, locale: string) {
-  return ref.names[locale] || ref.name;
-}
+export { label };
 export function kindFilter(type: PlaceType): PlaceFilter {
   if (type === 'airport') return 'airports';
   if (type === 'town' || type === 'district') return 'towns';
@@ -199,7 +198,8 @@ function collect(trips: TripWithMembers[], rows: VisitedPlace[]) {
   return { records, review };
 }
 
-const searchable = (value: string) => value.normalize('NFKC').toLowerCase().replaceAll('台', '臺');
+const searchable = (value: string) =>
+  traditionalPlaceName(value.normalize('NFKC').toLowerCase().replaceAll('台', '臺'));
 function matchesQuery(place: CanonicalPlace, query: string, options: FootprintOptions) {
   if (!query) return true;
   return (

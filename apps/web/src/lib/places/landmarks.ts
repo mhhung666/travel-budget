@@ -32,6 +32,31 @@ function entry(
 }
 export const landmarks = [
   entry(
+    'iata:CTU',
+    'CN-SC',
+    'airport',
+    [103.915, 30.535, 103.989, 30.612],
+    [
+      '成都雙流國際機場',
+      '成都双流国际机场',
+      'Chengdu Shuangliu International Airport',
+      '成都双流国際空港',
+    ],
+    [
+      '成都雙流機場',
+      '成都双流机场',
+      '雙流國際機場',
+      '双流国际机场',
+      '雙流機場',
+      '双流机场',
+      'Chengdu Shuangliu Airport',
+      'Shuangliu International Airport',
+      'Chengdu Shuangliu International Airport (CTU)',
+      'CTU',
+    ],
+    'ne:1159151533'
+  ),
+  entry(
     'iata:BKK',
     'TH-11',
     'airport',

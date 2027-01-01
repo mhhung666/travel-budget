@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import { footprintRows } from '@/components/map/footprintRows';
 import { footprints, tripLegs, type FootprintOptions } from '@/lib/places/footprints';
 import { resolveLocation } from '@/lib/places/resolve';
+import { locationName } from '@/lib/places/labels';
+import { locationForViewer } from '@/lib/places/project';
 import type { VisitedPlace } from '@/lib/memberFootprints';
 import type { Location, TripWithMembers } from '@/types';
 
@@ -50,6 +52,63 @@ function visits(
 }
 const bangkok = spot('曼谷', 13.71, 100.5, 'TH');
 const airport = spot('素万那普国际机场', 13.69, 100.75, 'TH');
+it('combines verified Shuangliu airport aliases without losing separate returns or inventing city stays', () => {
+  const arrival = spot('成都双流国际机场', 30.58, 103.9483, 'CN');
+  const old = locationForViewer(
+    {
+      ...arrival,
+      place: { ...arrival.place!, id: 'geo:legacy-entry', name: '成都双流国际机场' },
+    },
+    true
+  )!;
+  const departure = spot('成都雙流機場', 30.57, 103.96, 'CN');
+  const en = spot('Chengdu Shuangliu International Airport', 30.56, 103.948, 'CN');
+  expect(old.place).toMatchObject({ id: 'iata:CTU', type: 'airport', lat: arrival.lat });
+  expect(departure.place).toMatchObject({ id: 'iata:CTU', lon: departure.lon });
+  const trips = [trip('a', null)];
+  const data = [visits(old, [1]), visits(departure, [5]), visits(en, [1], 'a', 'activity')];
+  const model = footprints(trips, data, { ...opts, filter: 'airports' });
+  expect(model.past).toMatchObject({
+    days: 2,
+    cities: 0,
+    stays: 2,
+    places: [{ name: '成都雙流國際機場', weight: 2, stays: [{ start: 1 }, { start: 5 }] }],
+  });
+  expect(model.past.places[0].records).toHaveLength(3);
+  expect(spot('成都双流国际机场', 30.315, 104.44, 'CN').place).toBeUndefined();
+  expect(spot('雙流', 30.58, 103.9483, 'CN').place?.id).not.toBe('iata:CTU');
+  expect(
+    locationForViewer({ ...arrival, place: { ...arrival.place!, id: 'saved:manual' } }, true)?.place
+      ?.id
+  ).toBe('saved:manual');
+});
+
+it.each([
+  ['拉查达慕农拳击馆', '拉查達慕農拳擊館', 'TH', 13.76, 100.51],
+  ['成都春熙路中心希尔顿花园酒店', '成都春熙路中心希爾頓花園酒店', 'CN', 30.65, 104.08],
+] as const)(
+  'displays and finds %s in Traditional Chinese while retaining raw evidence',
+  (raw, zh, code, lat, lon) => {
+    const point = resolveLocation({
+      name: raw,
+      names: { zh: raw, 'zh-CN': raw, en: 'Hotel', jp: 'ホテル' },
+      display_name: raw,
+      lat,
+      lon,
+      country_code: code,
+      picker: { kind: 'hotel', osm: 'way:1234' },
+    })!;
+    expect(locationName(point, 'zh')).toBe(zh);
+    expect(locationName(point, 'zh-CN')).toBe(raw);
+    expect(locationName(point, 'jp')).toBe('ホテル');
+    expect(point.place).toMatchObject({ id: 'osm:way:1234', originalName: raw });
+    for (const search of [raw, zh]) {
+      expect(
+        footprints([trip('a', point)], [], { ...opts, search, filter: 'sights' }).past.places
+      ).toMatchObject([{ name: zh }]);
+    }
+  }
+);
 it('uses canonical identity for merge and actual trip evidence for every total and filter', () => {
   const trips = [
     trip('a', bangkok),

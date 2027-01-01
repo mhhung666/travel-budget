@@ -37,14 +37,21 @@ const points: MapPlace[] = [
     tripIds: ['3'],
   },
 ];
-function layout(width: number, height: number, zoom: number, lat = 23.4, lon = 111.5) {
+function layout(
+  width: number,
+  height: number,
+  zoom: number,
+  lat = 23.4,
+  lon = 111.5,
+  places = points
+) {
   const center = CRS.EPSG3857.latLngToPoint(latLng(lat, lon), zoom);
   function project(p: { lat: number; lon: number }) {
     const pt = CRS.EPSG3857.latLngToPoint(latLng(p.lat, p.lon), zoom);
     return { x: pt.x - center.x + width / 2, y: pt.y - center.y + height / 2 };
   }
   const reserved = controlBoxes(width, height);
-  const pins = layoutMapPins(points, project, width, height, undefined, reserved);
+  const pins = layoutMapPins(places, project, width, height, undefined, reserved);
   const localities = [
     resolveLocation({ name: '白馬村', lat: 36.69, lon: 137.86, country_code: 'JP' })!.place!,
   ];
@@ -90,6 +97,30 @@ it.each([
     boxes.push(l);
   }
 });
+it.each([
+  ['past/admin:JP-20', '長野縣', 'JP', 36.69, 137.86, 36.4, 138, 9],
+  ['plan/ne:1159151629', '香港', 'HK', 22.44, 114.02, 22.38, 114.1, 11],
+] as const)(
+  'reserves a visible %s label even far from its atlas anchor',
+  (key, name, countryCode, lat, lon, centerLat, centerLon, zoom) => {
+    const plain = layout(1024, 720, zoom, centerLat, centerLon, []);
+    expect(plain.labels.some((l) => l.name === name)).toBe(true);
+    const { pins, labels } = layout(1024, 720, zoom, centerLat, centerLon, [
+      { ...points[0], key, name, countryCode, lat, lon },
+    ]);
+    expect(pins[0].side).not.toBe('none');
+    expect(labels.filter((l) => l.name === name)).toHaveLength(0);
+  }
+);
+it.each([4.5, 5.25, 6, 6.25])(
+  'already labels Korean provinces when their borders appear at %s',
+  (zoom) => {
+    const { labels } = layout(390, 300, zoom, 36.4, 127.7);
+    const provinces = labels.filter((l) => l.id.startsWith('KR-'));
+    expect(provinces.length).toBeGreaterThan(0);
+    for (const l of provinces) expect(l).toMatchObject({ level: 'admin1', dx: 0, dy: 0 });
+  }
+);
 it('progresses through country, region, city, and named locality zooms', () => {
   const world = layout(1080, 720, 2.75).labels;
   expect(world.length).toBeGreaterThan(0);

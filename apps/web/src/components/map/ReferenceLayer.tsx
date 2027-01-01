@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useMemo, useEffect } from 'react';
+import { memo, useMemo, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { divIcon } from 'leaflet';
 import { Marker, Polyline, ScaleControl, useMap } from 'react-leaflet';
 import { useLocale, useTranslations } from 'next-intl';
@@ -44,6 +44,38 @@ function nameIcon(item: AtlasLabel) {
   });
 }
 
+// Moving the map only updates this short caption. Rebuilding every border,
+// marker and collision box can wait for moveend.
+function MapCenter({ names, visible }: { names: Intl.DisplayNames; visible: Set<string> }) {
+  const map = useMap();
+  const locale = useLocale();
+  const t = useTranslations('map');
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      map.on('move', notify);
+      return () => {
+        map.off('move', notify);
+      };
+    },
+    [map]
+  );
+  const caption = useSyncExternalStore(subscribe, () => {
+    if (map.getZoom() < 4) return t('mapWorld');
+    const center = map.getCenter();
+    return centerRegion(center.lat, center.lng, names, locale);
+  });
+  if (!caption) return null;
+  return (
+    <div
+      className={visible.has(caption) ? 'sr-only' : 'atlas-breadcrumb'}
+      role="status"
+      aria-label={t('mapCenter')}
+    >
+      {caption}
+    </div>
+  );
+}
+
 export default function ReferenceLayer({
   pins,
   localities,
@@ -52,8 +84,7 @@ export default function ReferenceLayer({
   localities: CanonicalPlace[];
 }) {
   const map = useMap(),
-    locale = useLocale(),
-    t = useTranslations('map');
+    locale = useLocale();
   const names = useMemo(
     () =>
       new Intl.DisplayNames([locale === 'jp' ? 'ja' : locale === 'zh' ? 'zh-TW' : locale], {
@@ -71,8 +102,7 @@ export default function ReferenceLayer({
   }, [map]);
   const zoom = map.getZoom(),
     { x: width, y: height } = map.getSize(),
-    bounds = map.getBounds(),
-    center = map.getCenter();
+    bounds = map.getBounds();
   const borders =
     zoom < 4.5
       ? []
@@ -93,10 +123,8 @@ export default function ReferenceLayer({
     localities,
     project: (p) => map.latLngToContainerPoint([p.lat, p.lon]),
   });
-  const here = zoom >= 4 ? centerRegion(center.lat, center.lng, names, locale) : '';
-  const caption =
-    here ||
-    (zoom < 4 ? t('mapWorld') : center.lat.toFixed(2) + '°, ' + center.lng.toFixed(2) + '°');
+  const visible = new Set(labels.map((item) => item.name));
+  for (const pin of pins) if (pin.side !== 'none') visible.add(pin.place.name);
   return (
     <>
       <ScaleControl position="bottomleft" maxWidth={90} imperial={false} />
@@ -116,9 +144,7 @@ export default function ReferenceLayer({
           zIndexOffset={-1800}
         />
       ))}
-      <div className="atlas-breadcrumb" role="status" aria-label={t('mapCenter')}>
-        {caption}
-      </div>
+      <MapCenter names={names} visible={visible} />
     </>
   );
 }

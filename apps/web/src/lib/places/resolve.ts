@@ -556,6 +556,12 @@ export function storedPlaceMetadata(point: Location): Resolution {
     // Only recheck those automatic results. A manual choice clears both markers.
     if ('placeBackfill' in point && point.placeBackfill && !('placeReconciliation' in point))
       return placeMetadata(point);
+    // Legacy addresses generated different geo IDs for different airport
+    // entrances. Upgrade only a verified catalogue match, never a manual pick.
+    if (saved.id.startsWith('geo:') && saved.type === 'airport') {
+      const updated = placeMetadata(point);
+      if (updated.place?.id.startsWith('iata:')) return updated;
+    }
     // Keep explicit confirmations and stable catalogue identities. Older OSM
     // objects and Bangkok's province-only selection may now match a landmark.
     if (!saved.id.startsWith('osm:') && saved.id !== bangkok.area && saved.id !== 'country:CN')

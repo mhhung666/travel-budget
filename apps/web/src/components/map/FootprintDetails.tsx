@@ -105,7 +105,7 @@ export function FootprintDetails({
                   const primary = stops.some((r) => r.source === 'destination');
                   return (
                     <li key={p.id} className="space-y-1 text-xs leading-relaxed">
-                      {p.id !== pin.city?.id && (
+                      {p.id !== pin.city?.id && !pin.key.endsWith('/' + p.id) && (
                         <span className="flex flex-wrap items-center gap-1.5 font-medium">
                           {label(p, locale)}
                           <span className="rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground">

@@ -110,6 +110,39 @@ it('keeps stays in the visible sheet when the selected button is at the bottom',
   expect(panel.scrollTop).toBe(185);
 });
 
+it('shows the airport label once across the expanded row and preserves both visits', () => {
+  const allTrips = ['成都双流机场', 'Chengdu Shuangliu International Airport'].map((name, i) => ({
+    ...trips[i],
+    destination_location: resolveLocation({
+      name,
+      display_name: name,
+      lat: 30.58,
+      lon: 103.95 + i * 0.01,
+      country_code: 'CN',
+    }),
+  }));
+  const props = setup(allTrips);
+  const filters = { ...defaultFilters, filter: 'airports' as const };
+  const { past, records } = footprints(allTrips, [], {
+    today: '2026-01-01',
+    locale: 'zh',
+    countries: props.names,
+    ...filters,
+  });
+  render(
+    <FootprintList
+      {...props}
+      scope={past}
+      records={records}
+      filters={filters}
+      selectedKeys={['past/iata:CTU']}
+    />
+  );
+  expect(screen.getAllByText('成都雙流國際機場')).toHaveLength(1);
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+  expect(screen.getAllByText('mainDestination')).toHaveLength(2);
+});
+
 it('focuses the whole province, lets it fold, and opens it again for a marker', async () => {
   const user = userEvent.setup();
   const props = setup(

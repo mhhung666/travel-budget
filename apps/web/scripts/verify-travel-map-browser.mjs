@@ -195,8 +195,24 @@ async function verifyMapNavigation(page, origin, pass) {
   pass(
     'Keyboard markers, clusters and province rows synchronize the rail and a mid-flight reset retains all footprints'
   );
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await list.locator('button[data-place]').filter({ hasText: '臺東市' }).click();
+  const center = page.locator('.atlas-breadcrumb');
+  await center.filter({ hasText: '臺東縣' }).waitFor();
+  const map = await page.locator('.travel-atlas').boundingBox();
+  assert.ok(map);
+  await page.mouse.move(map.x + map.width * 0.75, map.y + map.height / 2);
+  await page.mouse.down();
+  // Drag the center out over the ocean and check before releasing the mouse.
+  await page.mouse.move(map.x + map.width / 4, map.y + map.height / 2, { steps: 8 });
+  await center.waitFor({ state: 'hidden', timeout: 3000 });
+  await page.mouse.up();
+  await fit.click();
+  await paris.waitFor();
+  pass(
+    'The center caption follows a drag without assigning coordinates or a nearby province to the sea'
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: /收合清單/ }).tap();
   await page.locator('.atlas-pin:has(.is-group)').first().tap();
   await checkVisible();
