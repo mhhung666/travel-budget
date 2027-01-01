@@ -15,6 +15,7 @@ import { createLocalMailbox } from './local-mailbox.mjs';
 import { verifyEmailBrowser } from './verify-email-browser.mjs';
 import { checkAccessibility } from './browser-accessibility.mjs';
 import { verifyWebLedgerBrowser } from './verify-web-ledger-browser.mjs';
+import { verifyTravelMapBrowser } from './verify-travel-map-browser.mjs';
 import {
   checkShortTripPreview,
   checkSlowMap,
@@ -1546,6 +1547,7 @@ try {
     pass,
     matrix: process.argv.includes('--trip-matrix'),
   });
+  await verifyTravelMapBrowser({ db, browser, origin, jwtSecret, pass });
   assert.equal(pageErrors.length, 0, `Browser errors: ${pageErrors.join('; ')}`);
 
   await writeFile(

@@ -33,7 +33,7 @@ CI 保留共用契約測試（`packages/contracts/test/*.test.ts`）、Web 的�
 
 本機與 CI 使用同一個 `pnpm --filter @travel-budget/web test:member-db` 入口；先將 `MONGODB_MEMBER_TEST_URI` 指向可丟棄的 replica set，並設定 `MONGODB_MEMBER_TEST_ALLOW_WRITES=1`。使用這組環境變數的新測試請加入 [測試清單](../apps/web/vitest.member-db.config.ts)。相簿與金額彙總測試有各自的資料庫設定。
 
-[跨平台驗收](../apps/mobile/docs/LOCAL_ACCEPTANCE.md#p5-跨平台流程)共用隔離旅行。Web 從根目錄執行 `pnpm --filter @travel-budget/web test:offline-browser --trip-matrix`，需要 Docker 與 Google Chrome。腳本會建置 PWA 並啟動獨立本機服務。省略 `--trip-matrix` 仍會檢查離線流程、無快取直接開啟支出與分析、鍵盤與觸控切頁，以及慢速地圖的等待和重載。
+[跨平台驗收](../apps/mobile/docs/LOCAL_ACCEPTANCE.md#p5-跨平台流程)共用隔離旅行。Web 從根目錄執行 `pnpm --filter @travel-budget/web test:offline-browser --trip-matrix`，需要 Docker 與 Google Chrome。腳本會建置 PWA 並啟動獨立本機服務。省略 `--trip-matrix` 仍會檢查離線流程、無快取直接開啟支出與分析、鍵盤與觸控切頁、慢速地圖的等待和重載，以及[會員地圖](../apps/web/scripts/verify-travel-map-browser.mjs)的舊選點、路線、篩選及批次確認。
 
 加上 `--webkit-login` 可在同一個隔離環境以 Playwright WebKit 驗證登入、登出、註冊及不同帳號的離線頁面隔離。測試也會模擬個人資料讀取失敗，確認放大字級後仍能核對建置、重試並保留登入狀態。首次使用先執行 `pnpm --filter @travel-budget/web exec playwright install webkit`。
 

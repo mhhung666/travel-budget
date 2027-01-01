@@ -1,0 +1,237 @@
+/** Exercise member map reads, filters and the actual confirmation action in
+ * the offline-browser suite's disposable replica. No geocoder or real users. */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { SignJWT } from 'jose';
+import { mongo } from 'mongoose';
+import { checkAccessibility } from './browser-accessibility.mjs';
+
+async function seed(db, jwtSecret) {
+  const id = () => new mongo.ObjectId();
+  const stamp = new Date('2025-11-16T00:00:00Z');
+  const pick = (name, lat, lon, country_code, display_name = name, names) => ({
+    name,
+    lat,
+    lon,
+    country_code,
+    display_name,
+    ...(names ? { names } : {}),
+    placeReview: 'unresolved',
+    placeBackfill: '20270101011000',
+  });
+  const capital = pick('曼谷', 13.752, 100.49, 'TH', 'Bangkok, Thailand', {
+    zh: '曼谷',
+    en: 'Bangkok',
+  });
+  const city = pick('Bangkok', 13.71, 100.51, 'TH', 'กรุงเทพมหานคร, ประเทศไทย', {
+    zh: '曼谷',
+    en: 'Bangkok',
+  });
+  const airport = pick(
+    'Sisa Chorakhe Yai',
+    13.681,
+    100.747,
+    'TH',
+    '素万那普国际机场, Sisa Chorakhe Yai, Bang Phli, Thailand',
+    { zh: '素万那普国际机场', en: 'Suvarnabhumi Airport' }
+  );
+  const hk = (name, lat, lon) => pick('香港', lat, lon, 'CN', name + ', 香港, 中國');
+  const b = pick('Old pier', 13.71, 100.52, 'TH');
+  const trips = [
+    ['泰國自由行', capital, [city, city, city, airport, capital]],
+    [
+      '港澳散步',
+      pick('香港', 22.32, 114.17, 'CN'),
+      [
+        hk('沙田區', 22.385, 114.19),
+        hk('灣仔', 22.278, 114.175),
+        hk('元朗區', 22.44, 114.02),
+        hk('沙田馬場', 22.4, 114.2),
+      ],
+    ],
+    ...[
+      ['花東鐵路', '台東市', 22.755, 121.14, 'TW'],
+      ['南韓散步', '首爾', 37.57, 126.98, 'KR'],
+      ['大馬慢遊', '吉隆坡', 3.14, 101.69, 'MY'],
+      ['南德自駕', '慕尼黑', 48.137, 11.576, 'DE'],
+      ['埃及古文明', '開羅', 30.04, 31.24, 'EG'],
+      ['關西散步', '大阪市', 34.68, 135.5, 'JP'],
+      ['法國之旅', '巴黎', 48.857, 2.352, 'FR'],
+    ].map(([trip, ...args]) => [trip, pick(...args), Array(12).fill(pick(...args))]),
+    [
+      '待確認行程',
+      b,
+      [
+        b,
+        b,
+        pick('山裡小村', 13.77, 100.54, 'TH'),
+        pick('Island Airport', 13.74, 100.49, 'TH'),
+        pick('香港', 22.28, 114.17, 'CN', '灣仔, 香港', { zh: '灣仔', en: 'Hong Kong' }),
+      ],
+    ],
+  ];
+  const count = trips.reduce((n, t) => n + 1 + t[2].length, 0);
+  assert.equal(count, 108);
+  const user = id(),
+    username = 'map-check-' + String(user).slice(-6);
+  await db.collection('users').insertOne({
+    _id: user,
+    username,
+    displayName: '地圖測試',
+    email: username + '@example.invalid',
+    notifyByEmail: false,
+    isVirtual: false,
+    createdAt: stamp,
+    locale: 'zh',
+  });
+  const members = [{ user, role: 'admin', joinedAt: stamp, archivedAt: null, budget: null }];
+  let pendingTrip;
+  for (const [i, [name, destinationLocation, points]] of trips.entries()) {
+    const trip = id(),
+      hashCode = randomUUID().replaceAll('-', '').slice(0, 8);
+    const startDate = new Date(Date.UTC(2025 + Number(i < 2), i < 2 ? 6 - i : 11 - i, 1)),
+      endDate = new Date(+startDate + (points.length - 1) * 86400000);
+    if (i === trips.length - 1) pendingTrip = trip;
+    await db.collection('trips').insertOne({
+      _id: trip,
+      name,
+      destinationLocation,
+      hashCode,
+      description: '',
+      members,
+      baseCurrency: 'TWD',
+      startDate,
+      endDate,
+      createdAt: stamp,
+      currencySettings: null,
+    });
+    await db.collection('itinerarydays').insertMany(
+      points.map((location, n) => ({
+        _id: id(),
+        trip,
+        dayNumber: n + 1,
+        revision: 0,
+        location,
+        title: 'Day ' + (n + 1),
+        content: '',
+        activities: [],
+        createdAt: stamp,
+        updatedAt: stamp,
+      }))
+    );
+  }
+  const token = await new SignJWT({ userId: String(user), username })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('30m')
+    .sign(new TextEncoder().encode(jwtSecret));
+  return { token, pendingTrip };
+}
+
+export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, pass }) {
+  const { token, pendingTrip } = await seed(db, jwtSecret);
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    locale: 'zh-TW',
+    reducedMotion: 'reduce',
+  });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await page.context().addCookies([
+      { name: 'session', value: token, url: origin, httpOnly: true, sameSite: 'Lax' },
+      { name: 'NEXT_LOCALE', value: 'zh', url: origin },
+    ]);
+    const list = page.locator('#map-list');
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const menu = (name) => page.getByRole('menuitem', { name });
+    const bangkok = list.locator('button[data-place]').filter({ hasText: '曼谷' });
+    const queue = page.locator('#map-review');
+    const open = async () => {
+      await page.goto(origin + '/map');
+      await list.getByText('93 筆行程日').waitFor();
+      await page.locator('.atlas-dot').first().waitFor();
+      assert.equal(await bangkok.count(), 1);
+    };
+    await open();
+    assert.match(await bangkok.innerText(), /4 天 · 2 段停留/);
+    await list.getByRole('button', { name: /臺東市/ }).tap();
+    await page.locator('.atlas-breadcrumb').filter({ hasText: '臺東縣' }).waitFor();
+    await page.locator('.leaflet-control-zoom-in').tap();
+    await page.locator('.atlas-admin1').filter({ hasText: '臺東縣' }).waitFor();
+    const hongKong = list.getByRole('button', { name: /包含 沙田 · 灣仔 · 元朗 · 沙田馬場/ });
+    assert.match(await hongKong.innerText(), /🇭🇰/u);
+    await hongKong.tap();
+    await list.getByText('第 1 天', { exact: true }).waitFor();
+    assert.match(
+      await list.innerText(),
+      /沙田\s*區縣\s*第 1 天[\s\S]*灣仔\s*區縣\s*第 2 天[\s\S]*元朗\s*區縣\s*第 3 天/
+    );
+    await button('地圖圖層').tap();
+    await menu(/每日路線/).waitFor();
+    assert.equal(await page.getByRole('menuitem').count(), 5);
+    await page.getByRole('note').filter({ hasText: '南韓 · 馬來西亞 · 德國 · 埃及' }).waitFor();
+    await menu(/每日路線/).tap();
+    await list.locator('select[aria-label="篩選旅行"]:focus').waitFor();
+    await list.getByLabel('篩選旅行', { exact: true }).selectOption({ label: '2026 · 泰國自由行' });
+    await page.locator('path.atlas-day-route').first().waitFor({ state: 'attached' });
+    await list.getByText('查看 2 段移動').tap();
+    await list.getByText('第 3 天 曼谷 → 第 4 天 素萬那普國際機場').waitFor();
+    await checkAccessibility(page, 'Mobile daily route', '#map-list');
+    await button('地圖圖層').tap();
+    await menu(/城市熱點圖/).tap();
+    await list.getByText(/熱力只計/).waitFor();
+    await button('地圖圖層').tap();
+    await menu(/每日路線/).waitFor();
+    assert.equal(await page.getByRole('menuitem').count(), 5);
+    await page.keyboard.press('Escape');
+    pass(
+      'An unmigrated 108-pick map keeps Bangkok, its two moves, Hong Kong districts and the Taitung label visible'
+    );
+
+    await open();
+    await list.getByRole('button', { name: /排序方式/ }).tap();
+    const types = list.getByLabel('地點類型', { exact: true });
+    await types.selectOption('airports');
+    await list.locator('button[data-place]').filter({ hasText: '素萬那普國際機場' }).waitFor();
+    await queue.locator('summary').tap();
+    assert.equal(await queue.locator('button[aria-pressed]').count(), 1);
+    assert.match(await queue.innerText(), /Island Airport/);
+    assert.doesNotMatch(await queue.innerText(), /Old pier|山裡小村/);
+    await types.selectOption('all');
+    await list.getByLabel('排序方式', { exact: true }).selectOption('days');
+    assert.match(await queue.locator('button[aria-pressed]').first().innerText(), /Old pier/);
+    await list.getByLabel('排序方式', { exact: true }).selectOption('name');
+    assert.match(await queue.locator('button[aria-pressed]').first().innerText(), /山裡小村/);
+    await button('待確認 6 筆').tap();
+    await button('全選可直接保留的地點').tap();
+    assert.equal(await button('確認所選 5 筆').isEnabled(), true);
+    await checkAccessibility(page, 'Map review queue', '#map-list');
+    await page.getByLabel('確認「香港」的地點').selectOption('hk:wan-chai');
+    await button('確認所選 6 筆').tap();
+    await queue.waitFor({ state: 'detached' });
+    await list.getByText('98 筆行程日').waitFor();
+    await page.reload();
+    await list.getByText('98 筆行程日').waitFor();
+    assert.equal(await bangkok.count(), 1);
+    assert.match(await bangkok.innerText(), /8 天/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    const saved = await db
+      .collection('itinerarydays')
+      .find({ trip: pendingTrip })
+      .sort({ dayNumber: 1 })
+      .toArray();
+    assert.equal(saved.length, 5);
+    assert.ok(saved.every((d) => d.revision === 1 && d.location.place && !d.location.placeReview));
+    assert.equal(saved[4].location.place.id, 'hk:wan-chai');
+    assert.equal(saved[4].location.country_code, 'CN');
+    assert.deepEqual(errors, []);
+    pass(
+      'Pending pins respect type and sort, bulk confirmation persists and Bangkok remains a single combined row'
+    );
+  } finally {
+    await page.close();
+  }
+}
