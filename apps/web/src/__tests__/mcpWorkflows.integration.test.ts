@@ -22,6 +22,8 @@ import { decideNote, noteReview } from '@/lib/mcp/noteDrafts';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import * as grants from '@/lib/mcp/oauth/grants';
 import { callTool } from '@/lib/mcp/tools';
+import { searchLocations } from '@/actions/placeSearch.actions';
+import { loadSelections, searchItineraryPlacesResult } from '@/lib/mcp/placeSearch';
 import { mobileBudget } from '@/lib/mobile/budget';
 import { mobileExpense } from '@/lib/mobile/expenses';
 import { mobileItinerary, mobileTickets } from '@/lib/mobile/itinerary';
@@ -162,6 +164,115 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     if (!response) throw new Error('Unexpected unavailable tool: ' + name);
     return response.structuredContent;
   }
+  const hotelQuery = { query: '华尔道夫酒店', city: '成都', userInitiated: true };
+  const hotelPoint = {
+    name: '成都华尔道夫酒店',
+    display_name: '成都华尔道夫酒店, 天府大道北段, 成都市, 中国',
+    type: 'hotel',
+    category: 'tourism',
+    osm_type: 'way',
+    osm_id: 512,
+    lon: '104.06',
+    lat: '30.58',
+    address: { city: '成都市', state: '四川省', country_code: 'cn' },
+  };
+  const wrongBranch = {
+    ...hotelPoint,
+    name: '华尔道夫酒店',
+    display_name: '华尔道夫酒店, 北京市',
+    osm_id: 513,
+    lat: '39.91',
+    lon: '116.41',
+    address: { city: '北京市', country_code: 'cn' },
+  };
+  async function withProvider<T>(
+    points: object[],
+    run: (fetch: ReturnType<typeof vi.fn>) => Promise<T>
+  ) {
+    await db.collection('placesearches').deleteMany({});
+    const provider = vi.fn(async () => Response.json(points));
+    vi.stubGlobal('fetch', provider);
+    try {
+      return await run(provider);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it('serves a single, city-checked Web and MCP lookup without sending trip details or exposing positions', async () => {
+    await withProvider([wrongBranch, hotelPoint], async (provider) => {
+      const tool = 'search_itinerary_places';
+      expect(await invoke(bob, tool, hotelQuery)).toMatchObject({ error: 'NOT_FOUND' });
+      expect(await invoke(alice, tool, { ...hotelQuery, userInitiated: false })).toMatchObject({
+        error: 'INVALID_ARGUMENTS',
+      });
+      expect(await invoke(alice, tool, { ...hotelQuery, lat: 12 })).toMatchObject({
+        error: 'INVALID_ARGUMENTS',
+      });
+      expect(provider).not.toHaveBeenCalled();
+      const { query, city } = hotelQuery;
+      expect(await searchLocations({ query, city })).toMatchObject({
+        success: true,
+        data: { places: [{ name: hotelPoint.name }] },
+      });
+      const result = searchItineraryPlacesResult.parse(await invoke(alice, tool, hotelQuery));
+      expect(result).toMatchObject({
+        needsChoice: false,
+        places: [{ city: '成都市', kind: 'hotel', address: hotelPoint.display_name }],
+      });
+      expect(JSON.stringify(result)).not.toMatch(/"lat"|"lon"|way:512|北京|picker|binding/);
+      expect(provider).toHaveBeenCalledTimes(1);
+      expect(decodeURIComponent(String(provider.mock.calls[0][0]))).not.toContain(tripId);
+      const id = result.places[0].id;
+      const ref = { ...alice, tripId };
+      for (const other of [
+        { actorId: bob.actorId },
+        { grantId: randomUUID() },
+        { clientId: 'other' },
+        { tripId: oid().toString() },
+      ]) {
+        expect(await loadSelections(db, { ...ref, ...other }, [{ id }], false)).toEqual({
+          error: 'PLACE_SELECTION_EXPIRED',
+        });
+      }
+      expect(await loadSelections(db, ref, [{ id }, { id }], false)).toMatchObject({
+        points: [{ location: { place: { id: 'osm:way:512' } } }],
+      });
+      await db
+        .collection<{ _id: string }>('placesearches')
+        .updateOne({ _id: id }, { $set: { expiresAt: new Date(0) } });
+      expect(await loadSelections(db, ref, [{ id }], false)).toEqual({
+        error: 'PLACE_SELECTION_EXPIRED',
+      });
+      expect(await db.collection('itinerarydays').countDocuments({ trip })).toBe(0);
+    });
+  });
+
+  it('rechecks the live grant and admin role for external searches, including cached results', async () => {
+    await withProvider([wrongBranch], async (provider) => {
+      const tool = 'search_itinerary_places';
+      expect(await invoke(alice, tool, hotelQuery)).toMatchObject({
+        places: [],
+        city: '成都',
+        expiresAt: null,
+      });
+      const selector = { _id: trip };
+      await db.collection('trips').updateOne(selector, { $set: { 'members.0.role': 'member' } });
+      expect(await invoke(alice, tool, hotelQuery)).toMatchObject({ error: 'NOT_FOUND' });
+      await db.collection('trips').updateOne(selector, { $set: { 'members.0.role': 'admin' } });
+      await db
+        .collection<{ _id: string }>('mcpoauthgrants')
+        .updateOne(
+          { _id: alice.grantId },
+          { $set: { allTripScopes: ['itinerary:read', 'itinerary:draft'] } }
+        );
+      expect(await invoke(alice, tool, { ...hotelQuery, city: '北京' })).toMatchObject({
+        error: 'NOT_FOUND',
+      });
+      expect(provider).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // Both callers miss the initial request lookup. Let one finish before the
   // other checks its quota and reads the resource. Keep real writes and limits.
   async function duringRetry<T>(retry: () => Promise<T>, commit: () => Promise<void>) {

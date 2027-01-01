@@ -22,7 +22,7 @@ const tools = listTools(grant);
 const find = (name: string) => tools.find((tool) => tool.name === name)!;
 
 it('keeps expense writes, filters and budget categories aligned with all editable Web shortcuts', () => {
-  expect(tools).toHaveLength(48);
+  expect(tools).toHaveLength(49);
   expect(CATEGORY_CODES).toEqual(expenseCategories);
   const categoryEnum = JSON.stringify(expenseCategories);
   const usingCategories = tools.filter((t) =>
@@ -117,6 +117,32 @@ it('advertises write-only confirmation codes, append semantics and only reviewed
   }
   expect(find('propose_itinerary_edits').description).toContain('itinerary:attachments:remove');
   expect(find('edit_itinerary').description).toContain('propose_itinerary_edits');
+});
+
+it('offers external one-place lookup only to authorized admins, independent of daily coordinates', () => {
+  const tool = find('search_itinerary_places');
+  expect(tool.annotations).toMatchObject({
+    readOnlyHint: true,
+    openWorldHint: true,
+    destructiveHint: false,
+  });
+  expect(tool.inputSchema.required).toEqual(
+    expect.arrayContaining(['tripId', 'query', 'userInitiated'])
+  );
+  expect(tool.inputSchema.properties).toMatchObject({
+    city: { type: 'string' },
+    userInitiated: { const: true },
+  });
+  expect(JSON.stringify(tool.outputSchema)).toContain('"address"');
+  expect(JSON.stringify(tool.outputSchema)).not.toMatch(/"(lat|lon|picker|osm|tripId)"/);
+  const allowed = (filter: (scope: string) => boolean, isAdmin = true) =>
+    listTools({
+      ...grant,
+      trips: allTripAccess(tripScopes.filter(filter), [{ id: 'b'.repeat(24), isAdmin }]),
+    }).map((t) => t.name);
+  expect(allowed((s) => s !== 'itinerary:places:write')).not.toContain(tool.name);
+  expect(allowed(() => true, false)).not.toContain(tool.name);
+  expect(allowed((s) => s !== 'itinerary:places:read')).toContain(tool.name);
 });
 
 it('publishes day.place read, set, clear and preserve on the existing itinerary tools', () => {

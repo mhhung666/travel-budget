@@ -1832,6 +1832,7 @@ it('keeps reads and booking code writes opt-in and cascades ticket permissions i
         'itinerary:delete',
         'itinerary:attach',
         'itinerary:places:read',
+        'itinerary:places:write',
         'itinerary:attachments:read',
         'itinerary:attachments:remove',
         'itinerary:confirmation:write',
@@ -1849,9 +1850,15 @@ it('keeps reads and booking code writes opt-in and cascades ticket permissions i
   expect(read).toHaveAttribute('name', 'ack:itinerary:attachments:read');
   expect(screen.queryByLabelText('removeTickets')).toBeNull();
   expect(screen.queryByLabelText('writeConfirmation')).toBeNull();
+  expect(screen.queryByLabelText('writePlaces')).toBeNull();
   fireEvent.click(read);
   fireEvent.change(feature, { target: { value: 'draft' } });
   expect(screen.getByLabelText('writeConfirmation')).not.toBeChecked();
+  const pins = screen.getByLabelText('writePlaces');
+  expect(pins).not.toBeChecked();
+  expect(pins).toHaveAttribute('name', 'ack:itinerary:places:write');
+  fireEvent.click(pins);
+  expect(coords).not.toBeChecked();
   expect(screen.queryByLabelText('removeTickets')).toBeNull();
   fireEvent.click(screen.getByLabelText('editActivities'));
   fireEvent.click(screen.getByLabelText('removeTickets'));

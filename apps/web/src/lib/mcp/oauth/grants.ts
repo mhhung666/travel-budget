@@ -324,7 +324,10 @@ export async function canReadItineraryDetails(
   grant: OAuthGrant,
   tripId: string,
   needed: readonly (
-    'itinerary:places:read' | 'itinerary:attachments:read' | 'itinerary:confirmation:write'
+    | 'itinerary:places:read'
+    | 'itinerary:places:write'
+    | 'itinerary:attachments:read'
+    | 'itinerary:confirmation:write'
   )[],
   options?: TransactionOptions
 ) {

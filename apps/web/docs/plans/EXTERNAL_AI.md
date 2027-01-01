@@ -152,7 +152,7 @@ P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，�
 
 ## P28 行程票券與訂位確認碼
 
-[行程工具](../../src/lib/mcp/tools.ts)沿用原本的 48 項工具。舊連線維持原權限，新增的三個選項需在 Web 明確同意。若超出原 OAuth 範圍，從 Muse 重新授權。只讀取和先審核方案預設都不勾選這三項。
+本節的[行程工具](../../src/lib/mcp/tools.ts)沿用原有介面。舊連線維持原權限，新增的三個選項需在 Web 明確同意。若超出原 OAuth 範圍，從 Muse 重新授權。只讀取和先審核方案預設都不勾選這三項。
 
 | Web 權限 | 必要條件 | Muse 可做的事 |
 | --- | --- | --- |
@@ -212,7 +212,7 @@ P23 已於 2026-12-16 完成。原三個 AI 端點在本機建置後回 404，�
 
 ## P21 功能與權限盤點
 
-已逐項核對 [MCP 工具定義](../../src/lib/mcp/tools.ts)（48 項工具）、[OAuth 權限清單](../../src/lib/mcp/access.ts)（36 項可選權限與 `trips:read`）、[Web 權限編輯器](../../src/lib/mcp/permissions.ts)（10 項功能與 10 項額外選項）、OAuth 同意頁與繁中／簡中／英／日四語系文案。每項可選權限皆有標籤及控制項，有前置條件的權限須一併授予所需權限。建立旅行屬帳號層級授權，不要求使用者已是其他旅行的管理員。既有旅行的管理操作則逐趟檢查本人角色。
+已逐項核對 [MCP 工具定義](../../src/lib/mcp/tools.ts)（49 項工具）、[OAuth 權限清單](../../src/lib/mcp/access.ts)（37 項可選權限與 `trips:read`）、[Web 權限編輯器](../../src/lib/mcp/permissions.ts)（10 項功能與 10 項額外選項）、OAuth 同意頁與繁中／簡中／英／日四語系文案。每項可選權限皆有標籤及控制項，有前置條件的權限須一併授予所需權限。建立旅行屬帳號層級授權，不要求使用者已是其他旅行的管理員。既有旅行的管理操作則逐趟檢查本人角色。
 
 [權限盤點測試](../../src/__tests__/mcpPermissionAudit.test.ts)逐一比對[工具契約](#工具契約)的工具名稱與程式註記，並透過 OAuth 和 MCP 路由驗證一般成員、舊連線、重新授權、降權與撤銷。[設定頁測試](../../src/__tests__/mcpConsent.test.tsx)驗證新增權限時保留既有勾選。舊連線不自動取得新權限。降權後，同一權杖只能使用保留的權限，失去必要權限的草稿無法查詢或套用。撤銷後整條連線失效。
 
@@ -661,6 +661,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `get_trip_settings` | `trip-settings:read`（限管理員） | 讀取旅行名稱、說明、起訖日期、目的地座標、基準幣別與版本 |
 | `propose_trip_create`、`create_trip` | `trip-create:draft`（直接寫入需 `trip-create:write`，僅全旅行授權） | 建立新旅行草稿或直接建立，由本人擔任管理員 |
 | `propose_trip_update`、`update_trip` | `trip-settings:read`、`trip-settings:draft`（直接寫入需 `trip-settings:write`，限管理員） | 提案或直接修改旅行名稱、說明、起訖日期與目的地座標 |
+| `search_itinerary_places` | `itinerary:read`、`itinerary:draft`、`itinerary:places:write`（限管理員） | 使用者主動指定單一公開地點時搜尋，選填 `city` 限定城市。回傳分店名稱、地址與短效選點 ID，不回傳座標 |
 | `get_itinerary` | `itinerary:read` | 指定旅行與日期範圍讀取日和活動 ID、標題、時間、跨日、[交通預留](#活動前的交通預留)、[每日地區](#每日地區)、地點名稱與版本，排除日說明、備註、訂位碼原文與票券檔案。另行授權後可選[票券清單與確認碼狀態](#p28-行程票券與訂位確認碼)。可指定當地日期與時刻查[今日行程](#p27-今日行程預算與旅程回顧) |
 | `propose_itinerary` | `itinerary:read`、`itinerary:draft`（限管理員，含 `uploadIds` 另需 `itinerary:attach`） | 1–14 天，每日可追加活動或調整一個活動在原日的時間，逐日審核。追加活動可另行授權[填寫確認碼](#p28-行程票券與訂位確認碼) |
 | `update_itinerary` | 同上，另需 `itinerary:write` | 直接寫入，限 1 天，追加活動或調整一個活動在原日的時間 |
@@ -684,7 +685,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `propose_note`、`create_note`、`propose_note_update`、`update_note` | `notes:read`、`notes:draft`（直接寫入另需 `notes:write`） | 新增或修改文字及置頂狀態，保留照片附件與轉行程狀態 |
 | `get_draft_status` | 有任一有效的 `:draft` 權限就會列出工具。查詢時須具備該草稿所屬功能的 `:draft`、活動關聯所需的行程讀取、所需進階編輯、刪除或附件權限及對應角色 | 僅限本人同一助理連線。建立旅行只需草稿 ID，其餘須指定旅行與草稿 ID。回傳狀態及符合權限的[票券回執](#核對掛載與更換票券)，不含審核時改寫的內容 |
 
-上表合計 **48 項工具**：**18** 項提案工具（`readOnlyHint: false`、`destructiveHint: false`、`idempotentHint: true`）、**18** 項直接寫入工具（`readOnlyHint: false`、`destructiveHint: true`、`idempotentHint: true`）、**1** 項附件上傳工具（`readOnlyHint: false`、`destructiveHint: false`）與 **11** 項唯讀工具（`readOnlyHint: true`）。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
+上表合計 **49 項工具**，包含**18** 項提案工具（`readOnlyHint: false`、`destructiveHint: false`、`idempotentHint: true`）、**18** 項直接寫入工具（`readOnlyHint: false`、`destructiveHint: true`、`idempotentHint: true`）、**1** 項附件上傳工具（`readOnlyHint: false`、`destructiveHint: false`）與 **12** 項唯讀工具（`readOnlyHint: true`）。其中只有 `search_itinerary_places` 標為 `openWorldHint: true`，會呼叫外部地圖服務。助理無法自行核准草稿。若要從訂房郵件自動帶入活動，由助理另行取得郵件權限，只傳必要欄位。
 
 例如本人原有總額 50,000、住宿 20,000、餐費 6,000，僅調整餐費時，工具輸入可如下。
 

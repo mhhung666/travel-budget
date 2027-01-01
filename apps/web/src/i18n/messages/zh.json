@@ -354,6 +354,8 @@
       "refreshState": "重新整理狀態",
       "attachments": "可上傳附件",
       "attachExpenses": "允許上傳收據照片或 PDF 並關聯到支出",
+      "writePlaces": "允許助理在我要求時，把公開地點名稱與城市送至地圖服務搜尋，並按行程審核設定新增、替換或清除活動圖釘。",
+      "placePins": "搜尋及設定活動地點",
       "readCoordinates": "允許讀取每日地區的精確經緯度。未勾選仍能查看地名與地區層級。",
       "coordinates": "每日地區座標",
       "readTickets": "允許查看票券清單，包含代稱、檔案類型、大小與上傳時間，不提供檔案或下載連結",

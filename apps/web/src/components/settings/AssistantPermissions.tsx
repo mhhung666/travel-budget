@@ -163,6 +163,7 @@ export function PermissionFields({
                       'itinerary:delete',
                       'itinerary:attach',
                       'itinerary:places:read',
+                      'itinerary:places:write',
                       'itinerary:attachments:read',
                       'itinerary:attachments:remove',
                       'itinerary:confirmation:write',

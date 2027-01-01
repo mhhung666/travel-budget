@@ -194,6 +194,9 @@ export default async function Assistants() {
                             grant.allTripScopes!.includes('itinerary:places:read') &&
                             ' · ' + t('permissions.coordinates')}
                           {f.name === 'itinerary' &&
+                            grant.allTripScopes!.includes('itinerary:places:write') &&
+                            ' · ' + t('permissions.placePins')}
+                          {f.name === 'itinerary' &&
                             grant.allTripScopes!.includes('itinerary:attachments:read') &&
                             ' · ' + t('permissions.ticketList')}
                           {f.name === 'itinerary' &&

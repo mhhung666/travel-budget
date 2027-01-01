@@ -354,6 +354,8 @@
       "refreshState": "Refresh status",
       "attachments": "Attachments",
       "attachExpenses": "Allow uploading receipt photos or PDFs and attaching them to expenses",
+      "writePlaces": "Allow the assistant to send a public place name and city to the map service at my request and add, replace or clear activity pins under my itinerary review settings.",
+      "placePins": "Find and set activity places",
       "readCoordinates": "Allow exact latitude and longitude for day areas. Place names and regional details remain available without coordinates.",
       "coordinates": "Day area coordinates",
       "readTickets": "View ticket labels, file types, sizes and upload times. Files and download links stay private.",

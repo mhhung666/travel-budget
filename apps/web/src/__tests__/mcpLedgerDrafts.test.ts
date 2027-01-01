@@ -61,6 +61,7 @@ const previousScopes = tripScopes.filter(
     !s.startsWith('checklists:') &&
     !s.startsWith('notes:') &&
     !s.startsWith('itinerary:attachments:') &&
+    s !== 'itinerary:places:write' &&
     s !== 'itinerary:confirmation:write'
 );
 const grant: OAuthGrant = {
