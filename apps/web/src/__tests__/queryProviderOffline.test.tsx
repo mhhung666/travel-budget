@@ -390,6 +390,27 @@ describe('QueryProvider offline startup', () => {
     }
   );
 
+  it('revalidates both map layers after a rapid reload without discarding offline pins', async () => {
+    const snapshot = new QueryClient();
+    const picks = [{ placeReview: 'unresolved', lat: 22.28, lon: 114.175 }];
+    snapshot.setQueryData(tripKeys.visitedPlacesFor(2026, '2026-05-03'), picks);
+    snapshot.setQueryData(tripKeys.visitedPlacesFor(null, '2026-05-03'), picks);
+    snapshot.setQueryData([...tripKeys.mapPhotos, 'all'], picks);
+    storage.set(
+      persistKey,
+      JSON.stringify({
+        timestamp: Date.now(),
+        buster: PERSIST_BUSTER,
+        clientState: dehydrate(snapshot),
+      })
+    );
+    const restored = await createQueryPersister(scope).restoreClient();
+    expect(restored?.clientState.queries).toHaveLength(3);
+    for (const query of restored!.clientState.queries)
+      expect(query.state).toMatchObject({ data: picks, isInvalidated: true });
+    snapshot.clear();
+  });
+
   it('keeps the offline itinerary but revalidates a fresh disk snapshot on reload', async () => {
     const snapshot = new QueryClient();
     const key = tripKeys.itinerary('trip');
