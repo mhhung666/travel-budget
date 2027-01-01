@@ -37,6 +37,16 @@ export function passageOf(record: Observation) {
   return record.passage ?? (record.place.type === 'airport' ? 'flight' : undefined);
 }
 
+// A city used only as a return-flight endpoint remains on the route. An
+// explicitly selected airport day still has its own itinerary-day weight.
+export function isArrivalDay(record: Observation) {
+  return record.source === 'day' && record.passage === 'flight' && record.place.type !== 'airport';
+}
+
+function isDatedDay(record: Observation): record is Observation & { dayNumber: number } {
+  return record.source === 'day' && Number.isInteger(record.dayNumber) && record.dayNumber! > 0;
+}
+
 /** Count a trip once at the displayed level. A real visit takes precedence
  * over a connection, and a connection over other flight-only evidence. */
 export function tripKinds(records: Observation[]) {
@@ -104,17 +114,18 @@ export interface FootprintScope {
 export function tripLegs(pins: FootprintPin[], tripId: string) {
   if (!tripId) return [];
   const stops = pins
-    .flatMap((pin) =>
-      pin.stays
-        .filter((stay) => stay.tripId === tripId)
-        .map((stay) => ({ key: pin.key, lat: pin.lat, lon: pin.lon, stay }))
+    .flatMap(({ key, lat, lon, records }) =>
+      records
+        .filter(isDatedDay)
+        .filter((r) => r.tripId === tripId)
+        .map(({ dayNumber, place }) => ({ key, lat, lon, dayNumber, place }))
     )
-    .sort((a, b) => a.stay.start - b.stay.start);
+    .sort((a, b) => a.dayNumber - b.dayNumber);
   return stops.flatMap((to, index) => {
     const from = stops[index - 1];
     // Never bridge a missing, unconfirmed, or filtered-out day. Route lines
     // are schematic and terminate at the same anchors as the visible pins.
-    return from && from.key !== to.key && from.stay.end + 1 === to.stay.start ? [{ from, to }] : [];
+    return from && from.key !== to.key && from.dayNumber + 1 === to.dayNumber ? [{ from, to }] : [];
   });
 }
 export type TripLeg = ReturnType<typeof tripLegs>[number];
@@ -151,10 +162,11 @@ export function staySegments(records: Observation[]) {
   const stays: Stay[] = [];
   const primary = records.find((r) => r.source === 'destination');
   const days = records
-    .filter((r) => r.source === 'day' && Number.isInteger(r.dayNumber) && r.dayNumber! > 0)
-    .sort((a, b) => a.dayNumber! - b.dayNumber!);
+    .filter(isDatedDay)
+    .filter((r) => !isArrivalDay(r))
+    .sort((a, b) => a.dayNumber - b.dayNumber);
   for (const day of days) {
-    const n = day.dayNumber!;
+    const n = day.dayNumber;
     const last = stays.at(-1);
     const matches = day.lat === primary?.lat && day.lon === primary.lon;
     if (last && n <= last.end + 1) {

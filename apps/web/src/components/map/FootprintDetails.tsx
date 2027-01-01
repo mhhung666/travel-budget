@@ -8,6 +8,7 @@ import { ROUTES } from '@/constants/routes';
 import { mapYears } from '@/lib/mapYears';
 import {
   areaLabel,
+  isArrivalDay,
   label,
   passageOf,
   tripCounts,
@@ -131,7 +132,7 @@ export function FootprintDetails({
                     const kind = passageOf(stop);
                     if (
                       kind &&
-                      stop.source === 'activity' &&
+                      (stop.source === 'activity' || isArrivalDay(stop)) &&
                       stop.dayNumber &&
                       passages.get(stop.dayNumber) !== 'transfer'
                     ) {
@@ -218,6 +219,9 @@ export function FootprintDetails({
                             <span className="text-muted-foreground">
                               {t(kindMessage[r.place.type])}
                             </span>
+                          )}
+                          {isArrivalDay(r) && (
+                            <span className="text-muted-foreground">{t('flightPin')}</span>
                           )}
                         </li>
                       ))}

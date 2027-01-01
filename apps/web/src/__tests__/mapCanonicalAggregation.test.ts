@@ -302,14 +302,14 @@ it('links distinct regions only on adjacent days of a single selected trip', () 
   ];
   const single = footprints(trips, rows, { ...opts, tripId: 'a', sort: 'name' });
   const route = tripLegs(single.past.places, 'a');
-  expect(route.map((leg) => [leg.from.stay.end, leg.to.stay.start])).toEqual([
+  expect(route.map((leg) => [leg.from.dayNumber, leg.to.dayNumber])).toEqual([
     [3, 4],
     [4, 5],
     [5, 6],
     [6, 7],
     [7, 8],
   ]);
-  expect(route[0].to.stay.place.id).toBe('iata:BKK');
+  expect(route[0].to.place.id).toBe('iata:BKK');
   expect(tripLegs(single.past.places, '')).toEqual([]);
   expect(tripLegs(single.past.places, 'b')).toEqual([]);
   const th = footprints(trips, rows, { ...opts, region: 'TH', tripId: 'a' });
@@ -317,8 +317,42 @@ it('links distinct regions only on adjacent days of a single selected trip', () 
   expect(th.past.days).toBe(7);
   expect(th.past.review).toEqual([]);
   expect([...th.visitedCountries]).toEqual(['TH']);
-  expect(tripLegs(th.past.places, 'a').map((leg) => leg.from.stay.end)).toEqual([3, 4, 7]);
+  expect(tripLegs(th.past.places, 'a').map((leg) => leg.from.dayNumber)).toEqual([3, 4, 7]);
   expect(footprints(trips, rows, { ...opts, region: 'MO' }).past.trips).toEqual([]);
+});
+
+it('retains a flight home on the route without adding a city, stay, heat or revisit', () => {
+  const city = spot('臺中市', 24.15, 120.67, 'TW');
+  const macau = spot('澳門', 22.19, 113.54, 'MO');
+  const home = visits(city, [5]);
+  home.records[0].passage = 'flight';
+  const trips = [trip('a', null), trip('b', city, '2024-01-01')];
+  const rows = [visits(macau, [4]), home];
+  const single = footprints(trips, rows, { ...opts, tripId: 'a' });
+  expect(single.past).toMatchObject({ days: 1, cities: 1, stays: 1 });
+  expect([...single.visitedCountries]).toEqual(['MO']);
+  expect(single.past.places.find((p) => p.countryCode === 'TW')).toMatchObject({
+    tripIds: [],
+    weight: 0,
+    stays: [],
+  });
+  expect(tripLegs(single.past.places, 'a')).toMatchObject([
+    {
+      from: { dayNumber: 4, place: { countryCode: 'MO' } },
+      to: { dayNumber: 5, place: { countryCode: 'TW' } },
+    },
+  ]);
+  const all = footprints(trips, rows, opts);
+  const pin = all.past.places.find((p) => p.countryCode === 'TW')!;
+  expect(pin).toMatchObject({ tripIds: ['b'], recent: '2024-01-01', weight: 0 });
+  expect(tripCounts([pin])).toEqual({ visit: 1, transfer: 0, flight: 1 });
+  const alsoStayed = footprints(trips, [...rows, visits(city, [1])], opts);
+  expect(tripCounts(alsoStayed.past.places.filter((p) => p.countryCode === 'TW'))).toEqual({
+    visit: 2,
+    transfer: 0,
+    flight: 0,
+  });
+  expect(alsoStayed.past).toMatchObject({ days: 2, stays: 2 });
 });
 
 it('uses the last actual visit for the pin, region and revisit multiplier even after a connection', () => {

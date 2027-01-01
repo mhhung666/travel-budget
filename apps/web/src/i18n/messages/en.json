@@ -2758,7 +2758,7 @@
     "unnamed": "Unnamed place",
     "mainDestination": "Main destination",
     "placeDays": "{count, plural, one {Day {days}} other {Days {days}}}",
-    "placeCountHint": "Each trip counts once, even without a location. Cities use unique place IDs. Consecutive days at one place on a trip form a stay. Only confirmed daily areas add days. Destinations and activities add none.",
+    "placeCountHint": "Each trip counts once, even without a location. Cities use unique place IDs. When a search finds only activities, each place counts once across all days and trips. Consecutive days at one place on a trip form a stay. Only confirmed daily areas add days. Destinations and activities add none. A city where you only landed on your return flight stays on the route without adding a day.",
     "tripDatesAll": "All travel dates, including unscheduled trips.",
     "tripDatesYear": "Includes trips with at least one travel day in {year}.",
     "nearby": "{count} nearby places",

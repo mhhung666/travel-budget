@@ -2,6 +2,7 @@ import airportRows from '../../public/data/airports.json';
 
 export interface AirportCatalogPoint {
   iata: string;
+  city?: string;
   lat: number;
   lon: number;
   countryCode?: string;
@@ -12,6 +13,7 @@ const airports = new Map(
     airport.iata,
     {
       iata: airport.iata,
+      city: airport.city || undefined,
       lat: airport.lat,
       lon: airport.lon,
       countryCode: airport.country || undefined,

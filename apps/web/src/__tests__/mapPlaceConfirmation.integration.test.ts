@@ -294,6 +294,96 @@ describe.skipIf(!uri || !optIn)('member map confirmation', () => {
     ]);
   });
 
+  it('separates a flight home from a final-day city visit without changing the itinerary', async () => {
+    const taichung = {
+      name: '台中市',
+      display_name: '台中市',
+      lat: 24.15,
+      lon: 120.67,
+      country_code: 'TW',
+    };
+    const macau = {
+      name: '澳門',
+      display_name: '澳門',
+      lat: 22.19,
+      lon: 113.54,
+      country_code: 'MO',
+    };
+    const home = {
+      title: 'JX332 MFM → RMQ',
+      type: 'flight',
+      time: '19:30',
+      endTime: '21:10',
+      location: macau,
+    };
+    const last = new Types.ObjectId();
+    const days = db().collection('itinerarydays');
+    await db()
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { endDate: new Date('2023-01-05') } });
+    await days.insertMany([
+      { trip, dayNumber: 2, location: taichung, activities: [home] },
+      {
+        _id: last,
+        trip,
+        dayNumber: 5,
+        location: taichung,
+        activities: [
+          { type: 'accommodation', title: '退房', time: '14:00', location: macau },
+          { type: 'ground_transport', title: '接駁車', time: '17:00' },
+          home,
+        ],
+      },
+    ]);
+    const finalCity = async () =>
+      (await readVisitedPlaces(actor)).find((p) =>
+        p.records.some((r) => r.source === 'day' && r.dayNumber === 5)
+      );
+    const before = await days.findOne({ _id: last });
+    const result = await finalCity();
+    expect(result?.weight).toBe(1);
+    expect(result?.records.map((r) => [r.dayNumber, r.passage]).sort()).toEqual([
+      [2, undefined],
+      [5, 'flight'],
+    ]);
+    expect(await days.findOne({ _id: last })).toEqual(before);
+    expect(JSON.stringify(result)).not.toMatch(/JX332|MFM|RMQ|19:30|退房|接駁車/);
+
+    const ticket = { kind: 'flight', fields: { from: 'MFM', to: 'RMQ' } };
+    const arrival = { title: '返程', ticketDetails: ticket, time: '19:30', endTime: '21:10' };
+    const classify = async (activities: object[]) => {
+      await days.updateOne({ _id: last }, { $set: { activities } });
+      const record = (await finalCity())?.records.find(
+        (r) => r.source === 'day' && r.dayNumber === 5
+      );
+      expect(record).toBeDefined();
+      return record?.passage;
+    };
+    expect(await classify([arrival])).toBe('flight');
+    expect(await classify([{ title: 'BKK → HKG' }, { title: 'HKG → RMQ' }])).toBe('flight');
+    expect(await classify([home, { type: 'food', title: '晚餐', time: '22:00' }])).toBeUndefined();
+    expect(await classify([home, { type: 'food', title: '晚餐' }])).toBeUndefined();
+    expect(
+      await classify([home, { type: 'accommodation', location: taichung, title: '住宿' }])
+    ).toBeUndefined();
+    expect(await classify([{ ...home, endDayOffset: 1 }])).toBeUndefined();
+    expect(await classify([{ ...home, endTime: '01:00' }])).toBeUndefined();
+    expect(await classify([{ ...home, title: 'MFM → TPE' }])).toBeUndefined();
+    expect(await classify([{ ...home, title: 'RMQ → MFM' }])).toBeUndefined();
+    expect(await classify([{ ...home, title: '返程' }])).toBeUndefined();
+    expect(
+      await classify([
+        { ticketDetails: { ...ticket, fields: { ...ticket.fields, status: 'cancelled' } } },
+      ])
+    ).toBeUndefined();
+
+    // Both airports are close to Taipei, but only TSA is in the selected city.
+    const taipei = { ...taichung, name: '臺北市', display_name: '臺北市', lat: 25.06, lon: 121.55 };
+    await days.updateOne({ _id: last }, { $set: { location: taipei } });
+    expect(await classify([{ title: 'MFM → TPE' }])).toBeUndefined();
+    expect(await classify([{ title: 'HND → TSA' }])).toBe('flight');
+  });
+
   it('keeps district search terms on individual picks when one city ID is shared', async () => {
     const hk = resolveLocation({
       name: '香港',

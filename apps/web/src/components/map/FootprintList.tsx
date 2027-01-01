@@ -157,9 +157,9 @@ function Filters({
                   <p className="pb-2 text-muted-foreground">{t('routeHelp')}</p>
                   <ol className="space-y-1.5">
                     {legs.map(({ from, to }) => (
-                      <li key={from.stay.end}>
-                        {dayLabel(t, from.stay.end)} {label(from.stay.place, locale)} →{' '}
-                        {dayLabel(t, to.stay.start)} {label(to.stay.place, locale)}
+                      <li key={from.dayNumber}>
+                        {dayLabel(t, from.dayNumber)} {label(from.place, locale)} →{' '}
+                        {dayLabel(t, to.dayNumber)} {label(to.place, locale)}
                       </li>
                     ))}
                   </ol>

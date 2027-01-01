@@ -293,16 +293,48 @@ async function verifyPassages({ db, page, origin, pass }) {
     lon: 121.233,
     country_code: 'TW',
   };
-  const venue = {
-    ...hk,
-    name: '明寳石餐廳',
-    display_name: '明寳石餐廳, Wan Chai District, Hong Kong',
-    picker: { osm: 'node:10012', kind: 'restaurant' },
+  const meal = (name, id) => ({
+    type: 'food',
+    title: '用餐',
+    location: {
+      ...hk,
+      name,
+      display_name: name + ', Wan Chai District, Hong Kong',
+      picker: { osm: 'node:' + id, kind: 'restaurant' },
+    },
+  });
+  const repeat = meal('明寳石餐廳', 10012);
+  const macau = {
+    name: '澳門',
+    display_name: '澳門',
+    lat: 22.19,
+    lon: 113.54,
+    country_code: 'MO',
+  };
+  const taichung = {
+    name: '台中市',
+    display_name: '台中市',
+    lat: 24.15,
+    lon: 120.67,
+    country_code: 'TW',
   };
   const flight = (title, location) => ({ type: 'flight', title, location });
   const samples = [
-    ['一月港島', [[hk, { title: '晚餐', type: 'food', location: venue }], [hk]]],
-    ['三月港島', [[hk], [hk], [hk]]],
+    [
+      '一月港島',
+      [
+        [hk, repeat, meal('早餐店', 10015)],
+        [hk, meal('甜點店', 10016)],
+      ],
+    ],
+    [
+      '三月港島',
+      [
+        [hk, repeat],
+        [hk, meal('咖啡館', 10017)],
+        [hk, meal('茶樓', 10018)],
+      ],
+    ],
     [
       '曼谷轉機案例',
       [
@@ -339,6 +371,22 @@ async function verifyPassages({ db, page, origin, pass }) {
           flight('CX987 CTU → HKG'),
           { title: '轉機', location: hk },
           flight('CX402 HKG → TPE', hk),
+        ],
+      ],
+    ],
+    ['臺中小旅行', [[taichung]]],
+    [
+      '陽朔回程',
+      [
+        [null],
+        [null],
+        [null],
+        [macau],
+        [
+          taichung,
+          { type: 'accommodation', title: '退房', time: '14:00', location: macau },
+          { type: 'ground_transport', title: '接駁車', time: '17:00' },
+          { ...flight('JX332 MFM → RMQ', macau), time: '19:30', endTime: '21:10' },
         ],
       ],
     ],
@@ -393,7 +441,8 @@ async function verifyPassages({ db, page, origin, pass }) {
   const search = list.getByRole('searchbox');
   await search.fill('香港湾仔区');
   await list.getByText('包含 灣仔 · 明寶石餐廳').waitFor();
-  await list.getByRole('heading', { name: '已出發 1 趟 · 1 個地點' }).waitFor();
+  await list.getByRole('heading', { name: '已出發 2 趟 · 5 個地點' }).waitFor();
+  assert.equal(await list.locator('button[data-place]').count(), 1);
   assert.doesNotMatch(await list.innerText(), /0 城市|0 停留段|0 筆行程日/);
   await search.fill('Yuen Long District');
   await list.getByText(/地區目錄有「元朗」/).waitFor();
@@ -402,6 +451,19 @@ async function verifyPassages({ db, page, origin, pass }) {
   await list.getByText(/包含 寬窄巷子/).waitFor();
   await list.getByRole('heading', { name: '已出發 1 趟 · 1 個地點' }).waitFor();
   await search.clear();
+  const city = list.locator('button[data-place]').filter({ hasText: '臺中市' });
+  await city.tap();
+  assert.match(await city.innerText(), /1 趟 · 1 天 · 僅機場或航班 1 趟/);
+  await list.getByText('機場或航班 · 第 5 天', { exact: true }).waitFor();
+  await list.getByRole('link', { name: /陽朔回程/ }).waitFor();
+  await page
+    .locator('.atlas-pin[title="臺中市"] .atlas-label')
+    .filter({ hasText: /^臺中市$/ })
+    .waitFor();
+  assert.doesNotMatch(await list.innerText(), /重遊 · 共|JX332|RMQ/);
+  pass(
+    'Activity search counts venues across trips and a flight home retains its link without a revisit'
+  );
   const filter = list.getByRole('button', { name: /排序方式/ });
   await filter.tap();
   await list.getByLabel('地點類型', { exact: true }).selectOption('airports');
@@ -419,6 +481,13 @@ async function verifyPassages({ db, page, origin, pass }) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await list.getByText(/2024 · 機場$/).waitFor();
   await list.getByText('篩選中', { exact: true }).waitFor();
+  await list.getByRole('button', { name: '清除篩選' }).click();
+  await page.getByRole('button', { name: '地圖圖層' }).click();
+  await page.getByRole('menuitem', { name: /每日路線/ }).click();
+  await list.getByLabel('篩選旅行', { exact: true }).selectOption({ label: '2024 · 陽朔回程' });
+  await list.getByText('1 筆行程日', { exact: true }).waitFor();
+  await list.getByText('查看 1 段移動').click();
+  await list.getByText('第 4 天 澳門 → 第 5 天 臺中市').waitFor();
   pass(
     'Only local visits count as revisits, connections and airports retain links, and district aliases respect saved evidence'
   );

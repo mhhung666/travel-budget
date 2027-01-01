@@ -11,6 +11,7 @@ import {
   type Passage,
 } from './places/flightPassages';
 import { mapInYear } from '@/lib/mapYears';
+import { dayNumberForDate } from '@/lib/itineraryDayTarget';
 import { dateFromLocalDateKey, isPlannedTrip } from '@/lib/tripStatus';
 import type { MapStopDto, TravelMap } from '@travel-budget/contracts';
 import { validCoordinate } from '@travel-budget/companion';
@@ -58,14 +59,21 @@ type WebDay = {
   pins: (FlightEvidence & { source: VisitRecord['source']; point?: Location | null })[];
 };
 
-async function webPlaces(tripIds: Types.ObjectId[], plannedTripIds: Types.ObjectId[]) {
+async function webPlaces(trips: TripRow[], plannedTripIds: Types.ObjectId[]) {
+  // Days can be sparse. The last pin in the query is not necessarily the last trip day.
+  const finalDays = new Map<string, number>();
+  for (const trip of trips) {
+    const start = dateOnly(trip.startDate);
+    const end = dateOnly(trip.endDate);
+    if (start && end && end > start) finalDays.set(String(trip._id), dayNumberForDate(start, end));
+  }
   // Preserve positions for confirmation tokens, including unpinned activities.
   // Resolve each pick before grouping so two picks of one city can carry
   // different travel evidence, or be independently reconciled to districts.
   const days = await ItineraryDay.aggregate<WebDay>([
     {
       $match: {
-        trip: { $in: tripIds },
+        trip: { $in: trips.map((t) => t._id) },
         $or: [{ location: { $type: 'object' } }, { 'activities.location': { $type: 'object' } }],
       },
     },
@@ -94,10 +102,18 @@ async function webPlaces(tripIds: Types.ObjectId[], plannedTripIds: Types.Object
   const places: VisitedPlace[] = [];
   for (const day of days) {
     const tripId = String(day.trip);
-    const classify = dayPassages(day.pins);
-    for (const [position, { source, point }] of day.pins.entries()) {
-      if (!point || typeof point !== 'object' || Array.isArray(point)) continue;
-      const result = memberPlace(point);
+    const pins = day.pins.map((pin) => {
+      const { point } = pin;
+      const result =
+        point && typeof point === 'object' && !Array.isArray(point)
+          ? memberPlace(point)
+          : undefined;
+      return { ...pin, result };
+    });
+    const finalDay = finalDays.get(tripId);
+    const classify = dayPassages(pins, finalDay !== undefined && day.dayNumber === finalDay);
+    for (const [position, { source, point, result }] of pins.entries()) {
+      if (!point || !result) continue;
       const { lat, lon, name, names } = point;
       const passage = result.place && classify(position, result.place);
       const areaId = pickedAreaId(
@@ -112,7 +128,7 @@ async function webPlaces(tripIds: Types.ObjectId[], plannedTripIds: Types.Object
         name: typeof name === 'string' ? name : '',
         ...(names && result.placeReview !== 'invalid' ? { names } : {}),
         countryCode: result.place?.countryCode,
-        weight: source === 'day' ? 1 : 0,
+        weight: source === 'day' && (!passage || result.place?.type === 'airport') ? 1 : 0,
         records: [
           {
             tripId,
@@ -157,7 +173,6 @@ async function read(
   const selected = trips.filter((t) => mapInYear(t.startDate, t.endDate, year));
   if (selected.length === 0) return { trips: [], places: [], planned: new Set<string>() };
 
-  const tripIds = selected.map((t) => t._id);
   // 格式不合（或舊版前端沒帶）才退回伺服器時間。
   const now = (options.today && dateFromLocalDateKey(options.today)) || new Date();
   const plannedTripIds = selected
@@ -166,12 +181,12 @@ async function read(
 
   const planned = new Set(plannedTripIds.map(String));
   if (!byTrip)
-    return { trips: selected, planned, places: await webPlaces(tripIds, plannedTripIds) };
+    return { trips: selected, planned, places: await webPlaces(selected, plannedTripIds) };
 
   const rows = await ItineraryDay.aggregate<NativeRow>([
     {
       $match: {
-        trip: { $in: tripIds },
+        trip: { $in: selected.map((t) => t._id) },
         'location.lat': { $type: 'number' },
         'location.lon': { $type: 'number' },
       },

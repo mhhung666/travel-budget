@@ -15,6 +15,10 @@ export type FlightEvidence = {
   arrival?: string | null;
   endDayOffset?: number | null;
 };
+type DayPick = FlightEvidence & {
+  source: 'day' | 'activity';
+  result?: { place?: CanonicalPlace };
+};
 
 // Only extract two airport codes and flags from older activities. Neither the
 // title nor booking details belong in the member map aggregation result.
@@ -105,9 +109,44 @@ function atHub(place: CanonicalPlace, hub: Leg['to']) {
   );
 }
 
+// Only suppress a city explicitly corroborated by the last airport. Nearby
+// cities can share an airport, and a flight's own pin may be at the origin.
+function arrivalOnly(place: CanonicalPlace, last: Leg, pins: DayPick[], legs: (Leg | undefined)[]) {
+  const { to, evidence } = last;
+  if (evidence.endDayOffset || (place.level !== 'city' && place.level !== 'admin1')) return false;
+  // With no end date, a clock that goes backwards could mean an overnight flight.
+  if (
+    evidence.endDayOffset == null &&
+    evidence.arrival &&
+    evidence.departure &&
+    evidence.arrival < evidence.departure
+  )
+    return false;
+  // The airport catalogue can qualify a city with its district, e.g. Taichung (Qingshui).
+  const city = to.city?.split(' (')[0].trim().toLowerCase();
+  const name = place.names.en?.trim().toLowerCase();
+  if (!city || !atHub(place, to) || (name !== city && name !== city + ' city')) return false;
+
+  return pins.every((pin, i) => {
+    if (pin.source === 'day' || pin.cancelled || pin.transfer || legs[i]) return true;
+    const stop = pin.result?.place;
+    if (stop?.type === 'airport') return true;
+    if (pin.flight) return false; // An unknown onward leg makes the endpoint uncertain.
+    if (stop) return stop.id !== place.id && stop.city?.id !== place.id && !atHub(stop, to);
+    // Preserve an untimed or post-arrival activity even if it lacks a pin.
+    return !!(
+      !pin.endDayOffset &&
+      pin.departure &&
+      evidence.departure &&
+      pin.departure < evidence.departure &&
+      (!pin.arrival || pin.arrival <= evidence.departure)
+    );
+  });
+}
+
 /** One itinerary day only. Partners may lack a location. They can explain an
  * existing pin but must never manufacture a new one. */
-export function dayPassages(pins: FlightEvidence[]) {
+export function dayPassages(pins: DayPick[], finalDay: boolean) {
   const legs = pins.map(leg);
   const flights = legs.filter((l): l is Leg => !!l);
   const arrivals = new Set<Leg>(),
@@ -119,12 +158,18 @@ export function dayPassages(pins: FlightEvidence[]) {
       departures.add(outbound);
     }
   }
+  const endpoints = finalDay ? flights.filter((leg) => !arrivals.has(leg)) : [];
   return (position: number, place: CanonicalPlace): Passage | undefined => {
     const pin = pins[position];
     const current = legs[position];
     if (pin.cancelled) return 'flight';
+    if (
+      pin.source === 'day' &&
+      endpoints.length === 1 &&
+      arrivalOnly(place, endpoints[0], pins, legs)
+    )
+      return 'flight';
     // An airport chosen for the day may be the only pin on either leg.
-    // An explicit city day still counts as a local visit.
     if (current && (arrivals.has(current) || departures.has(current))) {
       if (arrivals.has(current) && atHub(place, current.to)) return 'transfer';
       if (departures.has(current) && atHub(place, current.from)) return 'transfer';
