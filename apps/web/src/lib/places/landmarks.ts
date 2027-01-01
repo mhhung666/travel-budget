@@ -30,7 +30,181 @@ function entry(
     cityId,
   };
 }
+// Only areas with an explicit representative point may be selected without
+// an existing trip pick. Never derive that point from the rejection bounds.
+function area([lat, lon]: [number, number], ...args: Parameters<typeof entry>) {
+  return { ...entry(...args), lat, lon };
+}
+export const dayAreas = [
+  area(
+    [22.465, 120.4383],
+    'tw:10013030',
+    'TW-PIF',
+    'town',
+    [120.416, 22.415, 120.54, 22.53],
+    ['東港鎮', '东港镇', 'Donggang Township', '東港鎮'],
+    ['東港', '东港', 'Donggang', 'Tungkang', 'Tungkang Township']
+  ),
+  area(
+    [22.44824, 120.47367],
+    'tw:dapeng-bay',
+    'TW-PIF',
+    'water',
+    [120.447, 22.419, 120.512, 22.474],
+    ['大鵬灣', '大鹏湾', 'Dapeng Bay', '大鵬湾'],
+    ['大鵬灣潟湖', '大鹏湾潟湖', 'Dapeng Bay Lagoon', 'Ta-peng Bay']
+  ),
+  area(
+    [37.656, 140.09],
+    'jp:urabandai',
+    'JP-07',
+    'district',
+    [139.98, 37.61, 140.16, 37.76],
+    ['裏磐梯', '里磐梯', 'Urabandai', '裏磐梯'],
+    [
+      '裡磐梯',
+      '裏磐梯高原',
+      '里磐梯高原',
+      '裡磐梯高原',
+      '裏磐梯地区',
+      'Urabandai Highlands',
+      'Ura-Bandai',
+      'うらばんだい',
+    ]
+  ),
+  area(
+    [37.6557, 139.9374],
+    'jp:07402',
+    'JP-07',
+    'town',
+    [139.9, 37.6, 140.17, 37.81],
+    ['北鹽原村', '北盐原村', 'Kitashiobara Village', '北塩原村'],
+    ['北鹽原', '北盐原', '北塩原', 'Kitashiobara', 'Kitashiobara-mura', 'きたしおばらむら']
+  ),
+  area(
+    [34.8867, 136.8324],
+    'jp:23216',
+    'JP-23',
+    'city',
+    [136.78, 34.81, 136.93, 35],
+    ['常滑市', '常滑市', 'Tokoname', '常滑市']
+  ),
+  area(
+    [35.51, 139.87],
+    'jp:tokyo-bay',
+    'JP',
+    'water',
+    [139.55, 35.1, 140.14, 35.71],
+    ['東京灣', '东京湾', 'Tokyo Bay', '東京湾']
+  ),
+  area(
+    [36.698, 137.862],
+    'jp:20485',
+    'JP-20',
+    'town',
+    [137.66, 36.58, 137.97, 36.86],
+    ['白馬村', '白马村', 'Hakuba', '白馬村'],
+    ['Hakuba Village']
+  ),
+  area(
+    [36.503, 137.852],
+    'jp:20212',
+    'JP-20',
+    'city',
+    [137.45, 36.35, 138.04, 36.67],
+    ['大町市', '大町市', 'Omachi', '大町市'],
+    ['Ōmachi', 'Omachi City']
+  ),
+  area(
+    [35.4601, 138.8479],
+    'jp:19424',
+    'JP-19',
+    'town',
+    [138.78, 35.4, 138.93, 35.53],
+    ['忍野村', '忍野村', 'Oshino', '忍野村'],
+    ['Oshino Village']
+  ),
+  area(
+    [35.4973, 138.7549],
+    'jp:19430',
+    'JP-19',
+    'town',
+    [138.53, 35.32, 138.84, 35.59],
+    ['富士河口湖町', '富士河口湖町', 'Fujikawaguchiko', '富士河口湖町'],
+    ['Fujikawaguchiko Town']
+  ),
+  area(
+    [35.4053, 133.8636],
+    'jp:31364',
+    'JP-31',
+    'town',
+    [133.76, 35.2, 134.08, 35.47],
+    ['三朝町', '三朝町', 'Misasa', '三朝町'],
+    ['Misasa Town']
+  ),
+  area(
+    [34.5737, 135.4831],
+    'jp:27140',
+    'JP-27',
+    'city',
+    [135.39, 34.41, 135.61, 34.64],
+    ['堺市', '堺市', 'Sakai', '堺市'],
+    ['Sakai City']
+  ),
+  area(
+    [24.78, 110.49],
+    'cn:450321',
+    'CN-GX',
+    'district',
+    [110.17, 24.62, 110.76, 25.1],
+    ['陽朔縣', '阳朔县', 'Yangshuo County', '陽朔県'],
+    ['陽朔', '阳朔', 'Yangshuo'],
+    'ne:1159150821'
+  ),
+  area(
+    [22.385, 114.19],
+    'hk:sha-tin',
+    'HK',
+    'district',
+    [114.15, 22.35, 114.27, 22.45],
+    ['沙田', '沙田', 'Sha Tin', '沙田'],
+    ['沙田區', '沙田区', 'Sha Tin District', 'Shatin', 'Shatin District'],
+    'ne:1159151629'
+  ),
+  area(
+    [22.278, 114.175],
+    'hk:wan-chai',
+    'HK',
+    'district',
+    [114.15, 22.25, 114.22, 22.3],
+    ['灣仔', '湾仔', 'Wan Chai', '湾仔'],
+    ['灣仔區', '湾仔区', 'Wan Chai District', 'Wanchai'],
+    'ne:1159151629'
+  ),
+  area(
+    [22.44, 114.02],
+    'hk:yuen-long',
+    'HK',
+    'district',
+    [113.93, 22.34, 114.13, 22.53],
+    ['元朗', '元朗', 'Yuen Long', '元朗'],
+    ['元朗區', '元朗区', 'Yuen Long District'],
+    'ne:1159151629'
+  ),
+  area(
+    [22.16, 113.55],
+    'mo:taipa',
+    'MO',
+    'district',
+    [113.52, 22.135, 113.6, 22.18],
+    ['氹仔', '氹仔', 'Taipa', 'タイパ'],
+    ['凼仔', 'Ilha da Taipa'],
+    'ne:1159149085'
+  ),
+];
+
 export const landmarks = [
+  ...dayAreas,
   entry(
     'iata:CTU',
     'CN-SC',
@@ -99,13 +273,6 @@ export const landmarks = [
     'ne:1159151629'
   ),
   entry(
-    'jp:23216',
-    'JP-23',
-    'city',
-    [136.78, 34.81, 136.93, 35],
-    ['常滑市', '常滑市', 'Tokoname', '常滑市']
-  ),
-  entry(
     'iata:NGO',
     'JP-23',
     'airport',
@@ -115,97 +282,6 @@ export const landmarks = [
     'jp:23216'
   ),
   entry(
-    'jp:tokyo-bay',
-    'JP',
-    'water',
-    [139.55, 35.1, 140.14, 35.71],
-    ['東京灣', '东京湾', 'Tokyo Bay', '東京湾']
-  ),
-  entry(
-    'jp:20485',
-    'JP-20',
-    'town',
-    [137.66, 36.58, 137.97, 36.86],
-    ['白馬村', '白马村', 'Hakuba', '白馬村'],
-    ['Hakuba Village']
-  ),
-  entry(
-    'jp:20212',
-    'JP-20',
-    'city',
-    [137.45, 36.35, 138.04, 36.67],
-    ['大町市', '大町市', 'Omachi', '大町市'],
-    ['Ōmachi', 'Omachi City']
-  ),
-  entry(
-    'jp:19424',
-    'JP-19',
-    'town',
-    [138.78, 35.4, 138.93, 35.53],
-    ['忍野村', '忍野村', 'Oshino', '忍野村'],
-    ['Oshino Village']
-  ),
-  entry(
-    'jp:19430',
-    'JP-19',
-    'town',
-    [138.53, 35.32, 138.84, 35.59],
-    ['富士河口湖町', '富士河口湖町', 'Fujikawaguchiko', '富士河口湖町'],
-    ['Fujikawaguchiko Town']
-  ),
-  entry(
-    'jp:31364',
-    'JP-31',
-    'town',
-    [133.76, 35.2, 134.08, 35.47],
-    ['三朝町', '三朝町', 'Misasa', '三朝町'],
-    ['Misasa Town']
-  ),
-  entry(
-    'jp:27140',
-    'JP-27',
-    'city',
-    [135.39, 34.41, 135.61, 34.64],
-    ['堺市', '堺市', 'Sakai', '堺市'],
-    ['Sakai City']
-  ),
-  entry(
-    'cn:450321',
-    'CN-GX',
-    'district',
-    [110.17, 24.62, 110.76, 25.1],
-    ['陽朔縣', '阳朔县', 'Yangshuo County', '陽朔県'],
-    ['陽朔', '阳朔', 'Yangshuo'],
-    'ne:1159150821'
-  ),
-  entry(
-    'hk:sha-tin',
-    'HK',
-    'district',
-    [114.15, 22.35, 114.27, 22.45],
-    ['沙田', '沙田', 'Sha Tin', '沙田'],
-    ['沙田區', '沙田区', 'Sha Tin District', 'Shatin', 'Shatin District'],
-    'ne:1159151629'
-  ),
-  entry(
-    'hk:wan-chai',
-    'HK',
-    'district',
-    [114.15, 22.25, 114.22, 22.3],
-    ['灣仔', '湾仔', 'Wan Chai', '湾仔'],
-    ['灣仔區', '湾仔区', 'Wan Chai District', 'Wanchai'],
-    'ne:1159151629'
-  ),
-  entry(
-    'hk:yuen-long',
-    'HK',
-    'district',
-    [113.93, 22.34, 114.13, 22.53],
-    ['元朗', '元朗', 'Yuen Long', '元朗'],
-    ['元朗區', '元朗区', 'Yuen Long District'],
-    'ne:1159151629'
-  ),
-  entry(
     'hk:sha-tin-racecourse',
     'HK',
     'attraction',
@@ -213,14 +289,5 @@ export const landmarks = [
     ['沙田馬場', '沙田马场', 'Sha Tin Racecourse', '沙田競馬場'],
     ['Shatin Racecourse', '沙田賽馬場'],
     'ne:1159151629'
-  ),
-  entry(
-    'mo:taipa',
-    'MO',
-    'district',
-    [113.52, 22.135, 113.6, 22.18],
-    ['氹仔', '氹仔', 'Taipa', 'タイパ'],
-    ['凼仔', 'Ilha da Taipa'],
-    'ne:1159149085'
   ),
 ];

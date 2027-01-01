@@ -1,9 +1,13 @@
-import { regionalCities, otherCities, type GazetteerCity } from '@/lib/places/gazetteer';
+import {
+  catalogueLocation,
+  dayPlaceLimit,
+  daySearchKey,
+  searchDayCatalogue,
+} from '@/lib/places/dayCatalogue';
 import { resolveLocation, storedPlaceMetadata } from '@/lib/places/resolve';
 import type { CanonicalPlace, Location, PlaceRef } from '@/types/common/location';
 import type { LeanDay } from '@/lib/itineraryRead';
 
-const cities = [...regionalCities, ...otherCities];
 type CalendarLocation = Pick<LeanDay, 'dayNumber' | 'location' | 'activities'>;
 export const namedPlace = (ref: PlaceRef) => ({ id: ref.id, name: ref.name });
 
@@ -30,51 +34,45 @@ export function itineraryPlace(place?: CanonicalPlace, coordinates = false) {
 
 // The optional lookup uses the checked-in gazetteer. Queries and trip data
 // never leave the server. Do not turn arbitrary IDs or text into coordinates.
-const normalize = (text: string) =>
-  text.normalize('NFKC').trim().toLowerCase().replaceAll('台', '臺');
-function cityLocation(city: GazetteerCity) {
-  const { names, lat, lon, code } = city;
-  const location = resolveLocation({
-    names,
-    name: names.zh,
-    display_name: [names.zh, city.admin1?.name].filter(Boolean).join(', '),
-    lat,
-    lon,
-    country_code: code,
-  });
-  return location?.place?.id === city.id ? location : undefined;
-}
 export function findItineraryPlaces(
   query: string,
   calendar: CalendarLocation[] = [],
   destination?: Location | null
 ) {
-  const term = normalize(query);
-  const matches = new Map<string, NonNullable<ReturnType<typeof itineraryPlace>>>();
+  const term = daySearchKey(query);
+  if (!term) return [];
+  const exact = new Map<string, CanonicalPlace>();
+  const partial = new Map<string, CanonicalPlace>();
+  const add = (place: CanonicalPlace, isExact: boolean) => {
+    if (exact.has(place.id) || exact.size === dayPlaceLimit) return;
+    if (isExact) {
+      exact.set(place.id, partial.get(place.id) ?? place);
+      partial.delete(place.id);
+    } else if (partial.size < dayPlaceLimit && !partial.has(place.id)) {
+      partial.set(place.id, place);
+    }
+  };
   // Only the destination and visible days participate, including confirmed
   // local pins and airports. Never search addresses or expose coordinates.
   const include = (place?: CanonicalPlace) => {
-    if (!place || matches.size === 8 || matches.has(place.id)) return;
-    if (
-      ![place.name, ...Object.values(place.names)].some(
-        (name) => name && normalize(name).includes(term)
-      ) &&
-      !(place.id.startsWith('iata:') && normalize(place.id.slice(5)) === term)
-    )
-      return;
-    matches.set(place.id, itineraryPlace(place)!);
+    if (!place || exact.size === dayPlaceLimit) return;
+    const names = [place.name, ...Object.values(place.names)].filter(Boolean).map(daySearchKey);
+    const iata = place.id.startsWith('iata:') && daySearchKey(place.id.slice(5)) === term;
+    if (iata || names.includes(term)) add(place, true);
+    else if (names.some((name) => name.includes(term))) add(place, false);
   };
   include(savedPlace(destination));
   for (const day of calendar) {
     include(savedPlace(day.location));
     for (const a of day.activities ?? []) include(savedPlace(a.location));
   }
-  for (const city of cities) {
-    if (!Object.values(city.names).some((name) => normalize(name).includes(term))) continue;
-    include(cityLocation(city)?.place);
-    if (matches.size === 8) break;
-  }
-  return [...matches.values()];
+  // A full area name or alias should not be crowded out by eight activities
+  // containing it. Keep the existing trip pick ahead of its catalogue alias.
+  for (const { location, exact: fullName } of searchDayCatalogue(query))
+    add(location.place, fullName);
+  return [...exact.values(), ...partial.values()]
+    .slice(0, dayPlaceLimit)
+    .map((place) => itineraryPlace(place)!);
 }
 
 /** Resolve against one authorized trip. Prefer its actual picks to a gazetteer
@@ -93,12 +91,7 @@ export function tripPlaceLookup(calendar: CalendarLocation[], destination?: Loca
   const sorted = [...calendar].sort((a, b) => a.dayNumber - b.dayNumber);
   for (const day of sorted) add(day.location);
   for (const day of sorted) for (const activity of day.activities ?? []) add(activity.location);
-  return (id: string) => {
-    const saved = places.get(id);
-    if (saved) return saved;
-    const city = cities.find((c) => c.id === id);
-    return city && cityLocation(city);
-  };
+  return (id: string) => places.get(id) ?? catalogueLocation(id);
 }
 
 export function dayAreaLabel(location?: Location | null) {

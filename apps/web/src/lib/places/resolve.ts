@@ -14,7 +14,7 @@ import type {
 } from '../../types/common/location.ts';
 import { bangkok, closeToCity } from './cityAreas.ts';
 import { pickerFields } from './labels.ts';
-import { landmarks } from './landmarks.ts';
+import { dayAreas, landmarks } from './landmarks.ts';
 import { regionAt, regionIndex } from './regions.ts';
 
 type Candidate = PlaceRef & {
@@ -406,7 +406,9 @@ export function placeMetadata(point: Location): Resolution {
       (!kind ||
         kind === c.type ||
         ((kind === 'town' || kind === 'district') && c.type === 'town') ||
-        (kind === 'poi' && level(c.type) === 'poi') ||
+        // "poi" as a level also covers hotels and restaurants. Only an
+        // unspecified picker kind can inherit the landmark's narrower type.
+        (picker?.kind === 'poi' && level(c.type) === 'poi') ||
         (kind === 'country' && sar(c.region)) ||
         (c.id === bangkok.city && kind === 'admin1') ||
         (sar(c.region) && c.type === 'city' && kind === 'admin1') ||
@@ -556,11 +558,21 @@ export function storedPlaceMetadata(point: Location): Resolution {
     // Only recheck those automatic results. A manual choice clears both markers.
     if ('placeBackfill' in point && point.placeBackfill && !('placeReconciliation' in point))
       return placeMetadata(point);
-    // Legacy addresses generated different geo IDs for different airport
-    // entrances. Upgrade only a verified catalogue match, never a manual pick.
-    if (saved.id.startsWith('geo:') && saved.type === 'airport') {
+    // Legacy addresses generated different geo IDs for different entrances.
+    // Only promote automatic picks of the same type and country, never a
+    // manually confirmed point or a venue with an area's name.
+    if (
+      saved.id.startsWith('geo:') &&
+      ['airport', 'town', 'district', 'water'].includes(saved.type)
+    ) {
       const updated = placeMetadata(point);
-      if (updated.place?.id.startsWith('iata:')) return updated;
+      const next = updated.place;
+      if (
+        next?.type === saved.type &&
+        next.countryCode === saved.countryCode &&
+        (next.id.startsWith('iata:') || dayAreas.some((area) => area.id === next.id))
+      )
+        return updated;
     }
     // Keep explicit confirmations and stable catalogue identities. Older OSM
     // objects and Bangkok's province-only selection may now match a landmark.

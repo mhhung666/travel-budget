@@ -1575,6 +1575,45 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect(await photos()).toEqual([null, pinned, gps]);
   });
 
+  it('uses qualified town, bay and district matches in day reviews and authorized edits', async () => {
+    await invoke(alice, 'update_itinerary', ticketAppend({}));
+    for (const [placeQuery, id, name, region] of [
+      ['東港', 'tw:10013030', '東港鎮', 'TW-PIF'],
+      ['Dapeng Bay', 'tw:dapeng-bay', '大鵬灣', 'TW-PIF'],
+      ['裡磐梯', 'jp:urabandai', '裏磐梯', 'JP-07'],
+      ['北塩原村', 'jp:07402', '北鹽原村', 'JP-07'],
+    ]) {
+      const result = await invoke(alice, 'get_itinerary', {
+        placeQuery,
+        includePlaceCoordinates: true,
+      });
+      const { placeMatches } = z
+        .object({ placeMatches: z.array(z.record(z.string(), z.unknown())) })
+        .parse(result);
+      const match = { id, name, admin1: { id: 'admin:' + region } };
+      expect(placeMatches).toMatchObject([match]);
+      expect(JSON.stringify(placeMatches)).not.toMatch(/"(lat|lon|display_name|picker)":/);
+      const [before] = await webDays();
+      const edit = areaEdit(before, { id: placeMatches[0].id });
+      if (id === 'tw:10013030') {
+        const { review, decide } = await ticketReview(edit);
+        expect(review?.days[0].proposal).toMatchObject({
+          areas: [{ before: null, after: 'TW · 屏東縣 · 東港鎮', target: match }],
+        });
+        expect(await webDays()).toEqual([before]);
+        expect(await decide()).toBe('applied');
+      } else {
+        expect(await invoke(alice, 'edit_itinerary', edit)).toMatchObject({ status: 'applied' });
+      }
+      const [after] = await webDays();
+      expect(after.location?.place).toMatchObject(match);
+      expect(after.activities).toEqual(before.activities);
+      const read = await invoke(alice, 'get_itinerary');
+      expect(read).toMatchObject({ days: [{ place: match }] });
+      expect(JSON.stringify(read)).not.toMatch(/"(lat|lon|display_name|picker)":/);
+    }
+  });
+
   it('can set a future day from a catalogue search but rejects raw coordinates, names and foreign pins', async () => {
     const matches = await invoke(alice, 'get_itinerary', { placeQuery: 'Bangkok' });
     const { id } = z
