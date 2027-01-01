@@ -1,7 +1,8 @@
 import { validCoordinate, type MapPlace } from '@travel-budget/companion';
 import { dateFromLocalDateKey, isPlannedTrip } from '../tripStatus';
 import { cityForArea } from './cityAreas';
-import { placeLabel as label, traditionalPlaceName } from './labels';
+import { placeLabel as label, placeSearchKey } from './labels';
+import { findArea, knownArea, pickedAreaId } from './areaSearch';
 import type { VisitedPlace, VisitRecord } from '../memberFootprints';
 import type { TripWithMembers } from '@/types';
 import type {
@@ -24,7 +25,7 @@ export type FootprintOptions = {
   region?: string;
   filter: PlaceFilter;
 };
-export type Observation = Pick<VisitRecord, 'passage'> & {
+export type Observation = Pick<VisitRecord, 'passage' | 'areaId'> & {
   tripId: string;
   source: 'day' | 'activity' | 'destination';
   dayNumber?: number;
@@ -56,7 +57,7 @@ export function tripCounts(pins: FootprintPin[]) {
   return counts;
 }
 
-export type ReviewItem = Pick<Observation, 'tripId' | 'dayNumber' | 'source'> & {
+export type ReviewItem = Pick<Observation, 'tripId' | 'dayNumber' | 'source' | 'areaId'> & {
   name: string;
   reason: PlaceReview;
   lat: number;
@@ -172,10 +173,12 @@ function collect(trips: TripWithMembers[], rows: VisitedPlace[]) {
   for (const trip of trips) {
     const p = trip.destination_location;
     if (!p) continue;
+    const areaId = pickedAreaId(p, p.place?.countryCode ?? p.reviewInfo?.countryCode);
     if (p.place && validCoordinate(p))
       records.push({
         tripId: trip.id,
         source: 'destination',
+        areaId,
         lat: p.lat,
         lon: p.lon,
         place: p.place,
@@ -185,6 +188,7 @@ function collect(trips: TripWithMembers[], rows: VisitedPlace[]) {
         tripId: trip.id,
         name: typeof p.name === 'string' ? p.name : '',
         source: 'destination',
+        areaId,
         lat: p.lat,
         lon: p.lon,
         target: 'destination',
@@ -222,16 +226,22 @@ function collect(trips: TripWithMembers[], rows: VisitedPlace[]) {
   return { records, review };
 }
 
-const searchable = (value: string) =>
-  traditionalPlaceName(value.normalize('NFKC').toLowerCase().replaceAll('台', '臺'));
-function matchesQuery(place: CanonicalPlace, query: string, options: FootprintOptions) {
-  if (!query) return true;
+export function areaLabel(record: Observation, locale: string) {
+  const area = knownArea(record.place.id) ?? knownArea(record.areaId);
+  if (!area || area.id === record.place.id) return;
+  const name = label(area, locale);
+  if (!placeSearchKey(label(record.place, locale)).includes(placeSearchKey(name))) return name;
+}
+
+function matchesQuery(place: CanonicalPlace, query: string, areaQuery?: string, areaId?: string) {
+  const area = knownArea(place.id) ?? knownArea(areaId);
   return (
-    [place, place.admin1, place.city].some(
+    (!!areaQuery && area?.id === areaQuery) ||
+    [place, place.admin1, place.city, area].some(
       (ref) =>
         ref &&
-        [ref.name, ...Object.values(ref.names)].some((n) => n && searchable(n).includes(query))
-    ) || searchable(regionLabel(place.countryCode, options.countries)).includes(query)
+        [ref.name, ...Object.values(ref.names)].some((n) => n && placeSearchKey(n).includes(query))
+    )
   );
 }
 export function footprintOrder(options: Pick<FootprintOptions, 'sort' | 'locale'>) {
@@ -263,9 +273,10 @@ function reviewGroups(
     let group = groups.get(key);
     if (!group) {
       const trip = lookup.get(item.tripId)!;
+      const name = label(item, options.locale);
       group = {
         key,
-        name: item.name,
+        name,
         tripId: item.tripId,
         items: [],
         weight: 0,
@@ -273,7 +284,7 @@ function reviewGroups(
         ...(validCoordinate(item) && {
           pin: {
             key,
-            name: item.name,
+            name,
             tripIds: [item.tripId],
             planned,
             lat: item.lat,
@@ -326,16 +337,21 @@ export function footprints(
   );
   const { records, review } = collect(trips, rows);
   const linked = new Set([...records, ...review].map((r) => r.tripId));
-  const query = searchable(options.search.trim());
+  const query = placeSearchKey(options.search.trim());
+  const areaQuery = findArea(query)?.id;
+  const regionMatches = (code?: string) =>
+    !!code && placeSearchKey(regionLabel(code, options.countries)).includes(query);
   const matchTrip = (id: string) => !options.tripId || id === options.tripId;
-  const named = (id: string) => searchable(lookup.get(id)!.name).includes(query);
+  const named = (id: string) => !query || placeSearchKey(lookup.get(id)!.name).includes(query);
   const conditions = options.filter !== 'all' || !!options.region || !!query;
   const chosen = records.filter(
     (r) =>
       matchTrip(r.tripId) &&
       (!options.region || options.region === r.place.countryCode) &&
       (options.filter === 'all' || kindFilter(r.place.type) === options.filter) &&
-      (named(r.tripId) || matchesQuery(r.place, query, options))
+      (named(r.tripId) ||
+        matchesQuery(r.place, query, areaQuery, r.areaId) ||
+        regionMatches(r.place.countryCode))
   );
   const pending = review.filter(
     (r) =>
@@ -343,10 +359,10 @@ export function footprints(
       (!options.region || options.region === r.info?.countryCode) &&
       (options.filter === 'all' || (r.info?.type && kindFilter(r.info.type) === options.filter)) &&
       (named(r.tripId) ||
-        searchable(r.name).includes(query) ||
-        r.info?.choices.some((choice) => matchesQuery(choice, query, options)) ||
-        (r.info?.countryCode &&
-          searchable(regionLabel(r.info.countryCode, options.countries)).includes(query)))
+        placeSearchKey(r.name).includes(query) ||
+        (!!areaQuery && r.areaId === areaQuery) ||
+        r.info?.choices.some((choice) => matchesQuery(choice, query, areaQuery)) ||
+        regionMatches(r.info?.countryCode))
   );
   const hits = new Set([...chosen, ...pending].map((r) => r.tripId));
   const scope = trips.filter(

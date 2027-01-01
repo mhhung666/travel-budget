@@ -7,6 +7,7 @@ import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { mapYears } from '@/lib/mapYears';
 import {
+  areaLabel,
   label,
   passageOf,
   tripCounts,
@@ -123,6 +124,7 @@ export function FootprintDetails({
                   const stays = pin.stays.filter(
                     (s) => s.place.id === p.id && s.tripId === trip.id
                   );
+                  const areas = new Set(stops.map((r) => areaLabel(r, locale)).filter(Boolean));
                   const activity = stops.some((r) => r.source === 'activity' && !passageOf(r));
                   const passages = new Map<number, 'transfer' | 'flight'>();
                   for (const stop of stops) {
@@ -148,6 +150,11 @@ export function FootprintDetails({
                         </span>
                       )}
                       <span className="flex flex-wrap gap-1 text-primary">
+                        {[...areas].map((name) => (
+                          <span key={name} className="font-medium">
+                            {name}
+                          </span>
+                        ))}
                         {primary && !stays.some((s) => s.primary) && (
                           <span>{t('mainDestination')}</span>
                         )}

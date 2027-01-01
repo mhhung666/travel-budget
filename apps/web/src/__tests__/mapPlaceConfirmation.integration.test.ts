@@ -223,6 +223,44 @@ describe.skipIf(!uri || !optIn)('member map confirmation', () => {
     );
   });
 
+  it('keeps district search terms on individual picks when one city ID is shared', async () => {
+    const hk = resolveLocation({
+      name: '香港',
+      country_code: 'HK',
+      lat: 22.278,
+      lon: 114.175,
+      display_name: '香港',
+    })!;
+    await db()
+      .collection('itinerarydays')
+      .updateOne(
+        { _id: day },
+        {
+          $set: {
+            location: hk,
+            activities: [
+              {
+                title: 'Hotel',
+                location: { ...hk, display_name: 'PRIVATE-PLACE, Wan Chai District, Hong Kong' },
+              },
+              { title: 'Other', location: { ...hk, display_name: 'PRIVATE-PLACE, 元朗區, 香港' } },
+              { title: 'Transfer', location: hk },
+            ],
+          },
+        }
+      );
+    const places = await readVisitedPlaces(actor);
+    expect(places).toHaveLength(1);
+    expect(places[0].records.map((r) => r.areaId)).toEqual([
+      undefined,
+      'hk:wan-chai',
+      undefined,
+      undefined,
+    ]);
+    expect(places[0].place?.id).toBe(hk.place?.id);
+    expect(JSON.stringify(places)).not.toMatch(/PRIVATE-PLACE|Wan Chai District|display_name/);
+  });
+
   it('confirms exactly the reviewed choices in one transaction and keeps coordinates and siblings', async () => {
     const input = await request();
     const result = await confirmMapPlaces({ ...input, tripId: 'maptests' });

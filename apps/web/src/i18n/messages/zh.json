@@ -737,7 +737,7 @@
       "hide": "隱藏{label}",
       "remaining": "再輸入 {count} 個字元就達到最低長度。",
       "lengthMet": "長度符合要求。請使用其他網站沒用過的密碼。",
-      "tooLong": "密碼太長，請縮短一些。上限約為 24 個中文字或 72 個英文字母，表情符號會占用更多空間。",
+      "tooLong": "密碼太長，請縮短一些。上限約為 24 個中文字或 72 個英文字母，表情符號會佔用更多空間。",
       "title": "修改密碼",
       "current": "目前密碼",
       "new": "新密碼",
@@ -1921,16 +1921,16 @@
       "sampleSize": "根據 {count} 筆支出",
       "howCalculated": "如何計算",
       "concentrationCalculation": "{amount} ÷ 旅程總額 {total} = {percentage}%，觸發門檻為 {threshold}%。",
-      "balancedCalculation": "最大分類占 {percentage}%，低於平均分布門檻 {threshold}%。",
+      "balancedCalculation": "最大分類佔 {percentage}%，低於平均分布門檻 {threshold}%。",
       "calculationDate": "計算日期：{date}",
-      "tagOverlapNote": "同一筆支出可有多個標籤，因此不同標籤占比不可相加。",
+      "tagOverlapNote": "同一筆支出可有多個標籤，因此不同標籤佔比不可相加。",
       "preTripNote": "目前為行前支出",
       "viewDetails": "查看相關明細",
       "viewingDetails": "正在查看",
       "viewDetailsLabel": "查看「{insight}」的相關支出明細",
       "single_expense_concentration": {
         "label": "單筆支出集中",
-        "title": "「{expense}」是{trip}最大單筆支出，占 {percentage}%"
+        "title": "「{expense}」是{trip}最大單筆支出，佔 {percentage}%"
       },
       "spending_day_concentration": {
         "label": "集中消費日",
@@ -1938,7 +1938,7 @@
       },
       "trip_category_concentration": {
         "label": "分類集中",
-        "title": "{trip}的{category}占總支出 {percentage}%"
+        "title": "{trip}的{category}佔總支出 {percentage}%"
       },
       "trip_tag_concentration": {
         "label": "標籤集中",
@@ -2610,7 +2610,7 @@
     "fitMap": "查看全部足跡",
     "mapCenter": "地圖中心",
     "mapWorld": "世界地圖",
-    "searchPlaces": "搜尋城市、省份或旅行",
+    "searchPlaces": "搜尋地點、區縣或旅行",
     "sortPlaces": "排序方式",
     "recent": "最近到訪",
     "days": "行程日最多",
@@ -2635,6 +2635,7 @@
     "reviewCount": "{count} 筆地點待確認",
     "reviewHint": "問號標出原座標。管理員可一次確認同趟旅行的多筆地點，相同選點會一起套用。確認前不計入城市、停留段與熱力。",
     "noResults": "找不到符合條件的地點",
+    "noAreaResults": "地區目錄有「{name}」，目前範圍內沒有符合的旅行地點。",
     "otherAreas": "其他地區",
     "showAllGroups": "全部展開",
     "hideAllGroups": "全部收合",

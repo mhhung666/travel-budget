@@ -17,6 +17,7 @@ import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { cn } from '@/lib/utils';
 import {
+  areaLabel,
   label,
   regionLabel,
   tripCounts,
@@ -27,6 +28,7 @@ import {
   type SortPlaces,
   type TripLeg,
 } from '@/lib/places/footprints';
+import { findArea } from '@/lib/places/areaSearch';
 import type { TripWithMembers } from '@/types';
 import { FootprintDetails, dayLabel, kindMessage, TripLink, tripPeriod } from './FootprintDetails';
 import { footprintRows, type FootprintRow } from './footprintRows';
@@ -352,6 +354,7 @@ export default function FootprintList(props: ListProps) {
       .join(' · ');
   }
   const filtered = hasFilters(filters);
+  const emptyArea = !trips.length && findArea(filters.search);
   const visitedRegions = groups.filter((row) => row.pins.some((pin) => pin.tripIds.length)).length;
   const passagesOnly = !!places.length && !visitedRegions;
   const showMatches = filters.filter !== 'all' || passagesOnly;
@@ -379,11 +382,15 @@ export default function FootprintList(props: ListProps) {
         : [
             ...new Set(
               pin.records
-                .map(({ place }) => label(place, locale))
-                .filter((name) => name !== pin.name)
+                .flatMap((r) => [areaLabel(r, locale), label(r.place, locale)])
+                .filter((name) => name && name !== pin.name)
             ),
           ];
     const showType = pin.level === 'poi' || pin.level === 'locality';
+    const areas =
+      filters.filter !== 'all' && !open
+        ? [...new Set(pin.records.map((r) => areaLabel(r, locale)).filter(Boolean))].join(' · ')
+        : '';
 
     return (
       <div key={pin.key} className="min-w-0">
@@ -428,6 +435,7 @@ export default function FootprintList(props: ListProps) {
             <span className="block text-xs leading-relaxed text-muted-foreground">
               {[
                 showType ? t(kindMessage[pin.records[0].place.type]) : null,
+                areas,
                 count(row),
                 pin.stays.length > 1 && t('stayCount', { count: pin.stays.length }),
               ]
@@ -620,7 +628,9 @@ export default function FootprintList(props: ListProps) {
       <div className="space-y-2">{groups.map((row) => renderRow(row, true))}</div>
       {!trips.length && (
         <p className="py-2 text-sm text-muted-foreground">
-          {t(filtered ? 'noResults' : 'noPlaces')}
+          {emptyArea
+            ? t('noAreaResults', { name: label(emptyArea, locale) })
+            : t(filtered ? 'noResults' : 'noPlaces')}
         </p>
       )}
       {!!review.length && (

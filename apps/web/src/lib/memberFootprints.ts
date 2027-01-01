@@ -3,6 +3,7 @@ import { dbConnect } from '@/lib/mongodb';
 import { Trip, ItineraryDay } from '@/models';
 import type { LocalizedNames, Location } from '@/types';
 import { memberPlace } from './places/project';
+import { pickedAreaId } from './places/areaSearch';
 import {
   dayPassages,
   flightProjection,
@@ -26,6 +27,7 @@ export interface VisitRecord {
   dayNumber: number;
   source: 'day' | 'activity';
   passage?: Passage;
+  areaId?: string;
   lat: number;
   lon: number;
 }
@@ -98,6 +100,10 @@ async function webPlaces(tripIds: Types.ObjectId[], plannedTripIds: Types.Object
       const result = memberPlace(point);
       const { lat, lon, name, names } = point;
       const passage = result.place && classify(position, result.place);
+      const areaId = pickedAreaId(
+        point,
+        result.place ? result.place.countryCode : result.reviewInfo.countryCode
+      );
       places.push({
         tripIds: [tripId],
         planned: day.planned,
@@ -108,7 +114,15 @@ async function webPlaces(tripIds: Types.ObjectId[], plannedTripIds: Types.Object
         countryCode: result.place?.countryCode,
         weight: source === 'day' ? 1 : 0,
         records: [
-          { tripId, source, dayNumber: day.dayNumber, lat, lon, ...(passage && { passage }) },
+          {
+            tripId,
+            source,
+            dayNumber: day.dayNumber,
+            lat,
+            lon,
+            ...(passage && { passage }),
+            ...(areaId && { areaId }),
+          },
         ],
         ...result,
         ...(result.placeReview && {

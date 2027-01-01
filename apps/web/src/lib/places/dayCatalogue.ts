@@ -1,17 +1,12 @@
 import type { Location, PlaceRef } from '@/types/common/location';
 import { regionalCities, otherCities } from './gazetteer';
 import { dayAreas } from './landmarks';
-import { traditionalPlaceName } from './labels';
+import { placeSearchKey as daySearchKey } from './labels';
 import { regionIndex } from './regions';
 import { resolveLocation } from './resolve';
 
 export const dayPlaceLimit = 8;
-export function daySearchKey(text: string) {
-  return traditionalPlaceName(text.normalize('NFKC').toLowerCase())
-    .replaceAll('台', '臺')
-    .replace(/[裡裏]/gu, '里')
-    .replace(/[\s,、()·-]+/gu, '');
-}
+export { daySearchKey };
 
 type Entry = Pick<Location, 'lat' | 'lon'> &
   Pick<PlaceRef, 'id' | 'names'> & {

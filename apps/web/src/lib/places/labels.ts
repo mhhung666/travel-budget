@@ -8,7 +8,7 @@ const variants = new Map<string, string>(
     '达達 农農 击擊 馆館 尔爾 顿頓 园園 双雙 机機 场場 际際 华華 广廣 饭飯 厅廳 湾灣 岛島 桥橋 观觀 车車 庙廟 体體 国國 门門 线線 楼樓 边邊 温溫 ' +
     '汤湯 济濟 奥奧 丽麗 马馬 风風 纪紀 艺藝 术術 乐樂 运運 东東 万萬 镇鎮 县縣 乌烏 庄莊 来來 兴興 红紅 统統 龙龍 莱萊 ' +
     '阳陽 结結 图圖 兰蘭 辉輝 区區 冈岡 长長 岭嶺 亚亞 开開 罗羅 贝貝 苏蘇 韦韋 鹏鵬 盐鹽 庆慶 铁鐵 轨軌 码碼 ' +
-    '头頭 购購 货貨 书書 宾賓 关關 历歷 览覽'
+    '头頭 购購 货貨 书書 宾賓 关關 历歷 览覽 宽寬 宝寶 寳寶 别別'
   )
     .split(' ')
     .map((pair) => [pair[0], pair[1]])
@@ -16,6 +16,15 @@ const variants = new Map<string, string>(
 const simplified = new RegExp('[' + [...variants.keys()].join('') + ']', 'gu');
 export function traditionalPlaceName(name: string) {
   return name.replace(simplified, (char) => variants.get(char)!);
+}
+
+// Shared with the daily area catalogue. Keep display spellings and stored
+// provider fields intact, including 台 in proper names.
+export function placeSearchKey(text: string) {
+  return traditionalPlaceName(text.normalize('NFKC').toLowerCase())
+    .replaceAll('台', '臺')
+    .replace(/[裡裏]/gu, '里')
+    .replace(/[\s,、()·-]+/gu, '');
 }
 
 export function placeLabel(ref: Pick<Location, 'name' | 'names'>, locale: string) {

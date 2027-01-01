@@ -410,3 +410,34 @@ it('labels airport results with airport and trip totals, even with collapsed fil
   await user.click(screen.getByRole('button', { name: '清除篩選' }));
   expect(screen.queryByText('篩選中')).toBeNull();
 });
+
+it('shows why a district matched a venue and explains a directory entry with no footprint', async () => {
+  const user = userEvent.setup();
+  const restaurant = resolveLocation({
+    name: '明寳石餐廳',
+    lat: 22.278,
+    lon: 114.175,
+    country_code: 'HK',
+    display_name: '明寳石餐廳, 灣仔區, 香港',
+    picker: { osm: 'way:801', kind: 'restaurant' },
+  })!;
+  visited.mockReturnValue({ data: [] });
+  render(map([{ ...trip, destination_location: restaurant }]));
+  const input = screen.getByRole('searchbox');
+  await user.type(input, 'Wan Chai District');
+  const row = screen.getByRole('button', { name: /香港.*包含 灣仔 · 明寶石餐廳/ });
+  await user.click(row);
+  expect(screen.getByText('灣仔')).toBeVisible();
+  expect(screen.getByText('明寶石餐廳')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /排序方式/ }));
+  await user.selectOptions(screen.getByLabelText('地點類型'), 'sights');
+  expect(screen.getByRole('button', { name: /明寶石餐廳.*灣仔/ })).toBeVisible();
+  await user.selectOptions(screen.getByLabelText('地點類型'), 'towns');
+  expect(screen.getByText('地區目錄有「灣仔」，目前範圍內沒有符合的旅行地點。')).toBeVisible();
+  expect(document.querySelector('[data-place]')).toBeNull();
+  await user.selectOptions(screen.getByLabelText('地點類型'), 'all');
+  await user.clear(input);
+  await user.type(input, '香港元朗区');
+  expect(screen.getByText('地區目錄有「元朗」，目前範圍內沒有符合的旅行地點。')).toBeVisible();
+  expect(document.querySelector('[data-place]')).toBeNull();
+});

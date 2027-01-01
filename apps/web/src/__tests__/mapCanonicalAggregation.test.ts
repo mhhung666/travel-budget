@@ -84,6 +84,10 @@ it('combines verified Shuangliu airport aliases without losing separate returns 
 });
 
 it.each([
+  ['宽窄巷子', '寬窄巷子', 'CN', 30.665, 104.055],
+  ['明寳石餐廳', '明寶石餐廳', 'HK', 22.278, 114.175],
+  ['明宝石餐厅', '明寶石餐廳', 'HK', 22.278, 114.175],
+  ['占卜館', '占卜館', 'HK', 22.278, 114.175],
   ['拉查达慕农拳击馆', '拉查達慕農拳擊館', 'TH', 13.76, 100.51],
   ['成都春熙路中心希尔顿花园酒店', '成都春熙路中心希爾頓花園酒店', 'CN', 30.65, 104.08],
 ] as const)(
@@ -383,4 +387,86 @@ it('counts departures separately across regions without masking a visit or a fut
     },
   ]);
   expect(model.plannedCountries.size).toBe(0);
+});
+
+it.each([
+  [
+    '沙田',
+    22.39,
+    114.19,
+    'hk:sha-tin',
+    ['香港沙田區', '沙田区', 'Shatin District', 'Sha Tin, Hong Kong'],
+  ],
+  [
+    '灣仔',
+    22.278,
+    114.175,
+    'hk:wan-chai',
+    ['湾仔区', '香港灣仔', '香港特別行政區灣仔區', 'Wan Chai District', 'Wanchai, Hong Kong'],
+  ],
+  [
+    '元朗',
+    22.44,
+    114.02,
+    'hk:yuen-long',
+    ['元朗區', '香港元朗区', 'Yuen-Long', 'Hong Kong Yuen Long District'],
+  ],
+] as const)(
+  'finds %s by district aliases and the original address without reclassifying venues',
+  (name, lat, lon, id, aliases) => {
+    const venue = resolveLocation({
+      name: 'Nice Café',
+      lat,
+      lon,
+      country_code: 'HK',
+      display_name: 'Nice Café, ' + aliases[0] + ', Hong Kong',
+      picker: { osm: 'node:2001', kind: 'cafe' },
+    })!;
+    const trips = [trip('a', venue), trip('b', null)];
+    const district = visits(spot(name, lat, lon, 'CN'), [2], 'b');
+    expect(district.place?.id).toBe(id);
+    for (const search of aliases) {
+      const options = { ...opts, search };
+      const { past } = footprints(trips, [district], options);
+      expect(past, search).toMatchObject({ days: 1, cities: 1, places: [{ tripIds: ['a', 'b'] }] });
+      const sights = footprints(trips, [district], { ...options, filter: 'sights' });
+      expect(sights.past.places, search).toMatchObject([
+        { name: 'Nice Café', tripIds: ['a'], records: [{ areaId: id, place: { type: 'poi' } }] },
+      ]);
+      expect(
+        footprints(trips, [district], { ...options, filter: 'towns' }).past.places
+      ).toMatchObject([{ name, tripIds: ['b'] }]);
+      expect(
+        footprints(trips, [district], { ...options, filter: 'airports' }).past.places
+      ).toHaveLength(0);
+    }
+  }
+);
+
+it('never adds a district from proximity, a partial street name, conflicting evidence or another record', () => {
+  const hk = spot('香港', 22.278, 114.175, 'HK');
+  for (const display_name of [
+    '香港',
+    '灣仔道, 香港',
+    '元朗區, 香港',
+    'Wan Chai, Yuen Long, Hong Kong',
+  ]) {
+    for (const search of ['香港灣仔區', 'Yuen Long']) {
+      expect(
+        footprints([trip('a', { ...hk, display_name })], [], { ...opts, search }).past.places
+      ).toHaveLength(0);
+    }
+  }
+  const samePlace = visits(hk, [1, 2]);
+  samePlace.records[1].areaId = 'hk:wan-chai';
+  expect(
+    footprints([trip('a', null)], [samePlace], { ...opts, search: '灣仔' }).past
+  ).toMatchObject({
+    days: 1,
+    places: [{ records: [{ dayNumber: 2 }], stays: [{ start: 2, end: 2 }] }],
+  });
+  const unknown = spot('宽窄巷子', 30.665, 104.055, 'CN');
+  const pending = footprints([trip('a', unknown)], [], { ...opts, search: '寬窄巷子' }).past;
+  expect(pending.reviewGroups).toMatchObject([{ name: '寬窄巷子', pin: { name: '寬窄巷子' } }]);
+  expect(pending.review[0].name).toBe('宽窄巷子');
 });
