@@ -7,6 +7,9 @@ import { placeSearchInput, prepareSearch, searchResults, type SearchResults } fr
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const publicEndpoint = 'https://nominatim.openstreetmap.org/search';
 const timeoutMs = 6500;
+// Cached places have already passed city filtering. Keep earlier false negatives
+// out of new searches while the TTL index retires the old entries.
+const resultCacheVersion = 2;
 type SearchState = {
   _id: string;
   expiresAt: Date;
@@ -99,7 +102,7 @@ export async function searchPlaces(
     if (!quota?.count || quota.count > 15) return { error: 'RATE_LIMITED' };
     // Never store the caller's raw query or trip context. Include the effective
     // city restriction even if two queries produce the same upstream URL.
-    const _id = 'results:' + digest(JSON.stringify([url.href, search.city]));
+    const _id = 'results:' + digest(JSON.stringify([resultCacheVersion, url.href, search.city]));
     const cached = await state(db).findOne({ _id, expiresAt: { $gt: new Date(now) } });
     if (cached?.results) return cached.results;
     const release = await reserve(db);

@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mongo } from 'mongoose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { searchPlaces } from '@/lib/places/searchService';
+import { prepareSearch } from '@/lib/places/placeSearch';
 import { searchLocations } from '@/actions/placeSearch.actions';
 
 const state = vi.hoisted(() => ({ db: null as unknown as mongo.Db, user: 'user', provider: '' }));
@@ -116,6 +117,39 @@ describe.skipIf(!uri || !allowed)('shared place search on isolated Mongo', () =>
     vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
     expect(await searchLocations(outside)).toMatchObject({ code: 'INTERNAL_ERROR' });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('ignores a cached district false negative and shares the corrected city for the next caller', async () => {
+    const input = { ...query, city: '成都' };
+    const url = 'https://nominatim.openstreetmap.org/search?' + prepareSearch(input).params;
+    const oldKey = createHash('sha256')
+      .update(JSON.stringify([url, input.city]))
+      .digest('hex');
+    const legacy = {
+      _id: 'results:' + oldKey,
+      expiresAt: new Date(Date.now() + 86400000),
+      results: { places: [], city: input.city },
+    };
+    await collection().insertOne(legacy);
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json([
+        {
+          ...poi,
+          address: { ...poi.address, city: '青羊區', state: '四川省' },
+          display_name: '四川飯店, 青羊區, 成都市, 四川省, 中國',
+        },
+      ])
+    );
+    const web = await searchLocations(input);
+    expect(web).toMatchObject({
+      success: true,
+      data: { places: [{ picker: { city: '成都市', osm: 'way:3' } }] },
+    });
+    const shared = await searchPlaces(state.db, 'anotherActor', {
+      ...query,
+      query: '四川飯店 成都',
+    });
+    expect(web).toMatchObject({ data: shared });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
   it('applies and reverts TTL idempotently while leaving other collections alone', async () => {
     const m = await migration();
