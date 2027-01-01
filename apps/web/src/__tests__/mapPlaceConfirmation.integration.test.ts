@@ -111,6 +111,118 @@ describe.skipIf(!uri || !optIn)('member map confirmation', () => {
     };
   }
 
+  it('uses same-day flight evidence at the hub and returns only a passage label per pick', async () => {
+    const hk = resolveLocation({
+      name: '香港',
+      country_code: 'HK',
+      lat: 22.28,
+      lon: 114.17,
+      display_name: '香港, PRIVATE-ADDRESS',
+    });
+    const activity = {
+      type: 'flight',
+      location: hk,
+      note: 'PRIVATE-NOTE',
+      confirmationCode: 'PRIVATE-CODE',
+    };
+    const ticket = { kind: 'flight', fields: { from: 'HKG', to: 'CTU', flightNumber: 'CX916' } };
+    await db()
+      .collection('itinerarydays')
+      .updateOne(
+        { _id: day },
+        {
+          $set: {
+            location: hk,
+            activities: [
+              { ...activity, title: 'CX443 TPE → HKG', time: '09:00' },
+              { type: 'flight', title: 'PRIVATE-TICKET', ticketDetails: ticket, time: '13:00' },
+              { title: '轉機', location: hk },
+              { title: '轉機飯店', type: 'accommodation', location: hk },
+              { title: 'PRIVATE-REVIEW', location: unknown },
+            ],
+          },
+        }
+      );
+    await db()
+      .collection('itinerarydays')
+      .insertMany([
+        {
+          trip,
+          dayNumber: 2,
+          activities: [
+            { title: 'CX654 BKK-HKG(MH)', location: hk },
+            { title: 'CX408 HKG-TPE(MH)' },
+          ],
+        },
+        {
+          trip,
+          dayNumber: 3,
+          activities: [
+            { ...activity, title: 'CX443 TPE → HKG' },
+            { ...activity, title: 'CX408 HKG-TPE(MH)' },
+          ],
+        },
+        {
+          trip,
+          dayNumber: 4,
+          activities: [
+            { title: 'CX443 TPE → HKG', location: hk },
+            {
+              type: 'flight',
+              ticketDetails: { ...ticket, fields: { ...ticket.fields, status: 'cancelled' } },
+            },
+          ],
+        },
+        { trip, dayNumber: 5, activities: [{ ...activity, title: 'CX443 TPE → HKG' }] },
+        { trip, dayNumber: 6, activities: [{ ...activity, title: 'CX916 HKG → CTU' }] },
+        {
+          trip,
+          dayNumber: 7,
+          activities: [
+            {
+              ...activity,
+              title: 'CX443 TPE → HKG',
+              location: {
+                name: '桃園國際機場',
+                lat: 25.078,
+                lon: 121.233,
+                country_code: 'TW',
+                display_name: '桃園國際機場',
+              },
+            },
+            { title: 'CX916 HKG → CTU', location: hk },
+          ],
+        },
+      ]);
+    const places = await readVisitedPlaces(actor);
+    const hongKong = places.find((p) => p.countryCode === 'HK');
+    expect(hongKong?.weight).toBe(1);
+    expect(
+      hongKong?.records
+        .sort((a, b) => a.dayNumber - b.dayNumber)
+        .map((r) => [r.dayNumber, r.passage ?? 'visit'])
+    ).toEqual([
+      [1, 'visit'],
+      [1, 'transfer'],
+      [1, 'transfer'],
+      [1, 'visit'],
+      [2, 'transfer'],
+      [3, 'flight'],
+      [3, 'flight'],
+      [4, 'flight'],
+      [5, 'flight'],
+      [6, 'flight'],
+      [7, 'transfer'],
+    ]);
+    expect(places.find((p) => p.countryCode === 'TW')?.records).toMatchObject([
+      { passage: 'flight' },
+    ]);
+    expect(places.find((p) => p.placeReview)?.reviewTarget).toBe(day + ':4:5');
+    expect(JSON.stringify(places)).not.toMatch(
+      /PRIVATE-|CX443|CX916|CX654|CX408|ticketDetails|confirmationCode|display_name/
+    );
+  });
+
   it('confirms exactly the reviewed choices in one transaction and keeps coordinates and siblings', async () => {
     const input = await request();
     const result = await confirmMapPlaces({ ...input, tripId: 'maptests' });

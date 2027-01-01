@@ -1,8 +1,14 @@
-import type { Types, PipelineStage } from 'mongoose';
+import type { Types } from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
 import { Trip, ItineraryDay } from '@/models';
 import type { LocalizedNames, Location } from '@/types';
 import { memberPlace } from './places/project';
+import {
+  dayPassages,
+  flightProjection,
+  type FlightEvidence,
+  type Passage,
+} from './places/flightPassages';
 import { mapInYear } from '@/lib/mapYears';
 import { dateFromLocalDateKey, isPlannedTrip } from '@/lib/tripStatus';
 import type { MapStopDto, TravelMap } from '@travel-budget/contracts';
@@ -19,6 +25,7 @@ export interface VisitRecord {
   tripId: string;
   dayNumber: number;
   source: 'day' | 'activity';
+  passage?: Passage;
   lat: number;
   lon: number;
 }
@@ -39,14 +46,80 @@ export interface VisitedPlace {
   records: VisitRecord[];
   weight: number;
 }
-type AggRow = Omit<VisitedPlace, 'tripIds' | 'records'> & {
-  tripIds: Types.ObjectId[];
-  records?: VisitRecord[];
-  point?: Location;
-  dayId?: Types.ObjectId;
+type NativeRow = Omit<VisitedPlace, 'tripIds' | 'records'> & { tripIds: Types.ObjectId[] };
+type WebDay = {
+  _id: Types.ObjectId;
+  trip: Types.ObjectId;
+  dayNumber: number;
   revision?: number;
-  position?: number;
+  planned: boolean;
+  pins: (FlightEvidence & { source: VisitRecord['source']; point?: Location | null })[];
 };
+
+async function webPlaces(tripIds: Types.ObjectId[], plannedTripIds: Types.ObjectId[]) {
+  // Preserve positions for confirmation tokens, including unpinned activities.
+  // Resolve each pick before grouping so two picks of one city can carry
+  // different travel evidence, or be independently reconciled to districts.
+  const days = await ItineraryDay.aggregate<WebDay>([
+    {
+      $match: {
+        trip: { $in: tripIds },
+        $or: [{ location: { $type: 'object' } }, { 'activities.location': { $type: 'object' } }],
+      },
+    },
+    { $addFields: { planned: { $in: ['$trip', plannedTripIds] } } },
+    {
+      $project: {
+        trip: 1,
+        dayNumber: 1,
+        revision: 1,
+        planned: 1,
+        pins: {
+          $concatArrays: [
+            [{ source: 'day', point: '$location' }],
+            {
+              $map: {
+                input: { $ifNull: ['$activities', []] },
+                as: 'activity',
+                in: { source: 'activity', point: '$$activity.location', ...flightProjection },
+              },
+            },
+          ],
+        },
+      },
+    },
+  ]);
+  const places: VisitedPlace[] = [];
+  for (const day of days) {
+    const tripId = String(day.trip);
+    const classify = dayPassages(day.pins);
+    for (const [position, { source, point }] of day.pins.entries()) {
+      if (!point || typeof point !== 'object' || Array.isArray(point)) continue;
+      const result = memberPlace(point);
+      const { lat, lon, name, names } = point;
+      const passage = result.place && classify(position, result.place);
+      places.push({
+        tripIds: [tripId],
+        planned: day.planned,
+        lat,
+        lon,
+        name: typeof name === 'string' ? name : '',
+        ...(names && result.placeReview !== 'invalid' ? { names } : {}),
+        countryCode: result.place?.countryCode,
+        weight: source === 'day' ? 1 : 0,
+        records: [
+          { tripId, source, dayNumber: day.dayNumber, lat, lon, ...(passage && { passage }) },
+        ],
+        ...result,
+        ...(result.placeReview && {
+          reviewTarget: [day._id, day.revision ?? 0, position].join(':'),
+        }),
+      });
+    }
+  }
+  return combineResolved(places);
+}
+
 /** 與 trip DTO 的 `start_date` 同格式（UTC 日期字串），讓伺服器與前端用同一套日曆日判斷。 */
 function dateOnly(date: Date | null | undefined): string | null {
   return date ? date.toISOString().slice(0, 10) : null;
@@ -77,132 +150,51 @@ async function read(
     .filter((t) => isPlannedTrip(dateOnly(t.startDate), dateOnly(t.endDate), now))
     .map((t) => t._id);
 
-  const pipeline: PipelineStage[] = byTrip
-    ? [
-        {
-          $match: {
-            trip: { $in: tripIds },
-            'location.lat': { $type: 'number' },
-            'location.lon': { $type: 'number' },
-          },
+  const planned = new Set(plannedTripIds.map(String));
+  if (!byTrip)
+    return { trips: selected, planned, places: await webPlaces(tripIds, plannedTripIds) };
+
+  const rows = await ItineraryDay.aggregate<NativeRow>([
+    {
+      $match: {
+        trip: { $in: tripIds },
+        'location.lat': { $type: 'number' },
+        'location.lon': { $type: 'number' },
+      },
+    },
+    { $addFields: { planned: { $in: ['$trip', plannedTripIds] } } },
+    // The native contract still carries coordinate buckets and no private identities.
+    {
+      $group: {
+        _id: {
+          trip: '$trip',
+          lat: { $round: ['$location.lat', 2] },
+          lon: { $round: ['$location.lon', 2] },
+          planned: '$planned',
         },
-        { $addFields: { planned: { $in: ['$trip', plannedTripIds] } } },
-        // The native contract still carries coordinate buckets and no private identities.
-        {
-          $group: {
-            _id: {
-              trip: '$trip',
-              lat: { $round: ['$location.lat', 2] },
-              lon: { $round: ['$location.lon', 2] },
-              planned: '$planned',
-            },
-            weight: { $sum: 1 },
-            tripIds: { $addToSet: '$trip' },
-            planned: { $first: '$planned' },
-            lat: { $first: '$location.lat' },
-            lon: { $first: '$location.lon' },
-            name: { $first: '$location.name' },
-            names: { $first: '$location.names' },
-            countryCode: { $first: '$location.country_code' },
-          },
-        },
-      ]
-    : [
-        { $match: { trip: { $in: tripIds } } },
-        { $addFields: { planned: { $in: ['$trip', plannedTripIds] } } },
-        // Only picker evidence goes to the resolver. Never project notes,
-        // confirmation codes, activity titles or text-only locations.
-        {
-          $project: {
-            trip: 1,
-            dayNumber: 1,
-            revision: 1,
-            planned: 1,
-            pins: {
-              $concatArrays: [
-                [{ source: 'day', point: '$location' }],
-                {
-                  $map: {
-                    input: { $ifNull: ['$activities', []] },
-                    as: 'activity',
-                    in: { source: 'activity', point: '$$activity.location' },
-                  },
-                },
-              ],
-            },
-          },
-        },
-        { $unwind: { path: '$pins', includeArrayIndex: 'position' } },
-        { $match: { 'pins.point': { $type: 'object' } } },
-        {
-          $group: {
-            _id: {
-              id: { $ifNull: ['$pins.point.place.id', { day: '$_id', position: '$position' }] },
-              // The original backfill could have labelled several different
-              // districts with one city id. Keep their proofs separate for
-              // re-evaluation, before using $first on the group's location.
-              recheck: {
-                $cond: [
-                  {
-                    $and: [
-                      '$pins.point.placeBackfill',
-                      { $not: ['$pins.point.placeReconciliation'] },
-                    ],
-                  },
-                  { day: '$_id', position: '$position' },
-                  null,
-                ],
-              },
-              planned: '$planned',
-            },
-            tripIds: { $addToSet: '$trip' },
-            planned: { $first: '$planned' },
-            point: { $first: '$pins.point' },
-            dayId: { $first: '$_id' },
-            revision: { $first: '$revision' },
-            position: { $first: '$position' },
-            records: {
-              $push: {
-                source: '$pins.source',
-                tripId: { $toString: '$trip' },
-                dayNumber: '$dayNumber',
-                lat: '$pins.point.lat',
-                lon: '$pins.point.lon',
-              },
-            },
-            weight: { $sum: { $cond: [{ $eq: ['$pins.source', 'day'] }, 1, 0] } },
-          },
-        },
-      ];
-  const rows = await ItineraryDay.aggregate<AggRow>(pipeline);
-  const places: VisitedPlace[] = rows.map((row) => {
-    // Resolve each ungrouped pick independently before the common aggregation.
-    // The raw address, provider fields and migration receipts stay on the server.
-    const point = row.point;
-    const result = point ? memberPlace(point) : undefined;
-    const { lat, lon, name, names } = point ?? row;
-    return {
-      tripIds: row.tripIds.map(String),
-      planned: row.planned,
-      lat,
-      lon,
-      name: typeof name === 'string' ? name : '',
-      ...(names && result?.placeReview !== 'invalid' ? { names } : {}),
-      countryCode: result?.place?.countryCode ?? row.countryCode,
-      weight: row.weight,
-      records: row.records ?? [],
-      ...result,
-      ...(result?.placeReview &&
-        row.dayId && {
-          reviewTarget: [row.dayId, row.revision ?? 0, row.position].join(':'),
-        }),
-    };
-  });
-  return {
-    trips: selected,
-    places: byTrip ? places : combineResolved(places),
-    planned: new Set(plannedTripIds.map(String)),
-  };
+        weight: { $sum: 1 },
+        tripIds: { $addToSet: '$trip' },
+        planned: { $first: '$planned' },
+        lat: { $first: '$location.lat' },
+        lon: { $first: '$location.lon' },
+        name: { $first: '$location.name' },
+        names: { $first: '$location.names' },
+        countryCode: { $first: '$location.country_code' },
+      },
+    },
+  ]);
+  const places: VisitedPlace[] = rows.map((row) => ({
+    tripIds: row.tripIds.map(String),
+    planned: row.planned,
+    lat: row.lat,
+    lon: row.lon,
+    name: typeof row.name === 'string' ? row.name : '',
+    ...(row.names ? { names: row.names } : {}),
+    countryCode: row.countryCode,
+    weight: row.weight,
+    records: [],
+  }));
+  return { trips: selected, places, planned };
 }
 
 // Pending targets stay separate. Coalesce independently resolved observations

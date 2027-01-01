@@ -72,30 +72,28 @@ describe('planned trips use the browser calendar day on both sides', () => {
       weight: 1,
       records: [{ tripId: 'a', source: 'day', dayNumber: 5 }],
     };
-    mocks.aggregate.mockResolvedValueOnce([
-      single,
-      {
-        ...point,
-        lat: 13.78,
-        tripIds: ['a', 'b'],
-        weight: 2,
-        records: [
-          { tripId: 'a', source: 'day', dayNumber: 1 },
-          { tripId: 'b', source: 'day', dayNumber: 2 },
-        ],
-      },
-    ]);
+    const day = (trip: string, dayNumber: number) => ({
+      trip,
+      dayNumber,
+      planned: false,
+      pins: [{ source: 'day', point: { ...point, country_code: 'TH' } }],
+    });
+    mocks.aggregate.mockResolvedValueOnce([day('a', 5), day('a', 1), day('b', 2)]);
     const result = await getVisitedPlaces({ today: '2025-02-01' });
-    const group = mocks.aggregate.mock.calls[0][0].at(-1).$group;
-    expect(group._id.id.$ifNull[0]).toBe('$pins.point.place.id');
-    expect(group.records.$push.dayNumber).toBe('$dayNumber');
+    const projection = mocks.aggregate.mock.calls[0][0].at(-1).$project;
+    expect(projection.dayNumber).toBe(1);
+    const activity = projection.pins.$concatArrays[1].$map.in;
+    expect(activity).not.toHaveProperty('title');
+    expect(activity).not.toHaveProperty('ticketDetails');
+    expect(JSON.stringify(activity)).not.toMatch(/confirmationCode|attachments|note|locationName/);
     if (!result.success) throw new Error(result.error);
-    expect(result.data[0].records).toMatchObject([{ tripId: 'a', dayNumber: 5 }]);
-    expect(result.data[1].records).toMatchObject([
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0].records).toMatchObject([
+      { tripId: 'a', dayNumber: 5 },
       { tripId: 'a', dayNumber: 1 },
       { tripId: 'b', dayNumber: 2 },
     ]);
-    expect(result.data[1].weight).toBe(2);
+    expect(result.data[0].weight).toBe(3);
 
     mocks.aggregate.mockResolvedValueOnce([single]);
     const map = await readMemberMap('viewer', '2025-02-01');
