@@ -11,6 +11,7 @@ import type {
   PlaceReviewInfo,
   PlaceType,
 } from '../../types/common/location.ts';
+import { pickerFields } from './labels.ts';
 import { landmarks } from './landmarks.ts';
 import { regionAt, regionIndex } from './regions.ts';
 
@@ -462,21 +463,6 @@ export function storedPlaceMetadata(point: Location): Resolution {
     return { place: saved };
   }
   return placeMetadata(point);
-}
-
-function pickerFields(p: Location): Location {
-  const { name, names, display_name, lat, lon, country, country_code, picker } = p;
-  const source: Location = {
-    name,
-    display_name,
-    lat,
-    lon,
-    ...(names ? { names } : {}),
-    ...(country ? { country } : {}),
-    ...(country_code ? { country_code } : {}),
-    ...(picker ? { picker } : {}),
-  };
-  return source;
 }
 
 function fingerprint(p: Location) {

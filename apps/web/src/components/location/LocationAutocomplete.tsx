@@ -4,6 +4,7 @@ import { useId, useState, useEffect } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { MapPin, Loader2, ChevronsUpDown, Check, X } from 'lucide-react';
 
+import { locationName } from '@/lib/places/labels';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -247,7 +248,7 @@ export default function LocationAutocomplete({
               disabled={disabled}
             >
               <span className="min-w-0">
-                {value ? value.name : placeholder || t('selectPlaceholder')}
+                {value ? locationName(value, locale) : placeholder || t('selectPlaceholder')}
               </span>
               <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
             </Button>
@@ -332,8 +333,8 @@ export default function LocationAutocomplete({
             variant="outline"
             size="icon"
             className="size-11 shrink-0"
-            aria-label={t('clearSelection', { name: value.name })}
-            title={t('clearSelection', { name: value.name })}
+            aria-label={t('clearSelection', { name: locationName(value, locale) })}
+            title={t('clearSelection', { name: locationName(value, locale) })}
             disabled={disabled}
             onClick={() => {
               onChange(null);

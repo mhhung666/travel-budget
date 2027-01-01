@@ -5,7 +5,9 @@ import { dbConnect } from '@/lib/mongodb';
 import { Trip, ItineraryDay, Photo } from '@/models';
 import { withLedgerAuth as withAuth } from './withAuth';
 import type { ActionResult } from './types';
-import type { LocalizedNames, TripPhoto } from '@/types';
+import { locationForViewer } from '@/lib/places/project';
+import { locationCountry } from '@/lib/places/labels';
+import type { Location, LocalizedNames, TripPhoto } from '@/types';
 import { mapInYear } from '@/lib/mapYears';
 import { readVisitedPlaces, type VisitedPlace } from '@/lib/memberFootprints';
 import { presignGetStable } from '@/lib/storage';
@@ -110,11 +112,13 @@ export const getMapPhotos = withAuth(
             .lean<
               {
                 _id: unknown;
-                location?: { name?: string; names?: LocalizedNames; country_code?: string } | null;
+                location?: Location | null;
               }[]
             >()
         : [];
-      const labelByDay = new Map(days.map((d) => [String(d._id), d.location ?? null]));
+      const labelByDay = new Map(
+        days.map((d) => [String(d._id), locationForViewer(d.location, true)])
+      );
 
       const data = await Promise.all(
         photos.map(async (p) => {
@@ -127,9 +131,9 @@ export const getMapPhotos = withAuth(
           return {
             ...dto,
             tripHashCode: hashByTrip.get(dto.trip_id) ?? '',
-            name: label?.name ?? '',
-            names: label?.names,
-            countryCode: label?.country_code,
+            name: label?.place?.name ?? label?.name ?? '',
+            names: label?.place?.names ?? label?.names,
+            countryCode: label ? locationCountry(label) : undefined,
           } satisfies MapPhoto;
         })
       );

@@ -231,3 +231,40 @@ it('groups SARs separately and filters typed children, unresolved names and orig
   expect(screen.getByRole('button', { name: /素萬那普國際機場.*機場/ })).toBeVisible();
   expect(screen.getByText('1 筆行程日')).toBeVisible();
 });
+
+it('previews all three Hong Kong districts under a single flag and finds each original stop', async () => {
+  const user = userEvent.setup();
+  const districts = [
+    ['沙田', 'Sha Tin', 22.39, 114.19],
+    ['灣仔', 'Wan Chai', 22.28, 114.17],
+    ['元朗', 'Yuen Long', 22.44, 114.02],
+  ] as const;
+  visited.mockReturnValue({
+    data: districts.map(([, en, lat, lon], i) =>
+      row(
+        resolveLocation({
+          name: '香港',
+          display_name: en + ', Hong Kong, China',
+          country_code: 'CN',
+          lat,
+          lon,
+        })!,
+        [i + 1]
+      )
+    ),
+  });
+  render(map([{ ...trip, destination_location: null }]));
+  const hk = screen.getByRole('button', { name: /香港.*包含 沙田 · 灣仔 · 元朗/ });
+  expect(hk).toHaveTextContent('🇭🇰');
+  expect(hk).not.toHaveTextContent('🇨🇳');
+  expect(hk).toHaveTextContent('1 趟 · 3 天');
+  await user.click(hk);
+  for (const [name] of districts) expect(screen.getByText(name)).toBeVisible();
+  const search = screen.getByRole('searchbox');
+  for (const [name, en] of districts) {
+    await user.clear(search);
+    await user.type(search, en);
+    expect(screen.getByText('包含 ' + name)).toBeVisible();
+    expect(screen.getByText('1 筆行程日')).toBeVisible();
+  }
+});

@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { useTranslations, useLocale } from 'next-intl';
 import type { Activity, ItineraryDay, TripPhoto } from '@/types';
-import { pickLocalizedName } from '@/lib/utils';
+import { locationCountry, locationName } from '@/lib/places/labels';
 import { activityImportKind } from '@/lib/collectionImport';
 import { countryCodeToFlag } from '@/components/map/country';
 import { sortActivities } from '@/lib/itineraryActivities';
@@ -163,12 +163,8 @@ export default function ItineraryDayCard({
                 <span className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
                   <MapPin className="h-3 w-3 shrink-0" />
                   <span className="min-w-0 break-words">
-                    {countryCodeToFlag(
-                      day.location.place?.countryCode ?? day.location.country_code
-                    )}{' '}
-                    {day.location.place
-                      ? pickLocalizedName(day.location.place.names, locale, day.location.place.name)
-                      : pickLocalizedName(day.location.names, locale, day.location.name)}
+                    {countryCodeToFlag(locationCountry(day.location))}{' '}
+                    {locationName(day.location, locale)}
                     {day.location.placeReview && (
                       <span className="ml-1 text-warning">{tItinerary('placePending')}</span>
                     )}
@@ -310,11 +306,7 @@ export default function ItineraryDayCard({
                     {(activity.location || activity.location_name) && (
                       <span className="mt-1 block text-sm text-muted-foreground">
                         {activity.location
-                          ? pickLocalizedName(
-                              activity.location.names,
-                              locale,
-                              activity.location.name
-                            )
+                          ? locationName(activity.location, locale)
                           : activity.location_name}
                       </span>
                     )}
@@ -397,11 +389,7 @@ export default function ItineraryDayCard({
                       <MapPin className="h-3 w-3 shrink-0" />
                       <span className="min-w-0 break-words">
                         {activity.location
-                          ? `${countryCodeToFlag(activity.location.country_code)} ${pickLocalizedName(
-                              activity.location.names,
-                              locale,
-                              activity.location.name
-                            )}`.trim()
+                          ? `${countryCodeToFlag(locationCountry(activity.location))} ${locationName(activity.location, locale)}`.trim()
                           : activity.location_name}
                       </span>
                     </span>

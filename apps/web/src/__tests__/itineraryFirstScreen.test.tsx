@@ -1,3 +1,5 @@
+import { locationForViewer } from '@/lib/places/project';
+import { dayActivitiesToDrafts, draftsToPayload } from '@/lib/activityDraft';
 import type * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -226,6 +228,35 @@ describe('itinerary day card actions', () => {
     );
     return handlers;
   };
+
+  it('shows the verified day and activity labels while submitting only the original picker fields', () => {
+    const source = {
+      name: '香港',
+      country_code: 'CN',
+      display_name: '沙田區, 香港, 中國',
+      lat: 22.39,
+      lon: 114.19,
+    };
+    const row = day(4, [activity({ location: locationForViewer(source, true) })]);
+    row.location = locationForViewer(
+      {
+        name: 'Sisa Chorakhe Yai',
+        country_code: 'TH',
+        lat: 13.681,
+        lon: 100.747,
+        display_name: '素万那普国际机场, Sisa Chorakhe Yai, Thailand',
+        names: { zh: '素万那普国际机场' },
+      },
+      true
+    );
+    renderCard(true, new Set(), row);
+    expect(screen.getByText('🇹🇭 素萬那普國際機場')).toBeVisible();
+    expect(screen.getByText('🇭🇰 沙田')).toBeVisible();
+    expect(screen.queryByText(/🇨🇳|Sisa Chorakhe Yai|素万那普国际机场/)).toBeNull();
+    const drafts = dayActivitiesToDrafts(row.activities);
+    expect(drafts[0].location?.place?.id).toBe('hk:sha-tin');
+    expect(draftsToPayload(drafts)[0].location).toEqual(source);
+  });
 
   const booking = day(1, [
     activity({

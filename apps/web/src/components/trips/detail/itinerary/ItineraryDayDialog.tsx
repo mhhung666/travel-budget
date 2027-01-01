@@ -1,5 +1,6 @@
 'use client';
 
+import { pickerFields } from '@/lib/places/labels';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { dayHeading } from '@/lib/itineraryDayTitle';
 import { Eye, Pencil, Loader2 } from 'lucide-react';
@@ -154,20 +155,7 @@ export default function ItineraryDayDialog({
         // eslint-disable-next-line react-hooks/set-state-in-effect -- 開啟對話框時帶入當日資料，為刻意的同步
         setTitle(day.title);
         setContent(day.content);
-        setLocation(
-          day.location
-            ? {
-                name: day.location.name,
-                names: day.location.names,
-                display_name: day.location.display_name,
-                lat: day.location.lat,
-                lon: day.location.lon,
-                country: day.location.country,
-                country_code: day.location.country_code,
-                ...(day.location.picker ? { picker: day.location.picker } : {}),
-              }
-            : null
-        );
+        setLocation(day.location ?? null);
       } else {
         setTitle(null);
         setContent('');
@@ -229,7 +217,7 @@ export default function ItineraryDayDialog({
       await onSubmit({
         title: title.trim(),
         content,
-        location,
+        location: location ? pickerFields(location) : null,
         ...(mode === 'add' ? { target: buildTarget() } : {}),
       });
       navigatingToDay.current = mode === 'add';

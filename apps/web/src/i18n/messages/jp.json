@@ -2558,6 +2558,7 @@
     }
   },
   "map": {
+    "groupContains": "{places} を含む",
     "pendingPast": "出発済みの旅行 {trips} 件 · 場所の確認待ち",
     "pendingPlans": "予定の旅行 {trips} 件 · 場所の確認待ち",
     "pendingDays": "確認待ちの日程 {count} 日",

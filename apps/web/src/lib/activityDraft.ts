@@ -1,3 +1,4 @@
+import { pickerFields } from '@/lib/places/labels';
 import {
   parseTravelTime,
   ticketInputSchema,
@@ -65,18 +66,7 @@ export function dayActivitiesToDrafts(activities: Activity[]): ActivityDraft[] {
     endDayOffset: a.end_day_offset ?? null,
     title: a.title,
     type: a.type,
-    location: a.location
-      ? {
-          name: a.location.name,
-          names: a.location.names,
-          display_name: a.location.display_name,
-          lat: a.location.lat,
-          lon: a.location.lon,
-          country: a.location.country,
-          country_code: a.location.country_code,
-          ...(a.location.picker ? { picker: a.location.picker } : {}),
-        }
-      : null,
+    location: a.location ?? null,
     locationName: a.location_name ?? '',
     note: a.note ?? '',
     confirmationCode: a.confirmation_code ?? '',
@@ -101,7 +91,7 @@ export function draftsToPayload(drafts: ActivityDraft[]): ActivityPayload[] {
         : {}),
       title: d.title.trim(),
       type: d.type,
-      location: d.location,
+      location: d.location ? pickerFields(d.location) : null,
       location_name: d.locationName.trim(),
       note: d.note.trim(),
       confirmation_code: d.confirmationCode.trim(),

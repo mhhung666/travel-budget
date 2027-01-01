@@ -319,6 +319,16 @@ export default function FootprintList(props: ListProps) {
   function buttonForPin(pin: FootprintPin, title = pin.name, flag = false, region?: string) {
     const selected = selectedKeys.includes(pin.key);
     const open = selected && selectedKeys.length === 1;
+    const children =
+      open || filters.filter !== 'all'
+        ? []
+        : [
+            ...new Set(
+              pin.records
+                .map(({ place }) => label(place, locale))
+                .filter((name) => name !== pin.name)
+            ),
+          ];
     const showType = pin.level === 'poi' || pin.level === 'locality';
 
     return (
@@ -355,6 +365,12 @@ export default function FootprintList(props: ListProps) {
                 <span className="ml-1.5 text-xs font-normal text-muted-foreground">{region}</span>
               )}
             </span>
+            {children.length > 0 && (
+              <span className="block text-xs leading-relaxed text-muted-foreground">
+                {t('groupContains', { places: children.slice(0, 4).join(' · ') })}
+                {children.length > 4 && ' +' + (children.length - 4)}
+              </span>
+            )}
             <span className="block text-xs leading-relaxed text-muted-foreground">
               {[
                 showType ? t(kindMessage[pin.records[0].place.type]) : null,

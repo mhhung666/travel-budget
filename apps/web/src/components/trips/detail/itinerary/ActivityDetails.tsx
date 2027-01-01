@@ -14,7 +14,7 @@ import {
 import { ScrollEndHint } from '@/components/common/ScrollEndHint';
 import { TicketSummary } from '@/components/trips/TicketSummary';
 import { TicketThumb } from '../ReceiptAttachments';
-import { pickLocalizedName } from '@/lib/utils';
+import { locationName } from '@/lib/places/labels';
 import type { activityTimingText } from '@/lib/activityTiming';
 import type { Activity } from '@/types';
 
@@ -40,7 +40,7 @@ export function ActivityDetails({
   const wallet = useTranslations('ticketWallet');
   const locale = useLocale();
   const location = activity.location
-    ? pickLocalizedName(activity.location.names, locale, activity.location.name)
+    ? locationName(activity.location, locale)
     : activity.location_name;
   const details = activity.ticket_details;
   // Android dispatches contextmenu while the finger is down. Some touch

@@ -26,7 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
 import { MapToolbar } from './MapToolbar';
 import FootprintList, { defaultFilters, type RailFilters } from './FootprintList';
-import { footprints, tripLegs } from '@/lib/places/footprints';
+import { footprints, tripLegs, regionLabel } from '@/lib/places/footprints';
 import PhotoPinDialog from './PhotoPinDialog';
 import { computeMapStats } from './stats';
 import { groupPhotoAreas, groupPhotoPins, type PhotoPin } from './photos';
@@ -399,7 +399,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                                   </span>
                                   <span className="min-w-0">
                                     <span className="block truncate font-medium">
-                                      {countryNames?.of(c.code) ?? c.code}
+                                      {regionLabel(c.code, countryNames)}
                                     </span>
                                     <span className="block text-xs text-muted-foreground">
                                       {c.code}

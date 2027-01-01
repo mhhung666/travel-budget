@@ -2569,6 +2569,7 @@
     }
   },
   "map": {
+    "groupContains": "Includes {places}",
     "pendingPast": "{trips, plural, one {# trip} other {# trips}} · Places to review",
     "pendingPlans": "{trips, plural, one {# planned trip} other {# planned trips}} · Places to review",
     "pendingDays": "{count, plural, one {# day to review} other {# days to review}}",

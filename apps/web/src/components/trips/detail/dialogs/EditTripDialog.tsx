@@ -1,5 +1,6 @@
 'use client';
 
+import { pickerFields } from '@/lib/places/labels';
 import { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
@@ -70,20 +71,7 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
         start_date: trip.start_date ? new Date(trip.start_date).toISOString().split('T')[0] : '',
         end_date: trip.end_date ? new Date(trip.end_date).toISOString().split('T')[0] : '',
       });
-      const toOption = (loc: Trip['destination_location']): LocationOption | null =>
-        loc
-          ? {
-              name: loc.name,
-              names: loc.names,
-              display_name: loc.display_name,
-              lat: loc.lat,
-              lon: loc.lon,
-              country: loc.country,
-              country_code: loc.country_code,
-              ...(loc.picker ? { picker: loc.picker } : {}),
-            }
-          : null;
-      setDestinationLocation(toOption(trip.destination_location));
+      setDestinationLocation(trip.destination_location ?? null);
       setError('');
     }
   }, [open, trip]);
@@ -104,7 +92,7 @@ export default function EditTripDialog({ open, onClose, onSubmit, trip }: EditTr
         start_date: dates.start.iso,
         end_date: dates.end.iso,
         name: form.name.trim(),
-        destination_location: destinationLocation,
+        destination_location: destinationLocation ? pickerFields(destinationLocation) : null,
       });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));

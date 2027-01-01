@@ -3,7 +3,8 @@
 import { MapPin } from 'lucide-react';
 import { useLocale } from 'next-intl';
 import type { Location } from '@/types';
-import { cn, pickLocalizedName } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { locationName } from '@/lib/places/labels';
 
 interface TripDestinationProps {
   destination?: Location | null;
@@ -25,9 +26,7 @@ export default function TripDestination({
   return (
     <div className={cn('flex items-center gap-1.5 text-sm text-muted-foreground', className)}>
       <MapPin size={iconSize} className="shrink-0 text-muted-foreground" />
-      <span className={cn(truncate && 'truncate')}>
-        {pickLocalizedName(destination.names, locale, destination.name)}
-      </span>
+      <span className={cn(truncate && 'truncate')}>{locationName(destination, locale)}</span>
     </div>
   );
 }

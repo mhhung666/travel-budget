@@ -95,6 +95,17 @@ export type TripLeg = ReturnType<typeof tripLegs>[number];
 export function regionLabel(code: string, names: Intl.DisplayNames | null) {
   if (!names || !/^[A-Z]{2}$/.test(code)) return code;
   const name = names.of(code) ?? code;
+  // Some ICU versions return the long SAR form even with style: short.
+  // Keep the country heading, the index and the reference labels identical.
+  if (code === 'HK') {
+    if (name.includes('香港')) return '香港';
+    if (name.includes('Hong Kong')) return 'Hong Kong';
+  }
+  if (code === 'MO') {
+    const title = name.match(/澳門|澳门|マカオ/)?.[0];
+    if (title) return title;
+    if (/Macao|Macau/.test(name)) return 'Macau';
+  }
   // WebKit's zh-TW short form can differ from the city index and other engines.
   return code === 'CN' && name === '中國大陸' ? '中國' : name;
 }
@@ -187,13 +198,15 @@ function collect(trips: TripWithMembers[], rows: VisitedPlace[]) {
   return { records, review };
 }
 
+const searchable = (value: string) => value.normalize('NFKC').toLowerCase().replaceAll('台', '臺');
 function matchesQuery(place: CanonicalPlace, query: string, options: FootprintOptions) {
   if (!query) return true;
   return (
     [place, place.admin1, place.city].some(
       (ref) =>
-        ref && [ref.name, ...Object.values(ref.names)].some((n) => n?.toLowerCase().includes(query))
-    ) || regionLabel(place.countryCode, options.countries).toLowerCase().includes(query)
+        ref &&
+        [ref.name, ...Object.values(ref.names)].some((n) => n && searchable(n).includes(query))
+    ) || searchable(regionLabel(place.countryCode, options.countries)).includes(query)
   );
 }
 function order(options: FootprintOptions) {
@@ -288,9 +301,9 @@ export function footprints(
   );
   const { records, review } = collect(trips, rows);
   const linked = new Set([...records, ...review].map((r) => r.tripId));
-  const query = options.search.trim().toLowerCase();
+  const query = searchable(options.search.trim());
   const matchTrip = (id: string) => !options.tripId || id === options.tripId;
-  const named = (id: string) => lookup.get(id)!.name.toLowerCase().includes(query);
+  const named = (id: string) => searchable(lookup.get(id)!.name).includes(query);
   const conditions = options.filter !== 'all' || !!options.region || !!query;
   const chosen = records.filter(
     (r) =>
@@ -305,10 +318,10 @@ export function footprints(
       (!options.region || options.region === r.info?.countryCode) &&
       (options.filter === 'all' || (r.info?.type && kindFilter(r.info.type) === options.filter)) &&
       (named(r.tripId) ||
-        r.name.toLowerCase().includes(query) ||
+        searchable(r.name).includes(query) ||
         r.info?.choices.some((choice) => matchesQuery(choice, query, options)) ||
         (r.info?.countryCode &&
-          regionLabel(r.info.countryCode, options.countries).toLowerCase().includes(query)))
+          searchable(regionLabel(r.info.countryCode, options.countries)).includes(query)))
   );
   const hits = new Set([...chosen, ...pending].map((r) => r.tripId));
   const scope = trips.filter(

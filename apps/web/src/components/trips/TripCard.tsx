@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { dateFromLocalDateKey, getTripListPhase } from '@/lib/tripStatus';
-import { pickLocalizedName } from '@/lib/utils';
+import { locationName } from '@/lib/places/labels';
 import { TripCardFrame, TripCardLayout, TripCardSummary } from './TripCardLayout';
 import { cardDates, cardNumber, tripEstimate } from './tripCardFormat';
 
@@ -68,7 +68,7 @@ export default function TripCard({
     ? `${t('tabArchived')}${phase === 'past' ? '' : ` · ${t(`card.phase.${phase}`)}`}`
     : t(`card.phase.${phase}`);
   const destination = trip.destination_location
-    ? pickLocalizedName(trip.destination_location.names, locale, trip.destination_location.name)
+    ? locationName(trip.destination_location, locale)
     : '';
   const balance =
     trip.my_balance === 0
