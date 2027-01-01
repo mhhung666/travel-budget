@@ -798,6 +798,13 @@
     }
   },
   "location": {
+    "search": "Search",
+    "cityFilter": "City (optional)",
+    "matches": "{count, plural, one {# match} other {# matches}}. Check the city and address.",
+    "noCityResults": "No matches in {city}. Check the city or try a local name or address.",
+    "rateLimited": "Too many searches. Please try again shortly.",
+    "privacyHint": "Search terms go to the map service. Leave out personal details and booking codes.",
+    "invalidQuery": "Enter a public place name, city or address only.",
     "clearSelection": "Clear {name}",
     "searchPlaceholder": "Search location...",
     "searching": "Searching...",

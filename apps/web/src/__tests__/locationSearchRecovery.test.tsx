@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import LocationAutocomplete from '@/components/location/LocationAutocomplete';
 
+const lookup = vi.hoisted(() => vi.fn());
+vi.mock('@/actions/placeSearch.actions', () => ({ searchLocations: lookup }));
+
 beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
@@ -16,102 +19,127 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  lookup.mockReset();
   vi.unstubAllGlobals();
 });
 
-const place = (name: string) => ({
-  display_name: name,
-  address: { city: name },
-  lat: '35',
-  lon: '139',
-});
-it('distinguishes network failure from no matches, retains the query and retries', async () => {
-  const fetchMock = vi
-    .fn()
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValue({ ok: true, json: async () => [place('Tokyo')] });
-  vi.stubGlobal('fetch', fetchMock);
-  render(<LocationAutocomplete value={null} onChange={vi.fn()} label="Destination" />);
+const place = (name: string) => ({ name, display_name: name, lat: 35, lon: 139 });
+const result = (name: string) => ({ success: true, data: { places: [place(name)] } });
+
+it('requires an explicit search, never submits the activity and retries without losing the city', async () => {
+  lookup.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(result('Chengdu'));
+  const submit = vi.fn((e) => e.preventDefault());
+  const change = vi.fn();
+  render(
+    <form onSubmit={submit}>
+      <LocationAutocomplete value={null} onChange={change} label="Destination" />
+    </form>
+  );
   const user = userEvent.setup();
   await user.click(screen.getByRole('combobox', { name: 'Destination' }));
   const input = screen.getByPlaceholderText('searchPlaceholder');
-  fireEvent.change(input, { target: { value: 'Tokyo' } });
+  const city = screen.getByPlaceholderText('cityFilter');
+  await user.type(input, '华尔道夫酒店');
+  await user.type(city, '成都');
+  expect(lookup).not.toHaveBeenCalled();
+  fireEvent.keyDown(city, { key: 'Enter', isComposing: true });
+  expect(lookup).not.toHaveBeenCalled();
+  await user.keyboard('{Enter}');
+  expect(lookup).toHaveBeenCalledWith({
+    query: '华尔道夫酒店',
+    city: '成都',
+    locale: expect.any(String),
+  });
   expect(await screen.findByRole('alert')).toHaveTextContent('searchFailed');
   expect(screen.queryByText('noResults')).toBeNull();
-  expect(input).toHaveValue('Tokyo');
+  expect(input).toHaveValue('华尔道夫酒店');
+  expect(city).toHaveValue('成都');
   await user.click(screen.getByRole('button', { name: 'retry' }));
-  await waitFor(() => expect(screen.getByRole('option')).toHaveTextContent('Tokyo'));
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(await screen.findByRole('option')).toHaveTextContent('Chengdu');
+  expect(lookup).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
 });
 
-it('does not let an older response replace results for the latest query', async () => {
-  let resolveOld!: (value: unknown) => void;
-  const fetchMock = vi
-    .fn()
+it('clears old matches immediately and drops responses after a city change or close', async () => {
+  let resolveOld!: (v: unknown) => void;
+  lookup
     .mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           resolveOld = resolve;
         })
     )
-    .mockResolvedValue({ ok: true, json: async () => [place('Osaka')] });
-  vi.stubGlobal('fetch', fetchMock);
+    .mockResolvedValueOnce({ success: true, data: { places: [], city: '成都' } });
   render(<LocationAutocomplete value={null} onChange={vi.fn()} label="Destination" />);
-  fireEvent.click(screen.getByRole('combobox', { name: 'Destination' }));
+  const user = userEvent.setup();
+  const open = screen.getByRole('combobox', { name: 'Destination' });
+  await user.click(open);
   const input = screen.getByPlaceholderText('searchPlaceholder');
-  fireEvent.change(input, { target: { value: 'Tokyo' } });
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-  fireEvent.change(input, { target: { value: 'Osaka' } });
-  await waitFor(() => expect(screen.getByRole('option')).toHaveTextContent('Osaka'));
-  resolveOld({ ok: true, json: async () => [place('Tokyo')] });
-  await waitFor(() => expect(input).toHaveValue('Osaka'));
-  expect(screen.getByRole('option')).toHaveTextContent('Osaka');
+  await user.type(input, '华尔道夫酒店{Enter}');
+  await user.type(screen.getByPlaceholderText('cityFilter'), '成都{Enter}');
+  expect(await screen.findByText('noCityResults')).toBeInTheDocument();
+  resolveOld(result('北京'));
+  await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
+  expect(screen.getByText('noCityResults')).toBeInTheDocument();
+  await user.clear(input);
+  expect(screen.queryByText('noCityResults')).toBeNull();
+  lookup.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      })
+  );
+  await user.type(input, 'Hotel{Enter}{Escape}');
+  resolveOld(result('北京'));
+  await user.click(open);
+  expect(screen.queryByRole('option')).toBeNull();
 });
 
-it('keeps the selected airport identity instead of assigning the enclosing city name', async () => {
+it('shows the untruncated address and city before selection, including on the saved selection', async () => {
   const change = vi.fn();
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => [
-        {
-          ...place('Centrair, Tokoname, Aichi'),
-          osm_type: 'way',
-          osm_id: 412,
-          place_id: 9,
-          type: 'aerodrome',
-          category: 'aeroway',
-          address: {
-            city: 'Tokoname',
-            country_code: 'jp',
-            state: 'Aichi',
-            'ISO3166-2-lvl4': 'JP-23',
-          },
-          namedetails: { 'name:zh-Hant': '中部國際機場', name: '中部国際空港' },
-        },
-      ],
-    })
+  const airport = {
+    ...place('中部國際機場'),
+    display_name: 'Centrair, Tokoname, Aichi',
+    country_code: 'JP',
+    picker: {
+      osm: 'way:412',
+      kind: 'aerodrome',
+      regionCode: 'JP-23',
+      original: '中部国際空港',
+      city: 'Tokoname',
+    },
+  };
+  lookup.mockResolvedValue({ success: true, data: { places: [airport, place('second')] } });
+  const { rerender } = render(
+    <LocationAutocomplete value={null} onChange={change} label="Airport" />
   );
-  render(<LocationAutocomplete value={null} onChange={change} label="Airport" />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('combobox', { name: 'Airport' }));
-  fireEvent.change(screen.getByPlaceholderText('searchPlaceholder'), { target: { value: 'NGO' } });
-  await user.click(await screen.findByRole('option'));
-  expect(change).toHaveBeenCalledWith(
-    expect.objectContaining({
-      name: expect.not.stringMatching(/^Tokoname$/),
-      country_code: 'JP',
-      picker: expect.objectContaining({
-        osm: 'way:412',
-        kind: 'aerodrome',
-        regionCode: 'JP-23',
-        original: '中部国際空港',
-        city: 'Tokoname',
-      }),
-    })
-  );
+  await user.type(screen.getByPlaceholderText('searchPlaceholder'), 'NGO{Enter}');
+  expect(screen.getByText('Tokoname')).toBeVisible();
+  expect(screen.getByText(airport.display_name)).not.toHaveClass('truncate');
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{Enter}');
+  expect(change).toHaveBeenCalledWith(airport);
+  expect(screen.queryByRole('option')).toBeNull();
+  rerender(<LocationAutocomplete value={airport} onChange={change} label="Airport" />);
+  expect(screen.getByRole('combobox', { name: 'Airport' })).toHaveTextContent('Tokoname');
+});
+
+it('displays a throttled search separately from no matches without automatic retries', async () => {
+  lookup
+    .mockResolvedValueOnce({ success: false, code: 'RATE_LIMITED' })
+    .mockResolvedValueOnce({ success: true, data: { places: [] } });
+  render(<LocationAutocomplete value={null} onChange={vi.fn()} label="Place" />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox'));
+  await user.type(screen.getByPlaceholderText('searchPlaceholder'), 'coffee');
+  await user.click(screen.getByRole('button', { name: 'search' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('rateLimited');
+  expect(lookup).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button', { name: 'retry' }));
+  expect(await screen.findByText('noResults')).toBeInTheDocument();
 });
 
 it('can explicitly clear a saved day area without submitting the editor', async () => {

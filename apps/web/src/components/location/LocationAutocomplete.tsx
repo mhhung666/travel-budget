@@ -1,86 +1,37 @@
 'use client';
 
-import { useId, useState, useEffect } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { MapPin, Loader2, ChevronsUpDown, Check, X } from 'lucide-react';
+import { MapPin, Loader2, ChevronsUpDown, Check, Search, X } from 'lucide-react';
 
+import { searchLocations } from '@/actions/placeSearch.actions';
 import { locationName } from '@/lib/places/labels';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import {
-  Command,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
+import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Label } from '@/components/ui/label';
-import type { Location, LocationPicker } from '@/types/common/location';
-import { logger } from '@/lib/logger';
+import type { Location } from '@/types/common/location';
+import type { SearchResults } from '@/lib/places/placeSearch';
 
-// Nominatim API 回傳的地點資料
-interface NominatimPlace {
-  place_id: number;
-  licence: string;
-  osm_type: string;
-  osm_id: number;
-  name?: string;
-  type?: string;
-  category?: string;
-  addresstype?: string;
-  lat: string;
-  lon: string;
-  display_name: string;
-  address: {
-    city?: string;
-    town?: string;
-    village?: string;
-    state?: string;
-    'ISO3166-2-lvl4'?: string;
-    country?: string;
-    country_code?: string;
-  };
-  // namedetails=1 回傳的各語言 OSM name 標籤，如 name:en / name:ja / name:zh-Hant
-  namedetails?: Record<string, string>;
-  boundingbox: string[];
-}
-
-// 組件內部使用的地點格式
 export type LocationOption = Location;
 
-// 從 Nominatim namedetails 抓出各 app locale 的在地化地名。
-// OSM 的中文標籤不一定齊全，繁/簡缺值時退回通用的 name:zh。
-// 缺的語言不放進表，顯示端再 fallback 到 name 本身。
-function buildLocalizedNames(
-  namedetails: Record<string, string> | undefined
-): Record<string, string> | undefined {
-  if (!namedetails) return undefined;
-  const names: Record<string, string> = {};
-  const en = namedetails['name:en'];
-  const ja = namedetails['name:ja'];
-  const zhHant = namedetails['name:zh-Hant'] ?? namedetails['name:zh'];
-  const zhHans = namedetails['name:zh-Hans'] ?? namedetails['name:zh'];
-  if (en) names.en = en;
-  if (ja) names.jp = ja;
-  if (zhHant) names.zh = zhHant;
-  if (zhHans) names['zh-CN'] = zhHans;
-  return Object.keys(names).length > 0 ? names : undefined;
+function PlaceName({ place, locale }: { place: Location; locale: string }) {
+  const name = locationName(place, locale);
+  const known = place.place?.city;
+  const city = known?.names?.[locale] || known?.name || place.picker?.city;
+  const area = [
+    ...new Set([city, place.picker?.region, place.country].filter((x) => x && x !== name)),
+  ].join(' · ');
+  return (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 [overflow-wrap:anywhere]">
+      <span className="font-medium">{name}</span>
+      {area && <span className="text-xs font-semibold text-primary">{area}</span>}
+    </span>
+  );
 }
-
-// 將 app 的 next-intl locale 對應到 Nominatim 的 accept-language。
-// 帶上 fallback 鏈：偏好的書寫系統優先，缺值時逐步退化到 en，
-// 避免 OSM 沒有對應標籤時直接掉成空白。
-const LOCALE_TO_ACCEPT_LANGUAGE: Record<string, string> = {
-  zh: 'zh-Hant,zh-TW,zh,en', // 繁體優先
-  'zh-CN': 'zh-Hans,zh-CN,zh,en', // 簡體優先
-  jp: 'ja,en',
-  en: 'en',
-};
-
-function acceptLanguageFor(locale: string): string {
-  return LOCALE_TO_ACCEPT_LANGUAGE[locale] ?? 'en';
-}
+type SearchState =
+  SearchResults | 'loading' | 'searchFailed' | 'rateLimited' | 'invalidQuery' | null;
 
 interface LocationAutocompleteProps {
   value: LocationOption | null;
@@ -105,115 +56,54 @@ export default function LocationAutocomplete({
   const locale = useLocale();
   const t = useTranslations('location');
   const [open, setOpen] = useState(false);
+
   const [query, setQuery] = useState('');
-  const [options, setOptions] = useState<LocationOption[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searchFailed, setSearchFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
-
-  // 使用 Nominatim API 搜尋地點
-  const searchLocations = async (
-    searchQuery: string,
-    signal: AbortSignal
-  ): Promise<LocationOption[]> => {
-    if (!searchQuery || searchQuery.length < 2) {
-      return [];
-    }
-
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/search?` +
-        new URLSearchParams({
-          q: searchQuery,
-          format: 'jsonv2',
-          addressdetails: '1',
-          namedetails: '1', // 一併取得各語言地名，建立時存下供之後在地化顯示
-          limit: '5',
-          'accept-language': acceptLanguageFor(locale), // 跟著 app 當前語言
-        }),
-      {
-        signal,
-        headers: {
-          'User-Agent': 'TravelBudget/1.0', // Nominatim 要求提供 User-Agent
-        },
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error('Search failed');
-    }
-
-    const data: NominatimPlace[] = await response.json();
-
-    return data.map((place) => {
-      // A feature name belongs to the picked object. address.city may be its parent.
-      const names = buildLocalizedNames(place.namedetails);
-      const name =
-        names?.[locale] ||
-        place.name ||
-        place.display_name.split(',')[0] ||
-        place.address.city ||
-        place.display_name;
-      const code = place.address['ISO3166-2-lvl4'];
-      const picker: LocationPicker | undefined =
-        place.osm_id && ['node', 'way', 'relation'].includes(place.osm_type)
-          ? {
-              osm: place.osm_type + ':' + place.osm_id,
-              kind:
-                place.type && place.type !== 'administrative'
-                  ? place.type
-                  : place.addresstype || 'poi',
-              category: place.category,
-              original: place.namedetails?.name || place.name,
-              city: place.address.city,
-              region: place.address.state,
-              ...(code && /^[A-Z]{2}-[A-Z0-9]{1,5}$/.test(code) ? { regionCode: code } : {}),
-            }
-          : undefined;
-      return {
-        name,
-        ...(picker ? { picker } : {}),
-        names,
-        display_name: place.display_name,
-        lat: parseFloat(place.lat),
-        lon: parseFloat(place.lon),
-        country: place.address.country,
-        country_code: place.address.country_code?.toUpperCase(),
-      };
-    });
+  const [city, setCity] = useState('');
+  const [result, setResult] = useState<SearchState>(null);
+  const version = useRef(0);
+  const results = useRef<HTMLDivElement>(null);
+  const ready = query.trim().length >= 2 && result !== 'loading' && !disabled;
+  const invalidate = () => {
+    version.current++;
+    setResult(null);
+  };
+  const reset = () => {
+    invalidate();
+    setQuery('');
+    setCity('');
   };
 
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setOptions([]);
-      setSearchFailed(false);
-      if (query.length < 2) {
-        setLoading(false);
-        return;
-      }
-      setLoading(true);
-      try {
-        const results = await searchLocations(query, controller.signal);
-        if (active) setOptions(results);
-      } catch (error) {
-        if (active) {
-          logger.error('Location search error', error);
-          setSearchFailed(true);
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }, 500);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
-    // searchLocations uses the current locale; cancel obsolete responses on each query.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, locale, retry, open]);
+  async function search() {
+    if (!ready) return;
+    const current = ++version.current;
+    setResult('loading');
+    try {
+      const response = await searchLocations({
+        query: query.trim(),
+        ...(city.trim() && { city: city.trim() }),
+        locale,
+      });
+      if (current !== version.current) return;
+      if (response.success) setResult(response.data);
+      else if (response.code === 'RATE_LIMITED') setResult('rateLimited');
+      else if (response.code === 'VALIDATION_ERROR') setResult('invalidQuery');
+      else setResult('searchFailed');
+    } catch {
+      if (current === version.current) setResult('searchFailed');
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      void search();
+    } else if (event.key === 'ArrowDown' && results.current) {
+      event.preventDefault();
+      results.current.querySelector('button')?.focus();
+    }
+  }
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-2 [overflow-wrap:anywhere]">
@@ -228,7 +118,13 @@ export default function LocationAutocomplete({
       )}
 
       <div className="flex min-w-0 gap-2">
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next) reset();
+          }}
+        >
           <PopoverTrigger asChild>
             <Button
               type="button"
@@ -240,6 +136,7 @@ export default function LocationAutocomplete({
               variant="outline"
               role="combobox"
               aria-expanded={open}
+              aria-haspopup="dialog"
               className={cn(
                 'h-auto min-h-11 flex-1 min-w-0 justify-between whitespace-normal bg-background px-3 text-left font-normal',
                 !value && 'text-muted-foreground',
@@ -248,83 +145,140 @@ export default function LocationAutocomplete({
               disabled={disabled}
             >
               <span className="min-w-0">
-                {value ? locationName(value, locale) : placeholder || t('selectPlaceholder')}
+                {value ? (
+                  <PlaceName place={value} locale={locale} />
+                ) : (
+                  placeholder || t('selectPlaceholder')
+                )}
               </span>
               <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-            <Command shouldFilter={false}>
-              <CommandInput
-                className="min-w-0"
+          <PopoverContent
+            align="start"
+            aria-label={label || t('searchPlaceholder')}
+            className="max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-0 [overflow-wrap:anywhere]"
+          >
+            <div className="grid min-w-0 grid-cols-1 gap-2 p-3" role="search">
+              <Input
+                autoComplete="off"
+                enterKeyHint="search"
                 aria-label={t('searchPlaceholder')}
                 placeholder={t('searchPlaceholder')}
                 value={query}
-                onValueChange={(value) => {
-                  setQuery(value);
-                  setOptions([]);
-                  setSearchFailed(false);
-                  setLoading(value.length >= 2);
+                maxLength={160}
+                onKeyDown={onKeyDown}
+                onChange={(e) => {
+                  invalidate();
+                  setQuery(e.target.value);
                 }}
               />
-              <CommandList>
-                {loading && (
-                  <div className="py-6 text-center text-sm text-muted-foreground flex items-center justify-center">
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    {t('searching')}
-                  </div>
-                )}
-
-                {searchFailed && (
-                  <div role="alert" className="p-3 text-sm">
-                    <p>{t('searchFailed')}</p>
-                    <Button
+              <div className="flex min-w-0 flex-wrap gap-2">
+                <Input
+                  className="min-w-0 flex-1 basis-24"
+                  autoComplete="off"
+                  enterKeyHint="search"
+                  aria-label={t('cityFilter')}
+                  placeholder={t('cityFilter')}
+                  value={city}
+                  maxLength={80}
+                  onKeyDown={onKeyDown}
+                  onChange={(e) => {
+                    invalidate();
+                    setCity(e.target.value);
+                  }}
+                />
+                <Button
+                  type="button"
+                  className="min-h-11"
+                  onClick={() => void search()}
+                  disabled={!ready}
+                >
+                  {result === 'loading' ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Search className="size-4" aria-hidden />
+                  )}
+                  {result === 'searchFailed' || result === 'rateLimited' ? t('retry') : t('search')}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">{t('privacyHint')}</p>
+              <div role="status" aria-live="polite" className="text-sm empty:hidden">
+                {!result && query.trim().length < 2 && t('minChars')}
+                {result === 'loading' && t('searching')}
+                {result &&
+                  typeof result === 'object' &&
+                  (result.places.length
+                    ? t('matches', { count: result.places.length })
+                    : result.city
+                      ? t('noCityResults', { city: result.city })
+                      : t('noResults'))}
+              </div>
+              {typeof result === 'string' && result !== 'loading' && (
+                <p role="alert" className="text-sm text-destructive-text">
+                  {t(result)}
+                </p>
+              )}
+            </div>
+            {result && typeof result === 'object' && result.places.length > 0 && (
+              <div
+                ref={results}
+                role="listbox"
+                aria-label={t('selectPlaceholder')}
+                className="divide-y border-t"
+              >
+                {result.places.map((option, i) => {
+                  const selected = value?.picker?.osm
+                    ? value.picker.osm === option.picker?.osm
+                    : value?.display_name === option.display_name;
+                  return (
+                    <button
                       type="button"
-                      variant="outline"
-                      className="mt-2"
-                      onClick={() => setRetry((n) => n + 1)}
-                    >
-                      {t('retry')}
-                    </Button>
-                  </div>
-                )}
-                {!loading && !searchFailed && options.length === 0 && query.length >= 2 && (
-                  <CommandEmpty>{t('noResults')}</CommandEmpty>
-                )}
-
-                {!loading && options.length === 0 && query.length < 2 && (
-                  <div className="py-6 text-center text-sm text-muted-foreground">
-                    {t('minChars')}
-                  </div>
-                )}
-
-                {!loading &&
-                  options.map((option) => (
-                    <CommandItem
                       key={option.picker?.osm ?? option.display_name}
-                      value={`${option.name} ${option.display_name}`}
-                      onSelect={() => {
+                      role="option"
+                      aria-selected={selected}
+                      className="flex min-h-11 w-full items-start gap-2 px-3 py-3 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      onKeyDown={(event) => {
+                        const step =
+                          event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+                        if (!step) return;
+                        event.preventDefault();
+                        results.current
+                          ?.querySelectorAll('button')
+                          [(i + step + result.places.length) % result.places.length]?.focus();
+                      }}
+                      onClick={() => {
                         onChange(option);
                         setOpen(false);
-                        setQuery(''); // Reset query? Or keep it? Usually reset.
+                        reset();
                       }}
                     >
-                      <MapPin className="mr-2 h-4 w-4 text-muted-foreground shrink-0 mt-0.5 self-start" />
-                      <div className="flex flex-col overflow-hidden">
-                        <span className="truncate font-medium">{option.name}</span>
-                        <span className="truncate text-xs text-muted-foreground">
+                      <MapPin
+                        aria-hidden
+                        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                      />
+                      <span className="min-w-0 space-y-1">
+                        <PlaceName place={option} locale={locale} />
+                        <span className="block text-xs leading-relaxed text-muted-foreground">
                           {option.display_name}
                         </span>
-                      </div>
-                      {(option.picker
-                        ? value?.picker?.osm === option.picker.osm
-                        : value?.display_name === option.display_name) && (
-                        <Check className="ml-auto h-4 w-4 opacity-100 shrink-0" />
-                      )}
-                    </CommandItem>
-                  ))}
-              </CommandList>
-            </Command>
+                      </span>
+                      {selected && <Check aria-hidden className="ml-auto size-4 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="border-t px-3 py-2 text-xs text-muted-foreground">
+              <a
+                className="underline underline-offset-2"
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                © OpenStreetMap contributors
+              </a>
+            </div>
           </PopoverContent>
         </Popover>
         {value && (
