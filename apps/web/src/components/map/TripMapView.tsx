@@ -198,7 +198,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const {
     past,
     plans,
-    all: allPlaces,
+    countryPins,
     visitedCountries,
     plannedCountries,
     countries: rankedCountries,
@@ -230,14 +230,14 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const localities = useMemo(
     () => [
       ...new Map(
-        (isOverview ? places : allPlaces).flatMap((p) =>
+        (isOverview ? places : countryPins).flatMap((p) =>
           p.records
             .filter((r) => r.place.level === 'locality')
             .map((r) => [r.place.id, r.place] as const)
         )
       ).values(),
     ],
-    [isOverview, places, allPlaces]
+    [isOverview, places, countryPins]
   );
   const openPlaces = (keys: string[]) => {
     if (!keys.length) {
@@ -245,7 +245,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
       setHovered(undefined);
       return;
     }
-    const targets = (isOverview ? pins : allPlaces).filter((p) => keys.includes(p.key));
+    const targets = (isOverview ? pins : countryPins).filter((p) => keys.includes(p.key));
     const chosen = targets[0];
     if (!chosen) return;
     if (mode === 'countries') chooseMode(chosen.planned ? 'planned' : 'footprints');
@@ -593,7 +593,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
         <div className="relative order-1 h-full min-h-0 min-w-0 overflow-hidden rounded-2xl border bg-muted transition-none">
           <TripMapCanvas
             mode={mode}
-            places={isOverview ? pins : mode === 'countries' ? allPlaces : []}
+            places={isOverview ? pins : mode === 'countries' ? countryPins : []}
             selectedKeys={selectedKeys}
             localities={localities}
             singleTrip={isOverview && !!filters.tripId}

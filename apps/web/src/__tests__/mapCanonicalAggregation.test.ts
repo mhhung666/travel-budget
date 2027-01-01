@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { footprintRows } from '@/components/map/footprintRows';
-import { footprints, tripLegs, type FootprintOptions } from '@/lib/places/footprints';
+import { footprints, tripCounts, tripLegs, type FootprintOptions } from '@/lib/places/footprints';
 import { resolveLocation } from '@/lib/places/resolve';
 import { locationName } from '@/lib/places/labels';
 import { locationForViewer } from '@/lib/places/project';
@@ -315,4 +315,72 @@ it('links distinct regions only on adjacent days of a single selected trip', () 
   expect([...th.visitedCountries]).toEqual(['TH']);
   expect(tripLegs(th.past.places, 'a').map((leg) => leg.from.stay.end)).toEqual([3, 4, 7]);
   expect(footprints(trips, rows, { ...opts, region: 'MO' }).past.trips).toEqual([]);
+});
+
+it('uses the last actual visit for the pin, region and revisit multiplier even after a connection', () => {
+  const hk = spot('香港', 22.28, 114.17, 'HK');
+  const tr = visits(hk, [1, 5], 'a', 'activity');
+  for (const record of tr.records) record.passage = 'transfer';
+  const air = visits(hk, [5], 'a', 'activity');
+  air.records[0].passage = 'flight';
+  const visit = spot('灣仔', 22.278, 114.175, 'HK');
+  const trips = [trip('a', null), trip('b', null, '2023-01-01'), trip('c', null, '2024-01-01')];
+  const model = footprints(
+    trips,
+    [air, tr, visits(visit, [1, 2], 'b'), visits(bangkok, [1], 'c')],
+    opts
+  );
+  expect(model.past.places.map((p) => p.name)).toEqual(['曼谷', '香港']);
+  const pin = model.past.places[1];
+  expect(pin).toMatchObject({
+    lat: visit.lat,
+    lon: visit.lon,
+    recent: '2023-01-01',
+    tripIds: ['b'],
+    weight: 2,
+  });
+  expect(tripCounts([pin])).toEqual({ visit: 1, transfer: 1, flight: 0 });
+  const only = footprints(trips, [air, tr], { ...opts, tripId: 'a' });
+  expect(only.past).toMatchObject({
+    cities: 0,
+    stays: 0,
+    days: 0,
+    missing: [],
+    places: [{ tripIds: [], name: '香港' }],
+  });
+  expect(only.countryPins).toHaveLength(0);
+  expect(only.countries).toHaveLength(0);
+  expect(only.regions).toEqual(['HK']);
+  const stop = visits(visit, [2], 'a', 'activity');
+  expect(tripCounts(footprints(trips, [air, tr, stop], opts).past.places)).toEqual({
+    visit: 1,
+    transfer: 0,
+    flight: 0,
+  });
+});
+
+it('counts departures separately across regions without masking a visit or a future plan', () => {
+  const tpe = spot('桃園國際機場', 25.078, 121.233, 'TW');
+  const tainan = spot('臺南市', 22.99, 120.21, 'TW');
+  const trips = [trip('a', null), trip('b', null, '2023-01-01'), trip('c', tainan, null)];
+  const departures = [visits(tpe, [1, 4], 'a', 'activity'), visits(tpe, [1], 'b', 'activity')];
+  const only = footprints(trips, departures, opts);
+  expect(only.past.places[0].tripIds).toEqual([]);
+  expect(only.past.trips).toHaveLength(2);
+  expect(only.visitedCountries.size).toBe(0);
+  expect([...only.plannedCountries]).toEqual(['TW']);
+  expect(only.countryPins.map((p) => p.key)).toEqual([only.plans.places[0].key]);
+  const model = footprints(trips, [...departures, visits(tainan, [2], 'b')], opts);
+  expect(model.past).toMatchObject({ cities: 1, days: 1, stays: 1 });
+  expect(tripCounts(model.past.places)).toEqual({ visit: 1, transfer: 0, flight: 1 });
+  expect(footprintRows(model.past.places, opts, '其他')[0].recent).toBe('2023-01-01');
+  expect(model.countries).toEqual([
+    {
+      code: 'TW',
+      planned: false,
+      visits: 1,
+      keys: [model.past.places.find((p) => p.tripIds.length)!.key],
+    },
+  ]);
+  expect(model.plannedCountries.size).toBe(0);
 });

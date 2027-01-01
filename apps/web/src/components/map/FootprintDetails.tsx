@@ -6,7 +6,15 @@ import { ChevronRight } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { mapYears } from '@/lib/mapYears';
-import { label, type FootprintPin, type Observation, type Stay } from '@/lib/places/footprints';
+import {
+  label,
+  passageOf,
+  tripCounts,
+  tripKinds,
+  type FootprintPin,
+  type Observation,
+  type Stay,
+} from '@/lib/places/footprints';
 import type { TripWithMembers } from '@/types';
 import type { PlaceType } from '@/types/common/location';
 
@@ -73,20 +81,27 @@ export function FootprintDetails({
   const t = useTranslations('map');
   const locale = useLocale();
   const [opened, setOpened] = useState<Set<string>>(new Set());
+  const kinds = tripKinds(pin.records);
+  const counts = tripCounts([pin]);
+  const order = { visit: 0, transfer: 1, flight: 2 };
   const related = trips
-    .filter((tr) => pin.tripIds.includes(tr.id))
-    .sort((a, b) =>
-      (b.start_date ?? b.end_date ?? '').localeCompare(a.start_date ?? a.end_date ?? '')
+    .filter((tr) => kinds.has(tr.id))
+    .sort(
+      (a, b) =>
+        order[kinds.get(a.id)!] - order[kinds.get(b.id)!] ||
+        (b.start_date ?? b.end_date ?? '').localeCompare(a.start_date ?? a.end_date ?? '')
     );
   return (
     <div className="mx-1 mb-2 rounded-xl border bg-background px-3 pb-1 [@container(max-width:18rem)]:px-[8px]">
-      {related.length > 1 && (
+      {pin.tripIds.length > 1 && (
         <p className="pt-2 text-xs font-medium text-primary">
-          {t(pin.planned ? 'tripCount' : 'revisited', { count: related.length })}
+          {t(pin.planned ? 'tripCount' : 'revisited', { count: pin.tripIds.length })}
         </p>
       )}
       <ul className="divide-y divide-border">
-        {related.map((trip) => {
+        {related.map((trip, index) => {
+          const kind = kinds.get(trip.id)!;
+          const divider = index > 0 && kind !== kinds.get(related[index - 1].id);
           const visits = pin.records.filter((r) => r.tripId === trip.id);
           const places = new Map(visits.map((r) => [r.place.id, r.place]));
           const timeline = records
@@ -94,6 +109,13 @@ export function FootprintDetails({
             .sort((a, b) => a.dayNumber! - b.dayNumber!);
           return (
             <li key={trip.id} className="py-1.5">
+              {divider && (
+                <p className="pt-2 text-xs font-medium text-muted-foreground">
+                  {t(kind === 'transfer' ? 'transferCount' : 'flightOnlyCount', {
+                    count: counts[kind],
+                  })}
+                </p>
+              )}
               <TripLink trip={trip} />
               <ul className="space-y-2 pb-1">
                 {[...places.values()].map((p) => {
@@ -101,7 +123,19 @@ export function FootprintDetails({
                   const stays = pin.stays.filter(
                     (s) => s.place.id === p.id && s.tripId === trip.id
                   );
-                  const activity = stops.some((r) => r.source === 'activity');
+                  const activity = stops.some((r) => r.source === 'activity' && !passageOf(r));
+                  const passages = new Map<number, 'transfer' | 'flight'>();
+                  for (const stop of stops) {
+                    const kind = passageOf(stop);
+                    if (
+                      kind &&
+                      stop.source === 'activity' &&
+                      stop.dayNumber &&
+                      passages.get(stop.dayNumber) !== 'transfer'
+                    ) {
+                      passages.set(stop.dayNumber, kind);
+                    }
+                  }
                   const primary = stops.some((r) => r.source === 'destination');
                   return (
                     <li key={p.id} className="space-y-1 text-xs leading-relaxed">
@@ -123,6 +157,15 @@ export function FootprintDetails({
                             className="rounded-md bg-primary/10 px-1.5 py-0.5 text-foreground"
                           >
                             {stayLabel(stay, t)}
+                          </span>
+                        ))}
+                        {[...passages].map(([day, kind]) => (
+                          <span
+                            key={kind + day}
+                            className="rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground"
+                          >
+                            {t(kind === 'transfer' ? 'transferPin' : 'flightPin')} ·{' '}
+                            {dayLabel(t, day)}
                           </span>
                         ))}
                         {activity && (

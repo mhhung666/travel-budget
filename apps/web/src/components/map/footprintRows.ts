@@ -45,12 +45,16 @@ export function footprintRows(
     pins: FootprintPin[],
     children: FootprintRow[]
   ): FootprintRow {
+    const visited = pins.filter((p) => p.tripIds.length);
     return {
       key,
       name,
       pins,
       weight: pins.reduce((sum, p) => sum + p.weight, 0),
-      recent: pins.reduce((latest, p) => (p.recent > latest ? p.recent : latest), ''),
+      recent: (visited.length ? visited : pins).reduce(
+        (latest, p) => (p.recent > latest ? p.recent : latest),
+        ''
+      ),
       children: children.sort(compare),
     };
   }

@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import {
   label,
   regionLabel,
+  tripCounts,
   type FootprintOptions,
   type FootprintScope,
   type Observation,
@@ -64,6 +65,17 @@ interface ListProps {
   onFlights: () => void;
 }
 
+const filterLabels = {
+  cities: 'cityFilter',
+  towns: 'townFilter',
+  airports: 'airportFilter',
+  sights: 'sightFilter',
+} as const;
+
+function hasFilters(filters: RailFilters) {
+  return !!(filters.search.trim() || filters.tripId || filters.region || filters.filter !== 'all');
+}
+
 const control =
   'min-h-11 min-w-0 w-full rounded-lg border bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring';
 function Filters({
@@ -86,8 +98,7 @@ function Filters({
   const t = useTranslations('map');
   const [open, setOpen] = useState(false);
   const patch = (change: Partial<RailFilters>) => onFilters({ ...filters, ...change });
-  const active =
-    filters.filter !== 'all' || !!filters.region || !!filters.tripId || filters.sort !== 'recent';
+  const active = hasFilters(filters) || filters.sort !== 'recent';
   const tripChoice = useRef<HTMLSelectElement>(null);
   useLayoutEffect(() => {
     if (!filters.route) return;
@@ -235,17 +246,8 @@ function Filters({
             {[
               allTrips.find((trip) => trip.id === filters.tripId)?.name,
               filters.region && regionLabel(filters.region, names),
-              filters.filter !== 'all' &&
-                t(
-                  (
-                    {
-                      cities: 'cityFilter',
-                      towns: 'townFilter',
-                      airports: 'airportFilter',
-                      sights: 'sightFilter',
-                    } as const
-                  )[filters.filter]
-                ),
+              filters.filter !== 'all' && t(filterLabels[filters.filter]),
+              filters.search.trim(),
               filters.sort !== 'recent' && t(filters.sort === 'days' ? 'days' : 'nameOrder'),
             ]
               .filter(Boolean)
@@ -337,17 +339,32 @@ export default function FootprintList(props: ListProps) {
     panel.addEventListener('toggle', onToggle, true);
     return () => panel.removeEventListener('toggle', onToggle, true);
   }, []);
-  const count = ({ pins: rows, weight }: FootprintRow) =>
-    t('groupCount', {
-      trips: new Set(rows.flatMap((p) => p.tripIds)).size,
-      days: weight,
-    });
-  const filtered = !!(
-    filters.search ||
-    filters.tripId ||
-    filters.region ||
-    filters.filter !== 'all'
-  );
+  function count({ pins, weight }: FootprintRow) {
+    const { visit, transfer, flight } = tripCounts(pins);
+    return [
+      visit && weight && t('groupCount', { trips: visit, days: weight }),
+      visit && !weight && t('tripCount', { count: visit }),
+      !visit && weight && t('heatVisits', { count: weight }),
+      transfer && t('transferCount', { count: transfer }),
+      flight && t('flightOnlyCount', { count: flight }),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  const filtered = hasFilters(filters);
+  const visitedRegions = groups.filter((row) => row.pins.some((pin) => pin.tripIds.length)).length;
+  const passagesOnly = !!places.length && !visitedRegions;
+  const showMatches = filters.filter !== 'all' || passagesOnly;
+  function summary() {
+    if (pendingOnly) return t(planned ? 'pendingPlans' : 'pendingPast', { trips: trips.length });
+    if (showMatches) {
+      const counts = { trips: trips.length, places: places.length };
+      return filters.filter === 'airports'
+        ? t(planned ? 'plannedAirports' : 'pastAirports', counts)
+        : t(planned ? 'plannedMatches' : 'pastMatches', counts);
+    }
+    return t(planned ? 'plannedSummary' : 'pastSummary', { trips: trips.length, cities, stays });
+  }
   function buttonForPin(row: FootprintRow, flag: boolean) {
     const {
       pins: [pin],
@@ -481,7 +498,9 @@ export default function FootprintList(props: ListProps) {
               <span className="block truncate text-xs text-muted-foreground">{preview}</span>
             )}
           </span>
-          <span className="text-xs text-muted-foreground">{count(row)}</span>
+          <span className="max-w-[58%] text-right text-xs leading-relaxed text-muted-foreground">
+            {count(row)}
+          </span>
           <ChevronDown
             className={cn('size-4 shrink-0 text-muted-foreground', !show && '-rotate-90')}
             aria-hidden
@@ -504,11 +523,16 @@ export default function FootprintList(props: ListProps) {
       aria-label={t('overviewTitle')}
     >
       <div aria-live="polite" aria-atomic="true" className="space-y-1.5">
-        <h2 className="text-base leading-snug font-semibold tracking-tight">
-          {pendingOnly
-            ? t(planned ? 'pendingPlans' : 'pendingPast', { trips: trips.length })
-            : t(planned ? 'plannedSummary' : 'pastSummary', { trips: trips.length, cities, stays })}
-        </h2>
+        {(filtered || year !== null) && (
+          <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+            <span className="rounded-md bg-primary/15 px-2 py-1 text-foreground">
+              {t('filtering')}
+            </span>
+            {year}
+            {filters.filter !== 'all' && t(filterLabels[filters.filter])}
+          </p>
+        )}
+        <h2 className="text-base leading-snug font-semibold tracking-tight">{summary()}</h2>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <span className="rounded-md bg-primary/10 px-2 py-1 font-medium text-foreground">
             {pendingOnly
@@ -518,7 +542,9 @@ export default function FootprintList(props: ListProps) {
           <span className="text-muted-foreground">
             {pendingOnly
               ? t('pendingPins', { count: scope.reviewGroups.filter((g) => g.pin).length })
-              : t('regions', { count: groups.length })}
+              : showMatches
+                ? t('matchingRegions', { count: groups.length })
+                : t('regions', { count: visitedRegions })}
           </span>
           {!pendingOnly && review.length > 0 && (
             <button
@@ -539,6 +565,9 @@ export default function FootprintList(props: ListProps) {
           )}
         </div>
       </div>
+      {passagesOnly && (
+        <p className="text-xs leading-relaxed text-muted-foreground">{t('passageHint')}</p>
+      )}
       {heat && (
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t(days ? 'heatRule' : review.length ? 'heatPending' : 'heatEmpty')}
@@ -552,6 +581,7 @@ export default function FootprintList(props: ListProps) {
           </summary>
           <div className="space-y-1 rounded-lg bg-muted/50 px-3 py-2 leading-relaxed">
             <p>{t('placeCountHint')}</p>
+            {!passagesOnly && <p>{t('passageHint')}</p>}
             <p>{t('tripScope', { count: allTrips.length })}</p>
             <p>{year === null ? t('tripDatesAll') : t('tripDatesYear', { year })}</p>
           </div>

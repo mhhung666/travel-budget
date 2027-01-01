@@ -2,7 +2,7 @@ import { validCoordinate, type MapPlace } from '@travel-budget/companion';
 import { dateFromLocalDateKey, isPlannedTrip } from '../tripStatus';
 import { cityForArea } from './cityAreas';
 import { placeLabel as label, traditionalPlaceName } from './labels';
-import type { VisitedPlace } from '../memberFootprints';
+import type { VisitedPlace, VisitRecord } from '../memberFootprints';
 import type { TripWithMembers } from '@/types';
 import type {
   CanonicalPlace,
@@ -24,7 +24,7 @@ export type FootprintOptions = {
   region?: string;
   filter: PlaceFilter;
 };
-export type Observation = {
+export type Observation = Pick<VisitRecord, 'passage'> & {
   tripId: string;
   source: 'day' | 'activity' | 'destination';
   dayNumber?: number;
@@ -32,6 +32,30 @@ export type Observation = {
   lon: number;
   place: CanonicalPlace;
 };
+export function passageOf(record: Observation) {
+  return record.passage ?? (record.place.type === 'airport' ? 'flight' : undefined);
+}
+
+/** Count a trip once at the displayed level. A real visit takes precedence
+ * over a connection, and a connection over other flight-only evidence. */
+export function tripKinds(records: Observation[]) {
+  const kinds = new Map<string, 'visit' | 'transfer' | 'flight'>();
+  for (const record of records) {
+    const kind = passageOf(record) ?? 'visit';
+    const previous = kinds.get(record.tripId);
+    if (!previous || kind === 'visit' || (kind === 'transfer' && previous === 'flight')) {
+      kinds.set(record.tripId, kind);
+    }
+  }
+  return kinds;
+}
+
+export function tripCounts(pins: FootprintPin[]) {
+  const counts = { visit: 0, transfer: 0, flight: 0 };
+  for (const kind of tripKinds(pins.flatMap((p) => p.records)).values()) counts[kind]++;
+  return counts;
+}
+
 export type ReviewItem = Pick<Observation, 'tripId' | 'dayNumber' | 'source'> & {
   name: string;
   reason: PlaceReview;
@@ -282,7 +306,7 @@ function total(
     review: reviewGroups.flatMap((g) => g.items),
     reviewGroups,
     missing: trips.filter((t) => !linked.has(t.id)),
-    cities: new Set(places.flatMap((p) => (p.city ? [p.city.id] : []))).size,
+    cities: new Set(places.flatMap((p) => (p.tripIds.length && p.city ? [p.city.id] : []))).size,
     days: places.reduce((n, p) => n + p.weight, 0),
     stays: places.reduce((n, p) => n + p.stays.length, 0),
   };
@@ -335,7 +359,9 @@ export function footprints(
   // A transfer or attraction on its own is not evidence of a city stay.
   // When the city itself is present, nest the POI under that same pin.
   const cities = new Map<string, PlaceRef>();
-  for (const { place, tripId } of chosen) {
+  for (const record of chosen) {
+    if (passageOf(record)) continue;
+    const { place, tripId } = record;
     const city =
       place.level === 'city' ? place : place.level === 'locality' ? place.city : undefined;
     if (city) cities.set(String(planned.has(tripId)) + city.id, city);
@@ -349,9 +375,9 @@ export function footprints(
     const admin1 = place.level === 'admin1' ? place : place.admin1;
     // A confirmed pin may have an administrative parent only. Roll it
     // into an existing city solely for a known city/area equivalence.
-    const parent = place.city?.id ?? cityForArea.get(admin1?.id ?? 'country:' + country);
-    const city =
-      place.level === 'city' ? place : parent ? cities.get(String(future) + parent) : undefined;
+    const areaCity = cityForArea.get(admin1?.id ?? 'country:' + country);
+    const parent = place.level === 'city' ? place.id : (place.city?.id ?? areaCity);
+    const city = parent ? cities.get(String(future) + parent) : undefined;
     // Locations with no verified city roll up to their province/region. No
     // fictional nearest city and no stand-alone per-day or airport pin by default.
     // A named cross-province water body has no single provincial parent.
@@ -359,7 +385,10 @@ export function footprints(
     const anchor =
       options.filter !== 'all'
         ? place
-        : (city ?? admin1 ?? (place.type === 'water' ? place : undefined));
+        : (city ??
+          (place.level === 'city' && place.id !== areaCity ? place : undefined) ??
+          admin1 ??
+          (place.type === 'water' ? place : undefined));
     const key = (future ? 'plan/' : 'past/') + (anchor?.id ?? 'country:' + country);
     let group = groups.get(key);
     if (!group) {
@@ -382,18 +411,6 @@ export function footprints(
       groups.set(key, group);
       visits.set(group, new Map());
     }
-    const trip = lookup.get(tripId)!;
-    const date = trip.start_date || trip.end_date || '';
-    if (date > group.recent) group.recent = date;
-    if (!group.tripIds.includes(tripId)) group.tripIds.push(tripId);
-    // Prefer the actual city pick over its children, and a destination over a repeated day.
-    if (
-      place.id === anchor?.id &&
-      (r.source === 'destination' || !group.records.some((v) => v.place.id === anchor.id))
-    ) {
-      group.lat = r.lat;
-      group.lon = r.lon;
-    }
     group.records.push(r);
     const bucket = visits.get(group)!;
     const visit = tripId + '/' + place.id;
@@ -402,6 +419,20 @@ export function footprints(
     bucket.set(visit, list);
   }
   for (const [group, byVisit] of visits) {
+    // tripIds drives the marker multiplier. Keep all links in records, but
+    // don't move a visit's anchor or last-visited date to a later flight.
+    const actual = group.records.filter((r) => !passageOf(r));
+    group.tripIds = [...new Set(actual.map((r) => r.tripId))];
+    const ranked = actual.length ? actual : group.records;
+    const direct = ranked.filter((r) => group.key.endsWith('/' + r.place.id));
+    const anchor = direct.find((r) => r.source === 'destination') ?? direct[0] ?? ranked[0];
+    group.lat = anchor.lat;
+    group.lon = anchor.lon;
+    for (const record of ranked) {
+      const trip = lookup.get(record.tripId)!;
+      const date = trip.start_date || trip.end_date || '';
+      if (date > group.recent) group.recent = date;
+    }
     group.stays = [...byVisit.values()].flatMap(staySegments);
     group.weight = group.stays.reduce((n, s) => n + s.end - s.start + 1, 0);
   }
@@ -420,9 +451,12 @@ export function footprints(
     );
   const past = forStatus(false),
     plans = forStatus(true);
-  const visitedCountries = new Set(past.places.map((p) => p.countryCode));
+  const countryPins = all.filter((p) => p.tripIds.length);
+  const visitedCountries = new Set(countryPins.filter((p) => !p.planned).map((p) => p.countryCode));
   const plannedCountries = new Set(
-    plans.places.map((p) => p.countryCode).filter((c) => !visitedCountries.has(c))
+    countryPins
+      .filter((p) => p.planned && !visitedCountries.has(p.countryCode))
+      .map((p) => p.countryCode)
   );
   const countries = [...visitedCountries, ...plannedCountries]
     .map((code) => {
@@ -431,7 +465,7 @@ export function footprints(
       return {
         code,
         planned,
-        keys: pins.map((p) => p.key),
+        keys: pins.filter((p) => p.tripIds.length).map((p) => p.key),
         visits: planned ? 0 : pins.reduce((sum, p) => sum + p.weight, 0),
       };
     })
@@ -442,5 +476,15 @@ export function footprints(
       ...review.flatMap((r) => (r.info?.countryCode ? [r.info.countryCode] : [])),
     ]),
   ];
-  return { past, plans, all, visitedCountries, plannedCountries, countries, records, regions };
+  return {
+    past,
+    plans,
+    all,
+    countryPins,
+    visitedCountries,
+    plannedCountries,
+    countries,
+    records,
+    regions,
+  };
 }

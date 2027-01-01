@@ -110,7 +110,7 @@ it('shows Bangkok as one city, two stays, four days plus one distinct airport da
       'href',
       '/trips/sample11'
     );
-    expect(screen.queryByText(/重遊/)).toBeNull();
+    expect(screen.queryByText(/^重遊 ·/)).toBeNull();
     await user.click(screen.getByText('逐日地區'));
     expect(await screen.findByText('素萬那普國際機場')).toBeVisible();
     expect(screen.getByText('機場')).toBeVisible();
@@ -330,4 +330,83 @@ it('keeps both heat and route controls available across layers and draws only ad
   expect(screen.getByRole('combobox', { name: '篩選旅行' })).toHaveValue('');
   await menu(/每日路線/);
   expect(canvas).not.toHaveAttribute('data-legs');
+});
+
+it('lists genuine visits first and shows each Hong Kong connection without inflating revisits', async () => {
+  const hk = resolveLocation({
+    name: '香港',
+    lat: 22.28,
+    lon: 114.17,
+    country_code: 'HK',
+    display_name: '香港',
+  })!;
+  const data = (id: string, days: number[]) => {
+    const pick = row(hk, days, id, 'activity');
+    return { ...pick, records: pick.records.map((r) => ({ ...r, passage: 'transfer' })) };
+  };
+  const trips = ['香港一月', '香港三月', '曼谷七月', '成都九月'].map((name, index) => ({
+    ...trip,
+    id: String(index),
+    name,
+    hash_code: 'mapvisit' + index,
+    destination_location: null,
+    start_date: '2025-0' + (1 + 2 * index) + '-01',
+    end_date: null,
+  }));
+  visited.mockReturnValue({
+    data: [row(hk, [1, 2], '0'), row(hk, [1, 2, 3], '1'), data('2', [5]), data('3', [1, 5, 5])],
+  });
+  const user = userEvent.setup();
+  render(map(trips));
+  const pin = screen.getByRole('button', { name: /香港.*2 趟 · 5 天 · 轉機 2 趟/ });
+  await user.click(pin);
+  expect(screen.getByText('重遊 · 共 2 趟旅行')).toBeVisible();
+  expect(screen.getByText('轉機 2 趟')).toBeVisible();
+  expect(screen.getAllByRole('link').map((el) => el.getAttribute('href'))).toEqual([
+    '/trips/mapvisit1',
+    '/trips/mapvisit0',
+    '/trips/mapvisit3',
+    '/trips/mapvisit2',
+  ]);
+  expect(screen.getAllByText('轉機 · 第 5 天')).toHaveLength(2);
+  expect(screen.getByText('轉機 · 第 1 天')).toBeVisible();
+  expect(screen.queryByText('活動地點')).toBeNull();
+  await user.type(screen.getByRole('searchbox'), '成都九月');
+  expect(screen.getByText('篩選中')).toBeVisible();
+  expect(screen.getByRole('button', { name: /香港.*轉機 1 趟/ })).toBeVisible();
+  expect(screen.queryByText(/^重遊 ·/)).toBeNull();
+  expect(screen.getByText('已出發 1 趟 · 1 個地點')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '清除篩選' }));
+  expect(screen.queryByText('篩選中')).toBeNull();
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+});
+
+it('labels airport results with airport and trip totals, even with collapsed filters', async () => {
+  const trips = ['a', 'b'].map((id) => ({
+    ...trip,
+    id,
+    hash_code: 'sample1' + id,
+    destination_location: null,
+  }));
+  visited.mockReturnValue({
+    data: [row(airport, [1, 3], 'a', 'activity'), row(airport, [2], 'b', 'activity')],
+  });
+  const user = userEvent.setup();
+  render(map(trips));
+  const toggle = screen.getByRole('button', { name: /排序方式/ });
+  await user.click(toggle);
+  await user.selectOptions(screen.getByLabelText('排序方式'), 'days');
+  expect(screen.queryByText('篩選中')).toBeNull();
+  await user.selectOptions(screen.getByLabelText('地點類型'), 'airports');
+  await user.click(toggle);
+  expect(screen.getByText('篩選中')).toBeVisible();
+  expect(screen.getByRole('heading', { name: '已出發 2 趟 · 1 座機場' })).toBeVisible();
+  expect(screen.getByText('涵蓋 1 個國家與地區')).toBeVisible();
+  expect(screen.queryByText(/0 城市/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: /素萬那普國際機場.*僅機場或航班 2 趟/ }));
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+  expect(screen.getByText('機場或航班 · 第 3 天')).toBeVisible();
+  expect(screen.queryByText(/^重遊 ·/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: '清除篩選' }));
+  expect(screen.queryByText('篩選中')).toBeNull();
 });
