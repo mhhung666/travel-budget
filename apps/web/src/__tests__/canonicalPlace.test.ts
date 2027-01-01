@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { locationSchema } from '@/lib/validation';
 import { placeMetadata, resolveLocation } from '@/lib/places/resolve';
 import { locationForViewer } from '@/lib/places/project';
+import { regionalCities, otherCities } from '@/lib/places/gazetteer';
+import { findItineraryPlaces, tripPlaceLookup } from '@/lib/mcp/itineraryPlaces';
 import { regionAt, regions } from '@/lib/places/regions';
 import type { Location } from '@/types';
 
@@ -115,6 +117,30 @@ describe('place identity at the write boundary', () => {
       locationSchema.safeParse({ ...known, picker: { kind: 'city', osm: 'place:1' } }).success
     ).toBe(false);
   });
+  it.each([
+    ['Xiamen', 24.4519, 118.0781, 'CN', '廈門市', 24.46, 118.09, 'admin:CN-FJ'],
+    ['Yeosu', 34.7368, 127.7458, 'KR', '麗水市', 34.75, 127.72, 'admin:KR-46'],
+  ] as const)(
+    'keeps the coastal identity of %s when the outline omits its anchor',
+    (name, lat, lon, code, zh, landLat, landLon, admin) => {
+      const pick = point(name, lat, lon, code);
+      expect(regionAt(lat, lon)).toBeUndefined();
+      const city = placeMetadata(pick).place;
+      expect(city).toMatchObject({
+        name: zh,
+        countryCode: code,
+        type: 'city',
+        parentId: 'country:' + code,
+      });
+      expect(placeMetadata({ ...pick, lat: landLat, lon: landLon }).place).toMatchObject({
+        id: city!.id,
+        parentId: admin,
+      });
+      expect(placeMetadata({ ...pick, country_code: undefined }).place).toBeUndefined();
+      expect(placeMetadata({ ...pick, country_code: 'FR' }).place).toBeUndefined();
+      expect(placeMetadata({ ...pick, lon: lon + 0.3 }).place).toBeUndefined();
+    }
+  );
   it('uses separate province and special-region shapes, including outlying islands', () => {
     for (const [code, count] of Object.entries({
       TH: 77,
@@ -293,5 +319,62 @@ describe('city identity outside the province layer', () => {
     }).place!;
     expect(hotel).toMatchObject({ type: 'poi', parentId: spanish.id, city: { id: spanish.id } });
     expect(hotel.id).not.toBe(spanish.id);
+  });
+});
+
+describe('city source identity and overlapping homonyms', () => {
+  it('round-trips every generated city through the same name, country and hierarchy checks', () => {
+    const mismatches = [...regionalCities, ...otherCities].filter(
+      ({ id, names, lat, lon, code, admin1 }) => {
+        const resolved = placeMetadata({
+          ...point(names.zh, lat, lon, code),
+          names,
+          display_name: [names.zh, admin1?.name].filter(Boolean).join(', '),
+        });
+        return resolved.place?.id !== id;
+      }
+    );
+    expect(mismatches.map((c) => c.id)).toEqual([]);
+  });
+  it('deduplicates repeated source entries without turning a different name into an alias', () => {
+    const first = point('Denpasar', -8.7151, 115.1841, 'ID');
+    const second = point('丹帕沙', -8.65, 115.22, 'ID');
+    const city = placeMetadata(first).place!;
+    expect(city).toMatchObject({ countryCode: 'ID', type: 'city' });
+    expect(placeMetadata(second).place?.id).toBe(city.id);
+    expect(placeMetadata({ ...first, name: 'Kuta', display_name: 'Kuta' }).place).toBeUndefined();
+    expect(findItineraryPlaces('Denpasar')).toMatchObject([{ id: city.id }]);
+  });
+  it('shows both states for same-name cities and requires a matching parent to choose one', () => {
+    const pick = point('Kansas City', 39.11, -94.61, 'US');
+    const uncertain = locationForViewer(pick, true)!;
+    expect(uncertain.placeReview).toBe('ambiguous');
+    const choices = uncertain.reviewInfo!.choices;
+    expect(choices.map((c) => c.admin1?.name).sort()).toEqual(['堪薩斯州', '密蘇里州'].sort());
+    const mo = placeMetadata({
+      ...pick,
+      display_name: 'Kansas City, Missouri, United States',
+    }).place!;
+    const ks = placeMetadata({
+      ...pick,
+      picker: { osm: 'node:1', kind: 'city', regionCode: 'US-KS' },
+    }).place!;
+    expect(mo.parentId).toBe('admin:US-MO');
+    expect(ks.parentId).toBe('admin:US-KS');
+    expect(mo.id).not.toBe(ks.id);
+    expect(
+      placeMetadata({
+        ...pick,
+        display_name: 'Kansas City, Kansas',
+        picker: { osm: 'node:1', kind: 'city', regionCode: 'US-MO' },
+      })
+    ).toEqual({ placeReview: 'conflict' });
+    const matches = findItineraryPlaces('Kansas City');
+    expect(matches.map((m) => m.id).sort()).toEqual([mo.id, ks.id].sort());
+    const lookup = tripPlaceLookup([]);
+    for (const match of matches) {
+      expect(match).not.toHaveProperty('lat');
+      expect(lookup(match.id)?.place?.admin1?.id).toBe(match.admin1?.id);
+    }
   });
 });

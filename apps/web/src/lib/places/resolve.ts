@@ -12,7 +12,7 @@ import type {
   PlaceReviewInfo,
   PlaceType,
 } from '../../types/common/location.ts';
-import { bangkok } from './cityAreas.ts';
+import { bangkok, closeToCity } from './cityAreas.ts';
 import { pickerFields } from './labels.ts';
 import { landmarks } from './landmarks.ts';
 import { regionAt, regionIndex } from './regions.ts';
@@ -21,6 +21,7 @@ type Candidate = PlaceRef & {
   region: string;
   type: PlaceType;
   cityId?: string;
+  admin1?: PlaceRef;
   accepts: (p: Location) => boolean;
 };
 type Resolution =
@@ -49,10 +50,11 @@ function indexFor(point: Location) {
         {
           id: c.id,
           region: code,
+          admin1: c.admin1,
           type: localityType(name),
           name,
           names: c.names,
-          accepts: (p) => Math.abs(c.lat - p.lat) < 0.12 && Math.abs(c.lon - p.lon) < 0.15,
+          accepts: closeToCity(c),
         },
         name.endsWith('市') ? [name.slice(0, -1)] : [],
         index
@@ -80,7 +82,10 @@ function localityType(name: string): PlaceType {
 }
 for (const c of regionalCities) {
   const region = regionAt(c.lat, c.lon)?.code;
-  if (!region || !region.startsWith(c.code)) continue;
+  // Island/coastal anchors can fall just off a simplified outline. Retain
+  // the gazetteer's country and require a tight match, as outside coverage.
+  // Never overrule a polygon that belongs to a different country.
+  if (region && !region.startsWith(c.code)) continue;
   const name = c.names.zh;
   const aliases = name.endsWith('市') ? [name.slice(0, -1)] : [];
   if (c.code === 'MO') aliases.push('Macao', '澳門特別行政區', '澳门特别行政区');
@@ -96,13 +101,15 @@ for (const c of regionalCities) {
   add(
     {
       id: c.id,
-      region,
+      region: region ?? c.code,
       type: localityType(name),
       name,
       names: c.names,
       // An exact, typed alias in the same administrative area is required first.
       // Reject points implausibly far from that named city, even within one province.
-      accepts: (p) => Math.abs(c.lat - p.lat) < 0.32 && Math.abs(c.lon - p.lon) < 0.4,
+      accepts: region
+        ? (p) => Math.abs(c.lat - p.lat) < 0.32 && Math.abs(c.lon - p.lon) < 0.4
+        : closeToCity(c),
     },
     aliases
   );
@@ -283,7 +290,7 @@ function addressedFeature(
   if (index.has(subject) || matches(translations, index).size) return;
   const parents = parts.map(normalize);
   const cities = [...matches(parents, index)].filter(
-    (c) => c.region === region && c.type === 'city' && c.accepts(point)
+    (c) => regionMatches(c, region) && c.type === 'city' && c.accepts(point)
   );
   if (cities.length > 1) return;
   const city = cities[0];
@@ -378,7 +385,7 @@ export function placeMetadata(point: Location): Resolution {
   const area = region || (index !== regional && provided);
   const feature = !picker && area && addressedFeature(point, area, index);
   if (feature) return feature;
-  const picks = choices.filter(
+  let picks = choices.filter(
     (c) =>
       agrees(c.region.slice(0, 2)) &&
       regionMatches(c, region) &&
@@ -397,6 +404,19 @@ export function placeMetadata(point: Location): Resolution {
         (sar(c.region) && c.type === 'city' && kind === 'admin1') ||
         (c.type === 'district' && kind === 'town'))
   );
+  // With two adjacent cities of the same name, country and coordinates
+  // alone cannot identify the city. Only an explicit parent can break a tie.
+  if (picks.some((c) => c.admin1)) {
+    const parents = new Set(addressParts(point).slice(1).map(normalize));
+    if (picker?.region) parents.add(normalize(picker.region));
+    const matching = picks.filter(
+      (c) => c.admin1 && Object.values(c.admin1.names).some((n) => parents.has(normalize(n)))
+    );
+    if (matching.length) picks = matching;
+    if (picker?.regionCode)
+      picks = picks.filter((c) => c.admin1?.id === 'admin:' + picker.regionCode);
+    if (!picks.length) return review('conflict');
+  }
   if (picks.length > 1) return review('ambiguous');
   if (picks.length === 1) {
     const selected = picks[0];
@@ -427,7 +447,7 @@ export function placeMetadata(point: Location): Resolution {
       selected,
       selected.type,
       selected.region,
-      adminRef(selected.region),
+      selected.admin1 ?? adminRef(selected.type === 'city' && region ? region : selected.region),
       selected.cityId ? byId.get(selected.cityId) : undefined
     );
   }
@@ -585,9 +605,9 @@ export function placeReviewInfo(point: Location, reason: PlaceReview): PlaceRevi
   info.countryCode = code;
   for (const c of candidates) {
     if (c.region.slice(0, 2) !== code || !regionMatches(c, region) || !c.accepts(point)) continue;
+    const admin = c.admin1 ?? adminRef(c.type === 'city' && region ? region : c.region);
     info.choices.push(
-      make(point, c, c.type, code, adminRef(c.region), c.cityId ? byId.get(c.cityId) : undefined)
-        .place
+      make(point, c, c.type, code, admin, c.cityId ? byId.get(c.cityId) : undefined).place
     );
   }
   // Only a person can confirm a non-catalogued pin. Preserve its own identity,

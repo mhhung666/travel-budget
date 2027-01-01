@@ -37,7 +37,7 @@ function cityLocation(city: GazetteerCity) {
   const location = resolveLocation({
     names,
     name: names.zh,
-    display_name: names.zh,
+    display_name: [names.zh, city.admin1?.name].filter(Boolean).join(', '),
     lat,
     lon,
     country_code: code,

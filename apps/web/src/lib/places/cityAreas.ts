@@ -6,3 +6,10 @@ export const cityForArea = new Map([
   ['country:HK', 'ne:1159151629'],
   ['country:MO', 'ne:1159149085'],
 ]);
+
+// The supplementary worldwide lookup has no province polygons. Keep this
+// rejection window identical for the data build and the server resolver.
+type Position = { lat: number; lon: number };
+export function closeToCity(c: Position) {
+  return (p: Position) => Math.abs(c.lat - p.lat) < 0.12 && Math.abs(c.lon - p.lon) < 0.15;
+}

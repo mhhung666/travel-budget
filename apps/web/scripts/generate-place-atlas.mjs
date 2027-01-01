@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { closeToCity } from '../src/lib/places/cityAreas.ts';
 
 const base = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/';
 const tgos =
@@ -228,10 +229,46 @@ const cityData = cities
 const hasRegions = (c) => Object.hasOwn(coverage, c.code) || ['HK', 'MO'].includes(c.code);
 const labels = cityData.filter(hasRegions);
 // The supplemental index is used only by the server and the migration.
+// Natural Earth can have two cartographic anchors for the same named entity.
+// Require a shared authority id, country, all four labels AND a compact area.
+// Never use a translated name or an external id alone as a deduplication key.
+const sources = new Map(cities.map(({ properties: p }) => ['ne:' + p.NE_ID, p]));
+const identities = Map.groupBy(
+  cityData.filter((c) => !hasRegions(c)),
+  (c) => {
+    const id = sources.get(c.id).WIKIDATAID;
+    return /^Q[1-9]\d*$/.test(id) ? JSON.stringify([c.code, id, c.names]) : c.id;
+  }
+);
+const supplemental = [...identities.values()].flatMap((rows) => {
+  if (rows.length === 1 || !rows.every((c) => rows.every(closeToCity(c)))) return rows;
+  // Prefer the source point whose own name matches its display name.
+  return [rows.find((c) => sources.get(c.id).NAME === c.names.en) ?? rows[0]];
+});
+// For overlapping homonyms (such as the two Kansas Cities), keep the
+// verified parent labels to distinguish the choices without shipping shapes.
+const keyFor = (c) => c.code + '/' + c.names.en;
+const homonyms = Map.groupBy(supplemental, keyFor);
+function parentLabels(c) {
+  if (!homonyms.get(keyFor(c)).some((peer) => peer !== c && closeToCity(c)(peer))) return [];
+  const name = sources.get(c.id).ADM1NAME;
+  const matches = admins.filter(
+    ({ properties: p }) => p.iso_3166_2?.startsWith(c.code + '-') && p.name_en === name
+  );
+  if (matches.length !== 1) return [];
+  const p = matches[0].properties;
+  return [
+    p.iso_3166_2,
+    name,
+    traditional(p.name_zht) || name,
+    p.name_zh || name,
+    p.name_ja || name,
+  ];
+}
 // Compact tuples omit repeated translations and display-only zoom/population.
-const lookup = cityData
-  .filter((c) => !hasRegions(c))
-  .map(({ id, code, lat, lon, names: n }) => [
+const lookup = supplemental.map((c) => {
+  const { id, code, lat, lon, names: n } = c;
+  return [
     id,
     code,
     lat,
@@ -240,7 +277,9 @@ const lookup = cityData
     n.zh === n.en ? '' : n.zh,
     n['zh-CN'] === n.zh ? '' : n['zh-CN'],
     n.jp === n.en ? '' : n.jp,
-  ]);
+    ...parentLabels(c),
+  ];
+});
 if (
   regions.length !== Object.values(coverage).reduce((a, b) => a + b, 2) ||
   new Set(regions.map((r) => r.code)).size !== regions.length ||
