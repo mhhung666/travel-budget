@@ -138,17 +138,20 @@ export function FootprintDetails({
                       passages.set(stop.dayNumber, kind);
                     }
                   }
+                  const placeName = label(p, locale);
                   const primary = stops.some((r) => r.source === 'destination');
                   return (
                     <li key={p.id} className="space-y-1 text-xs leading-relaxed">
-                      {p.id !== pin.city?.id && !pin.key.endsWith('/' + p.id) && (
-                        <span className="flex flex-wrap items-center gap-1.5 font-medium">
-                          {label(p, locale)}
-                          <span className="rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground">
-                            {t(kindMessage[p.type])}
+                      {p.id !== pin.city?.id &&
+                        !pin.key.endsWith('/' + p.id) &&
+                        placeName !== pin.name && (
+                          <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                            {placeName}
+                            <span className="rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground">
+                              {t(kindMessage[p.type])}
+                            </span>
                           </span>
-                        </span>
-                      )}
+                        )}
                       <span className="flex flex-wrap gap-1 text-primary">
                         {[...areas].map((name) => (
                           <span key={name} className="font-medium">

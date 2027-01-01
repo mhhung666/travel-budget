@@ -25,7 +25,12 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
 import { MapToolbar } from './MapToolbar';
-import FootprintList, { defaultFilters, type RailFilters } from './FootprintList';
+import FootprintList, {
+  defaultFilters,
+  filterLabels,
+  hasFilters,
+  type RailFilters,
+} from './FootprintList';
 import { footprints, tripLegs, regionLabel, type FootprintScope } from '@/lib/places/footprints';
 import PhotoPinDialog from './PhotoPinDialog';
 import { computeMapStats } from './stats';
@@ -278,6 +283,11 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   >;
   const activeMeta = isOverview ? null : modeMeta[mode];
   const ActiveModeIcon = activeMeta?.icon;
+  // The sheet title stays visible when selecting a marker scrolls its summary away.
+  const sheetTitle =
+    activeMeta?.title ??
+    t(filters.filter === 'all' ? 'overviewTitle' : filterLabels[filters.filter]);
+  const filtering = isOverview && (hasFilters(filters) || selectedYear !== null);
 
   // Warm the same chunk as next/dynamic while waiting for the data. Keep the
   // canvas unmounted so no layer, tile or photo requests start speculatively.
@@ -351,7 +361,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             onClick={() => setSheet(!sheet)}
             className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b px-[min(1rem,4vw)] text-left text-sm font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:hidden"
           >
-            <span>{activeMeta?.title ?? t('overviewTitle')}</span>
+            <span>{filtering ? t('filtering') + ' · ' + sheetTitle : sheetTitle}</span>
             <span
               aria-hidden
               className="h-1 w-10 rounded-full bg-muted-foreground/40 [@container(max-width:18rem)]:hidden"

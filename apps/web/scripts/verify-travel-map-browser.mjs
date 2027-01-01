@@ -281,6 +281,146 @@ async function verifyDayDirectory({ db, page, origin, pass }) {
   pass('A day directory pick survives a reload and points to the selected township on the map');
 }
 
+// Add a separate year only after the 108-pick migration checks. Two local
+// stays, two connections (one in both directions), and two TPE departures.
+async function verifyPassages({ db, page, origin, pass }) {
+  const { members } = await db.collection('trips').findOne({ name: '華南之旅' });
+  const hk = { name: '香港', display_name: '香港', lat: 22.28, lon: 114.17, country_code: 'HK' };
+  const airport = {
+    name: '桃園國際機場',
+    display_name: '桃園國際機場',
+    lat: 25.078,
+    lon: 121.233,
+    country_code: 'TW',
+  };
+  const venue = {
+    ...hk,
+    name: '明寳石餐廳',
+    display_name: '明寳石餐廳, Wan Chai District, Hong Kong',
+    picker: { osm: 'node:10012', kind: 'restaurant' },
+  };
+  const flight = (title, location) => ({ type: 'flight', title, location });
+  const samples = [
+    ['一月港島', [[hk, { title: '晚餐', type: 'food', location: venue }], [hk]]],
+    ['三月港島', [[hk], [hk], [hk]]],
+    [
+      '曼谷轉機案例',
+      [
+        [null, flight('桃園出發', airport)],
+        [null, flight('CX654 BKK-HKG(MH)', hk), flight('CX408 HKG-TPE(MH)')],
+      ],
+    ],
+    [
+      '成都轉機案例',
+      [
+        [
+          null,
+          flight('桃園出發', airport),
+          flight('CX443 TPE → HKG', hk),
+          flight('CX916 HKG → CTU'),
+        ],
+        [
+          null,
+          {
+            title: '散步',
+            type: 'sightseeing',
+            location: {
+              name: '宽窄巷子',
+              display_name: '宽窄巷子, 成都市',
+              lat: 30.665,
+              lon: 104.055,
+              country_code: 'CN',
+              picker: { osm: 'way:10013', kind: 'attraction' },
+            },
+          },
+        ],
+        [
+          null,
+          flight('CX987 CTU → HKG'),
+          { title: '轉機', location: hk },
+          flight('CX402 HKG → TPE', hk),
+        ],
+      ],
+    ],
+  ];
+  for (const [index, [name, days]] of samples.entries()) {
+    const trip = new mongo.ObjectId();
+    const startDate = new Date(Date.UTC(2024, index * 2, 1));
+    await db.collection('trips').insertOne({
+      _id: trip,
+      hashCode: randomUUID().slice(0, 8),
+      name,
+      members,
+      baseCurrency: 'TWD',
+      startDate,
+      endDate: new Date(+startDate + (days.length - 1) * 86400000),
+      createdAt: startDate,
+    });
+    await db.collection('itinerarydays').insertMany(
+      days.map(([location, ...activities], i) => ({
+        trip,
+        title: 'Day ' + (i + 1),
+        dayNumber: i + 1,
+        location,
+        activities,
+        revision: 0,
+        createdAt: startDate,
+        updatedAt: startDate,
+      }))
+    );
+  }
+  await page.goto(origin + '/map');
+  const list = page.locator('#map-list');
+  const year = page.getByLabel('選擇年份');
+  await year.locator('option[value="2024"]').waitFor({ state: 'attached' });
+  await year.selectOption('2024');
+  const hongKong = list
+    .locator('button[data-place]')
+    .filter({ hasText: '2 趟 · 5 天 · 轉機 2 趟' });
+  await hongKong.tap();
+  await page
+    .locator('.atlas-pin[title="香港"] .atlas-label')
+    .filter({ hasText: '香港 ×2' })
+    .waitFor();
+  await list.getByText('重遊 · 共 2 趟旅行').waitFor();
+  assert.deepEqual(
+    (await list.getByRole('link').allInnerTexts()).map((t) => t.split('\n')[0]),
+    ['三月港島', '一月港島', '成都轉機案例', '曼谷轉機案例']
+  );
+  assert.equal(await list.getByText(/^轉機 · 第/).count(), 3);
+  assert.doesNotMatch(await list.innerText(), /香港 ×4|重遊 · 共 4 趟|CX443|CX916|HKG|寳/);
+  await checkAccessibility(page, 'Mobile stays and transfers', '#map-list');
+  const search = list.getByRole('searchbox');
+  await search.fill('香港湾仔区');
+  await list.getByText('包含 灣仔 · 明寶石餐廳').waitFor();
+  await search.fill('Yuen Long District');
+  await list.getByText(/地區目錄有「元朗」/).waitFor();
+  assert.equal(await list.locator('button[data-place]').count(), 0);
+  await search.fill('寬窄巷子');
+  await list.getByText(/包含 寬窄巷子/).waitFor();
+  await search.clear();
+  const filter = list.getByRole('button', { name: /排序方式/ });
+  await filter.tap();
+  await list.getByLabel('地點類型', { exact: true }).selectOption('airports');
+  await filter.tap();
+  await list.getByText('已出發 2 趟 · 1 座機場').waitFor();
+  const filteredSheet = page.getByRole('button', { name: /篩選中 · 機場.*收合清單/ });
+  await filteredSheet.waitFor();
+  await list.locator('button[data-place]').filter({ hasText: '僅機場或航班 2 趟' }).tap();
+  assert.equal(await list.getByRole('link').count(), 2);
+  assert.ok(await filteredSheet.isVisible());
+  assert.doesNotMatch(await list.innerText(), /重遊 · 共|0 城市|0 筆行程日/);
+  assert.doesNotMatch(await page.locator('.leaflet-container').innerText(), /×2/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await checkAccessibility(page, 'Mobile airport filter', '#map-list');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await list.getByText(/2024 · 機場$/).waitFor();
+  await list.getByText('篩選中', { exact: true }).waitFor();
+  pass(
+    'Only local visits count as revisits, connections and airports retain links, and district aliases respect saved evidence'
+  );
+}
+
 export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, pass }) {
   const { token, pendingTrip } = await seed(db, jwtSecret);
   const page = await browser.newPage({
@@ -415,6 +555,7 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
       'Pending pins respect type and sort, bulk confirmation persists and Bangkok remains a single combined row'
     );
     await verifyDayDirectory({ db, page, origin, pass });
+    await verifyPassages({ db, page, origin, pass });
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

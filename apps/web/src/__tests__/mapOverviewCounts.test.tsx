@@ -373,7 +373,9 @@ it('lists genuine visits first and shows each Hong Kong connection without infla
   expect(screen.queryByText('活動地點')).toBeNull();
   await user.type(screen.getByRole('searchbox'), '成都九月');
   expect(screen.getByText('篩選中')).toBeVisible();
-  expect(screen.getByRole('button', { name: /香港.*轉機 1 趟/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /香港.*轉機 1 趟/ }));
+  expect(screen.getAllByText('香港')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: /成都九月/ })).toBeVisible();
   expect(screen.queryByText(/^重遊 ·/)).toBeNull();
   expect(screen.getByText('已出發 1 趟 · 1 個地點')).toBeVisible();
   await user.click(screen.getByRole('button', { name: '清除篩選' }));
@@ -402,10 +404,11 @@ it('labels airport results with airport and trip totals, even with collapsed fil
   expect(screen.getByText('篩選中')).toBeVisible();
   expect(screen.getByRole('heading', { name: '已出發 2 趟 · 1 座機場' })).toBeVisible();
   expect(screen.getByText('涵蓋 1 個國家與地區')).toBeVisible();
-  expect(screen.queryByText(/0 城市/)).toBeNull();
+  expect(screen.queryByText(/0 城市|0 筆行程日/)).toBeNull();
   await user.click(screen.getByRole('button', { name: /素萬那普國際機場.*僅機場或航班 2 趟/ }));
   expect(screen.getAllByRole('link')).toHaveLength(2);
   expect(screen.getByText('機場或航班 · 第 3 天')).toBeVisible();
+  expect(screen.getByRole('button', { name: /篩選中 · 機場.*收合清單/ })).toBeVisible();
   expect(screen.queryByText(/^重遊 ·/)).toBeNull();
   await user.click(screen.getByRole('button', { name: '清除篩選' }));
   expect(screen.queryByText('篩選中')).toBeNull();

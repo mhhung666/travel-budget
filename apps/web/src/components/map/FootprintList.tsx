@@ -67,14 +67,14 @@ interface ListProps {
   onFlights: () => void;
 }
 
-const filterLabels = {
+export const filterLabels = {
   cities: 'cityFilter',
   towns: 'townFilter',
   airports: 'airportFilter',
   sights: 'sightFilter',
 } as const;
 
-function hasFilters(filters: RailFilters) {
+export function hasFilters(filters: RailFilters) {
   return !!(filters.search.trim() || filters.tripId || filters.region || filters.filter !== 'all');
 }
 
@@ -386,7 +386,8 @@ export default function FootprintList(props: ListProps) {
                 .filter((name) => name && name !== pin.name)
             ),
           ];
-    const showType = pin.level === 'poi' || pin.level === 'locality';
+    const showType =
+      filters.filter !== 'airports' && (pin.level === 'poi' || pin.level === 'locality');
     const areas =
       filters.filter !== 'all' && !open
         ? [...new Set(pin.records.map((r) => areaLabel(r, locale)).filter(Boolean))].join(' · ')
@@ -437,7 +438,9 @@ export default function FootprintList(props: ListProps) {
                 showType ? t(kindMessage[pin.records[0].place.type]) : null,
                 areas,
                 count(row),
-                pin.stays.length > 1 && t('stayCount', { count: pin.stays.length }),
+                pin.tripIds.length > 0 &&
+                  pin.stays.length > 1 &&
+                  t('stayCount', { count: pin.stays.length }),
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -532,21 +535,24 @@ export default function FootprintList(props: ListProps) {
     >
       <div aria-live="polite" aria-atomic="true" className="space-y-1.5">
         {(filtered || year !== null) && (
-          <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+          <p className="hidden flex-wrap items-center gap-1.5 text-xs font-medium lg:flex">
             <span className="rounded-md bg-primary/15 px-2 py-1 text-foreground">
               {t('filtering')}
             </span>
-            {year}
-            {filters.filter !== 'all' && t(filterLabels[filters.filter])}
+            {[year, filters.filter !== 'all' && t(filterLabels[filters.filter])]
+              .filter(Boolean)
+              .join(' · ')}
           </p>
         )}
         <h2 className="text-base leading-snug font-semibold tracking-tight">{summary()}</h2>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="rounded-md bg-primary/10 px-2 py-1 font-medium text-foreground">
-            {pendingOnly
-              ? t('pendingDays', { count: review.filter((r) => r.source === 'day').length })
-              : t('heatVisits', { count: days })}
-          </span>
+          {(pendingOnly || !showMatches || days > 0) && (
+            <span className="rounded-md bg-primary/10 px-2 py-1 font-medium text-foreground">
+              {pendingOnly
+                ? t('pendingDays', { count: review.filter((r) => r.source === 'day').length })
+                : t('heatVisits', { count: days })}
+            </span>
+          )}
           <span className="text-muted-foreground">
             {pendingOnly
               ? t('pendingPins', { count: scope.reviewGroups.filter((g) => g.pin).length })

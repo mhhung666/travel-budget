@@ -87,7 +87,7 @@ Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/rou
 
 ## 地圖的公開範圍
 
-[會員地圖](../src/lib/memberFootprints.ts)先限定成員與年份，Web 依地點 ID 和出發狀態分組，保留每筆所屬旅行、行程日與來源。目的地、行程日及活動圖釘由[共用彙整](../src/lib/places/footprints.ts)產生城市、停留段和熱力權重。地點識別是可重建的選點註記。[地點比對](../src/lib/places/resolve.ts)供寫入、會員讀取及[遷移](archive/details/MIGRATIONS.md#旅行地圖地點識別)共用，回填前也能彙整。待確認的地點不自動合併。重載後可離線查看上次快取的地圖，連線時會重新取得地點與相片，避免剛確認的地點又被舊快取標為待確認。原生版回應和公開分享不傳入識別碼、選點資料或待確認清單。
+[會員地圖](../src/lib/memberFootprints.ts)先限定成員與年份，Web 逐日核對[航班接續](../src/lib/places/flightPassages.ts)與[區縣名稱](../src/lib/places/areaSearch.ts)，再依地點 ID 和出發狀態分組。每筆保留所屬旅行、行程日、來源及適用的轉機或航班分類、區縣代碼。活動標題只在資料庫內比對，活動地址、票券與航段資料不進入會員足跡回應。目的地、行程日及活動圖釘由[共用彙整](../src/lib/places/footprints.ts)產生城市、停留段和熱力權重。地點識別是可重建的選點註記。[地點比對](../src/lib/places/resolve.ts)供寫入、會員讀取及[遷移](archive/details/MIGRATIONS.md#旅行地圖地點識別)共用，回填前也能彙整。待確認的地點不自動合併。重載後可離線查看上次快取的地圖，連線時會重新取得地點與相片，避免剛確認的地點又被舊快取標為待確認。原生版回應和公開分享不傳入識別碼、選點資料或待確認清單。
 
 `/api/public/map/` 與 `/api/v2/me/map` 由 Service Worker 依路徑強制連線，不接受離線 API 快取。公開頁對每次讀取加上獨立查詢值並使用 `no-store`，避開舊版已儲存的連結內容。公開頁的讀取失敗和分享失效分開顯示。
 
