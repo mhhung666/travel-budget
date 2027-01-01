@@ -89,13 +89,15 @@
   font-size: 13px;
   font-weight: 600;
 }
-.atlas-dot.is-selected {
+.atlas-dot.is-selected:not(.is-group) {
   width: 19px;
   height: 19px;
+}
+.atlas-dot.is-selected {
   background: var(--dot);
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--dot) 18%, transparent);
 }
-.atlas-dot.is-selected:not(.is-review)::after {
+.atlas-dot.is-selected:not(.is-review, .is-group)::after {
   content: '';
   width: 5px;
   height: 5px;

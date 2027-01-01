@@ -4,12 +4,13 @@ import { LocateFixed } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { TripLeg } from '@/lib/places/footprints';
 import type { CanonicalPlace } from '@/types/common/location';
-import { useRef, useEffect, useState, useMemo, Suspense, lazy } from 'react';
+import { useRef, useEffect, useEffectEvent, useState, useMemo, Suspense, lazy } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import {
   DomEvent,
   LatLngBounds,
+  type Map as LeafletMap,
   divIcon,
   type Marker as LeafletMarker,
   type LeafletMouseEvent,
@@ -38,7 +39,7 @@ interface TripMapCanvasProps {
   localities?: CanonicalPlace[];
   hoveredPlace?: string;
   onHoverPlace?: (key?: string) => void;
-  selectedPlace?: string;
+  selectedKeys?: string[];
   onSelectPlaces?: (keys: string[]) => void;
   detailed?: boolean;
   onDetailUnavailable?: () => void;
@@ -107,19 +108,58 @@ function BasemapLayers({ isDark, onFail }: { isDark: boolean; onFail?: () => voi
   );
 }
 
-/** 初次載入時把視野框到所有點；座標變動時重框。 */
+// Never give Leaflet a zero or negative drawing area during a sheet resize.
+function padding(map: LeafletMap, member: boolean): [number, number] {
+  const { x, y } = map.getSize();
+  return [Math.min(member && x <= 440 ? 76 : 38, x / 4), Math.min(52, y / 3)];
+}
+
+function focusPlaces(map: LeafletMap, places: MapPlace[], keys: string[]) {
+  const targets = places.filter((p) => keys.includes(p.key));
+  if (!targets.length) return;
+  map.invalidateSize({ animate: false });
+  const options = {
+    duration: 0.48,
+    animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  };
+  if (targets.length > 1) {
+    map.flyToBounds(
+      targets.map((p) => [p.lat, p.lon] as [number, number]),
+      { ...options, padding: padding(map, true), maxZoom: Math.min(10, map.getMaxZoom()) }
+    );
+    return;
+  }
+  const { lat, lon, key } = targets[0];
+  // Separate adjacent markers. Identical positions never separate, so keep
+  // those selectable from the rail without zooming to the maximum for them.
+  let zoom = Math.max(map.getZoom(), 7);
+  const origin = map.project([lat, lon], 7);
+  for (const point of places) {
+    if (point.key === key) continue;
+    const other = map.project([point.lat, point.lon], 7);
+    const gap = Math.max(Math.abs(origin.x - other.x), Math.abs(origin.y - other.y));
+    if (gap > 0 && gap < 48) zoom = Math.max(zoom, 7 + Math.ceil(Math.log2(48 / gap)));
+  }
+  map.flyTo([lat, lon], Math.min(map.getMaxZoom(), zoom), options);
+}
+
+/** Initial framing, explicit reset and marker focus share one viewport. */
 function FitBounds({
   coords,
   clear,
   singleTrip,
+  places,
+  selectedKeys,
 }: {
   singleTrip: boolean;
   coords: [number, number][];
+  places: MapPlace[];
+  selectedKeys?: string[];
   clear?: (keys: string[]) => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const t = useTranslations('map');
-  const reset = useRef<() => void>(() => {});
+  const framed = useRef(false);
   const enabled = !!clear;
   useEffect(() => {
     if (button.current) DomEvent.disableClickPropagation(button.current);
@@ -130,10 +170,12 @@ function FitBounds({
     .map((c) => c.join(','))
     .sort()
     .join('|');
-  useEffect(() => {
-    map.attributionControl?.setPrefix(false);
-    const fit = () => {
-      map.invalidateSize({ pan: false });
+  function fit() {
+    map.invalidateSize({ pan: false });
+    const size = map.getSize();
+    if (size.x && size.y) {
+      // fitBounds with animate:false cancels the in-flight flyTo itself.
+      // stop() would first schedule a zoom to the rounded intermediate scale.
       if (!coords.length)
         map.fitBounds(
           new LatLngBounds([
@@ -144,22 +186,40 @@ function FitBounds({
         );
       else
         map.fitBounds(new LatLngBounds(coords), {
-          // Keep each 44px touch target clear of the two corner controls.
-          padding: [enabled && map.getSize().x <= 440 ? 76 : 38, 52],
+          padding: padding(map, enabled),
           maxZoom: singleTrip ? 10 : 6,
           animate: false,
         });
+    }
+    framed.current = true;
+  }
+  const reset = useEffectEvent(fit);
+  useEffect(() => {
+    map.attributionControl?.setPrefix(false);
+    reset();
+    const moved = () => {
+      framed.current = false;
     };
-    reset.current = fit;
-    fit();
+    map.on('movestart', moved);
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
-        : new ResizeObserver(() => map.invalidateSize({ pan: false }));
+        : new ResizeObserver(() => {
+            // Preserve manual pans, but keep an overview fitted when the
+            // list reopens or an initially hidden container gets its size.
+            if (framed.current) reset();
+            else map.invalidateSize({ animate: false });
+          });
     observer?.observe(map.getContainer());
-    return () => observer?.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      map.off('movestart', moved);
+      observer?.disconnect();
+    };
   }, [map, key, singleTrip, enabled]);
+  const focus = useEffectEvent((keys: string[]) => focusPlaces(map, places, keys));
+  useEffect(() => {
+    if (selectedKeys?.length) focus(selectedKeys);
+  }, [selectedKeys, key]);
   return clear ? (
     <button
       type="button"
@@ -169,8 +229,7 @@ function FitBounds({
       className="atlas-fit"
       onClick={() => {
         clear([]);
-        map.stop();
-        reset.current();
+        fit();
       }}
     >
       <LocateFixed className="size-4" aria-hidden />
@@ -343,7 +402,7 @@ export default function TripMapCanvas({
   places,
   singleTrip = false,
   itineraryLegs,
-  selectedPlace,
+  selectedKeys,
   localities,
   hoveredPlace,
   onHoverPlace,
@@ -417,6 +476,9 @@ export default function TripMapCanvas({
       zoom={2}
       minZoom={0}
       maxZoom={isPhotos ? 18 : onSelectPlaces ? 11 : 9}
+      // A queued Leaflet CSS zoom can finish after a reset, even after
+      // stop(). Member selections use cancellable flyTo animations instead.
+      zoomAnimation={isPhotos || !selectedKeys}
       zoomSnap={0.25}
       maxBounds={[
         [-85.05, -180],
@@ -432,7 +494,13 @@ export default function TripMapCanvas({
       ) : (
         <LandLayer />
       )}
-      <FitBounds coords={fitCoords} clear={onSelectPlaces} singleTrip={singleTrip} />
+      <FitBounds
+        coords={fitCoords}
+        clear={onSelectPlaces}
+        singleTrip={singleTrip}
+        places={pins}
+        selectedKeys={selectedKeys}
+      />
       {singleTrip && dayPaths.length > 0 && (mode === 'footprints' || mode === 'planned') && (
         <Polyline
           positions={dayPaths}
@@ -517,7 +585,7 @@ export default function TripMapCanvas({
           localities={localities}
           hovered={hoveredPlace}
           onHover={onHoverPlace}
-          selected={selectedPlace}
+          selectedKeys={selectedKeys}
           onSelect={onSelectPlaces}
         />
       )}

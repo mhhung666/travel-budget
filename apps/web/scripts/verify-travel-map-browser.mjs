@@ -145,6 +145,68 @@ async function seed(db, jwtSecret) {
   return { token, pendingTrip };
 }
 
+async function verifyMapNavigation(page, origin, pass) {
+  await page.setViewportSize({ width: 1320, height: 820 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(origin + '/map');
+  const list = page.locator('#map-list');
+  const fit = page.getByRole('button', { name: '查看全部足跡', exact: true });
+  const paris = page.locator('.atlas-pin[title="巴黎"]');
+  const active = list.locator('[data-active="true"]');
+  const checkVisible = () =>
+    page.waitForFunction(() => {
+      const rail = document.querySelector('#map-list')?.getBoundingClientRect();
+      const selection = document
+        .querySelector('#map-list [data-active="true"]')
+        ?.getBoundingClientRect();
+      return rail && selection && selection.top >= rail.top && selection.bottom <= rail.bottom;
+    });
+  await paris.waitFor();
+  await list.getByText('全部收合').click();
+  await page.getByRole('button', { name: '收合清單', exact: true }).click();
+  await paris.press('Enter');
+  await checkVisible();
+  assert.match(await active.innerText(), /巴黎/);
+  await fit.click();
+  await page.locator('.atlas-pin:has(.is-group)').first().click();
+  await checkVisible();
+  assert.ok((await active.count()) > 1);
+  await fit.click();
+  await list.getByText('全部展開').click();
+  await list.locator('[data-group="admin:JP-27"]').click();
+  await page.locator('.atlas-breadcrumb').filter({ hasText: '大阪府' }).waitFor();
+  assert.equal(await active.count(), 2);
+  const cities = (await active.allInnerTexts()).join(' ');
+  assert.match(cities, /大阪市/);
+  assert.match(cities, /堺市/);
+  await list.locator('button[data-place]').filter({ hasText: '曼谷' }).click();
+  // Interrupt an actual flyTo frame. The former stop() queued a second zoom
+  // which replaced the correct overview several frames after it was drawn.
+  await page.waitForTimeout(120);
+  await fit.click();
+  await page.waitForTimeout(600);
+  await paris.waitFor();
+  await page.locator('.atlas-pin[title="首爾"]').waitFor();
+  assert.equal(await active.count(), 0);
+  assert.equal(
+    await page.locator('.leaflet-control-zoom-in').getAttribute('aria-disabled'),
+    'false'
+  );
+  pass(
+    'Keyboard markers, clusters and province rows synchronize the rail and a mid-flight reset retains all footprints'
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: /收合清單/ }).tap();
+  await page.locator('.atlas-pin:has(.is-group)').first().tap();
+  await checkVisible();
+  assert.ok((await active.count()) > 1);
+  await fit.tap();
+  await page.locator('.atlas-pin:has(.is-group)').first().waitFor();
+  assert.equal(await active.count(), 0);
+  pass('A touch on a cluster opens the collapsed mobile sheet and reveals its selected rows');
+}
+
 export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, pass }) {
   const { token, pendingTrip } = await seed(db, jwtSecret);
   const page = await browser.newPage({
@@ -172,6 +234,7 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
       await page.locator('.atlas-dot').first().waitFor();
       assert.equal(await bangkok.count(), 1);
     };
+    await verifyMapNavigation(page, origin, pass);
     await open();
     assert.match(await bangkok.innerText(), /4 天 · 2 段停留/);
     await list.getByRole('button', { name: /臺東市/ }).tap();
@@ -232,8 +295,20 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     assert.doesNotMatch(await queue.innerText(), /Old pier|山裡小村/);
     await types.selectOption('all');
     await list.getByLabel('排序方式', { exact: true }).selectOption('days');
+    const countries = list.locator('button[data-group]:not([data-group^="admin:"])');
+    const weights = (await countries.allInnerTexts()).map((text) =>
+      Number(text.match(/(\d+) 天/)?.[1])
+    );
+    assert.ok(weights.length > 3 && weights.every(Number.isFinite));
+    assert.deepEqual(
+      weights,
+      [...weights].sort((a, b) => b - a)
+    );
     assert.match(await queue.locator('button[aria-pressed]').first().innerText(), /Old pier/);
     await list.getByLabel('排序方式', { exact: true }).selectOption('name');
+    const titles = await countries.locator('span.flex-1').allInnerTexts();
+    assert.equal(titles.length, weights.length);
+    assert.deepEqual(titles, [...titles].sort(new Intl.Collator('zh-TW').compare));
     assert.match(await queue.locator('button[aria-pressed]').first().innerText(), /山裡小村/);
     await button('待確認 6 筆').tap();
     await button('全選可直接保留的地點').tap();

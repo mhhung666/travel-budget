@@ -101,10 +101,55 @@ it('keeps stays in the visible sheet when the selected button is at the bottom',
   card.getBoundingClientRect = () => new DOMRect(0, 610, 320, 190);
   rerender(view([props.scope.places[0].key]));
   expect(panel.scrollTop).toBe(138);
+  panel.scrollTop = 0;
+  rerender(view([props.scope.places[0].key]));
+  expect(panel.scrollTop).toBe(138);
   rerender(view([]));
   card.getBoundingClientRect = () => new DOMRect(0, 455, 320, 500);
   rerender(view([props.scope.places[0].key]));
   expect(panel.scrollTop).toBe(185);
+});
+
+it('focuses the whole province, lets it fold, and opens it again for a marker', async () => {
+  const user = userEvent.setup();
+  const props = setup(
+    (
+      [
+        ['松本市', 36.24, 137.97],
+        ['白馬村', 36.69, 137.86],
+      ] as const
+    ).map(([name, lat, lon], i) => ({
+      ...trips[i],
+      destination_location: resolveLocation({
+        name,
+        display_name: name,
+        lat,
+        lon,
+        country_code: 'JP',
+      }),
+    }))
+  );
+  const keys = props.scope.places.map((p) => p.key);
+  expect(keys).toHaveLength(2);
+  const view = (selectedKeys: string[]) => <FootprintList {...props} selectedKeys={selectedKeys} />;
+  const { container, rerender } = render(view([]));
+  const province = () => container.querySelector<HTMLButtonElement>('[data-group="admin:JP-20"]')!;
+  expect(province()).toHaveAttribute('aria-expanded', 'false');
+  await user.click(province());
+  expect(props.onSelect).toHaveBeenCalledWith(keys);
+  rerender(view(keys));
+  expect(container.querySelectorAll('[data-active="true"]')).toHaveLength(2);
+  await user.click(province());
+  expect(props.onSelect).toHaveBeenLastCalledWith([]);
+  rerender(view([]));
+  expect(province()).toHaveAttribute('aria-expanded', 'false');
+  await user.click(screen.getByText('hideAllGroups'));
+  expect(province()).toBeNull();
+  rerender(view([keys[0]]));
+  expect(province()).toHaveAttribute('aria-expanded', 'true');
+  expect(container.querySelector('[data-active="true"]')).toHaveAttribute('data-place', keys[0]);
+  await user.click(province());
+  expect(props.onSelect).toHaveBeenLastCalledWith(keys);
 });
 
 it('provides a path back to unlocated trips', async () => {

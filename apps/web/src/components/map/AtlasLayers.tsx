@@ -30,8 +30,9 @@ export const LandLayer = memo(function LandLayer() {
 function PlaceMarker({
   pin,
   highlighted,
+  cluster,
   ...marker
-}: ComponentProps<typeof Marker> & { pin: PlacePin; highlighted: boolean }) {
+}: ComponentProps<typeof Marker> & { pin: PlacePin; highlighted: boolean; cluster: boolean }) {
   const [{ host, icon }] = useState(() => {
     const host = document.createElement('span');
     const icon = divIcon({
@@ -42,7 +43,6 @@ function PlaceMarker({
     });
     return { host, icon };
   });
-  const cluster = pin.members.length > 1 && !highlighted;
   const classes = [
     'atlas-dot',
     pin.place.planned ? 'is-plan' : '',
@@ -74,14 +74,14 @@ export function PlaceMarkers({
   localities,
   hovered,
   onHover,
-  selected,
+  selectedKeys,
   onSelect,
 }: {
   places: MapPlace[];
   localities?: CanonicalPlace[];
   hovered?: string;
   onHover?: (key?: string) => void;
-  selected?: string;
+  selectedKeys?: string[];
   onSelect?: (keys: string[]) => void;
 }) {
   const map = useMap();
@@ -95,27 +95,7 @@ export function PlaceMarkers({
       map.off('moveend resize load', onMove);
     };
   }, [map]);
-  const target = selected ? places.find((p) => p.key === selected) : undefined;
-  const lat = target?.lat,
-    lon = target?.lon;
-  useEffect(() => {
-    if (lat === undefined || lon === undefined) return;
-    // Separate adjacent city and airport pins when focusing from the list.
-    // Leave colocated points selectable through the cluster at maximum zoom.
-    let zoom = Math.max(map.getZoom(), 7);
-    const origin = map.project([lat, lon], 7);
-    for (const point of places) {
-      if (point.key === selected) continue;
-      const other = map.project([point.lat, point.lon], 7);
-      const gap = Math.max(Math.abs(origin.x - other.x), Math.abs(origin.y - other.y));
-      if (gap < 48)
-        zoom = Math.max(zoom, gap ? 7 + Math.ceil(Math.log2(48 / gap)) : map.getMaxZoom());
-    }
-    map.flyTo([lat, lon], Math.min(map.getMaxZoom(), zoom), {
-      duration: 0.48,
-      animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-    });
-  }, [map, lat, lon, selected, places]);
+  const selected = selectedKeys?.length === 1 ? selectedKeys[0] : undefined;
   const { x: w, y: h } = map.getSize();
   if (!w || !h) return null;
   const pins = layoutMapPins(
@@ -142,12 +122,14 @@ export function PlaceMarkers({
         const p = pin.place;
 
         const active = p.key === selected;
-        const label =
-          pin.members.length > 1 && !active
-            ? t('nearby', { count: pin.members.length })
-            : p.key.startsWith('review/')
-              ? t('reviewPin', { name: p.name || t('unnamed') })
-              : p.name || t(onSelect ? 'unnamed' : 'public.area');
+        const cluster = pin.members.length > 1 && !active;
+        const highlighted =
+          p.key === hovered || pin.members.some((m) => selectedKeys?.includes(m.key));
+        const label = cluster
+          ? t('nearby', { count: pin.members.length })
+          : p.key.startsWith('review/')
+            ? t('reviewPin', { name: p.name || t('unnamed') })
+            : p.name || t(onSelect ? 'unnamed' : 'public.area');
         return (
           <PlaceMarker
             key={p.key + '|' + label}
@@ -155,8 +137,9 @@ export function PlaceMarkers({
             alt={label}
             position={[p.lat, p.lon]}
             pin={pin}
-            highlighted={active || p.key === hovered}
-            zIndexOffset={active ? 1000 : 0}
+            highlighted={highlighted}
+            cluster={cluster}
+            zIndexOffset={highlighted ? 1000 : 0}
             keyboard={!!onSelect || pin.members.length > 1}
             interactive={!!onSelect || pin.members.length > 1}
             eventHandlers={{
@@ -172,7 +155,11 @@ export function PlaceMarkers({
                 if (!originalEvent.repeat) target.fire('click');
               },
               click: () => {
-                if (!active && pin.members.length > 1 && map.getZoom() < map.getMaxZoom()) {
+                // The member view drives both the camera and the rail from one
+                // selection, including clusters that split while flying in.
+                if (onSelect) {
+                  onSelect(cluster ? pin.members.map((m) => m.key) : [p.key]);
+                } else if (cluster && map.getZoom() < map.getMaxZoom()) {
                   map.fitBounds(
                     pin.members.map((m) => [m.lat, m.lon] as [number, number]),
                     {
@@ -181,10 +168,7 @@ export function PlaceMarkers({
                       animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
                     }
                   );
-                  return;
                 }
-                if (onSelect) onSelect(active ? [p.key] : pin.members.map((place) => place.key));
-                else if (pin.members.length > 1) map.setView([p.lat, p.lon], map.getZoom() + 1);
               },
             }}
           />

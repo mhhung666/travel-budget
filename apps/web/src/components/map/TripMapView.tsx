@@ -245,10 +245,14 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
       setHovered(undefined);
       return;
     }
-    const chosen = (isOverview ? pins : allPlaces).find((p) => keys.includes(p.key));
+    const targets = (isOverview ? pins : allPlaces).filter((p) => keys.includes(p.key));
+    const chosen = targets[0];
     if (!chosen) return;
     if (mode === 'countries') chooseMode(chosen.planned ? 'planned' : 'footprints');
-    setSelectedKeys(keys);
+    // A cluster in Countries can span both tabs. Select only the rows that
+    // actually exist in the tab we are opening.
+    setSelectedKeys(targets.filter((p) => p.planned === chosen.planned).map((p) => p.key));
+    setHovered(undefined);
     setCollapsed(false);
     setSheet(true);
   };
@@ -363,7 +367,8 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             ref={listPanel}
             id="map-list"
             className={
-              'min-h-0 flex-1 overflow-y-auto overscroll-contain ' + (sheet ? '' : 'max-lg:hidden')
+              'min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none] ' +
+              (sheet ? '' : 'max-lg:hidden')
             }
           >
             {activeMeta && ActiveModeIcon ? (
@@ -589,7 +594,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           <TripMapCanvas
             mode={mode}
             places={isOverview ? pins : mode === 'countries' ? allPlaces : []}
-            selectedPlace={isOverview && selectedKeys.length === 1 ? selectedKeys[0] : undefined}
+            selectedKeys={selectedKeys}
             localities={localities}
             singleTrip={isOverview && !!filters.tripId}
             itineraryLegs={isOverview && filters.route ? legs : undefined}

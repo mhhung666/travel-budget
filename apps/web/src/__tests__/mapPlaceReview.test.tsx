@@ -30,14 +30,14 @@ vi.mock('next/dynamic', () => ({
     () =>
     (props: {
       places: MapPlace[];
-      selectedPlace?: string;
+      selectedKeys: string[];
       onSelectPlaces: (keys: string[]) => void;
     }) => (
       <div data-testid="map">
         {props.places.map((p) => (
           <button
             key={p.key}
-            aria-pressed={props.selectedPlace === p.key}
+            aria-pressed={props.selectedKeys.includes(p.key)}
             onClick={() => props.onSelectPlaces([p.key])}
           >
             {'pin ' + p.name}

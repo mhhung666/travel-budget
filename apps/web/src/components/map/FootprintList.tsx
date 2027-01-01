@@ -298,12 +298,19 @@ export default function FootprintList(props: ListProps) {
     () => footprintRows(places, { sort: filters.sort, locale, countries: names }, otherAreas),
     [places, filters.sort, locale, names, otherAreas]
   );
-  const selection = selectedKeys.join('|');
   useLayoutEffect(() => {
-    if (!selection) return;
+    // A second click on the same marker must reveal it again after scrolling
+    // the rail away or hiding the sheet. Only selection actions replace the array.
+    if (!selectedKeys.length) return;
     const row = list.current?.querySelector<HTMLElement>('[data-active="true"]');
-    revealDetails(row?.parentElement);
-  }, [selection]);
+    const block = row?.parentElement;
+    if (!block) return;
+    revealDetails(block);
+    // WebKit can clamp scrollTop to the old range in the same layout pass
+    // that unhides the sheet and expands a previously collapsed country.
+    const frame = requestAnimationFrame(() => revealDetails(block));
+    return () => cancelAnimationFrame(frame);
+  }, [selectedKeys]);
   useEffect(() => {
     const panel = list.current;
     if (!panel) return;
@@ -316,6 +323,13 @@ export default function FootprintList(props: ListProps) {
           if (!block.open) return;
           // Selecting a pin can open a long queue. Keep the chosen row in view.
           const active = block.querySelector<HTMLElement>('[data-active="true"]');
+          // A mixed cluster already revealed its first confirmed row.
+          if (
+            active &&
+            block.id === 'map-review' &&
+            panel?.querySelector('[data-active="true"]') !== active
+          )
+            return;
           revealDetails(active?.parentElement ?? block);
         });
       }
@@ -430,21 +444,31 @@ export default function FootprintList(props: ListProps) {
       <div key={id} className="min-w-0">
         <button
           type="button"
+          data-group={id}
           className={cn(
             'flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
             flag ? 'bg-muted/65 font-semibold' : 'font-medium',
+            !flag && active && 'bg-primary/10 text-primary',
             !show && rows.some((row) => row.key === hovered) && 'bg-accent ring-1 ring-primary'
           )}
           aria-expanded={show}
           onClick={() => {
-            if (active) onSelect([]);
+            const focus =
+              !flag &&
+              !(
+                rows.length === selectedKeys.length &&
+                rows.every((p) => selectedKeys.includes(p.key))
+              );
+            if (focus) onSelect(rows.map((pin) => pin.key));
+            else if (active) onSelect([]);
+            const collapse = show && !focus;
             const next = new Set(closed);
-            if (show) next.add(id);
+            if (collapse) next.add(id);
             else next.delete(id);
             setClosed(next);
             if (!flag) {
               const expanded = new Set(opened);
-              if (show) expanded.delete(id);
+              if (collapse) expanded.delete(id);
               else expanded.add(id);
               setOpened(expanded);
             }
