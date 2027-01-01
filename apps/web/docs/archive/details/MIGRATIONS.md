@@ -6,6 +6,8 @@
 
 [地點遷移](../../../migrations/20270101011000-canonical-places.js) 在 Node.js 24 執行。部署對應 Web 版本時，在各環境從 `apps/web` 執行 `pnpm migrate:status` 與 `pnpm migrate:up`。不連線外部地理服務。目的地、每日地區、活動圖釘的原始欄位保留，分別增加 `place` 或 `placeReview`。輸出只含成功、待確認和回退筆數，不含地點或旅行名稱。若執行期間原資料被改動，重新執行即可。回退只移除這支遷移加註且尚未由新寫入取代的欄位。判定規則見[旅行地圖](../../../../../docs/design/TRAVEL_MAP.md)。
 
+[重新比對地點](../../../migrations/20270101112000-reconcile-map-places.js) 也會處理已執行第一支遷移的環境，對未加註和先前待確認的資料重新比對，並校正舊選點的識別。Web 會員讀取時會做相同判定，無須等整批回填，也不會在讀取時寫入。回退只還原仍符合該次結果的資料，保留後續編輯及人工確認。請依序回退，先還原這次比對，再回退第一支遷移。
+
 ## 為什麼需要
 
 平時索引由 Mongoose 的 `autoIndex` 在連線時自動建立（見 [src/lib/mongodb.ts](../../../src/lib/mongodb.ts) 與各 [model](../../../src/models)），對開發很方便，但：

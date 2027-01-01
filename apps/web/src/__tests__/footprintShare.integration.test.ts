@@ -3,6 +3,13 @@ import mongoose, { Types } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { up, down } from '../../migrations/20261218173000-footprint-link.js';
+import {
+  up as reconcile,
+  down as undoReconciliation,
+} from '../../migrations/20270101112000-reconcile-map-places.js';
+import { footprints } from '@/lib/places/footprints';
+import { locationForViewer } from '@/lib/places/project';
+import type { TripWithMembers } from '@/types';
 import { resolveLocation } from '@/lib/places/resolve';
 import { getVisitedPlaces } from '@/actions/map.actions';
 import { GET } from '@/app/api/public/map/[code]/route';
@@ -185,6 +192,111 @@ describe.skipIf(!uri || !optIn)('independent footprint links', () => {
       success: true,
       data: [{ weight: 8, planned: false }],
     });
+  });
+
+  it('keeps 108 legacy selections visible before, during and after an idempotent backfill', async () => {
+    const trip = new Types.ObjectId();
+    const bangkok = {
+      name: '曼谷',
+      display_name: '曼谷, 泰國',
+      country_code: 'TH',
+      lat: 13.71,
+      lon: 100.5,
+    };
+    const destinationLocation = {
+      ...bangkok,
+      placeReview: 'unresolved',
+      placeBackfill: '20270101011000',
+    };
+    const airport = {
+      name: 'Sisa Chorakhe Yai',
+      display_name: '素万那普国际机场, Sisa Chorakhe Yai, Thailand',
+      lat: 13.681,
+      lon: 100.747,
+      country_code: 'TH',
+      placeReview: 'unresolved',
+    };
+    const trips = db().collection('trips');
+    const days = db().collection('itinerarydays');
+    await trips.insertOne({
+      _id: trip,
+      members: [{ user: actor }],
+      startDate: new Date('2012-07-01'),
+      destinationLocation,
+    });
+    // One destination, five days, 102 activity pins. Mixed migrated and raw evidence.
+    const original = Array.from({ length: 5 }, (_, i) => ({
+      trip,
+      _id: new Types.ObjectId(),
+      dayNumber: i + 1,
+      revision: 3,
+      location: i === 3 ? airport : i === 4 ? bangkok : { ...bangkok, name: 'Bangkok', lat: 13.78 },
+      activities: Array.from({ length: i < 2 ? 21 : 20 }, (_, j) => ({
+        _id: new Types.ObjectId(),
+        title: 'Private stop',
+        note: 'Private note',
+        location: j === 0 ? resolveLocation(bangkok) : { ...bangkok, names: { en: 'Bangkok' } },
+      })),
+    }));
+    await days.insertMany(original);
+    async function snapshot() {
+      const points = await getVisitedPlaces({ year: 2012, today: '2026-01-01' });
+      if (!points.success) throw Error(points.error);
+      expect(JSON.stringify(points.data)).not.toMatch(
+        /Private|display_name|placeBackfill|placeReconciliation/
+      );
+      const destination = (await trips.findOne({ _id: trip }))!.destinationLocation;
+      const result = footprints(
+        [
+          {
+            id: String(trip),
+            name: 'Travel',
+            start_date: '2012-07-01',
+            end_date: '2012-07-05',
+            destination_location: locationForViewer(destination, true),
+          } as TripWithMembers,
+        ],
+        points.data,
+        {
+          locale: 'zh',
+          countries: null,
+          today: '2026-01-01',
+          sort: 'recent',
+          search: '',
+          filter: 'all',
+          tripId: '',
+        }
+      );
+      expect(result.records).toHaveLength(108);
+      expect(result.past).toMatchObject({ cities: 1, days: 5, stays: 3, review: [] });
+      expect([...result.visitedCountries]).toEqual(['TH']);
+      expect(result.past.places).toHaveLength(2);
+      expect(result.past.places[0]).toMatchObject({
+        name: '曼谷',
+        weight: 4,
+        stays: [
+          { start: 1, end: 3, primary: false },
+          { start: 5, end: 5, primary: true },
+        ],
+      });
+      expect(result.past.places[1].records[0].place.name).toBe('素萬那普國際機場');
+    }
+    const saved = () => days.find({ trip }).sort({ dayNumber: 1 }).toArray();
+    await snapshot();
+    expect(await saved()).toEqual(original);
+    expect((await reconcile(db())).resolved).toBe(103);
+    await snapshot();
+    expect(await reconcile(db())).toEqual({ resolved: 0, review: 0, reverted: 0 });
+    await undoReconciliation(db());
+    expect((await undoReconciliation(db())).reverted).toBe(0);
+    expect(await saved()).toEqual(original);
+    expect((await trips.findOne({ _id: trip }))!.destinationLocation).toEqual(destinationLocation);
+    await snapshot();
+    await reconcile(db());
+    const replacement = resolveLocation({ ...bangkok, lat: 13.75 });
+    await days.updateOne({ trip, dayNumber: 1 }, { $set: { location: replacement } });
+    await undoReconciliation(db());
+    expect((await saved())[0].location).toEqual(replacement);
   });
 
   it('rejects scope tampering and invalid codes', async () => {

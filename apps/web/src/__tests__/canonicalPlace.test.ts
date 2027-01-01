@@ -123,3 +123,81 @@ describe('place identity at the write boundary', () => {
     expect(regionAt(25.04, 121.55)?.code).toBe('TW-TPE');
   });
 });
+
+describe('original picker fields before and after place reconciliation', () => {
+  const airport = {
+    ...point('Sisa Chorakhe Yai', 13.681, 100.747, 'TH'),
+    display_name: '素万那普国际机场, Sisa Chorakhe Yai, Bang Phli, Thailand',
+  };
+
+  it('uses the feature label with its own bounds, never the municipality alone', () => {
+    for (const pick of [
+      airport,
+      { ...airport, names: { en: 'Suvarnabhumi Airport', zh: '素万那普国际机场' } },
+      { ...airport, name: 'Bangkok', names: { en: 'Suvarnabhumi International Airport' } },
+      {
+        ...point('桃園', 25.078, 121.233, 'TW'),
+        names: { en: 'Taiwan Taoyuan International Airport' },
+      },
+    ]) {
+      const next = locationForViewer({ ...pick, placeReview: 'unresolved' }, true)!;
+      expect(next.place).toMatchObject({
+        type: 'airport',
+        name: pick.country_code === 'TH' ? '素萬那普國際機場' : '臺灣桃園國際機場',
+        originalName: pick.name,
+        lat: pick.lat,
+        lon: pick.lon,
+      });
+      expect(next).not.toHaveProperty('placeReview');
+      expect(locationForViewer(next)).toEqual(pick);
+    }
+    expect(
+      placeMetadata({ ...airport, display_name: 'Sisa Chorakhe Yai, Thailand' }).place
+    ).toBeUndefined();
+    expect(placeMetadata({ ...airport, lon: 100.5 })).toEqual({ placeReview: 'conflict' });
+  });
+
+  it('unifies the Bangkok administrative picker and city, keeping unrelated features separate', () => {
+    const capital = point('Bangkok', 13.752, 100.49, 'TH');
+    const picked = { ...capital, picker: { kind: 'state', osm: 'relation:123' } };
+    const { place } = placeMetadata(capital);
+    expect(placeMetadata(picked).place?.id).toBe(place?.id);
+    expect(
+      locationForViewer(
+        { ...picked, place: { ...place!, id: 'admin:TH-10', type: 'admin1' } },
+        true
+      )?.place
+    ).toEqual(place);
+    const hotel = {
+      ...capital,
+      display_name: 'Example Hotel, Bangkok, Thailand',
+      names: { en: 'Example Hotel' },
+    };
+    const poi = placeMetadata(hotel).place!;
+    expect(poi).toMatchObject({ type: 'poi', name: 'Example Hotel', city: { id: place!.id } });
+    expect(poi.id).toMatch(/^geo:[a-f0-9]+$/);
+    expect(placeMetadata(hotel).place).toEqual(poi);
+    expect(placeMetadata({ ...hotel, lat: 13.754 }).place?.id).not.toBe(poi.id);
+    expect(placeMetadata({ ...hotel, country_code: 'JP' })).toEqual({ placeReview: 'conflict' });
+    expect(placeMetadata({ ...hotel, name: 'Unknown', names: {} }).place).toBeUndefined();
+  });
+
+  it.each([
+    ['沙田區', 22.385, 114.19, 'hk:sha-tin'],
+    ['沙田馬場', 22.4, 114.2, 'hk:sha-tin-racecourse'],
+    ['Wan Chai', 22.278, 114.175, 'hk:wan-chai'],
+    ['Yuen Long District', 22.44, 114.02, 'hk:yuen-long'],
+    ['Hong Kong International Airport', 22.312, 113.915, 'iata:HKG'],
+  ])(
+    'retains %s as a distinct child of Hong Kong even without namedetails',
+    (name, lat, lon, id) => {
+      const raw = { ...point('香港', lat, lon, 'CN'), display_name: name + ', 香港, 中國' };
+      expect(locationForViewer(raw, true)?.place).toMatchObject({
+        id,
+        countryCode: 'HK',
+        city: { name: '香港' },
+      });
+      expect(locationForViewer(raw)).toEqual(raw);
+    }
+  );
+});

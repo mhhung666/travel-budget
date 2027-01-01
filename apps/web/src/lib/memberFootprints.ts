@@ -2,6 +2,7 @@ import type { Types, PipelineStage } from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
 import { Trip, ItineraryDay } from '@/models';
 import type { LocalizedNames, Location } from '@/types';
+import { storedPlaceMetadata } from './places/resolve';
 import { mapInYear } from '@/lib/mapYears';
 import { dateFromLocalDateKey, isPlannedTrip } from '@/lib/tripStatus';
 import type { MapStopDto, TravelMap } from '@travel-budget/contracts';
@@ -39,6 +40,7 @@ export interface VisitedPlace {
 type AggRow = Omit<VisitedPlace, 'tripIds' | 'records'> & {
   tripIds: Types.ObjectId[];
   records?: VisitRecord[];
+  point?: Location;
 };
 /** 與 trip DTO 的 `start_date` 同格式（UTC 日期字串），讓伺服器與前端用同一套日曆日判斷。 */
 function dateOnly(date: Date | null | undefined): string | null {
@@ -103,7 +105,8 @@ async function read(
     : [
         { $match: { trip: { $in: tripIds } } },
         { $addFields: { planned: { $in: ['$trip', plannedTripIds] } } },
-        // No notes, confirmation codes, activity titles, raw addresses or text-only pins.
+        // Only picker evidence goes to the resolver. Never project notes,
+        // confirmation codes, activity titles or text-only locations.
         {
           $project: {
             trip: 1,
@@ -133,13 +136,7 @@ async function read(
             },
             tripIds: { $addToSet: '$trip' },
             planned: { $first: '$planned' },
-            place: { $first: '$pins.point.place' },
-            placeReview: { $first: '$pins.point.placeReview' },
-            lat: { $first: '$pins.point.lat' },
-            lon: { $first: '$pins.point.lon' },
-            name: { $first: '$pins.point.name' },
-            names: { $first: '$pins.point.names' },
-            countryCode: { $first: '$pins.point.place.countryCode' },
+            point: { $first: '$pins.point' },
             records: {
               $push: {
                 source: '$pins.source',
@@ -154,33 +151,25 @@ async function read(
         },
       ];
   const rows = await ItineraryDay.aggregate<AggRow>(pipeline);
-  const places: VisitedPlace[] = rows.map(
-    ({
-      tripIds,
-      planned,
+  const places: VisitedPlace[] = rows.map((row) => {
+    // Resolve each ungrouped pick independently before the common aggregation.
+    // The raw address, provider fields and migration receipts stay on the server.
+    const point = row.point;
+    const result = point ? storedPlaceMetadata(point) : undefined;
+    const { lat, lon, name, names } = point ?? row;
+    return {
+      tripIds: row.tripIds.map(String),
+      planned: row.planned,
       lat,
       lon,
-      name,
-      names,
-      countryCode,
-      weight,
-      records = [],
-      place,
-      placeReview,
-    }) => ({
-      tripIds: tripIds.map(String),
-      planned,
-      lat,
-      lon,
-      name: name || '',
-      names,
-      countryCode,
-      weight,
-      records,
-      ...(place ? { place } : {}),
-      ...(placeReview ? { placeReview } : {}),
-    })
-  );
+      name: typeof name === 'string' ? name : '',
+      ...(names && result?.placeReview !== 'invalid' ? { names } : {}),
+      countryCode: result?.place?.countryCode ?? row.countryCode,
+      weight: row.weight,
+      records: row.records ?? [],
+      ...result,
+    };
+  });
   return { trips: selected, places, planned: new Set(plannedTripIds.map(String)) };
 }
 

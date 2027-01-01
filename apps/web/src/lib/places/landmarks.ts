@@ -39,11 +39,39 @@ export const landmarks = [
     ['素萬那普國際機場', '素万那普国际机场', 'Suvarnabhumi Airport', 'スワンナプーム国際空港'],
     [
       '素萬那普機場',
+      '素万那普机场',
       '蘇凡納布機場',
+      '蘇凡納布國際機場',
+      '曼谷素萬那普國際機場',
+      '曼谷素万那普国际机场',
+      'Suvarnabhumi Airport (BKK)',
       'Suvarnabhumi International Airport',
       'ท่าอากาศยานสุวรรณภูมิ',
+      'สนามบินสุวรรณภูมิ',
       'BKK',
     ]
+  ),
+  entry(
+    'iata:TPE',
+    'TW-TAO',
+    'airport',
+    [121.2, 25.045, 121.27, 25.11],
+    [
+      '臺灣桃園國際機場',
+      '台湾桃园国际机场',
+      'Taiwan Taoyuan International Airport',
+      '台湾桃園国際空港',
+    ],
+    ['桃園國際機場', '桃园国际机场', '桃園機場', '桃园机场', 'Taoyuan International Airport', 'TPE']
+  ),
+  entry(
+    'iata:HKG',
+    'HK',
+    'airport',
+    [113.88, 22.29, 113.95, 22.34],
+    ['香港國際機場', '香港国际机场', 'Hong Kong International Airport', '香港国際空港'],
+    ['赤鱲角機場', 'Chek Lap Kok Airport', 'HKG'],
+    'ne:1159151629'
   ),
   entry(
     'jp:23216',
@@ -126,12 +154,21 @@ export const landmarks = [
     'ne:1159150821'
   ),
   entry(
+    'hk:sha-tin',
+    'HK',
+    'district',
+    [114.15, 22.35, 114.27, 22.45],
+    ['沙田', '沙田', 'Sha Tin', '沙田'],
+    ['沙田區', '沙田区', 'Sha Tin District', 'Shatin', 'Shatin District'],
+    'ne:1159151629'
+  ),
+  entry(
     'hk:wan-chai',
     'HK',
     'district',
     [114.15, 22.25, 114.22, 22.3],
     ['灣仔', '湾仔', 'Wan Chai', '湾仔'],
-    ['灣仔區', '湾仔区', 'Wan Chai District'],
+    ['灣仔區', '湾仔区', 'Wan Chai District', 'Wanchai'],
     'ne:1159151629'
   ),
   entry(
@@ -149,7 +186,7 @@ export const landmarks = [
     'attraction',
     [114.18, 22.38, 114.23, 22.44],
     ['沙田馬場', '沙田马场', 'Sha Tin Racecourse', '沙田競馬場'],
-    ['Shatin Racecourse'],
+    ['Shatin Racecourse', '沙田賽馬場'],
     'ne:1159151629'
   ),
   entry(

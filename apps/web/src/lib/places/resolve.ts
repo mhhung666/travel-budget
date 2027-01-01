@@ -1,5 +1,6 @@
 // Shared with the offline migration. Never import this catalogue into a form,
 // public map, mobile projection or an MCP schema. All identity decisions happen here.
+import { createHash } from 'node:crypto';
 import cities from '../../../data/cities.json' with { type: 'json' };
 import type {
   CanonicalPlace,
@@ -48,8 +49,14 @@ for (const c of cities) {
   const aliases = name.endsWith('市') ? [name.slice(0, -1)] : [];
   if (c.code === 'MO') aliases.push('Macao', '澳門特別行政區', '澳门特别行政区');
   if (c.code === 'HK') aliases.push('香港特別行政區', '香港特别行政区', 'Hong Kong SAR');
-  if (region === 'TH-10')
-    aliases.push('曼谷市', 'กรุงเทพมหานคร', 'Krung Thep Maha Nakhon', 'Bangkok Metropolis');
+  if (c.id === 'ne:1159151509')
+    aliases.push(
+      '曼谷市',
+      'กรุงเทพฯ',
+      'กรุงเทพมหานคร',
+      'Krung Thep Maha Nakhon',
+      'Bangkok Metropolis'
+    );
   add(
     {
       id: c.id,
@@ -158,6 +165,18 @@ function make(
 }
 const matches = (names: string[]) => new Set(names.flatMap((name) => index.get(name) ?? []));
 
+// Old Nominatim picks put address.city/town/state in "name". The subject
+// instead appears in namedetails and/or the leading display_name component.
+// Address components can corroborate hierarchy, never a fuzzy name match.
+function addressParts(point: Location) {
+  return typeof point.display_name === 'string'
+    ? point.display_name
+        .split(/[,，]/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+}
+
 function terms(point: Location) {
   const name = normalize(point.name);
   const translations = Object.values(point.names ?? {})
@@ -170,19 +189,93 @@ function terms(point: Location) {
       ...(point.picker.original ? [normalize(point.picker.original)] : []),
     ];
   }
-  // The old picker stored address.city as the short name, but namedetails
-  // described the actual feature. Only prefer that feature when it has one
-  // unambiguous identity and the short name denotes its documented parent.
-  const translated = matches(translations);
+  const [head, ...rest] = addressParts(point).map(normalize);
+  const features = [...translations];
+  const components = new Set(rest);
+  const addressed =
+    head &&
+    index
+      .get(head)
+      ?.some(
+        (item) =>
+          (item.cityId && index.get(name)?.some((p) => p.id === item.cityId)) ||
+          components.has(name) ||
+          (item.type === 'airport' && rest.length > 0)
+      );
+  if (addressed) features.push(head);
+  const translated = matches(features);
   const [subject] = translated;
-  if (
-    translated.size === 1 &&
-    subject?.cityId &&
-    index.get(name)?.some((parent) => parent.id === subject.cityId)
-  )
-    return translations;
-  return [name, ...translations];
+  if (translated.size === 1 && subject) {
+    const parent = subject.cityId && index.get(name)?.some((p) => p.id === subject.cityId);
+    const admin = regionIndex.get(subject.region);
+    const inAdmin = admin && Object.values(admin.names).some((n) => normalize(n) === name);
+    // The municipality enclosing an airport may not be indexed (e.g. Sisa
+    // Chorakhe Yai). An explicit airport label AND its own bounds are required.
+    if (parent || inAdmin || components.has(name) || subject.type === 'airport') return features;
+  }
+  return [name, ...features];
 }
+
+function featureType(name: string): PlaceType | undefined {
+  if (/(?:機場|机场|空港|\bairport|\baerodrome)$/iu.test(name)) return 'airport';
+  if (/(?:湖|灣|湾|河|海|\blake|\bbay|\briver)$/iu.test(name)) return 'water';
+  if (/(?:村|町|鎮|镇|\bvillage|\btown)$/iu.test(name)) return 'town';
+  if (/(?:區|区|鄉|乡|街道|\bdistrict)$/iu.test(name)) return 'district';
+  if (/(?:博物館|博物馆|公園|公园|馬場|马场|\bmuseum|\bpark)$/iu.test(name)) return 'attraction';
+}
+
+// A previously geocoded feature outside the catalogue can retain its own
+// identity when the stored address actually names a verified enclosing city
+// or region. Never guess the nearest city, infer a visit from a street
+// address, or merge distinct picks merely because their coordinates match.
+function addressedFeature(point: Location, region: string): Resolution | undefined {
+  const [head, ...parts] = addressParts(point);
+  if (!head || !parts.length || head.length > 300 || /^\d+$/.test(head)) return;
+  const name = normalize(point.name);
+  const subject = normalize(head);
+  const translations = Object.values(point.names ?? {})
+    .filter(Boolean)
+    .map(normalize);
+  if (!translations.includes(subject) && (name !== subject || translations.length)) return;
+  if (index.has(subject) || matches(translations).size) return;
+  const parents = parts.map(normalize);
+  const cities = [...matches(parents)].filter(
+    (c) => c.region === region && c.type === 'city' && c.accepts(point)
+  );
+  if (cities.length > 1) return;
+  const city = cities[0];
+  const admin = adminRef(region);
+  const hasAdmin = admin && Object.values(admin.names).some((n) => parents.includes(normalize(n)));
+  const type = featureType(head) ?? (city ? 'poi' : undefined);
+  if (!type || (!city && !hasAdmin)) return;
+  if (name !== subject && !parents.includes(name) && !translations.includes(name)) return;
+  const names = point.names ?? {};
+  return make(
+    point,
+    {
+      id: savedPlaceId(point, 'geo', city?.id ?? region),
+      name: names.zh || head,
+      names,
+    },
+    type,
+    region,
+    admin,
+    city
+  );
+}
+
+// Opaque IDs keep address text and precise positions out of MCP place IDs.
+function savedPlaceId(point: Location, prefix: string, parent: string) {
+  const evidence = [
+    parent,
+    normalize(point.name),
+    ...addressParts(point).map(normalize),
+    point.lat,
+    point.lon,
+  ];
+  return prefix + ':' + createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
+}
+
 function regionMatches(candidate: Candidate, region?: string) {
   return (
     !region ||
@@ -235,6 +328,8 @@ export function placeMetadata(point: Location): Resolution {
   )
     return review('conflict');
   const kind = picker && pickedType(picker);
+  const feature = !picker && region && addressedFeature(point, region);
+  if (feature) return feature;
   const picks = choices.filter(
     (c) =>
       agrees(c.region.slice(0, 2)) &&
@@ -249,7 +344,10 @@ export function placeMetadata(point: Location): Resolution {
         kind === c.type ||
         ((kind === 'town' || kind === 'district') && c.type === 'town') ||
         (kind === 'poi' && level(c.type) === 'poi') ||
-        (kind === 'country' && sar(c.region)))
+        (kind === 'country' && sar(c.region)) ||
+        (c.id === 'ne:1159151509' && kind === 'admin1') ||
+        (sar(c.region) && c.type === 'city' && kind === 'admin1') ||
+        (c.type === 'district' && kind === 'town'))
   );
   if (picks.length > 1) return review('ambiguous');
   if (picks.length === 1) {
@@ -330,6 +428,34 @@ export function placeMetadata(point: Location): Resolution {
     admin,
     kind !== 'city' && parents.length === 1 ? parents[0] : undefined
   );
+}
+
+/**
+ * Derive a member's current identity from the saved picker evidence. Canonical
+ * metadata is a materialized result, not a prerequisite for reading the map.
+ * Use this same operation for the migration, pending rows and member reads;
+ * never accept saved identities from a form or an assistant.
+ */
+export function storedPlaceMetadata(point: Location): Resolution {
+  const saved = point.place;
+  if (
+    typeof saved?.id === 'string' &&
+    saved.id &&
+    saved.lat === point.lat &&
+    saved.lon === point.lon &&
+    typeof saved.name === 'string' &&
+    saved.names &&
+    typeof saved.countryCode === 'string'
+  ) {
+    // Keep explicit confirmations and stable catalogue identities. Older OSM
+    // objects and Bangkok's province-only selection may now match a landmark.
+    if (!saved.id.startsWith('osm:') && saved.id !== 'admin:TH-10' && saved.id !== 'country:CN')
+      return { place: saved };
+    const updated = placeMetadata(point);
+    if (updated.place) return updated;
+    return { place: saved };
+  }
+  return placeMetadata(point);
 }
 
 /** Called after input validation. Do not persist derived fields from the client. */

@@ -1,4 +1,5 @@
 import type { Location } from '@/types';
+import { storedPlaceMetadata } from './resolve';
 
 // Whitelist the legacy wire fields for native and public reads. Backfill
 // markers never travel, even in an authenticated member's cached data.
@@ -7,8 +8,7 @@ export function locationForViewer(
   member = false
 ): Location | null {
   if (!point || typeof point !== 'object') return null;
-  const { name, display_name, lat, lon, country_code, country, names, place, placeReview, picker } =
-    point;
+  const { name, display_name, lat, lon, country_code, country, names, picker } = point;
   return {
     name,
     display_name,
@@ -21,7 +21,6 @@ export function locationForViewer(
     // not a validated picker coordinate and supplies no grouping identity.
     ...(member && 'lng' in point && typeof point.lng === 'number' ? { lng: point.lng } : {}),
     ...(member && picker ? { picker } : {}),
-    ...(member && place ? { place } : {}),
-    ...(member && placeReview ? { placeReview } : {}),
+    ...(member && typeof name === 'string' ? storedPlaceMetadata(point) : {}),
   };
 }

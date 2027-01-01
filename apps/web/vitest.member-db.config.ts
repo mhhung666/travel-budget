@@ -16,6 +16,7 @@ const suites = [
   'accountSessions',
   'avatarWrite',
   'budgetRead',
+  'canonicalPlace',
   'expenseMaintenance',
   'expenseSearch',
   'friends',

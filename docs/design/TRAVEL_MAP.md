@@ -24,7 +24,7 @@ Web 訪客開啟 `/map` 時只看到登入提示，登入後返回自己的地�
 
 ## 會員地點識別
 
-目的地、每日地區、活動圖釘都保留選取名稱和經緯度。Web 寫入時在伺服器比對同一份地名表，保存地點識別碼、原名、各語系標籤、層級、類型及上層。新選取的地點會帶 OpenStreetMap 物件類型與編號。純文字活動地點不產生座標。只有名稱、父層和地理證據相符才對應到已知地點，同名或相近本身不足以合併。未辨識或互相矛盾的舊地點標為待確認，可到原旅行重新選取。[資料遷移與回退](../../apps/web/docs/archive/details/MIGRATIONS.md#旅行地圖地點識別)保留原始資料。
+目的地、每日地區、活動圖釘都保留選取名稱和經緯度。Web 寫入時在伺服器比對同一份地名表，保存地點識別碼、原名、各語系標籤、層級、類型及上層。新選取的地點會帶 OpenStreetMap 物件類型與編號。純文字活動地點不產生座標。只有名稱、父層和地理證據相符才對應到已知地點，同名或相近本身不足以合併。回填前也會核對舊選點的多語名稱、地址首項、上層地區和座標。舊選點的短名可能是所在鄉鎮，機場要有機場名稱及區域佐證才會辨識。例如第 4 天選了素萬那普國際機場，另四天的曼谷會合為同一城市、兩段停留。沙田、沙田馬場、灣仔及元朗保留為香港下的獨立地點。未收錄但有完整選點和可驗證上層的地標保留自己的識別，不按距離猜城市。不足以判定或互相矛盾的資料保留待確認。[資料遷移與回退](../../apps/web/docs/archive/details/MIGRATIONS.md#旅行地圖地點識別)保留原始資料。
 
 - [圖資產生器](../../apps/web/scripts/generate-place-atlas.mjs)以 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 的公開領域行政界與地名為基礎。台灣界線採用內政部國土測繪中心於 2025 年提供的[直轄市、縣市界線（TWD97 經緯度）](https://data.gov.tw/dataset/7442)，依[政府資料開放授權條款第 1 版](https://data.gov.tw/license)簡化及編碼，僅供旅行定位。在 `apps/web` 執行 `node scripts/generate-place-atlas.mjs` 可用核對過雜湊的來源重建圖資。建置及資料遷移都直接用已入庫的檔案。
 - [補充地名](../../apps/web/src/lib/places/landmarks.ts)包含[素萬那普國際機場](https://suvarnabhumi.airportthai.co.th/contact-us)、[中部國際機場](https://www.centrair.jp/en/help/faq/other/1216651_2179.html)、[沙田馬場](https://entertainment.hkjc.com/en-us/hospitality-venues/sha-tin-racecourse)及[白馬村](https://www.japan.travel/en/spot/ma_95/)。香港和澳門各自為獨立地區。有些鄉鎮沒有可確認的上層城市，直接歸到所屬府縣。跨區水域可只歸到國家。簡化邊界不能拿來裁定行政歸屬。
