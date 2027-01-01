@@ -50,9 +50,9 @@ const gml = execFileSync('tar', ['-xOf', '-', 'COUNTY_MOI_1140318.gml'], {
 const rounded = (n) => Math.round(n * 10000) / 10000;
 // Some Natural Earth NAME_ZHT entries still contain simplified characters.
 const variants = new Map(
-  [...'台镇县乌庄来兴红统龙骚莱阳尔结图东农兰辉门区腾冈绥长岭'].map((v, i) => [
+  [...'台镇县乌庄来兴红统龙骚莱阳尔结图东农兰辉门区腾冈绥长岭亚开罗贝苏韦'].map((v, i) => [
     v,
-    [...'臺鎮縣烏莊來興紅統龍騷萊陽爾結圖東農蘭輝門區騰岡綏長嶺'][i],
+    [...'臺鎮縣烏莊來興紅統龍騷萊陽爾結圖東農蘭輝門區騰岡綏長嶺亞開羅貝蘇韋'][i],
   ])
 );
 const traditional = (name) => name && [...name].map((ch) => variants.get(ch) ?? ch).join('');
@@ -103,13 +103,29 @@ function encode(parts, tolerance) {
     return rings[0].length >= 6 ? [rings.filter((r) => r.length >= 6)] : [];
   });
 }
+// ISO country code and expected distinct first-level shapes in this release.
+// Do not silently include countries whose available polygons describe a
+// different administrative level, or reuse IDs for several subdivisions.
+const coverage = {
+  CN: 31,
+  JP: 47,
+  TH: 77,
+  TW: 22,
+  KR: 17,
+  MY: 16,
+  DE: 16,
+  EG: 27,
+};
 const regions = [];
 for (const { geometry, properties: p } of admins) {
-  if (!['CHN', 'JPN', 'THA', 'HKG', 'MAC'].includes(p.adm0_a3) || p.iso_3166_2 === 'CN-X01~')
+  if (
+    !['CHN', 'JPN', 'THA', 'HKG', 'MAC', 'KOR', 'MYS', 'DEU', 'EGY'].includes(p.adm0_a3) ||
+    p.iso_3166_2 === 'CN-X01~'
+  )
     continue;
   const code = p.iso_3166_2;
   const names = {
-    zh: code === 'JP-13' ? '東京都' : p.name_zht,
+    zh: code === 'JP-13' ? '東京都' : traditional(p.name_zht),
     'zh-CN': p.name_zh,
     en: p.name_en || p.name,
     jp: p.name_ja,
@@ -127,8 +143,8 @@ for (const { geometry, properties: p } of admins) {
     const hk = p.adm0_a3 === 'HKG';
     regions.push({
       code: hk ? 'HK' : 'MO',
-      lat: hk ? 22.32 : 22.17,
-      lon: hk ? 114.17 : 113.55,
+      lat: hk ? 22.32 : 22.19,
+      lon: hk ? 114.17 : 113.54,
       names: hk
         ? { zh: '香港', 'zh-CN': '香港', en: 'Hong Kong', jp: '香港' }
         : { zh: '澳門', 'zh-CN': '澳门', en: 'Macao', jp: 'マカオ' },
@@ -151,10 +167,24 @@ for (const [feature] of gml.matchAll(/<gml:featureMember>[\s\S]*?<\/gml:featureM
         .map((pair) => pair.split(',').map(Number))
     )
   );
+  const code = p?.iso_3166_2 ?? 'TW-LIE';
+  // The upstream Taitung label lies on Orchid Island. Use verified inland
+  // anchors on the main island, including alternatives for crowded views.
+  const anchors =
+    code === 'TW-TTT'
+      ? [
+          [22.9, 121.05],
+          [23.12, 121.21],
+          [22.55, 120.97],
+        ]
+      : code === 'TW-PEN'
+        ? [[23.57, 119.58]]
+        : null;
   regions.push({
-    code: p?.iso_3166_2 ?? 'TW-LIE',
-    lat: rounded(p?.latitude ?? 26.16),
-    lon: rounded(p?.longitude ?? 119.95),
+    code,
+    lat: anchors?.[0][0] ?? rounded(p?.latitude ?? 26.16),
+    lon: anchors?.[0][1] ?? rounded(p?.longitude ?? 119.95),
+    ...(anchors && { alternateAnchors: anchors.slice(1) }),
     names: {
       zh,
       en: p?.name_en ?? 'Lienchiang County',
@@ -179,7 +209,7 @@ const anchors = countries
   .filter((item, i, all) => all.findIndex((c) => c.code === item.code) === i);
 const labels = cities
   .map((f) => f.properties)
-  .filter((p) => ['CN', 'JP', 'TH', 'TW', 'HK', 'MO'].includes(p.ISO_A2))
+  .filter((p) => Object.hasOwn(coverage, p.ISO_A2) || ['HK', 'MO'].includes(p.ISO_A2))
   .map((p) => ({
     id: 'ne:' + p.NE_ID,
     code: p.ISO_A2,
@@ -196,7 +226,11 @@ const labels = cities
   }))
   .sort((a, b) => a.zoom - b.zoom || b.pop - a.pop);
 if (
-  regions.length !== 179 ||
+  regions.length !== Object.values(coverage).reduce((a, b) => a + b, 2) ||
+  new Set(regions.map((r) => r.code)).size !== regions.length ||
+  Object.entries(coverage).some(
+    ([cc, count]) => regions.filter((r) => r.code.startsWith(cc + '-')).length !== count
+  ) ||
   regions.some((r) => !r.polygons.length || !r.names.zh || !r.lat || !r.lon) ||
   new Set(labels.map((c) => c.id)).size !== labels.length
 )
@@ -205,6 +239,7 @@ await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 for (const [file, items] of [
   ['countries', anchors],
   ['admin1', regions],
+  ['admin1-coverage', Object.keys(coverage)],
   ['cities', labels],
 ]) {
   const text = JSON.stringify(items) + '\n';

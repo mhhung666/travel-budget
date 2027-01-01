@@ -1,4 +1,6 @@
 'use client';
+import coverage from '../../../data/admin1-coverage.json';
+import { regionLabel } from '@/lib/places/footprints';
 import { useTranslations } from 'next-intl';
 import { Flame, Globe2, Images, Layers, Plane } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -7,6 +9,8 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu';
 import type { MapMode } from './TripMapCanvas';
 import MapShareDialog from './MapShareDialog';
@@ -21,6 +25,7 @@ const layers = [
 
 export function MapToolbar({
   mode,
+  countryNames,
   year,
   years,
   changeMode,
@@ -28,6 +33,7 @@ export function MapToolbar({
   extra,
 }: {
   mode: MapMode;
+  countryNames: Intl.DisplayNames | null;
   year: number | null;
   years: number[];
   changeMode: (mode: MapMode) => void;
@@ -66,7 +72,7 @@ export function MapToolbar({
               <span className="hidden sm:inline">{t(active?.label ?? 'layers')}</span>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuContent align="end" className="w-60 max-w-[calc(100vw-1rem)]">
             {layers.map((item) => (
               <DropdownMenuItem key={item.mode} onSelect={() => changeMode(item.mode)}>
                 <item.icon className="size-4 text-primary" />
@@ -74,6 +80,11 @@ export function MapToolbar({
               </DropdownMenuItem>
             ))}
             {extra}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="pb-0 text-xs">{t('adminCoverage')}</DropdownMenuLabel>
+            <p role="note" className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">
+              {coverage.map((code) => regionLabel(code, countryNames)).join(' · ')}
+            </p>
           </DropdownMenuContent>
         </DropdownMenu>
         <MapShareDialog year={year} compact />

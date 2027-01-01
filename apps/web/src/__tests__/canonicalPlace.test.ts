@@ -47,6 +47,10 @@ describe('place identity at the write boundary', () => {
     ['大阪市', 34.68, 135.5, 'JP', 'JP', 'city', 'admin:JP-27'],
     ['堺市', 34.57, 135.48, 'JP', 'JP', 'city', 'admin:JP-27'],
     ['陽朔縣', 24.78, 110.49, 'CN', 'CN', 'district', 'ne:1159150821'],
+    ['Seoul', 37.57, 126.98, 'KR', 'KR', 'city', 'admin:KR-11'],
+    ['Kuala Lumpur', 3.14, 101.69, 'MY', 'MY', 'city', 'admin:MY-14'],
+    ['Munich', 48.137, 11.576, 'DE', 'DE', 'city', 'admin:DE-BY'],
+    ['開羅', 30.04, 31.24, 'EG', 'EG', 'city', 'admin:EG-C'],
     ['成都市', 30.67, 104.06, 'CN', 'CN', 'city', 'admin:CN-SC'],
   ] as const)(
     '%s has a typed and verified parent',
@@ -112,7 +116,16 @@ describe('place identity at the write boundary', () => {
     ).toBe(false);
   });
   it('uses separate province and special-region shapes, including outlying islands', () => {
-    for (const [code, count] of Object.entries({ TH: 77, CN: 31, JP: 47, TW: 22 })) {
+    for (const [code, count] of Object.entries({
+      TH: 77,
+      CN: 31,
+      JP: 47,
+      TW: 22,
+      KR: 17,
+      MY: 16,
+      DE: 16,
+      EG: 27,
+    })) {
       expect(regions.filter((r) => r.code.startsWith(code + '-'))).toHaveLength(count);
     }
     expect(regionAt(23.13, 113.27)?.code).toBe('CN-GD');

@@ -268,3 +268,14 @@ it('previews all three Hong Kong districts under a single flag and finds each or
     expect(screen.getByText('1 筆行程日')).toBeVisible();
   }
 });
+
+it('lists the actual first-level boundary coverage even with no trips', async () => {
+  const user = userEvent.setup();
+  visited.mockReturnValue({ data: [] });
+  render(map([]));
+  await user.click(screen.getByRole('button', { name: '地圖圖層' }));
+  expect(screen.getByText('省級邊界與地名支援範圍')).toBeVisible();
+  expect(screen.getByRole('note')).toHaveTextContent(
+    '中國 · 日本 · 泰國 · 台灣 · 南韓 · 馬來西亞 · 德國 · 埃及'
+  );
+});

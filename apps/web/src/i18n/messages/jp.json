@@ -2558,6 +2558,7 @@
     }
   },
   "map": {
+    "adminCoverage": "州・県の境界と地名の対応地域",
     "groupContains": "{places} を含む",
     "pendingPast": "出発済みの旅行 {trips} 件 · 場所の確認待ち",
     "pendingPlans": "予定の旅行 {trips} 件 · 場所の確認待ち",

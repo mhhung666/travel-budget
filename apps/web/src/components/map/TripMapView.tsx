@@ -291,6 +291,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
       query={query}
       toolbar={
         <MapToolbar
+          countryNames={countryNames}
           mode={mode}
           year={selectedYear}
           years={years}

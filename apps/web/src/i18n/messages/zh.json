@@ -2558,6 +2558,7 @@
     }
   },
   "map": {
+    "adminCoverage": "省級邊界與地名支援範圍",
     "groupContains": "包含 {places}",
     "pendingPast": "已出發 {trips} 趟 · 地點待確認",
     "pendingPlans": "計畫中 {trips} 趟 · 地點待確認",

@@ -13,6 +13,7 @@ interface LabelPoint {
   level: Level;
   name: string;
   id: string;
+  fixed?: boolean;
 }
 export interface AtlasLabel extends LabelPoint, AtlasBox {
   dx: number;
@@ -33,12 +34,14 @@ function* candidates(
   for (const r of regions) {
     if (r.code.length === 2) continue;
     const threshold = r.code.startsWith('CN') ? 4.75 : r.code.startsWith('TW') ? 7.5 : 6.5;
-    if (zoom >= threshold)
+    if (zoom < threshold) continue;
+    for (const [lat, lon] of [[r.lat, r.lon], ...(r.alternateAnchors ?? [])])
       yield {
         id: r.code,
         level: 'admin1',
-        lat: r.lat,
-        lon: r.lon,
+        lat,
+        lon,
+        fixed: !!r.alternateAnchors,
         name: r.names[locale] || r.names.zh,
       };
   }
@@ -132,48 +135,52 @@ export function referenceLabels({
     // At world scale even a short shift can put a country on the wrong
     // side of a neighbour. Omit a label when its own anchor has no room.
     const country = p.level === 'country' && !sar;
-    const offsets = country
-      ? [
-          [0, 0],
-          [0, 8],
-          [0, -8],
-          [pad, 0],
-          [-pad, 0],
-        ]
-      : sar || p.level === 'admin1'
+    // Coastal and island names with curated anchors must never be pushed
+    // into the sea. Try the next inland anchor if a pin occupies this one.
+    const offsets = p.fixed
+      ? [[0, 0]]
+      : country
         ? [
             [0, 0],
-            ...(sar
-              ? [
-                  [shift * (pad + 9), 0],
-                  [shift * (pad + 9), 20],
-                  [shift * (pad + 9), -20],
-                ]
-              : []),
-            [0, -27],
-            [0, 27],
-            [shift * pad, 0],
-            [-shift * pad, 0],
-            [shift * pad, 28],
-            [-shift * pad, 28],
-            [0, 40],
-            [0, 55],
-            [0, -55],
-            [shift * pad, 54],
-            [-shift * pad, 54],
-            [shift * pad, -34],
-            [-shift * pad, -34],
+            [0, 8],
+            [0, -8],
+            [pad, 0],
+            [-pad, 0],
           ]
-        : [
-            [0, 0],
-            [0, 20],
-            [0, -20],
-          ];
+        : sar || p.level === 'admin1'
+          ? [
+              [0, 0],
+              ...(sar
+                ? [
+                    [shift * (pad + 9), 0],
+                    [shift * (pad + 9), 20],
+                    [shift * (pad + 9), -20],
+                  ]
+                : []),
+              [0, -27],
+              [0, 27],
+              [shift * pad, 0],
+              [-shift * pad, 0],
+              [shift * pad, 28],
+              [-shift * pad, 28],
+              [0, 40],
+              [0, 55],
+              [0, -55],
+              [shift * pad, 54],
+              [-shift * pad, 54],
+              [shift * pad, -34],
+              [-shift * pad, -34],
+            ]
+          : [
+              [0, 0],
+              [0, 20],
+              [0, -20],
+            ];
     for (const [shiftX, dy] of offsets) {
       // A long region name may extend off-screen even while its geographic
       // anchor is visible. Keep the whole label within the viewport.
       const dx =
-        p.level === 'admin1' && !shiftX
+        p.level === 'admin1' && !shiftX && !p.fixed
           ? Math.min(width - w / 2 - 4, Math.max(w / 2 + 4, x)) - x
           : shiftX;
       const box = { x: x + dx, y: y + dy, w, h };

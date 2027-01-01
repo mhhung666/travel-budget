@@ -3,6 +3,8 @@ import { CRS, latLng } from 'leaflet';
 import { layoutMapPins, type MapPlace } from '@travel-budget/companion';
 import { referenceLabels, centerRegion } from '@/components/map/referenceLabels';
 import { controlBoxes, overlap } from '@/components/map/atlasBoxes';
+import { regions, regionAt } from '@/lib/places/regions';
+import coverage from '../../data/admin1-coverage.json';
 import { resolveLocation } from '@/lib/places/resolve';
 
 const names = new Intl.DisplayNames('zh-TW', { type: 'region', style: 'short' });
@@ -109,4 +111,50 @@ it('uses only the area containing the center for the breadcrumb', () => {
   const alternate = { of: () => '中國大陸', resolvedOptions: () => names.resolvedOptions() };
   expect(centerRegion(23.13, 113.27, alternate, 'zh')).toBe('中國 · 廣東省');
   expect(centerRegion(0, 0, names, 'zh')).toBe('');
+});
+
+it('matches the advertised coverage and keeps each label anchor within its own boundary', () => {
+  expect(new Set(regions.filter((r) => r.code.length > 2).map((r) => r.code.slice(0, 2)))).toEqual(
+    new Set(coverage)
+  );
+  for (const region of regions) {
+    for (const [lat, lon] of [[region.lat, region.lon], ...(region.alternateAnchors ?? [])]) {
+      expect(regionAt(lat, lon)?.code, region.code).toBe(region.code);
+    }
+  }
+});
+it.each([
+  [37.57, 126.98, 'KR-11', '首爾'],
+  [3.14, 101.69, 'MY-14', '吉隆坡'],
+  [48.8, 11.5, 'DE-BY', '巴伐利亞'],
+  [30.04, 31.24, 'EG-C', '開羅省'],
+] as const)('displays the supported regional labels near %s, %s', (lat, lon, code, title) => {
+  const { labels } = layout(1000, 760, 8, lat, lon);
+  expect(labels.find((l) => l.id === code)?.name).toBe(title);
+});
+it('anchors Taitung County inland even when a marker occupies its first choice', () => {
+  const main = regions.find((r) => r.code === 'TW-TTT')!;
+  const width = 660,
+    height = 540,
+    zoom = 8.5;
+  const center = CRS.EPSG3857.latLngToPoint(latLng(main.lat, main.lon), zoom);
+  const project = (p: { lat: number; lon: number }) => {
+    const pt = CRS.EPSG3857.latLngToPoint(latLng(p.lat, p.lon), zoom);
+    return { x: pt.x - center.x + width / 2, y: pt.y - center.y + height / 2 };
+  };
+  for (const crowded of [false, true]) {
+    const pins = layoutMapPins(
+      crowded ? [{ ...points[0], name: '已去過', lat: main.lat, lon: main.lon }] : [],
+      project,
+      width,
+      height
+    );
+    const labels = referenceLabels({ width, height, zoom, names, locale: 'zh', pins, project });
+    const label = labels.find((l) => l.id === 'TW-TTT')!;
+    expect(label).toMatchObject({ name: '臺東縣', dx: 0, dy: 0 });
+    expect(label.lat).toBeGreaterThan(22.4);
+    expect(label.lon).toBeLessThan(121.3);
+    expect(regionAt(label.lat, label.lon)?.code).toBe('TW-TTT');
+    if (crowded) expect(label.lat).not.toBe(main.lat);
+  }
 });
