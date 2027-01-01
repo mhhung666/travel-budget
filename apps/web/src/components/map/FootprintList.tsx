@@ -357,11 +357,23 @@ export default function FootprintList(props: ListProps) {
   const emptyArea = !trips.length && findArea(filters.search);
   const visitedRegions = groups.filter((row) => row.pins.some((pin) => pin.tripIds.length)).length;
   const passagesOnly = !!places.length && !visitedRegions;
-  const showMatches = filters.filter !== 'all' || passagesOnly;
+  const activityPlaces = useMemo(() => {
+    if (filters.filter !== 'all' || !filters.search.trim()) return 0;
+    // A regional pin can contain several venues, each visited on multiple trips.
+    const ids = new Set<string>();
+    for (const pin of places) {
+      for (const record of pin.records) {
+        if (record.source !== 'activity') return 0;
+        ids.add(record.place.id);
+      }
+    }
+    return ids.size;
+  }, [places, filters.filter, filters.search]);
+  const showMatches = filters.filter !== 'all' || passagesOnly || activityPlaces > 0;
   function summary() {
     if (pendingOnly) return t(planned ? 'pendingPlans' : 'pendingPast', { trips: trips.length });
     if (showMatches) {
-      const counts = { trips: trips.length, places: places.length };
+      const counts = { trips: trips.length, places: activityPlaces || places.length };
       return filters.filter === 'airports'
         ? t(planned ? 'plannedAirports' : 'pastAirports', counts)
         : t(planned ? 'plannedMatches' : 'pastMatches', counts);

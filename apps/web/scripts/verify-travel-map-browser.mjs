@@ -393,11 +393,14 @@ async function verifyPassages({ db, page, origin, pass }) {
   const search = list.getByRole('searchbox');
   await search.fill('香港湾仔区');
   await list.getByText('包含 灣仔 · 明寶石餐廳').waitFor();
+  await list.getByRole('heading', { name: '已出發 1 趟 · 1 個地點' }).waitFor();
+  assert.doesNotMatch(await list.innerText(), /0 城市|0 停留段|0 筆行程日/);
   await search.fill('Yuen Long District');
   await list.getByText(/地區目錄有「元朗」/).waitFor();
   assert.equal(await list.locator('button[data-place]').count(), 0);
   await search.fill('寬窄巷子');
   await list.getByText(/包含 寬窄巷子/).waitFor();
+  await list.getByRole('heading', { name: '已出發 1 趟 · 1 個地點' }).waitFor();
   await search.clear();
   const filter = list.getByRole('button', { name: /排序方式/ });
   await filter.tap();

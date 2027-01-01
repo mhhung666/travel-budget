@@ -414,6 +414,68 @@ it('labels airport results with airport and trip totals, even with collapsed fil
   expect(screen.queryByText('篩選中')).toBeNull();
 });
 
+it('counts distinct activity locations behind a single regional pin only for matching searches', async () => {
+  const user = userEvent.setup();
+  const trips = ['a', 'b', 'c'].map((id) => ({
+    ...trip,
+    id,
+    name: '港島 ' + id,
+    hash_code: 'sample1' + id,
+    destination_location: null,
+    start_date: id === 'c' ? null : trip.start_date,
+    end_date: id === 'c' ? null : trip.end_date,
+  }));
+  const restaurants = Array.from({ length: 5 }, (_, i) =>
+    resolveLocation({
+      name: '茶餐廳 ' + i,
+      lat: 22.278,
+      lon: 114.175 + i / 1000,
+      country_code: 'HK',
+      display_name: '茶餐廳 ' + i + ', 灣仔區, 香港',
+      picker: { osm: `node:${i + 1000}`, kind: 'restaurant' },
+    })!
+  );
+  const meal = (i: number, id: string, days = [1]) => {
+    const pick = row(restaurants[i], days, id, 'activity');
+    return { ...pick, records: pick.records.map((r) => ({ ...r, areaId: 'hk:wan-chai' })) };
+  };
+  const hk = resolveLocation({
+    name: '香港',
+    lat: 22.28,
+    lon: 114.17,
+    country_code: 'HK',
+    display_name: '香港',
+  })!;
+  visited.mockReturnValue({
+    data: [
+      row(hk, [1, 2]),
+      meal(0, 'a', [1, 2]),
+      meal(0, 'b'),
+      meal(1, 'a'),
+      meal(2, 'b'),
+      meal(3, 'b'),
+      meal(4, 'b'),
+      meal(1, 'c'),
+    ],
+  });
+  render(map(trips));
+  const input = screen.getByRole('searchbox');
+  await user.type(input, '灣仔');
+  expect(screen.getByRole('heading', { name: '已出發 2 趟 · 5 個地點' })).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /香港.*包含/ })).toHaveLength(1);
+  expect(screen.queryByText(/0 城市|0 停留段|0 筆行程日/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: '計畫' }));
+  expect(screen.getByRole('heading', { name: '計畫中 1 趟 · 1 個地點' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '足跡' }));
+  await user.clear(input);
+  await user.type(input, '茶餐廳 0');
+  expect(screen.getByRole('heading', { name: '已出發 2 趟 · 1 個地點' })).toBeVisible();
+  await user.clear(input);
+  await user.type(input, '香港');
+  expect(screen.getByRole('heading', { name: '已出發 2 趟 · 1 城市 · 1 停留段' })).toBeVisible();
+  expect(screen.getByText('2 筆行程日')).toBeVisible();
+});
+
 it('shows why a district matched a venue and explains a directory entry with no footprint', async () => {
   const user = userEvent.setup();
   const restaurant = resolveLocation({
