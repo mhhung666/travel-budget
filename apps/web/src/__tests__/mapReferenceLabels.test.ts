@@ -69,6 +69,11 @@ it.each([
   [294, 204, 5.5, 23.48, 112.33],
   [349, 218, 5.75, 23.48, 112.33],
   [349, 270, 6, 23.45, 112.35],
+  // Fitting a single Yangshuo, Hong Kong and Macao trip can crop the
+  // provincial centroid even though eastern Guangxi fills a third of the map.
+  [364, 302, 6.25, 23.49, 112.33],
+  [742, 472, 7.5, 23.49, 112.33],
+  [1002, 708, 8, 23.49, 112.33],
 ])('keeps the southern China labels apart on %i × %i', (w, h, z, lat?, lon?) => {
   const { pins, labels, reserved } = layout(w, h, z, lat, lon);
   const titles = [

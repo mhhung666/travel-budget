@@ -40,13 +40,31 @@ async function seed(db, jwtSecret) {
   const trips = [
     ['泰國自由行', capital, [city, city, city, airport, capital]],
     [
-      '港澳散步',
+      '華南之旅',
       pick('香港', 22.32, 114.17, 'CN'),
       [
         hk('沙田區', 22.385, 114.19),
         hk('灣仔', 22.278, 114.175),
         hk('元朗區', 22.44, 114.02),
         hk('沙田馬場', 22.4, 114.2),
+        pick('陽朔縣', 24.78, 110.49, 'CN'),
+        pick('氹仔', 22.16, 113.55, 'CN'),
+        pick('澳門', 22.19, 113.54, 'CN'),
+      ],
+    ],
+    [
+      '日本自由行',
+      pick('大阪市', 34.68, 135.5, 'JP'),
+      [
+        pick('富士河口湖町', 35.5, 138.75, 'JP'),
+        pick('忍野村', 35.46, 138.84, 'JP'),
+        pick('東京灣', 35.51, 139.87, 'JP'),
+        pick('白馬村', 36.69, 137.86, 'JP'),
+        pick('松本市', 36.24, 137.97, 'JP'),
+        pick('大阪市', 34.68, 135.5, 'JP'),
+        pick('堺市', 34.57, 135.48, 'JP'),
+        pick('三朝町', 35.4, 133.86, 'JP'),
+        pick('中部國際機場', 34.86, 136.81, 'JP'),
       ],
     ],
     ...[
@@ -55,7 +73,6 @@ async function seed(db, jwtSecret) {
       ['大馬慢遊', '吉隆坡', 3.14, 101.69, 'MY'],
       ['南德自駕', '慕尼黑', 48.137, 11.576, 'DE'],
       ['埃及古文明', '開羅', 30.04, 31.24, 'EG'],
-      ['關西散步', '大阪市', 34.68, 135.5, 'JP'],
       ['法國之旅', '巴黎', 48.857, 2.352, 'FR'],
     ].map(([trip, ...args]) => [trip, pick(...args), Array(12).fill(pick(...args))]),
     [
@@ -175,7 +192,12 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     await page.getByRole('note').filter({ hasText: '南韓 · 馬來西亞 · 德國 · 埃及' }).waitFor();
     await menu(/每日路線/).tap();
     await list.locator('select[aria-label="篩選旅行"]:focus').waitFor();
-    await list.getByLabel('篩選旅行', { exact: true }).selectOption({ label: '2026 · 泰國自由行' });
+    const trip = list.getByLabel('篩選旅行', { exact: true });
+    await trip.selectOption({ label: '2026 · 華南之旅' });
+    const map = page.locator('.leaflet-container');
+    for (const title of ['廣西壯族自治區', '廣東省', '香港', '澳門'])
+      await map.getByText(title, { exact: true }).waitFor();
+    await trip.selectOption({ label: '2026 · 泰國自由行' });
     await page.locator('path.atlas-day-route').first().waitFor({ state: 'attached' });
     await list.getByText('查看 2 段移動').tap();
     await list.getByText('第 3 天 曼谷 → 第 4 天 素萬那普國際機場').waitFor();
@@ -194,8 +216,16 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     await open();
     await list.getByRole('button', { name: /排序方式/ }).tap();
     const types = list.getByLabel('地點類型', { exact: true });
+    const places = list.locator('button[data-place]');
+    await types.selectOption('towns');
+    for (const town of ['富士河口湖町', '忍野村', '白馬村', '三朝町', '陽朔縣', '氹仔'])
+      await places.filter({ hasText: town }).waitFor();
+    await types.selectOption('sights');
+    await places.filter({ hasText: '東京灣' }).waitFor();
     await types.selectOption('airports');
-    await list.locator('button[data-place]').filter({ hasText: '素萬那普國際機場' }).waitFor();
+    await places.filter({ hasText: '中部國際機場' }).waitFor();
+    await places.filter({ hasText: '素萬那普國際機場' }).waitFor();
+    assert.equal(await places.count(), 2);
     await queue.locator('summary').tap();
     assert.equal(await queue.locator('button[aria-pressed]').count(), 1);
     assert.match(await queue.innerText(), /Island Airport/);

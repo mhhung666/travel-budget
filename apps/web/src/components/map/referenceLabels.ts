@@ -41,7 +41,7 @@ function* candidates(
         level: 'admin1',
         lat,
         lon,
-        fixed: !!r.alternateAnchors,
+        fixed: r.fixedAnchor,
         name: r.names[locale] || r.names.zh,
       };
   }

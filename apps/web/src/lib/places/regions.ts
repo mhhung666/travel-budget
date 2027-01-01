@@ -8,6 +8,7 @@ export type Region = {
   names: LocalizedNames;
   lat: number;
   lon: number;
+  fixedAnchor?: boolean;
   alternateAnchors?: number[][];
   polygons: number[][][];
 };

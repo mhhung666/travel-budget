@@ -151,8 +151,18 @@ for (const { geometry, properties: p } of admins) {
         : { zh: '澳門', 'zh-CN': '澳门', en: 'Macao', jp: 'マカオ' },
       polygons,
     });
-  } else
-    regions.push({ code, names, lat: rounded(p.latitude), lon: rounded(p.longitude), polygons });
+  } else {
+    const region = { code, names, lat: rounded(p.latitude), lon: rounded(p.longitude), polygons };
+    // The atlas anchor is west of the viewport for Yangshuo to Hong Kong
+    // trips. Keep alternatives inside eastern Guangxi and away from the pins.
+    if (code === 'CN-GX')
+      region.alternateAnchors = [
+        [23.6, 110.4],
+        [24.1, 111],
+        [22.8, 110.2],
+      ];
+    regions.push(region);
+  }
 }
 for (const [feature] of gml.matchAll(/<gml:featureMember>[\s\S]*?<\/gml:featureMember>/g)) {
   const zh = feature.match(/<名稱>(.*?)<\/名稱>/)[1];
@@ -185,7 +195,7 @@ for (const [feature] of gml.matchAll(/<gml:featureMember>[\s\S]*?<\/gml:featureM
     code,
     lat: anchors?.[0][0] ?? rounded(p?.latitude ?? 26.16),
     lon: anchors?.[0][1] ?? rounded(p?.longitude ?? 119.95),
-    ...(anchors && { alternateAnchors: anchors.slice(1) }),
+    ...(anchors && { fixedAnchor: true, alternateAnchors: anchors.slice(1) }),
     names: {
       zh,
       en: p?.name_en ?? 'Lienchiang County',
