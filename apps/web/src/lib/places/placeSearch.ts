@@ -159,20 +159,42 @@ function translatedNames(details: z.infer<typeof providerPlace>['namedetails']) 
   return names;
 }
 
-function matchesCity(p: Location, search: Prepared) {
+function inCityBounds(p: Pick<Location, 'lat' | 'lon'>, target: GazetteerCity, region?: string) {
+  if (Math.abs(target.lat - p.lat) > 1 || Math.abs(target.lon - p.lon) > 1) return false;
+  const home = regionAt(target.lat, target.lon)?.code;
+  return !home || !region || home === region;
+}
+
+// In China JSONv2 sometimes flattens two city levels into address.city
+// (e.g. 青羊區). Only recover an enclosing city from the exact hierarchy
+// after the feature name. Never scan the name, street or other free text.
+function parentCity(p: z.infer<typeof providerPlace>) {
+  const { city, state, country_code } = p.address;
+  if (!city || !state || country_code.toLowerCase() !== 'cn') return;
+  const isCity = (c: GazetteerCity) => c.code === 'CN' && c.names.zh.endsWith('市');
+  if (cityIndex.get(cityKey(city))?.some(isCity)) return;
+
+  const parts = p.display_name.normalize('NFKC').split(',').slice(1).map(normalize);
+  const i = parts.lastIndexOf(normalize(city));
+  if (i < 0) return;
+  const parent = parts[i + 1];
+  // A directly administered municipality is itself the province-level unit.
+  if (!parent || (parent !== normalize(state) && parts[i + 2] !== normalize(state))) return;
+  const region = regionAt(p.lat, p.lon);
+  if (!region || !Object.values(region.names).some((n) => cityKey(n) === cityKey(state))) return;
+  if (cityIndex.get(cityKey(parent))?.some((c) => isCity(c) && inCityBounds(p, c, region.code)))
+    return parent;
+}
+
+function matchesCity(p: Location, search: Prepared, addressCity?: string) {
   if (!search.city) return true;
   const locality = p.picker?.city;
   const region = p.picker?.region;
   const matches = (value?: string) => !!value && search.aliases.has(cityKey(value));
-  if (!matches(locality) && (locality || !matches(region))) return false;
+  if (!matches(locality) && !matches(addressCity) && (locality || !matches(region))) return false;
   if (!search.targets.length) return true;
   const code = regionAt(p.lat, p.lon)?.code;
-  return search.targets.some((t) => {
-    if (t.code !== p.country_code || Math.abs(t.lat - p.lat) > 1 || Math.abs(t.lon - p.lon) > 1)
-      return false;
-    const home = regionAt(t.lat, t.lon)?.code;
-    return !home || !code || home === code;
-  });
+  return search.targets.some((t) => t.code === p.country_code && inCityBounds(p, t, code));
 }
 
 export function searchResults(raw: unknown, search: Prepared): SearchResults {
@@ -189,6 +211,7 @@ export function searchResults(raw: unknown, search: Prepared): SearchResults {
     const name = names[search.locale] || p.name || original || p.display_name.split(',')[0].trim();
     const kind = p.type && p.type !== 'administrative' ? p.type : p.addresstype || 'poi';
     const city =
+      parentCity(p) ||
       a.city ||
       a.town ||
       a.municipality ||
@@ -216,7 +239,7 @@ export function searchResults(raw: unknown, search: Prepared): SearchResults {
     });
     if (!point.success || !point.data.name) continue;
     valid++;
-    if (unique.has(osm) || !matchesCity(point.data, search)) continue;
+    if (unique.has(osm) || !matchesCity(point.data, search, a.city)) continue;
     // Neither picker should offer a branch whose coordinates contradict its
     // administrative metadata or would fail validation when the pick is saved.
     if (placeMetadata(point.data).place) unique.set(osm, point.data);

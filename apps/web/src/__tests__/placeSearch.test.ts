@@ -29,6 +29,19 @@ const chengdu = {
 };
 const search = (query: string, city?: string) =>
   prepareSearch(placeSearchInput.parse({ query, city }));
+// Nominatim's JSON address can contain the district as its only "city".
+// The enclosing city survives as a separate part of the formatted address.
+const park = {
+  name: '人民公園',
+  display_name: '人民公園, 少城街道, 青羊區, 成都市, 四川省, 610072, 中國',
+  address: { ...chengdu.address, city: '青羊區' },
+  category: 'leisure',
+  type: 'park',
+  osm_type: 'way',
+  osm_id: 33,
+  lat: '30.66',
+  lon: '104.05',
+};
 describe('single place searches', () => {
   it.each([
     ['华尔道夫酒店 成都', undefined],
@@ -74,6 +87,65 @@ describe('single place searches', () => {
     expect(search('华尔道夫酒店 成都').params.toString()).toBe(
       search('华尔道夫酒店', '成都').params.toString()
     );
+  });
+  it.each([
+    ['人民公园', '成都'],
+    ['人民公园 成都', undefined],
+    ['成都人民公園', undefined],
+    ['People’s Park', 'Chengdu'],
+    ['人民公园', undefined],
+  ])('keeps the parent city for a district address in %s with filter %s', (query, city) => {
+    const { places } = searchResults([park], search(query, city));
+    expect(places).toHaveLength(1);
+    expect(places[0]).toMatchObject({
+      name: park.name,
+      display_name: park.display_name,
+      picker: { city: '成都市', region: '四川省', osm: 'way:33' },
+    });
+    expect(resolveLocation(places[0])?.place?.city?.name).toBe('成都市');
+  });
+  it.each([
+    ['青羊区', '成都市', '四川省'],
+    ['Qingyang District', 'Chengdu', 'Sichuan'],
+    ['簡陽市', '成都市', '四川省'],
+  ])('checks the parent of %s without losing direct district searches', (child, city, state) => {
+    const row = {
+      ...park,
+      address: { ...park.address, city: child, state },
+      display_name: [park.name, child, city, state, '中國'].join(', '),
+    };
+    expect(searchResults([row], search('人民公园', '成都')).places[0]?.picker?.city).toBe(city);
+    expect(searchResults([row], search('人民公园', child)).places).toHaveLength(1);
+  });
+  it('recognizes a directly administered municipality and still excludes it from Chengdu', () => {
+    const hotel = {
+      ...beijing,
+      address: { ...beijing.address, city: '东城区', state: '北京市', 'ISO3166-2-lvl4': 'CN-BJ' },
+    };
+    expect(searchResults([hotel], search('华尔道夫酒店 成都')).places).toEqual([]);
+    expect(searchResults([hotel], search('华尔道夫酒店 北京')).places[0]?.picker?.city).toBe(
+      '北京市'
+    );
+  });
+  it('does not promote a name, street, unrelated city or contradictory parent into a city match', () => {
+    const rows = [
+      { ...park, display_name: '成都市, 青羊區, 四川省, 中國' },
+      { ...park, display_name: '人民公園, 成都市, 青羊區, 德陽市, 四川省, 中國' },
+      { ...park, display_name: '人民公園, 青羊區, 成都路, 四川省, 中國' },
+      { ...park, display_name: '人民公園, 青羊區, 成都市, 德陽市, 四川省, 中國' },
+      { ...park, display_name: '人民公園, 另一區, 成都市, 四川省, 中國' },
+      { ...park, display_name: '人民公園, 青羊區, 成都市, 廣東省, 中國' },
+      {
+        ...park,
+        address: { ...park.address, city: '德陽市' },
+        display_name: '人民公園, 德陽市, 成都市, 四川省, 中國',
+      },
+      { ...park, address: { country_code: 'cn', state: '四川省' } },
+      { ...park, lat: beijing.lat, lon: beijing.lon },
+      { ...park, address: { ...park.address, country_code: 'jp' } },
+      { ...park, address: { ...park.address, 'ISO3166-2-lvl4': 'CN-BJ' } },
+    ];
+    expect(searchResults(rows, search('人民公园', '成都')).places).toEqual([]);
   });
   it('never offers a branch whose province or country conflicts with its coordinates', () => {
     const conflicting = (changes: object) => ({
