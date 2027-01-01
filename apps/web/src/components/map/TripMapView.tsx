@@ -197,13 +197,18 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   } = model;
   const mode: MapMode =
     requested ??
-    ((plans.places.length && !past.places.length) || (!past.trips.length && plans.trips.length)
+    ((plans.places.length && !past.places.length && !past.review.length) ||
+    (!past.trips.length && plans.trips.length)
       ? 'planned'
       : 'footprints');
   const isOverview = mode === 'footprints' || mode === 'planned' || mode === 'heat';
   const showingPlans = mode === 'planned';
   const scope = showingPlans ? plans : past;
   const places = scope.places;
+  const pins = useMemo(
+    () => [...places, ...scope.reviewGroups.flatMap((g) => (g.pin ? [g.pin] : []))],
+    [places, scope.reviewGroups]
+  );
   const legs = useMemo(
     () => (mode === 'heat' ? [] : tripLegs(places, filters.tripId)),
     [places, filters.tripId, mode]
@@ -231,7 +236,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
       setHovered(undefined);
       return;
     }
-    const chosen = allPlaces.find((p) => keys.includes(p.key));
+    const chosen = (isOverview ? pins : allPlaces).find((p) => keys.includes(p.key));
     if (!chosen) return;
     if (mode === 'countries') chooseMode(chosen.planned ? 'planned' : 'footprints');
     setSelectedKeys(keys);
@@ -535,6 +540,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
               <FootprintList
                 scope={scope}
                 records={model.records}
+                regions={model.regions}
                 allTrips={filteredTrips}
                 names={countryNames}
                 planned={showingPlans}
@@ -565,7 +571,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
         <div className="relative order-1 h-full min-h-0 min-w-0 overflow-hidden rounded-2xl border bg-muted transition-none">
           <TripMapCanvas
             mode={mode}
-            places={isOverview ? places : mode === 'countries' ? allPlaces : []}
+            places={isOverview ? pins : mode === 'countries' ? allPlaces : []}
             selectedPlace={isOverview && selectedKeys.length === 1 ? selectedKeys[0] : undefined}
             localities={localities}
             singleTrip={isOverview && !!filters.tripId}
@@ -615,21 +621,6 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                   {t('detailUnavailable')}
                 </p>
               )}
-            </div>
-          )}
-          {isOverview && !places.length && (
-            <div className="pointer-events-none absolute inset-0 grid grid-cols-1 place-items-center p-3 sm:p-8">
-              <p className="rounded-xl border bg-card/95 p-3 text-center text-sm shadow-sm [overflow-wrap:anywhere]">
-                {t(
-                  filters.search || filters.filter !== 'all' || filters.tripId || filters.region
-                    ? 'noResults'
-                    : scope.review.length
-                      ? 'reviewHint'
-                      : scope.trips.length
-                        ? 'missingLocation'
-                        : 'noPlaces'
-                )}
-              </p>
             </div>
           )}
         </div>

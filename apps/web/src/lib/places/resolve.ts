@@ -8,6 +8,7 @@ import type {
   LocationPicker,
   PlaceRef,
   PlaceReview,
+  PlaceReviewInfo,
   PlaceType,
 } from '../../types/common/location.ts';
 import { landmarks } from './landmarks.ts';
@@ -144,7 +145,7 @@ function make(
   code: string,
   admin?: PlaceRef,
   parentCity?: PlaceRef
-): Resolution {
+): { place: CanonicalPlace } {
   const countryCode = code.slice(0, 2);
   const city = parentCity ? ref(parentCity) : undefined;
   const admin1 = type === 'admin1' || type === 'country' ? undefined : admin;
@@ -236,7 +237,9 @@ function addressedFeature(point: Location, region: string): Resolution | undefin
   const translations = Object.values(point.names ?? {})
     .filter(Boolean)
     .map(normalize);
-  if (!translations.includes(subject) && (name !== subject || translations.length)) return;
+  // Without namedetails the address must repeat the picked parent or
+  // start with the actual feature name. An indexed city alone is insufficient.
+  if (translations.length && !translations.includes(subject)) return;
   if (index.has(subject) || matches(translations).size) return;
   const parents = parts.map(normalize);
   const cities = [...matches(parents)].filter(
@@ -248,6 +251,8 @@ function addressedFeature(point: Location, region: string): Resolution | undefin
   const hasAdmin = admin && Object.values(admin.names).some((n) => parents.includes(normalize(n)));
   const type = featureType(head) ?? (city ? 'poi' : undefined);
   if (!type || (!city && !hasAdmin)) return;
+  // A numbered building or street address is not a named feature.
+  if (name !== subject && !translations.length && (/^\d/.test(head) || !city)) return;
   if (name !== subject && !parents.includes(name) && !translations.includes(name)) return;
   const names = point.names ?? {};
   return make(
@@ -270,6 +275,7 @@ function savedPlaceId(point: Location, prefix: string, parent: string) {
     parent,
     normalize(point.name),
     ...addressParts(point).map(normalize),
+    Object.entries(point.names ?? {}).sort(),
     point.lat,
     point.lon,
   ];
@@ -458,10 +464,7 @@ export function storedPlaceMetadata(point: Location): Resolution {
   return placeMetadata(point);
 }
 
-/** Called after input validation. Do not persist derived fields from the client. */
-export function resolveLocation(input: unknown): Location | null {
-  if (!input) return null;
-  const p = input as Location;
+function pickerFields(p: Location): Location {
   const { name, names, display_name, lat, lon, country, country_code, picker } = p;
   const source: Location = {
     name,
@@ -473,5 +476,83 @@ export function resolveLocation(input: unknown): Location | null {
     ...(country_code ? { country_code } : {}),
     ...(picker ? { picker } : {}),
   };
-  return { ...source, ...placeMetadata(source) };
+  return source;
+}
+
+function fingerprint(p: Location) {
+  const source = pickerFields(p);
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        source.name,
+        source.display_name,
+        source.lat,
+        source.lon,
+        source.country,
+        source.country_code,
+        Object.entries(source.names ?? {}).sort(),
+        Object.entries(source.picker ?? {}).sort(),
+      ])
+    )
+    .digest('hex');
+}
+
+/** Recompute these options from the trusted pick in the write transaction.
+ * A conflict is not a suggestion. It must be corrected at the source. */
+export function placeReviewInfo(point: Location, reason: PlaceReview): PlaceReviewInfo {
+  const info: PlaceReviewInfo = { fingerprint: fingerprint(point), choices: [] };
+  if (reason === 'invalid') return info;
+  const region = regionAt(point.lat, point.lon)?.code;
+  const labels = terms(point);
+  const candidates = [...matches(labels)];
+  const provided = typeof point.country_code === 'string' && point.country_code.toUpperCase();
+  // Simplified coastlines may omit the harbour. Use the same exact, bounded
+  // SAR candidates as the matcher when an old picker returned CN.
+  const countries = new Set(
+    candidates.filter((c) => c.accepts(point)).map((c) => c.region.slice(0, 2))
+  );
+  const [only] = countries;
+  const sar = countries.size === 1 && (only === 'HK' || only === 'MO') && provided === 'CN';
+  const code = region?.slice(0, 2) || (sar ? only : provided);
+  const hints = new Set([
+    ...candidates.map((c) => c.type),
+    ...labels.map(featureType).filter((type) => type !== undefined),
+  ]);
+  if (point.picker) info.type = pickedType(point.picker);
+  else if (hints.size === 1) info.type = [...hints][0];
+  if (reason === 'conflict' || !code || !/^[A-Z]{2}$/.test(code)) return info;
+  info.countryCode = code;
+  for (const c of candidates) {
+    if (c.region.slice(0, 2) !== code || !regionMatches(c, region) || !c.accepts(point)) continue;
+    info.choices.push(
+      make(point, c, c.type, code, adminRef(c.region), c.cityId ? byId.get(c.cityId) : undefined)
+        .place
+    );
+  }
+  // Only a person can confirm a non-catalogued pin. Preserve its own identity,
+  // distinct from nearby cities and from other names at the same position.
+  if (reason === 'unresolved' || info.choices.length < 2) {
+    const type = reason === 'unresolved' ? (info.type ?? 'poi') : 'poi';
+    const identity = {
+      id: savedPlaceId(point, 'saved', region ?? code),
+      name: point.names?.zh || point.name,
+      names: { ...point.names },
+    };
+    info.choices.push(
+      make(point, identity, type, code, region ? adminRef(region) : undefined).place
+    );
+  }
+  return info;
+}
+
+/** Keep an already confirmed identity when an edit resubmits the same raw fields.
+ * Never persist confirmation metadata or IDs supplied by a client. */
+export function resolveLocation(input: unknown, previous?: Location | null): Location | null {
+  if (!input) return null;
+  const source = pickerFields(input as Location);
+  const metadata =
+    previous?.place && fingerprint(previous) === fingerprint(source)
+      ? storedPlaceMetadata(previous)
+      : placeMetadata(source);
+  return { ...source, ...metadata };
 }

@@ -24,6 +24,7 @@ const suites = [
   'itineraryBatchDelete',
   'itineraryWrite',
   'ledger',
+  'mapPlaceConfirmation',
   'mcpReads',
   'mcpWorkflows',
   'memberIdentity',

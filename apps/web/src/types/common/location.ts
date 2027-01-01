@@ -27,6 +27,8 @@ export interface Location {
   /** Server-resolved. A review never supplies a grouping key. */
   place?: CanonicalPlace;
   placeReview?: PlaceReview;
+  /** Member-only preview. Never persisted or accepted as a picker input. */
+  reviewInfo?: PlaceReviewInfo;
 }
 
 export type PlaceType =
@@ -61,3 +63,10 @@ export interface LocationPicker {
   city?: string;
 }
 export type PlaceReview = 'unresolved' | 'ambiguous' | 'conflict' | 'invalid';
+
+export interface PlaceReviewInfo {
+  fingerprint: string;
+  countryCode?: string;
+  type?: PlaceType;
+  choices: CanonicalPlace[];
+}

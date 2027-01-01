@@ -2,7 +2,7 @@ import type { Types, PipelineStage } from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
 import { Trip, ItineraryDay } from '@/models';
 import type { LocalizedNames, Location } from '@/types';
-import { storedPlaceMetadata } from './places/resolve';
+import { memberPlace } from './places/project';
 import { mapInYear } from '@/lib/mapYears';
 import { dateFromLocalDateKey, isPlannedTrip } from '@/lib/tripStatus';
 import type { MapStopDto, TravelMap } from '@travel-budget/contracts';
@@ -34,6 +34,8 @@ export interface VisitedPlace {
   countryCode?: string;
   place?: Location['place'];
   placeReview?: Location['placeReview'];
+  reviewInfo?: Location['reviewInfo'];
+  reviewTarget?: string;
   records: VisitRecord[];
   weight: number;
 }
@@ -41,6 +43,9 @@ type AggRow = Omit<VisitedPlace, 'tripIds' | 'records'> & {
   tripIds: Types.ObjectId[];
   records?: VisitRecord[];
   point?: Location;
+  dayId?: Types.ObjectId;
+  revision?: number;
+  position?: number;
 };
 /** 與 trip DTO 的 `start_date` 同格式（UTC 日期字串），讓伺服器與前端用同一套日曆日判斷。 */
 function dateOnly(date: Date | null | undefined): string | null {
@@ -111,6 +116,7 @@ async function read(
           $project: {
             trip: 1,
             dayNumber: 1,
+            revision: 1,
             planned: 1,
             pins: {
               $concatArrays: [
@@ -137,6 +143,9 @@ async function read(
             tripIds: { $addToSet: '$trip' },
             planned: { $first: '$planned' },
             point: { $first: '$pins.point' },
+            dayId: { $first: '$_id' },
+            revision: { $first: '$revision' },
+            position: { $first: '$position' },
             records: {
               $push: {
                 source: '$pins.source',
@@ -155,7 +164,7 @@ async function read(
     // Resolve each ungrouped pick independently before the common aggregation.
     // The raw address, provider fields and migration receipts stay on the server.
     const point = row.point;
-    const result = point ? storedPlaceMetadata(point) : undefined;
+    const result = point ? memberPlace(point) : undefined;
     const { lat, lon, name, names } = point ?? row;
     return {
       tripIds: row.tripIds.map(String),
@@ -168,6 +177,10 @@ async function read(
       weight: row.weight,
       records: row.records ?? [],
       ...result,
+      ...(result?.placeReview &&
+        row.dayId && {
+          reviewTarget: [row.dayId, row.revision ?? 0, row.position].join(':'),
+        }),
     };
   });
   return { trips: selected, places, planned: new Set(plannedTripIds.map(String)) };

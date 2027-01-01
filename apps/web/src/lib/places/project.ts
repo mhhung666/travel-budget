@@ -1,5 +1,12 @@
 import type { Location } from '@/types';
-import { storedPlaceMetadata } from './resolve';
+import { placeReviewInfo, storedPlaceMetadata } from './resolve';
+
+export function memberPlace(point: Location) {
+  const result = storedPlaceMetadata(point);
+  return result.placeReview
+    ? { ...result, reviewInfo: placeReviewInfo(point, result.placeReview) }
+    : result;
+}
 
 // Whitelist the legacy wire fields for native and public reads. Backfill
 // markers never travel, even in an authenticated member's cached data.
@@ -21,6 +28,6 @@ export function locationForViewer(
     // not a validated picker coordinate and supplies no grouping identity.
     ...(member && 'lng' in point && typeof point.lng === 'number' ? { lng: point.lng } : {}),
     ...(member && picker ? { picker } : {}),
-    ...(member && typeof name === 'string' ? storedPlaceMetadata(point) : {}),
+    ...(member && typeof name === 'string' ? memberPlace(point) : {}),
   };
 }

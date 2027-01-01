@@ -6,13 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { mapYears } from '@/lib/mapYears';
-import {
-  label,
-  type FootprintPin,
-  type Observation,
-  type ReviewItem,
-  type Stay,
-} from '@/lib/places/footprints';
+import { label, type FootprintPin, type Observation, type Stay } from '@/lib/places/footprints';
 import type { TripWithMembers } from '@/types';
 import type { PlaceType } from '@/types/common/location';
 
@@ -182,52 +176,5 @@ export function FootprintDetails({
         })}
       </ul>
     </div>
-  );
-}
-
-export function ReviewQueue({ items, trips }: { items: ReviewItem[]; trips: TripWithMembers[] }) {
-  const t = useTranslations('map');
-  return (
-    <details className="rounded-xl border px-3 text-sm">
-      <summary className="min-h-11 cursor-pointer content-center font-medium focus-visible:ring-2 focus-visible:ring-ring">
-        {t('reviewCount', { count: items.length })}
-      </summary>
-      <p className="mb-2 text-xs leading-relaxed text-muted-foreground">{t('reviewHint')}</p>
-      <ul className="divide-y">
-        {trips.map((trip) => {
-          const pending = items.filter((r) => r.tripId === trip.id);
-          if (!pending.length) return null;
-          return (
-            <li key={trip.id} className="pb-2">
-              <TripLink trip={trip} />
-              <ul className="space-y-1">
-                {pending.map((item, i) => (
-                  <li className="text-xs leading-relaxed" key={i}>
-                    <span className="font-medium">{item.name || t('unnamed')}</span>
-                    <span className="block text-muted-foreground">
-                      {[
-                        item.source === 'destination'
-                          ? t('mainDestination')
-                          : item.dayNumber
-                            ? dayLabel(t, item.dayNumber)
-                            : '',
-                        item.source === 'activity' && t('activityPin'),
-                        t(
-                          item.reason === 'conflict' || item.reason === 'invalid'
-                            ? 'reviewConflict'
-                            : 'reviewUnknown'
-                        ),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          );
-        })}
-      </ul>
-    </details>
   );
 }

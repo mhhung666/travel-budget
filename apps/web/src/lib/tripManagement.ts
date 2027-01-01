@@ -156,7 +156,10 @@ async function applyChanges(
   if (changes.end_date !== undefined)
     set.endDate = changes.end_date ? new Date(changes.end_date) : null;
   if (changes.destination_location !== undefined)
-    set.destinationLocation = resolveLocation(changes.destination_location);
+    set.destinationLocation = resolveLocation(
+      changes.destination_location,
+      trip.destinationLocation
+    );
   if (Object.keys(set).length)
     await db.collection<Parent>('trips').updateOne({ _id: trip._id }, { $set: set }, options());
   Object.assign(trip, set);

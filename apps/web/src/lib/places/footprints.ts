@@ -2,10 +2,16 @@ import { validCoordinate, type MapPlace } from '@travel-budget/companion';
 import { dateFromLocalDateKey, isPlannedTrip } from '../tripStatus';
 import type { VisitedPlace } from '../memberFootprints';
 import type { TripWithMembers } from '@/types';
-import type { CanonicalPlace, PlaceRef, PlaceReview, PlaceType } from '@/types/common/location';
+import type {
+  CanonicalPlace,
+  PlaceRef,
+  PlaceReview,
+  PlaceReviewInfo,
+  PlaceType,
+} from '@/types/common/location';
 
 export type SortPlaces = 'recent' | 'days' | 'name';
-export type PlaceFilter = 'all' | 'towns' | 'airports' | 'sights';
+export type PlaceFilter = 'all' | 'cities' | 'towns' | 'airports' | 'sights';
 export type FootprintOptions = {
   today: string;
   locale: string;
@@ -27,6 +33,19 @@ export type Observation = {
 export type ReviewItem = Pick<Observation, 'tripId' | 'dayNumber' | 'source'> & {
   name: string;
   reason: PlaceReview;
+  lat: number;
+  lon: number;
+  target?: string;
+  info?: PlaceReviewInfo;
+};
+export type ReviewGroup = {
+  key: string;
+  tripId: string;
+  name: string;
+  items: ReviewItem[];
+  recent: string;
+  weight: number;
+  pin?: MapPlace;
 };
 export type Stay = {
   tripId: string;
@@ -50,6 +69,7 @@ export interface FootprintScope {
   trips: TripWithMembers[];
   missing: TripWithMembers[];
   review: ReviewItem[];
+  reviewGroups: ReviewGroup[];
   cities: number;
   stays: number;
   days: number;
@@ -85,7 +105,7 @@ export function kindFilter(type: PlaceType): PlaceFilter {
   if (type === 'airport') return 'airports';
   if (type === 'town' || type === 'district') return 'towns';
   if (type === 'water' || type === 'attraction' || type === 'poi') return 'sights';
-  return 'all';
+  return 'cities';
 }
 
 /** Consecutive days per *trip and identity*. Destination and activity evidence
@@ -130,6 +150,10 @@ function collect(trips: TripWithMembers[], rows: VisitedPlace[]) {
         tripId: trip.id,
         name: typeof p.name === 'string' ? p.name : '',
         source: 'destination',
+        lat: p.lat,
+        lon: p.lon,
+        target: 'destination',
+        info: p.reviewInfo,
         reason: p.placeReview ?? 'unresolved',
       });
   }
@@ -143,7 +167,11 @@ function collect(trips: TripWithMembers[], rows: VisitedPlace[]) {
       else
         review.push({
           ...evidence,
+          lat: row.lat,
+          lon: row.lon,
           name: typeof row.name === 'string' ? row.name : '',
+          target: row.reviewTarget,
+          info: row.reviewInfo,
           reason: row.placeReview ?? 'unresolved',
         });
     }
@@ -173,7 +201,8 @@ function order(options: FootprintOptions) {
     options.locale === 'jp' ? 'ja' : options.locale === 'zh' ? 'zh-TW' : options.locale,
     { numeric: true }
   );
-  return (a: FootprintPin, b: FootprintPin) =>
+  type Ranked = Pick<FootprintPin, 'key' | 'name' | 'weight' | 'recent'>;
+  return (a: Ranked, b: Ranked) =>
     (options.sort === 'days'
       ? b.weight - a.weight
       : options.sort === 'recent'
@@ -182,16 +211,62 @@ function order(options: FootprintOptions) {
     collator.compare(a.name, b.name) ||
     a.key.localeCompare(b.key);
 }
+// Repeated occurrences of the *same original pick* are one review decision
+// per trip. A review marker is never a city, a stay, a heat weight or a route.
+function reviewGroups(
+  items: ReviewItem[],
+  lookup: Map<string, TripWithMembers>,
+  options: FootprintOptions,
+  planned: boolean
+) {
+  const groups = new Map<string, ReviewGroup>();
+  for (const [index, item] of items.entries()) {
+    const key = 'review/' + item.tripId + '/' + (item.info?.fingerprint ?? String(index));
+    let group = groups.get(key);
+    if (!group) {
+      const trip = lookup.get(item.tripId)!;
+      group = {
+        key,
+        name: item.name,
+        tripId: item.tripId,
+        items: [],
+        weight: 0,
+        recent: trip.start_date || trip.end_date || '',
+        ...(validCoordinate(item) && {
+          pin: {
+            key,
+            name: item.name,
+            tripIds: [item.tripId],
+            planned,
+            lat: item.lat,
+            lon: item.lon,
+            countryCode: item.info?.countryCode,
+          },
+        }),
+      };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+    if (item.source === 'day') group.weight++;
+  }
+  // With the same trip date retain source/day order within the trip.
+  return [...groups.values()].sort(
+    options.sort === 'recent'
+      ? (a, b) => b.recent.localeCompare(a.recent) || a.tripId.localeCompare(b.tripId)
+      : order(options)
+  );
+}
 function total(
   places: FootprintPin[],
   trips: TripWithMembers[],
-  review: ReviewItem[],
+  reviewGroups: ReviewGroup[],
   linked: Set<string>
 ): FootprintScope {
   return {
     places,
     trips,
-    review,
+    review: reviewGroups.flatMap((g) => g.items),
+    reviewGroups,
     missing: trips.filter((t) => !linked.has(t.id)),
     cities: new Set(places.flatMap((p) => (p.city ? [p.city.id] : []))).size,
     days: places.reduce((n, p) => n + p.weight, 0),
@@ -227,9 +302,13 @@ export function footprints(
   const pending = review.filter(
     (r) =>
       matchTrip(r.tripId) &&
-      !options.region &&
-      options.filter === 'all' &&
-      (named(r.tripId) || r.name?.toLowerCase().includes(query))
+      (!options.region || options.region === r.info?.countryCode) &&
+      (options.filter === 'all' || (r.info?.type && kindFilter(r.info.type) === options.filter)) &&
+      (named(r.tripId) ||
+        r.name.toLowerCase().includes(query) ||
+        r.info?.choices.some((choice) => matchesQuery(choice, query, options)) ||
+        (r.info?.countryCode &&
+          regionLabel(r.info.countryCode, options.countries).toLowerCase().includes(query)))
   );
   const hits = new Set([...chosen, ...pending].map((r) => r.tripId));
   const scope = trips.filter(
@@ -319,7 +398,12 @@ export function footprints(
     total(
       all.filter((p) => p.planned === future),
       scope.filter((tr) => planned.has(tr.id) === future),
-      pending.filter((p) => planned.has(p.tripId) === future),
+      reviewGroups(
+        pending.filter((p) => planned.has(p.tripId) === future),
+        lookup,
+        options,
+        future
+      ),
       linked
     );
   const past = forStatus(false),
@@ -340,5 +424,11 @@ export function footprints(
       };
     })
     .sort((a, b) => Number(a.planned) - Number(b.planned) || b.visits - a.visits);
-  return { past, plans, all, visitedCountries, plannedCountries, countries, records };
+  const regions = [
+    ...new Set([
+      ...records.map((r) => r.place.countryCode),
+      ...review.flatMap((r) => (r.info?.countryCode ? [r.info.countryCode] : [])),
+    ]),
+  ];
+  return { past, plans, all, visitedCountries, plannedCountries, countries, records, regions };
 }

@@ -97,7 +97,7 @@ async function buildActivitiesStorage(
           : ((a.id ? existingById.get(a.id)?.endDayOffset : null) ?? null),
       title: a.title,
       type: a.type,
-      location: resolveLocation(a.location),
+      location: resolveLocation(a.location, a.id ? existingById.get(a.id)?.location : undefined),
       locationName: a.location_name ?? '',
       note: a.note ?? '',
       confirmationCode: a.confirmation_code ?? '',
@@ -230,10 +230,11 @@ export async function updateItineraryDayForActor(
     const validated = parsed.data;
     const currentDayQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
       .select(
-        'activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision dayNumber'
+        'location activities.location activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision dayNumber'
       )
       .lean<{
         activities?: LeanActivity[];
+        location?: Location | null;
         updatedAt: Date;
         revision: number;
         dayNumber: number;
@@ -262,7 +263,8 @@ export async function updateItineraryDayForActor(
         ? validated.day_number
         : null;
     // location 可被設為 null 以清除；故只要欄位有出現（!== undefined）就寫入。
-    if (validated.location !== undefined) set.location = resolveLocation(validated.location);
+    if (validated.location !== undefined)
+      set.location = resolveLocation(validated.location, currentDay.location);
 
     // activities 暫時仍整陣列覆寫；保留已驗證的既有 ID，只有 id: null 的新列產生 ID。
     // 票券附件以 key 為穩定身分跨整天 diff：新 key 走 headObject 驗證、舊 key 沿用、
@@ -429,7 +431,7 @@ export async function mutateItineraryActivityForActor(
     const data = parsed.data;
     const currentQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
       .select(
-        'activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision'
+        'activities.location activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision'
       )
       .lean<{ activities?: LeanActivity[]; updatedAt: Date; revision: number } | null>();
     const current = await (context ? currentQuery.setOptions(context.options()) : currentQuery);

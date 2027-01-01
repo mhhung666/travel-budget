@@ -46,6 +46,7 @@ function PlaceMarker({
   const classes = [
     'atlas-dot',
     pin.place.planned ? 'is-plan' : '',
+    pin.place.key.startsWith('review/') ? 'is-review' : '',
     highlighted ? 'is-selected' : '',
     cluster ? 'is-group' : '',
   ].join(' ');
@@ -144,7 +145,9 @@ export function PlaceMarkers({
         const label =
           pin.members.length > 1 && !active
             ? t('nearby', { count: pin.members.length })
-            : p.name || t(onSelect ? 'unnamed' : 'public.area');
+            : p.key.startsWith('review/')
+              ? t('reviewPin', { name: p.name || t('unnamed') })
+              : p.name || t(onSelect ? 'unnamed' : 'public.area');
         return (
           <PlaceMarker
             key={p.key + '|' + label}

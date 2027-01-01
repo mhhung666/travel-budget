@@ -69,6 +69,18 @@
   background: hsl(var(--card));
   border: 2px dashed var(--dot);
 }
+.atlas-dot.is-review:not(.is-group) {
+  --dot: var(--plan);
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  background: var(--dot);
+  color: var(--on-dot);
+  font: 700 13px/1 system-ui;
+}
+.atlas-dot.is-review:not(.is-group)::before {
+  content: '?';
+}
 .atlas-dot.is-group {
   width: 32px;
   height: 32px;
@@ -83,7 +95,7 @@
   background: var(--dot);
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--dot) 18%, transparent);
 }
-.atlas-dot.is-selected::after {
+.atlas-dot.is-selected:not(.is-review)::after {
   content: '';
   width: 5px;
   height: 5px;

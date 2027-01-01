@@ -175,6 +175,11 @@ describe('original picker fields before and after place reconciliation', () => {
     };
     const poi = placeMetadata(hotel).place!;
     expect(poi).toMatchObject({ type: 'poi', name: 'Example Hotel', city: { id: place!.id } });
+    expect(placeMetadata({ ...hotel, names: undefined }).place).toMatchObject({
+      type: 'poi',
+      name: 'Example Hotel',
+      city: { id: place!.id },
+    });
     expect(poi.id).toMatch(/^geo:[a-f0-9]+$/);
     expect(placeMetadata(hotel).place).toEqual(poi);
     expect(placeMetadata({ ...hotel, lat: 13.754 }).place?.id).not.toBe(poi.id);

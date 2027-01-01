@@ -1,0 +1,234 @@
+// @vitest-environment node
+import mongoose, { Types } from 'mongoose';
+import { randomUUID } from 'node:crypto';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest';
+import { confirmMapPlaces } from '@/actions/mapPlace.actions';
+import { readVisitedPlaces } from '@/lib/memberFootprints';
+import { confirmTripPlaces } from '@/lib/places/confirm';
+import { locationForViewer } from '@/lib/places/project';
+import { resolveLocation } from '@/lib/places/resolve';
+import type { ConfirmMapPlacesInput } from '@/lib/validation';
+
+vi.mock('@/lib/mongodb', () => ({ dbConnect: vi.fn() }));
+const user = new Types.ObjectId(),
+  actor = String(user);
+vi.mock('@/lib/auth', () => ({ getSession: async () => ({ userId: actor }) }));
+const uri = process.env.MONGODB_MEMBER_TEST_URI;
+const optIn = process.env.MONGODB_MEMBER_TEST_ALLOW_WRITES === '1';
+if ((uri || optIn) && !(uri && optIn)) throw Error('Owned test URI and opt-in required');
+
+const db = () => mongoose.connection.db!;
+const unknown = {
+  name: 'Old pier',
+  country_code: 'TH',
+  lat: 13.71,
+  lon: 100.5,
+  display_name: 'Old pier',
+  placeReview: 'unresolved' as const,
+  placeBackfill: '20270101011000',
+};
+const ambiguous = {
+  name: '香港',
+  country_code: 'CN',
+  lat: 22.28,
+  lon: 114.17,
+  names: { zh: '灣仔', en: 'Hong Kong' },
+  display_name: '灣仔, 香港',
+  placeReview: 'ambiguous' as const,
+};
+const trip = new Types.ObjectId(),
+  tripId = String(trip),
+  day = new Types.ObjectId();
+
+describe.skipIf(!uri || !optIn)('member map confirmation', () => {
+  let owned = false;
+  beforeAll(async () => {
+    await mongoose.connect(uri!, {
+      dbName: 'tb_map_review_' + randomUUID().replaceAll('-', ''),
+      autoIndex: false,
+      autoCreate: false,
+    });
+    expect(await db().listCollections().toArray()).toHaveLength(0);
+    owned = true;
+  });
+  beforeEach(async () => {
+    await db()
+      .collection('itinerarydays')
+      .deleteMany({ _id: { $ne: day } });
+    await db()
+      .collection('trips')
+      .replaceOne(
+        { _id: trip },
+        {
+          name: 'Taiwan',
+          hashCode: 'maptests',
+          members: [{ user, role: 'admin' }],
+          startDate: new Date('2023-01-01'),
+          destinationLocation: unknown,
+        },
+        { upsert: true }
+      );
+    await db()
+      .collection('itinerarydays')
+      .replaceOne(
+        { _id: day },
+        {
+          trip,
+          dayNumber: 1,
+          revision: 4,
+          location: unknown,
+          updatedAt: new Date('2023-01-01'),
+          activities: [
+            { _id: new Types.ObjectId(), revision: 7, title: 'preserve', location: ambiguous },
+            { _id: new Types.ObjectId(), revision: 0, location: unknown },
+            { _id: new Types.ObjectId(), revision: 1, locationName: 'only text' },
+          ],
+        },
+        { upsert: true }
+      );
+  });
+  afterAll(async () => {
+    if (owned) await db().dropDatabase();
+    await mongoose.disconnect();
+  });
+
+  const readDay = () => db().collection('itinerarydays').findOne({ _id: day });
+  const readTrip = () => db().collection('trips').findOne({ _id: trip });
+  async function request(): Promise<ConfirmMapPlacesInput> {
+    const picks = await readVisitedPlaces(actor);
+    expect(picks).toHaveLength(3);
+    const dest = locationForViewer(unknown, true)!.reviewInfo!;
+    return {
+      tripId,
+      selections: [
+        { target: 'destination', fingerprint: dest.fingerprint, placeId: dest.choices[0].id },
+        ...picks.map((p) => {
+          const { fingerprint, choices } = p.reviewInfo!;
+          const placeId = p.placeReview === 'ambiguous' ? 'hk:wan-chai' : choices[0].id;
+          return { target: p.reviewTarget!, fingerprint, placeId };
+        }),
+      ],
+    };
+  }
+
+  it('confirms exactly the reviewed choices in one transaction and keeps coordinates and siblings', async () => {
+    const input = await request();
+    const result = await confirmMapPlaces({ ...input, tripId: 'maptests' });
+    expect(result).toEqual({ success: true, data: { confirmed: 4 } });
+    const stored = (await readDay())!;
+    expect(stored).toMatchObject({
+      revision: 5,
+      location: { name: 'Old pier', place: { type: 'poi', lat: 13.71, lon: 100.5 } },
+      activities: [
+        {
+          revision: 8,
+          title: 'preserve',
+          location: { name: '香港', place: { id: 'hk:wan-chai', countryCode: 'HK' } },
+        },
+        { revision: 1, location: { place: { id: stored.location.place.id } } },
+        { revision: 1, locationName: 'only text' },
+      ],
+    });
+    expect(JSON.stringify(stored)).not.toMatch(/placeReview|placeBackfill|reviewInfo/);
+    expect((await readTrip())!.destinationLocation).toEqual(stored.location);
+    expect(
+      resolveLocation({ ...ambiguous, place: { id: 'forged' } }, stored.activities[0].location)
+        ?.place?.id
+    ).toBe('hk:wan-chai');
+    expect(
+      resolveLocation({ ...ambiguous, lon: 114.02 }, stored.activities[0].location)?.place?.id
+    ).not.toBe('hk:wan-chai');
+    expect((await readVisitedPlaces(actor)).every((p) => p.place && !p.placeReview)).toBe(true);
+    expect(await confirmMapPlaces(input)).toMatchObject({ success: false, code: 'CONFLICT' });
+    expect(await readDay()).toEqual(stored);
+  });
+
+  it('confirms 108 matching observations across days and activities without changing other picks', async () => {
+    const days = db().collection('itinerarydays');
+    const data = Array.from({ length: 36 }, (_, i) => ({
+      trip,
+      dayNumber: i + 2,
+      location: unknown,
+      activities: [
+        { location: unknown },
+        { location: unknown },
+        { title: 'not reviewed', location: ambiguous },
+      ],
+    }));
+    await days.insertMany(data);
+    const pending = (await readVisitedPlaces(actor)).filter(
+      (p) => p.records[0].dayNumber > 1 && p.placeReview === 'unresolved'
+    );
+    const selections = pending.map(({ reviewTarget, reviewInfo }) => ({
+      target: reviewTarget!,
+      fingerprint: reviewInfo!.fingerprint,
+      placeId: reviewInfo!.choices[0].id,
+    }));
+    expect(new Set(selections.map((s) => s.fingerprint)).size).toBe(1);
+    expect(await confirmMapPlaces({ tripId, selections })).toEqual({
+      success: true,
+      data: { confirmed: 108 },
+    });
+    const result = await readVisitedPlaces(actor);
+    expect(result.filter((p) => p.place)).toMatchObject([
+      { weight: 36, place: { id: selections[0].placeId } },
+    ]);
+    expect(result.find((p) => p.place)?.records).toHaveLength(108);
+    expect(result.filter((p) => p.placeReview)).toHaveLength(39);
+    expect(
+      await days.countDocuments({ trip, revision: 1, 'activities.2.location': ambiguous })
+    ).toBe(36);
+    expect((await readTrip())!.destinationLocation).toEqual(unknown);
+  });
+
+  it('rejects duplicate targets, injected coordinates, forged suggestions and changed dates atomically', async () => {
+    const input = await request();
+    const selected = input.selections[1];
+    for (const selections of [
+      [selected, selected],
+      [{ ...selected, lat: 22 }],
+      [{ ...selected, target: day + ':04:0' }],
+      [input.selections[0], { ...selected, placeId: 'iata:BKK' }],
+    ])
+      expect(await confirmMapPlaces({ ...input, selections })).toMatchObject({
+        success: false,
+        code: 'VALIDATION_ERROR',
+      });
+    expect((await readTrip())!.destinationLocation).toEqual(unknown);
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: day }, { $inc: { revision: 1 } });
+    expect(await confirmMapPlaces(input)).toMatchObject({ success: false, code: 'CONFLICT' });
+    expect((await readTrip())!.destinationLocation).toEqual(unknown);
+    expect((await readDay())!.location).toEqual(unknown);
+  });
+
+  it('checks the original pick and trip binding even when revision has not changed', async () => {
+    const input = await request();
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: day }, { $set: { 'activities.0.location.lat': 22.279 } });
+    expect(await confirmMapPlaces(input)).toMatchObject({ success: false, code: 'CONFLICT' });
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: day }, { $set: { trip: new Types.ObjectId() } });
+    expect(await confirmMapPlaces(input)).toMatchObject({ success: false, code: 'CONFLICT' });
+    expect((await readTrip())!.destinationLocation).toEqual(unknown);
+  });
+
+  it('checks admin access both at the action and at the transaction fence', async () => {
+    const input = await request();
+    await db()
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { 'members.0.role': 'member' } });
+    expect(await confirmMapPlaces(input)).toMatchObject({ success: false, code: 'FORBIDDEN' });
+    await expect(confirmTripPlaces(db(), actor, tripId, input.selections)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    await db()
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { members: [] } });
+    expect(await confirmMapPlaces(input)).toMatchObject({ success: false, code: 'NOT_FOUND' });
+    expect((await readTrip())!.destinationLocation).toEqual(unknown);
+  });
+});

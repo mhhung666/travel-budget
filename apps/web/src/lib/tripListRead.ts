@@ -44,6 +44,10 @@ export async function readMemberTrips(viewerId: string): Promise<TripWithMembers
       ...toTripDto(trip, viewerId),
       ledger: ledgerOf(trip),
       member_count: trip.members.length,
+      role:
+        trip.members.find((member) => member.user.toString() === viewerId)?.role === 'admin'
+          ? 'admin'
+          : 'member',
       my_spent: summary?.mySpent ?? 0,
       my_balance: summary?.myBalance ?? 0,
     };

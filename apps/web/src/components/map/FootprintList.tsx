@@ -27,14 +27,8 @@ import {
   type TripLeg,
 } from '@/lib/places/footprints';
 import type { TripWithMembers } from '@/types';
-import {
-  FootprintDetails,
-  dayLabel,
-  kindMessage,
-  ReviewQueue,
-  TripLink,
-  tripPeriod,
-} from './FootprintDetails';
+import { FootprintDetails, dayLabel, kindMessage, TripLink, tripPeriod } from './FootprintDetails';
+import { ReviewQueue } from './ReviewQueue';
 import { countryCodeToFlag } from './country';
 
 export type RailFilters = Pick<FootprintOptions, 'sort' | 'filter' | 'search' | 'tripId'> & {
@@ -53,6 +47,7 @@ export const defaultFilters: RailFilters = {
 interface ListProps {
   scope: FootprintScope;
   records: Observation[];
+  regions?: string[];
   allTrips: TripWithMembers[];
   names: Intl.DisplayNames | null;
   planned: boolean;
@@ -76,11 +71,15 @@ function Filters({
   allTrips,
   names,
   records,
+  regions,
   legs = [],
   heat,
-}: Pick<ListProps, 'filters' | 'onFilters' | 'allTrips' | 'names' | 'records' | 'legs' | 'heat'>) {
+}: Pick<
+  ListProps,
+  'filters' | 'onFilters' | 'allTrips' | 'names' | 'records' | 'regions' | 'legs' | 'heat'
+>) {
   const locale = useLocale();
-  const countries = [...new Set(records.map((r) => r.place.countryCode))]
+  const countries = (regions ?? [...new Set(records.map((r) => r.place.countryCode))])
     .map((code) => ({ code, name: regionLabel(code, names) }))
     .sort((a, b) => a.name.localeCompare(b.name, locale === 'jp' ? 'ja' : locale));
   const t = useTranslations('map');
@@ -162,6 +161,7 @@ function Filters({
               onChange={(e) => patch({ filter: e.target.value as PlaceFilter })}
             >
               <option value="all">{t('allKinds')}</option>
+              <option value="cities">{t('cityFilter')}</option>
               <option value="towns">{t('townFilter')}</option>
               <option value="airports">{t('airportFilter')}</option>
               <option value="sights">{t('sightFilter')}</option>
@@ -184,6 +184,7 @@ function Filters({
                 t(
                   (
                     {
+                      cities: 'cityFilter',
                       towns: 'townFilter',
                       airports: 'airportFilter',
                       sights: 'sightFilter',
@@ -275,6 +276,7 @@ export default function FootprintList(props: ListProps) {
     onFlights,
   } = props;
   const { places, trips, review, missing, days, cities, stays } = scope;
+  const pendingOnly = !places.length && review.length > 0;
   const locale = useLocale();
   const t = useTranslations('map');
   const list = useRef<HTMLElement>(null);
@@ -465,18 +467,26 @@ export default function FootprintList(props: ListProps) {
     >
       <div aria-live="polite" aria-atomic="true" className="space-y-1.5">
         <h2 className="text-base leading-snug font-semibold tracking-tight">
-          {t(planned ? 'plannedSummary' : 'pastSummary', { trips: trips.length, cities, stays })}
+          {pendingOnly
+            ? t(planned ? 'pendingPlans' : 'pendingPast', { trips: trips.length })
+            : t(planned ? 'plannedSummary' : 'pastSummary', { trips: trips.length, cities, stays })}
         </h2>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <span className="rounded-md bg-primary/10 px-2 py-1 font-medium text-foreground">
-            {t('heatVisits', { count: days })}
+            {pendingOnly
+              ? t('pendingDays', { count: review.filter((r) => r.source === 'day').length })
+              : t('heatVisits', { count: days })}
           </span>
-          <span className="text-muted-foreground">{t('regions', { count: groups.length })}</span>
+          <span className="text-muted-foreground">
+            {pendingOnly
+              ? t('pendingPins', { count: scope.reviewGroups.filter((g) => g.pin).length })
+              : t('regions', { count: groups.length })}
+          </span>
         </div>
       </div>
       {heat && (
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {t(days ? 'heatRule' : 'heatEmpty')}
+          {t(days || review.length ? 'heatRule' : 'heatEmpty')}
         </p>
       )}
       <Filters {...props} />
@@ -522,7 +532,17 @@ export default function FootprintList(props: ListProps) {
           {t(filtered ? 'noResults' : 'noPlaces')}
         </p>
       )}
-      {!!review.length && <ReviewQueue items={review} trips={trips} />}
+      {!!review.length && (
+        <ReviewQueue
+          groups={scope.reviewGroups}
+          count={review.length}
+          trips={trips}
+          selectedKeys={selectedKeys}
+          onSelect={onSelect}
+          onHover={onHover}
+          hovered={hovered}
+        />
+      )}
       {!!missing.length && (
         <details open={!places.length} className="text-sm">
           <summary className="min-h-11 cursor-pointer content-center font-medium text-muted-foreground">
@@ -537,7 +557,7 @@ export default function FootprintList(props: ListProps) {
           </ul>
         </details>
       )}
-      {!places.length && !filtered && (
+      {!places.length && !review.length && !filtered && (
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
             <Link href={ROUTES.TRIPS}>{t('openTrips')}</Link>

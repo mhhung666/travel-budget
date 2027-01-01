@@ -703,6 +703,28 @@ export const tripIdOrCodeSchema = z
   .string()
   .regex(/^([0-9a-fA-F]{24}|[a-z0-9]{6,10})$/, '無效的旅程識別碼');
 
+export const confirmMapPlacesSchema = z.strictObject({
+  tripId: tripIdOrCodeSchema,
+  selections: z
+    .array(
+      z.strictObject({
+        target: z
+          .string()
+          .max(64)
+          .regex(/^(?:destination|[a-f0-9]{24}:(?:0|[1-9]\d{0,11}):(?:0|[1-9]\d{0,5}))$/),
+        fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+        placeId: z
+          .string()
+          .max(100)
+          .regex(/^[a-z]+:[a-zA-Z0-9:-]+$/),
+      })
+    )
+    .min(1)
+    .max(1000)
+    .refine((items) => new Set(items.map((i) => i.target)).size === items.length),
+});
+export type ConfirmMapPlacesInput = z.infer<typeof confirmMapPlacesSchema>;
+
 export const createFlightRecordSchema = z
   .object({
     trip_id: tripIdOrCodeSchema.nullable().optional(),
