@@ -94,6 +94,34 @@ it('uses canonical identity for merge and actual trip evidence for every total a
     places: [{ name: '素萬那普國際機場' }],
   });
 });
+it('rolls verified Bangkok area pins into an existing city without inventing a visit', () => {
+  const pier = resolveLocation({
+    name: 'Old pier',
+    display_name: 'Old pier',
+    country_code: 'TH',
+    lat: 13.71,
+    lon: 100.52,
+    picker: { osm: 'node:9001', kind: 'pier' },
+  })!;
+  expect(pier.place).toMatchObject({ parentId: 'admin:TH-10', type: 'poi' });
+  const trips = [trip('a', null), trip('b', bangkok), trip('c', null, null)];
+  const rows = [
+    visits(pier, [1, 2]),
+    visits(bangkok, [1, 2, 3, 5], 'b'),
+    visits(airport, [4], 'b'),
+    visits(pier, [1], 'c'),
+  ];
+  const { past, plans } = footprints(trips, rows, opts);
+  expect(past).toMatchObject({ cities: 1, days: 7, stays: 4 });
+  expect(past.places.map((p) => p.name)).toEqual(['曼谷', '沙沒巴干府']);
+  expect(past.places[0]).toMatchObject({ weight: 6, lat: bangkok.lat, lon: bangkok.lon });
+  expect(past.places[0].stays.map((s) => s.place.id)).toContain(pier.place!.id);
+  expect(plans).toMatchObject({ cities: 0, days: 1 });
+  expect(footprints(trips, rows, { ...opts, filter: 'sights' }).past).toMatchObject({
+    cities: 0,
+    places: [{ name: 'Old pier', weight: 2 }],
+  });
+});
 it('does not combine same labels or colocated OSM objects, and discards stale groups after a trip removal', () => {
   const point = (id: string) =>
     resolveLocation({

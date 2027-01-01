@@ -1,5 +1,6 @@
 import { validCoordinate, type MapPlace } from '@travel-budget/companion';
 import { dateFromLocalDateKey, isPlannedTrip } from '../tripStatus';
+import { cityForArea } from './cityAreas';
 import type { VisitedPlace } from '../memberFootprints';
 import type { TripWithMembers } from '@/types';
 import type {
@@ -333,17 +334,12 @@ export function footprints(
   );
   // A transfer or attraction on its own is not evidence of a city stay.
   // When the city itself is present, nest the POI under that same pin.
-  const cityKeys = new Set(
-    chosen.flatMap((r) => {
-      const id =
-        r.place.level === 'city'
-          ? r.place.id
-          : r.place.level === 'locality'
-            ? r.place.city?.id
-            : null;
-      return id ? [String(planned.has(r.tripId)) + id] : [];
-    })
-  );
+  const cities = new Map<string, PlaceRef>();
+  for (const { place, tripId } of chosen) {
+    const city =
+      place.level === 'city' ? place : place.level === 'locality' ? place.city : undefined;
+    if (city) cities.set(String(planned.has(tripId)) + city.id, city);
+  }
   const groups = new Map<string, FootprintPin>();
   const visits = new Map<FootprintPin, Map<string, Observation[]>>();
   for (const r of chosen) {
@@ -351,12 +347,11 @@ export function footprints(
     const future = planned.has(tripId);
     const country = place.countryCode;
     const admin1 = place.level === 'admin1' ? place : place.admin1;
+    // A confirmed pin may have an administrative parent only. Roll it
+    // into an existing city solely for a known city/area equivalence.
+    const parent = place.city?.id ?? cityForArea.get(admin1?.id ?? 'country:' + country);
     const city =
-      place.level === 'city'
-        ? place
-        : place.city && cityKeys.has(String(future) + place.city.id)
-          ? place.city
-          : undefined;
+      place.level === 'city' ? place : parent ? cities.get(String(future) + parent) : undefined;
     // Locations with no verified city roll up to their province/region. No
     // fictional nearest city and no stand-alone per-day or airport pin by default.
     const anchor = options.filter !== 'all' ? place : (city ?? admin1);

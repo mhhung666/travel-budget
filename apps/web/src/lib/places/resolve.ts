@@ -11,6 +11,7 @@ import type {
   PlaceReviewInfo,
   PlaceType,
 } from '../../types/common/location.ts';
+import { bangkok } from './cityAreas.ts';
 import { pickerFields } from './labels.ts';
 import { landmarks } from './landmarks.ts';
 import { regionAt, regionIndex } from './regions.ts';
@@ -83,7 +84,7 @@ for (const c of regionalCities) {
   const aliases = name.endsWith('市') ? [name.slice(0, -1)] : [];
   if (c.code === 'MO') aliases.push('Macao', '澳門特別行政區', '澳门特别行政区');
   if (c.code === 'HK') aliases.push('香港特別行政區', '香港特别行政区', 'Hong Kong SAR');
-  if (c.id === 'ne:1159151509')
+  if (c.id === bangkok.city)
     aliases.push(
       '曼谷市',
       'กรุงเทพฯ',
@@ -391,7 +392,7 @@ export function placeMetadata(point: Location): Resolution {
         ((kind === 'town' || kind === 'district') && c.type === 'town') ||
         (kind === 'poi' && level(c.type) === 'poi') ||
         (kind === 'country' && sar(c.region)) ||
-        (c.id === 'ne:1159151509' && kind === 'admin1') ||
+        (c.id === bangkok.city && kind === 'admin1') ||
         (sar(c.region) && c.type === 'city' && kind === 'admin1') ||
         (c.type === 'district' && kind === 'town'))
   );
@@ -496,7 +497,7 @@ export function storedPlaceMetadata(point: Location): Resolution {
   ) {
     // Keep explicit confirmations and stable catalogue identities. Older OSM
     // objects and Bangkok's province-only selection may now match a landmark.
-    if (!saved.id.startsWith('osm:') && saved.id !== 'admin:TH-10' && saved.id !== 'country:CN')
+    if (!saved.id.startsWith('osm:') && saved.id !== bangkok.area && saved.id !== 'country:CN')
       return { place: saved };
     const updated = placeMetadata(point);
     if (updated.place) return updated;
