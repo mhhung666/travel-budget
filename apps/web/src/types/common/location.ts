@@ -31,9 +31,20 @@ export interface Location {
   reviewInfo?: PlaceReviewInfo;
 }
 
-export type PlaceType =
-  'country' | 'admin1' | 'city' | 'town' | 'district' | 'airport' | 'attraction' | 'water' | 'poi';
-export type PlaceLevel = 'country' | 'admin1' | 'city' | 'locality' | 'poi';
+export const placeTypes = [
+  'country',
+  'admin1',
+  'city',
+  'town',
+  'district',
+  'airport',
+  'attraction',
+  'water',
+  'poi',
+] as const;
+export const placeLevels = ['country', 'admin1', 'city', 'locality', 'poi'] as const;
+export type PlaceType = (typeof placeTypes)[number];
+export type PlaceLevel = (typeof placeLevels)[number];
 
 export interface PlaceRef {
   id: string;

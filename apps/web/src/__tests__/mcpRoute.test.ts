@@ -115,6 +115,13 @@ describe('P1 local MCP transport', () => {
         annotations: { readOnlyHint: true, destructiveHint: false },
         inputSchema: { type: 'object', additionalProperties: false },
       });
+    expect(tools[1]).toMatchObject({
+      description: expect.stringContaining('day.place'),
+      outputSchema: {
+        type: 'object',
+        properties: { days: { items: { properties: { place: {}, placeNeedsReview: {} } } } },
+      },
+    });
     expect(await call('budget.set')).toMatchObject({ error: { code: -32602 } });
     expect(await rpc('resources/read')).toMatchObject({ error: { code: -32601 } });
     expect(dbConnect).not.toHaveBeenCalled();
@@ -266,6 +273,46 @@ describe('P1 MCP private reads', () => {
     const page = (await call('get_itinerary', { tripId, afterDay: 1 })).result.structuredContent;
     expect(page.days).toHaveLength(14);
     expect(page.nextAfterDay).toBe(15);
+  });
+  it('reads day.place from legacy provider evidence in both text and structured results', async () => {
+    const { day, rows } = fixture();
+    rows.itinerarydays = [
+      {
+        ...day,
+        location: {
+          name: 'Sisa Chorakhe Yai',
+          country_code: 'TH',
+          display_name: '素万那普国际机场, Sisa Chorakhe Yai, private',
+          lat: 13.681,
+          lon: 100.747,
+          placeReview: 'unresolved',
+          placeBackfill: 'old',
+        },
+      },
+    ];
+    const { result } = await call('get_itinerary', { tripId, placeQuery: 'BKK' });
+    expect(result.structuredContent).toMatchObject({
+      days: [
+        {
+          place: {
+            id: 'iata:BKK',
+            name: '素萬那普國際機場',
+            type: 'airport',
+            level: 'poi',
+            parentId: 'admin:TH-11',
+            admin1: { id: 'admin:TH-11' },
+          },
+        },
+      ],
+      placeMatches: [{ id: 'iata:BKK' }],
+    });
+    expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+    expect(JSON.stringify(result)).not.toMatch(
+      /private|display_name|picker|placeNeedsReview|placeBackfill|Sisa Chorakhe Yai|"(lat|lon)":/
+    );
+    const noAccess = await call('get_itinerary', { tripId, includePlaceCoordinates: true });
+    expect(noAccess.result.isError).toBe(true);
+    expect(JSON.stringify(noAccess)).not.toMatch(/13.681|100.747/);
   });
   it('uses the authenticated share, ledger and revision without peer data', async () => {
     fixture();

@@ -30,7 +30,7 @@ import {
 
 import { mergeTicketSuggestion } from '../ticketDetails';
 import { ticketId } from './itineraryTickets';
-import { tripPlaceLookup } from './itineraryPlaces';
+import { savedPlace, tripPlaceLookup } from './itineraryPlaces';
 import type { Location } from '@/types/common/location';
 
 const id = idSchema.toLowerCase();
@@ -103,7 +103,10 @@ const edit = z.strictObject({
         .regex(/^[a-z]+:[a-zA-Z0-9:-]+$/),
     })
     .nullable()
-    .optional(),
+    .optional()
+    .describe(
+      'Set day.place with {id} from get_itinerary, clear with null, or omit to preserve. Never send coordinates or free text.'
+    ),
   changes: z
     .array(change)
     .max(2 * limits.activitiesPerDay)
@@ -292,7 +295,7 @@ export function planEdits(
     if (!source && !edit.dayTitle) return invalid;
     let location: Location | null | undefined;
     if (edit.place === null && source?.location) location = null;
-    if (edit.place && edit.place.id !== source?.location?.place?.id) {
+    if (edit.place && edit.place.id !== savedPlace(source?.location)?.id) {
       location = findPlace?.(edit.place.id);
       if (!location) return invalid;
     }

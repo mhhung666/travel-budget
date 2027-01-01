@@ -354,13 +354,15 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 
 | 工具 | 行為 |
 | --- | --- |
-| `propose_itinerary_edits`、`edit_itinerary` | `itinerary:read`、`itinerary:draft`、`itinerary:edit`（限管理員，直接寫入另需 `itinerary:write`，刪除另需 `itinerary:delete`，含 `uploadIds` 另需 `itinerary:attach`） | 批次編輯多日標題、活動（含唯寫備註）、跨日移動、排序、附加票券及刪除活動。[訂位碼與票券管理](#p28-行程票券與訂位確認碼)另需授權 |
+| `propose_itinerary_edits`、`edit_itinerary` | `itinerary:read`、`itinerary:draft`、`itinerary:edit`（限管理員，直接寫入另需 `itinerary:write`，刪除另需 `itinerary:delete`，含 `uploadIds` 另需 `itinerary:attach`） | 批次編輯多日標題、[每日地區](#每日地區)、活動（含唯寫備註）、跨日移動、排序、附加票券及刪除活動。[訂位碼與票券管理](#p28-行程票券與訂位確認碼)另需授權 |
 | `edit_itinerary` | 依明確指示立即套用整批，成功回傳 `applied`。若偵測到新增的時間重疊，改送草稿或調整時間。 |
 
 ### 每日地區
 
-- `get_itinerary` 的 `days[].place` 回傳地點 ID、名稱、層級、類型、國碼、上層和所屬城市、行政區。無地區時是 `null`，舊地點仍待確認時另有 `placeNeedsReview`。只有明確授予 `itinerary:places:read` 並要求 `includePlaceCoordinates: true` 才會回傳每日選點的 `lat`、`lon`。舊授權不會自動增加這項權限。
-- `propose_itinerary_edits`、`edit_itinerary` 共用 `edits[].place`。提供 `{"id":"…"}` 設定，明傳 `null` 清除，省略就保留。ID 取自該趟 `destinationPlace`、行程日或活動的 `place`。也可在一般日期查詢帶 `placeQuery` 搜尋內建城市，從最多八筆 `placeMatches` 選取。確認同名地點後再送出，不能用自由文字、地址或自填座標寫入。查不到的地區請先在 Web 選點。
+`day.place` 沿用三個行程工具。重新取得 `tools/list`，在 `get_itinerary` 的 [`outputSchema`](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#output-schema) 查看 `days[].place`，在 `propose_itinerary_edits` 和 `edit_itinerary` 的 `inputSchema` 查看 `edits[].place`。工具總數不變，工具可見性仍取決於該連線的授權。
+
+- `get_itinerary` 的 `days[].place` 回傳地點 ID、名稱、層級、類型、國碼、上層和所屬城市、行政區。與會員地圖共用同一個選點比對，尚未回填時也可讀取及套用。無地區時是 `null`，舊地點仍待確認時另有 `placeNeedsReview`。只有明確授予 `itinerary:places:read` 並要求 `includePlaceCoordinates: true` 才會回傳每日選點的 `lat`、`lon`。舊授權不會自動增加這項權限。
+- `propose_itinerary_edits`、`edit_itinerary` 共用 `edits[].place`。提供 `{"id":"…"}` 設定，明傳 `null` 清除，省略就保留。ID 取自該趟 `destinationPlace`、行程日或活動的 `place`。也可在一般日期查詢帶 `placeQuery` 搜尋本趟目的地、本頁的行程日與活動地點或內建城市，從最多八筆 `placeMatches` 選取。候選不含座標、原地址或待確認資訊。確認同名地點後再送出，不能用自由文字、地址或自填座標寫入。查不到的地區請先在 Web 選點。
 - 審核頁列出原地區和變更內容。確認時重新解析同團選點，來源異動時需重讀。變更與復原同步更新借用行程日位置的相片，保留相片 GPS 與手動標記。詳見[旅行地圖](../../../../docs/design/TRAVEL_MAP.md)。
 
 ### 批次編輯範例
@@ -663,7 +665,7 @@ P2 沿用 P1 的 [Streamable HTTP](https://modelcontextprotocol.io/specification
 | `propose_itinerary` | `itinerary:read`、`itinerary:draft`（限管理員，含 `uploadIds` 另需 `itinerary:attach`） | 1–14 天，每日可追加活動或調整一個活動在原日的時間，逐日審核。追加活動可另行授權[填寫確認碼](#p28-行程票券與訂位確認碼) |
 | `update_itinerary` | 同上，另需 `itinerary:write` | 直接寫入，限 1 天，追加活動或調整一個活動在原日的時間 |
 | `propose_itinerary_batch`、`append_itinerary_batch` | `itinerary:read`、`itinerary:draft`（限管理員，直接寫入另需 `itinerary:write`，含 `uploadIds` 另需 `itinerary:attach`） | 1–10 天，僅追加活動，每個日期使用獨立的 `requestId`，可逐日重試。填寫 `confirmationCode` 另需 `itinerary:confirmation:write` |
-| `propose_itinerary_edits`、`edit_itinerary` | 同上，另需 `itinerary:edit`（含刪除活動另需 `itinerary:delete`；限管理員） | 批次編輯多日標題、活動（含唯寫備註）、跨日移動、排序、附件及刪除。[確認碼和換票](#p28-行程票券與訂位確認碼)另需授權，換票僅限提案 |
+| `propose_itinerary_edits`、`edit_itinerary` | 同上，另需 `itinerary:edit`（含刪除活動另需 `itinerary:delete`；限管理員） | 批次編輯多日標題、[每日地區](#每日地區)、活動（含唯寫備註）、跨日移動、排序、附件及刪除。[確認碼和換票](#p28-行程票券與訂位確認碼)另需授權，換票僅限提案 |
 | `get_my_budget` | `budget:read` | [readBudget](../../src/lib/budgetRead.ts) 的本人總額、分類、分攤進度、剩餘、幣別與版本。未設定與零分開，傳 `today` 查今天的分攤與預算進度 |
 | `propose_my_budget`、`set_my_budget` | `budget:read`、`budget:draft`（直接寫入需 `budget:write`） | 調整本人正數總額或分類預算，採帳本幣別與既有到分規則 |
 | `list_members` | `members:read` | 列出成員 ID、顯示名稱、是否虛擬、本人標記、名單版本與基準幣別 |

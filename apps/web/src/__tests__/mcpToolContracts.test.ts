@@ -118,3 +118,75 @@ it('advertises write-only confirmation codes, append semantics and only reviewed
   expect(find('propose_itinerary_edits').description).toContain('itinerary:attachments:remove');
   expect(find('edit_itinerary').description).toContain('propose_itinerary_edits');
 });
+
+it('publishes day.place read, set, clear and preserve on the existing itinerary tools', () => {
+  const read = find('get_itinerary');
+  expect(read.description.slice(0, 150)).toContain('day.place');
+  expect(read.inputSchema.properties).toMatchObject({
+    includePlaceCoordinates: {
+      type: 'boolean',
+      description: expect.stringContaining('itinerary:places:read'),
+    },
+    placeQuery: { type: 'string', description: expect.stringContaining('day.place') },
+  });
+  expect(read.outputSchema).toMatchObject({
+    type: 'object',
+    properties: {
+      days: {
+        items: {
+          required: expect.arrayContaining(['place']),
+          properties: {
+            place: {
+              description: expect.stringContaining('day.place'),
+              anyOf: [
+                {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    id: { type: 'string' },
+                    name: { type: 'string' },
+                    countryCode: { type: 'string' },
+                    level: { enum: expect.arrayContaining(['city', 'locality']) },
+                    type: { enum: expect.arrayContaining(['airport', 'district']) },
+                    parentId: {},
+                    city: {},
+                    admin1: {},
+                    lat: { type: 'number' },
+                    lon: { type: 'number' },
+                  },
+                },
+                { type: 'null' },
+              ],
+            },
+            placeNeedsReview: { const: true },
+          },
+        },
+      },
+    },
+  });
+  for (const name of ['propose_itinerary_edits', 'edit_itinerary']) {
+    const edit = find(name);
+    expect(edit.description.slice(0, 150)).toContain('day.place');
+    expect(edit.inputSchema.properties).toMatchObject({
+      edits: {
+        items: {
+          required: expect.not.arrayContaining(['place']),
+          properties: {
+            place: {
+              description: expect.stringContaining('day.place'),
+              anyOf: [
+                {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['id'],
+                  properties: { id: { type: 'string' } },
+                },
+                { type: 'null' },
+              ],
+            },
+          },
+        },
+      },
+    });
+  }
+});

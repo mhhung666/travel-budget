@@ -19,6 +19,7 @@ import {
   tripStatusSchema,
   getTripSettings,
 } from './tripDrafts';
+import { itineraryOutputSchema, itineraryReadResult } from './itineraryReadSchema';
 import { getItinerary, getMyBudget, listTrips } from './reads';
 import { budgetDraftTool, proposalSchema, statusSchema } from './budgetDrafts';
 import { itineraryDraftTool, itineraryStatusSchema } from './itineraryDrafts';
@@ -131,11 +132,13 @@ const dayBatchInstructions =
   'Admin only. Read get_itinerary first. Append only, one item per date. Use expectedDay null and dayTitle for new dates, omit dayTitle for existing dates. Specify overnight offsets. ' +
   batchInstructions;
 
+const dayPlaceInstructions =
+  'Set day.place with edits[].place = {id} from get_itinerary, clear with null, or omit to preserve. No coordinates or invented IDs. ';
 const editInstructions =
   ticketInstructions +
   travelInstructions +
   'On update omit travelTime to keep it or use null to clear. For legacy transport omit type to preserve or select flight or ground_transport. ' +
-  'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. On each edit use place: {id} from get_itinerary to set the day area, place: null to clear it, or omit to preserve it. Never supply coordinates or guess an ID. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
+  'Admin only. Read get_itinerary first. One entry per affected date, including move destinations. Use expectedDay null with dayTitle for new days. Update only supplied fields. toDate moves an activity with its tickets. A text location replaces the map pin. Notes are write-only. order is the complete final ID list for a day without additions, in chronological order (ties or untimed items may swap). Delete requires itinerary:delete and removes associated tickets. Reuse requestId only for identical retries.';
 const changeInstructions =
   'Use get_expense revision as expectedRevision and ledger.baseCurrency. Retry only with identical input and requestId.';
 const updateInstructions =
@@ -197,15 +200,28 @@ const tools = {
   get_itinerary: {
     scope: 'itinerary:read',
     description:
-      'Read up to 14 itinerary days ordered by activity start day. days[].place is the area or null. Saved lat/lon require includePlaceCoordinates=true and itinerary:places:read. Use IDs from destinationPlace, day or activity place, or optional placeQuery (city name, up to 8 local gazetteer results in placeMatches, not in today mode). Ask about ambiguous matches. travelTime is a time allowance before a stop. departure.time is local and previousDay marks the preceding date. Cross-midnight activities are listed on their start day only. Ticket files, codes and notes are excluded. Set includeAttachments=true (itinerary:attachments:read) for each activity’s attachments [{id, fileName (generated label), contentType, size in bytes, uploadedAt}]. IDs are scoped to this connection and activity. Set includeConfirmationStatus=true (itinerary:confirmation:write) for hasConfirmationCode only. For a local-day summary instead of a range or cursor, pass both today (YYYY-MM-DD) and localTime (HH:mm) in the user’s time zone. today.active includes overnight stays. today.next gives the next timed stop. A negative bufferMinutes means insufficient time. Archived or out-of-trip dates return today=null. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
+      'Read day.place in days[].place (id, name, type, level, countryCode, parentId, admin1, city) or null. placeNeedsReview flags unresolved picks. Saved lat/lon require includePlaceCoordinates=true and itinerary:places:read. Use destinationPlace, day or activity place IDs, or placeQuery (up to 8 current-page places or catalogue cities in placeMatches, omitted in today mode). Set or clear via propose_itinerary_edits or authorized edit_itinerary. Read up to 14 days ordered by activity start day. Ask about ambiguous matches. travelTime is a time allowance before a stop. departure.time is local and previousDay marks the preceding date. Cross-midnight activities are listed on their start day only. Ticket files, codes and notes are excluded. Set includeAttachments=true (itinerary:attachments:read) for each activity’s attachments [{id, fileName (generated label), contentType, size in bytes, uploadedAt}]. IDs are scoped to this connection and activity. Set includeConfirmationStatus=true (itinerary:confirmation:write) for hasConfirmationCode only. For a local-day summary instead of a range or cursor, pass both today (YYYY-MM-DD) and localTime (HH:mm) in the user’s time zone. today.active includes overnight stays. today.next gives the next timed stop. A negative bufferMinutes means insufficient time. Archived or out-of-trip dates return today=null. Optional from and to are inclusive local dates (max 14 days). Continue with nextAfterDay as afterDay.',
     schema: z
       .strictObject({
         tripId: idSchema,
         from: dateSchema.optional(),
         to: dateSchema.optional(),
         afterDay: z.number().int().min(0).max(MAX_ITINERARY_DAY_NUMBER).optional(),
-        placeQuery: z.string().trim().min(2).max(80).optional(),
-        includePlaceCoordinates: z.boolean().optional(),
+        placeQuery: z
+          .string()
+          .trim()
+          .min(2)
+          .max(80)
+          .optional()
+          .describe(
+            'Find IDs for day.place among the destination, visible itinerary places and catalogue cities.'
+          ),
+        includePlaceCoordinates: z
+          .boolean()
+          .optional()
+          .describe(
+            'Request precise day.place lat/lon with itinerary:places:read. Defaults to false.'
+          ),
         includeAttachments: z.boolean().optional(),
         includeConfirmationStatus: z.boolean().optional(),
         today: dateSchema.optional(),
@@ -378,14 +394,18 @@ const tools = {
     scope: 'itinerary:edit',
     schema: itineraryEditsSchema,
     description:
-      'Propose one atomic batch of itinerary edits. Show reviewUrl for Web confirmation. To enrich a booking, use update.ticketDetails with verified public fields from an official HTTPS source and checkedAt. Match flights and trains by service date, number and route, or verify the exact property, venue or branch and opening hours for that date. Never send IDs, booking codes or private data to search. Skip unknown facts, ask about ambiguous matches. Keep scheduled times and booking terms. To remove tickets use update.removeAttachmentIds from get_itinerary(includeAttachments=true) with itinerary:attachments:read and itinerary:attachments:remove. For replacement include uploadIds on that same update. Removal always requires review. ' +
+      'Propose one atomic batch of itinerary edits for Web confirmation. ' +
+      dayPlaceInstructions +
+      'Show reviewUrl. To enrich a booking, use update.ticketDetails with verified public fields from an official HTTPS source and checkedAt. Match flights and trains by service date, number and route, or verify the exact property, venue or branch and opening hours for that date. Never send IDs, booking codes or private data to search. Skip unknown facts, ask about ambiguous matches. Keep scheduled times and booking terms. To remove tickets use update.removeAttachmentIds from get_itinerary(includeAttachments=true) with itinerary:attachments:read and itinerary:attachments:remove. For replacement include uploadIds on that same update. Removal always requires review. ' +
       editInstructions,
   },
   edit_itinerary: {
     scope: 'itinerary:write',
     schema: directItineraryEditsSchema,
     description:
-      'Immediately apply all edits together without Web review, only on explicit user instructions. Use propose_itinerary_edits for ticketDetails, removing or replacing tickets, or if times overlap. ' +
+      'Immediately apply all edits together without Web review, only on explicit user instructions. ' +
+      dayPlaceInstructions +
+      'Use propose_itinerary_edits for ticketDetails, removing or replacing tickets, or if times overlap. ' +
       editInstructions,
   },
   propose_expenses: {
@@ -527,6 +547,7 @@ export function listTools(grant: ReadGrant) {
     .map(([name, tool]) => ({
       name,
       description: tool.description,
+      ...(name === 'get_itinerary' && { outputSchema: itineraryOutputSchema }),
       inputSchema: z.toJSONSchema(tool.schema, { io: 'input' }),
       annotations: {
         readOnlyHint:
@@ -876,6 +897,8 @@ export async function callTool(
         : getMyBudget(db, grant.actorId, tripId, today);
     });
     if ('error' in data && data.error) return toolError(data.error);
+    if (name === 'get_itinerary' && !itineraryReadResult.safeParse(data).success)
+      return toolError('READ_FAILED');
     const text = JSON.stringify(data);
     if (Buffer.byteLength(text) > MAX_TOOL_RESULT_BYTES) return toolError('RESULT_TOO_LARGE');
     return { structuredContent: data, content: [{ type: 'text', text }] };

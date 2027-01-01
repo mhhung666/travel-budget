@@ -1,22 +1,28 @@
 import cities from '../../../data/cities.json';
-import { resolveLocation } from '@/lib/places/resolve';
+import { resolveLocation, storedPlaceMetadata } from '@/lib/places/resolve';
 import type { CanonicalPlace, Location, PlaceRef } from '@/types/common/location';
 import type { LeanDay } from '@/lib/itineraryRead';
 
 type CalendarLocation = Pick<LeanDay, 'dayNumber' | 'location' | 'activities'>;
-const named = (ref: PlaceRef) => ({ id: ref.id, name: ref.name });
+export const namedPlace = (ref: PlaceRef) => ({ id: ref.id, name: ref.name });
+
+// Only call with a location read in the authorized trip snapshot. A missing
+// backfill or an old review flag must not make the MCP and Web maps diverge.
+export function savedPlace(point?: Location | null) {
+  return point ? storedPlaceMetadata(point).place : undefined;
+}
 
 /** A fixed allowlist. Neither raw addresses nor picker metadata are part of itinerary:read. */
 export function itineraryPlace(place?: CanonicalPlace, coordinates = false) {
   if (!place) return null;
   return {
-    ...named(place),
+    ...namedPlace(place),
     type: place.type,
     level: place.level,
     parentId: place.parentId,
     countryCode: place.countryCode,
-    admin1: place.admin1 ? named(place.admin1) : null,
-    city: place.city ? named(place.city) : null,
+    admin1: place.admin1 ? namedPlace(place.admin1) : null,
+    city: place.city ? namedPlace(place.city) : null,
     ...(coordinates && { lat: place.lat, lon: place.lon }),
   };
 }
@@ -37,16 +43,37 @@ function cityLocation(city: (typeof cities)[number]) {
   });
   return location?.place?.id === city.id ? location : undefined;
 }
-export function findItineraryPlaces(query: string) {
+export function findItineraryPlaces(
+  query: string,
+  calendar: CalendarLocation[] = [],
+  destination?: Location | null
+) {
   const term = normalize(query);
-  const matches = [];
+  const matches = new Map<string, NonNullable<ReturnType<typeof itineraryPlace>>>();
+  // Only the destination and visible days participate, including confirmed
+  // local pins and airports. Never search addresses or expose coordinates.
+  const include = (place?: CanonicalPlace) => {
+    if (!place || matches.size === 8 || matches.has(place.id)) return;
+    if (
+      ![place.name, ...Object.values(place.names)].some(
+        (name) => name && normalize(name).includes(term)
+      ) &&
+      !(place.id.startsWith('iata:') && normalize(place.id.slice(5)) === term)
+    )
+      return;
+    matches.set(place.id, itineraryPlace(place)!);
+  };
+  include(savedPlace(destination));
+  for (const day of calendar) {
+    include(savedPlace(day.location));
+    for (const a of day.activities ?? []) include(savedPlace(a.location));
+  }
   for (const city of cities) {
     if (!Object.values(city.names).some((name) => normalize(name).includes(term))) continue;
-    const place = cityLocation(city)?.place;
-    if (place) matches.push(itineraryPlace(place));
-    if (matches.length === 8) break;
+    include(cityLocation(city)?.place);
+    if (matches.size === 8) break;
   }
-  return matches;
+  return [...matches.values()];
 }
 
 /** Resolve against one authorized trip. Prefer its actual picks to a gazetteer
@@ -54,10 +81,12 @@ export function findItineraryPlaces(query: string) {
 export function tripPlaceLookup(calendar: CalendarLocation[], destination?: Location | null) {
   const places = new Map<string, Location>();
   function add(location?: Location | null) {
-    const id = location?.place?.id;
-    if (!id || places.has(id)) return;
-    const verified = resolveLocation(location);
-    if (verified?.place?.id === id) places.set(id, verified);
+    if (!location) return;
+    // Preserve an explicit batch confirmation, but copy neither migration
+    // receipts nor review metadata onto a different day.
+    const verified = resolveLocation(location, location);
+    const id = verified?.place?.id;
+    if (verified && id && !places.has(id)) places.set(id, verified);
   }
   add(destination);
   const sorted = [...calendar].sort((a, b) => a.dayNumber - b.dayNumber);
@@ -72,7 +101,7 @@ export function tripPlaceLookup(calendar: CalendarLocation[], destination?: Loca
 }
 
 export function dayAreaLabel(location?: Location | null) {
-  const place = location?.place;
+  const place = savedPlace(location);
   if (!place) return location?.name || null;
   return [...new Set([place.countryCode, place.admin1?.name, place.name].filter(Boolean))].join(
     ' · '
@@ -84,7 +113,7 @@ export function placeComparison(previous?: Location | null, next?: Location | nu
     after: dayAreaLabel(next),
     // Keep the exact pick bound to the review even when another source in
     // the trip gets re-pinned to different coordinates under the same ID.
-    target: itineraryPlace(next?.place, true),
+    target: itineraryPlace(savedPlace(next), true),
   };
 }
 export type PlaceComparison = ReturnType<typeof placeComparison>;
