@@ -210,7 +210,7 @@ function matchesQuery(place: CanonicalPlace, query: string, options: FootprintOp
     ) || searchable(regionLabel(place.countryCode, options.countries)).includes(query)
   );
 }
-function order(options: FootprintOptions) {
+export function footprintOrder(options: Pick<FootprintOptions, 'sort' | 'locale'>) {
   const collator = new Intl.Collator(
     options.locale === 'jp' ? 'ja' : options.locale === 'zh' ? 'zh-TW' : options.locale,
     { numeric: true }
@@ -267,7 +267,7 @@ function reviewGroups(
   return [...groups.values()].sort(
     options.sort === 'recent'
       ? (a, b) => b.recent.localeCompare(a.recent) || a.tripId.localeCompare(b.tripId)
-      : order(options)
+      : footprintOrder(options)
   );
 }
 function total(
@@ -354,7 +354,12 @@ export function footprints(
       place.level === 'city' ? place : parent ? cities.get(String(future) + parent) : undefined;
     // Locations with no verified city roll up to their province/region. No
     // fictional nearest city and no stand-alone per-day or airport pin by default.
-    const anchor = options.filter !== 'all' ? place : (city ?? admin1);
+    // A named cross-province water body has no single provincial parent.
+    // Keep its own identity under the country instead of naming it "Japan".
+    const anchor =
+      options.filter !== 'all'
+        ? place
+        : (city ?? admin1 ?? (place.type === 'water' ? place : undefined));
     const key = (future ? 'plan/' : 'past/') + (anchor?.id ?? 'country:' + country);
     let group = groups.get(key);
     if (!group) {
@@ -365,8 +370,7 @@ export function footprints(
         lon: r.lon,
         countryCode: country,
         name: anchor ? label(anchor, options.locale) : regionLabel(country, options.countries),
-        level:
-          options.filter !== 'all' ? place.level : city ? 'city' : admin1 ? 'admin1' : 'country',
+        level: anchor === place ? place.level : city ? 'city' : admin1 ? 'admin1' : 'country',
         admin1,
         city,
         weight: 0,
@@ -401,7 +405,7 @@ export function footprints(
     group.stays = [...byVisit.values()].flatMap(staySegments);
     group.weight = group.stays.reduce((n, s) => n + s.end - s.start + 1, 0);
   }
-  const all = [...groups.values()].sort(order(options));
+  const all = [...groups.values()].sort(footprintOrder(options));
   const forStatus = (future: boolean) =>
     total(
       all.filter((p) => p.planned === future),

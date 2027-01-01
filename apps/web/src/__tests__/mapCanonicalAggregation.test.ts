@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { footprintRows } from '@/components/map/footprintRows';
 import { footprints, tripLegs, type FootprintOptions } from '@/lib/places/footprints';
 import { resolveLocation } from '@/lib/places/resolve';
 import type { VisitedPlace } from '@/lib/memberFootprints';
@@ -181,6 +182,49 @@ it('keeps regional stops and their anchor stable when the database returns group
     expect(past.places[0]).toMatchObject({ lat: first.lat, lon: first.lon });
     expect(past.places[0].records.map((r) => r.dayNumber)).toEqual([1, 2, 3]);
   }
+});
+
+it('orders visible countries, provinces and places by their own totals and displayed labels', () => {
+  const trips = [trip('a', null), trip('b', null, '2024-01-01')];
+  const data = [
+    visits(bangkok, [1, 2, 3, 4, 5]),
+    visits(spot('大阪市', 34.68, 135.5, 'JP'), [1, 2, 3], 'b'),
+    visits(spot('堺市', 34.57, 135.48, 'JP'), [4, 5, 6], 'b'),
+    visits(spot('京都市', 35.01, 135.76, 'JP'), [7, 8, 9, 10], 'b'),
+    visits(spot('東京灣', 35.51, 139.87, 'JP'), [11], 'b'),
+  ];
+  function rows(sort: FootprintOptions['sort'], locale = 'en', search = '') {
+    const countries = new Intl.DisplayNames(locale === 'zh' ? 'zh-TW' : locale, { type: 'region' });
+    const options = { ...opts, sort, locale, countries, search };
+    const { past } = footprints(trips, data, options);
+    return footprintRows(past.places, options, 'Other');
+  }
+  expect(rows('recent').map((c) => c.key)).toEqual(['TH', 'JP']);
+  expect(rows('days')).toMatchObject([
+    {
+      key: 'JP',
+      weight: 11,
+      children: [
+        { key: 'admin:JP-27', weight: 6, children: [{ name: 'Osaka' }, { name: 'Sakai' }] },
+        { name: 'Kyoto', weight: 4 },
+        {
+          name: 'Tokyo Bay',
+          weight: 1,
+          pins: [{ level: 'poi', records: [{ place: { type: 'water' } }] }],
+        },
+      ],
+    },
+    { key: 'TH', weight: 5 },
+  ]);
+  expect(rows('days', 'en', 'Kyoto')).toMatchObject([{ key: 'JP', weight: 4 }]);
+  const names = rows('name');
+  expect(names.map((c) => c.name)).toEqual(['Japan', 'Thailand']);
+  expect(names[0].children!.map((r) => r.name)).toEqual(['Kyoto', 'Ōsaka Prefecture', 'Tokyo Bay']);
+  const zh = rows('name', 'zh');
+  expect(zh.map((c) => c.name)).toEqual(['日本', '泰國']);
+  expect(zh[0].children!.map((r) => r.name)).toEqual(
+    ['大阪府', '東京灣', '京都市'].sort(new Intl.Collator('zh-TW').compare)
+  );
 });
 
 it('links distinct regions only on adjacent days of a single selected trip', () => {

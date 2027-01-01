@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   ArrowDown,
@@ -20,7 +20,6 @@ import {
   label,
   regionLabel,
   type FootprintOptions,
-  type FootprintPin,
   type FootprintScope,
   type Observation,
   type PlaceFilter,
@@ -29,6 +28,7 @@ import {
 } from '@/lib/places/footprints';
 import type { TripWithMembers } from '@/types';
 import { FootprintDetails, dayLabel, kindMessage, TripLink, tripPeriod } from './FootprintDetails';
+import { footprintRows, type FootprintRow } from './footprintRows';
 import { ReviewQueue } from './ReviewQueue';
 import { countryCodeToFlag } from './country';
 
@@ -257,17 +257,6 @@ function Filters({
     </div>
   );
 }
-function grouped(places: FootprintPin[], key: (p: FootprintPin) => string) {
-  const groups = new Map<string, FootprintPin[]>();
-  for (const p of places) {
-    const id = key(p),
-      rows = groups.get(id) ?? [];
-    rows.push(p);
-    groups.set(id, rows);
-  }
-  return [...groups.entries()];
-}
-
 // Scroll just the list. Scrolling the button into view can leave its newly
 // expanded stays below the sheet or push the map itself off the screen.
 function revealDetails(block?: HTMLElement | null) {
@@ -304,7 +293,11 @@ export default function FootprintList(props: ListProps) {
   const list = useRef<HTMLElement>(null);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  const groups = grouped(places, (p) => p.countryCode);
+  const otherAreas = t('otherAreas');
+  const groups = useMemo(
+    () => footprintRows(places, { sort: filters.sort, locale, countries: names }, otherAreas),
+    [places, filters.sort, locale, names, otherAreas]
+  );
   const selection = selectedKeys.join('|');
   useLayoutEffect(() => {
     if (!selection) return;
@@ -330,10 +323,10 @@ export default function FootprintList(props: ListProps) {
     panel.addEventListener('toggle', onToggle, true);
     return () => panel.removeEventListener('toggle', onToggle, true);
   }, []);
-  const count = (rows: FootprintPin[]) =>
+  const count = ({ pins: rows, weight }: FootprintRow) =>
     t('groupCount', {
       trips: new Set(rows.flatMap((p) => p.tripIds)).size,
-      days: rows.reduce((n, p) => n + p.weight, 0),
+      days: weight,
     });
   const filtered = !!(
     filters.search ||
@@ -341,7 +334,12 @@ export default function FootprintList(props: ListProps) {
     filters.region ||
     filters.filter !== 'all'
   );
-  function buttonForPin(pin: FootprintPin, title = pin.name, flag = false, region?: string) {
+  function buttonForPin(row: FootprintRow, flag: boolean) {
+    const {
+      pins: [pin],
+      name: title,
+      region,
+    } = row;
     const selected = selectedKeys.includes(pin.key);
     const open = selected && selectedKeys.length === 1;
     const children =
@@ -399,7 +397,7 @@ export default function FootprintList(props: ListProps) {
             <span className="block text-xs leading-relaxed text-muted-foreground">
               {[
                 showType ? t(kindMessage[pin.records[0].place.type]) : null,
-                count([pin]),
+                count(row),
                 pin.stays.length > 1 && t('stayCount', { count: pin.stays.length }),
               ]
                 .filter(Boolean)
@@ -415,13 +413,9 @@ export default function FootprintList(props: ListProps) {
       </div>
     );
   }
-  function group(
-    id: string,
-    title: string,
-    rows: FootprintPin[],
-    content: () => React.ReactNode,
-    flag = false
-  ) {
+  function renderRow(row: FootprintRow, flag = false): React.ReactNode {
+    const { key: id, name: title, pins: rows, children } = row;
+    if (!children) return buttonForPin(row, flag);
     const active = rows.some((p) => selectedKeys.includes(p.key));
     const show =
       active || (flag ? !closed.has(id) : opened.has(id) || (!closed.has(id) && filtered));
@@ -463,7 +457,7 @@ export default function FootprintList(props: ListProps) {
               <span className="block truncate text-xs text-muted-foreground">{preview}</span>
             )}
           </span>
-          <span className="text-xs text-muted-foreground">{count(rows)}</span>
+          <span className="text-xs text-muted-foreground">{count(row)}</span>
           <ChevronDown
             className={cn('size-4 shrink-0 text-muted-foreground', !show && '-rotate-90')}
             aria-hidden
@@ -471,35 +465,14 @@ export default function FootprintList(props: ListProps) {
         </button>
         {show && (
           <div className="ml-2 space-y-0.5 border-l pl-1.5 [@container(max-width:18rem)]:ml-0 [@container(max-width:18rem)]:pl-[6px]">
-            {content()}
+            {children.map((child) => renderRow(child))}
           </div>
         )}
       </div>
     );
   }
-  function country([code, rows]: [string, FootprintPin[]]) {
-    const country = regionLabel(code, names);
-    if (rows.length === 1 && rows[0].name === country) return buttonForPin(rows[0], country, true);
-    return group(
-      code,
-      country,
-      rows,
-      () =>
-        grouped(rows, (p) => p.admin1?.id ?? '').map(([id, pins]) => {
-          const admin = pins[0].admin1;
-          const title = admin ? label(admin, locale) : null;
-          if (!title || (pins.length === 1 && pins[0].name === title))
-            return pins.map((p) => buttonForPin(p, p.name === country ? t('otherAreas') : p.name));
-          if (pins.length === 1) return buttonForPin(pins[0], pins[0].name, false, title);
-          return group(id, title, pins, () =>
-            pins.map((pin) => buttonForPin(pin, pin.name === title ? t('otherAreas') : pin.name))
-          );
-        }),
-      true
-    );
-  }
   const folded =
-    groups.length > 0 && groups.every(([code]) => closed.has(code)) && !selectedKeys.length;
+    groups.length > 0 && groups.every(({ key }) => closed.has(key)) && !selectedKeys.length;
   return (
     <section
       ref={list}
@@ -572,7 +545,7 @@ export default function FootprintList(props: ListProps) {
             <button
               type="button"
               className="min-h-10 rounded-lg px-1 font-medium text-primary"
-              onClick={() => setClosed(new Set(folded ? [] : groups.map(([code]) => code)))}
+              onClick={() => setClosed(new Set(folded ? [] : groups.map(({ key }) => key)))}
             >
               {t(folded ? 'showAllGroups' : 'hideAllGroups')}
             </button>
@@ -584,7 +557,7 @@ export default function FootprintList(props: ListProps) {
           {t('nearby', { count: selectedKeys.length })}
         </p>
       )}
-      <div className="space-y-2">{groups.map(country)}</div>
+      <div className="space-y-2">{groups.map((row) => renderRow(row, true))}</div>
       {!trips.length && (
         <p className="py-2 text-sm text-muted-foreground">
           {t(filtered ? 'noResults' : 'noPlaces')}
