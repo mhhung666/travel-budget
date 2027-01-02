@@ -69,7 +69,7 @@ export function MapToolbar({
           </Button>
         ))}
       </div>
-      <MapYear years={years} year={year} onChange={changeYear} />
+      <MapYear years={years} year={year} onChange={changeYear} compact={!!detail} />
       <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         {detail && (
           <Button

@@ -50,6 +50,8 @@ function setup(allTrips = trips) {
     onHover: vi.fn(),
     year: null,
     filters: defaultFilters,
+    filtersOpen: false,
+    onFiltersOpenChange: vi.fn(),
     onFilters: vi.fn(),
   };
 }

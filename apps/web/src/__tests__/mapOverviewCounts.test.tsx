@@ -322,6 +322,7 @@ it('keeps both heat and route controls available across layers and draws only ad
   expect(screen.getByText(/相鄰兩天有不同地區/)).toBeVisible();
   await user.selectOptions(tripSelect, 'b');
   expect(canvas).toHaveAttribute('data-mode', 'planned');
+  expect(screen.queryByLabelText('地點類型')).toBeNull();
   expect(screen.getByRole('checkbox', { name: '顯示逐日路線' })).toBeChecked();
   await menu(/城市熱點圖/);
   expect(canvas).toHaveAttribute('data-mode', 'heat');
@@ -381,6 +382,38 @@ it('lists genuine visits first and shows each Hong Kong connection without infla
   await user.click(screen.getByRole('button', { name: '清除篩選' }));
   expect(screen.queryByText('篩選中')).toBeNull();
   expect(screen.getByRole('searchbox')).toHaveValue('');
+});
+
+it('closes the panel on tab and year changes, keeps tab filters and returns focus after reset', async () => {
+  const user = userEvent.setup();
+  const plan = { ...trip, id: 'plan', start_date: null, end_date: null };
+  visited.mockReturnValue({ data: [row(bangkok, [1]), row(bangkok, [1], 'plan')] });
+  render(map([trip, plan]));
+  const toggle = screen.getByRole('button', { name: /排序方式/ });
+  const input = screen.getByRole('searchbox');
+  await user.type(input, '曼谷');
+  await user.click(toggle);
+  await user.selectOptions(screen.getByLabelText('地點類型'), 'cities');
+  await user.selectOptions(screen.getByLabelText('排序方式'), 'name');
+  for (const name of ['計畫', '足跡']) {
+    await user.click(screen.getByRole('button', { name }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText('地點類型')).toBeNull();
+    expect(input).toHaveValue('曼谷');
+    await user.click(toggle);
+    expect(screen.getByLabelText('地點類型')).toHaveValue('cities');
+    expect(screen.getByLabelText('排序方式')).toHaveValue('name');
+  }
+  await user.click(screen.getByRole('button', { name: '清除篩選' }));
+  expect(toggle).toHaveFocus();
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(input).toHaveValue('');
+  await user.click(toggle);
+  expect(screen.getByLabelText('地點類型')).toHaveValue('all');
+  expect(screen.getByLabelText('排序方式')).toHaveValue('recent');
+  await user.selectOptions(screen.getByLabelText('選擇年份'), '2025');
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByLabelText('地點類型')).toBeNull();
 });
 
 it('labels airport results with airport and trip totals, even with collapsed filters', async () => {
@@ -455,6 +488,8 @@ it('explains the Taiwan airport subtotal without adding a pin for a flight home'
     )
   ).toBeVisible();
   expect(document.querySelectorAll('button[data-place]')).toHaveLength(1);
+  await user.click(screen.getByText('如何計算'));
+  expect(screen.getByText(/只標了城市的航班/)).toBeVisible();
   await user.type(screen.getByRole('searchbox'), '桃園');
   expect(screen.queryByText(/另 1 趟只有航班紀錄/)).toBeNull();
   await user.click(screen.getByRole('button', { name: '清除篩選' }));

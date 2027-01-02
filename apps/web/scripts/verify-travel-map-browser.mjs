@@ -552,7 +552,20 @@ async function verifyPassages({ db, page, origin, pass }) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await list.getByText(/2024 · 機場$/).waitFor();
   await list.getByText('篩選中', { exact: true }).waitFor();
+  await filter.click();
+  await page.getByRole('button', { name: '計畫', exact: true }).click();
+  assert.equal(await filter.getAttribute('aria-expanded'), 'false');
+  await page.getByRole('button', { name: '足跡', exact: true }).click();
+  await list.getByText('已出發 2 趟 · 1 座機場').waitFor();
+  await filter.click();
+  assert.equal(await list.getByLabel('地點類型', { exact: true }).inputValue(), 'airports');
   await list.getByRole('button', { name: '清除篩選' }).click();
+  assert.equal(await filter.getAttribute('aria-expanded'), 'false');
+  assert.equal(await list.getByLabel('地點類型', { exact: true }).count(), 0);
+  assert.equal(await list.getByText(/另 1 趟只有航班紀錄/).count(), 0);
+  pass(
+    'Airport counts explain the flight-only difference, and switching tabs or clearing filters closes the panel'
+  );
   await page.getByRole('button', { name: '地圖圖層' }).click();
   await page.getByRole('menuitem', { name: /每日路線/ }).click();
   await list.getByLabel('篩選旅行', { exact: true }).selectOption({ label: '2024 · 陽朔回程' });
@@ -605,6 +618,7 @@ async function verifyStreetDetail({ browser, origin, token, pass }) {
     await map.locator('.leaflet-control-zoom-in').tap();
     await limit.waitFor();
     await nearby.waitFor();
+    await map.locator('.atlas-breadcrumb').filter({ hasText: '中國 · 四川省' }).waitFor();
     assert.equal(tiles.length, 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await detail.tap();
@@ -628,6 +642,11 @@ async function verifyStreetDetail({ browser, origin, token, pass }) {
     await nearby.waitFor();
     await limit.waitFor();
     assert.equal(await map.locator('img.leaflet-tile').count(), 0);
+    await page.setViewportSize({ width: 320, height: 740 });
+    const year = await page.getByLabel('選擇年份').boundingBox();
+    const streets = await detail.boundingBox();
+    assert.ok(year && streets && Math.abs(year.y - streets.y) < 4);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     pass(
       'Chengdu retains local labels and selection before street opt-in and after both tile providers fail'
     );
@@ -686,7 +705,10 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     await button('地圖圖層').tap();
     await menu(/每日路線/).waitFor();
     assert.equal(await page.getByRole('menuitem').count(), 5);
-    await page.getByRole('note').filter({ hasText: '南韓 · 馬來西亞 · 德國 · 埃及' }).waitFor();
+    await page
+      .getByRole('note')
+      .filter({ hasText: '中國 · 日本 · 泰國 · 台灣 · 南韓 · 馬來西亞 · 德國 · 埃及' })
+      .waitFor();
     await menu(/每日路線/).tap();
     await list.locator('select[aria-label="篩選旅行"]:focus').waitFor();
     const trip = list.getByLabel('篩選旅行', { exact: true });

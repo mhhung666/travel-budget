@@ -58,6 +58,8 @@ interface ListProps {
   heat: boolean;
   year: number | null;
   filters: RailFilters;
+  filtersOpen: boolean;
+  onFiltersOpenChange: (open: boolean) => void;
   legs?: TripLeg[];
   onFilters: (next: RailFilters) => void;
   selectedKeys: string[];
@@ -82,6 +84,8 @@ const control =
   'min-h-11 min-w-0 w-full rounded-lg border bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring';
 function Filters({
   filters,
+  filtersOpen: open,
+  onFiltersOpenChange: setOpen,
   onFilters,
   allTrips,
   names,
@@ -91,14 +95,23 @@ function Filters({
   heat,
 }: Pick<
   ListProps,
-  'filters' | 'onFilters' | 'allTrips' | 'names' | 'records' | 'regions' | 'legs' | 'heat'
+  | 'filters'
+  | 'filtersOpen'
+  | 'onFiltersOpenChange'
+  | 'onFilters'
+  | 'allTrips'
+  | 'names'
+  | 'records'
+  | 'regions'
+  | 'legs'
+  | 'heat'
 >) {
   const locale = useLocale();
   const countries = (regions ?? [...new Set(records.map((r) => r.place.countryCode))])
     .map((code) => ({ code, name: regionLabel(code, names) }))
     .sort((a, b) => a.name.localeCompare(b.name, locale === 'jp' ? 'ja' : locale));
   const t = useTranslations('map');
-  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const patch = (change: Partial<RailFilters>) => onFilters({ ...filters, ...change });
   const active = hasFilters(filters) || filters.sort !== 'recent';
   const tripChoice = useRef<HTMLSelectElement>(null);
@@ -186,6 +199,7 @@ function Filters({
         </label>
         <Button
           type="button"
+          ref={toggle}
           variant={active ? 'default' : 'outline'}
           className="size-11 shrink-0"
           aria-expanded={open}
@@ -242,7 +256,11 @@ function Filters({
           className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-primary/10 px-2 text-left text-xs text-foreground"
           type="button"
           aria-label={t('resetFilters')}
-          onClick={() => onFilters(defaultFilters)}
+          onClick={() => {
+            setOpen(false);
+            onFilters(defaultFilters);
+            toggle.current?.focus();
+          }}
         >
           <span className="min-w-0 truncate">
             {[
@@ -591,19 +609,13 @@ export default function FootprintList(props: ListProps) {
           )}
         </div>
       </div>
-      {filters.filter === 'airports' ? (
-        <div className="space-y-1 text-xs leading-relaxed text-muted-foreground">
-          <p>{t('airportFilterHint')}</p>
-          {scope.airportGaps.map(({ code, total, matched, missing }) => (
-            <p key={code}>
-              {t('airportGap', { region: regionLabel(code, names), total, matched, missing })}
-            </p>
-          ))}
-        </div>
-      ) : (
-        passagesOnly && (
-          <p className="text-xs leading-relaxed text-muted-foreground">{t('passageHint')}</p>
-        )
+      {scope.airportGaps.map(({ code, total, matched, missing }) => (
+        <p key={code} className="text-xs leading-relaxed text-muted-foreground">
+          {t('airportGap', { region: regionLabel(code, names), total, matched, missing })}
+        </p>
+      ))}
+      {passagesOnly && filters.filter !== 'airports' && (
+        <p className="text-xs leading-relaxed text-muted-foreground">{t('passageHint')}</p>
       )}
       {heat && (
         <p className="text-xs leading-relaxed text-muted-foreground">
@@ -617,6 +629,7 @@ export default function FootprintList(props: ListProps) {
             {t('countRules')}
           </summary>
           <div className="space-y-1 rounded-lg bg-muted/50 px-3 py-2 leading-relaxed">
+            {filters.filter === 'airports' && <p>{t('airportFilterHint')}</p>}
             <p>{t('placeCountHint')}</p>
             {(!passagesOnly || filters.filter === 'airports') && <p>{t('passageHint')}</p>}
             <p>{t('tripScope', { count: allTrips.length })}</p>

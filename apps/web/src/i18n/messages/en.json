@@ -2779,8 +2779,8 @@
     "revisited": "Revisited · {count} trips",
     "unlinked": "Refresh to load the related trips.",
     "noCoordinates": "{count, plural, one {# of these trips has no location} other {# of these trips have no location}}",
-    "streetDetail": "Street detail",
-    "localMap": "Simple map",
+    "streetDetail": "Streets",
+    "localMap": "Basic map",
     "detailUnavailable": "Streets unavailable. Back on the simple map.",
     "noCountries": "No places have a country or region in this period.",
     "openAlbum": "Open trip album"

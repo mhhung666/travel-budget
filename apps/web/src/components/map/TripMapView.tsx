@@ -97,11 +97,13 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const [collapsed, setCollapsed] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [filters, setFilters] = useState<RailFilters>(defaultFilters);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [hovered, setHovered] = useState<string>();
   const [sheet, setSheet] = useState(true);
   const listPanel = useRef<HTMLDivElement>(null);
   const chooseMode = (next: MapMode | null) => {
     if (listPanel.current) listPanel.current.scrollTop = 0;
+    setFiltersOpen(false);
     setDetail('off');
     setSelectedKeys([]);
     setSelectedFlightKey(null);
@@ -339,6 +341,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           changeYear={(year) => {
             if (listPanel.current) listPanel.current.scrollTop = 0;
             setSelectedYear(year);
+            setFiltersOpen(false);
             setDetail('off');
             setFilters(defaultFilters);
             setHovered(undefined);
@@ -590,6 +593,8 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                 heat={mode === 'heat'}
                 year={selectedYear}
                 filters={filters}
+                filtersOpen={filtersOpen}
+                onFiltersOpenChange={setFiltersOpen}
                 legs={legs}
                 onFilters={(next) => {
                   setSelectedKeys([]);
@@ -598,7 +603,10 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                   const selectedTrip = filteredTrips.find((trip) => trip.id === next.tripId);
                   if (selectedTrip && next.tripId !== filters.tripId) {
                     const planned = isPlannedTrip(selectedTrip.start_date, selectedTrip.end_date);
-                    if (planned !== showingPlans) setDetail('off');
+                    if (planned !== showingPlans) {
+                      setDetail('off');
+                      setFiltersOpen(false);
+                    }
                     if (planned) setRequested('planned');
                     else if (mode !== 'heat') setRequested('footprints');
                   } else if (mode !== 'heat') setRequested(mode);
