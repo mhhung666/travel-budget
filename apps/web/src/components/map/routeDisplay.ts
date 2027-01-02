@@ -1,6 +1,7 @@
 import { itineraryActivityTiming } from '@travel-budget/contracts';
 import type { ItineraryRoute, RoutePoint, RouteLeg } from '@/lib/places/routeTypes';
 import { placeLabel, placeSearchKey } from '@/lib/places/labels';
+import { matchesAirport } from '@/lib/places/airportNames';
 import { kindFilter, regionLabel, type FootprintOptions } from '@/lib/places/footprints';
 
 export function routePointName(point: RoutePoint, locale: string) {
@@ -66,12 +67,8 @@ export function filterRoute(
   const wholeTrip = !query || matches(tripName);
   const named = (p: RoutePoint) =>
     wholeTrip ||
-    [
-      p.name,
-      ...Object.values(p.names),
-      regionLabel(p.countryCode, countries),
-      p.id.startsWith('iata:') ? p.id.slice(5) : '',
-    ].some(matches);
+    matchesAirport(p.id, query) ||
+    [p.name, ...Object.values(p.names), regionLabel(p.countryCode, countries)].some(matches);
   return {
     ...route,
     stays: route.stays.filter(({ point }) => allowed(point) && named(point)),

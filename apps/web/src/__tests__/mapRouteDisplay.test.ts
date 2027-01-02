@@ -160,6 +160,9 @@ it('filters real endpoints without linking across hidden activities or counting 
   expect(view.startDate).toBe(route.startDate);
   expect(view.legs).toEqual([leg]);
   expect(view.stays).toEqual([]);
+  expect(filterRoute(route, { filter: 'all', search: '中部機場' }, 'Winter', null).legs).toEqual(
+    route.legs
+  );
   expect(
     filterRoute(route, { filter: 'all', region: 'JP', search: '' }, 'Winter', null).legs.map(
       (l) => l.title

@@ -125,6 +125,11 @@ it('groups the airport hotel under Hong Kong on a planned trip, independently of
     places: [{ countryCode: 'HK', name: '香港', tripIds: ['a'] }],
   });
   expect(model.countries).toMatchObject([{ code: 'HK', planned: true }]);
+  for (const search of ['HKG', '香港机场', '香港機場', 'Hong Kong Airport']) {
+    expect(
+      footprints(trips, data, { ...opts, search, filter: 'airports' }).plans.places
+    ).toMatchObject([{ countryCode: 'HK', name: '香港國際機場' }]);
+  }
   expect(footprints(trips, data, { ...opts, region: 'CN' }).plans.trips).toEqual([]);
   expect(
     footprints(trips, data, { ...opts, search: '富豪机场酒店', filter: 'sights' }).plans.places

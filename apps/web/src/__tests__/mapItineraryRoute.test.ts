@@ -40,6 +40,110 @@ const day = (
 const path = (days: RouteDay[]) => itineraryRoute(days).legs.map((l) => [l.from.name, l.to.name]);
 
 describe('activity routes', () => {
+  it.each([
+    ['關西國際機場第一航廈', 'terminal', 'JP', 34.435, 135.243, 'KIX'],
+    ['関西国際空港 第2ターミナル', 'building', 'JP', 34.436, 135.228, 'KIX'],
+    ['Osaka Kansai Airport (KIX) Terminal 1', 'airport_terminal', 'JP', 34.434, 135.24, 'KIX'],
+    ['大阪國際機場 (ITM)', 'terminal', 'JP', 34.781, 135.441, 'ITM'],
+    ['香港機場', 'aerodrome', 'CN', 22.312, 113.915, 'HKG'],
+    ['香港机场 1号航站楼', 'terminal', 'CN', 22.312, 113.935, 'HKG'],
+    ['Hong Kong Airport T1', 'terminal', 'HK', 22.312, 113.935, 'HKG'],
+  ] as const)(
+    'agrees on the airport for the pick, label and flight %s',
+    (name, kind, country_code, lat, lon, code) => {
+      const pin = resolveLocation({
+        name,
+        display_name: name,
+        country_code,
+        lat,
+        lon,
+        picker: { kind, category: 'aeroway', osm: 'way:6034' },
+      })!;
+      expect(pin.place).toMatchObject({
+        id: 'iata:' + code,
+        type: 'airport',
+        countryCode: code === 'HKG' ? 'HK' : 'JP',
+        lat,
+        lon,
+      });
+      const route = itineraryRoute([
+        day(1, [
+          { ...flight('TPE', code, '06:00'), fromLocation: airport, location: pin },
+          ride(name + ' → ' + (code === 'HKG' ? '深圳北' : '大阪'), '13:00'),
+        ]),
+      ]);
+      expect(route.legs).toHaveLength(2);
+      expect(route.legs[0].to.id).toBe(pin.place!.id);
+      expect(route.legs[1].from).toEqual(route.legs[0].to);
+      expect(route.issues).toEqual([]);
+    }
+  );
+
+  it('checks the airport parent of a numbered terminal, never the surrounding shops or a train station', () => {
+    const pin = {
+      name: 'Terminal 2',
+      display_name: 'Terminal 2, Kansai International Airport, Osaka, Japan',
+      country_code: 'JP',
+      lat: 34.436,
+      lon: 135.228,
+      picker: { kind: 'terminal', category: 'aeroway', osm: 'node:6234' },
+    };
+    expect(resolveLocation(pin)?.place?.id).toBe('iata:KIX');
+    for (const kind of ['hotel', 'cafe', 'station']) {
+      expect(resolveLocation({ ...pin, picker: { ...pin.picker, kind } })?.place).toMatchObject({
+        type: 'poi',
+        id: 'osm:node:6234',
+      });
+    }
+    for (const name of ['関西空港駅', 'Kansai Airport Hotel', '大阪國際機場 (ITM)']) {
+      expect(resolveLocation({ ...pin, name, display_name: name })?.place?.id).not.toBe('iata:KIX');
+    }
+  });
+
+  it('recovers the named airport from a legacy terminal without changing an explicit manual POI', () => {
+    const raw = {
+      name: '泉佐野市',
+      display_name: '関西国際空港 第1ターミナル, 泉佐野市, 大阪府',
+      country_code: 'JP',
+      lat: 34.435,
+      lon: 135.244,
+    };
+    const previous = {
+      ...raw,
+      place: {
+        ...airport.place!,
+        countryCode: 'JP',
+        type: 'poi' as const,
+        name: '関西国際空港 第1ターミナル',
+        lat: raw.lat,
+        lon: raw.lon,
+        id: 'geo:old',
+      },
+    };
+    expect(resolveLocation(raw, previous)?.place?.id).toBe('iata:KIX');
+    expect(
+      resolveLocation(raw, { ...previous, place: { ...previous.place, id: 'saved:manual' } })?.place
+        ?.id
+    ).toBe('saved:manual');
+  });
+
+  it('requires a real flight endpoint even when an airport hotel shares its city', () => {
+    const hotel = resolveLocation({
+      name: '富豪機場酒店',
+      display_name: '富豪機場酒店, 香港',
+      lat: 22.3193,
+      lon: 113.934,
+      country_code: 'HK',
+    })!;
+    const route = itineraryRoute([
+      day(1, [{ ...flight('TPE', 'HKG', '06:00'), fromLocation: airport, location: hotel }]),
+    ]);
+    expect(route.legs).toEqual([]);
+    expect(route.issues).toMatchObject([
+      { kind: 'conflict', to: { code: 'HKG' }, alternativeTo: { name: '富豪機場酒店' } },
+    ]);
+  });
+
   it('recognizes Kansai across localized terminal pins, flight tickets and Osaka city labels', () => {
     const kansai = {
       name: '関西国際空港',

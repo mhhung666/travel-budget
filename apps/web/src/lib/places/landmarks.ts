@@ -261,7 +261,16 @@ export const landmarks = [
       'Taiwan Taoyuan International Airport',
       '台湾桃園国際空港',
     ],
-    ['桃園國際機場', '桃园国际机场', '桃園機場', '桃园机场', 'Taoyuan International Airport', 'TPE']
+    [
+      '桃園國際機場',
+      '桃园国际机场',
+      '桃園機場',
+      '桃园机场',
+      'Taoyuan International Airport',
+      'TPE',
+      '桃機',
+      '臺灣桃園機場',
+    ]
   ),
   entry(
     'hk:regal-airport-hotel',
@@ -285,7 +294,15 @@ export const landmarks = [
     'airport',
     [113.88, 22.29, 113.95, 22.34],
     ['香港國際機場', '香港国际机场', 'Hong Kong International Airport', '香港国際空港'],
-    ['赤鱲角機場', 'Chek Lap Kok Airport', 'HKG'],
+    [
+      '香港機場',
+      '香港机场',
+      '香港空港',
+      'Hong Kong Airport',
+      '赤鱲角機場',
+      'Chek Lap Kok Airport',
+      'HKG',
+    ],
     'ne:1159151629'
   ),
   entry(
@@ -305,6 +322,7 @@ export const landmarks = [
       '関西空港',
       '関空',
       'Kansai Airport',
+      'Osaka Kansai Airport',
       'Osaka Kansai International Airport',
       'Kansai International Airport (KIX)',
       '關西國際機場（KIX）',

@@ -1,6 +1,7 @@
 import { validCoordinate, type MapPlace } from '@travel-budget/companion';
 import { dateFromLocalDateKey, isPlannedTrip } from '../tripStatus';
 import { cityForArea } from './cityAreas';
+import { matchesAirport } from './airportNames';
 import { placeLabel as label, placeSearchKey, traditionalPlaceName } from './labels';
 import { findArea, knownArea, pickedAreaId } from './areaSearch';
 import type { VisitedPlace, VisitRecord } from '../memberFootprints';
@@ -265,6 +266,7 @@ function matchesQuery(place: CanonicalPlace, query: string, areaQuery?: string, 
   const area = knownArea(place.id) ?? knownArea(areaId);
   return (
     (!!areaQuery && area?.id === areaQuery) ||
+    matchesAirport(place.id, query) ||
     [place, place.admin1, place.city, area].some(
       (ref) =>
         ref &&

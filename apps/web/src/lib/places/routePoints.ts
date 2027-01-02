@@ -3,6 +3,7 @@ import { haversineKm } from '../geo';
 import { regionalCities, otherCities } from './gazetteer';
 import { dayAreas, landmarks } from './landmarks';
 import { placeSearchKey } from './labels';
+import { namedAirport } from './airportNames';
 import { localityType, storedPlaceMetadata } from './resolve';
 import { taoyuan } from './cityAreas';
 import type { Location } from '@/types/common/location';
@@ -180,16 +181,6 @@ const airports: Record<string, [string, string, string, string, string, ...strin
     '台湾桃园国际机场',
     'Taiwan Taoyuan International Airport',
     '台湾桃園国際空港',
-    '桃機',
-    '臺灣桃園機場',
-  ],
-  HKG: [
-    'ne:1159151629',
-    '香港國際機場',
-    '香港国际机场',
-    'Hong Kong International Airport',
-    '香港国際空港',
-    '香港機場',
   ],
   BKK: [
     'ne:1159151509',
@@ -390,6 +381,12 @@ export function sameArea(a: RoutePoint, b: RoutePoint) {
 // A marketed flight city can differ from the municipality around the runway.
 // It corroborates the ticket only, never a stay, transfer or airport identity.
 export function sameFlightEndpoint(a: RoutePoint, b: RoutePoint) {
+  // Interchanges can share a city. A hotel or station in that city is
+  // still not evidence for the endpoint of a flight.
+  if (a.type === 'airport' || b.type === 'airport') {
+    const other = a.type === 'airport' ? b : a;
+    if (other.type !== 'airport' && !other.approximate) return false;
+  }
   if (sameArea(a, b)) return true;
   const [airport, city] = a.type === 'airport' ? [a, b] : [b, a];
   if (airport.countryCode !== city.countryCode || city.type !== 'city') return false;
@@ -418,7 +415,7 @@ export function routeLookup(points: RoutePoint[]) {
     const value = input.normalize('NFKC').trim();
     if (!value) return;
     const { terminals, cities, ambiguous } = (directory ??= buildDirectory());
-    const key = placeSearchKey(value);
+    const key = placeSearchKey(namedAirport(value)?.name ?? value);
     const direct = terminals.get(key);
     if (direct) return flight && direct.type !== 'airport' ? undefined : direct;
     // Standalone IATA or a code alongside a name. Do not treat every

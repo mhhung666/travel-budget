@@ -14,6 +14,7 @@ import type {
 } from '../../types/common/location.ts';
 import { bangkok, cityForArea, closeToCity, taoyuan } from './cityAreas.ts';
 import { pickerFields } from './labels.ts';
+import { namedAirport, numberedTerminal } from './airportNames.ts';
 import { dayAreas, landmarks } from './landmarks.ts';
 import { regionAt, regionIndex } from './regions.ts';
 
@@ -231,18 +232,26 @@ function addressParts(point: Location) {
 }
 
 function terms(point: Location, index: PlaceIndex) {
-  const name = normalize(point.name);
+  const term = (s: string) => normalize(namedAirport(s)?.name ?? s);
+  const name = term(point.name);
   const translations = Object.values(point.names ?? {})
     .filter(Boolean)
-    .map(normalize);
+    .map(term);
   if (point.picker) {
-    return [
+    const labels = [
       name,
       ...translations,
-      ...(point.picker.original ? [normalize(point.picker.original)] : []),
+      ...(point.picker.original ? [term(point.picker.original)] : []),
     ];
+    if (terminalPicker(point.picker) && labels.some(numberedTerminal)) {
+      for (const component of addressParts(point).slice(1)) {
+        const port = namedAirport(component);
+        if (port) labels.push(normalize(port.name));
+      }
+    }
+    return labels;
   }
-  const [head, ...rest] = addressParts(point).map(normalize);
+  const [head, ...rest] = addressParts(point).map(term);
   const features = [...translations];
   const components = new Set(rest);
   const addressed =
@@ -267,6 +276,14 @@ function terms(point: Location, index: PlaceIndex) {
     if (parent || inAdmin || components.has(name) || subject.type === 'airport') return features;
   }
   return [name, ...features];
+}
+
+function terminalPicker(p: LocationPicker) {
+  return (
+    p.kind === 'terminal' ||
+    p.kind === 'airport_terminal' ||
+    (p.kind === 'building' && p.category === 'aeroway')
+  );
 }
 
 function featureType(name: string): PlaceType | undefined {
@@ -296,7 +313,7 @@ function addressedFeature(
   // Without namedetails the address must repeat the picked parent or
   // start with the actual feature name. An indexed city alone is insufficient.
   if (translations.length && !translations.includes(subject)) return;
-  if (index.has(subject) || matches(translations, index).size) return;
+  if (index.has(subject) || namedAirport(subject) || matches(translations, index).size) return;
   const parents = parts.map(normalize);
   const cities = [...matches(parents, index)].filter(
     (c) => regionMatches(c, region) && c.type === 'city' && c.accepts(point)
@@ -426,6 +443,7 @@ export function placeMetadata(point: Location): Resolution {
         // "poi" as a level also covers hotels and restaurants. Only an
         // unspecified picker kind can inherit the landmark's narrower type.
         (picker?.kind === 'poi' && level(c.type) === 'poi') ||
+        (c.type === 'airport' && picker && terminalPicker(picker)) ||
         (kind === 'country' && sar(c.region)) ||
         ((c.id === bangkok.city || c.id === taoyuan.city) && kind === 'admin1') ||
         (sar(c.region) && c.type === 'city' && kind === 'admin1') ||
@@ -595,12 +613,13 @@ export function storedPlaceMetadata(point: Location): Resolution {
     // manually confirmed point or a venue with an area's name.
     if (
       saved.id.startsWith('geo:') &&
-      ['airport', 'town', 'district', 'water'].includes(saved.type)
+      ['airport', 'poi', 'town', 'district', 'water'].includes(saved.type)
     ) {
       const updated = placeMetadata(point);
       const next = updated.place;
       if (
-        next?.type === saved.type &&
+        next &&
+        (next.type === saved.type || (saved.type === 'poi' && next.type === 'airport')) &&
         next.countryCode === saved.countryCode &&
         (next.id.startsWith('iata:') || dayAreas.some((area) => area.id === next.id))
       )
