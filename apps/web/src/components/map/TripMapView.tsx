@@ -13,6 +13,7 @@ import { MapSkeleton, MapCanvasSkeleton } from './MapSkeleton';
 import { needsInitialPlaceholder, combineReadStates, type ReadState } from '@/lib/queryReadState';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useIsRestoring } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -56,18 +57,22 @@ function hasPins(scope: FootprintScope) {
 function MapLayout({
   toolbar,
   query,
+  loadingLayer,
   children,
 }: {
   toolbar: React.ReactNode;
   query: ReadState;
+  loadingLayer: boolean;
   children: React.ReactNode;
 }) {
-  const online = useOnlineStatus();
   return (
     <div className="container mx-auto flex min-h-[calc(100dvh-8.625rem-max(env(safe-area-inset-top),var(--offline-inset,0px))-env(safe-area-inset-bottom))] flex-col px-3 pt-2 pb-1 sm:px-5 sm:pt-4 md:min-h-[calc(100dvh-6.125rem-max(env(safe-area-inset-top),var(--offline-inset,0px)))] lg:pb-4">
       {toolbar}
-      <QueryStatus query={query}>{children}</QueryStatus>
-      {needsInitialPlaceholder(query, online) && <MapSkeleton step="loadingLayer" />}
+      {loadingLayer ? (
+        <MapSkeleton step="loadingLayer" />
+      ) : (
+        <QueryStatus query={query}>{children}</QueryStatus>
+      )}
     </div>
   );
 }
@@ -83,6 +88,14 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const t = useTranslations('map');
   const tCollections = useTranslations('collections');
   const locale = useLocale();
+  const online = useOnlineStatus();
+  const restoring = useIsRestoring();
+  const [opened, setOpened] = useState(false);
+  // Restored queries can already have data while both reads are idle. Wait
+  // through the list and its dependent layer before showing the first totals.
+  // Once visible, keep the map and its interactive state on background reads.
+  const openingOnline = !opened && online;
+  const waitingForTrips = loading || (openingOnline && (restoring || refreshingTrips));
   // null = 全部年份；否則只看與該年（1/1–12/31）重疊的旅程。
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [requested, setRequested] = useState<MapMode | null>(null);
@@ -118,7 +131,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const today = localDateKey();
   // A server action queued behind a stalled list would start in the old
   // document during a manual reload. Disabled queries still serve cached data.
-  const canLoadLayer = !loading && !refreshingTrips;
+  const canLoadLayer = !waitingForTrips && !refreshingTrips;
   const visitedQuery = useVisitedPlaces(
     canLoadLayer && requested !== 'photos' && requested !== 'flights',
     selectedYear,
@@ -146,6 +159,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
         ? [collectionsQuery, airportsQuery]
         : [visitedQuery];
   const query = combineReadStates(layers);
+  const loadingLayer = needsInitialPlaceholder(query, online) || (openingOnline && query.isFetching);
   const denied = layers.some(queryAccessChanged);
   // 開啟中的相片釘點（gallery 對話框）。
   const [activePin, setActivePin] = useState<PhotoPin | null>(null);
@@ -291,8 +305,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
 
   // Warm the same chunk as next/dynamic while waiting for the data. Keep the
   // canvas unmounted so no layer, tile or photo requests start speculatively.
-  const waitingForData =
-    loading || (query.data === undefined && (refreshingTrips || query.isFetching));
+  const waitingForData = waitingForTrips || loadingLayer;
   useEffect(() => {
     if (!waitingForData) return;
     void import('./TripMapCanvas').catch(() => {
@@ -302,16 +315,18 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
 
   if (layers.some(queryRequiresLogin)) return <MapSignIn />;
   if (denied) return <QueryStatus query={{ ...query, data: undefined }} />;
-  if (loading)
+  if (waitingForTrips)
     return <MapSkeleton step={query.data === undefined ? 'loadingData' : 'loadingTrips'} />;
 
   if (error) {
     return <div className="container mx-auto px-4 py-10 text-center text-destructive">{error}</div>;
   }
 
+  if (!opened && !loadingLayer && query.data !== undefined) setOpened(true);
   return (
     <MapLayout
       query={query}
+      loadingLayer={loadingLayer}
       toolbar={
         <MapToolbar
           countryNames={countryNames}
