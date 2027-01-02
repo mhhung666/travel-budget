@@ -859,6 +859,47 @@ async function verifyTripCardPlaces({ db, page, origin, pass }) {
     lon: 138,
   };
   await db.collection('trips').insertMany(trips);
+  const hotel = {
+    name: '富豪機場酒店',
+    display_name: '富豪機場酒店, 暢達路, 赤鱲角, 香港, 中國',
+    country_code: 'CN',
+    country: '中國',
+    lat: 22.3193,
+    lon: 113.934,
+    picker: { osm: 'way:811', kind: 'hotel', category: 'tourism', city: '赤鱲角' },
+  };
+  const plan = new mongo.ObjectId();
+  await db.collection('trips').insertOne({
+    ...trips[0],
+    _id: plan,
+    hashCode: randomUUID().slice(0, 8),
+    name: '機場過夜',
+    destinationLocation: hotel,
+    startDate: new Date('2031-03-01'),
+    endDate: new Date('2031-03-02'),
+  });
+  await db.collection('itinerarydays').insertOne({
+    trip: plan,
+    dayNumber: 1,
+    revision: 0,
+    title: 'Day 1',
+    activities: [
+      {
+        _id: new mongo.ObjectId(),
+        type: 'accommodation',
+        title: '入住',
+        revision: 0,
+        location: {
+          ...hotel,
+          picker: undefined,
+          name: '赤鱲角',
+          names: { en: 'Regal Airport Hotel' },
+        },
+      },
+    ],
+    createdAt: trips[0].createdAt,
+    updatedAt: trips[0].createdAt,
+  });
   await db.collection('itinerarydays').insertOne({
     trip: trips[0]._id,
     dayNumber: 2,
@@ -919,6 +960,37 @@ async function verifyTripCardPlaces({ db, page, origin, pass }) {
   await list.getByRole('heading', { name: /已出發 0 趟/ }).waitFor();
   await list.getByText('已出發 0 趟 · 計畫中 3 趟').waitFor();
   pass('The selected year and individual planned trip reconcile with the two status totals');
+  await page.goto(origin + '/map');
+  await page.getByLabel('選擇年份').selectOption('2031');
+  await list.getByRole('heading', { name: /計畫中 1 趟/ }).waitFor();
+  const hk = list.locator('button[data-place]').filter({ hasText: '香港' });
+  await hk.waitFor();
+  assert.match(await hk.innerText(), /🇭🇰.*香港.*富豪機場酒店.*1 趟/s);
+  assert.doesNotMatch(await list.innerText(), /🇨🇳|中國/);
+  await page.locator('.atlas-pin[title="香港"]').waitFor();
+  const filter = list.getByRole('button', { name: /排序方式/ });
+  await filter.click();
+  await list.getByLabel('地點類型', { exact: true }).selectOption('sights');
+  await filter.click();
+  const hotelPin = page.locator('.atlas-pin[title="富豪機場酒店"]');
+  await hotelPin.waitFor();
+  const row = list.locator('button[data-place]').filter({ hasText: '富豪機場酒店' });
+  await row.waitFor();
+  assert.equal(await row.count(), 1);
+  assert.match(await list.innerText(), /🇭🇰.*1 趟/s);
+  assert.doesNotMatch(await list.innerText(), /🇨🇳|中國/);
+  await row.click();
+  await list
+    .getByRole('link', { name: /機場過夜/ })
+    .first()
+    .waitFor();
+  assert.equal(
+    (await db.collection('trips').findOne({ _id: plan })).destinationLocation.country_code,
+    'CN'
+  );
+  pass(
+    'Planned airport lodging, hotel detail, totals and map pins share Hong Kong without rewriting old addresses'
+  );
 }
 
 // No overnight pins. Exercise both explicit picks and text-only transfers
@@ -1108,14 +1180,28 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   const checkConnection = async () => {
     await hkg.waitFor();
     await map.locator('.atlas-route-node[title*="深圳北站"]').getByText('深圳北站').waitFor();
-    const label = await hkg.boundingBox();
-    const view = await map.boundingBox();
-    assert.ok(label && label.x >= view.x && label.x + label.width <= view.x + view.width);
-    assert.ok(label.y >= view.y && label.y + label.height <= view.y + view.height);
-    assert.ok(
-      await hkg.evaluate((el) => el.scrollWidth <= el.clientWidth),
-      'Hong Kong label must fit'
-    );
+    // Leaflet reprojects the markers after the responsive layout changes.
+    // Read both boxes on the same frame, after the labels actually fit.
+    await page.waitForFunction(() => {
+      const atlas = document.querySelector('.travel-atlas');
+      const view = atlas?.getBoundingClientRect();
+      if (!view) return false;
+      return ['香港 (HKG)', '深圳北站'].every((text) => {
+        const label = [...atlas.querySelectorAll('.atlas-route-node > span > span')].find(
+          (el) => el.textContent === text
+        );
+        const box = label?.getBoundingClientRect();
+        return (
+          box &&
+          box.width > 0 &&
+          label.scrollWidth <= label.clientWidth &&
+          box.left >= view.left &&
+          box.right <= view.right &&
+          box.top >= view.top &&
+          box.bottom <= view.bottom
+        );
+      });
+    });
     assert.equal(await list.getByRole('button', { name: /不需補/ }).count(), 0);
   };
   await checkConnection();
@@ -1154,6 +1240,8 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   pass(
     'Eight ordered Yangshuo legs include intermediate stations and synchronize map and list selection'
   );
+  await active.tap();
+  await active.waitFor({ state: 'detached' });
   await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 1920, height: 1080 });
   await checkConnection();
@@ -1252,4 +1340,30 @@ async function verifyTransportForm({ db, page, origin, pass }) {
   pass(
     'A mobile transport form rejects a through connection, saves a single normalized pair and shows its arrival warning and leg'
   );
+  await page.goto(origin + '/trips/' + trip.hashCode);
+  await add.tap();
+  await dialog.getByLabel('活動名稱（必填）').fill('CX456');
+  await dialog.getByRole('button', { name: '更多選項', exact: true }).tap();
+  await dialog.getByRole('combobox', { name: '類型', exact: true }).click();
+  await page.getByRole('option', { name: '航班', exact: true }).click();
+  for (const [field, query, code] of [
+    [from, '香港機場', 'HKG'],
+    [to, 'KIX', 'KIX'],
+  ]) {
+    await field.tap();
+    const input = page.getByRole('textbox', { name: /^搜尋地點/ });
+    await input.fill(query);
+    await input.press('Enter');
+    await page.getByText(/內建機場目錄/).waitFor();
+    await page.getByRole('option').filter({ hasText: code }).tap();
+  }
+  await save.tap();
+  await dialog.waitFor({ state: 'hidden' });
+  const updated = await db.collection('itinerarydays').findOne({ _id: day._id });
+  const leg = updated.activities.find((a) => a.title === 'CX456');
+  assert.equal(leg.fromLocation.place.id, 'iata:HKG');
+  assert.equal(leg.fromLocation.place.countryCode, 'HK');
+  assert.equal(leg.location.place.id, 'iata:KIX');
+  assert.equal(leg.location.place.type, 'airport');
+  pass('The mobile form saves both an airport name and a code from the verified directory');
 }
