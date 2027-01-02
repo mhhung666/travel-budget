@@ -380,6 +380,18 @@ export function sameArea(a: RoutePoint, b: RoutePoint) {
   );
 }
 
+// A marketed flight city can differ from the municipality around the runway.
+// It corroborates the ticket only, never a stay, transfer or airport identity.
+export function sameFlightEndpoint(a: RoutePoint, b: RoutePoint) {
+  if (sameArea(a, b)) return true;
+  const [airport, city] = a.type === 'airport' ? [a, b] : [b, a];
+  if (airport.countryCode !== city.countryCode || city.type !== 'city') return false;
+  return (
+    (airport.id === 'iata:TPE' && city.id === 'ne:1159151567') ||
+    (airport.id === 'iata:NRT' && city.id === 'ne:1159151609')
+  );
+}
+
 export function routeLookup(points: RoutePoint[]) {
   const local: Lookup = new Map();
   for (const point of points) register(local, point);

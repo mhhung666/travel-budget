@@ -3,7 +3,7 @@ import { isLegType, primaryArea, legParts, ticketEnds } from './transport';
 import type { Location, PlaceRef } from '@/types/common/location';
 import { sortActivities } from '../itineraryActivities';
 import { dayNumberForDate, toDateOnly } from '../itineraryDayTarget';
-import { pickedRoutePoint, routeLookup, sameArea } from './routePoints';
+import { pickedRoutePoint, routeLookup, sameArea, sameFlightEndpoint } from './routePoints';
 import type { ItineraryRoute, RouteLeg, RoutePoint, RouteIssue, RouteStay } from './routeTypes';
 
 // Shared read allowlist for the member map and admin proposal checks.
@@ -124,17 +124,21 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
   // A paired pick designates both ends. A pre-existing single pin might
   // describe either terminal. Never use its position to invent a second end.
   const explicit = origin && destination;
-  const from = origin ?? start ?? fromText;
-  const to = explicit ?? end ?? toText;
-  const clashes = (a?: RoutePoint, b?: RoutePoint) => a && b && !sameArea(a, b);
-  if (
-    clashes(start, from) ||
-    clashes(end, to) ||
-    clashes(from, fromText) ||
-    clashes(to, toText) ||
-    (airportCodes[0] && !start) ||
-    (airportCodes[1] && !end)
-  )
+  // For flights an airport is more precise than the city that it serves.
+  // Compare every source to it, so a city between two IATA codes cannot hide a conflict.
+  function endpoint(pick?: RoutePoint, ticket?: RoutePoint, text?: RoutePoint) {
+    const values = [pick, ticket, text].filter((point): point is RoutePoint => !!point);
+    const first = flight
+      ? (values.find((point) => point.id.startsWith('iata:')) ??
+        values.find((point) => point.type === 'airport') ??
+        values[0])
+      : values[0];
+    const agrees = flight ? sameFlightEndpoint : sameArea;
+    return { point: first, conflict: values.some((other) => !agrees(first, other)) };
+  }
+  const { point: from, conflict: fromConflict } = endpoint(origin, start, fromText);
+  const { point: to, conflict: toConflict } = endpoint(explicit, end, toText);
+  if (fromConflict || toConflict || (airportCodes[0] && !start) || (airportCodes[1] && !end))
     return { kind: 'conflict' } as const;
   if (!from || !to || from.id === to.id || (from.lat === to.lat && from.lon === to.lon))
     return { kind: 'endpoints', from, to } as const;

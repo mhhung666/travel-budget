@@ -40,6 +40,77 @@ const day = (
 const path = (days: RouteDay[]) => itineraryRoute(days).legs.map((l) => [l.from.name, l.to.name]);
 
 describe('activity routes', () => {
+  it('recognizes Kansai across localized terminal pins, flight tickets and Osaka city labels', () => {
+    const kansai = {
+      name: '関西国際空港',
+      display_name: '関西国際空港, 大阪府',
+      country_code: 'JP',
+      lat: 34.435,
+      lon: 135.244,
+      picker: { kind: 'aerodrome', osm: 'way:9876' },
+    };
+    const osaka = catalogueLocation('ne:1159151537')!;
+    const arrive = resolveLocation(kansai)!;
+    expect(arrive.place).toMatchObject({ type: 'airport', id: 'iata:KIX', countryCode: 'JP' });
+    const route = itineraryRoute([
+      day(
+        1,
+        [
+          {
+            ...flight('TPE', 'KIX', '08:00', '臺北 → 大阪'),
+            fromLocation: airport,
+            location: arrive,
+          },
+          ride('大阪關西機場 → 大阪市', '13:00'),
+        ],
+        osaka
+      ),
+      day(3, [
+        ride('大阪 → Kansai International Airport', '10:00'),
+        { ...flight('KIX', 'TPE', '14:00'), fromLocation: osaka, location: airport },
+      ]),
+    ]);
+    expect(route.issues).toEqual([]);
+    expect(route.legs.map(({ from, to }) => [from.id, to.id])).toEqual([
+      ['iata:TPE', 'iata:KIX'],
+      ['iata:KIX', osaka.place.id],
+      [osaka.place.id, 'iata:KIX'],
+      ['iata:KIX', 'iata:TPE'],
+    ]);
+    expect(route.legs[0].to.names.zh).toBe('關西國際機場');
+    expect(route.legs[3].from).toEqual(route.legs[0].to);
+    expect(resolveLocation({ ...kansai, lat: 35, lon: 136 })?.place?.id).not.toBe('iata:KIX');
+  });
+
+  it('does not merge different airports in Osaka or infer an airport from a city', () => {
+    const route = itineraryRoute([
+      day(1, [flight('TPE', 'KIX', '08:00'), flight('ITM', 'HND', '14:00')]),
+    ]);
+    expect(route.issues).toMatchObject([
+      { kind: 'missing', from: { name: '關西國際機場' }, to: { name: '大阪國際機場' } },
+    ]);
+    expect(
+      itineraryRoute([day(1, [flight('TPE', 'KIX', '08:00', 'TPE → 伊丹空港')])]).legs
+    ).toEqual([]);
+    expect(
+      itineraryRoute([day(1, [{ type: 'flight', title: 'TPE → 大阪' }])]).legs[0].to
+    ).toMatchObject({
+      id: 'ne:1159151537',
+      approximate: true,
+    });
+  });
+
+  it('does not let a city pick conceal incompatible IATA codes for the same endpoint', () => {
+    const osaka = catalogueLocation('ne:1159151537')!;
+    const route = itineraryRoute([
+      day(1, [
+        { ...flight('TPE', 'KIX', '08:00', 'TPE → ITM'), fromLocation: airport, location: osaka },
+      ]),
+    ]);
+    expect(route.legs).toEqual([]);
+    expect(route.issues).toMatchObject([{ kind: 'conflict', day: 1 }]);
+  });
+
   it('uses one NGO route node for localized ground picks, old OSM metadata, IATA and ticket names', () => {
     const oldPick = {
       name: 'Central Japan International Airport',

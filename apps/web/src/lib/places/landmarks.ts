@@ -273,6 +273,51 @@ export const landmarks = [
     'ne:1159151629'
   ),
   entry(
+    'iata:KIX',
+    'JP-27',
+    'airport',
+    [135.2, 34.4, 135.28, 34.47],
+    ['關西國際機場', '关西国际机场', 'Kansai International Airport', '関西国際空港'],
+    [
+      'KIX',
+      '關西機場',
+      '关西机场',
+      '大阪關西國際機場',
+      '大阪关西国际机场',
+      '大阪關西機場',
+      '大阪关西机场',
+      '関西空港',
+      '関空',
+      'Kansai Airport',
+      'Osaka Kansai International Airport',
+      'Kansai International Airport (KIX)',
+      '關西國際機場（KIX）',
+      '关西国际机场（KIX）',
+      '関西国際空港（KIX）',
+    ]
+  ),
+  entry(
+    'iata:ITM',
+    // The airfield spans Osaka and Hyogo. Do not force a single prefecture.
+    'JP',
+    'airport',
+    [135.42, 34.76, 135.46, 34.81],
+    ['大阪國際機場', '大阪国际机场', 'Osaka International Airport', '大阪国際空港'],
+    [
+      'ITM',
+      '伊丹機場',
+      '伊丹机场',
+      '大阪伊丹機場',
+      '大阪伊丹机场',
+      '伊丹空港',
+      '大阪国際空港（伊丹空港）',
+      '大阪國際機場（伊丹機場）',
+      'Osaka Itami International Airport',
+      'Itami Airport',
+      'Osaka International Airport (ITM)',
+    ]
+  ),
+  entry(
     'iata:NGO',
     'JP-23',
     'airport',
