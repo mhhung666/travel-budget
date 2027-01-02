@@ -1121,6 +1121,97 @@ it('shows just the proposed area and the effect on borrowed coordinates before a
   expect(decide.mock.calls[0][1].get('place:0')).toBeNull();
 });
 
+it('shows all route warnings before confirmation and keeps discard available for an invalid day area', async () => {
+  const id = 'i_' + 'a'.repeat(43);
+  const date = '2027-01-12';
+  mock.itineraryReview.mockResolvedValueOnce({
+    tripId: '1',
+    tripName: 'Ski',
+    clientName: 'Muse',
+    operationId: 'op',
+    expiresAt: new Date(Date.now() + 60000),
+    days: [
+      {
+        date,
+        status: 'pending',
+        overlap: false,
+        invalidArea: true,
+        routeIssues: [
+          { day: 1, kind: 'area', from: { name: '灣仔', names: {} } },
+          {
+            day: 2,
+            kind: 'arrival',
+            title: 'Outbound',
+            from: { name: '香港', names: {} },
+            to: { name: '深圳', names: {} },
+          },
+          {
+            day: 3,
+            fromDay: 2,
+            kind: 'missing',
+            from: { name: '深圳', names: {} },
+            to: { name: '珠海', names: {} },
+          },
+        ],
+        proposal: {
+          kind: 'batch',
+          labels: [],
+          edits: [{ date, dayTitle: 'Transfer', changes: [] }],
+        },
+      },
+    ],
+  });
+  render(
+    await ItineraryPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) })
+  );
+  for (const kind of ['area', 'arrival', 'missing'])
+    expect(screen.getByText('routeIssue.' + kind)).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('invalidStayArea');
+  expect(screen.getByRole('button', { name: 'applyBatch' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'discardBatch' })).toBeEnabled();
+});
+it('shows both transport points without accepting replaceable pick IDs from the form', async () => {
+  const origin = 'pick_' + 'a'.repeat(24),
+    destination = 'pick_' + 'b'.repeat(24);
+  const decide = vi.fn(async (_previous: unknown, _form: FormData) => null);
+  render(
+    <DayReview
+      places={{
+        [origin]: { name: '白馬站', address: '白馬村' },
+        [destination]: { name: '松本站', address: '松本市' },
+      }}
+      proposal={{
+        kind: 'append',
+        expectedDay: null,
+        date: '2027-03-01',
+        dayTitle: 'Ride',
+        activities: [
+          {
+            type: 'ground_transport',
+            title: 'Train',
+            fromPlace: { id: origin },
+            place: { id: destination },
+          },
+        ],
+      }}
+      overlap={false}
+      decide={decide}
+    />
+  );
+  for (const text of [
+    'activities.routeFrom',
+    '白馬站',
+    '白馬村',
+    'activities.routeTo',
+    '松本站',
+    '松本市',
+  ])
+    expect(screen.getByText(text)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'applyDay' }));
+  await waitFor(() => expect(decide).toHaveBeenCalledOnce());
+  expect(JSON.stringify([...decide.mock.calls[0][1].entries()])).not.toMatch(/pick_|白馬|松本/);
+});
+
 it('reviews the exact branch and address without posting a replaceable location', async () => {
   const id = 'pick_' + 'a'.repeat(24);
   const places = {

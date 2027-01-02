@@ -374,13 +374,15 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 - 每段航班、火車或接駁各建一筆 `flight` 或 `ground_transport`，保留轉機與換車。依當地出發日建立，`endDayOffset` 按當地抵達日填寫，跨夜不能只比較兩端時鐘。
 - 追加、批次追加及進階編輯都以 `fromPlace: {id}` 表示出發地，`place: {id}` 表示抵達地。兩端各使用一個不同的 `pick_` 選點，逐一核對同團、同連線及分店確認。只有使用者明確要求時才可逐次搜尋。無法選點就用 `locationName` 填寫「TPE → HKG」或「陽朔站 → 廣州南站」。[單趟路線](../../../../docs/design/TRAVEL_MAP.md#單趟路線)只連接可辨識的起訖。
 - `get_itinerary` 的活動只回傳選點識別碼與名稱，不能當作搜尋憑證。省略兩端會保留原選點，改成地點文字、單一地點或清除定位時會移除舊起點。編輯為非交通類型也會移除起點。審核可核對兩地名稱、城市與地址。
+- 直接寫入缺起訖或合併多段時回傳 `TRANSPORT_DETAILS_REQUIRED`。可用草稿核對每日地區與抵達地的差異，以及相鄰日期缺少的交通段。審核時會標記行程日和兩地，紅眼班機按抵達日核對。確認時重新驗證修改後的起訖與日期，舊活動只改備註仍可保留舊格式。
 
 ### 每日地區
 
 `day.place` 沿用三個行程工具。重新取得 `tools/list`，在 `get_itinerary` 的 [`outputSchema`](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#output-schema) 查看 `days[].place`，在 `propose_itinerary_edits` 和 `edit_itinerary` 的 `inputSchema` 查看 `edits[].place`。工具總數不變，工具可見性仍取決於該連線的授權。
 
-- `get_itinerary` 的 `days[].place` 回傳地點 ID、名稱、層級、類型、國碼、上層和所屬城市、行政區。與會員地圖共用同一個選點比對，尚未回填時也可讀取及套用。無地區時是 `null`，舊地點仍待確認時另有 `placeNeedsReview`。只有明確授予 `itinerary:places:read` 並要求 `includePlaceCoordinates: true` 才會回傳每日選點的 `lat`、`lon`。舊授權不會自動增加這項權限。
+- `get_itinerary` 的 `days[].place` 回傳地點 ID、名稱、層級、類型、國碼、上層和所屬城市、行政區。與會員地圖共用同一個選點比對，尚未回填時也可讀取。無地區時是 `null`，舊地點仍待確認時另有 `placeNeedsReview`。只有明確授予 `itinerary:places:read` 並要求 `includePlaceCoordinates: true` 才會回傳每日選點的 `lat`、`lon`。舊授權不會自動增加這項權限。
 - `propose_itinerary_edits`、`edit_itinerary` 共用 `edits[].place`。提供 `{"id":"…"}` 設定，明傳 `null` 清除，省略就保留。ID 取自該趟 `destinationPlace`、行程日或活動的 `place`。也可在一般日期查詢帶 `placeQuery` 搜尋本趟目的地、本頁的行程日與活動地點或 Web 共用的[地區目錄](../../../../docs/design/TRAVEL_MAP.md#每日地區)。城市、鄉鎮、區域及水域可用多語名稱或別名搜尋。完整名稱與別名優先，最多回傳八筆 `placeMatches`。同一 ID 優先沿用本趟既有選點，否則使用目錄代表點。候選不含座標、原地址或待確認資訊。確認同名地點後再送出，不能用自由文字、地址或自填座標寫入。查不到的地區請先在 Web 選點。
+- 新選點以當晚停留的城市或獨立鄉鎮為限，純轉機或搭夜車未住宿時留空。機場、街區、景點與水域仍可搜尋及讀取，新增為每日地區時會回傳 `INVALID_DAY_PLACE`，送審時會指出日期與地名並停用套用。舊選點可保留、改為城市或清除。
 - 審核頁列出原地區和變更內容。確認時重新解析同團選點，來源異動時需重讀。變更與復原同步更新借用行程日位置的相片，保留相片 GPS 與手動標記。詳見[旅行地圖](../../../../docs/design/TRAVEL_MAP.md)。
 
 ### 批次編輯範例

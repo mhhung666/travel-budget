@@ -236,6 +236,13 @@ export function reviewedEdits(input: ItineraryEdits, form: FormData) {
             skipped.add(item.activityId);
         }
       }
+      if (
+        item.kind === 'add' &&
+        isLegType(item.type) &&
+        !item.place &&
+        item.locationName === undefined
+      )
+        Object.assign(item, { locationName: field('locationName:' + i + ':' + j) });
       for (const key of ['title', 'locationName', 'note', 'confirmationCode'] as const) {
         if (item[key] !== undefined) Object.assign(item, { [key]: field(key + ':' + i + ':' + j) });
       }

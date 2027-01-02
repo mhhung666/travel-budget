@@ -5,6 +5,26 @@ import { sortActivities } from '../itineraryActivities';
 import { pickedRoutePoint, routeLookup, sameArea } from './routePoints';
 import type { ItineraryRoute, RouteLeg, RoutePoint, RouteIssue } from './routeTypes';
 
+// Shared read allowlist for the member map and admin proposal checks.
+export const routeTicketFields = [
+  'activities.ticketDetails.kind',
+  ...[
+    'from',
+    'to',
+    'fromStation',
+    'toStation',
+    'pickup',
+    'dropoff',
+    'flightNumber',
+    'trainNumber',
+    'status',
+    'departure',
+    'arrival',
+    'railDeparture',
+    'railArrival',
+  ].map((f) => 'activities.ticketDetails.fields.' + f),
+];
+
 type Movement = Pick<
   LeanActivity,
   | 'title'
@@ -68,11 +88,11 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
   const flight = mode === 'flight';
   const pair =
     flight && ticket?.kind === 'flight'
-      ? [ticket.fields.from, ticket.fields.to]
+      ? [ticket.fields?.from, ticket.fields?.to]
       : !flight && ticket?.kind === 'rail'
-        ? [ticket.fields.fromStation, ticket.fields.toStation]
+        ? [ticket.fields?.fromStation, ticket.fields?.toStation]
         : !flight && ticket?.kind === 'car'
-          ? [ticket.fields.pickup, ticket.fields.dropoff]
+          ? [ticket.fields?.pickup, ticket.fields?.dropoff]
           : [];
   const parts = [a.locationName, a.title].filter((s): s is string => !!s).map(legParts);
   if (parts.some((p) => p.length > 2)) return { kind: 'multiple' } as const;
@@ -184,7 +204,7 @@ export function itineraryRoute(input: readonly RouteDay[]): ItineraryRoute {
       const mode = transportMode(a);
       if (
         !mode ||
-        (a.ticketDetails?.kind === 'flight' && a.ticketDetails.fields.status === 'cancelled')
+        (a.ticketDetails?.kind === 'flight' && a.ticketDetails.fields?.status === 'cancelled')
       )
         return [];
       return [{ a, mode, index, ...timing(a) }];

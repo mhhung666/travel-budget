@@ -10,7 +10,7 @@ import { locationCountry } from '@/lib/places/labels';
 import type { Location, LocalizedNames, TripPhoto } from '@/types';
 import { getTripMembership } from '@/lib/permissions';
 import { tripIdOrCodeSchema } from '@/lib/validation';
-import { itineraryRoute, type RouteDay } from '@/lib/places/itineraryRoute';
+import { itineraryRoute, routeTicketFields, type RouteDay } from '@/lib/places/itineraryRoute';
 import type { ItineraryRoute } from '@/lib/places/routeTypes';
 import { mapInYear } from '@/lib/mapYears';
 import { readVisitedPlaces, type VisitedPlace } from '@/lib/memberFootprints';
@@ -47,24 +47,8 @@ export const getTripRoute = withAuth(
       if (!membership) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
       const days = await ItineraryDay.find({ trip: membership.tripId })
         .select(
-          'dayNumber location activities.type activities.title activities.time activities.endTime activities.endDayOffset activities.locationName activities.fromLocation activities.location activities.ticketDetails.kind ' +
-            [
-              'from',
-              'to',
-              'fromStation',
-              'toStation',
-              'pickup',
-              'dropoff',
-              'flightNumber',
-              'trainNumber',
-              'status',
-              'departure',
-              'arrival',
-              'railDeparture',
-              'railArrival',
-            ]
-              .map((f) => 'activities.ticketDetails.fields.' + f)
-              .join(' ')
+          'dayNumber location activities.type activities.title activities.time activities.endTime activities.endDayOffset activities.locationName activities.fromLocation activities.location ' +
+            routeTicketFields.join(' ')
         )
         .lean<RouteDay[]>();
       return { success: true, data: itineraryRoute(days) };

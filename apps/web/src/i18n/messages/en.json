@@ -504,6 +504,8 @@
     "reschedule": "Change time",
     "timingHint": "Enter an end date for overnight activities. Dates are never inferred from the clock.",
     "overlap": "These times may overlap other activities. I want to apply them anyway.",
+    "invalidStayArea": "This draft contains an invalid overnight area. Discard it and resubmit with a city or town. Leave transfer-only days blank.",
+    "routeInvalid": "Use a separate activity for each leg. Pick two different places or enter “Origin → Destination” and check the arrival date. Discard and resubmit to change a pick.",
     "invalidDay": "Check titles and times. Dates must be within the trip, and the proposal must change something.",
     "discardDay": "Discard this day",
     "applyDay": "Confirm this day",

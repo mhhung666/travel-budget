@@ -662,7 +662,14 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
           expectedDay: null,
           dayTitle: 'Departure',
           activities: [
-            { title: 'Flight', type: 'flight', time: '22:00', endTime: '01:00', endDayOffset: 1 },
+            {
+              title: 'Flight',
+              type: 'flight',
+              locationName: 'TPE → BKK',
+              time: '22:00',
+              endTime: '01:00',
+              endDayOffset: 1,
+            },
           ],
         },
         {
@@ -674,6 +681,7 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
             {
               title: 'Train',
               type: 'ground_transport',
+              locationName: 'BKK → 曼谷',
               time: '01:30',
               endTime: '02:30',
               endDayOffset: 0,
@@ -881,8 +889,8 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
           expectedDay: null,
           dayTitle: 'Departure',
           activities: [
-            { title: 'Flight', type: 'flight', ...extra },
-            { title: 'Train', type: 'ground_transport' },
+            { title: 'Flight', type: 'flight', locationName: 'TPE → BKK', ...extra },
+            { title: 'Train', type: 'ground_transport', locationName: 'BKK → 曼谷' },
           ],
         },
       ],
@@ -1308,7 +1316,11 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
   it('keeps venue changes versioned, reversible, private in history and subject to live pin consent', async () => {
     await withProvider([hotelPoint], async () => {
       const { id } = (await searchVenue()).places[0];
-      await invoke(alice, 'update_itinerary', ticketAppend({ locationName: 'Lobby' }));
+      await invoke(
+        alice,
+        'update_itinerary',
+        ticketAppend({ type: 'accommodation', locationName: 'Lobby' })
+      );
       const [day] = await webDays();
       const input = () => venueEdit(day, { place: { id } });
       const oldGrant = {
@@ -1401,7 +1413,119 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect((await webDays())[0]).toEqual(day);
   });
 
-  it('uses the same unmigrated day, activity and destination IDs in MCP reads, drafts and direct writes', async () => {
+  it('shows the arrival day of a red-eye and both ends of an unconnected change before confirming', async () => {
+    const first = {
+      date: start,
+      expectedDay: null,
+      dayTitle: 'Depart',
+      place: { id: 'ne:1159150461' },
+    };
+    const second = { date: end, expectedDay: null, dayTitle: 'Arrive', place: { id: 'jp:20212' } };
+    const request = (a: object, b: object) => ({
+      ...dates,
+      requestId: randomUUID(),
+      edits: [a, b],
+    });
+    const gap = await ticketReview(request(first, second));
+    const issues = gap.review!.days[0].routeIssues;
+    expect(issues).toMatchObject([
+      { kind: 'missing', fromDay: 1, day: 2, from: { name: '臺中市' }, to: { name: '大町市' } },
+    ]);
+    const flight = {
+      kind: 'add',
+      type: 'flight',
+      title: 'Night flight',
+      locationName: 'TPE → NGO',
+      time: '22:30',
+      endTime: '02:00',
+      endDayOffset: 1,
+    };
+    const arrival = await ticketReview(
+      request({ ...first, place: undefined, changes: [flight] }, second)
+    );
+    expect(arrival.review!.days[0].routeIssues).toMatchObject([
+      {
+        kind: 'arrival',
+        day: 2,
+        title: 'Night flight',
+        from: { name: '名古屋中部國際機場' },
+        to: { name: '大町市' },
+      },
+    ]);
+    expect(JSON.stringify(await arrival.status())).not.toMatch(
+      /Night flight|大町|名古屋|routeIssues/
+    );
+    expect(await webDays()).toHaveLength(0);
+    const connected = await ticketReview(
+      request(
+        { ...first, place: undefined, changes: [flight] },
+        {
+          ...second,
+          changes: [
+            {
+              kind: 'add',
+              type: 'ground_transport',
+              title: 'Onward',
+              locationName: 'NGO → 大町市',
+              time: '04:00',
+            },
+          ],
+        }
+      )
+    );
+    expect(connected.review!.days[0].routeIssues).toEqual([]);
+  });
+
+  it('rejects combined, missing or partial legs on direct writes and validates the edited review a second time', async () => {
+    const proposal = (locationName?: string) => ({
+      ...dates,
+      requestId: randomUUID(),
+      days: [
+        {
+          kind: 'append',
+          date: start,
+          expectedDay: null,
+          dayTitle: 'Connections',
+          activities: [{ type: 'flight', title: 'Outbound', locationName }],
+        },
+      ],
+    });
+    for (const text of [undefined, 'HKG', 'TPE → HKG → CTU', 'TPE → TPE']) {
+      expect(await invoke(alice, 'update_itinerary', proposal(text))).toMatchObject({
+        error: 'TRANSPORT_DETAILS_REQUIRED',
+      });
+    }
+    const submitted = await invoke(alice, 'propose_itinerary', proposal('TPE → HKG → CTU'));
+    const id = z.object({ draftId: z.string() }).parse(submitted).draftId;
+    const review = (await itineraryReview(db, alice.actorId, id))!;
+    expect(review.days[0].routeIssues).toMatchObject([
+      { kind: 'multiple', day: 1, title: 'Outbound' },
+    ]);
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      decision: 'apply',
+      'dayTitle:0': 'Connections',
+      'title:0': 'Outbound',
+      'location:0': 'TPE → HKG → CTU',
+      'time:0': '',
+      'endTime:0': '',
+      'endDate:0': '',
+    }))
+      form.set(key, value);
+    const decide = () =>
+      decideItinerary(
+        db,
+        { actorId: alice.actorId, id, tripId, operationId: review.operationId, date: start },
+        form
+      );
+    expect(await decide()).toBe('routeInvalid');
+    expect(await webDays()).toHaveLength(0);
+    form.set('location:0', 'tpe-hkg');
+    expect(await decide()).toBe('applied');
+    expect((await webDays())[0].activities[0].location_name).toBe('TPE → HKG');
+  });
+
+  it('reads unmigrated airport and district IDs, flags an invalid replacement and accepts a city', async () => {
     await invoke(alice, 'update_itinerary', ticketAppend({}));
     const airport = {
       name: 'Sisa Chorakhe Yai',
@@ -1479,14 +1603,21 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       ],
     });
     expect((await db.collection('itinerarydays').findOne({ trip }))!.location).toEqual(airport);
-    expect(await decide()).toBe('applied');
-    const stored = (await db.collection('itinerarydays').findOne({ trip }))!.location;
-    expect(stored).toMatchObject({
-      lat: district.lat,
-      lon: district.lon,
-      place: { id: 'hk:sha-tin', countryCode: 'HK' },
+    expect(review?.days[0]).toMatchObject({
+      invalidArea: true,
+      routeIssues: expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'area',
+          day: 1,
+          from: expect.objectContaining({ name: '沙田' }),
+        }),
+      ]),
     });
-    expect(stored).not.toHaveProperty('placeReview');
+    expect(await decide()).toBe('routeInvalid');
+    expect(
+      await invoke(alice, 'edit_itinerary', { ...request, requestId: randomUUID() })
+    ).toMatchObject({ error: 'INVALID_DAY_PLACE' });
+    expect((await db.collection('itinerarydays').findOne({ trip }))!.location).toEqual(airport);
     expect(
       await invoke(alice, 'edit_itinerary', areaEdit((await webDays())[0], { id: 'ne:1159151509' }))
     ).toMatchObject({ status: 'applied' });
@@ -1495,7 +1626,7 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     });
   });
 
-  it('distinguishes unresolved stops from missing days and can reuse a confirmed pin only on the same trip', async () => {
+  it('distinguishes unresolved stops from missing days and keeps a confirmed POI off day.place', async () => {
     await invoke(alice, 'update_itinerary', ticketAppend({}));
     const point = {
       name: 'Old pier',
@@ -1535,13 +1666,18 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect(JSON.stringify(result)).not.toMatch(/"(lat|lon)":|fingerprint|reviewInfo|choices/);
     const [updated] = await webDays();
     expect(await invoke(alice, 'edit_itinerary', areaEdit(updated, { id: placeId }))).toMatchObject(
-      { status: 'applied' }
+      { error: 'INVALID_DAY_PLACE' }
     );
-    const used = await invoke(alice, 'get_itinerary', { includePlaceCoordinates: true });
-    expect(used).toMatchObject({
-      days: [{ place: { id: placeId, lat: point.lat, lon: point.lon } }],
-    });
-    expect(JSON.stringify(used)).not.toContain('placeNeedsReview');
+    const review = await ticketReview(areaEdit(updated, { id: placeId }));
+    expect(review.review?.days[0].routeIssues).toContainEqual(
+      expect.objectContaining({
+        kind: 'area',
+        day: 1,
+        from: expect.objectContaining({ name: 'Old pier' }),
+      })
+    );
+    expect(await review.decide()).toBe('routeInvalid');
+    expect((await webDays())[0]).toEqual(updated);
     const removal = await ticketReview(areaEdit((await webDays())[0], null));
     expect(await removal.decide()).toBe('applied');
     const empty = await invoke(alice, 'get_itinerary');
@@ -1659,19 +1795,29 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect(restored.activities[0].note).toBe('private note');
     expect(
       await invoke(alice, 'edit_itinerary', areaEdit(restored, { id: 'iata:BKK' }))
-    ).toMatchObject({ status: 'applied' });
-    expect(await read()).toMatchObject({
-      days: [{ place: { id: 'iata:BKK', type: 'airport', parentId: 'admin:TH-11' } }],
+    ).toMatchObject({ error: 'INVALID_DAY_PLACE' });
+    const airportDraft = await ticketReview(areaEdit(restored, { id: 'iata:BKK' }));
+    expect(airportDraft.review?.days[0]).toMatchObject({
+      invalidArea: true,
+      routeIssues: expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'area',
+          day: 1,
+          from: expect.objectContaining({ name: '素萬那普國際機場' }),
+        }),
+      ]),
     });
+    expect(await airportDraft.decide()).toBe('routeInvalid');
+    expect(await photos()).toEqual([{ source: 'itinerary', lat: 13.71, lon: 100.5 }, pinned, gps]);
     const proposal = await ticketReview(areaEdit((await webDays())[0], null));
     expect(proposal.review?.days[0].proposal).toMatchObject({
-      areas: [{ before: expect.stringContaining('素萬那普'), after: null }],
+      areas: [{ before: expect.stringContaining('曼谷'), after: null }],
     });
     expect(await proposal.decide()).toBe('applied');
     expect(await photos()).toEqual([null, pinned, gps]);
   });
 
-  it('uses qualified town, bay and district matches in day reviews and authorized edits', async () => {
+  it('lists qualified towns, bays and districts but only assigns municipalities in day reviews and authorized edits', async () => {
     await invoke(alice, 'update_itinerary', ticketAppend({}));
     for (const [placeQuery, id, name, region] of [
       ['東港', 'tw:10013030', '東港鎮', 'TW-PIF'],
@@ -1691,6 +1837,13 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       expect(JSON.stringify(placeMatches)).not.toMatch(/"(lat|lon|display_name|picker)":/);
       const [before] = await webDays();
       const edit = areaEdit(before, { id: placeMatches[0].id });
+      if (id === 'jp:urabandai' || id === 'tw:dapeng-bay') {
+        expect(await invoke(alice, 'edit_itinerary', edit)).toMatchObject({
+          error: 'INVALID_DAY_PLACE',
+        });
+        expect((await webDays())[0]).toEqual(before);
+        continue;
+      }
       if (id === 'tw:10013030') {
         const { review, decide } = await ticketReview(edit);
         expect(review?.days[0].proposal).toMatchObject({
@@ -2239,7 +2392,8 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     form.set('dayTitle:0', 'Departure');
     for (const [i, name] of ['Flight', 'Train'].entries()) {
       form.set('title:' + i, name);
-      for (const field of ['location', 'time', 'endTime', 'endDate']) form.set(field + ':' + i, '');
+      for (const field of ['time', 'endTime', 'endDate']) form.set(field + ':' + i, '');
+      form.set('location:' + i, input.days[0].activities[i].locationName);
     }
     const decide = () => decideItinerary(db, ref, form);
     expect(await decide()).toBe('invalid');
@@ -2300,7 +2454,13 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       expectedDay: null,
       dayTitle: 'Flight',
       activities: [
-        { title: 'Flight', type: 'flight', confirmationCode: 'PNR602', uploadIds: [uploadId] },
+        {
+          title: 'Flight',
+          type: 'flight',
+          locationName: 'TPE → BKK',
+          confirmationCode: 'PNR602',
+          uploadIds: [uploadId],
+        },
       ],
     };
     const misplaced = {
@@ -2950,7 +3110,14 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
           {
             ...datesForAppend,
             kind: 'append',
-            activities: [{ type, title: 'Stop', travelTime: { mode: 'bus', minutes: 1440 } }],
+            activities: [
+              {
+                type,
+                title: 'Stop',
+                locationName: 'BKK → 曼谷',
+                travelTime: { mode: 'bus', minutes: 1440 },
+              },
+            ],
           },
         ],
       });

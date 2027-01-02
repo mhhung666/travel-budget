@@ -21,6 +21,13 @@ import {
   type PlannedDay,
 } from './itineraryEdits';
 import { writeEdits } from './itineraryEditWrite';
+import { routeTicketFields } from '@/lib/places/itineraryRoute';
+import {
+  editedRoutes,
+  proposedRoutes,
+  reviewRoutes,
+  type RouteReview,
+} from './itineraryRouteReview';
 import { sameEndpoint } from '@/lib/places/transport';
 import { placeComparison, type PlaceComparison } from './itineraryPlaces';
 import { loadSelections, pointIndex, pointPreviews, type SelectedPoint } from './placeSearch';
@@ -65,7 +72,7 @@ export const itineraryStatusSchema = z.strictObject({
   draftId: itineraryDraftId,
 });
 type Result = 'pending' | 'applied' | 'discarded' | 'conflict';
-type Row = {
+type Row = RouteReview & {
   date: string;
   updateId: string;
   status: Result;
@@ -179,8 +186,15 @@ async function calendar(
   db: mongo.Db,
   trip: mongo.ObjectId,
   options: mongo.FindOptions,
-  includeTickets = false,
-  includePlaces = false
+  {
+    includeTickets,
+    includePlaces,
+    includeRoutes,
+  }: {
+    includeTickets?: boolean;
+    includePlaces?: boolean;
+    includeRoutes?: boolean;
+  } = {}
 ) {
   return db
     .collection<EditSource & { _id: mongo.ObjectId; trip: mongo.ObjectId }>('itinerarydays')
@@ -203,8 +217,12 @@ async function calendar(
           'activities.travelTime.mode': 1,
           'activities.travelTime.minutes': 1,
           'activities.attachments.key': 1,
-          ...(includeTickets && { 'activities.ticketDetails': 1 }),
-          ...(includePlaces && {
+          ...(includeTickets
+            ? { 'activities.ticketDetails': 1 }
+            : includeRoutes
+              ? Object.fromEntries(routeTicketFields.map((k) => [k, 1]))
+              : {}),
+          ...((includePlaces || includeRoutes) && {
             location: 1,
             'activities.fromLocation': 1,
             'activities.location': 1,
@@ -219,7 +237,8 @@ export function inspectProposal(
   proposal: ItineraryProposal,
   dates: DayDates,
   days: CalendarDay[],
-  previewDays = proposal.days
+  previewDays = proposal.days,
+  points: EditContext['points'] = new Map()
 ): Preview {
   if (!datesMatch(proposal, dates)) return { error: 'TRIP_DATES_CHANGED' } as const;
   const rows: Row[] = [];
@@ -248,6 +267,12 @@ export function inspectProposal(
     }
     rows.push(row);
   }
+  const routes = reviewRoutes(
+    days,
+    proposedRoutes(proposal.expectedStartDate, days, proposal.days, points)
+  );
+  for (const row of rows)
+    Object.assign(row, routes.get(dayNumberForDate(proposal.expectedStartDate, row.date)));
   return { rows };
 }
 
@@ -265,7 +290,9 @@ function previewEdits(
 ): Preview {
   const plan = planEdits(proposal, dates, calendar, undefined, grantId);
   if (!('days' in plan) || !plan.days) return { error: plan.error };
+  const routes = reviewRoutes(calendar, editedRoutes(plan.days));
   const rows: Row[] = plan.days.map((day) => ({
+    ...routes.get(day.dayNumber),
     date: day.edit.date,
     updateId: randomUUID(),
     status: 'pending',
@@ -453,23 +480,17 @@ export async function itineraryDraftTool(
     return guard.recover('INVALID_ARGUMENTS');
   const { readItineraryAdmin } = await import('@/lib/itineraryWrite');
   const preview = await readItineraryAdmin(db, actorId, tripId, async (_, parent, options) => {
-    const days = await calendar(
-      db,
-      parent._id,
-      options(),
-      'edits' in proposal && hasTicketSuggestions(proposal),
-      'edits' in proposal &&
-        proposal.edits.some(
-          (edit) =>
-            edit.place !== undefined ||
-            edit.changes.some((c) => c.kind === 'update' && c.place !== undefined)
-        )
-    );
+    const days = await calendar(db, parent._id, options(), {
+      includeTickets: 'edits' in proposal && hasTicketSuggestions(proposal),
+      includeRoutes: true,
+    });
     return 'edits' in proposal
       ? previewEdits(proposal, { ...datesOf(parent), points }, days, grantId)
-      : inspectProposal(proposal, datesOf(parent), days, previewDays);
+      : inspectProposal(proposal, datesOf(parent), days, previewDays, points);
   });
   if ('error' in preview) return guard.recover(preview.error);
+  const routeError = preview.rows.find((r) => r.routeError)?.routeError;
+  if (direct && routeError) return guard.recover(routeError);
   if (direct && preview.rows.some((r) => r.overlap)) return guard.recover('ITINERARY_OVERLAP');
   const now = Date.now();
   const expiresAt = new Date(Math.min(now + dayMs, access.expiresAt.getTime()));
@@ -582,6 +603,8 @@ export async function itineraryReview(db: mongo.Db, actorId: string, id: string)
               date: draft.rows[0].date,
               original: undefined,
               overlap: draft.rows.some((row) => row.overlap),
+              routeIssues: draft.rows.flatMap((r) => r.routeIssues ?? []),
+              invalidArea: draft.rows.some((r) => r.routeError === 'INVALID_DAY_PLACE'),
               status: rowStatus(draft.rows[0], draft.expiresAt),
               proposal: {
                 kind: 'batch' as const,
@@ -595,6 +618,8 @@ export async function itineraryReview(db: mongo.Db, actorId: string, id: string)
             date: row.date,
             original: row.original,
             overlap: row.overlap,
+            routeIssues: row.routeIssues ?? [],
+            invalidArea: false,
             status: rowStatus(row, draft.expiresAt),
             proposal: proposal.days[index],
           })),
@@ -680,13 +705,9 @@ export async function decideItinerary(
             .collection<EditSource & { _id: mongo.ObjectId; trip: mongo.ObjectId }>('itinerarydays')
             .find({ trip, _id: { $in: ids } }, options())
             .toArray();
-          const existing = await calendar(
-            db,
-            trip,
-            options(),
-            false,
-            input.edits.some((edit) => edit.place !== undefined)
-          );
+          const existing = await calendar(db, trip, options(), {
+            includePlaces: input.edits.some((edit) => edit.place !== undefined),
+          });
           const byId = new Map(full.map((day) => [day._id.toString(), day]));
           const days = existing.map((day) => byId.get(day._id.toString()) ?? day);
           const plan = planEdits(
@@ -706,6 +727,12 @@ export async function decideItinerary(
             next = 'conflict';
           else if (plan.days.some((d) => d.source && !byId.has(d.source._id.toString())))
             throw new TripWriteError('CONFLICT');
+          else if (
+            [...reviewRoutes(days, editedRoutes(plan.days), false).values()].some(
+              (r) => r.routeError
+            )
+          )
+            return 'routeInvalid';
           else if (plan.days.some((d) => d.overlap) && form?.get('acceptOverlap') !== 'on') {
             if (form) return 'overlap';
             next = 'conflict';
@@ -762,6 +789,14 @@ export async function decideItinerary(
           )
             next = 'conflict';
           else if (error) return 'invalid';
+          else if (
+            reviewRoutes(
+              days,
+              proposedRoutes(draft.proposal.expectedStartDate, days, [day], points),
+              false
+            ).get(n)?.routeError
+          )
+            return 'routeInvalid';
           else if (overlaps(day, n, days) && form?.get('acceptOverlap') !== 'on') {
             if (form) return 'overlap';
             next = 'conflict';

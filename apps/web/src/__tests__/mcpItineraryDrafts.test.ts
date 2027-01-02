@@ -346,7 +346,7 @@ const move = {
   toDate: append.date,
   title: 'New train',
   type: 'flight',
-  locationName: 'Osaka',
+  locationName: 'HND → KIX',
 };
 const remove = { ...target, kind: 'delete' };
 function batch(...edits: object[]) {
@@ -420,7 +420,7 @@ it('writes a cross-date edit atomically with its receipt and retains private fie
         revision: 2,
         title: 'New train',
         type: 'flight',
-        locationName: 'Osaka',
+        locationName: 'HND → KIX',
         location: null,
         note: 'private note',
         confirmationCode: 'private booking',

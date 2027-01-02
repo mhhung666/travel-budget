@@ -1,5 +1,6 @@
 'use client';
 import { useActionState, useState } from 'react';
+import { isLegType } from '@/lib/places/transport';
 import { useTranslations } from 'next-intl';
 import { TicketReview } from './TicketReview';
 import { TravelTimeReview } from './TravelTimeReview';
@@ -18,6 +19,7 @@ export function BatchReview({
   areas = [],
   attachments = [],
   places = {},
+  invalidArea = false,
   overlap,
   decide,
 }: {
@@ -26,6 +28,7 @@ export function BatchReview({
   areas?: (PlaceComparison | null)[];
   attachments?: readonly AttachmentPreview[];
   places?: ActivityPlaces;
+  invalidArea?: boolean;
   overlap: boolean;
   decide: (previous: Feedback, form: FormData) => Promise<Feedback>;
 }) {
@@ -152,6 +155,11 @@ export function BatchReview({
                 )}
                 {item.locationName !== undefined &&
                   field('locationName' + suffix, t('replaceLocation'), item.locationName, 300)}
+                {item.kind === 'add' &&
+                  isLegType(item.type) &&
+                  !item.place &&
+                  item.locationName === undefined &&
+                  field('locationName' + suffix, trip('activities.routeFallback'), '', 300, true)}
                 {item.confirmationCode !== undefined &&
                   field(
                     'confirmationCode' + suffix,
@@ -268,7 +276,14 @@ export function BatchReview({
           {t('overlap')}
         </label>
       )}
-      {feedback === 'invalidDay' && <p role="alert">{t(feedback)}</p>}
+      {invalidArea && (
+        <p role="alert" className="text-sm text-destructive-text">
+          {t('invalidStayArea')}
+        </p>
+      )}
+      {(feedback === 'invalidDay' || feedback === 'routeInvalid') && (
+        <p role="alert">{t(feedback)}</p>
+      )}
       <div className="flex flex-wrap justify-end gap-3">
         <Button
           type="submit"
@@ -285,7 +300,7 @@ export function BatchReview({
           name="decision"
           value="apply"
           variant={deletion || removals.length > 0 ? 'destructive' : 'default'}
-          disabled={pending || missingTicket || needsConfirmation}
+          disabled={pending || invalidArea || missingTicket || needsConfirmation}
         >
           {t('applyBatch')}
         </Button>

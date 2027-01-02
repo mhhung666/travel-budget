@@ -11,6 +11,7 @@ import { getSession } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import { oauthConfig } from '@/lib/mcp/oauth/config';
 import { decideItinerary, itineraryReview, itineraryDraftId } from '@/lib/mcp/itineraryDrafts';
+import { RouteWarnings } from '@/components/map/RouteWarnings';
 import { BatchReview } from './BatchReview';
 import { DayReview, type Feedback } from './DayReview';
 
@@ -79,6 +80,7 @@ export default async function ItineraryReviewPage({
           const db = (await dbConnect()).connection.db!;
           try {
             const result = await decideItinerary(db, identity, form);
+            if (result === 'routeInvalid') return 'routeInvalid';
             if (result === 'invalid') return 'invalidDay';
             if (result === 'overlap') return 'overlap';
           } catch {
@@ -111,10 +113,16 @@ export default async function ItineraryReviewPage({
                 {t(row.proposal.kind)}
               </span>
             </h2>
+            {row.status === 'pending' && row.routeIssues?.length > 0 && (
+              <div className="mt-3">
+                <RouteWarnings issues={row.routeIssues} />
+              </div>
+            )}
             {row.status === 'pending' ? (
               row.proposal.kind === 'batch' ? (
                 <BatchReview
                   {...row.proposal}
+                  invalidArea={row.invalidArea}
                   places={review.places}
                   attachments={review.attachments}
                   overlap={row.overlap}

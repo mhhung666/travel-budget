@@ -9,6 +9,7 @@ export function directResult(
   if (status === 'conflict') return { error: 'RESOURCE_CHANGED' };
   if (status === 'expired') return { error: 'REQUEST_EXPIRED' };
   if (status === 'overlap') return { error: 'ITINERARY_OVERLAP' };
+  if (status === 'routeInvalid') return { error: 'TRANSPORT_DETAILS_REQUIRED' };
   if (status === 'invalid') return { error: 'INVALID_ARGUMENTS' };
   return { error: 'WRITE_FAILED' };
 }

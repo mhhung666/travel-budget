@@ -16,7 +16,8 @@ type Timing = {
   endTime?: string | null;
   endDayOffset?: number | null;
 };
-export type Feedback = 'unknown' | 'missingDraft' | 'overlap' | 'invalidDay' | null;
+export type Feedback =
+  'unknown' | 'missingDraft' | 'overlap' | 'invalidDay' | 'routeInvalid' | null;
 
 function ends(date: string, item: Timing) {
   return (
@@ -185,7 +186,7 @@ export function DayReview({
           {t('overlap')}
         </label>
       )}
-      {feedback === 'invalidDay' && (
+      {(feedback === 'invalidDay' || feedback === 'routeInvalid') && (
         <p role="alert" className="text-sm text-destructive">
           {t(feedback)}
         </p>

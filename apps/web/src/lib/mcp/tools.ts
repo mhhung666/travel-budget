@@ -602,6 +602,10 @@ const toolErrorMessages: Record<string, string> = {
   RATE_LIMITED: 'Too many requests. Try again later.',
   WRITE_FAILED:
     'Unable to verify the write. Retry only with the same request ID and unchanged input.',
+  INVALID_DAY_PLACE:
+    'Use the overnight city or independent town from get_itinerary. No airports, POIs or districts. Clear a transfer-only day with place:null.',
+  TRANSPORT_DETAILS_REQUIRED:
+    'Use one flight or ground_transport activity per leg. Supply distinct fromPlace and place picks or locationName with two endpoints (TPE → HKG), and an explicit endDayOffset if arrival is earlier. Use a proposal for a day-by-day review.',
   ITINERARY_OVERLAP: 'Conflicting times. Use a draft for Web review or choose another time.',
   REQUEST_EXPIRED: 'Request expired. Check the latest data before starting a new request.',
   DRAFT_FAILED: 'Unable to process the draft. Retry with the same request ID and unchanged input.',
