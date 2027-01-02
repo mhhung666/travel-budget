@@ -408,6 +408,7 @@ export default function TripMapCanvas({
     !!dailyRoute &&
     !!onLegSelect &&
     !!dailyRoute.hasTransport &&
+    !!(segments.length || dailyRoute.stays.length) &&
     singleTrip &&
     (mode === 'footprints' || mode === 'planned');
   const routeFrame = activeLeg

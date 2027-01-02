@@ -31,7 +31,7 @@ Web 會員地圖在每個地點、省份及國家各自按旅行計趟。同一�
 
 交通活動每次轉乘分開建立。Web 可分別選出發地和抵達地，跨夜時選結束日期。找不到選點時可填兩個機場代碼或站名，例如「TPE → HKG」。只有既有的單一活動圖釘時，不會把它當作已知的起點或終點。新增的出發地只提供給已授權的會員，公開分享和行動版回應不包含這個欄位。
 
-機場採既有 IATA 目錄。舊票券的明確站名可對到內建站點，城市名稱只提供概略位置。站點座標參考各站資料頁，包含高鐵[臺中](https://en.wikipedia.org/wiki/Taichung_HSR_station)與[桃園](https://en.wikipedia.org/wiki/Taoyuan_HSR_station)、[香港西九龍](https://en.wikipedia.org/wiki/Hong_Kong_West_Kowloon_railway_station)、[深圳北](https://en.wikipedia.org/wiki/Shenzhen_North_railway_station)、[陽朔](https://zh.wikipedia.org/wiki/阳朔站)、[廣州南](https://en.wikipedia.org/wiki/Guangzhou_South_railway_station)、[珠海](https://en.wikipedia.org/wiki/Zhuhai_railway_station)、[名古屋](https://en.wikipedia.org/wiki/Nagoya_Station)、[信濃大町](https://en.wikipedia.org/wiki/Shinano-%C5%8Cmachi_Station)、[白馬](https://en.wikipedia.org/wiki/Hakuba_Station)與[松本](https://en.wikipedia.org/wiki/Matsumoto_Station)。讀取路線時不傳送行程或查詢外部服務。
+機場採既有 IATA 目錄。舊票券的明確站名可對到內建站點，城市名稱只提供概略位置。地面交通遇到跨國同名地時，以另一端已辨識的國家核對，當地只有一個相符地點才採用。例如「大町 → 白馬」可辨識為白馬村，兩端都不明確時保留待補。站點座標參考各站資料頁，包含高鐵[臺中](https://en.wikipedia.org/wiki/Taichung_HSR_station)與[桃園](https://en.wikipedia.org/wiki/Taoyuan_HSR_station)、[香港西九龍](https://en.wikipedia.org/wiki/Hong_Kong_West_Kowloon_railway_station)、[深圳北](https://en.wikipedia.org/wiki/Shenzhen_North_railway_station)、[陽朔](https://zh.wikipedia.org/wiki/阳朔站)、[廣州南](https://en.wikipedia.org/wiki/Guangzhou_South_railway_station)、[珠海](https://en.wikipedia.org/wiki/Zhuhai_railway_station)、[名古屋](https://en.wikipedia.org/wiki/Nagoya_Station)、[信濃大町](https://en.wikipedia.org/wiki/Shinano-%C5%8Cmachi_Station)、[白馬](https://en.wikipedia.org/wiki/Hakuba_Station)與[松本](https://en.wikipedia.org/wiki/Matsumoto_Station)。讀取路線時不傳送行程或查詢外部服務。
 
 ## 每日地區
 

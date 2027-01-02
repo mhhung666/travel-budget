@@ -75,7 +75,7 @@ function add(item: Candidate, aliases: string[] = [], index = regional) {
     index.set(term, matches);
   }
 }
-function localityType(name: string): PlaceType {
+export function localityType(name: string): PlaceType {
   if (/(鎮|町|村|镇)$/.test(name)) return 'town';
   if (/(區|縣|旗|街道)$/.test(name)) return 'district';
   return 'city';

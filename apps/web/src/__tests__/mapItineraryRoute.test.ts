@@ -39,6 +39,43 @@ const day = (
 const path = (days: RouteDay[]) => itineraryRoute(days).legs.map((l) => [l.from.name, l.to.name]);
 
 describe('activity routes', () => {
+  it.each([
+    [
+      '台中 桃園 香港 深圳 陽朔 廣州南 珠海 澳門 台中',
+      [1, 7],
+      '臺中市 桃園市 香港 深圳市 陽朔縣 廣州南站 珠海市 澳門 臺中市',
+    ],
+    [
+      '桃園 名古屋 大町 白馬 松本 名古屋 桃園',
+      [0, 5],
+      '桃園市 名古屋市 大町市 白馬村 松本市 名古屋市 桃園市',
+    ],
+  ] as const)(
+    'resolves unambiguous short city names for the whole route %s',
+    (names, flights, expected) => {
+      const stops = names.split(' ');
+      const route = itineraryRoute([
+        day(
+          1,
+          stops.slice(1).map((end, i) => ({
+            title: stops[i] + ' → ' + end,
+            type: flights.some((n) => n === i) ? 'flight' : 'ground_transport',
+          }))
+        ),
+      ]);
+      expect(route.legs).toHaveLength(stops.length - 1);
+      expect([route.legs[0].from.name, ...route.legs.map((leg) => leg.to.name)]).toEqual(
+        expected.split(' ')
+      );
+      expect(route.issues).toEqual([]);
+    }
+  );
+  it('retains ambiguous names without ground context, and never assumes the Japanese place on another continent', () => {
+    expect(path([day(1, [ride('白馬 → 松本', '09:00')])])).toEqual([['白馬村', '松本市']]);
+    expect(path([day(1, [ride('Edmonton → 白馬', '09:00')])])).toEqual([['艾德蒙頓', '白馬市']]);
+    expect(path([day(1, [ride('白馬 → 溫哥華', '09:00')])])).toEqual([]);
+    expect(path([day(1, [{ type: 'flight', title: '白馬 → 名古屋' }])])).toEqual([]);
+  });
   it('keeps all eight legs in Yangshuo, including short rail changes, in chronological order', () => {
     const trip = [
       day(5, [flight('MFM', 'RMQ', '12:35')], catalogueLocation('ne:1159150461')),
@@ -164,6 +201,28 @@ describe('activity routes', () => {
       'endpoints',
       'missing',
     ]);
+  });
+  it('uses ticket city names when airport codes are missing and tolerates a projection without any route fields', () => {
+    const route = itineraryRoute([
+      day(1, [
+        {
+          type: 'flight',
+          title: 'Flight',
+          ticketDetails: { kind: 'flight', fields: { fromCity: '桃園市', toCity: '名古屋' } },
+        },
+        {
+          type: 'flight',
+          title: 'NH123',
+          ticketDetails: { kind: 'flight' } as NonNullable<
+            RouteDay['activities']
+          >[number]['ticketDetails'],
+        },
+      ]),
+    ]);
+    expect(route.legs).toMatchObject([
+      { from: { name: '桃園市', approximate: true }, to: { name: '名古屋市', approximate: true } },
+    ]);
+    expect(route.issues).toEqual([{ kind: 'endpoints', day: 1, title: 'NH123' }]);
   });
   it('accepts only two authorized picks or explicit transport evidence', () => {
     const trip = [

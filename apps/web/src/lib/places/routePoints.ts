@@ -2,7 +2,8 @@ import { airportPoint } from '../airports';
 import { regionalCities, otherCities } from './gazetteer';
 import { dayAreas, landmarks } from './landmarks';
 import { placeSearchKey } from './labels';
-import { storedPlaceMetadata } from './resolve';
+import { localityType, storedPlaceMetadata } from './resolve';
+import { regionIndex } from './regions';
 import type { Location } from '@/types/common/location';
 import type { RoutePoint } from './routeTypes';
 
@@ -23,7 +24,7 @@ const stations: [string, string, number, number, string, string, string, string,
   ],
   [
     'TW',
-    'ne:1159122805',
+    'admin:TW-TAO',
     25.0132,
     121.2149,
     '高鐵桃園站',
@@ -169,12 +170,13 @@ const airports: Record<string, [string, string, string, string, string, ...strin
     '臺中清泉崗機場',
   ],
   TPE: [
-    'ne:1159122805',
+    'admin:TW-TAO',
     '臺灣桃園國際機場',
     '台湾桃园国际机场',
     'Taiwan Taoyuan International Airport',
     '台湾桃園国際空港',
     '桃機',
+    '臺灣桃園機場',
   ],
   HKG: [
     'ne:1159151629',
@@ -239,31 +241,94 @@ export function pickedRoutePoint(point?: Location | null): RoutePoint | undefine
     countryCode,
     lat: point.lat,
     lon: point.lon,
-    cityId: (id.startsWith('iata:') ? airports[id.slice(5)]?.[0] : undefined) ?? city?.id,
+    cityId:
+      id === 'ne:1159122805'
+        ? 'admin:TW-TAO'
+        : ((id.startsWith('iata:') ? airports[id.slice(5)]?.[0] : undefined) ?? city?.id),
     approximate: type === 'city' || type === 'town' || type === 'admin1',
   };
 }
 
 type Lookup = Map<string, RoutePoint | null>;
-function register(index: Lookup, point: RoutePoint, aliases: string[] = []) {
+type Ambiguous = Map<string, Lookup>;
+function register(index: Lookup, point: RoutePoint, aliases: string[] = [], ambiguous?: Ambiguous) {
   for (const alias of [...Object.values(point.names), ...aliases]) {
     if (!alias) continue;
     const key = placeSearchKey(alias);
     const prior = index.get(key);
     if (prior === undefined) index.set(key, point);
-    else if (prior && prior.id !== point.id) index.set(key, null);
+    else if (prior?.id !== point.id) {
+      index.set(key, null);
+      if (!ambiguous) continue;
+      const countries = ambiguous.get(key) ?? new Map<string, RoutePoint | null>();
+      if (prior) countries.set(prior.countryCode, prior);
+      const previous = countries.get(point.countryCode);
+      countries.set(
+        point.countryCode,
+        previous === undefined || previous?.id === point.id ? point : null
+      );
+      ambiguous.set(key, countries);
+    }
   }
 }
 
 function buildDirectory() {
   const cities: Lookup = new Map(),
     terminals: Lookup = new Map();
+  const ambiguous: Ambiguous = new Map();
+  // The gazetteer has Taoyuan District. Use the existing municipality
+  // anchor for the unqualified name, retaining an explicit district pick.
+  const tao = regionIndex.get('TW-TAO')!;
+  register(
+    cities,
+    {
+      id: 'admin:TW-TAO',
+      name: tao.names.zh,
+      names: tao.names,
+      lat: tao.lat,
+      lon: tao.lon,
+      countryCode: 'TW',
+      type: 'city',
+      approximate: true,
+    },
+    ['桃園'],
+    ambiguous
+  );
   for (const { code, id, lat, lon, names } of directoryCities) {
+    if (id === 'ne:1159122805') {
+      register(
+        cities,
+        {
+          id,
+          name: names.zh,
+          names: { ...names, en: 'Taoyuan District' },
+          lat,
+          lon,
+          countryCode: code,
+          type: 'district',
+          cityId: 'admin:TW-TAO',
+          approximate: true,
+        },
+        [],
+        ambiguous
+      );
+      continue;
+    }
     const short = ['TW', 'CN', 'JP'].includes(code) ? names.zh.replace(/[市區]$/u, '') : names.zh;
     register(
       cities,
-      { id, name: names.zh, names, lat, lon, countryCode: code, type: 'city', approximate: true },
-      short.length >= 2 ? [short] : []
+      {
+        id,
+        name: names.zh,
+        names,
+        lat,
+        lon,
+        countryCode: code,
+        type: localityType(names.zh),
+        approximate: true,
+      },
+      short.length >= 2 ? [short] : [],
+      ambiguous
     );
   }
   for (const { id, name, names, aliases, lat, lon, type, region, cityId } of dayAreas) {
@@ -280,7 +345,8 @@ function buildDirectory() {
         cityId,
         approximate: true,
       },
-      [...aliases, name.replace(/[市村鎮縣]$/u, '')]
+      [...aliases, name.replace(/[市村鎮縣]$/u, '')],
+      ambiguous
     );
   }
   for (const [countryCode, cityId, lat, lon, zh, cn, en, jp, ...aliases] of stations) {
@@ -313,7 +379,7 @@ function buildDirectory() {
         ...Object.values(known?.names ?? {}),
       ]);
   }
-  return { cities, terminals };
+  return { cities, terminals, ambiguous };
 }
 
 let directory: ReturnType<typeof buildDirectory> | undefined;
@@ -327,10 +393,10 @@ export function sameArea(a: RoutePoint, b: RoutePoint) {
 export function routeLookup(points: RoutePoint[]) {
   const local: Lookup = new Map();
   for (const point of points) register(local, point);
-  return (input: string, flight: boolean): RoutePoint | undefined => {
+  return (input: string, flight: boolean, country?: string): RoutePoint | undefined => {
     const value = input.normalize('NFKC').trim();
     if (!value) return;
-    const { terminals, cities } = (directory ??= buildDirectory());
+    const { terminals, cities, ambiguous } = (directory ??= buildDirectory());
     const key = placeSearchKey(value);
     const direct = terminals.get(key);
     if (direct) return flight && direct.type !== 'airport' ? undefined : direct;
@@ -346,7 +412,13 @@ export function routeLookup(points: RoutePoint[]) {
     if (codes.length === 1 && (flight || /[()【】\[\]]/.test(value))) return codes[0];
     if (codes.length > 1) return;
     const point = local.has(key) ? local.get(key) : cities.get(key);
-    if (!point) return;
+    if (!point) {
+      // Only disambiguate an actual exact-name collision. The other
+      // endpoint cannot turn an unknown label into a route point.
+      if (!flight && country && !local.has(key))
+        return ambiguous.get(key)?.get(country) ?? undefined;
+      return;
+    }
     if (flight && point.type !== 'airport' && point.type !== 'city' && point.type !== 'town')
       return;
     return point;

@@ -11,6 +11,8 @@ export const routeTicketFields = [
   ...[
     'from',
     'to',
+    'fromCity',
+    'toCity',
     'fromStation',
     'toStation',
     'pickup',
@@ -64,7 +66,7 @@ function timing(a: Movement) {
 }
 
 type Lookup = ReturnType<typeof routeLookup>;
-function textPoint(text: string, flight: boolean, find: Lookup) {
+function textPoint(text: string, flight: boolean, find: Lookup, country?: string) {
   // Strip service numbers and annotations only at the edges. A substring
   // match inside an unknown station/venue is not reliable location evidence.
   const clean = text
@@ -78,7 +80,7 @@ function textPoint(text: string, flight: boolean, find: Lookup) {
       /\s*(?:[·|]\s*)?(?:\(?[A-Z]{1,3}\s*\d{1,5}[A-Z]?\)?|(?:班機|航班|接送|接駁|巴士|高鐵|新幹線))$/iu,
       ''
     );
-  return find(text, flight) ?? find(clean, flight);
+  return find(text, flight, country) ?? find(clean, flight, country);
 }
 
 export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Lookup) {
@@ -94,12 +96,29 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
         : !flight && ticket?.kind === 'car'
           ? [ticket.fields?.pickup, ticket.fields?.dropoff]
           : [];
+  const flightCities =
+    flight && ticket?.kind === 'flight' ? [ticket.fields?.fromCity, ticket.fields?.toCity] : [];
   const parts = [a.locationName, a.title].filter((s): s is string => !!s).map(legParts);
   if (parts.some((p) => p.length > 2)) return { kind: 'multiple' } as const;
   const text = parts.find((p) => p.length === 2);
-  const ticketPoint = (s?: string) => (s ? find(s, flight) : undefined);
-  const [start, end] = pair.map(ticketPoint);
-  const [fromText, toText] = text?.map((s) => textPoint(s, flight, find)) ?? [];
+  const lookup = (index: number, country?: string) => {
+    const s = pair[index] || flightCities[index],
+      t = text?.[index];
+    return {
+      ticket: s ? find(s, flight, country) : undefined,
+      text: t ? textPoint(t, flight, find, country) : undefined,
+    };
+  };
+  let departure = lookup(0),
+    arrival = lookup(1);
+  if (!flight) {
+    const first = origin ?? departure.ticket ?? departure.text;
+    const last = (origin && destination) ?? arrival.ticket ?? arrival.text;
+    if (!first && last) departure = lookup(0, last.countryCode);
+    if (!last && first) arrival = lookup(1, first.countryCode);
+  }
+  const { ticket: start, text: fromText } = departure;
+  const { ticket: end, text: toText } = arrival;
   if (origin && !destination) return { kind: 'endpoints' } as const;
   // A paired pick designates both ends. A pre-existing single pin might
   // describe either terminal. Never use its position to invent a second end.

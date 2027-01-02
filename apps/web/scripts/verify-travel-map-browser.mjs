@@ -246,6 +246,14 @@ async function verifyDayDirectory({ db, page, origin, pass }) {
   const directory = page.getByRole('button', { name: '地區目錄' });
   const input = page.getByRole('textbox', { name: '搜尋地點...' });
   assert.equal(await directory.getAttribute('aria-pressed'), 'true');
+  await input.fill('灣仔');
+  await input.press('Enter');
+  const district = page.getByRole('option', { name: /灣仔/ });
+  await district.waitFor();
+  assert.equal(await district.getAttribute('aria-disabled'), 'true');
+  assert.match(await district.innerText(), /每日地區請選城市或鄉鎮/);
+  await district.press('Enter');
+  await input.waitFor();
   await input.fill('東港');
   await input.press('Enter');
   const option = page.getByRole('option', { name: /東港鎮/ });
