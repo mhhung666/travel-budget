@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Eye, EyeOff, Link2, QrCode } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, Link2, Loader2, QrCode } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useTranslations } from 'next-intl';
 import { ROUTES } from '@/constants/routes';
@@ -20,7 +20,6 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { FriendLinkChange } from '@/types';
 import { useFriendFeedback } from './friendFeedback';
 
@@ -63,30 +62,9 @@ function ShareLink({ url, expires }: { url: string; expires: string }) {
         </time>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="text"
-          readOnly
-          dir="ltr"
-          onFocus={(event) => event.target.select()}
-          autoComplete="off"
-          value={revealed ? url : ''}
-          placeholder="••••••••••••"
-          aria-label={t('linkTitle')}
-          className="h-11 min-w-0 flex-[1_1_8rem] bg-muted/50 text-sm"
-        />
         <Button
           type="button"
-          variant="outline"
-          className="h-auto grow whitespace-normal sm:grow-0"
-          onClick={() => setRevealed(!revealed)}
-        >
-          {revealed ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          {t(revealed ? 'hideLink' : 'showLink')}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-auto grow whitespace-normal sm:grow-0"
+          className="h-auto min-h-11 grow whitespace-normal sm:grow-0"
           onClick={() => void copyLink()}
         >
           {copy === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}
@@ -97,7 +75,7 @@ function ShareLink({ url, expires }: { url: string; expires: string }) {
             <Button
               type="button"
               variant="outline"
-              className="h-auto grow whitespace-normal sm:grow-0"
+              className="h-auto min-h-11 grow whitespace-normal sm:grow-0"
             >
               <QrCode aria-hidden />
               {t('qr')}
@@ -122,7 +100,29 @@ function ShareLink({ url, expires }: { url: string; expires: string }) {
             </p>
           </DialogContent>
         </Dialog>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto min-h-11 grow whitespace-normal sm:grow-0"
+          aria-expanded={revealed}
+          onClick={() => setRevealed(!revealed)}
+        >
+          {revealed ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+          {t(revealed ? 'hideLink' : 'showLink')}
+        </Button>
       </div>
+      {revealed && (
+        <Input
+          type="text"
+          readOnly
+          dir="ltr"
+          onFocus={(event) => event.target.select()}
+          autoComplete="off"
+          value={url}
+          aria-label={t('linkTitle')}
+          className="h-11 text-base"
+        />
+      )}
       {copy === 'failed' && (
         <p role="alert" className="text-sm text-destructive-text">
           {t('copyFailed')}
@@ -150,7 +150,13 @@ export function FriendLinkControls() {
     return () => clearTimeout(timer);
   }, [link, online, query.isError, refetch]);
 
-  if (query.isLoading) return <Skeleton className="h-24 w-full" />;
+  if (query.isLoading)
+    return (
+      <p role="status" className="flex min-h-11 items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" />
+        {t('linkTitle')} · {common('loading')}
+      </p>
+    );
   if (!online || query.isError || link === undefined) return <QueryStatus query={query} />;
   const apply = (input: FriendLinkChange) =>
     change.mutate(input, {

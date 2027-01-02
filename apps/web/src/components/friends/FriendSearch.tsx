@@ -29,7 +29,7 @@ export function FriendSearch({
   const profile = lookup.data;
   const member = profile && memberIds?.includes(profile.id);
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{t('searchLabel')}</Label>
       <form
         role="search"
@@ -69,7 +69,7 @@ export function FriendSearch({
           {t('search')}
         </Button>
       </form>
-      <div aria-live="polite" aria-atomic>
+      <div aria-live="polite" aria-atomic className="empty:sr-only">
         {lookup.isError && (
           <p className="text-sm text-destructive-text">
             {lookup.error instanceof ActionQueryError && lookup.error.code === 'NOT_FOUND'

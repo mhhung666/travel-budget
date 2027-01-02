@@ -101,12 +101,12 @@ export async function verifyFriendsBrowser({
   };
   const share = (page) => page.getByRole('textbox', { name: '我的好友邀請連結' });
   const readLink = async (tab) => {
-    assert.ok(!(await share(tab).inputValue()));
+    assert.equal(await share(tab).count(), 0);
     await button(tab, '顯示連結').click();
     const url = await share(tab).inputValue();
     assert.ok(url.startsWith(origin + '/friend-invite#') && new URL(url).hash.length > 1);
     await button(tab, '隱藏連結').click();
-    assert.ok(!(await share(tab).inputValue()));
+    assert.equal(await share(tab).count(), 0);
     assert.ok(!(await tab.locator('main').innerHTML()).includes(new URL(url).hash.slice(1)));
     return url;
   };
@@ -154,12 +154,12 @@ export async function verifyFriendsBrowser({
     await a.getByRole('menuitem', { name: '跨旅行統計' }).click();
     await a.waitForURL((url) => url.pathname === '/stats');
     await primaryFriends(a).click();
-    await share(a).waitFor();
+    await button(a, '顯示連結').waitFor();
     assert.equal(await primaryFriends(a).getAttribute('aria-current'), 'page');
     assert.equal(await a.getByLabel('輸入完整帳號').getAttribute('placeholder'), '例如 @mika');
     await a.getByText('目前沒有收到的好友邀請。').waitFor();
     assert.match(await a.locator('main').innerText(), /不用再傳邀請連結/);
-    assert.ok(!(await share(a).inputValue()));
+    assert.equal(await share(a).count(), 0);
     await a.screenshot({ path: join(artifacts, 'friends-wide.png'), fullPage: true });
     await checkAccessibility(a, 'Friends discovery', 'main');
     await button(a, '複製連結').click();
@@ -173,7 +173,7 @@ export async function verifyFriendsBrowser({
     await a.getByRole('link', { name: '使用說明', exact: true }).click();
     await checkGuide(a);
     await a.goBack();
-    await share(a).waitFor();
+    await button(a, '顯示連結').waitFor();
     await guest.goto(origin + '/privacy#friends-heading');
     await checkGuide(guest);
     await guest.goto(url);
@@ -247,7 +247,7 @@ export async function verifyFriendsBrowser({
     await button(b, '接受').waitFor();
     assert.equal(await primaryFriends(b).getAttribute('aria-current'), 'page');
     assert.equal(await b.locator('.app-tabs a[aria-current="page"]').count(), 1);
-    await share(b).waitFor();
+    await button(b, '顯示連結').waitFor();
     await fit(b);
     await b.screenshot({ path: join(artifacts, 'friends-narrow.png'), fullPage: true });
     await checkAccessibility(b, 'Incoming friend request', 'main');
@@ -299,7 +299,7 @@ export async function verifyFriendsBrowser({
     await guest.reload();
     await guest.getByText(/好友連結已失效/).waitFor();
     await button(a, '建立邀請連結').click();
-    await share(a).waitFor();
+    await button(a, '顯示連結').waitFor();
     const renewed = await readLink(a);
     assert.ok(renewed !== url);
     assert.deepEqual(failures, []);

@@ -88,7 +88,8 @@ it.each(Object.keys(catalogs) as (keyof typeof catalogs)[])(
   async (locale) => {
     const t = catalogs[locale].friends;
     const { container } = show(locale);
-    expect(await screen.findByLabelText(t.linkTitle)).toHaveValue('');
+    expect(await screen.findByText(t.showLink)).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: t.linkTitle })).toBeNull();
     expect(document.body.innerHTML).not.toContain('a'.repeat(43));
     expect(button(t.showLink)).toBeVisible();
     expect(screen.getByLabelText(t.searchLabel)).toHaveAttribute('placeholder', t.placeholder);
@@ -106,25 +107,39 @@ it.each(Object.keys(catalogs) as (keyof typeof catalogs)[])(
     expect(api.sendFriendRequest).not.toHaveBeenCalled();
   }
 );
+it('names the loading state while search remains usable on a slow link read', async () => {
+  api.getFriendLink.mockImplementationOnce(() => new Promise(() => {}));
+  show();
+  const loading = await screen.findByRole('status');
+  expect(loading).toHaveTextContent(zh.friends.linkTitle);
+  expect(loading).toHaveTextContent(zh.common.loading);
+  const search = screen.getByLabelText(zh.friends.searchLabel);
+  fireEvent.change(search, { target: { value: '@mika' } });
+  expect(button(zh.friends.search)).toBeEnabled();
+  expect(screen.queryByText(zh.friends.copy)).toBeNull();
+});
+
 it('copies the complete link while masked and conceals it again when leaving the tab or rotating', async () => {
   const t = zh.friends;
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('navigator', { onLine: true, clipboard: { writeText } });
   const url = window.location.origin + '/friend-invite#' + 'a'.repeat(43);
   show();
-  const field = await screen.findByLabelText(t.linkTitle);
+  await screen.findByText(t.showLink);
   fireEvent.click(button(t.copy));
   await screen.findByText(t.copied);
   expect(writeText).toHaveBeenCalledExactlyOnceWith(url);
-  expect(field).toHaveValue('');
+  expect(screen.queryByLabelText(t.linkTitle)).toBeNull();
   fireEvent.click(button(t.showLink));
-  expect(field).toHaveValue(url);
+  expect(screen.getByLabelText(t.linkTitle)).toHaveValue(url);
+  expect(button(t.hideLink)).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(button(t.hideLink));
-  expect(field).toHaveValue('');
+  expect(button(t.showLink)).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByLabelText(t.linkTitle)).toBeNull();
   fireEvent.click(button(t.showLink));
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   fireEvent(document, new Event('visibilitychange'));
-  expect(field).toHaveValue('');
+  expect(screen.queryByLabelText(t.linkTitle)).toBeNull();
   hidden.mockRestore();
   fireEvent.click(button(t.showLink));
   api.changeFriendLink.mockResolvedValue(
@@ -136,18 +151,19 @@ it('copies the complete link while masked and conceals it again when leaving the
     within(await screen.findByRole('alertdialog')).getByRole('button', { name: t.rotate })
   );
   await screen.findByText(t.showLink);
-  expect(screen.getByLabelText(t.linkTitle)).toHaveValue('');
+  expect(screen.queryByLabelText(t.linkTitle)).toBeNull();
   expect(document.body.innerHTML).not.toContain('b'.repeat(43));
 });
 it('keeps the token masked on clipboard failure and allows manual selection after reveal', async () => {
   const t = zh.friends;
   vi.stubGlobal('navigator', { onLine: true });
   show();
-  const field = await screen.findByLabelText(t.linkTitle);
+  await screen.findByText(t.showLink);
   fireEvent.click(button(t.copy));
   expect(await screen.findByRole('alert')).toHaveTextContent(t.copyFailed);
-  expect(field).toHaveValue('');
+  expect(screen.queryByLabelText(t.linkTitle)).toBeNull();
   fireEvent.click(button(t.showLink));
+  const field = screen.getByLabelText(t.linkTitle);
   fireEvent.focus(field);
   const url = window.location.origin + '/friend-invite#' + 'a'.repeat(43);
   expect(field).toHaveValue(url);
