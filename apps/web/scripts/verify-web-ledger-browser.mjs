@@ -348,6 +348,51 @@ export async function verifyWebLedgerBrowser({
   const viewport = page.viewportSize();
   const periods = page.getByRole('toolbar', { name: en.stats.chartData });
   const dates = periods.getByRole('button');
+  // A short value axis leaves little room for a long first month. Check the
+  // rendered text, including the end of a horizontally scrollable plot.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(origin + '/stats?start=2022-10-01&end=2025-08-31&interval=month&currency=JPY');
+  await dates.nth(34).waitFor();
+  await page.getByRole('button', { name: en.stats.countMetric, exact: true }).click();
+  const checkMonths = async () => {
+    await eventually(
+      () =>
+        chart.evaluate((region) => {
+          const ticks = Array.from(
+            region.querySelectorAll('.recharts-xAxis-tick-labels text, .recharts-xAxis text')
+          );
+          const svg = ticks[0]?.closest('svg')?.getBoundingClientRect();
+          if (
+            !svg ||
+            ticks[0].textContent !== '2022/Oct' ||
+            ticks.at(-1).textContent !== '2025/Aug'
+          )
+            return false;
+          const boxes = ticks.map((el) => el.getBoundingClientRect());
+          return (
+            boxes[0].left >= svg.left &&
+            boxes.at(-1).right <= svg.right &&
+            boxes.every(
+              (box, i) =>
+                box.width > 0 &&
+                box.bottom <= svg.bottom &&
+                (i === 0 || box.left > boxes[i - 1].right)
+            )
+          );
+        }),
+      'The first and last month must render in full without overlapping adjacent dates'
+    );
+  };
+  await checkMonths();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await eventually(
+    () => chart.evaluate((el) => el.scrollWidth > el.clientWidth),
+    'Expected a scrollable chart'
+  );
+  await checkMonths();
+  await page.getByRole('button', { name: en.stats.amountMetric, exact: true }).click();
+  await checkMonths();
+  pass('Monthly spending keeps both edge labels visible on desktop and narrow screens');
   // A month of bars fits on desktop, but its date cards need their own controls.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin + '/stats?start=2024-02-01&end=2024-02-29&interval=day&currency=JPY');

@@ -309,7 +309,7 @@ export default function ExpenseHistogram({
                     data={points}
                     barCategoryGap="20%"
                     barGap={2}
-                    margin={{ top: 24, right: 8, left: 4, bottom: 24 }}
+                    margin={{ top: 24, right: 24, left: 8, bottom: 12 }}
                     onClick={(state) => {
                       const point = (
                         state as unknown as {
@@ -321,12 +321,15 @@ export default function ExpenseHistogram({
                     }}
                   >
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    {/* Recharts measures ticks from their centres. Keep both
+                        end dates over their bars even with a narrow Y axis. */}
                     <XAxis
                       dataKey="period"
                       tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
-                      angle={-35}
-                      textAnchor="end"
-                      height={54}
+                      interval="preserveStartEnd"
+                      minTickGap={10}
+                      tickMargin={8}
+                      height={36}
                       tickLine={false}
                       axisLine={false}
                     />
