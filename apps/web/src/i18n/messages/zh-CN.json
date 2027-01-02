@@ -1578,7 +1578,7 @@
     "expires": "{date} 到期",
     "copy": "复制链接",
     "copied": "已复制",
-    "copyFailed": "无法复制，请选中上方完整链接手动复制。",
+    "copyFailed": "无法自动复制，请显示链接后，选取完整网址手动复制。",
     "qr": "二维码",
     "qrTitle": "扫码加好友",
     "qrHint": "请对方用相机扫描，登录后向你发送邀请。你可以在收到的邀请中接受或拒绝。",
@@ -1624,7 +1624,9 @@
       "next": "下一趟“{name}”",
       "undated": "“{name}”"
     },
-    "friendLabel": "好友"
+    "friendLabel": "好友",
+    "showLink": "显示链接",
+    "hideLink": "隐藏链接"
   },
   "settlement": {
     "title": "结算",

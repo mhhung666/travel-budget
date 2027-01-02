@@ -1578,7 +1578,7 @@
     "expires": "{date} 到期",
     "copy": "複製連結",
     "copied": "已複製",
-    "copyFailed": "無法複製，請選取上方完整連結手動複製。",
+    "copyFailed": "無法自動複製，請顯示連結後，選取完整網址手動複製。",
     "qr": "QR Code",
     "qrTitle": "掃碼加好友",
     "qrHint": "請對方用相機掃描，登入後向你送出邀請。你可以在收到的邀請中接受或拒絕。",
@@ -1624,7 +1624,9 @@
       "next": "下一趟「{name}」",
       "undated": "「{name}」"
     },
-    "friendLabel": "好友"
+    "friendLabel": "好友",
+    "showLink": "顯示連結",
+    "hideLink": "隱藏連結"
   },
   "settlement": {
     "title": "結算",

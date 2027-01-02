@@ -1642,7 +1642,7 @@
     "expires": "Expires {date}",
     "copy": "Copy link",
     "copied": "Copied",
-    "copyFailed": "Select the full link above and copy it manually.",
+    "copyFailed": "Couldn’t copy automatically. Show the link, then select the full URL and copy it manually.",
     "qr": "QR code",
     "qrTitle": "Scan to add a friend",
     "qrHint": "Have them scan with their camera, sign in and send you a request. You can accept or decline it here.",
@@ -1688,7 +1688,9 @@
       "next": "Next trip “{name}”",
       "undated": "“{name}”"
     },
-    "friendLabel": "Friend"
+    "friendLabel": "Friend",
+    "showLink": "Show link",
+    "hideLink": "Hide link"
   },
   "settlement": {
     "title": "Settlement",

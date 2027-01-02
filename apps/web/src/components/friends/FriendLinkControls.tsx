@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Check, Copy, Link2, QrCode } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Copy, Eye, EyeOff, Link2, QrCode } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useTranslations } from 'next-intl';
 import { ROUTES } from '@/constants/routes';
@@ -26,7 +26,17 @@ import { useFriendFeedback } from './friendFeedback';
 
 function ShareLink({ url, expires }: { url: string; expires: string }) {
   const { t, formatDate } = useFriendFeedback();
+  const [revealed, setRevealed] = useState(false);
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (!revealed) return;
+    const hide = () => {
+      if (document.hidden) setRevealed(false);
+    };
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, [revealed]);
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(url);
@@ -58,10 +68,21 @@ function ShareLink({ url, expires }: { url: string; expires: string }) {
           readOnly
           dir="ltr"
           onFocus={(event) => event.target.select()}
-          value={url}
+          autoComplete="off"
+          value={revealed ? url : ''}
+          placeholder="••••••••••••"
           aria-label={t('linkTitle')}
-          className="h-11 min-w-0 flex-[1_1_12rem] bg-muted/50 text-sm"
+          className="h-11 min-w-0 flex-[1_1_8rem] bg-muted/50 text-sm"
         />
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto grow whitespace-normal sm:grow-0"
+          onClick={() => setRevealed(!revealed)}
+        >
+          {revealed ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+          {t(revealed ? 'hideLink' : 'showLink')}
+        </Button>
         <Button
           type="button"
           variant="outline"
@@ -116,6 +137,7 @@ export function FriendLinkControls() {
   const { t, toast, onError } = useFriendFeedback();
   const { query, change } = useFriendLink();
   const dialog = useDialog<FriendLinkChange>();
+  const management = useRef<HTMLDetailsElement>(null);
   const online = useOnlineStatus();
   const link = query.data;
   const { refetch } = query;
@@ -158,7 +180,7 @@ export function FriendLinkControls() {
         url={window.location.origin + ROUTES.FRIEND_INVITE + '#' + link.code}
         expires={link.expires_at}
       />
-      <details className="text-sm">
+      <details ref={management} className="text-sm">
         <summary className="min-h-11 w-fit cursor-pointer py-3 font-medium text-primary underline-offset-4 hover:underline">
           {t('manageLink')}
         </summary>
@@ -189,6 +211,12 @@ export function FriendLinkControls() {
           if (dialog.data) apply(dialog.data);
         }}
         onCancel={dialog.closeDialog}
+        onCloseAutoFocus={(event) => {
+          if (!management.current) return;
+          event.preventDefault();
+          management.current.open = false;
+          management.current.querySelector('summary')?.focus({ preventScroll: true });
+        }}
       />
     </>
   );

@@ -61,13 +61,23 @@ export async function verifyFriendsBrowser({
   const button = (page, name) => page.getByRole('button', { name, exact: true });
   const menu = (page) => button(page, '開啟使用者選單');
   const share = (page) => page.getByRole('textbox', { name: '我的好友邀請連結' });
+  const readLink = async (tab) => {
+    assert.ok(!(await share(tab).inputValue()));
+    await button(tab, '顯示連結').click();
+    const url = await share(tab).inputValue();
+    assert.ok(url.startsWith(origin + '/friend-invite#') && new URL(url).hash.length > 1);
+    await button(tab, '隱藏連結').click();
+    assert.ok(!(await share(tab).inputValue()));
+    assert.ok(!(await tab.locator('main').innerHTML()).includes(new URL(url).hash.slice(1)));
+    return url;
+  };
   const find = async (page, user) => {
     await page.getByLabel('輸入完整帳號').fill('@' + user);
     await button(page, '搜尋').click();
   };
   const checkCache = async (tab, account, count) => {
     const key = 'travel-budget-rq-cache:' + encodeURIComponent('user:' + account._id);
-    const code = new URL(await share(tab).inputValue()).hash.slice(1);
+    const code = new URL(await readLink(tab)).hash.slice(1);
     const navigation = await tab.evaluate(() => performance.timeOrigin);
     await eventually(async () => {
       const cached = await idbRead(key, tab);
@@ -105,12 +115,12 @@ export async function verifyFriendsBrowser({
     await share(a).waitFor();
     await a.getByText('目前沒有收到的好友邀請。').waitFor();
     assert.match(await a.locator('main').innerText(), /不用再傳邀請連結/);
-    const url = await share(a).inputValue();
-    assert.ok(url.startsWith(origin + '/friend-invite#'));
+    assert.ok(!(await share(a).inputValue()));
     await a.screenshot({ path: join(artifacts, 'friends-wide.png'), fullPage: true });
     await checkAccessibility(a, 'Friends discovery', 'main');
     await button(a, '複製連結').click();
     await button(a, '已複製').waitFor();
+    const url = await readLink(a);
     assert.ok(await a.evaluate((expected) => window.copiedLink === expected, url));
     await button(a, 'QR Code').click();
     await a.getByRole('dialog').locator('svg[role="img"]').waitFor();
@@ -203,6 +213,16 @@ export async function verifyFriendsBrowser({
       0
     );
     await a.getByText('連結效期與管理').click();
+    await button(a, '重新產生').click();
+    await button(a.getByRole('alertdialog'), '取消').click();
+    await a.getByRole('alertdialog').waitFor({ state: 'hidden' });
+    await button(a, '重新產生').waitFor({ state: 'hidden' });
+    await eventually(
+      () => a.getByText('連結效期與管理').evaluate((el) => el === document.activeElement),
+      'Cancelling link management did not restore focus'
+    );
+    assert.ok((await readLink(a)) === url);
+    await a.getByText('連結效期與管理').click();
     await button(a, '撤銷連結').click();
     await button(a.getByRole('alertdialog'), '撤銷連結').click();
     await button(a, '建立邀請連結').waitFor();
@@ -210,7 +230,7 @@ export async function verifyFriendsBrowser({
     await guest.getByText(/好友連結已失效/).waitFor();
     await button(a, '建立邀請連結').click();
     await share(a).waitFor();
-    const renewed = await share(a).inputValue();
+    const renewed = await readLink(a);
     assert.ok(renewed !== url);
     assert.deepEqual(failures, []);
     pass(
