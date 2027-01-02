@@ -879,11 +879,12 @@ async function verifyTripCardPlaces({ db, page, origin, pass }) {
   });
   await page.goto(origin + '/trips');
   const cards = trips.map(({ _id }) => page.locator('[data-trip-card="' + _id + '"]'));
-  const labels = ['臺南市 · 第 2 天', '日本', '尚未設定目的地'];
+  const labels = ['行程地區 · 臺南市', '日本', '尚未設定目的地'];
   for (const width of [390, 1920]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1080 });
     for (const [i, card] of cards.entries()) {
       await card.getByText(labels[i], { exact: true }).waitFor();
+      assert.doesNotMatch(await card.innerText(), /第\s*2\s*天/);
       assert.ok(
         (await card.locator('.trip-card-main').getAttribute('aria-label')).includes(labels[i])
       );
@@ -899,7 +900,7 @@ async function verifyTripCardPlaces({ db, page, origin, pass }) {
   const south = await db.collection('trips').findOne({ _id: trips[0]._id });
   assert.equal(south.destinationLocation, undefined);
   pass(
-    'Trip cards show and search a localized destination or first known day without creating a destination'
+    'Trip cards show and search the first known area without implying that a planned trip has started'
   );
 }
 

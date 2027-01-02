@@ -1259,7 +1259,7 @@
       "noBalance": "現在の未精算額なし",
       "openTrip": "旅行を開く",
       "more": "{name}、その他の操作",
-      "itineraryArea": "{place} · {day}日目",
+      "itineraryArea": "旅程のエリア · {place}",
       "destinationUnset": "目的地未設定",
       "notSet": "未設定",
       "partialDates": "出発日：{start} · 終了日：{end}",

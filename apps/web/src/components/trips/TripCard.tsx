@@ -71,10 +71,7 @@ export default function TripCard({
   const destination =
     (trip.destination_location && locationName(trip.destination_location, locale)?.trim()) ||
     (trip.itinerary_area
-      ? t('card.itineraryArea', {
-          place: placeLabel(trip.itinerary_area, locale),
-          day: trip.itinerary_area.day_number,
-        })
+      ? t('card.itineraryArea', { place: placeLabel(trip.itinerary_area, locale) })
       : t('card.destinationUnset'));
   const balance =
     trip.my_balance === 0

@@ -67,12 +67,22 @@ it.each([
 
     const names = { zh: '臺南市', 'zh-CN': '台南市', en: 'Tainan', jp: '台南市' };
     rerender(renderCard({ ...trip, itinerary_area: { day_number: 2, name: names.zh, names } }));
-    const area = messages.trips.card.itineraryArea
-      .replace('{place}', names[locale])
-      .replace('{day}', '2');
+    const area = messages.trips.card.itineraryArea.replace('{place}', names[locale]);
+    expect(area).not.toContain('{day}');
     expect(within(card).getByText(area)).toBeVisible();
     expect(main.getAttribute('aria-label')).toContain(area);
     expect(within(card).queryByText(messages.trips.card.destinationUnset)).toBeNull();
     expect(within(card).getByText(dates)).toBeVisible();
+    rerender(
+      renderCard({
+        ...trip,
+        start_date: '2099-01-01',
+        end_date: '2099-01-03',
+        itinerary_area: { day_number: 2, name: names.zh, names },
+      })
+    );
+    expect(within(card).getByText(area)).toBeVisible();
+    expect(main.getAttribute('aria-label')).toContain(area);
+    expect(within(card).getByText(messages.trips.card.phase.upcoming)).toBeVisible();
   }
 );

@@ -1263,7 +1263,7 @@
       "noBalance": "No outstanding balance",
       "openTrip": "Open trip",
       "more": "{name}, more actions",
-      "itineraryArea": "{place} · Day {day}",
+      "itineraryArea": "Itinerary area · {place}",
       "destinationUnset": "Destination not set",
       "notSet": "Not set",
       "partialDates": "Start: {start} · End: {end}",

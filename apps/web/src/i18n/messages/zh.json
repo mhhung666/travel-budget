@@ -1259,7 +1259,7 @@
       "noBalance": "目前無待收付",
       "openTrip": "開啟旅行",
       "more": "{name}，更多操作",
-      "itineraryArea": "{place} · 第 {day} 天",
+      "itineraryArea": "行程地區 · {place}",
       "destinationUnset": "尚未設定目的地",
       "notSet": "未設定",
       "partialDates": "出發日期：{start} · 結束日期：{end}",
