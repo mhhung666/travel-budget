@@ -445,6 +445,8 @@ it('counts departures separately across regions without masking a visit or a fut
       code: 'TW',
       planned: false,
       visits: 1,
+      returnKeys: [model.plans.places[0].key],
+      returnTrips: 1,
       keys: [model.past.places.find((p) => p.tripIds.length)!.key],
     },
   ]);

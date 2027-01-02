@@ -32,7 +32,7 @@ const trips = [
 ] as TripWithMembers[];
 function setup(allTrips = trips) {
   const names = new Intl.DisplayNames('en', { type: 'region', style: 'short' });
-  const { past, records } = footprints(allTrips, [], {
+  const { past, records, tripGroups } = footprints(allTrips, [], {
     today: '2026-01-01',
     locale: 'en',
     countries: names,
@@ -40,7 +40,7 @@ function setup(allTrips = trips) {
   });
   return {
     scope: past,
-    allTrips,
+    tripGroups,
     records,
     planned: false,
     heat: false,

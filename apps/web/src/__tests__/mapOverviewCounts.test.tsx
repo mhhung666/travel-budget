@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -168,11 +168,80 @@ it('retains distinct visits, identical trip names, undated plans and cross-year 
   expect(screen.getByText('計畫中 2 趟 · 1 城市 · 1 停留段')).toBeVisible();
   await user.click(screen.getByRole('button', { name: /排序方式/ }));
   const options = within(screen.getByRole('combobox', { name: '篩選旅行' }));
+  expect(
+    options.getByRole('group', { name: '已出發 3 趟' }).querySelectorAll('option')
+  ).toHaveLength(3);
+  expect(
+    options.getByRole('group', { name: '計畫中 2 趟' }).querySelectorAll('option')
+  ).toHaveLength(2);
   for (const period of ['2024–2025', '2023', '未排日期', '2099'])
     expect(options.getByText(period + ' · 泰國旅行')).toBeVisible();
   await user.selectOptions(screen.getByLabelText('篩選旅行'), 'b');
   expect(screen.getByText('已出發 1 趟 · 1 城市 · 1 停留段')).toBeVisible();
+  await user.click(screen.getByText('如何計算'));
+  expect(screen.getByText('符合篩選共 1 趟（含已封存）')).toBeVisible();
+  expect(screen.getByText('已出發 1 趟 · 計畫中 0 趟')).toBeVisible();
+  expect(screen.queryByText(/足跡與計畫共 5 趟/)).toBeNull();
 });
+it('keeps a selected route and its counts on the same tab across midnight and a date edit', async () => {
+  const user = userEvent.setup();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date(2027, 0, 1, 23, 59));
+    const future = {
+      ...trip,
+      id: 'tomorrow',
+      name: '跨日',
+      start_date: '2027-01-02',
+      end_date: '2027-01-04',
+    };
+    visited.mockReturnValue({ data: [row(bangkok, [1], future.id)] });
+    const { rerender } = render(map([trip, future]));
+    await user.click(screen.getByRole('button', { name: '地圖圖層' }));
+    await user.click(screen.getByRole('menuitem', { name: /每日路線/ }));
+    await user.selectOptions(screen.getByLabelText('篩選旅行'), future.id);
+    expect(screen.getByText('計畫中 1 趟 · 1 城市 · 1 停留段')).toBeVisible();
+    expect(screen.getByTestId('map-canvas')).toHaveAttribute('data-mode', 'planned');
+    vi.setSystemTime(new Date(2027, 0, 2, 0, 1));
+    fireEvent.focus(window);
+    expect(visited).toHaveBeenLastCalledWith(true, null, '2027-01-02');
+    expect(screen.getByText('已出發 1 趟 · 1 城市 · 1 停留段')).toBeVisible();
+    expect(screen.getByTestId('map-canvas')).toHaveAttribute('data-mode', 'footprints');
+    expect(routeRead).toHaveBeenLastCalledWith(future.id);
+    rerender(map([trip, { ...future, start_date: '2027-01-03' }]));
+    expect(screen.getByTestId('map-canvas')).toHaveAttribute('data-mode', 'planned');
+    expect(screen.getByLabelText('篩選旅行')).toHaveValue(future.id);
+    expect(screen.getByText('計畫中 1 趟 · 1 城市 · 1 停留段')).toBeVisible();
+    rerender(map([trip]));
+    expect(routeRead).toHaveBeenLastCalledWith('');
+    expect(screen.getByLabelText('篩選旅行')).toHaveValue('');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('opens a future return to the same country without adding it to the visited or planned-only totals', async () => {
+  const user = userEvent.setup();
+  const upcoming = {
+    ...trip,
+    id: 'plan',
+    name: '下次泰國',
+    start_date: '2099-01-02',
+    end_date: '2099-01-04',
+  };
+  visited.mockReturnValue({ data: [row(bangkok, [1, 2]), row(bangkok, [1, 2, 3], upcoming.id)] });
+  render(map([trip, upcoming]));
+  await user.click(screen.getByRole('button', { name: '地圖圖層' }));
+  await user.click(screen.getByRole('menuitem', { name: /國家/ }));
+  expect(screen.getByRole('heading', { name: '已造訪 1 個國家' })).toBeVisible();
+  expect(screen.getByRole('button', { name: /泰國.*2 筆行程日/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /泰國.*計畫中 1 趟/ }));
+  expect(screen.getByTestId('map-canvas')).toHaveAttribute('data-mode', 'planned');
+  expect(screen.getByText('計畫中 1 趟 · 1 城市 · 1 停留段')).toBeVisible();
+  expect(screen.getByRole('link', { name: /下次泰國/ })).toBeVisible();
+  expect(screen.queryByRole('link', { name: /泰國旅行/ })).toBeNull();
+});
+
 it('preserves trip totals including archived and unlocated trips within the selected years', async () => {
   const user = userEvent.setup();
   visited.mockReturnValue({ data: [row(bangkok, [1, 2], 'trip7')] });
@@ -189,6 +258,7 @@ it('preserves trip totals including archived and unlocated trips within the sele
   render(map(trips));
   await user.click(screen.getByText('如何計算'));
   expect(screen.getByText('足跡與計畫共 12 趟（含已封存）')).toBeVisible();
+  expect(screen.getByText('已出發 11 趟 · 計畫中 1 趟')).toBeVisible();
   expect(screen.getByText('不限旅行日期，含未排日期的旅行。')).toBeVisible();
   expect(screen.getByRole('heading', { name: '已出發 11 趟 · 1 城市 · 1 停留段' })).toBeVisible();
   const summary = screen.getByText('其中 3 趟還沒有地點');
@@ -203,6 +273,7 @@ it('preserves trip totals including archived and unlocated trips within the sele
   expect(screen.getByRole('link', { name: /Trip 11/ })).toBeVisible();
   await user.selectOptions(screen.getByLabelText('選擇年份'), '2025');
   expect(screen.getByText('足跡與計畫共 11 趟（含已封存）')).toBeVisible();
+  expect(screen.getByText('已出發 11 趟 · 計畫中 0 趟')).toBeVisible();
   expect(screen.getByText('旅行日期只要涵蓋 2025 年的任一天就計入。')).toBeVisible();
   expect(screen.getByRole('heading', { name: '已出發 11 趟 · 1 城市 · 1 停留段' })).toBeVisible();
 });

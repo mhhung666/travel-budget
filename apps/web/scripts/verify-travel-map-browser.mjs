@@ -902,6 +902,23 @@ async function verifyTripCardPlaces({ db, page, origin, pass }) {
   pass(
     'Trip cards show and search the first known area without implying that a planned trip has started'
   );
+  await page.goto(origin + '/map');
+  await page.getByLabel('選擇年份').selectOption('2030');
+  const list = page.locator('#map-list');
+  await list.getByRole('heading', { name: /計畫中 3 趟/ }).waitFor();
+  await page.getByRole('button', { name: '地圖圖層' }).click();
+  await page.getByRole('menuitem', { name: /每日路線/ }).click();
+  const choice = list.getByLabel('篩選旅行', { exact: true });
+  await choice.locator('optgroup[label="計畫中 3 趟"]').waitFor({ state: 'attached' });
+  await choice.selectOption({ label: '2030 · 南部' });
+  await list.getByRole('heading', { name: /計畫中 1 趟/ }).waitFor();
+  await list.getByText('如何計算').click();
+  await list.getByText('符合篩選共 1 趟（含已封存）').waitFor();
+  await list.getByText('已出發 0 趟 · 計畫中 1 趟').waitFor();
+  await page.getByRole('button', { name: '足跡', exact: true }).click();
+  await list.getByRole('heading', { name: /已出發 0 趟/ }).waitFor();
+  await list.getByText('已出發 0 趟 · 計畫中 3 趟').waitFor();
+  pass('The selected year and individual planned trip reconcile with the two status totals');
 }
 
 // Transport-only trips have no day or activity pins. The overview must not

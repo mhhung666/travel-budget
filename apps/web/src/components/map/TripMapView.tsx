@@ -1,5 +1,11 @@
 'use client';
-import { ChevronUp, ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import {
+  ChevronUp,
+  ChevronDown,
+  ChevronRight,
+  PanelRightClose,
+  PanelRightOpen,
+} from 'lucide-react';
 import { queryAccessChanged, queryRequiresLogin } from '@/lib/actionQuery';
 import { MapSignIn } from './MapSignIn';
 import { QueryStatus } from '@/components/common/QueryStatus';
@@ -14,7 +20,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { ArrowLeftRight, Camera, Plane, Plus, Globe2, Images } from 'lucide-react';
 import { placeLabel } from '@/lib/places/labels';
 import { mapYears, mapInYear } from '@/lib/mapYears';
-import { localDateKey, isPlannedTrip } from '@/lib/tripStatus';
+import { useLocalDay } from '@/hooks/useLocalDay';
 import {
   useTripRoute,
   useVisitedPlaces,
@@ -132,7 +138,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
 
   // 行程日地點同時用於足跡、國家與行程日分布。
   // 目的地與行程地點用同一個「今天」判斷計畫中（伺服器收到的也是這個值）。
-  const today = localDateKey();
+  const { day: today } = useLocalDay();
   // A server action queued behind a stalled list would start in the old
   // document during a manual reload. Disabled queries still serve cached data.
   const canLoadLayer = !waitingForTrips && !refreshingTrips;
@@ -219,6 +225,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const {
     past,
     plans,
+    tripGroups,
     countryPins,
     visitedCountries,
     plannedCountries,
@@ -230,7 +237,23 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     (!hasPins(past) && hasPins(plans)) || (!past.trips.length && plans.trips.length)
       ? 'planned'
       : 'footprints';
-  const mode: MapMode = requested ?? defaultMode;
+  const groupFor = (id: string) =>
+    id ? tripGroups.find((group) => group.trips.some((trip) => trip.id === id)) : undefined;
+  const selectedGroup = groupFor(filters.tripId);
+  if (filters.tripId && !selectedGroup && !waitingForTrips && !refreshingTrips) {
+    setFilters({ ...filters, tripId: '' });
+    setSelectedLeg(undefined);
+    setSelectedKeys([]);
+  }
+  // A selected trip follows its actual dates, even if they changed during
+  // a refresh or midnight passed while this view stayed open.
+  const mode: MapMode = !selectedGroup
+    ? (requested ?? defaultMode)
+    : selectedGroup.planned
+      ? 'planned'
+      : requested === 'heat'
+        ? 'heat'
+        : 'footprints';
   const isOverview = mode === 'footprints' || mode === 'planned' || mode === 'heat';
   const showingPlans = mode === 'planned';
   const scope = showingPlans ? plans : past;
@@ -241,7 +264,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   );
   const routeTrip =
     filters.route && isOverview && mode !== 'heat' && !denied
-      ? filteredTrips.find((t) => t.id === filters.tripId)
+      ? selectedGroup?.trips.find((t) => t.id === filters.tripId)
       : undefined;
   const routeRead = useTripRoute(routeTrip?.id ?? '');
   const routeData = routeTrip && !queryAccessChanged(routeRead) ? routeRead.data : undefined;
@@ -489,6 +512,21 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                                   )
                                 )}
                               </button>
+                              {c.returnTrips > 0 && (
+                                <button
+                                  type="button"
+                                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-xs font-medium text-primary hover:bg-muted"
+                                  onClick={() => openPlaces(c.returnKeys)}
+                                >
+                                  <span className="sr-only">
+                                    {regionLabel(c.code, countryNames)}
+                                  </span>
+                                  <span className="ml-8 border-b border-dashed">
+                                    {t('plannedTrips', { count: c.returnTrips })}
+                                  </span>
+                                  <ChevronRight className="size-4 shrink-0" aria-hidden />
+                                </button>
+                              )}
                             </li>
                           ))}
                         </ol>
@@ -611,7 +649,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                 scope={scope}
                 records={model.records}
                 regions={model.regions}
-                allTrips={filteredTrips}
+                tripGroups={tripGroups}
                 names={countryNames}
                 planned={showingPlans}
                 heat={mode === 'heat'}
@@ -640,15 +678,9 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                   setSelectedKeys([]);
                   setHovered(undefined);
                   setFilters(next);
-                  const selectedTrip = filteredTrips.find((trip) => trip.id === next.tripId);
-                  if (selectedTrip && next.tripId !== filters.tripId) {
-                    const planned = isPlannedTrip(selectedTrip.start_date, selectedTrip.end_date);
-                    if (planned !== showingPlans) {
-                      setFiltersOpen(false);
-                    }
-                    if (planned) setRequested('planned');
-                    else if (mode !== 'heat') setRequested('footprints');
-                  } else if (mode !== 'heat') setRequested(mode);
+                  const nextGroup = next.tripId !== filters.tripId && groupFor(next.tripId);
+                  if (nextGroup && nextGroup.planned !== showingPlans) setFiltersOpen(false);
+                  setRequested(mode);
                 }}
                 hovered={hovered}
                 onHover={setHovered}

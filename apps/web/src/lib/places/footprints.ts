@@ -138,6 +138,7 @@ export interface FootprintScope {
   stays: number;
   days: number;
 }
+export type TripGroup = { planned: boolean; trips: TripWithMembers[]; matches: number };
 export function regionLabel(code: string, names: Intl.DisplayNames | null) {
   if (!names || !/^[A-Z]{2}$/.test(code)) return code;
   const raw = names.of(code) ?? code;
@@ -502,6 +503,12 @@ export function footprints(
     );
   const past = forStatus(false),
     plans = forStatus(true);
+  // Keep the selector available across both tabs, but reconcile counts only
+  // against trips that match the current search, region, type and selection.
+  const tripGroups: TripGroup[] = [
+    { planned: false, trips: trips.filter((t) => !planned.has(t.id)), matches: past.trips.length },
+    { planned: true, trips: trips.filter((t) => planned.has(t.id)), matches: plans.trips.length },
+  ];
   const countryPins = all.filter((p) => p.tripIds.length);
   const visitedCountries = new Set(countryPins.filter((p) => !p.planned).map((p) => p.countryCode));
   const plannedCountries = new Set(
@@ -513,9 +520,13 @@ export function footprints(
     .map((code) => {
       const planned = plannedCountries.has(code);
       const pins = (planned ? plans : past).places.filter((p) => p.countryCode === code);
+      // A return plan is selectable, but must not light up the same country twice.
+      const returns = planned ? [] : countryPins.filter((p) => p.planned && p.countryCode === code);
       return {
         code,
         planned,
+        returnKeys: returns.map((pin) => pin.key),
+        returnTrips: new Set(returns.flatMap((pin) => pin.tripIds)).size,
         keys: pins.filter((p) => p.tripIds.length).map((p) => p.key),
         visits: planned ? 0 : pins.reduce((sum, p) => sum + p.weight, 0),
       };
@@ -530,6 +541,7 @@ export function footprints(
   return {
     past,
     plans,
+    tripGroups,
     all,
     countryPins,
     visitedCountries,

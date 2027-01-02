@@ -23,12 +23,12 @@ import {
   tripCounts,
   type FootprintOptions,
   type FootprintScope,
+  type TripGroup,
   type Observation,
   type PlaceFilter,
   type SortPlaces,
 } from '@/lib/places/footprints';
 import { findArea } from '@/lib/places/areaSearch';
-import type { TripWithMembers } from '@/types';
 import { FootprintDetails, kindMessage, TripLink, tripPeriod } from './FootprintDetails';
 import { footprintRows, type FootprintRow } from './footprintRows';
 import { ReviewQueue } from './ReviewQueue';
@@ -51,7 +51,7 @@ interface ListProps {
   scope: FootprintScope;
   records: Observation[];
   regions?: string[];
-  allTrips: TripWithMembers[];
+  tripGroups: TripGroup[];
   names: Intl.DisplayNames | null;
   planned: boolean;
   heat: boolean;
@@ -87,7 +87,7 @@ function Filters({
   filtersOpen: open,
   onFiltersOpenChange: setOpen,
   onFilters,
-  allTrips,
+  tripGroups,
   names,
   records,
   regions,
@@ -100,7 +100,7 @@ function Filters({
   | 'filtersOpen'
   | 'onFiltersOpenChange'
   | 'onFilters'
-  | 'allTrips'
+  | 'tripGroups'
   | 'names'
   | 'records'
   | 'regions'
@@ -117,6 +117,7 @@ function Filters({
   const patch = (change: Partial<RailFilters>) => onFilters({ ...filters, ...change });
   const active = hasFilters(filters) || filters.sort !== 'recent';
   const tripChoice = useRef<HTMLSelectElement>(null);
+  const hasTrips = tripGroups.some((group) => group.trips.length);
   useLayoutEffect(() => {
     if (!filters.route) return;
     const frame = requestAnimationFrame(() => {
@@ -135,11 +136,20 @@ function Filters({
       className={control}
     >
       <option value="">{t(filters.route ? 'routeChooseTrip' : 'allTrips')}</option>
-      {allTrips.map((trip) => (
-        <option key={trip.id} value={trip.id}>
-          {tripPeriod(trip, t('undated'))} · {trip.name}
-        </option>
-      ))}
+      {tripGroups.map(({ planned, trips }) =>
+        trips.length ? (
+          <optgroup
+            key={String(planned)}
+            label={t(planned ? 'plannedTrips' : 'startedTrips', { count: trips.length })}
+          >
+            {trips.map((trip) => (
+              <option key={trip.id} value={trip.id}>
+                {tripPeriod(trip, t('undated'))} · {trip.name}
+              </option>
+            ))}
+          </optgroup>
+        ) : null
+      )}
     </select>
   );
   return (
@@ -157,10 +167,10 @@ function Filters({
           </label>
           {filters.route && (
             <div className="space-y-1.5 pb-2">
-              {allTrips.length > 0 && selectTrip}
+              {hasTrips && selectTrip}
               {!filters.tripId ? (
                 <p role="status" className="text-xs leading-relaxed text-muted-foreground">
-                  {t(!allTrips.length ? 'noRouteTrips' : 'routeHelp')}
+                  {t(!hasTrips ? 'noRouteTrips' : 'routeHelp')}
                 </p>
               ) : (
                 routePanel
@@ -251,7 +261,8 @@ function Filters({
         >
           <span className="min-w-0 truncate">
             {[
-              allTrips.find((trip) => trip.id === filters.tripId)?.name,
+              tripGroups.flatMap((group) => group.trips).find((trip) => trip.id === filters.tripId)
+                ?.name,
               filters.region && regionLabel(filters.region, names),
               filters.filter !== 'all' && t(filterLabels[filters.filter]),
               filters.search.trim(),
@@ -287,7 +298,7 @@ export default function FootprintList(props: ListProps) {
     planned,
     heat,
     year,
-    allTrips,
+    tripGroups,
     selectedKeys,
     onSelect,
     onHover,
@@ -620,7 +631,18 @@ export default function FootprintList(props: ListProps) {
             {filters.filter === 'airports' && <p>{t('airportFilterHint')}</p>}
             <p>{t('placeCountHint')}</p>
             {(!passagesOnly || filters.filter === 'airports') && <p>{t('passageHint')}</p>}
-            <p>{t('tripScope', { count: allTrips.length })}</p>
+            <p>
+              {t(filtered ? 'filteredTripScope' : 'tripScope', {
+                count: tripGroups.reduce((n, group) => n + group.matches, 0),
+              })}
+            </p>
+            <p className="font-medium text-foreground">
+              {tripGroups
+                .map((group) =>
+                  t(group.planned ? 'plannedTrips' : 'startedTrips', { count: group.matches })
+                )
+                .join(' · ')}
+            </p>
             <p>{year === null ? t('tripDatesAll') : t('tripDatesYear', { year })}</p>
           </div>
         </details>
