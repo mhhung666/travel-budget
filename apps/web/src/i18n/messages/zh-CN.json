@@ -2367,7 +2367,9 @@
       "routePick": "搜索机场、车站或地点",
       "routeFallback": "找不到选点时，填写起止地名",
       "routeRailExample": "阳朔站 → 广州南站",
-      "routePair": "请选择两个不同的起止地点，或清除选点后填写起止地名。",
+      "routeMultiple": "每次换乘请另外新增一条活动，这里只填一段起止地点。",
+      "routeOffset": "抵达时间比出发时间早，请选择抵达日期。",
+      "routePair": "请选择两个不同的起止地点，或清除选点后填写起止地名或票券起止地点。",
       "routeInputHint": "每次换乘请分开新增活动，跨日抵达请选择结束日期。",
       "locationPlaceholder": "加上地点（选填）",
       "types": {

@@ -2378,7 +2378,9 @@
       "routePick": "Find an airport, station or place",
       "routeFallback": "If a place is missing, enter both endpoints",
       "routeRailExample": "Yangshuo Station → Guangzhou South",
-      "routePair": "Choose two different places or clear both picks and enter their names.",
+      "routeMultiple": "Enter one leg per activity. Add another activity for each connection.",
+      "routeOffset": "Arrival is earlier than departure. Choose the arrival date.",
+      "routePair": "Choose two different places or clear the picks and enter both stops by name or in the ticket details.",
       "routeInputHint": "Add a separate activity for each connection. Choose the arrival date for overnight trips.",
       "locationPlaceholder": "Add a place (optional)",
       "types": {

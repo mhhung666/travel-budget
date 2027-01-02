@@ -1,3 +1,4 @@
+import type { TicketFields } from '@travel-budget/contracts';
 import type { Location, PlaceType } from '@/types/common/location';
 
 // Towns and villages with their own municipal identity (e.g. Hakuba) are
@@ -38,4 +39,78 @@ export function transportText(text: string, type: string) {
   return parts
     .map((p) => (type === 'flight' && /^[a-zA-Z]{3}$/.test(p) ? p.toUpperCase() : p))
     .join(' → ');
+}
+
+type Ticket = { kind: string; fields: TicketFields };
+export type TransportInput = {
+  type: string;
+  title: string;
+  location?: Location | null;
+  fromLocation?: Location | null;
+  locationName?: string;
+  ticketDetails?: Ticket | null;
+  time?: string | null;
+  endTime?: string | null;
+  endDayOffset?: number | null;
+};
+
+export function ticketEnds(mode: 'flight' | 'ground_transport', ticket?: Ticket | null) {
+  const f = ticket?.fields;
+  if (mode === 'flight' && ticket?.kind === 'flight')
+    return [f?.from || f?.fromCity, f?.to || f?.toCity];
+  if (mode === 'ground_transport') {
+    if (ticket?.kind === 'rail') return [f?.fromStation, f?.toStation];
+    if (ticket?.kind === 'car') return [f?.pickup, f?.dropoff];
+  }
+  return [];
+}
+
+function samePick(a?: Location | null, b?: Location | null) {
+  return (!a && !b) || a === b || sameEndpoint(a, b);
+}
+
+// Keep existing incomplete data editable. New legs, route changes and
+// newly ambiguous end times must be fixed at the point of entry.
+export function transportProblem(
+  a: TransportInput,
+  old?: TransportInput
+): 'endpoints' | 'multiple' | 'offset' | undefined {
+  if (!isLegType(a.type) || a === old) return;
+  if (
+    a.time &&
+    a.endTime &&
+    a.endTime < a.time &&
+    a.endDayOffset == null &&
+    (!old ||
+      a.type !== old.type ||
+      old.time !== a.time ||
+      old.endTime !== a.endTime ||
+      old.endDayOffset != null)
+  )
+    return 'offset';
+  if (a.title !== old?.title && legParts(a.title).length > 2) return 'multiple';
+  const text = a.locationName?.trim() ?? '';
+  const ends = ticketEnds(a.type, a.ticketDetails);
+  if (
+    old &&
+    a.type === old.type &&
+    samePick(a.fromLocation, old.fromLocation) &&
+    samePick(a.location, old.location) &&
+    text === (old.locationName?.trim() ?? '')
+  ) {
+    const previous = ticketEnds(a.type, old.ticketDetails);
+    if (previous[0] === ends[0] && previous[1] === ends[1]) return;
+  }
+  if (a.fromLocation || a.location) {
+    if (a.fromLocation && a.location && !text && !sameEndpoint(a.fromLocation, a.location)) return;
+    return 'endpoints';
+  }
+  const parts = text ? legParts(text) : ends;
+  if (parts.length > 2) return 'multiple';
+  if (
+    !parts[0]?.trim() ||
+    !parts[1]?.trim() ||
+    parts[0].trim().toLowerCase() === parts[1].trim().toLowerCase()
+  )
+    return 'endpoints';
 }

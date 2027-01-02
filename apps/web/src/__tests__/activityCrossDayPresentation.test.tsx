@@ -435,3 +435,39 @@ it('keeps invalid custom input blocked through a date refresh and requires it to
   expect(screen.getByLabelText('End day number')).toHaveValue(3);
   expect(screen.getByRole('button', { name: 'save' })).toBeEnabled();
 });
+
+it('blocks a partial or multi-leg route and saves a normalized single pair with its overnight date', async () => {
+  const submit = vi.fn();
+  const close = vi.fn();
+  render(
+    <ActivityFormDialog
+      open
+      onClose={close}
+      onSubmit={submit}
+      tripId={day.trip_id}
+      dayNumber={2}
+      activity={{ ...activity, location_name: 'TPE → HKG' }}
+    />
+  );
+  const save = screen.getByRole('button', { name: 'save' });
+  const field = screen.getByLabelText('routeFallback');
+  expect(save).toBeEnabled();
+  fireEvent.change(field, { target: { value: 'TPE' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('routePair');
+  expect(save).toBeDisabled();
+  fireEvent.change(field, { target: { value: 'TPE-HKG-CTU' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('routeMultiple');
+  expect(save).toBeDisabled();
+  fireEvent.change(field, { target: { value: 'tpe-ngo' } });
+  await chooseEnd(en.itinerary.timing.unconfirmed);
+  expect(screen.getByText('routeOffset')).toBeInTheDocument();
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: en.itinerary.timing.suggestNextDay }));
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await waitFor(() => expect(close).toHaveBeenCalledWith('saved'));
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({ location_name: 'TPE → NGO', end_day_offset: 1 })
+  );
+  expect(submit.mock.calls[0][0]).not.toHaveProperty('savedLeg');
+});

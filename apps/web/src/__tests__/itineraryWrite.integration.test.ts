@@ -1024,6 +1024,94 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
     expect(await edit(2, null)).toMatchObject({ success: true });
     expect((await days.findOne({ trip }))!.location).toBeNull();
   });
+  it('validates new transport endpoints, dates and one leg per activity on single, batch and native writes', async () => {
+    const day = await addDay();
+    const web = {
+      title: 'Flight',
+      type: 'flight' as const,
+      time: '23:00',
+      end_time: '01:00',
+      end_day_offset: 1,
+      location: null,
+      location_name: 'tpe-hkg',
+      note: '',
+      confirmation_code: '',
+    };
+    const rejected = { success: false, code: 'VALIDATION_ERROR' };
+    for (const patch of [
+      { location_name: '' },
+      { location_name: 'TPE' },
+      { location_name: 'tpe-tpe' },
+      { location_name: 'TPE-HKG-CTU' },
+      { title: 'TPE → HKG → CTU' },
+      { end_day_offset: null },
+    ]) {
+      expect(
+        await mutateItineraryActivity(trip.toString(), day.dayId, {
+          operation: 'add',
+          activity: { ...web, ...patch },
+        })
+      ).toMatchObject(rejected);
+    }
+    expect(
+      await updateItineraryDay(trip.toString(), day.dayId, {
+        expected_revision: 0,
+        activities: [
+          { ...web, id: null },
+          { ...web, id: null, location_name: '站名' },
+        ],
+      })
+    ).toMatchObject(rejected);
+    expect(
+      await write({
+        operation: 'activity.create',
+        client_request_id: randomUUID(),
+        dayId: day.dayId,
+        activity: { ...activity, type: 'flight', locationName: 'TPE → HKG → CTU' },
+      })
+    ).toMatchObject({ status: 'rejected', code: 'VALIDATION_ERROR' });
+    expect((await context()).days[0].activities).toHaveLength(0);
+    expect(
+      await mutateItineraryActivity(trip.toString(), day.dayId, {
+        operation: 'add',
+        activity: web,
+      })
+    ).toMatchObject({ success: true });
+    expect((await context()).days[0].activities[0]).toMatchObject({
+      locationName: 'TPE → HKG',
+      endDayOffset: 1,
+    });
+    expect(
+      await mutateItineraryActivity(trip.toString(), day.dayId, {
+        operation: 'add',
+        activity: {
+          ...web,
+          location_name: '',
+          ticket_details: { kind: 'flight', fields: { from: 'TPE', to: 'HKG' } },
+        },
+      })
+    ).toMatchObject({ success: true });
+    expect((await context()).days[0].activities[1].locationName).toBe('');
+  });
+  it('keeps incomplete older flights editable without accepting a new single-ended route', async () => {
+    const day = await addDay();
+    const a = await addActivity(day.dayId);
+    await mongoose.connection
+      .db!.collection('itinerarydays')
+      .updateOne({ trip }, { $set: { 'activities.0.type': 'flight' } });
+    const edit = (rev: number, locationName: string) =>
+      write({
+        operation: 'activity.update',
+        client_request_id: randomUUID(),
+        dayId: day.dayId,
+        activityId: a.activityId,
+        expected_activity_revision: rev,
+        activity: { ...activity, type: 'flight', note: 'new note', locationName },
+      });
+    expect(await edit(0, activity.locationName)).toMatchObject({ status: 'committed' });
+    expect(await edit(1, 'TPE')).toMatchObject({ status: 'rejected', code: 'VALIDATION_ERROR' });
+    expect(await edit(1, 'tpe-hkg')).toMatchObject({ status: 'committed' });
+  });
   it('persists two member transport picks, preserves them on a native note edit and clears stale origins on a changed destination', async () => {
     const day = await addDay();
     const from_location = pickerFields(catalogueLocation('jp:20485')!);
@@ -1056,7 +1144,7 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
     });
     expect(toDayDto(await stored(), false).activities[0]).not.toHaveProperty('from_location');
     expect((await context()).days[0].activities[0]).not.toHaveProperty('from_location');
-    const rename = (revision: number, target: typeof location) =>
+    const rename = (revision: number, target: typeof location | null, locationName = '') =>
       write({
         operation: 'activity.update',
         client_request_id: randomUUID(),
@@ -1069,12 +1157,17 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
           title: 'Ride',
           note: 'changed',
           location: target,
-          locationName: '',
+          locationName,
         },
       });
     expect(await rename(0, location)).toMatchObject({ status: 'committed' });
     expect((await stored()).activities![0].fromLocation?.place?.id).toBe('jp:20485');
-    expect(await rename(1, from_location)).toMatchObject({ status: 'committed' });
+    expect(await rename(1, from_location)).toMatchObject({
+      status: 'rejected',
+      code: 'VALIDATION_ERROR',
+    });
+    expect((await stored()).activities![0].fromLocation?.place?.id).toBe('jp:20485');
+    expect(await rename(1, null, '大町 → 白馬')).toMatchObject({ status: 'committed' });
     expect((await stored()).activities![0].fromLocation).toBeUndefined();
   });
   it('preserves ticket details through older native edits and Web reordering until explicitly cleared', async () => {
@@ -1087,7 +1180,7 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       time: '09:00',
       end_time: '10:00',
       location: null,
-      location_name: '',
+      location_name: 'Terminal 1 → Terminal 2',
       note: '',
       confirmation_code: 'PRIVATE-PNR',
     };
@@ -1167,7 +1260,7 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       time: '09:00',
       end_time: '10:00',
       location: null,
-      location_name: '',
+      location_name: 'TPE → HKG',
       confirmation_code: '',
       note: '',
     };
@@ -1227,7 +1320,7 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       time: '22:25',
       end_time: '00:20',
       location: null,
-      location_name: '',
+      location_name: 'HKG → TPE',
       note: '',
       confirmation_code: '',
     };
@@ -1250,9 +1343,9 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
         await updateItineraryDay(trip.toString(), day.dayId, {
           expected_revision: ctx.days[0].revision,
           activities: [
-            { ...webActivity, id: b.activityId! },
+            { ...webActivity, time: '00:05', id: b.activityId! },
             { ...webActivity, id: a.activityId! },
-            { ...webActivity, id: null },
+            { ...webActivity, time: '00:05', id: null },
           ],
         })
       ).success

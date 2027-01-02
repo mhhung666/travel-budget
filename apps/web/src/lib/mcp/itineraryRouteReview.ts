@@ -1,12 +1,6 @@
 import { dayNumberForDate } from '@/lib/itineraryDayTarget';
 import { itineraryRoute, type RouteDay } from '@/lib/places/itineraryRoute';
-import {
-  isLegType,
-  legParts,
-  primaryArea,
-  sameEndpoint,
-  transportText,
-} from '@/lib/places/transport';
+import { isLegType, primaryArea, transportProblem, transportText } from '@/lib/places/transport';
 import type { RouteIssue } from '@/lib/places/routeTypes';
 import type { Location } from '@/types/common/location';
 import type { CalendarDay, DayProposal } from './itineraryProposal';
@@ -68,40 +62,6 @@ export function proposedRoutes(
   });
 }
 
-function legError(a: Movement, old?: Movement): RouteIssue['kind'] | undefined {
-  if (!isLegType(a.type) || a === old) return;
-  if (
-    a.time &&
-    a.endTime &&
-    a.endTime < a.time &&
-    a.endDayOffset == null &&
-    (!old || old.time !== a.time || old.endTime !== a.endTime || old.endDayOffset != null)
-  )
-    return 'offset';
-  if (a.title !== old?.title && legParts(a.title).length > 2) return 'multiple';
-  // A legacy one-pin activity can still receive a note, ticket or new time.
-  if (
-    old &&
-    a.type === old.type &&
-    a.fromLocation === old.fromLocation &&
-    a.location === old.location &&
-    a.locationName === old.locationName
-  )
-    return;
-  if (a.fromLocation && a.location && !sameEndpoint(a.fromLocation, a.location)) return;
-  const parts = legParts(a.locationName ?? '');
-  if (parts.length > 2) return 'multiple';
-  if (
-    a.location ||
-    a.fromLocation ||
-    parts.length !== 2 ||
-    !parts[0] ||
-    !parts[1] ||
-    parts[0].toLowerCase() === parts[1].toLowerCase()
-  )
-    return 'endpoints';
-}
-
 // Only new assignments and new/changed transport fields can block a write.
 // Warnings about surrounding days are computed from the post-edit route.
 // The public MCP response never receives these labels or activity titles.
@@ -126,7 +86,7 @@ export function reviewRoutes(calendar: CalendarDay[], changes: Change[], include
       if (!isLegType(a.type)) continue;
       const previous = a._id ? old.get(a._id.toString()) : undefined;
       if (a !== previous && a.endDayOffset) owners.set(day + a.endDayOffset, day);
-      const kind = legError(a, previous);
+      const kind = transportProblem(a, previous);
       if (kind) {
         row.routeError ??= 'TRANSPORT_DETAILS_REQUIRED';
         extra.push({ kind, day, title: a.title });

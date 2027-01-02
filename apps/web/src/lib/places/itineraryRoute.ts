@@ -1,5 +1,5 @@
 import type { LeanActivity, LeanDay } from '../itineraryRead';
-import { isLegType, primaryArea, legParts } from './transport';
+import { isLegType, primaryArea, legParts, ticketEnds } from './transport';
 import type { PlaceRef } from '@/types/common/location';
 import { sortActivities } from '../itineraryActivities';
 import { pickedRoutePoint, routeLookup, sameArea } from './routePoints';
@@ -88,21 +88,14 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
   const destination = pickedRoutePoint(a.location);
   const ticket = a.ticketDetails;
   const flight = mode === 'flight';
-  const pair =
-    flight && ticket?.kind === 'flight'
-      ? [ticket.fields?.from, ticket.fields?.to]
-      : !flight && ticket?.kind === 'rail'
-        ? [ticket.fields?.fromStation, ticket.fields?.toStation]
-        : !flight && ticket?.kind === 'car'
-          ? [ticket.fields?.pickup, ticket.fields?.dropoff]
-          : [];
-  const flightCities =
-    flight && ticket?.kind === 'flight' ? [ticket.fields?.fromCity, ticket.fields?.toCity] : [];
+  const pair = ticketEnds(mode, ticket);
+  const airportCodes =
+    flight && ticket?.kind === 'flight' ? [ticket.fields?.from, ticket.fields?.to] : [];
   const parts = [a.locationName, a.title].filter((s): s is string => !!s).map(legParts);
   if (parts.some((p) => p.length > 2)) return { kind: 'multiple' } as const;
   const text = parts.find((p) => p.length === 2);
   const lookup = (index: number, country?: string) => {
-    const s = pair[index] || flightCities[index],
+    const s = pair[index],
       t = text?.[index];
     return {
       ticket: s ? find(s, flight, country) : undefined,
@@ -134,7 +127,8 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
     clashes(end, to) ||
     clashes(from, fromText) ||
     clashes(to, toText) ||
-    (flight && ((pair[0] && !start) || (pair[1] && !end)))
+    (airportCodes[0] && !start) ||
+    (airportCodes[1] && !end)
   )
     return { kind: 'conflict' } as const;
   if (!from || !to || from.id === to.id || (from.lat === to.lat && from.lon === to.lon))

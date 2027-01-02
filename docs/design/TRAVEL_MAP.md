@@ -29,7 +29,7 @@ Web 會員地圖在每個地點、省份及國家各自按旅行計趟。同一�
 - 先按出發日、時間和活動順序排列每一段航班與地面交通。同一天的轉乘和沒有每日地區的站點也保留。弧線代表航班，直線代表地面交通，兩者僅示意方向，不計入飛行里程。空間不足時保留箭頭，點線或箭頭可從移動清單查看日期、班次、起訖與時間。點清單也能定位路段。
 - 方形標記表示每日停留地。只有每日地區時改顯示「停留順序」，不推測交通方式或畫連線。缺少起訖、兩天間缺交通或抵達地與停留地不符時，列出待補的行程日與區間。篩選隱藏的路段不會被重新連接或誤報為缺漏。
 
-交通活動每次轉乘分開建立。Web 可分別選出發地和抵達地，跨夜時選結束日期。找不到選點時可填兩個機場代碼或站名，例如「TPE → HKG」。只有既有的單一活動圖釘時，不會把它當作已知的起點或終點。新增的出發地只提供給已授權的會員，公開分享和行動版回應不包含這個欄位。
+交通活動每次轉乘分開建立。新增或更改起訖時，Web 可分別選出發地和抵達地，也可使用完整的票券起訖。找不到選點時可在 Web 或行動版填兩個機場代碼或站名，例如「TPE → HKG」。抵達時間較早時須確認結束日期，跨夜選隔天，時差造成的同日抵達可選當天。舊資料只改備註時不必重填。只有既有的單一活動圖釘時，不會把它當作已知的起點或終點。新增的出發地只提供給已授權的會員，公開分享和行動版回應不包含這個欄位。
 
 機場採既有 IATA 目錄。舊票券的明確站名可對到內建站點，城市名稱只提供概略位置。地面交通遇到跨國同名地時，以另一端已辨識的國家核對，當地只有一個相符地點才採用。例如「大町 → 白馬」可辨識為白馬村，兩端都不明確時保留待補。站點座標參考各站資料頁，包含高鐵[臺中](https://en.wikipedia.org/wiki/Taichung_HSR_station)與[桃園](https://en.wikipedia.org/wiki/Taoyuan_HSR_station)、[香港西九龍](https://en.wikipedia.org/wiki/Hong_Kong_West_Kowloon_railway_station)、[深圳北](https://en.wikipedia.org/wiki/Shenzhen_North_railway_station)、[陽朔](https://zh.wikipedia.org/wiki/阳朔站)、[廣州南](https://en.wikipedia.org/wiki/Guangzhou_South_railway_station)、[珠海](https://en.wikipedia.org/wiki/Zhuhai_railway_station)、[名古屋](https://en.wikipedia.org/wiki/Nagoya_Station)、[信濃大町](https://en.wikipedia.org/wiki/Shinano-%C5%8Cmachi_Station)、[白馬](https://en.wikipedia.org/wiki/Hakuba_Station)與[松本](https://en.wikipedia.org/wiki/Matsumoto_Station)。讀取路線時不傳送行程或查詢外部服務。
 

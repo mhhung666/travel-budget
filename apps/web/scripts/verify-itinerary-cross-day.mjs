@@ -62,7 +62,7 @@ export async function verifyItineraryCrossDay({ db, request, owner, member }) {
     time: '22:25',
     endTime: '00:20',
     location: null,
-    locationName: 'Airport',
+    locationName: 'TPE → HKG',
     note: '',
     confirmationCode: 'PRIVATE',
   };
@@ -72,7 +72,7 @@ export async function verifyItineraryCrossDay({ db, request, owner, member }) {
       operation: 'activity.create',
       client_request_id: randomUUID(),
       dayId: String(day),
-      activity,
+      activity: { ...activity, endTime: null },
     };
     const created = await write(legacy);
     assert.equal(created.status, 'committed');

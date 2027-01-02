@@ -10,7 +10,7 @@ import type { ActivityType } from '@/types';
 import { sortActivities } from '@/lib/itineraryActivities';
 import LocationAutocomplete from '@/components/location/LocationAutocomplete';
 import { isLegType } from '@/lib/places/transport';
-import { incompletePair, makeEmptyActivity, type ActivityDraft } from '@/lib/activityDraft';
+import { draftTransportProblem, makeEmptyActivity, type ActivityDraft } from '@/lib/activityDraft';
 export {
   makeEmptyActivity,
   dayActivitiesToDrafts,
@@ -66,6 +66,7 @@ export function ActivityCard({
   const id = useId();
   const travel = useTranslations('travelTime');
   const leg = isLegType(activity.type);
+  const routeProblem = draftTransportProblem(activity);
   const minutes = activity.travelMinutes ?? '';
   const mode = activity.travelMode ?? 'other';
   const duration = parseTravelTime(minutes, mode);
@@ -133,9 +134,15 @@ export function ActivityCard({
           label={t(leg ? 'routeTo' : 'locationLabel')}
           placeholder={t(leg ? 'routePick' : 'locationPlaceholder')}
         />
-        {incompletePair(activity) && (
+        {routeProblem && (
           <p role="alert" className="text-sm text-destructive-text">
-            {t('routePair')}
+            {t(
+              routeProblem === 'multiple'
+                ? 'routeMultiple'
+                : routeProblem === 'offset'
+                  ? 'routeOffset'
+                  : 'routePair'
+            )}
           </p>
         )}
         {leg && !activity.location && !activity.fromLocation && (

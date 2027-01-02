@@ -1,4 +1,9 @@
-import { isLegType, sameEndpoint } from './places/transport';
+import {
+  isLegType,
+  transportProblem,
+  transportText,
+  type TransportInput,
+} from './places/transport';
 import { pickerFields } from '@/lib/places/labels';
 import {
   parseTravelTime,
@@ -23,6 +28,7 @@ export interface ActivityDraft {
   endDayOffset: number | null;
   title: string;
   type: ActivityType;
+  savedLeg?: TransportInput;
   fromLocation?: LocationOption | null;
   location: LocationOption | null;
   locationName: string;
@@ -33,11 +39,8 @@ export interface ActivityDraft {
   attachments: ExpenseAttachment[];
 }
 
-export function incompletePair(d: ActivityDraft) {
-  if (!isLegType(d.type)) return false;
-  if (d.fromLocation) return !d.location || sameEndpoint(d.fromLocation, d.location);
-  // Existing one-pin activities predate paired picks. Keep them editable.
-  return !!d.location && (!d.id || d.fromLocation !== undefined);
+export function draftTransportProblem(d: ActivityDraft) {
+  return transportProblem(d, d.savedLeg);
 }
 
 function uid(): string {
@@ -65,26 +68,54 @@ export function makeEmptyActivity(): ActivityDraft {
 
 /** 把已儲存的活動 DTO 轉成編輯器草稿（開啟對話框時用）。 */
 export function dayActivitiesToDrafts(activities: Activity[]): ActivityDraft[] {
-  return activities.map((a) => ({
-    key: a.id || uid(),
-    id: a.id,
-    time: a.time ?? '',
-    endTime: a.end_time ?? '',
-    travelMinutes: a.travel_time ? String(a.travel_time.minutes) : '',
-    travelMode: a.travel_time?.mode ?? 'other',
-    endDayOffset: a.end_day_offset ?? null,
-    title: a.title,
-    type: a.type,
-    ...(a.from_location && { fromLocation: a.from_location }),
-    location: a.location ?? null,
-    locationName: a.location_name ?? '',
-    note: a.note ?? '',
-    confirmationCode: a.confirmation_code ?? '',
-    ...(a.ticket_details && {
-      ticketDetails: { kind: a.ticket_details.kind, fields: a.ticket_details.fields },
-    }),
-    attachments: a.attachments ?? [],
-  }));
+  return activities.map((a) => {
+    const draft: ActivityDraft = {
+      key: a.id || uid(),
+      id: a.id,
+      time: a.time ?? '',
+      endTime: a.end_time ?? '',
+      travelMinutes: a.travel_time ? String(a.travel_time.minutes) : '',
+      travelMode: a.travel_time?.mode ?? 'other',
+      endDayOffset: a.end_day_offset ?? null,
+      title: a.title,
+      type: a.type,
+      ...(a.from_location && { fromLocation: a.from_location }),
+      location: a.location ?? null,
+      locationName: a.location_name ?? '',
+      note: a.note ?? '',
+      confirmationCode: a.confirmation_code ?? '',
+      ...(a.ticket_details && {
+        ticketDetails: { kind: a.ticket_details.kind, fields: a.ticket_details.fields },
+      }),
+      attachments: a.attachments ?? [],
+    };
+    if (!isLegType(a.type)) return draft;
+    const {
+      type,
+      title,
+      location,
+      fromLocation,
+      locationName,
+      time,
+      endTime,
+      endDayOffset,
+      ticketDetails,
+    } = draft;
+    return {
+      ...draft,
+      savedLeg: {
+        type,
+        title,
+        location,
+        fromLocation,
+        locationName,
+        time,
+        endTime,
+        endDayOffset,
+        ticketDetails,
+      },
+    };
+  });
 }
 
 /** 把草稿轉成送往 action 的 payload；丟掉沒填標題的空白列、修剪文字。 */
@@ -105,7 +136,7 @@ export function draftsToPayload(drafts: ActivityDraft[]): ActivityPayload[] {
         from_location: d.fromLocation ? pickerFields(d.fromLocation) : null,
       }),
       location: d.location ? pickerFields(d.location) : null,
-      location_name: d.locationName.trim(),
+      location_name: transportText(d.locationName.trim(), d.type),
       note: d.note.trim(),
       confirmation_code: d.confirmationCode.trim(),
       ...(d.ticketDetails !== undefined && {

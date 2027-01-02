@@ -1,4 +1,4 @@
-import { isLegType, primaryArea, sameEndpoint, transportText } from './places/transport';
+import { isLegType, primaryArea, transportProblem, transportText } from './places/transport';
 import { resolveLocation, unchangedPick } from './places/resolve';
 import { unlinkActivityExpenses } from '@/lib/activityExpenses';
 import {
@@ -46,6 +46,14 @@ import { manualTicket } from './ticketDetails';
 import { resolveItineraryAttachments, type AttachmentDoc } from '@/lib/itineraryAttachments';
 
 import type { ItineraryWriteContext } from './itineraryDayUpdate';
+
+// Read the prior route alongside revision and attachment information so
+// all Web and native write paths can distinguish a note from a route edit.
+const activitySnapshot = [
+  'updatedAt revision activities._id activities.revision activities.attachments activities.travelTime',
+  'activities.location activities.fromLocation activities.locationName activities.title activities.type',
+  'activities.time activities.endTime activities.endDayOffset activities.ticketDetails',
+].join(' ');
 
 async function cleanupAfterWrite(keys: string[], context?: ItineraryWriteContext) {
   if (context) context.cleanupKeys.push(...keys);
@@ -98,9 +106,24 @@ async function buildActivitiesStorage(
           ? saved?.fromLocation
           : undefined
         : resolveLocation(a.from_location, saved?.fromLocation);
+    const endDayOffset =
+      a.end_day_offset === undefined ? (saved?.endDayOffset ?? null) : a.end_day_offset;
+    if (fromLocation && (!location?.place || !fromLocation.place)) return null;
     if (
-      fromLocation &&
-      (!location?.place || !fromLocation.place || sameEndpoint(fromLocation, location))
+      transportProblem(
+        {
+          type: a.type,
+          title: a.title,
+          time: a.time,
+          endTime: a.end_time,
+          endDayOffset,
+          location,
+          fromLocation,
+          locationName: a.location_name,
+          ticketDetails: details,
+        },
+        saved
+      )
     )
       return null;
     storage.push({
@@ -109,10 +132,7 @@ async function buildActivitiesStorage(
       ...(a.id ? { _id: a.id } : {}),
       time: a.time ?? null,
       endTime: a.end_time ?? null,
-      endDayOffset:
-        a.end_day_offset !== undefined
-          ? a.end_day_offset
-          : ((a.id ? existingById.get(a.id)?.endDayOffset : null) ?? null),
+      endDayOffset,
       title: a.title,
       type: a.type,
       ...(fromLocation && { fromLocation }),
@@ -252,9 +272,7 @@ export async function updateItineraryDayForActor(
     }
     const validated = parsed.data;
     const currentDayQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
-      .select(
-        'location activities.location activities.fromLocation activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision dayNumber'
-      )
+      .select('location dayNumber ' + activitySnapshot)
       .lean<{
         activities?: LeanActivity[];
         location?: Location | null;
@@ -462,9 +480,7 @@ export async function mutateItineraryActivityForActor(
     }
     const data = parsed.data;
     const currentQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
-      .select(
-        'activities.location activities.fromLocation activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision'
-      )
+      .select(activitySnapshot)
       .lean<{ activities?: LeanActivity[]; updatedAt: Date; revision: number } | null>();
     const current = await (context ? currentQuery.setOptions(context.options()) : currentQuery);
     if (!current) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
