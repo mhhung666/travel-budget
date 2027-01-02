@@ -724,6 +724,24 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     await dismissed.waitFor();
     assert.equal(await ignore.count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    // A fresh context has only the same login and locale, with no shared
+    // React Query or IndexedDB cache to hide an unsuccessful server write.
+    const desktop = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    try {
+      await desktop.context().addCookies(await page.context().cookies(origin));
+      await desktop.goto(origin + '/map');
+      const rail = desktop.locator('#map-list');
+      await rail.getByText('93 筆行程日').waitFor();
+      await desktop.getByRole('button', { name: '地圖圖層' }).click();
+      await desktop.getByRole('menuitem', { name: /每日路線/ }).click();
+      await rail.getByLabel('篩選旅行', { exact: true }).selectOption({ label: '2026 · 華南之旅' });
+      await rail.getByText('已略過 1 筆').click();
+      await rail.getByRole('button', { name: /恢復提示.*陽朔縣.*氹仔/ }).waitFor();
+      assert.equal(await rail.getByRole('button', { name: /不需補.*陽朔縣.*氹仔/ }).count(), 0);
+      await checkAccessibility(desktop, 'Saved route reminders', '#map-list');
+    } finally {
+      await desktop.close();
+    }
     await trip.selectOption({ label: '2026 · 泰國自由行' });
     await list.getByText('第 4 天 · 素萬那普國際機場 (BKK)', { exact: true }).waitFor();
     await list.getByText('停留順序', { exact: true }).waitFor();
@@ -735,7 +753,7 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     await list.getByRole('button', { name: /恢復提示.*陽朔縣.*氹仔/ }).tap();
     await ignore.waitFor();
     await dismissed.waitFor({ state: 'detached' });
-    pass('A member can dismiss, review and restore a single missing connection on a narrow map');
+    pass('A member can dismiss a connection on mobile, review it on desktop and restore it');
     await button('地圖圖層').tap();
     await menu(/城市熱點圖/).tap();
     await list.getByText(/熱力只計/).waitFor();
