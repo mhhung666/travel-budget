@@ -165,7 +165,7 @@ export default function LocationAutocomplete({
           </PopoverTrigger>
           <PopoverContent
             align="start"
-            aria-label={label || t('searchPlaceholder')}
+            aria-label={label || t('searchLocation')}
             onOpenAutoFocus={(event) => {
               if (!dayArea) return;
               event.preventDefault();
@@ -199,8 +199,8 @@ export default function LocationAutocomplete({
                 ref={queryInput}
                 autoComplete="off"
                 enterKeyHint="search"
-                aria-label={t('searchPlaceholder')}
-                placeholder={t('searchPlaceholder')}
+                aria-label={t('searchLocation')}
+                placeholder={t(dayArea ? 'areaExample' : 'searchPlaceholder')}
                 value={query}
                 maxLength={160}
                 onKeyDown={onKeyDown}
@@ -209,14 +209,19 @@ export default function LocationAutocomplete({
                   setQuery(e.target.value);
                 }}
               />
+              {!catalogue && (
+                <Label htmlFor={fieldId + '-city'} className="text-xs">
+                  {t('cityFilter')}
+                </Label>
+              )}
               <div className="flex min-w-0 flex-wrap gap-2">
                 {!catalogue && (
                   <Input
                     className="min-w-0 flex-1 basis-24"
                     autoComplete="off"
                     enterKeyHint="search"
-                    aria-label={t('cityFilter')}
-                    placeholder={t('cityFilter')}
+                    id={fieldId + '-city'}
+                    placeholder={t('cityExample')}
                     value={city}
                     maxLength={80}
                     onKeyDown={onKeyDown}

@@ -244,7 +244,8 @@ async function verifyDayDirectory({ db, page, origin, pass }) {
   await edit();
   await field.tap();
   const directory = page.getByRole('button', { name: '地區目錄' });
-  const input = page.getByRole('textbox', { name: '搜尋地點...' });
+  const input = page.getByRole('textbox', { name: '搜尋地點', exact: true });
+  assert.equal(await input.getAttribute('placeholder'), '例如 大阪市、白馬村');
   assert.equal(await directory.getAttribute('aria-pressed'), 'true');
   await input.fill('灣仔');
   await input.press('Enter');
@@ -933,6 +934,7 @@ async function verifyTripCardPlaces({ db, page, origin, pass }) {
     }
   }
   const search = page.getByRole('searchbox', { name: '搜尋旅行或目的地' });
+  assert.equal(await search.getAttribute('placeholder'), '例如 大阪');
   for (const term of ['台南', 'Tainan']) {
     await search.fill(term);
     await cards[1].waitFor({ state: 'detached' });
@@ -964,6 +966,10 @@ async function verifyTripCardPlaces({ db, page, origin, pass }) {
   await page.getByLabel('選擇年份').selectOption('2031');
   await list.getByRole('heading', { name: /計畫中 1 趟/ }).waitFor();
   const hk = list.locator('button[data-place]').filter({ hasText: '香港' });
+  assert.equal(
+    await list.getByRole('searchbox', { name: '搜尋地點、區縣或旅行' }).getAttribute('placeholder'),
+    '例如 香港、HKG'
+  );
   await hk.waitFor();
   assert.match(await hk.innerText(), /🇭🇰.*香港.*富豪機場酒店.*1 趟/s);
   assert.doesNotMatch(await list.innerText(), /🇨🇳|中國/);
@@ -1351,7 +1357,12 @@ async function verifyTransportForm({ db, page, origin, pass }) {
     [to, 'KIX', 'KIX'],
   ]) {
     await field.tap();
-    const input = page.getByRole('textbox', { name: /^搜尋地點/ });
+    const input = page.getByRole('textbox', { name: '搜尋地點', exact: true });
+    assert.equal(await input.getAttribute('placeholder'), '例如 香港機場、HKG');
+    assert.equal(
+      await page.getByLabel('限定城市（選填）').getAttribute('placeholder'),
+      '例如 香港'
+    );
     await input.fill(query);
     await input.press('Enter');
     await page.getByText(/內建機場目錄/).waitFor();

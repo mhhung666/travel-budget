@@ -1,3 +1,5 @@
+import { matchingAirportCodes } from './places/airportNames';
+
 /** 機場選擇器搜尋需要的欄位（與 useAirports 目錄的 AirportEntry 相容）。 */
 export interface SearchableAirport {
   iata: string;
@@ -19,8 +21,9 @@ export function searchAirports<T extends SearchableAirport>(
   if (!q) return [];
 
   const ranked: Array<{ airport: T; rank: number }> = [];
+  const localized = matchingAirportCodes(query);
   for (const airport of airports) {
-    const rank = matchRank(airport, q);
+    const rank = localized.has(airport.iata) ? 0 : matchRank(airport, q);
     if (rank !== null) ranked.push({ airport, rank });
   }
   return ranked

@@ -31,6 +31,31 @@ export function namedAirport(name: string) {
   return byName.get(key.replace(terminal, '')) ?? undefined;
 }
 
+// Osaka without an airfield qualifier must never resolve to a single
+// endpoint. Only a picker can present both options for the user to choose.
+export function airportChoices(query: string) {
+  const exact = namedAirport(query);
+  if (exact) return [exact];
+  if (['大阪機場', '大阪空港', 'osakaairport'].includes(placeSearchKey(query)))
+    return [namedAirport('KIX')!, namedAirport('ITM')!];
+}
+
+/** Localized names supplement the English flight log directory. Partial
+ * terms are for interactive filtering only, never for resolving a pick. */
+export function matchingAirportCodes(query: string) {
+  const key = placeSearchKey(query);
+  const ports =
+    airportChoices(query) ??
+    (/\p{Script=Han}/u.test(key)
+      ? airportLandmarks.filter((port) =>
+          [...Object.values(port.names), ...port.aliases].some((name) =>
+            placeSearchKey(name).includes(key)
+          )
+        )
+      : []);
+  return new Set(ports.map((p) => p.id.slice(5)));
+}
+
 export function matchesAirport(id: string, query: string) {
   return (
     id.startsWith('iata:') &&

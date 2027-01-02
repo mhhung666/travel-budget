@@ -189,7 +189,7 @@ function Filters({
             className={cn(control, 'pl-9 text-base placeholder:text-muted-foreground lg:text-sm')}
             type="search"
             aria-label={t('searchPlaces')}
-            placeholder={t('searchPlaces')}
+            placeholder={t('searchPlacesExample')}
             value={filters.search}
             onChange={(event) => patch({ search: event.target.value })}
           />

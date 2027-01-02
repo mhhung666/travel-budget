@@ -13,6 +13,20 @@ const catalog: SearchableAirport[] = [
 const codes = (list: SearchableAirport[]) => list.map((a) => a.iata);
 
 describe('searchAirports', () => {
+  it('finds localized airports in the English collection, keeping both Osaka choices distinct', () => {
+    const airports = [
+      { iata: 'HKG', city: 'Hong Kong', name: 'Hong Kong International Airport' },
+      { iata: 'KIX', city: 'Osaka', name: 'Kansai International Airport' },
+      { iata: 'ITM', city: 'Osaka', name: 'Osaka International Airport' },
+    ];
+    for (const q of ['香港', '香港機場', '香港国际机场', '香港国際空港', 'HKG'])
+      expect(codes(searchAirports(airports, q, 50))).toEqual(['HKG']);
+    expect(codes(searchAirports(airports, '大阪機場', 50))).toEqual(['KIX', 'ITM']);
+    expect(codes(searchAirports(airports, '関西空港', 50))).toEqual(['KIX']);
+    expect(codes(searchAirports(airports, '大阪國際機場', 50))).toEqual(['ITM']);
+    expect(codes(searchAirports(airports, '香港機場酒店', 50))).toEqual([]);
+  });
+
   it('puts the exact code match first regardless of case', () => {
     expect(codes(searchAirports(catalog, 'TPE', 50))[0]).toBe('TPE');
     expect(codes(searchAirports(catalog, 'tpe', 50))[0]).toBe('TPE');

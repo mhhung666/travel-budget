@@ -1,8 +1,7 @@
 import { locales, type Locale } from '@/i18n/routing';
 import type { Location } from '@/types/common/location';
 import { airportPoint } from '../airports';
-import { namedAirport } from './airportNames';
-import { placeSearchKey } from './labels';
+import { airportChoices, namedAirport } from './airportNames';
 import { resolveLocation } from './resolve';
 
 type Airport = NonNullable<ReturnType<typeof namedAirport>>;
@@ -28,11 +27,7 @@ function airportLocation(port: Airport, locale: Locale) {
 }
 
 export function searchAirports(query: string, locale: Locale) {
-  const exact = namedAirport(query);
-  const osaka = ['大阪機場', '大阪空港', 'osakaairport'].includes(placeSearchKey(query));
-  if (!exact && !osaka) return;
-  const ports = exact ? [exact] : [namedAirport('KIX'), namedAirport('ITM')];
-  return ports.flatMap((port) => (port && airportLocation(port, locale)) ?? []);
+  return airportChoices(query)?.flatMap((port) => airportLocation(port, locale) ?? []);
 }
 
 // A server-issued selection without an OSM picker must still be a current,

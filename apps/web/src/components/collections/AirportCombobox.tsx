@@ -84,7 +84,7 @@ export function AirportCombobox({
         <Command shouldFilter={false}>
           <CommandInput
             aria-label={t('flights.searchAirport')}
-            placeholder={t('flights.searchAirport')}
+            placeholder={t('flights.airportExample')}
             value={search}
             onValueChange={setSearch}
           />

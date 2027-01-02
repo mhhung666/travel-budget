@@ -91,7 +91,7 @@ export function BrandCombobox({
             itemValue.toLowerCase().includes(search.toLowerCase().trim()) ? 1 : 0
           }
         >
-          <CommandInput placeholder={t('stays.searchBrand')} />
+          <CommandInput aria-label={t('stays.searchBrand')} placeholder={t('stays.brandExample')} />
           <CommandList>
             {value && (
               <CommandItem

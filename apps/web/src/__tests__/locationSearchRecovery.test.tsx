@@ -78,13 +78,14 @@ it('offers verified areas only in day settings and accepts an explicit keyboard 
   render(<LocationAutocomplete dayArea value={null} onChange={change} label="Day" />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('combobox', { name: 'Day' }));
-  const input = screen.getByPlaceholderText('searchPlaceholder');
+  const input = screen.getByRole('textbox', { name: 'searchLocation' });
+  expect(input).toHaveAttribute('placeholder', 'areaExample');
   expect(input).toHaveFocus();
   expect(screen.getByRole('button', { name: 'areaCatalogue' })).toHaveAttribute(
     'aria-pressed',
     'true'
   );
-  expect(screen.queryByPlaceholderText('cityFilter')).toBeNull();
+  expect(screen.queryByRole('textbox', { name: 'cityFilter' })).toBeNull();
   expect(screen.getByText('catalogueHint')).toBeInTheDocument();
   await user.keyboard('東港');
   expect(lookup).not.toHaveBeenCalled();
@@ -136,8 +137,8 @@ it('keeps the query across directory and map modes without leaking it or accepti
   await user.click(screen.getByRole('combobox', { name: 'Day' }));
   await user.keyboard('大鵬灣{Enter}');
   await user.click(screen.getByRole('button', { name: 'mapSearch' }));
-  expect(screen.getByPlaceholderText('searchPlaceholder')).toHaveValue('大鵬灣');
-  expect(screen.getByPlaceholderText('cityFilter')).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'searchLocation' })).toHaveValue('大鵬灣');
+  expect(screen.getByRole('textbox', { name: 'cityFilter' })).toBeInTheDocument();
   expect(lookup).toHaveBeenCalledTimes(1);
   await user.keyboard('{Enter}');
   expect(lookup).toHaveBeenLastCalledWith({ query: '大鵬灣', locale: expect.any(String) });
@@ -161,8 +162,10 @@ it('requires an explicit search, never submits the activity and retries without 
   const user = userEvent.setup();
   await user.click(screen.getByRole('combobox', { name: 'Destination' }));
   expect(screen.queryByRole('button', { name: 'areaCatalogue' })).toBeNull();
-  const input = screen.getByPlaceholderText('searchPlaceholder');
-  const city = screen.getByPlaceholderText('cityFilter');
+  const input = screen.getByRole('textbox', { name: 'searchLocation' });
+  const city = screen.getByRole('textbox', { name: 'cityFilter' });
+  expect(city).toHaveAttribute('placeholder', 'cityExample');
+  expect(input).toHaveAttribute('placeholder', 'searchPlaceholder');
   await user.type(input, '华尔道夫酒店');
   await user.type(city, '成都');
   expect(lookup).not.toHaveBeenCalled();
@@ -200,9 +203,9 @@ it('clears old matches immediately and drops responses after a city change or cl
   const user = userEvent.setup();
   const open = screen.getByRole('combobox', { name: 'Destination' });
   await user.click(open);
-  const input = screen.getByPlaceholderText('searchPlaceholder');
+  const input = screen.getByRole('textbox', { name: 'searchLocation' });
   await user.type(input, '华尔道夫酒店{Enter}');
-  await user.type(screen.getByPlaceholderText('cityFilter'), '成都{Enter}');
+  await user.type(screen.getByRole('textbox', { name: 'cityFilter' }), '成都{Enter}');
   expect(await screen.findByText('noCityResults')).toBeInTheDocument();
   resolveOld(result('北京'));
   await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
@@ -241,7 +244,7 @@ it('shows the untruncated address and city before selection, including on the sa
   );
   const user = userEvent.setup();
   await user.click(screen.getByRole('combobox', { name: 'Airport' }));
-  await user.type(screen.getByPlaceholderText('searchPlaceholder'), 'NGO{Enter}');
+  await user.type(screen.getByRole('textbox', { name: 'searchLocation' }), 'NGO{Enter}');
   expect(screen.getByText('Tokoname')).toBeVisible();
   expect(screen.getByText(airport.display_name)).not.toHaveClass('truncate');
   await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{Enter}');
@@ -258,7 +261,7 @@ it('displays a throttled search separately from no matches without automatic ret
   render(<LocationAutocomplete value={null} onChange={vi.fn()} label="Place" />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('combobox'));
-  await user.type(screen.getByPlaceholderText('searchPlaceholder'), 'coffee');
+  await user.type(screen.getByRole('textbox', { name: 'searchLocation' }), 'coffee');
   await user.click(screen.getByRole('button', { name: 'search' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('rateLimited');
   expect(lookup).toHaveBeenCalledTimes(1);
@@ -277,7 +280,7 @@ it('replaces earlier text only when a user explicitly picks or clears an activit
   lookup.mockResolvedValueOnce(result('Chengdu'));
   const user = userEvent.setup();
   await user.click(screen.getByRole('combobox', { name: 'locationLabel' }));
-  await user.type(screen.getByPlaceholderText('searchPlaceholder'), 'Hotel{Enter}');
+  await user.type(screen.getByRole('textbox', { name: 'searchLocation' }), 'Hotel{Enter}');
   await user.click(await screen.findByRole('option', { name: /Chengdu/ }));
   expect(change).toHaveBeenLastCalledWith({ location: place('Chengdu'), locationName: '' });
   rerender(
