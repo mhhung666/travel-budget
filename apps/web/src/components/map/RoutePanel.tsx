@@ -2,28 +2,10 @@
 import { useEffect, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { BusFront, Plane } from 'lucide-react';
-import type { ItineraryRoute, RouteLeg } from '@/lib/places/routeTypes';
+import type { ItineraryRoute } from '@/lib/places/routeTypes';
 import { dayLabel } from './FootprintDetails';
-import { routePointName, serviceName } from './routeDisplay';
+import { routePointName, routeTimingLabel, serviceName } from './routeDisplay';
 import { MemberRouteWarnings } from './MemberRouteWarnings';
-
-function TimeLabel({ leg }: { leg: RouteLeg }) {
-  const t = useTranslations('map');
-  const { day, time, endDayOffset, endTime } = leg;
-  const arrival =
-    endDayOffset == null
-      ? endTime
-        ? t('routeUnconfirmed')
-        : ''
-      : endDayOffset !== 0
-        ? dayLabel(t, day + endDayOffset)
-        : '';
-  return (
-    <span className="block text-xs tabular-nums">
-      {dayLabel(t, day)} {time || '—'} → {arrival} {endTime || '—'}
-    </span>
-  );
-}
 
 export function RoutePanel({
   tripId,
@@ -116,7 +98,9 @@ export function RoutePanel({
                     <span className="block font-medium">
                       {routePointName(leg.from, locale)} → {routePointName(leg.to, locale)}
                     </span>
-                    <TimeLabel leg={leg} />
+                    <span className="block text-xs tabular-nums [overflow-wrap:anywhere]">
+                      {routeTimingLabel(leg, route.startDate, t)}
+                    </span>
                     {(leg.from.approximate || leg.to.approximate) && (
                       <span className="block text-muted-foreground">{t('routeApproximate')}</span>
                     )}

@@ -1,3 +1,4 @@
+import { itineraryActivityTiming } from '@travel-budget/contracts';
 import type { ItineraryRoute, RoutePoint, RouteLeg } from '@/lib/places/routeTypes';
 import { placeLabel, placeSearchKey } from '@/lib/places/labels';
 import { kindFilter, regionLabel, type FootprintOptions } from '@/lib/places/footprints';
@@ -12,6 +13,34 @@ export function serviceName(leg: RouteLeg) {
   return leg.service && !leg.title.includes(leg.service)
     ? leg.title + ' · ' + leg.service
     : leg.title;
+}
+
+/** Use calendar days in both the list and arrow title. Older trips can have
+ * times without an explicit arrival day. Never infer an overnight journey. */
+export function routeTimingLabel(
+  leg: RouteLeg,
+  startDate: string | undefined,
+  t: (key: 'routeDay' | 'routeUnconfirmed', values?: { day: number }) => string
+) {
+  const timing = itineraryActivityTiming({
+    startDate: startDate ?? null,
+    dayNumber: leg.day,
+    time: leg.time ?? null,
+    endTime: leg.endTime ?? null,
+    endDayOffset: leg.endDayOffset,
+  });
+  const dateLabel = (day: number, date: string | null) =>
+    [day > 0 && t('routeDay', { day }), date].filter(Boolean).join(' · ');
+  const start = dateLabel(leg.day, timing.startDate);
+  const end =
+    timing.endDayNumber !== null && timing.endDayNumber !== leg.day
+      ? dateLabel(timing.endDayNumber, timing.endDate) || '(' + leg.endDayOffset + ')'
+      : timing.needsEndDateConfirmation
+        ? t('routeUnconfirmed')
+        : '';
+  const arrival = [end, leg.endTime].filter(Boolean).join(' ');
+  const departure = [start, leg.time || (leg.endTime && '—')].filter(Boolean).join(' ');
+  return arrival ? departure + ' → ' + arrival : departure;
 }
 
 // Apply filters to each real leg. Never stitch the neighbours of a hidden link.

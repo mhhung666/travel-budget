@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { arrowLayout, legPaths } from '@/components/map/routeGeometry';
-import { filterRoute, routePointName } from '@/components/map/routeDisplay';
+import { filterRoute, routePointName, routeTimingLabel } from '@/components/map/routeDisplay';
 import type { RouteLeg, RoutePoint } from '@/lib/places/routeTypes';
 import { overlap } from '@/components/map/atlasBoxes';
 
@@ -24,6 +24,30 @@ const leg: RouteLeg = {
   to,
   title: 'BR128',
 };
+const t = (key: string, values?: { day: number }) =>
+  key === 'routeDay' ? '第 ' + values?.day + ' 天' : '到達日待確認';
+it('dates each movement from the actual trip start, including sparse days and leap days', () => {
+  const train = { ...leg, day: 4, time: '10:00', endTime: '13:15' };
+  for (const endDayOffset of [null, 0])
+    expect(routeTimingLabel({ ...train, endDayOffset }, '2024-02-26', t)).toBe(
+      '第 4 天 · 2024-02-29 10:00 → 13:15'
+    );
+  expect(routeTimingLabel(train, undefined, t)).toBe('第 4 天 10:00 → 13:15');
+  expect(routeTimingLabel(leg, '2024-02-26', t)).toBe('第 1 天 · 2024-02-26');
+  expect(routeTimingLabel({ ...leg, endTime: '21:10', endDayOffset: null }, undefined, t)).toBe(
+    '第 1 天 — → 21:10'
+  );
+});
+it('shows both explicit calendar dates and only flags ambiguous reversed clocks', () => {
+  const flight = { ...leg, time: '23:20', endTime: '02:00' };
+  const label = (endDayOffset: number | null) =>
+    routeTimingLabel({ ...flight, endDayOffset }, '2026-12-31', t);
+  expect(label(1)).toBe('第 1 天 · 2026-12-31 23:20 → 第 2 天 · 2027-01-01 02:00');
+  expect(label(2)).toContain('第 3 天 · 2027-01-02');
+  expect(label(-1)).toBe('第 1 天 · 2026-12-31 23:20 → 2026-12-30 02:00');
+  expect(label(0)).toBe('第 1 天 · 2026-12-31 23:20 → 02:00');
+  expect(label(null)).toBe('第 1 天 · 2026-12-31 23:20 → 到達日待確認 02:00');
+});
 it('curves opposite flights on different sides of the same endpoints and keeps rail straight', () => {
   const [out] = legPaths(leg),
     [back] = legPaths({ ...leg, from: to, to: from });
@@ -94,6 +118,7 @@ it('keeps a direction arrow when only the last part of a leg is on screen', () =
 it('filters real endpoints without linking across hidden activities or counting stays', () => {
   const mid = point('松本市', 36, 137.9, 'JP');
   const route = {
+    startDate: '2026-12-31',
     legs: [
       leg,
       { ...leg, from: to, to: mid, id: '1-1', title: 'Bus', mode: 'ground_transport' as const },
@@ -103,6 +128,7 @@ it('filters real endpoints without linking across hidden activities or counting 
     issues: [],
   };
   const view = filterRoute(route, { filter: 'airports', search: '' }, 'Winter', null);
+  expect(view.startDate).toBe(route.startDate);
   expect(view.legs).toEqual([leg]);
   expect(view.stays).toEqual([]);
   expect(

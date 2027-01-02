@@ -5,7 +5,7 @@ import { Marker, Polyline, useMap } from 'react-leaflet';
 import { useLocale, useTranslations } from 'next-intl';
 import type { RoutePoint, RouteStay } from '@/lib/places/routeTypes';
 import { controlBoxes, overlap } from './atlasBoxes';
-import { routePointName, serviceName } from './routeDisplay';
+import { routePointName, routeTimingLabel, serviceName } from './routeDisplay';
 import { arrowLayout, position, type DrawnLeg } from './routeGeometry';
 
 const ReferenceLayer = lazy(() => import('./ReferenceLayer'));
@@ -32,12 +32,14 @@ function directionIcon(
 }
 
 export default function ItineraryLayer({
+  startDate,
   segments,
   stays,
   selected,
   onSelect,
   planned,
 }: {
+  startDate?: string;
   segments: DrawnLeg[];
   stays: RouteStay[];
   selected?: string;
@@ -81,10 +83,9 @@ export default function ItineraryLayer({
     const arrow = arrowLayout(paths, project, taken, w, h);
     if (!arrow) return null;
     const title = [
-      t('routeDay', { day: leg.day }),
+      routeTimingLabel(leg, startDate, t),
       serviceName(leg),
       routePointName(leg.from, locale) + ' → ' + routePointName(leg.to, locale),
-      leg.time,
     ]
       .filter(Boolean)
       .join(' · ');

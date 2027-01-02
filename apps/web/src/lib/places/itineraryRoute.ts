@@ -294,6 +294,7 @@ export function itineraryRoute(
   // A sparse calendar's last entry is not necessarily the end of the trip.
   const start = toDateOnly(options.startDate),
     end = toDateOnly(options.endDate);
+  if (start) result.startDate = start;
   const finalDay = start && end && end >= start ? dayNumberForDate(start, end) : undefined;
   connections(result, sources, report, finalDay);
   result.issues.sort((a, b) => a.day - b.day);

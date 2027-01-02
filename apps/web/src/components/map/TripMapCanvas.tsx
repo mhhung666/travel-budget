@@ -461,6 +461,7 @@ export default function TripMapCanvas({
       />
       {showRoute && (
         <ItineraryLayer
+          startDate={dailyRoute.startDate}
           segments={segments}
           stays={dailyRoute.stays}
           planned={mode === 'planned'}

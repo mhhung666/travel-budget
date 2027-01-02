@@ -34,6 +34,7 @@ export type RouteIssue = {
   ignored?: boolean;
 };
 export type ItineraryRoute = {
+  startDate?: string;
   legs: RouteLeg[];
   stays: RouteStay[];
   issues: RouteIssue[];

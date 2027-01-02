@@ -585,7 +585,8 @@ async function verifyPassages({ db, page, origin, pass }) {
   const home = list.locator('button[data-leg]');
   await home.filter({ hasText: 'JX332' }).waitFor();
   assert.match(await home.innerText(), /澳門國際機場.*臺中國際機場/);
-  assert.match(await home.innerText(), /第 5 天 19:30.*21:10/);
+  assert.match(await home.innerText(), /第 5 天 · 2024-11-05 19:30 → 21:10/);
+  assert.doesNotMatch(await home.innerText(), /到達日待確認/);
   await list.getByText(/第 5 天「接駁車」起訖資料不足/).waitFor();
   pass(
     'Only local visits count as revisits, connections and airports retain links, and district aliases respect saved evidence'
@@ -836,7 +837,7 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
           ride('接駁車', 'HKG → 深圳北站', '14:00', '15:30'),
           ride('客運', '台中 → 桃園機場', '06:00', '08:30'),
         ],
-        [ride('G321', '深圳北 → 陽朔站', '10:10', '12:10')],
+        [{ ...ride('G321', '深圳北 → 陽朔站', '23:10', '01:10'), endDayOffset: 1 }],
         [],
         [
           ride('G998', '廣州南 → 珠海站', '14:05', '15:10'),
@@ -851,14 +852,14 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
       [
         [
           fly('BR128 TPE → NGO', '08:05', '11:25'),
-          ride('接駁', 'NGO → 信濃大町站', '13:00', '16:00'),
+          ride('接駁', 'Central Japan International Airport → 信濃大町站', '13:00', '16:00'),
         ],
         [ride('JR 大糸線', '信濃大町站 → 白馬站', '09:10', '09:38')],
         [
           ride('JR 回程', '白馬站 → 松本站', '09:00', '10:00'),
-          ride('特急', '松本 → NGO', '11:00', '14:00'),
+          ride('特急', '松本 → 名古屋中部國際機場', '11:00', '14:00'),
         ],
-        [fly('BR127 NGO → TPE', '17:10', '19:35')],
+        [{ ...fly('BR127 NGO → TPE', '17:10', '19:35'), endDayOffset: null }],
       ],
     ],
   ];
@@ -901,11 +902,14 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   assert.equal(await map.locator('path.atlas-day-route.by-ground').count(), 6);
   for (const name of ['香港國際機場', '廣州南站', '珠海站'])
     await map.locator('.atlas-route-node[title*="' + name + '"]').waitFor();
+  const overnight = '第 2 天 · 2023-02-05 23:10 → 第 3 天 · 2023-02-06 01:10';
+  await map.locator('.atlas-direction[title*="' + overnight + '"]').waitFor();
   await map.locator('.atlas-direction[title*="D128"]').tap();
   const active = list.locator('button[data-leg][aria-pressed=true]');
   await active.filter({ hasText: 'D128' }).waitFor();
-  assert.match(await active.innerText(), /第 4 天 10:00 → 13:15/);
+  assert.match(await active.innerText(), /第 4 天 · 2023-02-07 10:00 → 13:15/);
   const buttons = list.locator('button[data-leg]');
+  assert.ok((await buttons.filter({ hasText: 'G321' }).innerText()).includes(overnight));
   assert.deepEqual(
     (await buttons.allInnerTexts()).map((x) => x.split('\n')[0].split(' · ').at(-1)),
     ['客運', 'CX101 TPE → HKG', '接駁車', 'G321', 'D128', 'G998', '珠澳接送', 'JX332 MFM → RMQ']
@@ -921,11 +925,13 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   pass(
     'Eight ordered Yangshuo legs include intermediate stations and synchronize map and list selection'
   );
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await choice.selectOption({ label: '2023 · 白馬交通' });
   await list.getByText('查看 6 段移動').waitFor();
   await map.locator('.atlas-direction[title*="BR127"]').waitFor();
   assert.equal(await map.locator('.atlas-direction').count(), 6);
+  assert.equal(await map.locator('.atlas-route-node[title*="NGO"]').count(), 1);
+  assert.equal(await list.getByRole('button', { name: '不需補' }).count(), 0);
   const flights = await map
     .locator('path.atlas-day-route.by-air')
     .evaluateAll((paths) => paths.map((path) => path.getAttribute('d')));
@@ -934,6 +940,8 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   assert.equal(await active.count(), 0);
   await map.locator('.atlas-direction[title*="BR127"]').press('Enter');
   await active.filter({ hasText: 'BR127' }).waitFor();
+  assert.match(await active.innerText(), /第 4 天 · 2023-02-07 17:10 → 19:35/);
+  assert.doesNotMatch(await list.innerText(), /到達日待確認|待補交通活動/);
   await page.getByRole('button', { name: '查看全部足跡' }).click();
   assert.equal(await active.count(), 0);
   pass(
