@@ -20,7 +20,14 @@ export interface FriendItem {
     avatar_url?: string | null;
   };
   created_at: string;
+  last_sent_at?: string;
 }
+
+export type FriendProfile = FriendItem['user'];
+export type FriendLookup = { username: string } | { code: string };
+export type FriendLink = { code: string; expires_at: string };
+export type FriendLinkChange =
+  { action: 'rotate'; previous: string | null } | { action: 'revoke'; previous: string };
 
 /**
  * getFriends 回傳：已成立好友 + 收到 / 送出的 pending 邀請

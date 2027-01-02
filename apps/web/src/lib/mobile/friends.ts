@@ -38,6 +38,8 @@ export async function friendOperation(
     await deleteFriend(actorId, id, operation);
     return { status: 'deleted' as const };
   } catch (error) {
+    if (error instanceof FriendshipError && error.code === 'RATE_LIMITED')
+      throw new ApiError(429, error.code, error.retryAfter);
     if (error instanceof FriendshipError)
       throw new ApiError(
         error.code === 'NOT_FOUND' ? 404 : error.code === 'VALIDATION_ERROR' ? 400 : 409,

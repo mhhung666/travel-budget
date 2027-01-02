@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { up, down } from '../../migrations/20270102120000-friend-invitations.js';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
@@ -8,6 +9,13 @@ import { Friendship, User, Trip } from '@/models';
 import { inviteFriend, acceptFriend, deleteFriend } from '@/lib/friends';
 import {
   getFriends,
+  getFriendLink,
+  changeFriendLink,
+  findFriend,
+  resendFriendRequest,
+  blockFriendInvites,
+  getBlockedFriends,
+  unblockFriendInvites,
   sendFriendRequest,
   declineFriendRequest,
   removeFriend,
@@ -46,6 +54,8 @@ describe.skipIf(!uri || !allowed)('M4b relationships on an owned database', () =
     await mongoose.connection.db!.createCollection('verification_owner');
     owned = true;
     await Friendship.syncIndexes();
+    await User.syncIndexes();
+    await up(mongoose.connection.db!);
   });
   afterAll(async () => {
     try {
@@ -57,7 +67,15 @@ describe.skipIf(!uri || !allowed)('M4b relationships on an owned database', () =
   beforeEach(async () => {
     vi.clearAllMocks();
     h.notify.mockResolvedValue(undefined);
-    for (const name of ['users', 'friendships', 'mobilesessions', 'mobileloginattempts', 'trips'])
+    for (const name of [
+      'users',
+      'friendships',
+      'mobilesessions',
+      'mobileloginattempts',
+      'trips',
+      'friendpreferences',
+      'friendlimits',
+    ])
       await mongoose.connection.db!.collection(name).deleteMany({});
     const password = await bcrypt.hash('password', 10);
     const users = await User.create(
@@ -192,5 +210,204 @@ describe.skipIf(!uri || !allowed)('M4b relationships on an owned database', () =
     const row = (await Friendship.findOne())!;
     expect((await declineFriendRequest(row._id.toString())).success).toBe(true);
     expect(await Friendship.countDocuments()).toBe(0);
+  });
+
+  const db = () => mongoose.connection.db!;
+  const link = async () => {
+    const result = await getFriendLink(h.actor);
+    if (!result.success || !result.data) throw Error('Expected an active friend link');
+    return result.data;
+  };
+
+  it('limits exact handle lookups to real accounts and public identities with no relationship side effects', async () => {
+    expect(await findFriend({ username: '  @BOB ' }, h.actor)).toEqual({
+      success: true,
+      data: { id: peer, username: 'bob', display_name: 'bob', avatar_url: null },
+    });
+    expect(await findFriend({ username: 'alice' }, h.actor)).toMatchObject({
+      data: { id: h.actor },
+    });
+    for (const username of ['bo', 'bob@example.invalid', '.*', 'virtual', 'unknown']) {
+      expect(await findFriend({ username }, h.actor)).toEqual({
+        success: false,
+        error: 'NOT_FOUND',
+        code: 'NOT_FOUND',
+      });
+    }
+    for (const lookup of [
+      { username: '@' },
+      { username: { $ne: '' } },
+      { username: 'bob', actorId: peer },
+      { code: 'bad' },
+    ])
+      expect(await findFriend(lookup as { username: string }, h.actor)).toMatchObject({
+        code: 'VALIDATION_ERROR',
+      });
+    expect(await findFriend({ username: 'bob' }, peer)).toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(await sendFriendRequest(peer, peer)).toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(await Friendship.countDocuments()).toBe(0);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  it('uses one stable seven-day link, binds it to the recipient and checks revocation again on send', async () => {
+    const owner = h.actor;
+    const [first, other] = await Promise.all([link(), link()]);
+    expect(first).toEqual(other);
+    expect(first.code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(Date.parse(first.expires_at) - Date.now()).toBeGreaterThan(6.99 * 86400000);
+    h.actor = peer;
+    expect(await findFriend({ code: first.code }, peer)).toMatchObject({ data: { id: owner } });
+    expect(await sendFriendRequest(outsider, peer, first.code)).toMatchObject({
+      code: 'INVITATION_INVALID',
+    });
+    expect(await Friendship.countDocuments()).toBe(0);
+    h.actor = owner;
+    expect(await changeFriendLink({ action: 'rotate', previous: first.code }, owner)).toMatchObject(
+      { success: true }
+    );
+    const next = await link();
+    expect(next.code).not.toBe(first.code);
+    expect(await changeFriendLink({ action: 'revoke', previous: first.code }, owner)).toMatchObject(
+      { code: 'CONFLICT' }
+    );
+    h.actor = peer;
+    expect(await sendFriendRequest(owner, peer, first.code)).toMatchObject({
+      code: 'INVITATION_INVALID',
+    });
+    expect(await sendFriendRequest(owner, peer, next.code)).toMatchObject({
+      data: { status: 'pending' },
+    });
+    expect(await Trip.countDocuments()).toBe(0);
+    h.actor = owner;
+    expect(await changeFriendLink({ action: 'revoke', previous: next.code }, owner)).toEqual({
+      success: true,
+      data: null,
+    });
+    expect(await getFriendLink(owner)).toEqual({ success: true, data: null });
+    expect(await findFriend({ code: next.code }, owner)).toMatchObject({
+      code: 'INVITATION_INVALID',
+    });
+    expect(await changeFriendLink({ action: 'rotate', previous: null }, owner)).toMatchObject({
+      success: true,
+    });
+    expect(await Friendship.countDocuments()).toBe(1);
+    expect(h.notify).toHaveBeenCalledOnce();
+  });
+
+  it('checks expiry without relying on the TTL sweep, including on reverse acceptance', async () => {
+    const owner = h.actor;
+    const { code } = await link();
+    await inviteFriend(owner, peer);
+    await db()
+      .collection('friendpreferences')
+      .updateOne({ 'link.code': code }, { $set: { 'link.expiresAt': new Date(0) } });
+    h.actor = peer;
+    expect(await findFriend({ code }, peer)).toMatchObject({ code: 'INVITATION_INVALID' });
+    expect(await sendFriendRequest(owner, peer, code)).toMatchObject({
+      code: 'INVITATION_INVALID',
+    });
+    expect((await Friendship.findOne())?.status).toBe('pending');
+    h.actor = owner;
+    expect((await link()).code).not.toBe(code);
+  });
+
+  it('allows only the sender to remind after 24 hours and keeps the date and id in concurrent sends', async () => {
+    await inviteFriend(h.actor, peer);
+    const row = (await Friendship.findOne())!;
+    const id = row.id;
+    h.notify.mockClear();
+    expect(await resendFriendRequest(id, h.actor)).toMatchObject({ code: 'RATE_LIMITED' });
+    const when = new Date(Date.now() - 25 * 3600000);
+    await db()
+      .collection('friendships')
+      .updateOne({ _id: row._id }, { $set: { createdAt: when } });
+    const sender = h.actor;
+    h.actor = peer;
+    expect(await resendFriendRequest(id, peer)).toMatchObject({ code: 'NOT_FOUND' });
+    h.actor = sender;
+    const reminders = await Promise.all([
+      resendFriendRequest(id, sender),
+      resendFriendRequest(id, sender),
+    ]);
+    expect(reminders.filter((res) => res.success)).toHaveLength(1);
+    expect(reminders.find((res) => !res.success)).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(await getFriends()).toMatchObject({
+      data: {
+        outgoing: [{ id, created_at: when.toISOString(), last_sent_at: expect.any(String) }],
+      },
+    });
+    expect(await Friendship.countDocuments()).toBe(1);
+    expect(h.notify).toHaveBeenCalledExactlyOnceWith({
+      actorId: sender,
+      recipientIds: [peer],
+      type: 'friend_request',
+    });
+    await acceptFriend(peer, id);
+    expect(await resendFriendRequest(id, sender)).toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('blocks only an incoming request and prevents search, link and native re-invites until explicitly unblocked', async () => {
+    const { code } = await link();
+    await inviteFriend(peer, h.actor);
+    const id = (await Friendship.findOne())!.id;
+    const recipient = h.actor;
+    h.actor = peer;
+    expect(await blockFriendInvites(id, peer)).toMatchObject({ code: 'NOT_FOUND' });
+    h.actor = recipient;
+    expect(await blockFriendInvites(id, recipient)).toMatchObject({ success: true });
+    expect(await getBlockedFriends(recipient)).toMatchObject({
+      data: [{ id: peer, username: 'bob' }],
+    });
+    expect(await findFriend({ username: 'bob' }, recipient)).toMatchObject({ code: 'NOT_FOUND' });
+    expect((await POST(req({ target_user_id: peer }))).status).toBe(404);
+    h.actor = peer;
+    expect(await findFriend({ code }, peer)).toMatchObject({ code: 'INVITATION_INVALID' });
+    expect(await findFriend({ username: 'alice' }, peer)).toMatchObject({ code: 'NOT_FOUND' });
+    expect(await sendFriendRequest(recipient, peer)).toMatchObject({ code: 'NOT_FOUND' });
+    expect(await unblockFriendInvites(recipient, peer)).toMatchObject({ code: 'NOT_FOUND' });
+    expect(await Friendship.countDocuments()).toBe(0);
+    h.actor = recipient;
+    expect(await unblockFriendInvites(peer, recipient)).toMatchObject({ success: true });
+    expect(await getBlockedFriends(recipient)).toEqual({ success: true, data: [] });
+    expect(await sendFriendRequest(peer, recipient)).toMatchObject({ data: { status: 'pending' } });
+  });
+
+  it('caps exact lookups and repeated withdrawals across adapters without storing searched names', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      for (let i = 0; i < 20; i++)
+        expect(await findFriend({ username: 'nonexistent' }, h.actor)).toMatchObject({
+          code: 'NOT_FOUND',
+        });
+      expect(await findFriend({ username: 'bob' }, h.actor)).toMatchObject({
+        code: 'RATE_LIMITED',
+        retryAfter: expect.any(Number),
+      });
+      expect(JSON.stringify(await db().collection('friendlimits').find().toArray())).not.toContain(
+        'nonexistent'
+      );
+      for (let i = 0; i < 2; i++) {
+        await inviteFriend(h.actor, peer);
+        await deleteFriend(h.actor, (await Friendship.findOne())!.id, 'withdraw');
+      }
+      expect((await POST(req({ target_user_id: peer }))).status).toBe(429);
+      expect(await Friendship.countDocuments()).toBe(0);
+      expect(h.notify).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('can reapply and roll back the indexes without reactivating a revoked invite', async () => {
+    const { code } = await link();
+    await changeFriendLink({ action: 'revoke', previous: code }, h.actor);
+    await up(db());
+    await down(db());
+    await down(db());
+    expect(await db().collection('friendpreferences').indexExists('friend_link')).toBe(false);
+    await up(db());
+    expect(await db().collection('friendpreferences').indexExists('friend_link')).toBe(true);
+    expect(await db().collection('friendlimits').indexExists('friend_limits_expiry')).toBe(true);
+    expect(await getFriendLink(h.actor)).toEqual({ success: true, data: null });
   });
 });

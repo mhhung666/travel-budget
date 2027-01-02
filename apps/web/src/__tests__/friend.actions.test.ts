@@ -12,6 +12,11 @@ const friendshipDeleteOne = vi.fn();
 const userFindById = vi.fn();
 const notify = vi.fn();
 
+vi.mock('@/lib/friendInvitations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/friendInvitations')>()),
+  reserveInvitation: vi.fn(),
+}));
+
 vi.mock('@/lib/auth', () => ({
   getSession: () => getSession(),
 }));

@@ -1,7 +1,9 @@
 'use server';
+import type { z } from 'zod';
 import { withAuth } from './withAuth';
+import { accountMismatch } from './accountScope';
 import type { ActionResult } from './types';
-import type { FriendsData, FriendshipStatus } from '@/types';
+import type { FriendLinkChange, FriendLookup } from '@/types';
 import { logger } from '@/lib/logger';
 import {
   FriendshipError,
@@ -9,60 +11,117 @@ import {
   inviteFriend,
   acceptFriend,
   deleteFriend,
+  remindFriend,
 } from '@/lib/friends';
-function failure(error: unknown): ActionResult<never> {
-  if (error instanceof FriendshipError)
-    return {
-      success: false,
-      error: error.code,
-      code:
-        error.code === 'ALREADY_FRIENDS' || error.code === 'REQUEST_PENDING'
-          ? 'CONFLICT'
-          : error.code,
-    };
-  logger.error('Friend operation failed');
-  return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
+import {
+  blockFriendRequest,
+  lookupFriend,
+  ownFriendLink,
+  readBlockedFriends,
+  unblockFriend,
+} from '@/lib/friendInvitations';
+import {
+  friendLinkChangeSchema,
+  friendLinkCodeSchema,
+  friendLookupSchema,
+  objectIdSchema,
+} from '@/lib/validation';
+
+function parse<T>(schema: z.ZodType<T>, value: unknown) {
+  const checked = schema.safeParse(value);
+  if (!checked.success) throw new FriendshipError('VALIDATION_ERROR');
+  return checked.data;
 }
-export const getFriends = withAuth(async (session): Promise<ActionResult<FriendsData>> => {
+
+async function run<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
   try {
-    return { success: true, data: await readFriends(session.userId) };
+    return { success: true, data: await work() };
   } catch (error) {
-    return failure(error);
+    if (error instanceof FriendshipError)
+      return {
+        success: false,
+        error: error.code,
+        code:
+          error.code === 'ALREADY_FRIENDS' || error.code === 'REQUEST_PENDING'
+            ? 'CONFLICT'
+            : error.code,
+        ...(error.retryAfter && { retryAfter: error.retryAfter }),
+      };
+    logger.error('Friend operation failed');
+    return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
   }
-});
+}
+
+export const getFriends = withAuth(
+  async (session, expectedAccount?: string) =>
+    accountMismatch(session, expectedAccount) ?? run(() => readFriends(session.userId))
+);
+
+export const getFriendLink = withAuth(
+  async (session, expectedAccount: string) =>
+    accountMismatch(session, expectedAccount) ?? run(() => ownFriendLink(session.userId))
+);
+
+export const changeFriendLink = withAuth(
+  async (session, change: FriendLinkChange, expectedAccount: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(() => ownFriendLink(session.userId, parse(friendLinkChangeSchema, change)))
+);
+
+export const findFriend = withAuth(
+  async (session, lookup: FriendLookup, expectedAccount: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(() => lookupFriend(session.userId, parse(friendLookupSchema, lookup)))
+);
+
 export const sendFriendRequest = withAuth(
-  async (session, targetUserId: string): Promise<ActionResult<{ status: FriendshipStatus }>> => {
-    try {
-      return { success: true, data: await inviteFriend(session.userId, targetUserId) };
-    } catch (error) {
-      return failure(error);
-    }
-  }
+  async (session, targetUserId: string, expectedAccount?: string, code?: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(() =>
+      inviteFriend(
+        session.userId,
+        targetUserId,
+        code === undefined ? undefined : parse(friendLinkCodeSchema, code)
+      )
+    )
 );
+
+export const resendFriendRequest = withAuth(
+  async (session, id: string, expectedAccount: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(() => remindFriend(session.userId, parse(objectIdSchema, id)))
+);
+
 export const acceptFriendRequest = withAuth(
-  async (session, friendshipId: string): Promise<ActionResult<{ status: FriendshipStatus }>> => {
-    try {
-      return { success: true, data: await acceptFriend(session.userId, friendshipId) };
-    } catch (error) {
-      return failure(error);
-    }
-  }
+  async (session, id: string, expectedAccount?: string) =>
+    accountMismatch(session, expectedAccount) ?? run(() => acceptFriend(session.userId, id))
 );
+
 export const declineFriendRequest = withAuth(
-  async (session, friendshipId: string): Promise<ActionResult<{ deleted: true }>> => {
-    try {
-      return { success: true, data: await deleteFriend(session.userId, friendshipId, 'cancel') };
-    } catch (error) {
-      return failure(error);
-    }
-  }
+  async (session, id: string, expectedAccount?: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(() => deleteFriend(session.userId, id, 'cancel'))
 );
+
 export const removeFriend = withAuth(
-  async (session, friendshipId: string): Promise<ActionResult<{ deleted: true }>> => {
-    try {
-      return { success: true, data: await deleteFriend(session.userId, friendshipId, 'remove') };
-    } catch (error) {
-      return failure(error);
-    }
-  }
+  async (session, id: string, expectedAccount?: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(() => deleteFriend(session.userId, id, 'remove'))
+);
+
+export const blockFriendInvites = withAuth(
+  async (session, id: string, expectedAccount: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(() => blockFriendRequest(session.userId, parse(objectIdSchema, id)))
+);
+
+export const getBlockedFriends = withAuth(
+  async (session, expectedAccount: string) =>
+    accountMismatch(session, expectedAccount) ?? run(() => readBlockedFriends(session.userId))
+);
+
+export const unblockFriendInvites = withAuth(
+  async (session, id: string, expectedAccount: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(() => unblockFriend(session.userId, parse(objectIdSchema, id)))
 );

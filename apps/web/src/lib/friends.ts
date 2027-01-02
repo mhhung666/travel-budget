@@ -5,14 +5,11 @@ import { Friendship, friendshipPairKey, User } from '@/models';
 import type { FriendItem, FriendsData, FriendshipStatus } from '@/types';
 import { logger } from '@/lib/logger';
 import { notify } from '@/lib/notify';
+import { FRIEND_REMINDER_INTERVAL } from '@/constants/friends';
+import { FriendshipError, requireFriendLink, reserveInvitation } from './friendInvitations';
 
-export class FriendshipError extends Error {
-  constructor(
-    public code: 'VALIDATION_ERROR' | 'NOT_FOUND' | 'ALREADY_FRIENDS' | 'REQUEST_PENDING'
-  ) {
-    super(code);
-  }
-}
+export { FriendshipError };
+
 type FriendUser = {
   _id: { toString(): string };
   username: string;
@@ -26,6 +23,7 @@ type FriendRow = {
   recipient: FriendUser;
   status: FriendshipStatus;
   createdAt: Date;
+  lastSentAt?: Date;
 };
 /** Authenticated actor only; friendships grant no trip authorization. Two batched populates. */
 export async function readFriends(actorId: string): Promise<FriendsData> {
@@ -52,6 +50,11 @@ export async function readFriends(actorId: string): Promise<FriendsData> {
         avatar_url: other.avatarUrl ?? null,
       },
       created_at: row.createdAt.toISOString(),
+      ...(requestedByMe &&
+        row.status === 'pending' &&
+        row.lastSentAt && {
+          last_sent_at: row.lastSentAt.toISOString(),
+        }),
     };
     if (row.status === 'accepted') data.friends.push(item);
     else if (requestedByMe) data.outgoing.push(item);
@@ -76,27 +79,39 @@ type Existing = {
   status: FriendshipStatus;
   requester: { toString(): string };
 };
-async function resolveInvitation(actorId: string, pairKey: string, existing: Existing) {
+async function resolveInvitation(
+  actorId: string,
+  pairKey: string,
+  existing: Existing,
+  code?: string
+) {
   if (existing.status === 'accepted') throw new FriendshipError('ALREADY_FRIENDS');
   if (existing.requester.toString() === actorId) throw new FriendshipError('REQUEST_PENDING');
-  const changed = await Friendship.updateOne(
-    { _id: existing._id, pairKey, status: 'pending', recipient: actorId },
-    { $set: { status: 'accepted' } }
-  );
+  const filter = { _id: existing._id, pairKey, status: 'pending', recipient: actorId } as const;
+  const update = { $set: { status: 'accepted' } } as const;
+  const sender = existing.requester.toString();
+  const changed = code
+    ? await withAccountWrite([actorId, sender], async (options) => {
+        await requireFriendLink(sender, code, options);
+        return Friendship.updateOne(filter, update, options());
+      })
+    : await Friendship.updateOne(filter, update);
   // A parallel cancellation/acceptance must not be reported as our success or notify again.
-  if (changed.matchedCount !== 1) throw new FriendshipError('NOT_FOUND');
+  if (changed?.matchedCount !== 1) throw new FriendshipError('NOT_FOUND');
   await sendNotice(actorId, existing.requester.toString(), 'friend_accepted');
   return { status: 'accepted' as const };
 }
 export async function inviteFriend(
   actorId: string,
-  targetUserId: string
+  targetUserId: string,
+  code?: string
 ): Promise<{ status: FriendshipStatus }> {
   if (typeof targetUserId !== 'string' || !isValidObjectId(targetUserId))
     throw new FriendshipError('VALIDATION_ERROR');
   targetUserId = targetUserId.toLowerCase();
   if (targetUserId === actorId.toLowerCase()) throw new FriendshipError('VALIDATION_ERROR');
   await dbConnect();
+  if (code) await requireFriendLink(targetUserId, code);
   const target = await User.findById(targetUserId)
     .select('isVirtual')
     .lean<{ isVirtual?: boolean | null } | null>();
@@ -106,11 +121,12 @@ export async function inviteFriend(
   const existing = await Friendship.findOne({ pairKey })
     .select('status requester')
     .lean<Existing | null>();
-  if (existing) return resolveInvitation(actorId, pairKey, existing);
+  if (existing) return resolveInvitation(actorId, pairKey, existing, code);
   try {
-    const created = await withAccountWrite([actorId, targetUserId], (options) =>
-      Friendship.create([{ requester: actorId, recipient: targetUserId }], options())
-    );
+    const created = await withAccountWrite([actorId, targetUserId], async (options) => {
+      await reserveInvitation(actorId, targetUserId, options, code);
+      return Friendship.create([{ requester: actorId, recipient: targetUserId }], options());
+    });
     if (!created) throw new FriendshipError('NOT_FOUND');
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
@@ -119,7 +135,7 @@ export async function inviteFriend(
       .select('status requester')
       .lean<Existing | null>();
     if (!winner) throw new FriendshipError('NOT_FOUND');
-    return resolveInvitation(actorId, pairKey, winner);
+    return resolveInvitation(actorId, pairKey, winner, code);
   }
   await sendNotice(actorId, targetUserId, 'friend_request');
   return { status: 'pending' };
@@ -158,4 +174,36 @@ export async function deleteFriend(
   });
   if (result.deletedCount !== 1) throw new FriendshipError('NOT_FOUND');
   return { deleted: true as const };
+}
+
+/** Submit a reminder against the original pending row. Never withdraw and recreate it. */
+export async function remindFriend(actorId: string, friendshipId: string) {
+  await dbConnect();
+  const filter = { _id: friendshipId, requester: actorId, status: 'pending' } as const;
+  const request = await Friendship.findOne(filter).select('recipient').lean();
+  if (!request) throw new FriendshipError('NOT_FOUND');
+  const recipient = request.recipient.toString();
+  const sent = await withAccountWrite([actorId, recipient], async (options) => {
+    const now = new Date();
+    const before = new Date(now.getTime() - FRIEND_REMINDER_INTERVAL);
+    const result = await Friendship.updateOne(
+      {
+        ...filter,
+        recipient,
+        createdAt: { $lte: before },
+        $or: [{ lastSentAt: { $exists: false } }, { lastSentAt: { $lte: before } }],
+      },
+      { $set: { lastSentAt: now } },
+      options()
+    );
+    if (!result.modifiedCount) {
+      const pending = await Friendship.exists(filter).setOptions(options());
+      throw new FriendshipError(pending ? 'RATE_LIMITED' : 'NOT_FOUND');
+    }
+    await reserveInvitation(actorId, recipient, options);
+    return now;
+  });
+  if (!sent) throw new FriendshipError('NOT_FOUND');
+  await sendNotice(actorId, recipient, 'friend_request');
+  return { last_sent_at: sent.toISOString() };
 }

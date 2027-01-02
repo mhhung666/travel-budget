@@ -317,6 +317,23 @@ export const pushSubscriptionSchema = z.object({
   }),
 });
 
+export const friendLinkCodeSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const friendLookupSchema = z.union([
+  z.strictObject({
+    username: z
+      .string()
+      .trim()
+      .max(201)
+      .transform((value) => value.replace(/^@/, '').trim())
+      .pipe(z.string().min(1).max(200)),
+  }),
+  z.strictObject({ code: friendLinkCodeSchema }),
+]);
+export const friendLinkChangeSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('rotate'), previous: friendLinkCodeSchema.nullable() }),
+  z.strictObject({ action: z.literal('revoke'), previous: friendLinkCodeSchema }),
+]);
+
 // Member schemas
 export const addVirtualMemberSchema = z.object({
   display_name: virtualMemberNameSchema,

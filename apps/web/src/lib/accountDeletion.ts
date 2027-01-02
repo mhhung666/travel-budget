@@ -198,6 +198,10 @@ export async function permanentlyDeleteAccount(
           'stayrecords',
         ])
           await db.collection(collection).deleteMany({ user }, options());
+        await db.collection('friendpreferences').deleteOne({ _id: user }, options());
+        await db
+          .collection<{ blocked: mongo.ObjectId[] }>('friendpreferences')
+          .updateMany({ blocked: user }, { $pull: { blocked: user } }, options());
         await db
           .collection('friendships')
           .deleteMany({ $or: [{ requester: user }, { recipient: user }] }, options());

@@ -23,6 +23,8 @@ const FriendshipSchema = new Schema(
     requester: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     recipient: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     status: { type: String, enum: ['pending', 'accepted'], default: 'pending', required: true },
+    // Absent until the first reminder. Do not rewrite the original invitation date.
+    lastSentAt: Date,
     // 由 pre('validate') 自動計算，不要手動指定。
     pairKey: { type: String, required: true },
   },

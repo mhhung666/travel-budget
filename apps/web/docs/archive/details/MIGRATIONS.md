@@ -2,6 +2,10 @@
 
 > 為「可重現的 schema / index 變更與資料 backfill」而引入。當前資料模型見 [ARCHITECTURE.md](../../ARCHITECTURE.md) §5。
 
+## 好友邀請
+
+部署前從 `apps/web` 執行 `pnpm migrate:status` 與 `pnpm migrate:up`。[好友邀請索引](../../../migrations/20270102120000-friend-invitations.js)在獨立的 `friendpreferences` 建立連結唯一索引及封鎖清單索引，在 `friendlimits` 建立限流計數 TTL。既有邀請沿用建立時間，第一次重送才記錄重送時間。回退只移除索引，保留撤銷和封鎖記錄。舊版服務不會執行新限制。
+
 ## 地點搜尋快取
 
 在每個環境從 `apps/web` 執行 `pnpm migrate:status` 和 `pnpm migrate:up`。[搜尋到期索引](../../../migrations/20270101195000-place-search-expiry.js) 為 `placesearches.expiresAt` 建立 TTL 索引。每次讀取也會核對期限，不依賴資料庫清理時間。回退只移除這個暫存集合，尚未建立草稿的選點須重新搜尋。已建立的草稿與儲存的活動不受影響。切換地圖服務的方式見[活動地點搜尋](../../../../../docs/design/TRAVEL_MAP.md#活動地點搜尋)。

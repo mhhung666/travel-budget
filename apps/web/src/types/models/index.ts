@@ -57,7 +57,15 @@ export type {
 } from './photo';
 
 // Friends (好友系統)
-export type { FriendshipStatus, FriendItem, FriendsData } from './friend';
+export type {
+  FriendshipStatus,
+  FriendItem,
+  FriendsData,
+  FriendProfile,
+  FriendLookup,
+  FriendLink,
+  FriendLinkChange,
+} from './friend';
 
 // Stats
 export type {

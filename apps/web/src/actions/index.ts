@@ -191,6 +191,13 @@ export {
 // Friend actions（好友系統）
 export {
   getFriends,
+  getFriendLink,
+  changeFriendLink,
+  findFriend,
+  resendFriendRequest,
+  blockFriendInvites,
+  getBlockedFriends,
+  unblockFriendInvites,
   sendFriendRequest,
   acceptFriendRequest,
   declineFriendRequest,
