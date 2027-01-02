@@ -19,6 +19,8 @@ export type RouteLeg = {
   endTime?: string;
   title: string;
   service?: string;
+  /** Other activities for this exact scheduled flight, retained for display and search. */
+  sameFlightTitles?: string[];
   mode: 'flight' | 'ground_transport';
   from: RoutePoint;
   to: RoutePoint;

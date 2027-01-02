@@ -4,6 +4,7 @@ import {
   filterRoute,
   routePointName,
   routeTimingLabel,
+  serviceName,
   transferOrigin,
 } from '@/components/map/routeDisplay';
 import type { RouteLeg, RoutePoint } from '@/lib/places/routeTypes';
@@ -127,6 +128,20 @@ it('never connects a train to a hidden or unrelated preceding flight', () => {
   expect(transferOrigin([leg, train], 1)).toBe(leg.to);
   expect(transferOrigin([train], 0)).toBeUndefined();
   expect(transferOrigin([{ ...leg, id: 'other' }, train], 1)).toBeUndefined();
+});
+
+it('finds a grouped flight by any activity title and prints each title only once', () => {
+  const grouped = {
+    ...leg,
+    title: '回程',
+    service: 'BR128',
+    sameFlightTitles: ['回程', '同班機票'],
+  };
+  expect(serviceName(grouped)).toBe('回程 · 同班機票 · BR128');
+  const route = { legs: [grouped], hasTransport: true, stays: [], issues: [] };
+  expect(filterRoute(route, { filter: 'all', search: '同班機票' }, 'Winter', null).legs).toEqual([
+    grouped,
+  ]);
 });
 
 it('filters real endpoints without linking across hidden activities or counting stays', () => {

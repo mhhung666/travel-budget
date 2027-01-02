@@ -2724,6 +2724,7 @@
     "routeConflictFrom": "別の出発地に「{place}」とあります。",
     "routeConflictTo": "別の到着地に「{place}」とあります。",
     "routeUnknownEndpoint": "チケットの場所を特定できません",
+    "sameFlight": "同じ便の予定 {count} 件をまとめて表示",
     "routeTransferHint": "点線は移動記録のない乗り継ぎを示します。移動区間の数には含めません。",
     "routeTransfer": "乗り継ぎ手段の記録なし · {from} → {to}",
     "routeHelp": "曲線はフライト、直線は陸上交通、四角は滞在地です。矢印か一覧から区間を選ぶと詳細が表示されます。",

@@ -996,6 +996,19 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
         ],
       ],
     ],
+    [
+      '曼谷交通',
+      [
+        [fly('TPE → BKK', '08:30', '11:00')],
+        ['回程', '同班機票'].map((title) => ({
+          ...fly(title, '13:10', '17:40'),
+          ticketDetails: {
+            kind: 'flight',
+            fields: { from: 'BKK', to: 'TPE', flightNumber: 'BR202' },
+          },
+        })),
+      ],
+    ],
   ];
   for (const [name, days] of trips) {
     const trip = new mongo.ObjectId();
@@ -1081,7 +1094,7 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   assert.equal(await map.locator('.atlas-direction').count(), 6);
   assert.equal(await map.locator('path.atlas-transfer').count(), 0);
   assert.equal(await map.locator('.atlas-route-node[title*="NGO"]').count(), 1);
-  assert.equal(await list.getByRole('button', { name: '不需補' }).count(), 0);
+  assert.equal(await list.getByRole('button', { name: /不需補/ }).count(), 0);
   const flights = await map
     .locator('path.atlas-day-route.by-air')
     .evaluateAll((paths) => paths.map((path) => path.getAttribute('d')));
@@ -1092,6 +1105,9 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   await active.filter({ hasText: 'BR127' }).waitFor();
   assert.match(await active.innerText(), /第 4 天 · 2023-02-07 17:10 → 19:35/);
   assert.doesNotMatch(await list.innerText(), /到達日待確認|待補交通活動/);
+  pass(
+    'Two separate Hakuba flight arcs, six direction markers and keyboard selection work without any stay pins'
+  );
   await choice.selectOption({ label: '2023 · 大阪交通' });
   await list.getByText('查看 4 段移動').waitFor();
   await map.locator('.atlas-direction[title*="BR130"]').waitFor();
@@ -1107,13 +1123,15 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   pass(
     'Osaka aliases share an airport node and a disputed flight shows both airports without a spurious line'
   );
-  await map.locator('.atlas-direction[title*="BR130"]').press('Enter');
-  await active.filter({ hasText: 'BR130' }).waitFor();
+  await choice.selectOption({ label: '2023 · 曼谷交通' });
+  await list.getByText('查看 2 段移動').waitFor();
+  await map.locator('.atlas-direction[title*="BR202"]').press('Enter');
+  await active.filter({ hasText: '同一航班的 2 筆活動合併顯示' }).waitFor();
+  assert.equal(await map.locator('path.atlas-day-route.by-air').count(), 2);
+  assert.equal(await list.getByRole('button', { name: /不需補/ }).count(), 0);
   await page.getByRole('button', { name: '查看全部足跡' }).click();
   assert.equal(await active.count(), 0);
-  pass(
-    'Two separate Hakuba flight arcs, six direction markers, keyboard selection and reset work without any stay pins'
-  );
+  pass('Matching tickets produce one Bangkok return, show both activities and reset cleanly');
 }
 
 async function verifyTransportForm({ db, page, origin, pass }) {

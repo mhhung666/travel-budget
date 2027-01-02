@@ -93,6 +93,26 @@ function ambiguousArrival({
   return endDayOffset == null && time && endTime && endTime < time;
 }
 
+function sameScheduledFlight(a: RouteLeg, b: RouteLeg) {
+  return (
+    a.mode === 'flight' &&
+    b.mode === 'flight' &&
+    a.day === b.day &&
+    !!a.service &&
+    a.service === b.service &&
+    !!a.time &&
+    a.time === b.time &&
+    !!a.endTime &&
+    a.endTime === b.endTime &&
+    a.endDayOffset === b.endDayOffset &&
+    !ambiguousArrival(a) &&
+    a.from.id.startsWith('iata:') &&
+    a.to.id.startsWith('iata:') &&
+    a.from.id === b.from.id &&
+    a.to.id === b.to.id
+  );
+}
+
 function textPoint(text: string, flight: boolean, find: Lookup, country?: string) {
   // Strip service numbers and annotations only at the edges. A substring
   // match inside an unknown station/venue is not reliable location evidence.
@@ -219,6 +239,7 @@ function connections(
     else if (
       'mode' in before &&
       'mode' in after &&
+      fromDay === after.day &&
       !ambiguousArrival(before) &&
       differentTerminals(from, to) &&
       (!before.endTime || !after.time || before.endTime <= after.time)
@@ -295,9 +316,12 @@ function connections(
     while (cursor < legs.length && legs[cursor].day < day)
       throughDay = Math.max(throughDay, arrivalDay(legs[cursor++]));
     if (day <= throughDay) continue;
-    const prior = overnight.get(previous.day) ?? previous;
-    if (departure) gap(prior, departure);
-    else if (!arrival && !incomplete.has(day)) gap(prior, stay);
+    if (!departure && (arrival || incomplete.has(day))) continue;
+    // A stale overnight label can disagree with a recorded arrival. Keep
+    // the area warning, but don't ask for the same ride a second time.
+    const last = arrivals.get(previous.day);
+    if (last && sameArea(last.to, departure?.from ?? point)) continue;
+    gap(overnight.get(previous.day) ?? previous, departure ?? stay);
   }
 }
 
@@ -371,6 +395,11 @@ export function itineraryRoute(
         report(issue, a);
       } else {
         const leg: RouteLeg = { id: day + '-' + index, day, title, mode, ...times, ...movement };
+        const previous = steps.at(-1)?.leg;
+        if (previous && sameScheduledFlight(previous, leg)) {
+          (previous.sameFlightTitles ??= []).push(title);
+          continue;
+        }
         steps.push({ day, leg });
         sources.set(leg, a);
         result.legs.push(leg);

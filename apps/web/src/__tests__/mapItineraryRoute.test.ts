@@ -350,6 +350,64 @@ describe('activity routes', () => {
       { kind: 'area', day: 4 },
     ]);
   });
+  it('does not ask for a leg already drawn between a stay label and the next departure', () => {
+    const omachi = catalogueLocation('jp:20212')!;
+    const hakuba = catalogueLocation('jp:20485')!;
+    const matsumoto = catalogueLocation('ne:1159141263')!;
+    const arrival = day(1, [ride('大町市 → 白馬村', '14:00')], omachi);
+    const onward = day(2, [ride('白馬站 → 松本站', '09:00')], matsumoto);
+    for (const next of [onward, day(2, [], hakuba)]) {
+      const route = itineraryRoute([arrival, next]);
+      expect(route.legs[0].to.name).toBe('白馬村');
+      // The stay itself may need correction. The ride to Hakuba is present.
+      expect(route.issues.map((issue) => issue.kind)).toEqual(['arrival']);
+    }
+    expect(itineraryRoute([arrival, day(2, [], matsumoto)]).issues.map((i) => i.kind)).toEqual([
+      'arrival',
+      'missing',
+    ]);
+    const returned = day(
+      1,
+      [ride('大町市 → 白馬村', '14:00'), ride('白馬村 → 大町市', '19:00')],
+      omachi
+    );
+    expect(itineraryRoute([returned, onward]).issues).toMatchObject([{ kind: 'missing', day: 2 }]);
+  });
+
+  it('draws one Bangkok return for duplicate tickets while preserving separate flights and the source activities', () => {
+    const back = { ...flight('BKK', 'TPE', '13:10', '回程'), endTime: '17:40', endDayOffset: 0 };
+    const copy = { ...back, type: 'transport' as const, title: '返台機票' };
+    const activities = [back, copy, { ...copy, title: '回程' }];
+    const route = itineraryRoute([day(1, [flight('TPE', 'BKK', '07:00')]), day(3, activities)]);
+    expect(route.legs).toHaveLength(2);
+    expect(route.legs[1]).toMatchObject({ title: '回程', sameFlightTitles: ['返台機票', '回程'] });
+    expect(route.issues).toEqual([]);
+    expect(activities).toHaveLength(3);
+    expect(back).not.toHaveProperty('sameFlightTitles');
+    for (const other of [
+      { ...copy, time: '14:00' },
+      { ...copy, endTime: '17:41' },
+      { ...copy, endDayOffset: 1 },
+      {
+        ...copy,
+        ticketDetails: {
+          kind: 'flight' as const,
+          fields: { from: 'BKK', to: 'TPE', flightNumber: 'BR181' },
+        },
+      },
+      { ...copy, ...flight('DMK', 'TPE', '13:10') },
+    ]) {
+      expect(itineraryRoute([day(1, [back, other])]).legs).toHaveLength(2);
+    }
+    expect(itineraryRoute([day(1, [back]), day(2, [copy])]).legs).toHaveLength(2);
+    const unticketed = {
+      type: 'flight' as const,
+      title: 'BKK → TPE',
+      time: '13:10',
+      endTime: '17:40',
+    };
+    expect(itineraryRoute([day(1, [unticketed, unticketed])]).legs).toHaveLength(2);
+  });
   it('understands a final flight home after the four Hakuba drives without hiding incomplete activities', () => {
     const itinerary = [
       day(

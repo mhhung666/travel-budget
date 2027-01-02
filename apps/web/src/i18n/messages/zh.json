@@ -2724,6 +2724,7 @@
     "routeConflictFrom": "出發地另記為「{place}」。",
     "routeConflictTo": "目的地另記為「{place}」。",
     "routeUnknownEndpoint": "無法辨識的票券地點",
+    "sameFlight": "同一航班的 {count} 筆活動合併顯示",
     "routeTransferHint": "點線表示兩站之間未記錄的轉乘，不計入移動段數。",
     "routeTransfer": "轉乘方式未記錄 · {from} → {to}",
     "routeHelp": "弧線為航班，直線為地面交通，方形為停留地。點箭頭或清單查看班次。",

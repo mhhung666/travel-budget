@@ -116,6 +116,11 @@ export function RoutePanel({
                     <span className="block text-balance text-xs tabular-nums [overflow-wrap:anywhere]">
                       {routeTimingLabel(leg, route.startDate, t)}
                     </span>
+                    {leg.sameFlightTitles && (
+                      <span className="block text-muted-foreground">
+                        {t('sameFlight', { count: 1 + leg.sameFlightTitles.length })}
+                      </span>
+                    )}
                     {(leg.from.approximate || leg.to.approximate) && (
                       <span className="block text-muted-foreground">{t('routeApproximate')}</span>
                     )}

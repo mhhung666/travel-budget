@@ -10,9 +10,10 @@ export function routePointName(point: RoutePoint, locale: string) {
 }
 
 export function serviceName(leg: RouteLeg) {
-  return leg.service && !leg.title.includes(leg.service)
-    ? leg.title + ' · ' + leg.service
+  const title = leg.sameFlightTitles
+    ? [...new Set([leg.title, ...leg.sameFlightTitles])].join(' · ')
     : leg.title;
+  return leg.service && !title.includes(leg.service) ? title + ' · ' + leg.service : title;
 }
 
 // Only the original, still-visible pair may share an interchange.
