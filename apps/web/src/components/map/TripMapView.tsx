@@ -15,10 +15,18 @@ import { ArrowLeftRight, Camera, Plane, Plus, Globe2, Images } from 'lucide-reac
 import { placeLabel } from '@/lib/places/labels';
 import { mapYears, mapInYear } from '@/lib/mapYears';
 import { localDateKey, isPlannedTrip } from '@/lib/tripStatus';
-import { useVisitedPlaces, useMapPhotos, useCollections, useAirports } from '@/hooks/queries';
+import {
+  useTripRoute,
+  useVisitedPlaces,
+  useMapPhotos,
+  useCollections,
+  useAirports,
+} from '@/hooks/queries';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { FlightRecordDialog } from '@/components/collections/DeferredDialogs';
+import { RoutePanel } from './RoutePanel';
+import { filterRoute } from './routeDisplay';
 import { MapToolbar } from './MapToolbar';
 import FootprintList, {
   defaultFilters,
@@ -26,7 +34,7 @@ import FootprintList, {
   hasFilters,
   type RailFilters,
 } from './FootprintList';
-import { footprints, tripLegs, regionLabel, type FootprintScope } from '@/lib/places/footprints';
+import { footprints, regionLabel, type FootprintScope } from '@/lib/places/footprints';
 import PhotoPinDialog from './PhotoPinDialog';
 import { computeMapStats } from './stats';
 import { groupPhotoAreas, groupPhotoPins, type PhotoPin } from './photos';
@@ -94,6 +102,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [requested, setRequested] = useState<MapMode | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [selectedLeg, setSelectedLeg] = useState<{ id: string }>();
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [filters, setFilters] = useState<RailFilters>(defaultFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -104,6 +113,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     if (listPanel.current) listPanel.current.scrollTop = 0;
     setFiltersOpen(false);
     setSelectedKeys([]);
+    setSelectedLeg(undefined);
     setSelectedFlightKey(null);
     setRequested(next);
     setHovered(undefined);
@@ -229,10 +239,27 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     () => [...places, ...scope.reviewGroups.flatMap((g) => (g.pin ? [g.pin] : []))],
     [places, scope.reviewGroups]
   );
-  const legs = useMemo(
-    () => (mode === 'heat' ? [] : tripLegs(places, filters.tripId)),
-    [places, filters.tripId, mode]
+  const routeTrip =
+    filters.route && isOverview && mode !== 'heat' && !denied
+      ? filteredTrips.find((t) => t.id === filters.tripId)
+      : undefined;
+  const routeRead = useTripRoute(routeTrip?.id ?? '');
+  const routeData = routeTrip && !queryAccessChanged(routeRead) ? routeRead.data : undefined;
+  const dailyRoute = useMemo(
+    () =>
+      routeData && routeTrip
+        ? filterRoute(routeData, filters, routeTrip.name, countryNames)
+        : undefined,
+    [routeData, routeTrip, filters, countryNames]
   );
+  const staysOnly = !!routeData && !routeData.hasTransport && !!routeData.stays.length;
+  const selectLeg = (id?: string) => {
+    setSelectedKeys([]);
+    setHovered(undefined);
+    setSelectedLeg(id ? { id } : undefined);
+    setCollapsed(false);
+    setSheet(true);
+  };
   const heatPoints = useMemo(() => past.places.filter((p) => p.weight > 0), [past]);
   const distanceKm = useMemo(
     () => computeMapStats(0, [], [], flightSegments).distanceKm,
@@ -251,6 +278,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     [isOverview, places, countryPins]
   );
   const openPlaces = (keys: string[]) => {
+    setSelectedLeg(undefined);
     if (!keys.length) {
       setSelectedKeys([]);
       setHovered(undefined);
@@ -326,6 +354,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           year={selectedYear}
           years={years}
           routeActive={filters.route}
+          staysOnly={staysOnly}
           toggleRoute={() => {
             // Routes use the same footprint/plan pins and respect active filters.
             const next = !isOverview ? defaultMode : showingPlans ? 'planned' : 'footprints';
@@ -342,6 +371,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             setSheet(true);
             setSelectedKeys([]);
             if (mode === 'footprints' || mode === 'planned') setRequested(null);
+            setSelectedLeg(undefined);
             setSelectedFlightKey(null);
             setActivePin(null);
           }}
@@ -589,8 +619,23 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                 filters={filters}
                 filtersOpen={filtersOpen}
                 onFiltersOpenChange={setFiltersOpen}
-                legs={legs}
+                staysOnly={staysOnly}
+                routePanel={
+                  <RoutePanel
+                    key={filters.tripId}
+                    route={dailyRoute}
+                    selection={selectedLeg}
+                    onSelect={selectLeg}
+                    error={routeRead.isError || !routeTrip}
+                    offline={!online}
+                    retry={() => void routeRead.refetch()}
+                    filtered={
+                      !!(filters.search.trim() || filters.filter !== 'all' || filters.region)
+                    }
+                  />
+                }
                 onFilters={(next) => {
+                  setSelectedLeg(undefined);
                   setSelectedKeys([]);
                   setHovered(undefined);
                   setFilters(next);
@@ -607,7 +652,10 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                 hovered={hovered}
                 onHover={setHovered}
                 selectedKeys={selectedKeys}
-                onSelect={setSelectedKeys}
+                onSelect={(keys) => {
+                  setSelectedLeg(undefined);
+                  setSelectedKeys(keys);
+                }}
                 onFlights={() => chooseMode('flights')}
               />
             )}
@@ -620,7 +668,9 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             selectedKeys={selectedKeys}
             localities={localities}
             singleTrip={isOverview && !!filters.tripId}
-            itineraryLegs={isOverview && filters.route ? legs : undefined}
+            dailyRoute={dailyRoute}
+            selectedLeg={selectedLeg?.id}
+            onLegSelect={selectLeg}
             hoveredPlace={hovered}
             onHoverPlace={isOverview ? setHovered : undefined}
             onSelectPlaces={isOverview || mode === 'countries' ? openPlaces : undefined}

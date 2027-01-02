@@ -571,13 +571,17 @@ async function verifyPassages({ db, page, origin, pass }) {
   await list.getByLabel('篩選旅行', { exact: true }).selectOption({ label: '2024 · 陽朔回程' });
   await list.getByText('1 筆行程日', { exact: true }).waitFor();
   await list.getByText('查看 1 段移動').click();
-  await list.getByText('第 4 天 澳門 → 第 5 天 臺中市').waitFor();
+  const home = list.locator('button[data-leg]');
+  await home.filter({ hasText: 'JX332' }).waitFor();
+  assert.match(await home.innerText(), /澳門國際機場.*臺中國際機場/);
+  assert.match(await home.innerText(), /第 5 天 19:30.*21:10/);
+  await list.getByText(/第 5 天「接駁車」起訖資料不足/).waitFor();
   pass(
     'Only local visits count as revisits, connections and airports retain links, and district aliases respect saved evidence'
   );
 }
 
-// No provider traffic. Keep the tile fixtures outside the app's offline cache.
+// Keep the no-provider assertion outside the offline cache.
 async function verifyLocalAtlas({ browser, origin, token, pass }) {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -696,10 +700,12 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     const map = page.locator('.leaflet-container');
     for (const title of ['廣西壯族自治區', '廣東省', '香港', '澳門'])
       await map.getByText(title, { exact: true }).waitFor();
+    await list.getByText(/第 5 天 陽朔縣 → 第 6 天 氹仔，待補交通活動/).waitFor();
     await trip.selectOption({ label: '2026 · 泰國自由行' });
-    await page.locator('path.atlas-day-route').first().waitFor({ state: 'attached' });
-    await list.getByText('查看 2 段移動').tap();
-    await list.getByText('第 3 天 曼谷 → 第 4 天 素萬那普國際機場').waitFor();
+    await list.getByText('第 4 天 · 素萬那普國際機場 (BKK)', { exact: true }).waitFor();
+    await list.getByText('停留順序', { exact: true }).waitFor();
+    await list.getByText(/第 4 天的「素萬那普國際機場」不適合作為每日地區/).waitFor();
+    assert.equal(await page.locator('path.atlas-day-route').count(), 0);
     await checkAccessibility(page, 'Mobile daily route', '#map-list');
     await button('地圖圖層').tap();
     await menu(/城市熱點圖/).tap();
@@ -709,7 +715,7 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     assert.equal(await page.getByRole('menuitem').count(), 5);
     await page.keyboard.press('Escape');
     pass(
-      'An unmigrated 108-pick map keeps Bangkok, its two moves, Hong Kong districts and the Taitung label visible'
+      'An unmigrated 108-pick map keeps Bangkok, its stay order and missing transport, Hong Kong districts and the Taitung label visible'
     );
 
     // Playwright WebKit rejects offline document navigation before the worker responds.
@@ -776,8 +782,136 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     await verifyDayDirectory({ db, page, origin, pass });
     await verifyPassages({ db, page, origin, pass });
     await verifyLocalAtlas({ browser, origin, token, pass });
+    await verifyActivityRoutes({ db, page, origin, pass });
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }
+}
+
+// Transport-only trips have no day or activity pins. The overview must not
+// count transfers as visits, while the route must include every intermediate stop.
+async function verifyActivityRoutes({ db, page, origin, pass }) {
+  const { members } = await db.collection('trips').findOne({ name: '華南之旅' });
+  const fly = (title, time, endTime) => ({ type: 'flight', title, time, endTime, endDayOffset: 0 });
+  const ride = (title, locationName, time, endTime) => ({
+    type: 'ground_transport',
+    title,
+    locationName,
+    time,
+    endTime,
+    endDayOffset: 0,
+  });
+  const trips = [
+    [
+      '陽朔交通',
+      [
+        [
+          fly('CX101 TPE → HKG', '11:15', '13:10'),
+          ride('接駁車', 'HKG → 深圳北站', '14:00', '15:30'),
+          ride('客運', '台中 → 桃園機場', '06:00', '08:30'),
+        ],
+        [ride('G321', '深圳北 → 陽朔站', '10:10', '12:10')],
+        [],
+        [
+          ride('G998', '廣州南 → 珠海站', '14:05', '15:10'),
+          ride('D128', '陽朔站 → 廣州南', '10:00', '13:15'),
+          ride('珠澳接送', '珠海站 → 澳門機場', '16:00', '17:00'),
+        ],
+        [fly('JX332 MFM → RMQ', '19:30', '21:10')],
+      ],
+    ],
+    [
+      '白馬交通',
+      [
+        [
+          fly('BR128 TPE → NGO', '08:05', '11:25'),
+          ride('接駁', 'NGO → 信濃大町站', '13:00', '16:00'),
+        ],
+        [ride('JR 大糸線', '信濃大町站 → 白馬站', '09:10', '09:38')],
+        [
+          ride('JR 回程', '白馬站 → 松本站', '09:00', '10:00'),
+          ride('特急', '松本 → NGO', '11:00', '14:00'),
+        ],
+        [fly('BR127 NGO → TPE', '17:10', '19:35')],
+      ],
+    ],
+  ];
+  for (const [name, days] of trips) {
+    const trip = new mongo.ObjectId();
+    const startDate = new Date('2023-02-04T00:00:00Z');
+    await db.collection('trips').insertOne({
+      _id: trip,
+      hashCode: randomUUID().slice(0, 8),
+      name,
+      members,
+      baseCurrency: 'TWD',
+      startDate,
+      endDate: new Date(+startDate + (days.length - 1) * 86400000),
+      createdAt: startDate,
+    });
+    await db.collection('itinerarydays').insertMany(
+      days.map((activities, i) => ({
+        trip,
+        dayNumber: i + 1,
+        title: 'Day ' + (i + 1),
+        activities: activities.map((a) => ({ ...a, _id: new mongo.ObjectId(), revision: 0 })),
+        revision: 0,
+        createdAt: startDate,
+        updatedAt: startDate,
+      }))
+    );
+  }
+  await page.goto(origin + '/map');
+  await page.getByLabel('選擇年份').selectOption('2023');
+  await page.getByRole('button', { name: '地圖圖層' }).click();
+  await page.getByRole('menuitem', { name: /每日路線/ }).click();
+  const list = page.locator('#map-list');
+  const choice = list.getByLabel('篩選旅行', { exact: true });
+  await choice.selectOption({ label: '2023 · 陽朔交通' });
+  await list.getByText('查看 8 段移動').waitFor();
+  const map = page.locator('.travel-atlas');
+  await map.locator('.atlas-direction').nth(7).waitFor();
+  assert.equal(await map.locator('path.atlas-day-route.by-air').count(), 2);
+  assert.equal(await map.locator('path.atlas-day-route.by-ground').count(), 6);
+  for (const name of ['香港國際機場', '廣州南站', '珠海站'])
+    await map.locator('.atlas-route-node[title*="' + name + '"]').waitFor();
+  await map.locator('.atlas-direction[title*="D128"]').tap();
+  const active = list.locator('button[data-leg][aria-pressed=true]');
+  await active.filter({ hasText: 'D128' }).waitFor();
+  assert.match(await active.innerText(), /第 4 天 10:00 → 13:15/);
+  const buttons = list.locator('button[data-leg]');
+  assert.deepEqual(
+    (await buttons.allInnerTexts()).map((x) => x.split('\n')[0].split(' · ').at(-1)),
+    ['客運', 'CX101 TPE → HKG', '接駁車', 'G321', 'D128', 'G998', '珠澳接送', 'JX332 MFM → RMQ']
+  );
+  await buttons.filter({ hasText: 'CX101' }).tap();
+  await map.locator('.atlas-direction.active[title*="CX101"]').waitFor();
+  await map.locator('path.atlas-day-route.active.by-air').waitFor();
+  await list.getByText('查看 8 段移動').tap();
+  await active.waitFor({ state: 'hidden' });
+  await map.locator('.atlas-direction.active[title*="CX101"]').tap();
+  await active.filter({ hasText: 'CX101' }).waitFor();
+  await checkAccessibility(page, 'Mobile transport list', '#map-list');
+  pass(
+    'Eight ordered Yangshuo legs include intermediate stations and synchronize map and list selection'
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await choice.selectOption({ label: '2023 · 白馬交通' });
+  await list.getByText('查看 6 段移動').waitFor();
+  await map.locator('.atlas-direction[title*="BR127"]').waitFor();
+  assert.equal(await map.locator('.atlas-direction').count(), 6);
+  const flights = await map
+    .locator('path.atlas-day-route.by-air')
+    .evaluateAll((paths) => paths.map((path) => path.getAttribute('d')));
+  assert.equal(flights.length, 2);
+  assert.notEqual(flights[0], flights[1]);
+  assert.equal(await active.count(), 0);
+  await map.locator('.atlas-direction[title*="BR127"]').press('Enter');
+  await active.filter({ hasText: 'BR127' }).waitFor();
+  await page.getByRole('button', { name: '查看全部足跡' }).click();
+  assert.equal(await active.count(), 0);
+  pass(
+    'Two separate Hakuba flight arcs, six direction markers, keyboard selection and reset work without any stay pins'
+  );
 }

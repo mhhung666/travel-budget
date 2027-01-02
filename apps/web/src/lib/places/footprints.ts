@@ -138,25 +138,6 @@ export interface FootprintScope {
   stays: number;
   days: number;
 }
-export function tripLegs(pins: FootprintPin[], tripId: string) {
-  if (!tripId) return [];
-  const stops = pins
-    .flatMap(({ key, lat, lon, records }) =>
-      records
-        .filter(isDatedDay)
-        .filter((r) => r.tripId === tripId)
-        .map(({ dayNumber, place }) => ({ key, lat, lon, dayNumber, place }))
-    )
-    .sort((a, b) => a.dayNumber - b.dayNumber);
-  return stops.flatMap((to, index) => {
-    const from = stops[index - 1];
-    // Never bridge a missing, unconfirmed, or filtered-out day. Route lines
-    // are schematic and terminate at the same anchors as the visible pins.
-    return from && from.key !== to.key && from.dayNumber + 1 === to.dayNumber ? [{ from, to }] : [];
-  });
-}
-export type TripLeg = ReturnType<typeof tripLegs>[number];
-
 export function regionLabel(code: string, names: Intl.DisplayNames | null) {
   if (!names || !/^[A-Z]{2}$/.test(code)) return code;
   const raw = names.of(code) ?? code;

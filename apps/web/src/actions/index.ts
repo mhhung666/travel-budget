@@ -157,7 +157,13 @@ export {
 
 // Map data actions
 export { confirmMapPlaces } from './mapPlace.actions';
-export { getVisitedPlaces, getMapPhotos, type VisitedPlace, type MapPhoto } from './map.actions';
+export {
+  getTripRoute,
+  getVisitedPlaces,
+  getMapPhotos,
+  type VisitedPlace,
+  type MapPhoto,
+} from './map.actions';
 
 // Notification actions（站內通知）
 export {

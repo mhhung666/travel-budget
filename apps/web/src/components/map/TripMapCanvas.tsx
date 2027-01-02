@@ -2,7 +2,9 @@
 
 import { LocateFixed } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { TripLeg } from '@/lib/places/footprints';
+import type { ItineraryRoute } from '@/lib/places/routeTypes';
+import ItineraryLayer from './ItineraryLayer';
+import { legPaths, position } from './routeGeometry';
 import type { CanonicalPlace } from '@/types/common/location';
 import { useRef, useEffect, useEffectEvent, useMemo, Suspense, lazy } from 'react';
 import { MapContainer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
@@ -35,7 +37,9 @@ interface TripMapCanvasProps {
   mode?: MapMode;
   places?: MapPlace[];
   singleTrip?: boolean;
-  itineraryLegs?: TripLeg[];
+  dailyRoute?: ItineraryRoute;
+  selectedLeg?: string;
+  onLegSelect?: (id: string) => void;
   localities?: CanonicalPlace[];
   hoveredPlace?: string;
   onHoverPlace?: (key?: string) => void;
@@ -346,7 +350,9 @@ export default function TripMapCanvas({
   mode = 'footprints',
   places,
   singleTrip = false,
-  itineraryLegs,
+  dailyRoute,
+  selectedLeg,
+  onLegSelect,
   selectedKeys,
   localities,
   hoveredPlace,
@@ -393,13 +399,25 @@ export default function TripMapCanvas({
         : [],
     [isFlights, flightSegments]
   );
-  const dayPaths = useMemo(
-    () =>
-      itineraryLegs?.flatMap(({ from, to }) =>
-        flightPaths([from.lat, from.lon], [to.lat, to.lon])
-      ) ?? [],
-    [itineraryLegs]
+  const segments = useMemo(
+    () => dailyRoute?.legs.map((leg) => ({ leg, paths: legPaths(leg) })) ?? [],
+    [dailyRoute]
   );
+  const activeLeg = segments.find((seg) => seg.leg.id === selectedLeg);
+  const showRoute =
+    !!dailyRoute &&
+    !!onLegSelect &&
+    !!dailyRoute.hasTransport &&
+    singleTrip &&
+    (mode === 'footprints' || mode === 'planned');
+  const routeFrame = activeLeg
+    ? activeLeg.paths.flat()
+    : showRoute
+      ? [
+          ...segments.flatMap((s) => s.paths.flat()),
+          ...dailyRoute.stays.map((s) => position(s.point)),
+        ]
+      : [];
   const activeRoute = routes.find((s) => s.key === selectedFlightKey);
   const fitCoords: [number, number][] =
     isHeat && !onSelectPlaces
@@ -408,7 +426,9 @@ export default function TripMapCanvas({
         ? photoPins.map((p) => [p.lat, p.lon])
         : isFlights
           ? (activeRoute ? [activeRoute] : routes).flatMap((route) => route.paths.flat())
-          : pins.map((p) => [p.lat, p.lon]);
+          : routeFrame.length
+            ? routeFrame
+            : pins.map((p) => [p.lat, p.lon]);
   const maxWeight = heatPoints.reduce((m, p) => Math.max(m, p.weight), 0);
   const heatTuples = heatPoints.map((p) => [p.lat, p.lon, p.weight] as [number, number, number]);
 
@@ -438,17 +458,13 @@ export default function TripMapCanvas({
         places={pins}
         selectedKeys={selectedKeys}
       />
-      {singleTrip && dayPaths.length > 0 && (mode === 'footprints' || mode === 'planned') && (
-        <Polyline
-          positions={dayPaths}
-          className="atlas-day-route"
-          interactive={false}
-          pathOptions={{
-            color: isDark ? '#ffc08b' : '#a64a23',
-            weight: 3.5,
-            opacity: 0.9,
-            dashArray: mode === 'planned' ? '7 6' : undefined,
-          }}
+      {showRoute && (
+        <ItineraryLayer
+          segments={segments}
+          stays={dailyRoute.stays}
+          planned={mode === 'planned'}
+          selected={selectedLeg}
+          onSelect={onLegSelect}
         />
       )}
 
@@ -517,16 +533,20 @@ export default function TripMapCanvas({
           </Marker>
         ))}
 
-      {!isFlights && !isPhotos && (!isHeat || !!onSelectPlaces) && (
-        <PlaceMarkers
-          places={pins}
-          localities={localities}
-          hovered={hoveredPlace}
-          onHover={onHoverPlace}
-          selectedKeys={selectedKeys}
-          onSelect={onSelectPlaces}
-        />
-      )}
+      {!isFlights &&
+        !isPhotos &&
+        (!isHeat || !!onSelectPlaces) &&
+        (!showRoute || !!selectedKeys?.length) && (
+          <PlaceMarkers
+            places={showRoute ? pins.filter((p) => selectedKeys?.includes(p.key)) : pins}
+            reference={!showRoute && !!onSelectPlaces}
+            localities={localities}
+            hovered={hoveredPlace}
+            onHover={onHoverPlace}
+            selectedKeys={selectedKeys}
+            onSelect={onSelectPlaces}
+          />
+        )}
     </MapContainer>
   );
 }

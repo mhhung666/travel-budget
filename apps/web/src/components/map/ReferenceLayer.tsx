@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { PlacePin } from '@travel-budget/companion';
 import { regionBounds, regions, decodeRing, type Region } from '@/lib/places/regions';
 import type { CanonicalPlace } from '@/types/common/location';
+import type { AtlasBox } from './atlasBoxes';
 import { centerRegion, referenceLabels, type AtlasLabel } from './referenceLabels';
 
 const source =
@@ -81,9 +82,13 @@ function MapCenter({ names, visible }: { names: Intl.DisplayNames; visible: Set<
 export default function ReferenceLayer({
   pins,
   localities,
+  reserved,
+  routeLabels,
 }: {
   pins: PlacePin[];
   localities: CanonicalPlace[];
+  reserved?: AtlasBox[];
+  routeLabels?: Set<string>;
 }) {
   const map = useMap(),
     locale = useLocale();
@@ -123,9 +128,11 @@ export default function ReferenceLayer({
     names,
     pins,
     localities,
+    reserved,
+    routeLabels,
     project: (p) => map.latLngToContainerPoint([p.lat, p.lon]),
   });
-  const visible = new Set(labels.map((item) => item.name));
+  const visible = new Set([...labels.map((item) => item.name), ...(routeLabels ?? [])]);
   for (const pin of pins) if (pin.side !== 'none') visible.add(pin.place.name);
   return (
     <>

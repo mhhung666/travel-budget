@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { footprintRows } from '@/components/map/footprintRows';
-import { footprints, tripCounts, tripLegs, type FootprintOptions } from '@/lib/places/footprints';
+import { footprints, tripCounts, type FootprintOptions } from '@/lib/places/footprints';
 import { resolveLocation } from '@/lib/places/resolve';
 import { locationName } from '@/lib/places/labels';
 import { locationForViewer } from '@/lib/places/project';
@@ -291,7 +291,7 @@ it('orders visible countries, provinces and places by their own totals and displ
   );
 });
 
-it('links distinct regions only on adjacent days of a single selected trip', () => {
+it('keeps daily observations scoped to the selected trip and region', () => {
   const kyoto = spot('京都市', 35.01, 135.76, 'JP');
   const trips = [trip('a', bangkok), trip('b', airport), trip('missing', null)];
   const rows = [
@@ -302,23 +302,12 @@ it('links distinct regions only on adjacent days of a single selected trip', () 
     visits(kyoto, [5], 'b'),
   ];
   const single = footprints(trips, rows, { ...opts, tripId: 'a', sort: 'name' });
-  const route = tripLegs(single.past.places, 'a');
-  expect(route.map((leg) => [leg.from.dayNumber, leg.to.dayNumber])).toEqual([
-    [3, 4],
-    [4, 5],
-    [5, 6],
-    [6, 7],
-    [7, 8],
-  ]);
-  expect(route[0].to.place.id).toBe('iata:BKK');
-  expect(tripLegs(single.past.places, '')).toEqual([]);
-  expect(tripLegs(single.past.places, 'b')).toEqual([]);
+  expect(single.past.places.flatMap((p) => p.records).every((r) => r.tripId === 'a')).toBe(true);
   const th = footprints(trips, rows, { ...opts, region: 'TH', tripId: 'a' });
   expect(th.past.trips).toHaveLength(1);
   expect(th.past.days).toBe(7);
   expect(th.past.review).toEqual([]);
   expect([...th.visitedCountries]).toEqual(['TH']);
-  expect(tripLegs(th.past.places, 'a').map((leg) => leg.from.dayNumber)).toEqual([3, 4, 7]);
   expect(footprints(trips, rows, { ...opts, region: 'MO' }).past.trips).toEqual([]);
 });
 
@@ -337,11 +326,8 @@ it('retains a flight home on the route without adding a city, stay, heat or revi
     weight: 0,
     stays: [],
   });
-  expect(tripLegs(single.past.places, 'a')).toMatchObject([
-    {
-      from: { dayNumber: 4, place: { countryCode: 'MO' } },
-      to: { dayNumber: 5, place: { countryCode: 'TW' } },
-    },
+  expect(single.past.places.find((p) => p.countryCode === 'TW')?.records).toMatchObject([
+    { dayNumber: 5, passage: 'flight' },
   ]);
   const all = footprints(trips, rows, opts);
   const pin = all.past.places.find((p) => p.countryCode === 'TW')!;

@@ -9,14 +9,20 @@ import type { TripWithMembers } from '@/types';
 
 vi.unmock('next-intl');
 vi.mock('next/dynamic', () => ({
-  default: () => (props: { itineraryLegs?: unknown[]; mode: string }) => (
-    <div data-testid="map-canvas" data-legs={props.itineraryLegs?.length} data-mode={props.mode} />
+  default: () => (props: { dailyRoute?: { legs: unknown[] }; mode: string }) => (
+    <div
+      data-testid="map-canvas"
+      data-legs={props.dailyRoute?.legs.length}
+      data-mode={props.mode}
+    />
   ),
 }));
 vi.mock('@/components/map/MapShareDialog', () => ({ default: () => null }));
 vi.mock('@/components/collections/DeferredDialogs', () => ({ FlightRecordDialog: () => null }));
+const routeRead = vi.hoisted(() => vi.fn(() => ({})));
 const visited = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/queries', () => ({
+  useTripRoute: routeRead,
   useVisitedPlaces: visited,
   useMapPhotos: () => ({}),
   useCollections: () => ({}),
@@ -284,7 +290,7 @@ it('lists the actual first-level boundary coverage even with no trips', async ()
   );
 });
 
-it('keeps both heat and route controls available across layers and draws only adjacent filtered days', async () => {
+it('keeps both heat and route controls available across layers and never draws movements for stays alone', async () => {
   const user = userEvent.setup();
   const later = {
     ...trip,
@@ -296,11 +302,23 @@ it('keeps both heat and route controls available across layers and draws only ad
   visited.mockReturnValue({
     data: [row(bangkok, [1, 2, 3, 5]), row(airport, [4]), row(bangkok, [1], 'b')],
   });
+  routeRead.mockImplementation(() => ({
+    data: {
+      hasTransport: false,
+      legs: [],
+      issues: [],
+      stays: [
+        { day: 3, point: bangkok.place },
+        { day: 4, point: airport.place },
+        { day: 5, point: bangkok.place },
+      ],
+    },
+  }));
   render(map([trip, later]));
   const canvas = screen.getByTestId('map-canvas');
   const menu = async (name: RegExp) => {
     await user.click(screen.getByRole('button', { name: '地圖圖層' }));
-    for (const item of [/國家/, /飛行/, /相片/, /城市熱點圖.*行程日分布/, /每日路線/])
+    for (const item of [/國家/, /飛行/, /相片/, /城市熱點圖.*行程日分布/, /每日路線|停留順序/])
       expect(screen.getByRole('menuitem', { name: item })).toBeEnabled();
     await user.click(screen.getByRole('menuitem', { name }));
   };
@@ -310,20 +328,20 @@ it('keeps both heat and route controls available across layers and draws only ad
   expect(tripSelect).toHaveDisplayValue('選一趟旅行查看路線');
   await waitFor(() => expect(tripSelect).toHaveFocus());
   expect(screen.getByRole('checkbox', { name: '顯示逐日路線' })).toBeChecked();
-  expect(canvas).toHaveAttribute('data-legs', '0');
+  expect(canvas).not.toHaveAttribute('data-legs');
   await user.selectOptions(tripSelect, 'a');
-  expect(canvas).toHaveAttribute('data-legs', '2');
-  await user.click(screen.getByText('查看 2 段移動'));
-  expect(screen.getByText(/第 3 天 曼谷 → 第 4 天 素萬那普國際機場/)).toBeVisible();
-  expect(screen.getByText(/第 4 天 素萬那普國際機場 → 第 5 天 曼谷/)).toBeVisible();
+  expect(canvas).toHaveAttribute('data-legs', '0');
+  expect(screen.getByText('停留順序', { selector: 'summary' })).toBeVisible();
+  expect(screen.getByText(/第 3 天 · 曼谷/)).toBeVisible();
+  expect(screen.getByText(/第 4 天 · 素萬那普國際機場/)).toBeVisible();
   await user.click(screen.getByRole('button', { name: /排序方式/ }));
   await user.selectOptions(screen.getByLabelText('地點類型'), 'cities');
   expect(canvas).toHaveAttribute('data-legs', '0');
-  expect(screen.getByText(/相鄰兩天有不同地區/)).toBeVisible();
+  expect(screen.getByText(/僅顯示符合篩選的路段/)).toBeVisible();
   await user.selectOptions(tripSelect, 'b');
   expect(canvas).toHaveAttribute('data-mode', 'planned');
   expect(screen.queryByLabelText('地點類型')).toBeNull();
-  expect(screen.getByRole('checkbox', { name: '顯示逐日路線' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: '顯示停留順序' })).toBeChecked();
   await menu(/城市熱點圖/);
   expect(canvas).toHaveAttribute('data-mode', 'heat');
   expect(canvas).not.toHaveAttribute('data-legs');

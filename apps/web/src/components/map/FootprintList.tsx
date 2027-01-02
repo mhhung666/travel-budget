@@ -26,11 +26,10 @@ import {
   type Observation,
   type PlaceFilter,
   type SortPlaces,
-  type TripLeg,
 } from '@/lib/places/footprints';
 import { findArea } from '@/lib/places/areaSearch';
 import type { TripWithMembers } from '@/types';
-import { FootprintDetails, dayLabel, kindMessage, TripLink, tripPeriod } from './FootprintDetails';
+import { FootprintDetails, kindMessage, TripLink, tripPeriod } from './FootprintDetails';
 import { footprintRows, type FootprintRow } from './footprintRows';
 import { ReviewQueue } from './ReviewQueue';
 import { countryCodeToFlag } from './country';
@@ -60,7 +59,8 @@ interface ListProps {
   filters: RailFilters;
   filtersOpen: boolean;
   onFiltersOpenChange: (open: boolean) => void;
-  legs?: TripLeg[];
+  routePanel?: React.ReactNode;
+  staysOnly?: boolean;
   onFilters: (next: RailFilters) => void;
   selectedKeys: string[];
   hovered?: string;
@@ -91,7 +91,8 @@ function Filters({
   names,
   records,
   regions,
-  legs = [],
+  routePanel,
+  staysOnly,
   heat,
 }: Pick<
   ListProps,
@@ -103,7 +104,8 @@ function Filters({
   | 'names'
   | 'records'
   | 'regions'
-  | 'legs'
+  | 'routePanel'
+  | 'staysOnly'
   | 'heat'
 >) {
   const locale = useLocale();
@@ -151,32 +153,17 @@ function Filters({
               checked={filters.route}
               onChange={(e) => patch({ route: e.target.checked })}
             />
-            {t('routeToggle')}
+            {t(staysOnly ? 'showStayOrder' : 'routeToggle')}
           </label>
           {filters.route && (
             <div className="space-y-1.5 pb-2">
               {allTrips.length > 0 && selectTrip}
-              {!filters.tripId || !legs.length ? (
+              {!filters.tripId ? (
                 <p role="status" className="text-xs leading-relaxed text-muted-foreground">
-                  {t(
-                    !allTrips.length ? 'noRouteTrips' : filters.tripId ? 'routeEmpty' : 'routeHelp'
-                  )}
+                  {t(!allTrips.length ? 'noRouteTrips' : 'routeHelp')}
                 </p>
               ) : (
-                <details className="pb-2 text-xs">
-                  <summary className="cursor-pointer py-2 font-medium">
-                    {t('routeCount', { count: legs.length })}
-                  </summary>
-                  <p className="pb-2 text-muted-foreground">{t('routeHelp')}</p>
-                  <ol className="space-y-1.5">
-                    {legs.map(({ from, to }) => (
-                      <li key={from.dayNumber}>
-                        {dayLabel(t, from.dayNumber)} {label(from.place, locale)} →{' '}
-                        {dayLabel(t, to.dayNumber)} {label(to.place, locale)}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
+                routePanel
               )}
             </div>
           )}

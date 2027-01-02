@@ -32,6 +32,7 @@ export function MapToolbar({
   changeMode,
   changeYear,
   routeActive,
+  staysOnly,
   toggleRoute,
 }: {
   mode: MapMode;
@@ -41,12 +42,13 @@ export function MapToolbar({
   changeMode: (mode: MapMode) => void;
   changeYear: (year: number | null) => void;
   routeActive: boolean;
+  staysOnly: boolean;
   toggleRoute: () => void;
 }) {
   const t = useTranslations('map');
   const openingRoute = useRef(false);
   const active = routeActive
-    ? { icon: Route, label: 'modeRoute' as const }
+    ? { icon: Route, label: staysOnly ? ('stayOrder' as const) : ('modeRoute' as const) }
     : layers.find((item) => item.mode === mode);
   return (
     <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 pb-3 sm:gap-3">
@@ -114,7 +116,7 @@ export function MapToolbar({
               }}
             >
               <Route className="size-4 text-primary" />
-              {t('modeRoute')}
+              {t(staysOnly ? 'stayOrder' : 'modeRoute')}
               {routeActive && <Check aria-hidden className="ml-auto" />}
             </DropdownMenuItem>
             <DropdownMenuSeparator />

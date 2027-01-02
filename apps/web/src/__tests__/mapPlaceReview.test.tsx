@@ -18,6 +18,7 @@ const mock = vi.hoisted(() => ({ confirm: vi.fn(), read: vi.fn(), toast: vi.fn()
 vi.mock('@/actions/mapPlace.actions', () => ({ confirmMapPlaces: mock.confirm }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mock.toast }) }));
 vi.mock('@/hooks/queries', () => ({
+  useTripRoute: () => ({}),
   useVisitedPlaces: mock.read,
   useMapPhotos: () => ({}),
   useCollections: () => ({}),

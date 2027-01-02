@@ -253,3 +253,108 @@
     height: 44px;
   }
 }
+
+.travel-atlas {
+  --route-air: #126092;
+  --route-ground: #a4481b;
+  --route-selected: #6939b4;
+}
+.dark .travel-atlas {
+  --route-air: #82d4fd;
+  --route-ground: #ffc278;
+  --route-selected: #d9bcff;
+}
+.travel-atlas .by-air {
+  --leg: var(--route-air);
+}
+.travel-atlas .by-ground {
+  --leg: var(--route-ground);
+}
+.travel-atlas .atlas-day-route {
+  stroke: var(--leg);
+}
+.travel-atlas .atlas-direction.active,
+.travel-atlas .atlas-day-route.active {
+  --leg: var(--route-selected);
+}
+.travel-atlas .atlas-direction {
+  display: grid;
+  place-content: center;
+  outline-offset: 2px;
+  border-radius: 16px;
+}
+.atlas-direction > span {
+  min-height: 26px;
+  min-width: 26px;
+  justify-content: center;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid var(--leg);
+  background: hsl(var(--card));
+  color: var(--leg);
+  box-shadow: 0 1px 4px #142e3638;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+}
+.atlas-direction:is(.active, :focus-visible, :hover) > span {
+  color: hsl(var(--card));
+  background: var(--leg);
+  box-shadow:
+    0 0 0 2px hsl(var(--card)),
+    0 1px 6px #142e3666;
+}
+.atlas-direction i {
+  display: block;
+  position: relative;
+  width: 12px;
+  height: 2px;
+  background: currentColor;
+}
+.atlas-direction i::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.atlas-route-node > span {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--label);
+  border-radius: 50%;
+  background: hsl(var(--card));
+  box-shadow: 0 0 0 1px hsl(var(--card));
+}
+.atlas-route-node.is-stay > span {
+  border-radius: 3px;
+  background: var(--dot);
+  border-color: var(--on-dot);
+}
+.atlas-route-node.is-stay.is-endpoint > span {
+  outline: 1px solid var(--dot);
+}
+.atlas-route-node > span > span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 2px 4px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--label);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  border-radius: 5px;
+  background: color-mix(in srgb, hsl(var(--card)) 94%, transparent);
+}

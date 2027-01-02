@@ -2,7 +2,7 @@
 import { unwrapActionResult } from '@/lib/actionQuery';
 
 import { useQuery } from '@tanstack/react-query';
-import { getVisitedPlaces, type VisitedPlace } from '@/actions';
+import { getTripRoute, getVisitedPlaces, type VisitedPlace } from '@/actions';
 import { localDateKey } from '@/lib/tripStatus';
 import { tripKeys } from './keys';
 
@@ -25,5 +25,16 @@ export function useVisitedPlaces(
     },
     enabled,
     staleTime: 60_000,
+  });
+}
+
+// Use the same invalidation prefix as the footprint layer, including after
+// place confirmation, itinerary edits, and restoring an offline snapshot.
+export function useTripRoute(tripId: string) {
+  return useQuery({
+    queryKey: tripKeys.mapRoute(tripId),
+    queryFn: async () => unwrapActionResult(await getTripRoute(tripId)),
+    enabled: !!tripId,
+    staleTime: 60000,
   });
 }

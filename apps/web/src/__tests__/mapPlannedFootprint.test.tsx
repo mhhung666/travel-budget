@@ -34,6 +34,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/components/providers/QueryProvider', () => ({ useAuthenticatedSession: () => true }));
 vi.mock('@/hooks/queries', () => ({
   useTrips: () => read([]),
+  useTripRoute: () => ({}),
   useVisitedPlaces: () =>
     state.failPlaces
       ? { ...read(undefined), isError: true }

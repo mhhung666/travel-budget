@@ -133,7 +133,7 @@ export function PlaceMarkers({
   const pins = onSelect ? distinctPinLabels(focused) : layout;
   return (
     <>
-      {(onSelect || reference) && (
+      {(reference ?? !!onSelect) && (
         <Suspense fallback={null}>
           <ReferenceLayer pins={pins} localities={localities ?? []} />
         </Suspense>

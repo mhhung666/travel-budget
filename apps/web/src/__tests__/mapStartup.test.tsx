@@ -26,6 +26,7 @@ vi.mock('@/actions/tripLanding.actions', () => ({ getLedgerTripLanding: vi.fn() 
 vi.mock('@/i18n/navigation', () => ({ usePathname: () => '/map', Link: 'a' }));
 vi.mock('@/hooks/queries', async () => ({
   useTrips: (await import('@/hooks/queries/useTripQueries')).useTrips,
+  useTripRoute: () => ({}),
   useVisitedPlaces: (await import('@/hooks/queries/useVisitedPlaces')).useVisitedPlaces,
   useMapPhotos: () => ({}),
   useCollections: () => ({}),

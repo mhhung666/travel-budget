@@ -24,7 +24,10 @@ Web 會員地圖在每個地點、省份及國家各自按旅行計趟。同一�
 
 ## 單趟路線
 
-總覽可按國家與地區、旅行、地點類型或關鍵字篩選。從圖層選單開啟「每日路線」後選一趟旅行，或先在足跡、計畫選定單趟，再開啟「顯示逐日路線」。切換旅行保留路線開關，沒有可連接的行程日時說明條件。按行程日連接相鄰日期的不同圖釘，遇到空白、待確認或被篩掉的日子就斷開。可展開查看每段起訖日和原地點。路線僅示意移動順序，不推斷交通方式或計入飛行里程，公開地圖不顯示。
+總覽可按國家與地區、旅行、地點類型或關鍵字篩選。從圖層選單開啟「每日路線」後選一趟旅行，或先在足跡、計畫選定單趟，再開啟「顯示逐日路線」。切換旅行保留路線開關。只有會員在選定單趟後才載入該趟的交通明細，公開地圖不含路線。
+
+- 先按出發日、時間和活動順序排列每一段航班與地面交通。同一天的轉乘和沒有每日地區的站點也保留。弧線代表航班，直線代表地面交通，兩者僅示意方向，不計入飛行里程。空間不足時保留箭頭，點線或箭頭可從移動清單查看日期、班次、起訖與時間。點清單也能定位路段。
+- 方形標記表示每日停留地。只有每日地區時改顯示「停留順序」，不推測交通方式或畫連線。缺少起訖、兩天間缺交通或抵達地與停留地不符時，列出待補的行程日與區間。篩選隱藏的路段不會被重新連接或誤報為缺漏。
 
 機場採既有 IATA 目錄。舊票券的明確站名可對到內建站點，城市名稱只提供概略位置。站點座標參考各站資料頁，包含高鐵[臺中](https://en.wikipedia.org/wiki/Taichung_HSR_station)與[桃園](https://en.wikipedia.org/wiki/Taoyuan_HSR_station)、[香港西九龍](https://en.wikipedia.org/wiki/Hong_Kong_West_Kowloon_railway_station)、[深圳北](https://en.wikipedia.org/wiki/Shenzhen_North_railway_station)、[陽朔](https://zh.wikipedia.org/wiki/阳朔站)、[廣州南](https://en.wikipedia.org/wiki/Guangzhou_South_railway_station)、[珠海](https://en.wikipedia.org/wiki/Zhuhai_railway_station)、[名古屋](https://en.wikipedia.org/wiki/Nagoya_Station)、[信濃大町](https://en.wikipedia.org/wiki/Shinano-%C5%8Cmachi_Station)、[白馬](https://en.wikipedia.org/wiki/Hakuba_Station)與[松本](https://en.wikipedia.org/wiki/Matsumoto_Station)。讀取路線時不傳送行程或查詢外部服務。
 

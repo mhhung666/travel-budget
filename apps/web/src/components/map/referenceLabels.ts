@@ -97,6 +97,8 @@ export function referenceLabels({
   pins,
   project,
   localities = [],
+  reserved,
+  routeLabels,
 }: {
   zoom: number;
   width: number;
@@ -106,8 +108,10 @@ export function referenceLabels({
   pins: PlacePin[];
   project: (point: { lat: number; lon: number }) => { x: number; y: number };
   localities?: CanonicalPlace[];
+  reserved?: AtlasBox[];
+  routeLabels?: Set<string>;
 }) {
-  const taken = controlBoxes(width, height);
+  const taken = reserved ? [...reserved] : controlBoxes(width, height);
   const anchors = zoom < 7 ? countries.map(project) : [];
   const labels: AtlasLabel[] = [];
   const labelled = new Set<string>();
@@ -138,7 +142,11 @@ export function referenceLabels({
   for (const p of candidates(zoom, locale, names, localities)) {
     const { x, y } = project(p);
     if (x < 0 || y < 0 || x > width || y > height) continue;
-    if (labelled.has(p.id) || drawn.get(p.name)?.some((box) => nearbyLabel(box, { x, y })))
+    if (
+      routeLabels?.has(p.name) ||
+      labelled.has(p.id) ||
+      drawn.get(p.name)?.some((box) => nearbyLabel(box, { x, y }))
+    )
       continue;
     const size = p.level === 'country' ? 15 : p.level === 'admin1' ? 14 : 12;
     const w = Math.min(
