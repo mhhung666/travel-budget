@@ -619,6 +619,10 @@ async function verifyWebKitLogin(port, password, userId, db, origin) {
       await tab.locator('main').evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
       'The deletion form and both actions must fit at 200%'
     );
+    // Check contrast once the button has finished transitioning to its enabled colors.
+    await remove.evaluate(async (button) => {
+      await Promise.all(button.getAnimations().map((animation) => animation.finished));
+    });
     await checkAccessibility(tab, 'confirmed account deletion before submission');
     await cancelDeletion.click();
     await tab.waitForURL(home + 'settings');

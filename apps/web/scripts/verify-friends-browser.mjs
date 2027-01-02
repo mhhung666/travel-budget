@@ -262,6 +262,15 @@ export async function verifyFriendsBrowser({
     await checkBadgeCleared(b);
     assert.equal((await db.collection('friendships').findOne(pair)).status, 'accepted');
     assert.equal(await db.collection('trips').countDocuments({ 'members.user': sender._id }), 0);
+    await b.locator('.app-tabs a[href="/settings"]').click();
+    await button(b, '跨旅行統計').click();
+    await b.waitForURL((url) => url.pathname === '/stats');
+    assert.equal(
+      await b.locator('.app-tabs a[aria-current="page"]').getAttribute('href'),
+      '/settings'
+    );
+    await primaryFriends(b).click();
+    await button(b, '刪除好友「小莉」').waitFor();
     await find(b, alice);
     await b.getByText('已是好友').waitFor();
     await button(b, '刪除好友「小莉」').click();
@@ -374,6 +383,24 @@ export async function verifyFriendsBrowser({
     // Start from an anonymous browser. Authentication must preserve the member's signed link.
     await b.close();
     b = await makePage(360);
+    // Joining uses client navigation. The old document may already have fired
+    // networkidle while the new trip is still prefetching its tabs in WebKit.
+    const pendingReads = new Set();
+    let lastRead = 0;
+    b.on('request', (request) => pendingReads.add(request));
+    const settled = (request) => {
+      pendingReads.delete(request);
+      lastRead = Date.now();
+    };
+    b.on('requestfinished', settled);
+    b.on('requestfailed', settled);
+    const waitForTrip = async () => {
+      await b.getByText('尚未規劃行程', { exact: true }).waitFor();
+      await eventually(
+        () => !pendingReads.size && Date.now() - lastRead >= 500,
+        'The joined trip is still loading before leaving the page'
+      );
+    };
     await b.goto(invite);
     const hint = b.getByText(/加入旅行不會自動加好友/);
     await hint.waitFor();
@@ -394,8 +421,7 @@ export async function verifyFriendsBrowser({
     await b.screenshot({ path: join(artifacts, 'friends-joined.png') });
     await button(b, '略過').click();
     await button(b, '成為好友').waitFor({ state: 'hidden' });
-    // Let independent trip reads finish before deliberately tearing down the document.
-    await b.waitForLoadState('networkidle');
+    await waitForTrip();
     await b.reload({ waitUntil: 'networkidle' });
     await b.getByText('尚未規劃行程', { exact: true }).waitFor();
     assert.equal(await button(b, '成為好友').count(), 0);
@@ -403,8 +429,7 @@ export async function verifyFriendsBrowser({
     await b.goto(origin + '/join/' + repeat.hashCode);
     await button(b, '加入此旅行').click();
     await b.waitForURL(origin + '/trips/' + repeat.id);
-    await b.waitForLoadState('networkidle');
-    await b.getByText('尚未規劃行程', { exact: true }).waitFor();
+    await waitForTrip();
     assert.equal(await button(b, '成為好友').count(), 0);
     assert.equal(
       await db.collection('friendships').countDocuments({ requester: recipient._id }),
@@ -433,8 +458,8 @@ export async function verifyFriendsBrowser({
     pass('Travel invitation attribution, skip, bare-code join and optional friend request');
 
     const solo = await fixture('南庄老街', [sender]);
-    await a.setViewportSize({ width: 360, height: 850 });
     await a.goto(solo.settings);
+    await a.setViewportSize({ width: 360, height: 850 });
     const inviteTrigger = button(a, '邀請成員');
     const picker = a.getByRole('dialog');
     const openPicker = async () => {
