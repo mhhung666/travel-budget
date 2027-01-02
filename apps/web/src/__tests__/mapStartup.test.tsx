@@ -38,7 +38,9 @@ vi.mock('next/dynamic', () => ({ default: () => () => <span>canvas</span> }));
 vi.mock('@/components/map/PhotoPinDialog', () => ({ default: () => null }));
 vi.mock('@/components/collections/DeferredDialogs', () => ({ FlightRecordDialog: () => null }));
 
-const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+const client = new QueryClient({
+  defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+});
 afterEach(() => {
   cleanup();
   client.clear();

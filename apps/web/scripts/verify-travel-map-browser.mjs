@@ -281,6 +281,73 @@ async function verifyDayDirectory({ db, page, origin, pass }) {
   pass('A day directory pick survives a reload and points to the selected township on the map');
 }
 
+async function verifyOfflineMap(page, origin, pass) {
+  const list = page.locator('#map-list');
+  const context = page.context();
+  await page.goto('about:blank');
+  await context.setOffline(true);
+  try {
+    await page.goto(origin + '/map', { waitUntil: 'domcontentloaded' });
+    await page.getByText('離線模式，僅顯示裝置上已保存的資料').waitFor();
+    await list.getByRole('heading', { name: /已出發 10 趟/ }).waitFor();
+    await list.getByText('93 筆行程日').waitFor();
+    await page.locator('.atlas-dot').first().waitFor();
+    // Don't let the offline document revalidate in the background.
+    await page.goto('about:blank');
+  } finally {
+    await context.setOffline(false);
+  }
+  pass('An offline map reload keeps the saved trips, days and markers');
+}
+
+// The six new trips are only on the server. Capture the very first summary
+// so a mix of new trips and old places cannot pass by quickly disappearing.
+async function verifyRestoredMap(page, origin, pass) {
+  const list = page.locator('#map-list');
+  const probe = await page.addInitScript(() => {
+    // WebKit can bypass Playwright routing once the worker controls the page.
+    // Hold each read before it reaches the network, without changing its result.
+    const send = window.fetch;
+    let reads = 0;
+    window.fetch = async (...args) => {
+      const [input, init] = args;
+      if (
+        (init?.method ?? input.method) === 'POST' &&
+        new URL(input.url ?? input, location.href).pathname === '/map'
+      ) {
+        if (++reads === 2) window.fetch = send;
+        await new Promise((resolve) => {
+          window.resumeMapRead = resolve;
+        });
+      }
+      return send(...args);
+    };
+    const observer = new MutationObserver(() => {
+      const summary = document.querySelector('#map-list [aria-live="polite"]');
+      if (!summary?.querySelector('h2')) return;
+      window.firstMapSummary = summary.textContent;
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(origin + '/map', { waitUntil: 'domcontentloaded' });
+  await probe.dispose();
+  for (const name of ['正在讀取旅行清單…', '正在讀取圖層資料…']) {
+    await page.waitForFunction(() => !!window.resumeMapRead);
+    assert.equal(await list.count(), 0, 'Do not render the old overview during ' + name);
+    assert.equal(await page.locator('.atlas-dot').count(), 0);
+    await page.getByRole('status', { name }).waitFor();
+    await page.evaluate(() => {
+      window.resumeMapRead();
+      delete window.resumeMapRead;
+    });
+  }
+  await list.getByText('105 筆行程日').waitFor();
+  const first = await page.evaluate(() => window.firstMapSummary);
+  assert.match(first, /已出發 16 趟.*105 筆行程日/);
+  pass('The first online overview contains both the updated trips and their updated places');
+}
+
 // Add a separate year only after the 108-pick migration checks. Two local
 // stays, two connections (one in both directions), and two TPE departures.
 async function verifyPassages({ db, page, origin, pass }) {
@@ -417,7 +484,7 @@ async function verifyPassages({ db, page, origin, pass }) {
       }))
     );
   }
-  await page.goto(origin + '/map');
+  await verifyRestoredMap(page, origin, pass);
   const list = page.locator('#map-list');
   const year = page.getByLabel('選擇年份');
   await year.locator('option[value="2024"]').waitFor({ state: 'attached' });
@@ -567,6 +634,8 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
       'An unmigrated 108-pick map keeps Bangkok, its two moves, Hong Kong districts and the Taitung label visible'
     );
 
+    // Playwright WebKit rejects offline document navigation before the worker responds.
+    if (browser.browserType().name() === 'chromium') await verifyOfflineMap(page, origin, pass);
     await open();
     await list.getByRole('button', { name: /排序方式/ }).tap();
     const types = list.getByLabel('地點類型', { exact: true });

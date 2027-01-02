@@ -159,7 +159,8 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
         ? [collectionsQuery, airportsQuery]
         : [visitedQuery];
   const query = combineReadStates(layers);
-  const loadingLayer = needsInitialPlaceholder(query, online) || (openingOnline && query.isFetching);
+  const loadingLayer =
+    needsInitialPlaceholder(query, online) || (openingOnline && query.isFetching);
   const denied = layers.some(queryAccessChanged);
   // 開啟中的相片釘點（gallery 對話框）。
   const [activePin, setActivePin] = useState<PhotoPin | null>(null);
