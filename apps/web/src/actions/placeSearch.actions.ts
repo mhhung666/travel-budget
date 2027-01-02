@@ -1,6 +1,7 @@
 'use server';
 
 import { z } from 'zod';
+import { placeMetadata } from '@/lib/places/resolve';
 import { searchDayCatalogue } from '@/lib/places/dayCatalogue';
 import { dbConnect } from '@/lib/mongodb';
 import { placeSearchInput, type SearchResults } from '@/lib/places/placeSearch';
@@ -29,5 +30,10 @@ export const searchLocations = withAuth<[unknown], SearchResults>(async (session
     const code = result.error === 'RATE_LIMITED' ? 'RATE_LIMITED' : 'INTERNAL_ERROR';
     return { success: false, error: code, code };
   }
-  return { success: true, data: result };
+  // Return the server's classification for day-area eligibility. Never
+  // cache a form-specific filter in the shared Web/MCP search cache.
+  return {
+    success: true,
+    data: { ...result, places: result.places.map((p) => ({ ...p, ...placeMetadata(p) })) },
+  };
 });

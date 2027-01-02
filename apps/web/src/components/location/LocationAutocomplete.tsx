@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Label } from '@/components/ui/label';
+import { primaryArea } from '@/lib/places/transport';
 import type { Location } from '@/types/common/location';
 import type { SearchResults } from '@/lib/places/placeSearch';
 
@@ -268,6 +269,7 @@ export default function LocationAutocomplete({
                 className="divide-y border-t"
               >
                 {result.places.map((option, i) => {
+                  const ineligible = dayArea && !primaryArea(option.place);
                   const selected = option.place
                     ? value?.place?.id === option.place.id
                     : value?.picker?.osm
@@ -279,7 +281,8 @@ export default function LocationAutocomplete({
                       key={option.place?.id ?? option.picker?.osm ?? option.display_name}
                       role="option"
                       aria-selected={selected}
-                      className="flex min-h-11 w-full items-start gap-2 px-3 py-3 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      aria-disabled={ineligible || undefined}
+                      className="flex min-h-11 w-full items-start gap-2 px-3 py-3 text-left text-sm aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground hover:bg-accent focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       onKeyDown={(event) => {
                         const step =
                           event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
@@ -290,6 +293,7 @@ export default function LocationAutocomplete({
                           [(i + step + result.places.length) % result.places.length]?.focus();
                       }}
                       onClick={() => {
+                        if (ineligible) return;
                         onChange(option);
                         setOpen(false);
                         reset();
@@ -301,6 +305,7 @@ export default function LocationAutocomplete({
                       />
                       <span className="min-w-0 space-y-1">
                         <PlaceName place={option} locale={locale} />
+                        {ineligible && <span className="block text-xs">{t('stayAreaOnly')}</span>}
                         {!catalogue && (
                           <span className="block text-xs leading-relaxed text-muted-foreground">
                             {option.display_name}

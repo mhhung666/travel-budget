@@ -1,5 +1,6 @@
 import type { LeanActivity, LeanDay } from '../itineraryRead';
-import type { Location, PlaceRef } from '@/types/common/location';
+import { isLegType, primaryArea, legParts } from './transport';
+import type { PlaceRef } from '@/types/common/location';
 import { sortActivities } from '../itineraryActivities';
 import { pickedRoutePoint, routeLookup, sameArea } from './routePoints';
 import type { ItineraryRoute, RouteLeg, RoutePoint, RouteIssue } from './routeTypes';
@@ -8,26 +9,21 @@ type Movement = Pick<
   LeanActivity,
   | 'title'
   | 'type'
+  | 'fromLocation'
   | 'location'
   | 'locationName'
   | 'ticketDetails'
   | 'time'
   | 'endTime'
   | 'endDayOffset'
-> & {
-  fromLocation?: Location | null;
-};
+>;
 export type RouteDay = Pick<LeanDay, 'dayNumber' | 'location'> & {
   activities?: readonly Movement[];
 };
 const label = ({ name, names }: PlaceRef) => ({ name, names });
 
-export function primaryArea(place?: Pick<RoutePoint, 'type'>) {
-  return place?.type === 'city' || place?.type === 'town';
-}
-
 export function transportMode(a: Movement) {
-  if (a.type === 'flight' || a.type === 'ground_transport') return a.type;
+  if (isLegType(a.type)) return a.type;
   if (a.type === 'transport') {
     if (a.ticketDetails?.kind === 'flight') return 'flight';
     if (a.ticketDetails?.kind === 'rail' || a.ticketDetails?.kind === 'car')
@@ -45,15 +41,6 @@ function timing(a: Movement) {
     service: flight?.flightNumber || rail?.trainNumber,
     endDayOffset: a.endDayOffset ?? null,
   };
-}
-
-const separator = /(?:[-=]>|[→➜⇒⟶➡✈]\uFE0F?|[–—]|\s-\s|\bto\b|前往|飛往|飞往|往|至|到)/iu;
-function split(text: string) {
-  return text
-    .normalize('NFKC')
-    .replace(/^\s*✈\uFE0F?\s*/u, '')
-    .replace(/\b([A-Z]{3})-(?=[A-Z]{3}\b)/gi, '$1→')
-    .split(separator);
 }
 
 type Lookup = ReturnType<typeof routeLookup>;
@@ -87,7 +74,7 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
         : !flight && ticket?.kind === 'car'
           ? [ticket.fields.pickup, ticket.fields.dropoff]
           : [];
-  const parts = [a.locationName, a.title].filter((s): s is string => !!s).map(split);
+  const parts = [a.locationName, a.title].filter((s): s is string => !!s).map(legParts);
   if (parts.some((p) => p.length > 2)) return { kind: 'multiple' } as const;
   const text = parts.find((p) => p.length === 2);
   const ticketPoint = (s?: string) => (s ? find(s, flight) : undefined);

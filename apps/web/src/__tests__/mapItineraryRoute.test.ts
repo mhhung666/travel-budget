@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { itineraryRoute, type RouteDay } from '@/lib/places/itineraryRoute';
 import { catalogueLocation } from '@/lib/places/dayCatalogue';
+import { transportText } from '@/lib/places/transport';
 import { resolveLocation } from '@/lib/places/resolve';
 
 const rail = (fromStation: string, toStation: string, time: string, trainNumber = 'G123') => ({
@@ -174,4 +175,11 @@ describe('activity routes', () => {
     });
     expect(itineraryRoute([day(1, [ride('A random pier → Osaka', '09:00')])]).legs).toEqual([]);
   });
+});
+
+it('normalizes a single explicit route without changing old or multi-stop labels', () => {
+  expect(transportText('tpe-ngo', 'flight')).toBe('TPE → NGO');
+  expect(transportText('陽朔站  至  廣州南站', 'ground_transport')).toBe('陽朔站 → 廣州南站');
+  expect(transportText('TPE → HKG → CTU', 'flight')).toBe('TPE → HKG → CTU');
+  expect(transportText('A-to-B', 'food')).toBe('A-to-B');
 });

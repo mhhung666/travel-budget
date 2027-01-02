@@ -9,7 +9,8 @@ import { useTranslations } from 'next-intl';
 import type { ActivityType } from '@/types';
 import { sortActivities } from '@/lib/itineraryActivities';
 import LocationAutocomplete from '@/components/location/LocationAutocomplete';
-import { makeEmptyActivity, type ActivityDraft } from '@/lib/activityDraft';
+import { isLegType } from '@/lib/places/transport';
+import { incompletePair, makeEmptyActivity, type ActivityDraft } from '@/lib/activityDraft';
 export {
   makeEmptyActivity,
   dayActivitiesToDrafts,
@@ -64,6 +65,7 @@ export function ActivityCard({
   const t = useTranslations('itinerary.activities');
   const id = useId();
   const travel = useTranslations('travelTime');
+  const leg = isLegType(activity.type);
   const minutes = activity.travelMinutes ?? '';
   const mode = activity.travelMode ?? 'other';
   const duration = parseTravelTime(minutes, mode);
@@ -107,12 +109,48 @@ export function ActivityCard({
         endDate={endDate}
         onTimeIssueChange={onTimeIssueChange}
       />
-      <LocationAutocomplete
-        value={activity.location}
-        onChange={(loc) => onChange({ location: loc, locationName: '' })}
-        label={t('locationLabel')}
-        placeholder={t('locationPlaceholder')}
-      />
+      <div className="space-y-2">
+        {leg && (
+          <>
+            <p className="text-sm text-muted-foreground">{t('routeInputHint')}</p>
+            <LocationAutocomplete
+              value={activity.fromLocation ?? null}
+              onChange={(fromLocation) => onChange({ fromLocation, locationName: '' })}
+              label={t('routeFrom')}
+              placeholder={t('routePick')}
+            />
+          </>
+        )}
+        <LocationAutocomplete
+          value={activity.location}
+          onChange={(location) =>
+            onChange({
+              location,
+              locationName: '',
+              ...(leg && { fromLocation: activity.fromLocation ?? null }),
+            })
+          }
+          label={t(leg ? 'routeTo' : 'locationLabel')}
+          placeholder={t(leg ? 'routePick' : 'locationPlaceholder')}
+        />
+        {incompletePair(activity) && (
+          <p role="alert" className="text-sm text-destructive-text">
+            {t('routePair')}
+          </p>
+        )}
+        {leg && !activity.location && !activity.fromLocation && (
+          <div className="space-y-1">
+            <Label htmlFor={id + '-route'}>{t('routeFallback')}</Label>
+            <Input
+              id={id + '-route'}
+              maxLength={300}
+              value={activity.locationName}
+              placeholder={activity.type === 'flight' ? 'TPE → NGO' : t('routeRailExample')}
+              onChange={(e) => onChange({ locationName: e.target.value })}
+            />
+          </div>
+        )}
+      </div>
 
       {compact && (
         <Button
@@ -142,7 +180,12 @@ export function ActivityCard({
           <Label htmlFor={id + '-type'}>{t('typeLabel')}</Label>
           <Select
             value={activity.type}
-            onValueChange={(v) => onChange({ type: v as ActivityType })}
+            onValueChange={(v) =>
+              onChange({
+                type: v as ActivityType,
+                ...(!isLegType(v) && activity.fromLocation && { fromLocation: null }),
+              })
+            }
           >
             <SelectTrigger id={id + '-type'}>
               <SelectValue />

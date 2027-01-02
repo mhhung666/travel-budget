@@ -64,6 +64,8 @@ const ActivitySchema = new Schema({
   },
   title: { type: String, required: true },
   type: { type: String, enum: ACTIVITY_TYPES, default: 'other' },
+  // 交通活動的起點。既有 location 在配對時代表終點。
+  fromLocation: { type: Schema.Types.Mixed, default: undefined },
   // 活動地點（城市/景點），結構同 ItineraryDay.location；null＝未設。
   location: { type: Schema.Types.Mixed, default: null },
   // 未經 geocoding 的純文字地點（例如外部 MCP 助理新增）；不可虛構座標塞進 location。

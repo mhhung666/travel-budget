@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { parseTravelTime, ticketInputSchema } from '@travel-budget/contracts';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { incompletePair } from '@/lib/activityDraft';
 import type { Activity } from '@/types';
 import type { ActivityPayload } from '@/hooks/queries/useItineraryMutations';
 import {
@@ -82,7 +83,7 @@ export default function ActivityFormDialog({
   const handleSubmit = async () => {
     if (!open || submitting.current || uploading || !validTicket) return;
     const [payload] = draftsToPayload([draft]); // 沒填標題會被濾掉 → undefined
-    if (!payload || timeIssueId || !validTravel || datesChanged) return;
+    if (!payload || incompletePair(draft) || timeIssueId || !validTravel || datesChanged) return;
     submitting.current = true;
     setLoading(true);
     try {
@@ -134,6 +135,7 @@ export default function ActivityFormDialog({
               loading ||
               uploading ||
               !draft.title.trim() ||
+              incompletePair(draft) ||
               !validTicket ||
               !!timeIssueId ||
               !validTravel ||

@@ -1,4 +1,5 @@
-import { resolveLocation } from './places/resolve';
+import { isLegType, primaryArea, sameEndpoint, transportText } from './places/transport';
+import { resolveLocation, unchangedPick } from './places/resolve';
 import { unlinkActivityExpenses } from '@/lib/activityExpenses';
 import {
   assertBlobsAvailable,
@@ -85,6 +86,23 @@ async function buildActivitiesStorage(
       a.id ? existingById.get(a.id)?.ticketDetails : undefined,
       a.ticket_details
     );
+    const saved = a.id ? existingById.get(a.id) : undefined;
+    const unchanged = unchangedPick(a.location, saved?.location);
+    const location =
+      unchanged && saved?.location?.place ? saved.location : resolveLocation(a.location);
+    // A client that cannot see the departure must not erase it on a note
+    // edit, or carry it into a different activity/endpoint.
+    const fromLocation =
+      a.from_location === undefined
+        ? isLegType(a.type) && unchanged && !a.location_name
+          ? saved?.fromLocation
+          : undefined
+        : resolveLocation(a.from_location, saved?.fromLocation);
+    if (
+      fromLocation &&
+      (!location?.place || !fromLocation.place || sameEndpoint(fromLocation, location))
+    )
+      return null;
     storage.push({
       ...(details ? { ticketDetails: details } : {}),
       ...(travelTime ? { travelTime } : {}),
@@ -97,8 +115,9 @@ async function buildActivitiesStorage(
           : ((a.id ? existingById.get(a.id)?.endDayOffset : null) ?? null),
       title: a.title,
       type: a.type,
-      location: resolveLocation(a.location, a.id ? existingById.get(a.id)?.location : undefined),
-      locationName: a.location_name ?? '',
+      ...(fromLocation && { fromLocation }),
+      location,
+      locationName: transportText(a.location_name ?? '', a.type),
       note: a.note ?? '',
       confirmationCode: a.confirmation_code ?? '',
       attachments: resolved,
@@ -157,6 +176,10 @@ export async function createItineraryDayForActor(
     }
     const validated = parsed.data;
 
+    const dayLocation = resolveLocation(validated.location);
+    if (dayLocation && !primaryArea(dayLocation.place))
+      return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
+
     // 票券附件驗證（建立時無既有附件，故 existingByKey 為空）
     const built = await buildActivitiesStorage(
       membership.tripId,
@@ -176,7 +199,7 @@ export async function createItineraryDayForActor(
       {
         title: validated.title,
         content: validated.content || '',
-        location: resolveLocation(validated.location),
+        location: dayLocation,
         activities: built.storage,
         target: validated.target,
       },
@@ -230,7 +253,7 @@ export async function updateItineraryDayForActor(
     const validated = parsed.data;
     const currentDayQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
       .select(
-        'location activities.location activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision dayNumber'
+        'location activities.location activities.fromLocation activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision dayNumber'
       )
       .lean<{
         activities?: LeanActivity[];
@@ -263,8 +286,17 @@ export async function updateItineraryDayForActor(
         ? validated.day_number
         : null;
     // location 可被設為 null 以清除；故只要欄位有出現（!== undefined）就寫入。
-    if (validated.location !== undefined)
-      set.location = resolveLocation(validated.location, currentDay.location);
+    // Preserve legacy areas on unrelated edits. Newly assigned areas must
+    // describe the overnight municipality, never a venue or transfer point.
+    if (
+      validated.location !== undefined &&
+      !unchangedPick(validated.location, currentDay.location)
+    ) {
+      const dayLocation = resolveLocation(validated.location);
+      if (dayLocation && !primaryArea(dayLocation.place))
+        return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
+      set.location = dayLocation;
+    }
 
     // activities 暫時仍整陣列覆寫；保留已驗證的既有 ID，只有 id: null 的新列產生 ID。
     // 票券附件以 key 為穩定身分跨整天 diff：新 key 走 headObject 驗證、舊 key 沿用、
@@ -364,7 +396,7 @@ export async function updateItineraryDayForActor(
         // 否則改了地點之後相片會停在舊城市、清了地點之後相片會留著無來源的座標。
         // 只動 source 'itinerary' 或原本無座標的：相片自己的 GPS 與手動釘比整天共用的
         // 城市座標精確，不可覆蓋；先前因當日沒地點而借不到座標的相片則可在這次補上。
-        if (validated.location !== undefined) {
+        if (set.location !== undefined) {
           const { match, location } = borrowedPhotoChange(validated.location);
           await Photo.updateMany(
             { trip: membership.tripId, itineraryDay: dayId, ...match },
@@ -431,7 +463,7 @@ export async function mutateItineraryActivityForActor(
     const data = parsed.data;
     const currentQuery = ItineraryDay.findOne({ _id: dayId, trip: membership.tripId })
       .select(
-        'activities.location activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision'
+        'activities.location activities.fromLocation activities._id activities.revision activities.attachments activities.endDayOffset activities.travelTime activities.ticketDetails updatedAt revision'
       )
       .lean<{ activities?: LeanActivity[]; updatedAt: Date; revision: number } | null>();
     const current = await (context ? currentQuery.setOptions(context.options()) : currentQuery);

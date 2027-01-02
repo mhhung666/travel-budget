@@ -41,6 +41,15 @@ export function locationName(point: Location, locale: string) {
   return placeLabel(point.place ?? point, locale);
 }
 
+export function activityLocationName(
+  activity: { from_location?: Location | null; location?: Location | null; location_name?: string },
+  locale: string
+) {
+  if (!activity.location) return activity.location_name;
+  const to = locationName(activity.location, locale);
+  return activity.from_location ? locationName(activity.from_location, locale) + ' → ' + to : to;
+}
+
 export function locationCountry(point: Location) {
   if (point.place) return point.place.countryCode;
   if (point.reviewInfo) return point.reviewInfo.countryCode;

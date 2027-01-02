@@ -603,6 +603,16 @@ function fingerprint(p: Location) {
     .digest('hex');
 }
 
+// Native and older editors send the public picker fields without OSM
+// metadata. Only an unchanged location can inherit its saved evidence.
+export function unchangedPick(point?: Location | null, previous?: Location | null) {
+  return (
+    !!point &&
+    !!previous &&
+    fingerprint(point) === fingerprint(point.picker ? previous : { ...previous, picker: undefined })
+  );
+}
+
 /** Recompute these options from the trusted pick in the write transaction.
  * A conflict is not a suggestion. It must be corrected at the source. */
 export function placeReviewInfo(point: Location, reason: PlaceReview): PlaceReviewInfo {

@@ -18,6 +18,7 @@ export type LeanActivity = {
   travelTime?: ActivityDto['travel_time'];
   title: string;
   type: ActivityDto['type'];
+  fromLocation?: Location | null;
   location?: Location | null;
   locationName?: string;
   note?: string;
@@ -79,6 +80,7 @@ export function toDayDto(d: LeanDay, privateFields = true): ItineraryDayDto {
           confirmation_code: '',
           attachments: [],
         };
+      if (a.fromLocation) dto.from_location = locationForViewer(a.fromLocation, true);
       if (a.ticketDetails) dto.ticket_details = a.ticketDetails;
       if (a.travelTime)
         dto.travel_time = { mode: a.travelTime.mode, minutes: a.travelTime.minutes };

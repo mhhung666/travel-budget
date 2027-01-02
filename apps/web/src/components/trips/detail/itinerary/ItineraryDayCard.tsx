@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { useTranslations, useLocale } from 'next-intl';
 import type { Activity, ItineraryDay, TripPhoto } from '@/types';
-import { locationCountry, locationName } from '@/lib/places/labels';
+import { activityLocationName, locationCountry, locationName } from '@/lib/places/labels';
 import { activityImportKind } from '@/lib/collectionImport';
 import { countryCodeToFlag } from '@/components/map/country';
 import { sortActivities } from '@/lib/itineraryActivities';
@@ -305,9 +305,7 @@ export default function ItineraryDayCard({
                       )}
                     {(activity.location || activity.location_name) && (
                       <span className="mt-1 block text-sm text-muted-foreground">
-                        {activity.location
-                          ? locationName(activity.location, locale)
-                          : activity.location_name}
+                        {activityLocationName(activity, locale)}
                       </span>
                     )}
                   </span>
@@ -388,9 +386,11 @@ export default function ItineraryDayCard({
                     <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                       <MapPin className="h-3 w-3 shrink-0" />
                       <span className="min-w-0 break-words">
-                        {activity.location
-                          ? `${countryCodeToFlag(locationCountry(activity.location))} ${locationName(activity.location, locale)}`.trim()
-                          : activity.location_name}
+                        {activity.from_location
+                          ? activityLocationName(activity, locale)
+                          : activity.location
+                            ? `${countryCodeToFlag(locationCountry(activity.location))} ${activityLocationName(activity, locale)}`.trim()
+                            : activity.location_name}
                       </span>
                     </span>
                   )}

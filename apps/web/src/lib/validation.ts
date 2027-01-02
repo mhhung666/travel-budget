@@ -1,3 +1,4 @@
+import { isLegType, sameEndpoint } from './places/transport';
 import {
   activityLinkSchema,
   itineraryEndDayOffsetSchema,
@@ -337,37 +338,48 @@ const timeOfDaySchema = z
   .transform((v) => v || null);
 
 // 新活動內容；既有活動的身分另外由更新 schema 驗證。
-export const activitySchema = z.object({
-  time: timeOfDaySchema,
-  end_time: timeOfDaySchema,
-  end_day_offset: itineraryEndDayOffsetSchema.optional(),
-  travel_time: travelTimeSchema.nullable().optional(),
-  title: z.string().min(1, '活動標題不能為空').trim(),
-  type: z
-    .enum([
-      'sightseeing',
-      'food',
-      'flight',
-      'ground_transport',
-      'transport',
-      'accommodation',
-      'shopping',
-      'activity',
-      'other',
-    ])
-    .default('other'),
-  location: locationSchema.nullable().optional(),
-  // AI 匯入等來源可只有地點文字；不可為了符合結構化 location 而虛構座標。
-  location_name: z.string().trim().max(300, '地點文字過長').default(''),
-  note: z.string().default(''),
-  confirmation_code: z.string().default(''),
-  ticket_details: ticketInputSchema.nullable().optional(),
-  // 票券附件（重用收據的 attachmentInputSchema：只帶 key，size/type 由 action 以 headObject 驗證）。
-  attachments: z
-    .array(attachmentInputSchema)
-    .max(MAX_ITINERARY_ATTACHMENTS, '附件數量過多')
-    .optional(),
-});
+export const activitySchema = z
+  .object({
+    time: timeOfDaySchema,
+    end_time: timeOfDaySchema,
+    end_day_offset: itineraryEndDayOffsetSchema.optional(),
+    travel_time: travelTimeSchema.nullable().optional(),
+    title: z.string().min(1, '活動標題不能為空').trim(),
+    type: z
+      .enum([
+        'sightseeing',
+        'food',
+        'flight',
+        'ground_transport',
+        'transport',
+        'accommodation',
+        'shopping',
+        'activity',
+        'other',
+      ])
+      .default('other'),
+    from_location: locationSchema.nullable().optional(),
+    location: locationSchema.nullable().optional(),
+    // AI 匯入等來源可只有地點文字；不可為了符合結構化 location 而虛構座標。
+    location_name: z.string().trim().max(300, '地點文字過長').default(''),
+    note: z.string().default(''),
+    confirmation_code: z.string().default(''),
+    ticket_details: ticketInputSchema.nullable().optional(),
+    // 票券附件（重用收據的 attachmentInputSchema：只帶 key，size/type 由 action 以 headObject 驗證）。
+    attachments: z
+      .array(attachmentInputSchema)
+      .max(MAX_ITINERARY_ATTACHMENTS, '附件數量過多')
+      .optional(),
+  })
+  .refine(
+    (a) =>
+      !a.from_location ||
+      (isLegType(a.type) &&
+        !!a.location &&
+        !a.location_name &&
+        !sameEndpoint(a.from_location, a.location)),
+    { path: ['from_location'], message: '交通活動請分別選擇出發地與抵達地' }
+  );
 
 // 嚴格日曆日：擋掉 2026-02-30 這類格式正確但不存在的日期。
 const calendarDateSchema = z.string().refine(isCalendarDate, '日期格式錯誤');
@@ -449,7 +461,7 @@ export const createItineraryDaySchema = z.object({
 });
 
 // 更新必須明確區分既有活動與新增列，避免舊客戶端省略 ID 後重建整天身分。
-export const updateActivitySchema = activitySchema.extend({
+export const updateActivitySchema = activitySchema.safeExtend({
   id: z
     .string()
     .regex(/^[a-f0-9]{24}$/)

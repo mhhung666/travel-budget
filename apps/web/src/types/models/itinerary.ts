@@ -28,6 +28,8 @@ export interface Activity {
   travel_time?: import('@travel-budget/contracts').TravelTime;
   title: string;
   type: ActivityType;
+  /** 會員交通活動的起點，配對時 location 為終點。 */
+  from_location?: Location | null;
   /** 活動地點；未設為 null。 */
   location: Location | null;
   /** 尚未 geocoding 的地點文字；不含座標。 */

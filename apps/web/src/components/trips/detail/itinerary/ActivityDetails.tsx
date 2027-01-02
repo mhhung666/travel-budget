@@ -14,7 +14,7 @@ import {
 import { ScrollEndHint } from '@/components/common/ScrollEndHint';
 import { TicketSummary } from '@/components/trips/TicketSummary';
 import { TicketThumb } from '../ReceiptAttachments';
-import { locationName } from '@/lib/places/labels';
+import { activityLocationName } from '@/lib/places/labels';
 import type { activityTimingText } from '@/lib/activityTiming';
 import type { Activity } from '@/types';
 
@@ -39,9 +39,7 @@ export function ActivityDetails({
   const travel = useTranslations('travelTime');
   const wallet = useTranslations('ticketWallet');
   const locale = useLocale();
-  const location = activity.location
-    ? locationName(activity.location, locale)
-    : activity.location_name;
+  const location = activityLocationName(activity, locale);
   const details = activity.ticket_details;
   // Android dispatches contextmenu while the finger is down. Some touch
   // browsers send only a click on release. Scrolling cancels the pointer.
@@ -115,8 +113,16 @@ export function ActivityDetails({
               <div>
                 <h4 className="text-sm font-medium text-muted-foreground">{t('locationLabel')}</h4>
                 <p>{location}</p>
+                {activity.from_location?.display_name && (
+                  <p className="text-sm text-muted-foreground">
+                    {t('routeFrom')} · {activity.from_location.display_name}
+                  </p>
+                )}
                 {activity.location?.display_name && activity.location.display_name !== location && (
-                  <p className="text-sm text-muted-foreground">{activity.location.display_name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {activity.from_location && t('routeTo') + ' · '}
+                    {activity.location.display_name}
+                  </p>
                 )}
               </div>
             )}

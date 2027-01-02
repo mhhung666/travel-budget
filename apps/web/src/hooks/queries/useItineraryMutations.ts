@@ -41,6 +41,7 @@ export interface ActivityPayload {
   travel_time?: import('@travel-budget/contracts').TravelTime | null;
   title: string;
   type: ActivityType;
+  from_location?: Location | null;
   location?: Location | null;
   location_name: string;
   note: string;

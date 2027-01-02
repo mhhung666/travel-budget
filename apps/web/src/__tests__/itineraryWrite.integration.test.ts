@@ -20,6 +20,9 @@ import {
   mutateItineraryActivity,
   deleteItineraryDay,
 } from '@/actions/itinerary.actions';
+import { catalogueLocation } from '@/lib/places/dayCatalogue';
+import { pickerFields } from '@/lib/places/labels';
+import { toDayDto, type LeanDay } from '@/lib/itineraryRead';
 import { ItineraryDay } from '@/models';
 import { rebindAutoPhotosInTransaction } from '@/lib/photoItineraryTransaction';
 import { withLedgerV2 } from '@/lib/ledger';
@@ -62,7 +65,7 @@ const activity = {
   note: '多行\nNote',
   confirmationCode: 'PRIVATE-PNR',
 };
-const location = { name: 'Tokyo', display_name: 'Tokyo Japan', lat: 35, lon: 139 };
+const location = pickerFields(catalogueLocation('jp:20212')!);
 const write = (input: unknown, actor = admin, destination = trip) =>
   withLedgerV2(() =>
     writeItinerary(mongoose.connection.db!, actor.toString(), destination.toString(), input)
@@ -996,6 +999,84 @@ describe.skipIf(!uri || !allowed)('2A isolated itinerary transactions and HTTP c
       expect(ctx.days[0].activities).toHaveLength(1);
     }
   );
+  it('requires a municipality on new day picks, but leaves a legacy district untouched on other edits', async () => {
+    const district = pickerFields(catalogueLocation('hk:wan-chai')!);
+    expect(await write({ ...create(), location: district })).toMatchObject({
+      status: 'rejected',
+      code: 'VALIDATION_ERROR',
+    });
+    const day = await addDay();
+    const edit = (expected_revision: number, location: typeof district | null) =>
+      updateItineraryDay(trip.toString(), day.dayId, {
+        expected_revision,
+        location,
+        title: 'updated',
+      });
+    expect(await edit(0, district)).toMatchObject({ success: false, code: 'VALIDATION_ERROR' });
+    const days = mongoose.connection.db!.collection('itinerarydays');
+    await days.updateOne({ trip }, { $set: { location: district } });
+    expect(await edit(0, district)).toMatchObject({ success: true });
+    expect((await days.findOne({ trip }))!.location).toEqual(district);
+    expect(await edit(1, pickerFields(catalogueLocation('jp:20485')!))).toMatchObject({
+      success: true,
+    });
+    expect((await days.findOne({ trip }))!.location.place.type).toBe('town');
+    expect(await edit(2, null)).toMatchObject({ success: true });
+    expect((await days.findOne({ trip }))!.location).toBeNull();
+  });
+  it('persists two member transport picks, preserves them on a native note edit and clears stale origins on a changed destination', async () => {
+    const day = await addDay();
+    const from_location = pickerFields(catalogueLocation('jp:20485')!);
+    const payload = {
+      title: 'Ride',
+      time: '10:00',
+      end_time: '11:00',
+      location_name: '',
+      type: 'ground_transport' as const,
+      location,
+      from_location,
+      note: '',
+      confirmation_code: '',
+    };
+    const add = (input: typeof payload) =>
+      mutateItineraryActivity(trip.toString(), day.dayId, { operation: 'add', activity: input });
+    expect(await add({ ...payload, location: from_location })).toMatchObject({
+      success: false,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(await add(payload)).toMatchObject({ success: true });
+    const stored = async () =>
+      (await mongoose.connection
+        .db!.collection('itinerarydays')
+        .findOne({ trip })) as unknown as LeanDay;
+    const member = toDayDto(await stored()).activities[0];
+    expect(member).toMatchObject({
+      from_location: { place: { id: 'jp:20485' } },
+      location: { place: { id: 'jp:20212' } },
+    });
+    expect(toDayDto(await stored(), false).activities[0]).not.toHaveProperty('from_location');
+    expect((await context()).days[0].activities[0]).not.toHaveProperty('from_location');
+    const rename = (revision: number, target: typeof location) =>
+      write({
+        operation: 'activity.update',
+        client_request_id: randomUUID(),
+        dayId: day.dayId,
+        activityId: member.id,
+        expected_activity_revision: revision,
+        activity: {
+          ...activity,
+          type: payload.type,
+          title: 'Ride',
+          note: 'changed',
+          location: target,
+          locationName: '',
+        },
+      });
+    expect(await rename(0, location)).toMatchObject({ status: 'committed' });
+    expect((await stored()).activities![0].fromLocation?.place?.id).toBe('jp:20485');
+    expect(await rename(1, from_location)).toMatchObject({ status: 'committed' });
+    expect((await stored()).activities![0].fromLocation).toBeUndefined();
+  });
   it('preserves ticket details through older native edits and Web reordering until explicitly cleared', async () => {
     const day = await addDay();
     const a = await addActivity(day.dayId);

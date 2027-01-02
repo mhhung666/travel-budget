@@ -1,3 +1,4 @@
+import { isLegType, sameEndpoint } from './places/transport';
 import { pickerFields } from '@/lib/places/labels';
 import {
   parseTravelTime,
@@ -22,6 +23,7 @@ export interface ActivityDraft {
   endDayOffset: number | null;
   title: string;
   type: ActivityType;
+  fromLocation?: LocationOption | null;
   location: LocationOption | null;
   locationName: string;
   note: string;
@@ -29,6 +31,13 @@ export interface ActivityDraft {
   ticketDetails?: { kind: TicketKind; fields: TicketFields } | null;
   /** 票券附件（已上傳至 R2，含 key + 中繼資料）。 */
   attachments: ExpenseAttachment[];
+}
+
+export function incompletePair(d: ActivityDraft) {
+  if (!isLegType(d.type)) return false;
+  if (d.fromLocation) return !d.location || sameEndpoint(d.fromLocation, d.location);
+  // Existing one-pin activities predate paired picks. Keep them editable.
+  return !!d.location && (!d.id || d.fromLocation !== undefined);
 }
 
 function uid(): string {
@@ -66,6 +75,7 @@ export function dayActivitiesToDrafts(activities: Activity[]): ActivityDraft[] {
     endDayOffset: a.end_day_offset ?? null,
     title: a.title,
     type: a.type,
+    ...(a.from_location && { fromLocation: a.from_location }),
     location: a.location ?? null,
     locationName: a.location_name ?? '',
     note: a.note ?? '',
@@ -91,6 +101,9 @@ export function draftsToPayload(drafts: ActivityDraft[]): ActivityPayload[] {
         : {}),
       title: d.title.trim(),
       type: d.type,
+      ...(d.fromLocation !== undefined && {
+        from_location: d.fromLocation ? pickerFields(d.fromLocation) : null,
+      }),
       location: d.location ? pickerFields(d.location) : null,
       location_name: d.locationName.trim(),
       note: d.note.trim(),

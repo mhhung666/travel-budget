@@ -36,7 +36,13 @@ it('offers verified areas only in day settings and accepts an explicit keyboard 
     ...place('東港鎮'),
     lat: 22.465,
     lon: 120.4383,
-    place: { id: 'tw:10013030', name: '東港鎮', countryCode: 'TW', admin1: { name: '屏東縣' } },
+    place: {
+      id: 'tw:10013030',
+      type: 'town',
+      name: '東港鎮',
+      countryCode: 'TW',
+      admin1: { name: '屏東縣' },
+    },
   };
   lookup.mockResolvedValueOnce({ success: true, data: { places: [option] } });
   const change = vi.fn();
@@ -68,6 +74,24 @@ it('offers verified areas only in day settings and accepts an explicit keyboard 
   expect(screen.queryByRole('option')).toBeNull();
 });
 
+it('retains a district as a searchable result but disallows it as an overnight municipality', async () => {
+  const district = {
+    ...place('灣仔'),
+    place: { id: 'hk:wan-chai', type: 'district', name: '灣仔' },
+  };
+  lookup.mockResolvedValueOnce({ success: true, data: { places: [district] } });
+  const change = vi.fn();
+  render(<LocationAutocomplete dayArea value={null} onChange={change} label="Day" />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox', { name: 'Day' }));
+  await user.keyboard('灣仔{Enter}');
+  const row = await screen.findByRole('option');
+  expect(row).toHaveAttribute('aria-disabled', 'true');
+  expect(row).toHaveTextContent('stayAreaOnly');
+  await user.click(row);
+  await user.keyboard('{Enter}');
+  expect(change).not.toHaveBeenCalled();
+});
 it('keeps the query across directory and map modes without leaking it or accepting stale results', async () => {
   let finish!: (v: unknown) => void;
   lookup

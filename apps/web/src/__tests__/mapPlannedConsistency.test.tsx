@@ -85,7 +85,20 @@ describe('planned trips use the browser calendar day on both sides', () => {
     const activity = projection.pins.$concatArrays[1].$map.in;
     expect(activity).not.toHaveProperty('title');
     expect(activity).not.toHaveProperty('ticketDetails');
-    expect(JSON.stringify(activity)).not.toMatch(/confirmationCode|attachments|note|locationName/);
+    const { route, ...withoutCodes } = activity;
+    expect(JSON.stringify(withoutCodes)).not.toMatch(
+      /confirmationCode|attachments|note|locationName/
+    );
+    expect(activity).not.toHaveProperty('fromLocation');
+    expect(JSON.stringify(activity)).not.toMatch(
+      /confirmationCode|attachments|note|fromLocation\.(?:name|display_name)/
+    );
+    // Only the two IATA captures may leave the database, never the fallback label.
+    expect(route.$let.in.$cond.slice(1)).toEqual(['$$pair.captures', null]);
+    expect(route.$let.vars.pair.$ifNull[0].$cond[1].$regexFind).toMatchObject({
+      input: '$$activity.locationName',
+      regex: expect.stringMatching(/^\^.*\$$/),
+    });
     if (!result.success) throw new Error(result.error);
     expect(result.data).toHaveLength(1);
     expect(result.data[0].records).toMatchObject([

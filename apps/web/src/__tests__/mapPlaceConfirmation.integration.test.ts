@@ -401,6 +401,24 @@ describe.skipIf(!uri || !optIn)('member map confirmation', () => {
       expect(record).toBeDefined();
       return record?.passage;
     };
+    expect(
+      await classify([{ ...home, title: 'Home', location: null, locationName: 'MFM → RMQ' }])
+    ).toBe('flight');
+    expect(
+      await classify([
+        {
+          ...home,
+          title: 'Home',
+          fromLocation: { place: { id: 'iata:MFM' } },
+          location: {
+            name: '臺中國際機場',
+            lat: 24.2647,
+            lon: 120.6206,
+            place: { id: 'iata:RMQ' },
+          },
+        },
+      ])
+    ).toBe('flight');
     expect(await classify([arrival])).toBe('flight');
     expect(await classify([{ title: 'BKK → HKG' }, { title: 'HKG → RMQ' }])).toBe('flight');
     expect(await classify([home, { type: 'food', title: '晚餐', time: '22:00' }])).toBeUndefined();

@@ -41,6 +41,41 @@ const airportDeparture =
   /(?:機場|机场|空港)\s*(?:出發|出发|出境|起飛|起飞|報到|报到|登機|登机|出発)|\bairport departure\b/;
 const transfer =
   /轉機|转机|乗り?継ぎ?|\b(?:layover|flight connection|connecting flight|airport transit)\b/;
+// Only project an airport ID from a paired pick, never the origin address.
+// An unpaired pin can refer to either end of a legacy flight.
+function pairedCode(field: 'location' | 'fromLocation') {
+  const id = '$$activity.' + field + '.place.id';
+  return {
+    $cond: [
+      {
+        $and: [
+          { $eq: ['$$activity.type', 'flight'] },
+          { $eq: [{ $type: '$$activity.fromLocation' }, 'object'] },
+          {
+            $regexMatch: {
+              input: { $cond: [{ $eq: [{ $type: id }, 'string'] }, id, ''] },
+              regex: '^iata:[A-Z]{3}$',
+            },
+          },
+        ],
+      },
+      { $substrBytes: [id, 5, 3] },
+      null,
+    ],
+  };
+}
+const textPair = {
+  $cond: [
+    {
+      $and: [
+        { $eq: ['$$activity.type', 'flight'] },
+        { $eq: [{ $type: '$$activity.locationName' }, 'string'] },
+      ],
+    },
+    { $regexFind: { input: '$$activity.locationName', regex: '^' + route.source + '$' } },
+    null,
+  ],
+};
 export const flightProjection = {
   flight: {
     $or: [
@@ -55,14 +90,26 @@ export const flightProjection = {
     ],
   },
   cancelled: { $and: [ticket, { $eq: ['$$activity.ticketDetails.fields.status', 'cancelled'] }] },
-  from: { $cond: [ticket, '$$activity.ticketDetails.fields.from', null] },
-  to: { $cond: [ticket, '$$activity.ticketDetails.fields.to', null] },
+  from: {
+    $ifNull: [
+      { $cond: [ticket, '$$activity.ticketDetails.fields.from', null] },
+      pairedCode('fromLocation'),
+    ],
+  },
+  to: {
+    $ifNull: [
+      { $cond: [ticket, '$$activity.ticketDetails.fields.to', null] },
+      pairedCode('location'),
+    ],
+  },
   departure: { $ifNull: ['$$activity.ticketDetails.fields.departure', '$$activity.time'] },
   arrival: { $ifNull: ['$$activity.ticketDetails.fields.arrival', '$$activity.endTime'] },
   endDayOffset: '$$activity.endDayOffset',
   route: {
     $let: {
-      vars: { pair: { $regexFind: { input: title, regex: route.source } } },
+      vars: {
+        pair: { $ifNull: [textPair, { $regexFind: { input: title, regex: route.source } }] },
+      },
       in: { $cond: [canInfer, '$$pair.captures', null] },
     },
   },
