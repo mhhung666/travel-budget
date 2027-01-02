@@ -3,7 +3,7 @@ import { itineraryRoute, type RouteDay } from '@/lib/places/itineraryRoute';
 import { isLegType, primaryArea, transportProblem, transportText } from '@/lib/places/transport';
 import type { RouteIssue } from '@/lib/places/routeTypes';
 import type { Location } from '@/types/common/location';
-import type { CalendarDay, DayProposal } from './itineraryProposal';
+import type { CalendarDay, DayDates, DayProposal } from './itineraryProposal';
 import type { PlannedDay } from './itineraryEdits';
 
 type Movement = NonNullable<RouteDay['activities']>[number] & { _id?: { toString(): string } };
@@ -65,7 +65,11 @@ export function proposedRoutes(
 // Only new assignments and new/changed transport fields can block a write.
 // Warnings about surrounding days are computed from the post-edit route.
 // The public MCP response never receives these labels or activity titles.
-export function reviewRoutes(calendar: CalendarDay[], changes: Change[], includeWarnings = true) {
+export function reviewRoutes(
+  calendar: CalendarDay[],
+  changes: Change[],
+  previewDates: DayDates | false
+) {
   const byDay = new Map<number, RouteDay>(calendar.map((d) => [d.dayNumber, d]));
   const old = new Map(
     calendar.flatMap((d) =>
@@ -93,8 +97,8 @@ export function reviewRoutes(calendar: CalendarDay[], changes: Change[], include
       }
     }
   }
-  if (!includeWarnings) return results;
-  const { issues } = itineraryRoute([...byDay.values()]);
+  if (!previewDates) return results;
+  const { issues } = itineraryRoute([...byDay.values()], previewDates);
   for (const issue of extra) {
     if (
       !issues.some((i) => i.kind === issue.kind && i.day === issue.day && i.title === issue.title)

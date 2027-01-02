@@ -213,6 +213,71 @@ describe('activity routes', () => {
       { kind: 'area', day: 4 },
     ]);
   });
+  it('understands a final flight home after the four Hakuba drives without hiding incomplete activities', () => {
+    const itinerary = [
+      day(
+        1,
+        [
+          flight('TPE', 'NGO', '08:05', 'IT206'),
+          ride('Central Japan International Airport → 信濃大町站', '12:00'),
+        ],
+        catalogueLocation('jp:20212')
+      ),
+      day(2, [ride('大町市 → 白馬村', '10:00')], catalogueLocation('jp:20485')),
+      day(3, [ride('白馬村 → 松本市', '10:00')], catalogueLocation('ne:1159141263')),
+      day(
+        4,
+        [
+          ride('松本市 → 名古屋中部國際機場', '10:00'),
+          { type: 'ground_transport', time: '12:00', title: '還車' },
+          flight('NGO', 'TPE', '17:30', 'IT207'),
+        ],
+        catalogueLocation('ne:1159141263')
+      ),
+    ];
+    const route = itineraryRoute(itinerary, { startDate: '2026-12-30', endDate: '2027-01-02' });
+    expect(route.legs).toHaveLength(6);
+    expect(route.issues).toEqual([{ day: 4, kind: 'endpoints', title: '還車' }]);
+    // Neither a sparse itinerary nor a return in the middle of a trip ends it.
+    for (const endDate of ['2027-01-03', null]) {
+      expect(itineraryRoute(itinerary, { startDate: '2026-12-30', endDate }).issues).toContainEqual(
+        expect.objectContaining({ kind: 'arrival', day: 4 })
+      );
+    }
+  });
+  it('checks actual return endpoints and the last leg, including a return after midnight', () => {
+    const dates = { startDate: '2026-02-01', endDate: '2026-02-03' };
+    const start = day(1, [ride('台中 → 桃園機場', '06:00'), flight('TPE', 'NGO', '10:00')], nagoya);
+    const home = { ...flight('NGO', 'TPE', '23:25'), endTime: '01:10', endDayOffset: 1 };
+    expect(itineraryRoute([start, day(2, [home]), day(3, [], nagoya)], dates).issues).toEqual([]);
+    expect(
+      itineraryRoute([start, day(3, [flight('NGO', 'HKG', '09:00')], nagoya)], dates).issues
+    ).toMatchObject([{ kind: 'arrival', day: 3 }]);
+    expect(
+      itineraryRoute(
+        [start, day(3, [flight('NGO', 'TPE', '09:00'), flight('TPE', 'HKG', '13:30')], nagoya)],
+        dates
+      ).issues
+    ).toMatchObject([{ kind: 'arrival', day: 3 }]);
+  });
+  it('does not expect a night transfer to stay at the hub or flag the departure area on arrival day', () => {
+    const trip = [
+      day(
+        1,
+        [
+          flight('TPE', 'HKG', '16:00'),
+          { ...flight('HKG', 'NGO', '23:30'), endTime: '02:30', endDayOffset: 1 },
+        ],
+        nagoya
+      ),
+      day(2, [], catalogueLocation('ne:1159151629')),
+      day(3, [], nagoya),
+    ];
+    expect(itineraryRoute(trip).issues).toEqual([]);
+    expect(itineraryRoute([trip[0], day(2, [], bkk)]).issues).toMatchObject([
+      { kind: 'arrival', day: 2, to: { name: '曼谷' } },
+    ]);
+  });
   it('respects explicit arrival day, reports contradictory destinations and never treats a cancelled ticket as a leg', () => {
     const cancelled = {
       ...flight('HKG', 'TPE', '05:00'),

@@ -36,7 +36,7 @@ export async function readMemberRoute(
       'members.user': new mongo.ObjectId(actor),
       expenseDeliveryDeleting: { $ne: true },
     },
-    { ...options?.(), projection: { 'members.$': 1 } }
+    { ...options?.(), projection: { 'members.$': 1, startDate: 1, endDate: 1 } }
   );
   if (!parent) throw new TripWriteError('NOT_FOUND');
   const ignored = new Set<string>(parent.members[0].ignoredRouteIssues);
@@ -48,25 +48,29 @@ export async function readMemberRoute(
   const seen = new Map<string, number>();
   // Include the involved activities (with revisions) or stay points only.
   // Editing another activity on the same day must not revive this warning.
-  return itineraryRoute(days, (issue, ...sources) => {
-    const evidence = [
-      actor,
-      tripId,
-      ids.get(issue.day),
-      ids.get(issue.fromDay ?? issue.day),
-      issue,
-      sources,
-    ];
-    const key = createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
-    // Legacy activities without IDs can be identical within a day.
-    const occurrence = seen.get(key) ?? 0;
-    seen.set(key, occurrence + 1);
-    issue.fingerprint = occurrence
-      ? createHash('sha256')
-          .update(key + occurrence)
-          .digest('hex')
-      : key;
-    issue.ignored = ignored.has(issue.fingerprint);
+  return itineraryRoute(days, {
+    startDate: parent.startDate,
+    endDate: parent.endDate,
+    onIssue(issue, ...sources) {
+      const evidence = [
+        actor,
+        tripId,
+        ids.get(issue.day),
+        ids.get(issue.fromDay ?? issue.day),
+        issue,
+        sources,
+      ];
+      const key = createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
+      // Legacy activities without IDs can be identical within a day.
+      const occurrence = seen.get(key) ?? 0;
+      seen.set(key, occurrence + 1);
+      issue.fingerprint = occurrence
+        ? createHash('sha256')
+            .update(key + occurrence)
+            .digest('hex')
+        : key;
+      issue.ignored = ignored.has(issue.fingerprint);
+    },
   });
 }
 

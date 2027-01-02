@@ -2,6 +2,7 @@ import type { LeanActivity, LeanDay } from '../itineraryRead';
 import { isLegType, primaryArea, legParts, ticketEnds } from './transport';
 import type { Location, PlaceRef } from '@/types/common/location';
 import { sortActivities } from '../itineraryActivities';
+import { dayNumberForDate, toDateOnly } from '../itineraryDayTarget';
 import { pickedRoutePoint, routeLookup, sameArea } from './routePoints';
 import type { ItineraryRoute, RouteLeg, RoutePoint, RouteIssue, RouteStay } from './routeTypes';
 
@@ -44,6 +45,11 @@ export type RouteDay = Pick<LeanDay, 'dayNumber' | 'location'> & {
   activities?: readonly Movement[];
 };
 type Report = (issue: RouteIssue, ...sources: (Movement | Location | RoutePoint)[]) => void;
+type RouteOptions = {
+  startDate?: Date | string | null;
+  endDate?: Date | string | null;
+  onIssue?: Report;
+};
 const label = ({ name, names }: PlaceRef) => ({ name, names });
 
 export function transportMode(a: Movement) {
@@ -135,7 +141,12 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
   return { from, to };
 }
 
-function connections(result: ItineraryRoute, activities: Map<RouteLeg, Movement>, report: Report) {
+function connections(
+  result: ItineraryRoute,
+  activities: Map<RouteLeg, Movement>,
+  report: Report,
+  finalDay?: number
+) {
   const { stays, legs } = result;
   const arrivalDay = (l: RouteLeg) => l.day + (l.endDayOffset ?? 0);
   const gap = (before: RouteStay | RouteLeg, after: RouteStay | RouteLeg) => {
@@ -151,23 +162,42 @@ function connections(result: ItineraryRoute, activities: Map<RouteLeg, Movement>
   };
   const arrivals = new Map<number, RouteLeg>();
   const departures = new Map<number, RouteLeg>();
+  // An airport transfer before the outbound flight can be the first leg.
+  // Use only witnessed origins, never the user's country or a guessed home.
+  const origin = legs[0];
+  const outbound = legs.find((leg) => leg.mode === 'flight' && leg.day === 1);
+  const home = (leg: RouteLeg, day: number) =>
+    day === finalDay &&
+    leg === legs.at(-1) &&
+    origin.day === 1 &&
+    leg !== origin &&
+    (sameArea(leg.to, origin.from) ||
+      (outbound && leg !== outbound && sameArea(leg.to, outbound.from)));
   for (const [index, leg] of legs.entries()) {
     const prev = legs[index - 1];
     const day = arrivalDay(leg);
     if (!departures.has(leg.day)) departures.set(leg.day, leg);
+    // Continuing overnight means the preceding transfer is not a stay.
+    if (day > leg.day) arrivals.delete(leg.day);
     if (!(leg.endDayOffset == null && leg.time && leg.endTime && leg.time > leg.endTime))
       arrivals.set(day, leg);
     if (prev && arrivalDay(prev) === leg.day) gap(prev, leg);
   }
   let cursor = 0,
     throughDay = 0;
+  const overnight = new Map<number, RouteLeg>();
   for (const [index, stay] of stays.entries()) {
     const { point, day } = stay;
     const previous = stays[index - 1];
     const arrival = arrivals.get(day);
     const departure = departures.get(day);
+    // A travel day may still be labelled for the city the night leg left.
+    // Continue checking from the actual arrival without rewriting the stay.
+    if (arrival && arrival.day < day && sameArea(arrival.from, point)) overnight.set(day, arrival);
     if (
       arrival &&
+      !overnight.has(day) &&
+      !home(arrival, day) &&
       primaryArea(point) &&
       (arrival.to.type !== 'airport' ||
         arrival.to.cityId ||
@@ -189,18 +219,22 @@ function connections(result: ItineraryRoute, activities: Map<RouteLeg, Movement>
     while (cursor < legs.length && legs[cursor].day < day)
       throughDay = Math.max(throughDay, arrivalDay(legs[cursor++]));
     if (day <= throughDay) continue;
-    if (departure) gap(previous, departure);
-    else if (!arrival) gap(previous, stay);
+    const prior = overnight.get(previous.day) ?? previous;
+    if (departure) gap(prior, departure);
+    else if (!arrival) gap(prior, stay);
   }
 }
 
 /** Only transport activities may create edges. Stays and warnings cannot
  * create flights, count visits, or supply a missing end of a journey. */
-export function itineraryRoute(input: readonly RouteDay[], onIssue?: Report): ItineraryRoute {
+export function itineraryRoute(
+  input: readonly RouteDay[],
+  options: RouteOptions = {}
+): ItineraryRoute {
   const result: ItineraryRoute = { legs: [], stays: [], issues: [], hasTransport: false };
   const sources = new Map<RouteLeg, Movement>();
   const report: Report = (issue, ...evidence) => {
-    onIssue?.(issue, ...evidence);
+    options.onIssue?.(issue, ...evidence);
     result.issues.push(issue);
   };
   const days = [...input].sort((a, b) => a.dayNumber - b.dayNumber);
@@ -257,7 +291,11 @@ export function itineraryRoute(input: readonly RouteDay[], onIssue?: Report): It
       }
     }
   }
-  connections(result, sources, report);
+  // A sparse calendar's last entry is not necessarily the end of the trip.
+  const start = toDateOnly(options.startDate),
+    end = toDateOnly(options.endDate);
+  const finalDay = start && end && end >= start ? dayNumberForDate(start, end) : undefined;
+  connections(result, sources, report, finalDay);
   result.issues.sort((a, b) => a.day - b.day);
   return result;
 }

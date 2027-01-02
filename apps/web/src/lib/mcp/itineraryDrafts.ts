@@ -269,7 +269,8 @@ export function inspectProposal(
   }
   const routes = reviewRoutes(
     days,
-    proposedRoutes(proposal.expectedStartDate, days, proposal.days, points)
+    proposedRoutes(proposal.expectedStartDate, days, proposal.days, points),
+    dates
   );
   for (const row of rows)
     Object.assign(row, routes.get(dayNumberForDate(proposal.expectedStartDate, row.date)));
@@ -290,7 +291,7 @@ function previewEdits(
 ): Preview {
   const plan = planEdits(proposal, dates, calendar, undefined, grantId);
   if (!('days' in plan) || !plan.days) return { error: plan.error };
-  const routes = reviewRoutes(calendar, editedRoutes(plan.days));
+  const routes = reviewRoutes(calendar, editedRoutes(plan.days), dates);
   const rows: Row[] = plan.days.map((day) => ({
     ...routes.get(day.dayNumber),
     date: day.edit.date,

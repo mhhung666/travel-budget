@@ -1476,6 +1476,29 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     expect(connected.review!.days[0].routeIssues).toEqual([]);
   });
 
+  it('uses the trip end date and witnessed origin when previewing a final return in a draft', async () => {
+    const segment = (date: string, locationName: string) => ({
+      date,
+      expectedDay: null,
+      dayTitle: 'Travel day',
+      place: { id: 'ne:1159149959' },
+      changes: [{ kind: 'add', type: 'flight', title: 'Travel', time: '13:30', locationName }],
+    });
+    const preview = async (arrival: string) => {
+      const draft = await ticketReview({
+        ...dates,
+        requestId: randomUUID(),
+        edits: [segment(start, 'TPE → NGO'), segment(end, 'NGO → ' + arrival)],
+      });
+      return draft.review!.days[0].routeIssues;
+    };
+    expect(await preview('TPE')).toEqual([]);
+    const issues = await preview('HKG');
+    expect(issues).toMatchObject([{ day: 2, kind: 'arrival', from: { name: '香港國際機場' } }]);
+    expect(issues[0]).not.toHaveProperty('fingerprint');
+    expect(await webDays()).toHaveLength(0);
+  });
+
   it('rejects combined, missing or partial legs on direct writes and validates the edited review a second time', async () => {
     const proposal = (locationName?: string) => ({
       ...dates,
