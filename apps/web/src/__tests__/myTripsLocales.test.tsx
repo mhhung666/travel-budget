@@ -34,13 +34,14 @@ it.each([
   ['en', en],
   ['jp', jp],
 ] as const)(
-  'shows complete date, phase and personal accounting in %s, with keyboard-safe siblings',
+  'shows dates, place, phase and personal accounting in %s, with keyboard-safe siblings',
   async (locale, messages) => {
-    const { container } = render(
+    const renderCard = (data: TripWithMembers) => (
       <NextIntlClientProvider locale={locale} messages={messages} timeZone="Asia/Taipei">
-        <TripCard trip={trip} onCopyCode={vi.fn()} onQuickExpense={vi.fn()} />
+        <TripCard trip={data} onCopyCode={vi.fn()} onQuickExpense={vi.fn()} />
       </NextIntlClientProvider>
     );
+    const { container, rerender } = render(renderCard(trip));
     const main = screen.getByRole('link', { name: new RegExp(messages.trips.card.openTrip) });
     const card = main.closest('[data-trip-card]') as HTMLElement;
     expect(main).toHaveAccessibleName(new RegExp(trip.name));
@@ -48,7 +49,12 @@ it.each([
     expect(within(card).getByText(messages.trips.card.phase.past)).toBeVisible();
     expect(within(card).getByText(messages.trips.card.myShare)).toBeVisible();
     expect(within(card).getByText(messages.trips.card.pay)).toBeVisible();
-    expect(within(card).getByText(new RegExp(messages.trips.card.notSet))).toBeVisible();
+    const dates = messages.trips.card.partialDates
+      .replace('{start}', messages.trips.card.notSet)
+      .replace('{end}', locale === 'en' ? '1/3/2020' : '2020/1/3');
+    expect(within(card).getByText(dates)).toBeVisible();
+    expect(within(card).getByText(messages.trips.card.destinationUnset)).toBeVisible();
+    expect(main.getAttribute('aria-label')).toContain(messages.trips.card.destinationUnset);
     expect(within(card).getAllByText(/JPY/)).toHaveLength(2);
     expect(screen.getByRole('button').getAttribute('aria-label')).toContain(trip.name);
     expect(screen.getByRole('link', { name: messages.trips.card.viewSettlement })).toHaveAttribute(
@@ -58,5 +64,15 @@ it.each([
     expect(within(main).queryByRole('button')).toBeNull();
     expect(screen.queryByText('private description')).toBeNull();
     await act(() => expectNoSeriousAxeViolations(container));
+
+    const names = { zh: '臺南市', 'zh-CN': '台南市', en: 'Tainan', jp: '台南市' };
+    rerender(renderCard({ ...trip, itinerary_area: { day_number: 2, name: names.zh, names } }));
+    const area = messages.trips.card.itineraryArea
+      .replace('{place}', names[locale])
+      .replace('{day}', '2');
+    expect(within(card).getByText(area)).toBeVisible();
+    expect(main.getAttribute('aria-label')).toContain(area);
+    expect(within(card).queryByText(messages.trips.card.destinationUnset)).toBeNull();
+    expect(within(card).getByText(dates)).toBeVisible();
   }
 );
