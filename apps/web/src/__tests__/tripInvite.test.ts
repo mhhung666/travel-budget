@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildVirtualMemberInvitePath, parseTripInviteInput } from '@/lib/tripInvite';
+import {
+  buildVirtualMemberInvitePath,
+  parseTripInviteInput,
+  parseTripInvitation,
+} from '@/lib/tripInvite';
 
 describe('parseTripInviteInput', () => {
   it('accepts a bare invitation code', () => {
@@ -9,6 +13,15 @@ describe('parseTripInviteInput', () => {
   it('accepts complete and relative invitation URLs', () => {
     expect(parseTripInviteInput('https://budget.example/join/a7x9k2?from=share')).toBe('a7x9k2');
     expect(parseTripInviteInput('/join/ABC123/')).toBe('abc123');
+  });
+
+  it('keeps an optional well-formed member hint separate from the join code', () => {
+    const by = 'aB0_-' + 'x'.repeat(17);
+    const url = '/join/ABC123?by=' + by;
+    expect(parseTripInvitation(url)).toEqual({ code: 'abc123', by });
+    expect(parseTripInviteInput(url)).toBe('abc123');
+    expect(parseTripInvitation('/join/ABC123?by=not-a-marker')).toEqual({ code: 'abc123' });
+    expect(parseTripInvitation('ABC123')).toEqual({ code: 'abc123' });
   });
 
   it('rejects unrelated paths and invalid codes', () => {

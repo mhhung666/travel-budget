@@ -200,8 +200,14 @@ export async function permanentlyDeleteAccount(
           await db.collection(collection).deleteMany({ user }, options());
         await db.collection('friendpreferences').deleteOne({ _id: user }, options());
         await db
-          .collection<{ blocked: mongo.ObjectId[] }>('friendpreferences')
-          .updateMany({ blocked: user }, { $pull: { blocked: user } }, options());
+          .collection<{ blocked: mongo.ObjectId[]; prompted: mongo.ObjectId[] }>(
+            'friendpreferences'
+          )
+          .updateMany(
+            { $or: [{ blocked: user }, { prompted: user }] },
+            { $pull: { blocked: user, prompted: user } },
+            options()
+          );
         await db
           .collection('friendships')
           .deleteMany({ $or: [{ requester: user }, { recipient: user }] }, options());

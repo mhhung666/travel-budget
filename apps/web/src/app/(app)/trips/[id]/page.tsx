@@ -16,6 +16,7 @@ import {
 } from '@/components/trips/detail/itinerary';
 import { ActivityBatchDeletionProvider } from '@/components/trips/detail/itinerary/ActivityBatchDeletion';
 import { ItineraryPageDialogs } from '@/components/trips/detail/itinerary/ItineraryPageDialogs';
+import { TripFriendPrompt } from '@/components/friends/TripFriendPrompt';
 import { TripDraftNotice } from '@/components/trips/detail/TripDraftNotice';
 import TripContextOverview from '@/components/trips/detail/TripContextOverview';
 import { Button } from '@/components/ui/button';
@@ -100,6 +101,7 @@ function ItineraryPageContent() {
         tabIndex={-1}
         className={`${tripColumns.itinerary} py-4 scroll-mt-[calc(var(--trip-space-header-height,50svh)+4rem)]`}
       >
+        {isMember && trip && <TripFriendPrompt key={trip.id} tripId={trip.id} />}
         <QueryStatus query={tripQuery} />
         {phase === 'preTrip' && <QueryStatus query={checklistQuery} />}
         {phase === 'postTrip' && <QueryStatus query={settlementQuery} />}

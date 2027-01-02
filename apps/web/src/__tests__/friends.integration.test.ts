@@ -6,9 +6,11 @@ import bcrypt from 'bcryptjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { friendsSchema } from '@travel-budget/contracts';
 import { Friendship, User, Trip } from '@/models';
+import { tripInviterMarker } from '@/lib/tripInviter';
 import { inviteFriend, acceptFriend, deleteFriend } from '@/lib/friends';
 import {
   getFriends,
+  takeTripFriendPrompt,
   getFriendLink,
   changeFriendLink,
   findFriend,
@@ -396,6 +398,90 @@ describe.skipIf(!uri || !allowed)('M4b relationships on an owned database', () =
     } finally {
       now.mockRestore();
     }
+  });
+
+  const createSharedTrip = async (hashCode: string) => {
+    const { insertedId } = await db()
+      .collection('trips')
+      .insertOne({
+        name: 'shared',
+        hashCode,
+        baseCurrency: 'TWD',
+        members: [peer, outsider, h.actor, virtual].map((id, i) => ({
+          user: new mongoose.mongo.ObjectId(id),
+          role: i ? 'member' : 'admin',
+        })),
+      });
+    return insertedId.toHexString();
+  };
+  it('attributes a signed link to its sharing member once across trips and devices, with an explicit organizer fallback for codes', async () => {
+    const tripId = await createSharedTrip('triptest');
+    const by = tripInviterMarker('triptest', outsider);
+    expect(by).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(by).not.toContain(outsider);
+    const results = await Promise.all([
+      takeTripFriendPrompt({ tripId, by }, h.actor),
+      takeTripFriendPrompt({ tripId, by }, h.actor),
+    ]);
+    expect(results).toContainEqual({ success: true, data: null });
+    expect(results).toContainEqual({
+      success: true,
+      data: {
+        organizer: false,
+        user: { id: outsider, username: 'carol', display_name: 'carol', avatar_url: null },
+      },
+    });
+    const second = await createSharedTrip('tripnext');
+    expect(
+      await takeTripFriendPrompt(
+        { tripId: second, by: tripInviterMarker('tripnext', outsider) },
+        h.actor
+      )
+    ).toEqual({ success: true, data: null });
+    expect(await takeTripFriendPrompt({ tripId: second }, h.actor)).toMatchObject({
+      data: { organizer: true, user: { id: peer } },
+    });
+    expect(await takeTripFriendPrompt({ tripId }, h.actor)).toEqual({ success: true, data: null });
+    expect(await Friendship.countDocuments()).toBe(0);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+  it('skips withdrawn members, stale hints, virtual and self, and refuses a changed login or inaccessible trip', async () => {
+    const tripId = await createSharedTrip('triptest');
+    expect(await takeTripFriendPrompt({ tripId }, peer)).toMatchObject({
+      error: 'ACCOUNT_CHANGED',
+    });
+    expect(await takeTripFriendPrompt({ tripId, by: outsider }, h.actor)).toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    for (const by of [
+      tripInviterMarker('triptest', h.actor),
+      tripInviterMarker('triptest', virtual),
+      tripInviterMarker('previous', peer),
+    ])
+      expect(await takeTripFriendPrompt({ tripId, by }, h.actor)).toEqual({
+        success: true,
+        data: null,
+      });
+    await Trip.updateOne({ _id: tripId }, { $pull: { members: { user: outsider } } });
+    expect(
+      await takeTripFriendPrompt({ tripId, by: tripInviterMarker('triptest', outsider) }, h.actor)
+    ).toEqual({ success: true, data: null });
+    await Trip.updateOne({ _id: tripId }, { $pull: { members: { user: h.actor } } });
+    expect(await takeTripFriendPrompt({ tripId }, h.actor)).toMatchObject({ code: 'NOT_FOUND' });
+    expect(await db().collection('friendpreferences').countDocuments()).toBe(0);
+  });
+  it('suppresses both directions of pending requests, accepted friends and blocks at presentation time', async () => {
+    const tripId = await createSharedTrip('triptest');
+    const prompt = () => takeTripFriendPrompt({ tripId }, h.actor);
+    await inviteFriend(h.actor, peer);
+    expect(await prompt()).toEqual({ success: true, data: null });
+    await inviteFriend(peer, h.actor);
+    expect(await prompt()).toEqual({ success: true, data: null });
+    await removeFriend((await Friendship.findOne())!.id);
+    await inviteFriend(peer, h.actor);
+    expect(await prompt()).toEqual({ success: true, data: null });
+    await blockFriendInvites((await Friendship.findOne())!.id, h.actor);
+    expect(await prompt()).toEqual({ success: true, data: null });
   });
 
   it('can reapply and roll back the indexes without reactivating a revoked invite', async () => {

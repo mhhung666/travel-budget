@@ -1,29 +1,30 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 import { useFriendLookup } from '@/hooks/queries/useFriends';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { FriendProfile, FriendshipStatus } from '@/types';
+import type { FriendProfile } from '@/types';
 import { ActionQueryError } from '@/lib/actionQuery';
 import { AddFriendButton } from './AddFriendButton';
 import { FriendIdentity } from './FriendIdentity';
 import { useFriendFeedback } from './friendFeedback';
 
 export function FriendSearch({
-  onSent,
+  afterRequest,
   memberIds,
 }: {
-  onSent?: (profile: FriendProfile, status: FriendshipStatus) => void;
+  afterRequest?: (profile: FriendProfile) => ReactNode;
   memberIds?: string[];
 }) {
   const id = useId();
   const online = useOnlineStatus();
   const { t, explain } = useFriendFeedback();
   const [value, setValue] = useState('');
+  const [sent, setSent] = useState<string>();
   const lookup = useFriendLookup();
   const profile = lookup.data;
   const member = profile && memberIds?.includes(profile.id);
@@ -52,6 +53,7 @@ export function FriendSearch({
           onChange={(event) => {
             setValue(event.target.value);
             lookup.reset();
+            setSent(undefined);
           }}
         />
         <Button
@@ -84,11 +86,12 @@ export function FriendSearch({
               key={profile.id}
               targetUserId={profile.id}
               member={member}
-              onSent={(status) => onSent?.(profile, status)}
+              onPending={!member && afterRequest ? () => setSent(profile.id) : undefined}
             />
           </div>
         )}
       </div>
+      {profile && !member && sent === profile.id && afterRequest?.(profile)}
     </div>
   );
 }

@@ -108,6 +108,7 @@ export default function TripSettingsPage() {
         >
           <TripMembers
             tripHashCode={trip.hash_code}
+            inviteBy={trip.invite_by}
             members={members}
             currentUser={currentUser}
             isCurrentUserAdmin={isAdmin}
@@ -155,6 +156,8 @@ export default function TripSettingsPage() {
       />
 
       <AddFriendsToTripDialog
+        tripHashCode={trip.hash_code}
+        inviteBy={trip.invite_by}
         open={addFriendsDialog.open}
         onClose={addFriendsDialog.closeDialog}
         existingMemberIds={members.map((m) => m.id)}

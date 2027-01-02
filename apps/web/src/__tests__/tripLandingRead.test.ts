@@ -99,6 +99,7 @@ describe('trip landing authorization and data boundary', () => {
       'members.user': userId,
     });
     expect(mocks.tripById).not.toHaveBeenCalled();
+    expect(result.data.trip.invite_by).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(result.data.shell.role).toBe('admin');
     expect(result.data.shell.total_spent).toBe(50);
     expect(result.data.itinerary[0].activities[0].confirmation_code).toBe('SECRET');
@@ -164,6 +165,7 @@ describe('trip landing authorization and data boundary', () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(mocks.trip).toHaveBeenCalledExactlyOnceWith({ hashCode: 'abc12345' });
+    expect(data.trip).not.toHaveProperty('invite_by');
     expect(data.trip).toMatchObject({ budget: null, legacy_budget: null, archived_at: null });
     expect(data.shell).toMatchObject({
       role: null,

@@ -1,10 +1,13 @@
 'use client';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, Users } from 'lucide-react';
 
+import { FriendSearch } from '@/components/friends/FriendSearch';
+import { FriendGlossary } from '@/components/friends/FriendGlossary';
+import { ShareCode } from '@/components/trips/ShareCode';
 import { useFriends } from '@/hooks/queries';
 import {
   Dialog,
@@ -16,7 +19,6 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -25,22 +27,60 @@ interface AddFriendsToTripDialogProps {
   onClose: () => void;
   /** 已在旅程中的成員 id，用來過濾掉已是成員的好友 */
   existingMemberIds: string[];
+  tripHashCode: string;
+  inviteBy?: string;
   onSubmit: (friendIds: string[]) => Promise<void>;
 }
 
-/**
- * 「從好友挑選」多選對話框（ROADMAP #12 Phase 3）。列出尚未在旅程中的已成立好友，
- * 勾選後一次直接加入。好友資料共用 useFriends 快取（與設定頁好友卡片同一份）。
- */
-export default function AddFriendsToTripDialog({
+export default function AddFriendsToTripDialog(props: AddFriendsToTripDialogProps) {
+  return props.open ? <Picker {...props} /> : null;
+}
+
+function InviteNext({
+  name,
+  hashCode,
+  inviteBy,
+}: {
+  name: string;
+  hashCode: string;
+  inviteBy?: string;
+}) {
+  const t = useTranslations('friends');
+  const [share, setShare] = useState(false);
+  const nextStep = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    nextStep.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [share]);
+  return (
+    <div ref={nextStep} className="space-y-2 scroll-my-4 rounded-lg bg-primary/5 p-3">
+      <p className="text-sm" role="status">
+        {t('tripFollowUp', { name })}
+      </p>
+      <Button
+        type="button"
+        className="h-auto w-full whitespace-normal"
+        aria-expanded={share}
+        onClick={() => setShare(!share)}
+      >
+        {t('inviteToTrip')}
+      </Button>
+      {share && <ShareCode hashCode={hashCode} inviteBy={inviteBy} />}
+    </div>
+  );
+}
+
+function Picker({
   open,
   onClose,
   existingMemberIds,
+  tripHashCode,
+  inviteBy,
   onSubmit,
 }: AddFriendsToTripDialogProps) {
+  const tFriends = useTranslations('friends');
   const t = useTranslations('member');
   const tCommon = useTranslations('common');
-  const query = useFriends(open);
+  const query = useFriends(open, true);
   const { data, isLoading } = query;
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -52,12 +92,9 @@ export default function AddFriendsToTripDialog({
     return (data?.friends ?? []).filter((f) => !memberSet.has(f.user.id));
   }, [data, existingMemberIds]);
 
-  useEffect(() => {
-    if (open) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 開啟時重設勾選，刻意同步
-      setSelected(new Set());
-    }
-  }, [open]);
+  // A concurrent acceptance, removal or direct addition can change the choices while open.
+  const chosen = candidates.filter(({ user }) => selected.has(user.id)).map(({ user }) => user.id);
+  const disabled = isSubmitting || query.isError || query.isPaused || chosen.length === 0;
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -69,10 +106,10 @@ export default function AddFriendsToTripDialog({
   };
 
   const handleSubmit = async () => {
-    if (selected.size === 0) return;
+    if (disabled) return;
     setIsSubmitting(true);
     try {
-      await onSubmit([...selected]);
+      await onSubmit(chosen);
     } finally {
       setIsSubmitting(false);
     }
@@ -80,13 +117,14 @@ export default function AddFriendsToTripDialog({
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
+      <DialogContent className="w-[calc(100%-1.5rem)] max-h-[90dvh] overflow-y-auto rounded-2xl p-4 sm:max-w-lg sm:p-6 [overflow-wrap:anywhere]">
+        <DialogHeader className="pr-6 text-left">
           <DialogTitle>{t('addFriends')}</DialogTitle>
-          <DialogDescription>{t('addFriendsHint')}</DialogDescription>
+          <DialogDescription className="leading-relaxed">{tFriends('rules')}</DialogDescription>
+          <FriendGlossary />
         </DialogHeader>
 
-        <div className="py-2">
+        <div className="min-w-0">
           {query.data !== undefined && <QueryStatus query={query} />}
           {query.data === undefined && !isLoading ? (
             <QueryStatus query={query} />
@@ -97,12 +135,12 @@ export default function AddFriendsToTripDialog({
               ))}
             </div>
           ) : candidates.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-8 text-center text-muted-foreground">
-              <Users className="h-8 w-8" />
+            <div className="flex flex-col items-center gap-2 py-2 text-center text-muted-foreground">
+              <Users aria-hidden className="h-6 w-6" />
               <p className="text-sm">{t('noFriendsToAdd')}</p>
             </div>
           ) : (
-            <ScrollArea className="max-h-72">
+            <div className="max-h-[min(18rem,30dvh)] overflow-y-auto">
               <div className="space-y-2 pr-3">
                 {candidates.map((f) => (
                   <label
@@ -110,10 +148,11 @@ export default function AddFriendsToTripDialog({
                     className="flex cursor-pointer items-center gap-3 rounded-lg border bg-card p-3 transition-colors hover:bg-accent"
                   >
                     <Checkbox
+                      disabled={isSubmitting}
                       checked={selected.has(f.user.id)}
                       onCheckedChange={() => toggle(f.user.id)}
                     />
-                    <Avatar className="h-9 w-9">
+                    <Avatar aria-hidden className="h-9 w-9">
                       <AvatarImage src={f.user.avatar_url ?? ''} alt={f.user.display_name} />
                       <AvatarFallback className="bg-primary font-medium text-primary-foreground">
                         {f.user.display_name.charAt(0).toUpperCase()}
@@ -126,22 +165,32 @@ export default function AddFriendsToTripDialog({
                   </label>
                 ))}
               </div>
-            </ScrollArea>
+            </div>
           )}
         </div>
 
-        <DialogFooter>
+        <section className="min-w-0 space-y-3 border-t pt-4">
+          <h3 className="font-semibold">{tFriends('searchInTrip')}</h3>
+          <FriendSearch
+            memberIds={existingMemberIds}
+            afterRequest={(user) =>
+              data?.outgoing.some((item) => item.user.id === user.id) && (
+                <InviteNext name={user.display_name} hashCode={tripHashCode} inviteBy={inviteBy} />
+              )
+            }
+          />
+        </section>
+
+        <DialogFooter className="gap-2">
           <Button type="button" variant="outline" onClick={onClose}>
             {tCommon('cancel')}
           </Button>
-          <Button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSubmitting || selected.size === 0}
-          >
-            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {selected.size > 0 ? t('addSelectedCount', { count: selected.size }) : tCommon('add')}
-          </Button>
+          {candidates.length > 0 && (
+            <Button type="button" onClick={handleSubmit} disabled={disabled}>
+              {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {chosen.length > 0 ? t('addSelectedCount', { count: chosen.length }) : tCommon('add')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

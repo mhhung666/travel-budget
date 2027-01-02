@@ -1,3 +1,4 @@
+import { inviterMarkerPattern } from './tripInvite';
 import { isLegType, sameEndpoint } from './places/transport';
 import {
   activityLinkSchema,
@@ -317,6 +318,10 @@ export const pushSubscriptionSchema = z.object({
   }),
 });
 
+export const tripFriendPromptSchema = z.strictObject({
+  tripId: objectIdSchema,
+  by: z.string().regex(inviterMarkerPattern).optional(),
+});
 export const friendLinkCodeSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const friendLookupSchema = z.union([
   z.strictObject({

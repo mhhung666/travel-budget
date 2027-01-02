@@ -9,9 +9,11 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
   const password = randomUUID();
   const alice = 'alice-' + id;
   const bob = 'bob-' + id;
+  const carol = 'carol-' + id;
   const profiles = new Map([
     [alice, '小莉'],
     [bob, '阿波'],
+    [carol, '阿晴'],
   ]);
   const failures = [];
   const makePage = async (width, username) => {
@@ -57,6 +59,7 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
   };
   const a = await makePage(1280, alice);
   const b = await makePage(360, bob);
+  const c = await makePage(360, carol);
   const guest = await makePage(320);
   try {
     // Verify the actual payload without writing test secrets to the host clipboard.
@@ -168,10 +171,128 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
     pass(
       'Friends from an empty account, exact search, reminders, badge, accept, remove and decline via link'
     );
+    const organizer = await db.collection('users').findOne({ username: carol });
+    const fixture = async (name, users) => {
+      const hashCode = randomUUID().slice(0, 8);
+      const now = new Date();
+      const { insertedId } = await db.collection('trips').insertOne({
+        name,
+        hashCode,
+        description: '',
+        baseCurrency: 'TWD',
+        startDate: now,
+        endDate: now,
+        createdAt: now,
+        currencySettings: null,
+        members: users.map((user, index) => ({
+          user: user._id,
+          role: index ? 'member' : 'admin',
+          joinedAt: now,
+          archivedAt: null,
+          budget: null,
+        })),
+      });
+      return {
+        id: String(insertedId),
+        hashCode,
+        settings: origin + '/trips/' + insertedId + '/settings#members',
+      };
+    };
+    // A member shares the link, while a different account administers the trip.
+    const linkTrip = await fixture('淡水小旅行', [organizer, sender]);
+    await a.goto(linkTrip.settings);
+    await button(a, '邀請成員').click();
+    await button(a, '邀請連結').click();
+    await button(a, '複製邀請連結').click();
+    const invite = await a.evaluate(() => window.copiedLink);
+    assert.ok(invite.startsWith(origin + '/join/' + linkTrip.hashCode + '?by='));
+    assert.ok(!invite.includes(String(sender._id)));
+    await b.goto(invite);
+    await button(b, '加入此旅行').click();
+    await b.waitForURL(origin + '/trips/' + linkTrip.id);
+    await b.getByText('要和分享連結的 小莉 成為好友嗎？').waitFor();
+    await fit(b);
+    await b.screenshot({ path: join(artifacts, 'friends-joined.png') });
+    await button(b, '略過').click();
+    await button(b, '成為好友').waitFor({ state: 'hidden' });
+    // Let independent trip reads finish before deliberately tearing down the document.
+    await b.waitForLoadState('networkidle');
+    await b.reload({ waitUntil: 'networkidle' });
+    await b.getByText('尚未規劃行程', { exact: true }).waitFor();
+    assert.equal(await button(b, '成為好友').count(), 0);
+    assert.equal(
+      await db.collection('friendships').countDocuments({ requester: recipient._id }),
+      0
+    );
+
+    const codeTrip = await fixture('北投溫泉', [organizer]);
+    await b.goto(origin + '/trips');
+    await button(b, '加入旅行').click();
+    const joinDialog = b.getByRole('dialog');
+    await joinDialog.getByRole('textbox').fill(codeTrip.hashCode);
+    await button(joinDialog, '加入').click();
+    await b.waitForURL(origin + '/trips/' + codeTrip.id);
+    await b.getByText('要和旅行管理員 阿晴 成為好友嗎？').waitFor();
+    await button(b, '成為好友').click();
+    await button(b, '成為好友').waitFor({ state: 'hidden' });
+    await c.goto(origin + '/settings/friends');
+    await button(c, '接受').click();
+    await button(c, '刪除好友「阿波」').waitFor();
+    pass('Travel invitation attribution, skip, bare-code join and optional friend request');
+
+    const solo = await fixture('南庄老街', [sender]);
+    await a.setViewportSize({ width: 360, height: 850 });
+    const openPicker = async () => {
+      if (a.url() === solo.settings) await a.reload();
+      else await a.goto(solo.settings);
+      await button(a, '邀請成員').click();
+      await button(a, '從好友加入').click();
+    };
+    await openPicker();
+    const picker = a.getByRole('dialog');
+    await picker.getByText(/成為好友不會自動加入旅行/).waitFor();
+    await find(a, carol);
+    await button(picker, '送出好友邀請').click();
+    await button(picker, '邀請加入這趟旅行').click();
+    await button(picker, '複製邀請連結').waitFor();
+    await picker.screenshot({ path: join(artifacts, 'friends-invite-to-trip.png') });
+    await button(picker, '複製邀請連結').click();
+    assert.ok(
+      (await a.evaluate(() => window.copiedLink)).startsWith(
+        origin + '/join/' + solo.hashCode + '?by='
+      )
+    );
+    await fit(a);
+    assert.ok(await picker.evaluate((element) => element.scrollWidth <= element.clientWidth + 1));
+    await checkAccessibility(a, 'Adding friends to a trip', '[role="dialog"]');
+    assert.equal(
+      await db
+        .collection('trips')
+        .countDocuments({ hashCode: solo.hashCode, 'members.user': organizer._id }),
+      0
+    );
+    await c.reload();
+    await button(c, '接受').click();
+    await button(c, '刪除好友「小莉」').waitFor();
+    await openPicker();
+    await picker.getByRole('checkbox', { name: /阿晴/ }).click();
+    await button(picker, '加入 1 人').click();
+    await picker.waitFor({ state: 'hidden' });
+    assert.equal(
+      await db
+        .collection('trips')
+        .countDocuments({ hashCode: solo.hashCode, 'members.user': organizer._id }),
+      1
+    );
+    await a.getByText('已是好友', { exact: true }).waitFor();
+    await a.waitForLoadState('networkidle');
+    pass('Search in trip settings, optional trip link, explicit direct addition after acceptance');
+    assert.deepEqual(failures, []);
   } catch (error) {
     for (const [name, tab] of [
       ['a', a],
       ['b', b],
+      ['c', c],
       ['guest', guest],
     ]) {
       await tab
@@ -180,6 +301,6 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
     }
     throw error;
   } finally {
-    await Promise.all([a.close(), b.close(), guest.close()]);
+    await Promise.all([a.close(), b.close(), c.close(), guest.close()]);
   }
 }

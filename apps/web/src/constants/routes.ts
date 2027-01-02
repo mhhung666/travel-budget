@@ -63,7 +63,8 @@ export const ROUTES = {
   QUICK_ADD: '/quick-add',
 
   // Join route
-  JOIN: (hashCode: string) => `/join/${hashCode}`,
+  JOIN: (hashCode: string, by?: string) =>
+    `/join/${hashCode}` + (by ? `?by=${encodeURIComponent(by)}` : ''),
 
   // API routes
   API: {

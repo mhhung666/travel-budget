@@ -2,6 +2,7 @@
 const indexes = [
   ['friendpreferences', { 'link.code': 1 }, { name: 'friend_link', unique: true, sparse: true }],
   ['friendpreferences', { blocked: 1 }, { name: 'friend_blocked', sparse: true }],
+  ['friendpreferences', { prompted: 1 }, { name: 'friend_prompted', sparse: true }],
   ['friendlimits', { expiresAt: 1 }, { name: 'friend_limits_expiry', expireAfterSeconds: 0 }],
 ];
 

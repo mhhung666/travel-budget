@@ -67,6 +67,7 @@ export default function TripsPage() {
   const now = useLocalMinute();
   const router = useRouter();
   const t = useTranslations('trips');
+  const tMember = useTranslations('member');
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const expectedAccount = useExpectedAccount();
@@ -166,10 +167,11 @@ export default function TripsPage() {
 
   const copyHashCode = async (hashCode: string) => {
     try {
-      const shareUrl = `${window.location.origin}${ROUTES.JOIN(hashCode)}`;
+      const by = trips.find((item) => item.hash_code === hashCode)?.invite_by;
+      const shareUrl = window.location.origin + ROUTES.JOIN(hashCode, by);
       await navigator.clipboard.writeText(shareUrl);
       toast({
-        description: t('idCopied'),
+        description: tMember('inviteLinkCopied'),
         variant: 'success',
       });
     } catch {

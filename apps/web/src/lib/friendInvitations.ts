@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import mongoose, { mongo } from 'mongoose';
 import type { FriendLink, FriendLinkChange, FriendLookup, FriendProfile } from '@/types';
-import { withAccountWrite } from './accountWriteTransaction';
+import { friendshipPairKey } from '@/models';
+import { tripInviterMarker } from './tripInviter';
+import { lockRealAccounts, withAccountWrite } from './accountWriteTransaction';
 import type { TransactionOptions } from './mongoDeadline';
 import { dbConnect } from './mongodb';
 
@@ -27,6 +29,7 @@ type Preferences = {
   _id: mongo.ObjectId;
   link?: { code: string; expiresAt: Date } | null;
   blocked?: mongo.ObjectId[];
+  prompted?: mongo.ObjectId[];
 };
 type Counter = { _id: string; count: number; expiresAt: Date };
 type Profile = { _id: mongo.ObjectId; username: string; displayName: string; avatarUrl?: string };
@@ -200,4 +203,54 @@ export async function unblockFriend(actorId: string, peerId: string) {
   );
   if (!result.modifiedCount) throw new FriendshipError('NOT_FOUND');
   return { blocked: false };
+}
+
+/** One non-blocking suggestion per viewer and sharing member, even across devices.
+ * A plain code identifies only the trip. Label the first admin as such, never as the sender. */
+export async function claimTripFriendPrompt(actorId: string, tripId: string, by?: string) {
+  await dbConnect();
+  const db = mongoose.connection.db!;
+  const actor = new mongo.ObjectId(actorId);
+  return withAccountWrite([actorId], async (options) => {
+    // Recheck both current memberships in the snapshot before recording a personal preference.
+    const trip = await db
+      .collection<{
+        hashCode: string;
+        members: { user: mongo.ObjectId; role: string }[];
+      }>('trips')
+      .findOne(
+        {
+          _id: new mongo.ObjectId(tripId),
+          'members.user': actor,
+          expenseDeliveryDeleting: { $ne: true },
+        },
+        { ...options(), projection: { hashCode: 1, 'members.user': 1, 'members.role': 1 } }
+      );
+    const peer = trip?.members.find((member) =>
+      by
+        ? tripInviterMarker(trip.hashCode, member.user.toHexString()) === by
+        : member.role === 'admin'
+    )?.user;
+    if (!peer || peer.equals(actor) || (await blocked(actor, peer, options))) return null;
+    const pairKey = friendshipPairKey(actorId, peer.toHexString());
+    if (
+      await db
+        .collection('friendships')
+        .findOne({ pairKey }, { ...options(), projection: { _id: 1 } })
+    )
+      return null;
+    if (!(await lockRealAccounts(db, [peer.toHexString()], options))) return null;
+    const user = await profiles().findOne(
+      { _id: peer, isVirtual: { $ne: true } },
+      { ...options(), projection: profileFields }
+    );
+    if (!user) return null;
+    const seen = await preferences().updateOne(
+      { _id: actor },
+      { $addToSet: { prompted: peer } },
+      { ...options(), upsert: true }
+    );
+    if (!seen.modifiedCount && !seen.upsertedCount) return null;
+    return { user: profile(user), organizer: !by };
+  });
 }

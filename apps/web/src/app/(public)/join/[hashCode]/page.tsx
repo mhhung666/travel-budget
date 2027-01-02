@@ -19,6 +19,9 @@ import {
   Users,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { rememberNewJoin } from '@/components/friends/TripFriendPrompt';
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
+import { parseTripInvitation } from '@/lib/tripInvite';
 import { joinTrip } from '@/actions';
 import { clearTripAccessModes } from '@/hooks/queries/fetcher';
 import { tripKeys, useCurrentUser, useMembers, useTrip } from '@/hooks/queries';
@@ -39,6 +42,8 @@ export default function QuickJoinPage() {
   const router = useRouter();
   const params = useParams();
   const queryClient = useQueryClient();
+  const account = useExpectedAccount();
+  const sharingMember = () => parseTripInvitation(window.location.href)?.by;
   const hashCode = params.hashCode as string;
   const locale = useLocale();
   const t = useTranslations('trips');
@@ -58,14 +63,14 @@ export default function QuickJoinPage() {
   const isLoggedIn = !!currentUser;
   const alreadyMember =
     !identityQuery.isError && isLoggedIn && members.some((member) => member.id === currentUser.id);
-  const inviter = members.find((member) => member.role === 'admin');
+  const organizer = members.find((member) => member.role === 'admin');
   const dateLocale = locale === 'zh' ? 'zh-TW' : locale === 'jp' ? 'ja-JP' : locale;
 
   useEffect(() => {
-    if (!alreadyMember || !trip) return;
+    if (isJoining || !alreadyMember || !trip) return;
     const timer = setTimeout(() => router.push(ROUTES.TRIP_DETAIL(trip.id)), 1200);
     return () => clearTimeout(timer);
-  }, [alreadyMember, trip, router]);
+  }, [alreadyMember, isJoining, trip, router]);
 
   const handleJoin = async () => {
     if (!trip) return;
@@ -73,7 +78,8 @@ export default function QuickJoinPage() {
     setError('');
 
     try {
-      const result = await joinTrip(hashCode);
+      const by = sharingMember();
+      const result = await joinTrip(hashCode, account);
       if (result.success || result.code === 'CONFLICT') clearTripAccessModes();
 
       if (!result.success) {
@@ -86,6 +92,7 @@ export default function QuickJoinPage() {
         return;
       }
 
+      rememberNewJoin(queryClient, result.data, by);
       await queryClient.invalidateQueries({ queryKey: tripKeys.all(hashCode) });
       await queryClient.invalidateQueries({ queryKey: tripKeys.all(result.data.id) });
       await queryClient.invalidateQueries({ queryKey: tripKeys.list });
@@ -97,7 +104,7 @@ export default function QuickJoinPage() {
   };
 
   const handleLoginToJoin = () => {
-    router.push(`/?redirect=${encodeURIComponent(ROUTES.JOIN(hashCode))}`);
+    router.push(`/?redirect=${encodeURIComponent(ROUTES.JOIN(hashCode, sharingMember()))}`);
   };
 
   // PersistQueryClientProvider 還原 IndexedDB 時，query 是 pending + idle；
@@ -200,19 +207,17 @@ export default function QuickJoinPage() {
           </div>
         </div>
 
-        {inviter && (
+        {organizer && (
           <div className="mt-6 flex items-center gap-3">
             <Avatar className="h-9 w-9">
-              <AvatarImage src={inviter.avatar_url ?? undefined} alt="" />
+              <AvatarImage src={organizer.avatar_url ?? undefined} alt="" />
               <AvatarFallback>
-                {(inviter.display_name || inviter.username).slice(0, 1)}
+                {(organizer.display_name || organizer.username).slice(0, 1)}
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">
-                {t('quickJoin.invitedBy', {
-                  name: inviter.display_name || inviter.username,
-                })}
+                {organizer.display_name || organizer.username}
               </p>
               <Badge variant="secondary" className="mt-1">
                 {t('quickJoin.organizer')}

@@ -9,16 +9,15 @@ export function buildVirtualMemberInvitePath(
   return `/link-virtual/${encodeURIComponent(trip.hash_code)}/${encodeURIComponent(username)}`;
 }
 
-/**
- * Accepts either a bare invitation code or a complete `/join/{code}` URL.
- * The returned value is always a validated lowercase code, never a URL.
- */
-export function parseTripInviteInput(value: string): string | null {
+export const inviterMarkerPattern = /^[A-Za-z0-9_-]{22}$/;
+
+/** Leave the opaque sharing hint out of the join request and its offline recovery journal. */
+export function parseTripInvitation(value: string): { code: string; by?: string } | null {
   const input = value.trim();
   if (!input) return null;
 
   const bareCode = input.toLowerCase();
-  if (isValidHashCode(bareCode)) return bareCode;
+  if (isValidHashCode(bareCode)) return { code: bareCode };
 
   try {
     const url = new URL(input, 'https://invitation.local');
@@ -26,8 +25,14 @@ export function parseTripInviteInput(value: string): string | null {
     if (segments.length !== 2 || segments[0] !== 'join') return null;
 
     const code = decodeURIComponent(segments[1]).toLowerCase();
-    return isValidHashCode(code) ? code : null;
+    if (!isValidHashCode(code)) return null;
+    const by = url.searchParams.get('by');
+    return by && inviterMarkerPattern.test(by) ? { code, by } : { code };
   } catch {
     return null;
   }
+}
+
+export function parseTripInviteInput(value: string): string | null {
+  return parseTripInvitation(value)?.code ?? null;
 }

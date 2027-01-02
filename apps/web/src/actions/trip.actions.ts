@@ -13,6 +13,7 @@ import { Trip as TripModel, type TripDoc } from '@/models';
 import { deleteTripAtomically, TripDeletionError } from '@/lib/tripDeletion';
 import { runTripCleanup } from '@/lib/tripCleanup';
 import { getMemberTrip, getTripMembership } from '@/lib/permissions';
+import { withInviter } from '@/lib/tripInviter';
 import { generateUniqueHashCode } from '@/lib/hashcode';
 import { deletePrefixPage } from '@/lib/storage';
 import {
@@ -47,7 +48,10 @@ export const getLedgerTrips = withAuth(
     if (mismatch) return mismatch;
     try {
       const formattedTrips = await readMemberTrips(session.userId, { includeItineraryArea: true });
-      return { success: true, data: formattedTrips };
+      return {
+        success: true,
+        data: formattedTrips.map((trip) => withInviter(trip, session.userId)),
+      };
     } catch (error) {
       const failure = ledgerActionFailure(error);
       if (failure) return failure;
@@ -71,7 +75,10 @@ export const getLedgerTrip = withAuth(async (session, id: string): Promise<Actio
       return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
     }
 
-    return { success: true, data: toTripDto(result.trip, session.userId) };
+    return {
+      success: true,
+      data: withInviter(toTripDto(result.trip, session.userId), session.userId),
+    };
   } catch (error) {
     const failure = ledgerActionFailure(error);
     if (failure) return failure;
@@ -319,7 +326,13 @@ export const unarchiveTrip = withAuth(async (session, id: string): Promise<Actio
  * Join a trip using trip ID or hash code
  */
 export const joinTrip = withAuth(
-  async (session, tripIdOrCode: string): Promise<ActionResult<Trip>> => {
+  async (
+    session,
+    tripIdOrCode: string,
+    expectedAccount?: string
+  ): Promise<ActionResult<Trip & { alreadyMember?: boolean }>> => {
+    const mismatch = accountMismatch(session, expectedAccount);
+    if (mismatch) return mismatch;
     try {
       if (!tripIdOrCode) {
         return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
@@ -357,7 +370,10 @@ export const joinTrip = withAuth(
       } catch {
         logger.error('Trip cache refresh failed');
       }
-      return { success: true, data: toTripDto(trip, session.userId) };
+      return {
+        success: true,
+        data: { ...toTripDto(trip, session.userId), alreadyMember: result.alreadyMember },
+      };
     } catch (error) {
       const failure = ledgerActionFailure(error);
       if (failure) return failure;
@@ -408,6 +424,9 @@ export const joinLedgerTrip = withAuth(
       input,
       deliverJoinNotification
     );
-    return { success: true as const, data: { id: result.tripId } };
+    return {
+      success: true as const,
+      data: { id: result.tripId, alreadyMember: result.alreadyMember },
+    };
   }
 );

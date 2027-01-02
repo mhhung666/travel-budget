@@ -434,6 +434,10 @@ describe.skipIf(!uri || !allowed)('trip writers against isolated replica set', (
     mocks.session.mockResolvedValue({ userId: real.toHexString() });
     const results = await Promise.all([joinTrip(tripId), joinTrip(tripId)]);
     expect(results.filter((r) => r.success)).toHaveLength(2);
+    expect(results.map((result) => result.success && result.data.alreadyMember).sort()).toEqual([
+      false,
+      true,
+    ]);
     expect((await Trip.findById(tripId))!.members.filter((m) => m.user.equals(real))).toHaveLength(
       1
     );

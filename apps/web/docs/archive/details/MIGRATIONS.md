@@ -4,7 +4,7 @@
 
 ## 好友邀請
 
-部署前從 `apps/web` 執行 `pnpm migrate:status` 與 `pnpm migrate:up`。[好友邀請索引](../../../migrations/20270102120000-friend-invitations.js)在獨立的 `friendpreferences` 建立連結唯一索引及封鎖清單索引，在 `friendlimits` 建立限流計數 TTL。既有邀請沿用建立時間，第一次重送才記錄重送時間。回退只移除索引，保留撤銷和封鎖記錄。舊版服務不會執行新限制。
+部署前從 `apps/web` 執行 `pnpm migrate:status` 與 `pnpm migrate:up`。[好友邀請索引](../../../migrations/20270102120000-friend-invitations.js)在獨立的 `friendpreferences` 建立連結唯一索引、封鎖清單和已詢問對象索引，在 `friendlimits` 建立限流計數 TTL。既有邀請沿用建立時間，第一次重送才記錄重送時間。回退只移除索引，保留撤銷、封鎖和略過記錄。舊版服務不會執行新限制。
 
 ## 地點搜尋快取
 

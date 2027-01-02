@@ -61,6 +61,7 @@ function capabilityCanCreate(
 
 export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTripDialogProps) {
   const t = useTranslations('trips');
+  const tFriends = useTranslations('friends');
   const tLedger = useTranslations('ledger');
   const client = useQueryClient();
   const online = useOnlineStatus();
@@ -719,6 +720,7 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                   {friends.length > 0 && (
                     <div className="space-y-2 pb-6">
                       <Label>{t('create.inviteFriends')}</Label>
+                      <p className="text-sm text-muted-foreground">{tFriends('directAdd')}</p>
                       <div className="space-y-1 rounded-lg border p-2">
                         {friends.map((f) => (
                           <label
@@ -738,6 +740,9 @@ export default function CreateTripDialog({ open, onClose, onSuccess }: CreateTri
                             </Avatar>
                             <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
                               {f.user.display_name}
+                              <span dir="ltr" className="block text-xs text-muted-foreground">
+                                @{f.user.username}
+                              </span>
                             </span>
                           </label>
                         ))}

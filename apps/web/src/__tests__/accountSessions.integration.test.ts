@@ -334,7 +334,7 @@ describe.skipIf(!uri || !allowed)('Web management of individual logins', () => {
       .collection('friendpreferences')
       .insertMany([
         { _id: user, link: { code: 'private' }, blocked: [peer] },
-        { _id: peer, blocked: [user] },
+        { _id: peer, blocked: [user], prompted: [user] },
       ]);
     await db()
       .collection('friendships')
@@ -411,7 +411,7 @@ describe.skipIf(!uri || !allowed)('Web management of individual logins', () => {
         .countDocuments({ $or: [{ requester: user }, { recipient: user }] })
     ).toBe(0);
     expect(await db().collection('friendpreferences').find().toArray()).toEqual([
-      { _id: peer, blocked: [] },
+      { _id: peer, blocked: [], prompted: [] },
     ]);
     expect(await db().collection('avatarcleanupjobs').findOne({ actor: owner })).toMatchObject({
       _id: key,

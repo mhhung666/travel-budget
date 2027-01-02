@@ -11,13 +11,14 @@ import { trackProductEvent } from '@/lib/productEvents';
 
 export interface ShareCodeProps {
   hashCode: string;
+  inviteBy?: string;
   title?: string;
   description?: string;
 }
 
 const subscribe = () => () => {};
 
-export function ShareCode({ hashCode, title, description }: ShareCodeProps) {
+export function ShareCode({ hashCode, inviteBy, title, description }: ShareCodeProps) {
   const t = useTranslations('trip');
   const common = useTranslations('common');
   const { toast } = useToast();
@@ -27,7 +28,7 @@ export function ShareCode({ hashCode, title, description }: ShareCodeProps) {
     () => window.location.origin,
     () => ''
   );
-  const shareUrl = origin + ROUTES.JOIN(hashCode);
+  const shareUrl = origin + ROUTES.JOIN(hashCode, inviteBy);
   const heading = title ?? t('share');
 
   const handleCopy = async () => {

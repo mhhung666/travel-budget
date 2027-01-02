@@ -13,11 +13,11 @@ interface Props {
   targetUserId: string;
   code?: string;
   member?: boolean;
-  onSent?: (status: FriendshipStatus) => void;
+  onPending?: () => void;
 }
 
 /** One relationship source for the roster, exact search and an opened link. */
-export function AddFriendButton({ targetUserId, code, member, onSent }: Props) {
+export function AddFriendButton({ targetUserId, code, member, onPending }: Props) {
   const { t, toast, onError } = useFriendFeedback();
   const account = useExpectedAccount();
   const online = useOnlineStatus();
@@ -42,11 +42,11 @@ export function AddFriendButton({ targetUserId, code, member, onSent }: Props) {
   }
 
   const done = ({ status }: { status: FriendshipStatus }) => {
+    if (status === 'pending' && onPending) return onPending();
     toast({
       title: status === 'accepted' ? t('accepted') : t('requestSent'),
       ...(member && { description: t('alreadyMember') }),
     });
-    onSent?.(status);
   };
   const busy = send.isPending || accept.isPending;
   const Icon = busy ? Loader2 : relation ? UserCheck : UserPlus;

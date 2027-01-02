@@ -192,6 +192,7 @@ export {
 export {
   getFriends,
   getFriendLink,
+  takeTripFriendPrompt,
   changeFriendLink,
   findFriend,
   resendFriendRequest,

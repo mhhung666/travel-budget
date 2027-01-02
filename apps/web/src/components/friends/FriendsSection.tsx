@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { FriendGlossary } from './FriendGlossary';
 import { FriendIdentity } from './FriendIdentity';
 import { FriendLinkControls } from './FriendLinkControls';
 import { FriendSearch } from './FriendSearch';
@@ -299,6 +300,7 @@ export function FriendsSection() {
         </Group>
       )}
 
+      <FriendGlossary />
       <details className="border-t text-sm" onToggle={(e) => setShowBlocked(e.currentTarget.open)}>
         <summary className="min-h-11 cursor-pointer py-3 font-medium text-muted-foreground">
           {t('blocks')}

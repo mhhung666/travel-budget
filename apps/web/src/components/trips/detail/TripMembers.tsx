@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 
 interface TripMembersProps {
   tripHashCode: string;
+  inviteBy?: string;
   members: Member[];
   currentUser: User | null;
   isCurrentUserAdmin: boolean;
@@ -31,6 +32,7 @@ interface TripMembersProps {
 
 export default function TripMembers({
   tripHashCode,
+  inviteBy,
   members,
   currentUser,
   isCurrentUserAdmin,
@@ -95,16 +97,6 @@ export default function TripMembers({
             {invite && (
               <div id={actionsId} className="mb-4 space-y-3">
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
-                  <Button
-                    type="button"
-                    variant={share ? 'secondary' : 'outline'}
-                    className={actionStyle}
-                    aria-expanded={share}
-                    onClick={() => setShare(!share)}
-                  >
-                    <Link aria-hidden className="size-4 shrink-0" />
-                    {tMember('inviteByLink')}
-                  </Button>
                   {onAddFriends && (
                     <Button
                       type="button"
@@ -116,6 +108,16 @@ export default function TripMembers({
                       {tMember('addFriends')}
                     </Button>
                   )}
+                  <Button
+                    type="button"
+                    variant={share ? 'secondary' : 'outline'}
+                    className={actionStyle}
+                    aria-expanded={share}
+                    onClick={() => setShare(!share)}
+                  >
+                    <Link aria-hidden className="size-4 shrink-0" />
+                    {tMember('inviteByLink')}
+                  </Button>
                   {isCurrentUserAdmin && (
                     <Button
                       type="button"
@@ -128,7 +130,7 @@ export default function TripMembers({
                     </Button>
                   )}
                 </div>
-                {share && <ShareCode hashCode={tripHashCode} />}
+                {share && <ShareCode hashCode={tripHashCode} inviteBy={inviteBy} />}
               </div>
             )}
           </>

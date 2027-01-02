@@ -4,6 +4,7 @@ import { withAuth } from './withAuth';
 import { accountMismatch } from './accountScope';
 import type { ActionResult } from './types';
 import type { FriendLinkChange, FriendLookup } from '@/types';
+import { getTripMembership } from '@/lib/permissions';
 import { logger } from '@/lib/logger';
 import {
   FriendshipError,
@@ -15,6 +16,7 @@ import {
 } from '@/lib/friends';
 import {
   blockFriendRequest,
+  claimTripFriendPrompt,
   lookupFriend,
   ownFriendLink,
   readBlockedFriends,
@@ -25,6 +27,7 @@ import {
   friendLinkCodeSchema,
   friendLookupSchema,
   objectIdSchema,
+  tripFriendPromptSchema,
 } from '@/lib/validation';
 
 function parse<T>(schema: z.ZodType<T>, value: unknown) {
@@ -124,4 +127,18 @@ export const unblockFriendInvites = withAuth(
   async (session, id: string, expectedAccount: string) =>
     accountMismatch(session, expectedAccount) ??
     run(() => unblockFriend(session.userId, parse(objectIdSchema, id)))
+);
+
+export const takeTripFriendPrompt = withAuth(
+  async (session, input: { tripId: string; by?: string }, expectedAccount: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(async () => {
+      const { tripId, by } = parse(tripFriendPromptSchema, input);
+      const membership = await getTripMembership(session.userId, tripId, {
+        validateChildren: false,
+        excludeDeleting: true,
+      });
+      if (!membership) throw new FriendshipError('NOT_FOUND');
+      return claimTripFriendPrompt(session.userId, membership.tripId, by);
+    })
 );

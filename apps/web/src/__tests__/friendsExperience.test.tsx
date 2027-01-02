@@ -3,6 +3,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import { PrivateScopeContext } from '@/components/providers/PrivateScope';
+import { StrictMode } from 'react';
+import { TripFriendPrompt, rememberNewJoin } from '@/components/friends/TripFriendPrompt';
+import AddFriendsToTripDialog from '@/components/trips/detail/dialogs/AddFriendsToTripDialog';
 import { FriendsSection } from '@/components/friends/FriendsSection';
 import { notificationKeys } from '@/hooks/queries/keys';
 import type { FriendItem, FriendsData } from '@/types';
@@ -15,6 +18,7 @@ import jp from '@/i18n/messages/jp.json';
 vi.unmock('next-intl');
 const api = vi.hoisted(() => ({
   getFriends: vi.fn(),
+  takeTripFriendPrompt: vi.fn(),
   getFriendLink: vi.fn(),
   changeFriendLink: vi.fn(),
   findFriend: vi.fn(),
@@ -56,20 +60,18 @@ afterEach(() => {
   cleanup();
   client.clear();
 });
-function show(locale: keyof typeof catalogs = 'zh') {
-  const { friends, common } = catalogs[locale];
+function show(locale: keyof typeof catalogs = 'zh', content = <FriendsSection />) {
+  const { friends, common, member, trip } = catalogs[locale];
   return render(
     <NextIntlClientProvider
       locale={locale}
-      messages={{ friends, common }}
+      messages={{ friends, common, member, trip }}
       onError={(error) => {
         throw error;
       }}
     >
       <PrivateScopeContext.Provider value="user:me">
-        <QueryClientProvider client={client}>
-          <FriendsSection />
-        </QueryClientProvider>
+        <QueryClientProvider client={client}>{content}</QueryClientProvider>
       </PrivateScopeContext.Provider>
     </NextIntlClientProvider>
   );
@@ -155,3 +157,73 @@ it('re-reads the relationship after a lost response without replaying the invita
   });
   expect(button('重送')).toBeEnabled();
 });
+
+it('consumes a new join exactly once under Strict Mode, with no request on skip, retries, or later visits', async () => {
+  const t = zh.friends;
+  const content = (
+    <StrictMode>
+      <TripFriendPrompt tripId="trip" />
+    </StrictMode>
+  );
+  rememberNewJoin(client, { id: 'trip', alreadyMember: true });
+  rememberNewJoin(client, { id: 'trip' });
+  const previous = show('zh', content);
+  expect(api.takeTripFriendPrompt).not.toHaveBeenCalled();
+  previous.unmount();
+  api.takeTripFriendPrompt.mockResolvedValue(success({ user: profile, organizer: false }));
+  rememberNewJoin(client, { id: 'trip', alreadyMember: false }, 'test-by');
+  const next = show('zh', content);
+  fireEvent.click(await screen.findByRole('button', { name: t.skip }));
+  expect(api.takeTripFriendPrompt).toHaveBeenCalledExactlyOnceWith(
+    { tripId: 'trip', by: 'test-by' },
+    'me'
+  );
+  expect(screen.queryByRole('button', { name: t.becomeFriends })).toBeNull();
+  next.unmount();
+  show('zh', content);
+  expect(api.takeTripFriendPrompt).toHaveBeenCalledTimes(1);
+  expect(api.sendFriendRequest).not.toHaveBeenCalled();
+});
+
+it.each([true, false])(
+  'offers to share the trip link only with someone outside the roster (member=%s)',
+  async (member) => {
+    const t = zh.friends;
+    const submit = vi.fn();
+    api.findFriend.mockResolvedValue(success(profile));
+    api.sendFriendRequest.mockImplementation(async () => {
+      data.outgoing = [{ ...request, requested_by_me: true }];
+      return success({ status: 'pending' });
+    });
+    show(
+      'zh',
+      <AddFriendsToTripDialog
+        open
+        existingMemberIds={member ? ['peer'] : []}
+        tripHashCode="abc123"
+        inviteBy="opaque"
+        onClose={vi.fn()}
+        onSubmit={submit}
+      />
+    );
+    const input = await screen.findByLabelText(t.searchLabel);
+    expect(screen.getByText(t.rules)).toBeVisible();
+    fireEvent.change(input, { target: { value: 'alice' } });
+    fireEvent.click(button(t.search));
+    fireEvent.click(await screen.findByRole('button', { name: member ? t.addFriend : t.send }));
+    await waitFor(() =>
+      expect(api.sendFriendRequest).toHaveBeenCalledExactlyOnceWith('peer', 'me', undefined)
+    );
+    await screen.findByText(t.requestPending);
+    if (member) {
+      expect(screen.getByText(t.alreadyMember)).toBeVisible();
+      expect(screen.queryByText(t.inviteToTrip)).toBeNull();
+    } else {
+      fireEvent.click(await screen.findByRole('button', { name: t.inviteToTrip }));
+      expect(screen.getByText(window.location.origin + '/join/abc123?by=opaque')).toBeVisible();
+      fireEvent.change(input, { target: { value: 'bob' } });
+      expect(screen.queryByText(t.inviteToTrip)).toBeNull();
+    }
+    expect(submit).not.toHaveBeenCalled();
+  }
+);

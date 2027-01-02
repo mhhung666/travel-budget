@@ -7,7 +7,8 @@ import { confirmWebWrite } from '@/lib/confirmedWebWrites';
 import { useQueryClient } from '@tanstack/react-query';
 import { clearTripAccessModes } from '@/hooks/queries/fetcher';
 import type { Trip } from '@/types';
-import { parseTripInviteInput } from '@/lib/tripInvite';
+import { rememberNewJoin } from '@/components/friends/TripFriendPrompt';
+import { parseTripInvitation } from '@/lib/tripInvite';
 
 import {
   Dialog,
@@ -47,20 +48,20 @@ export default function JoinTripDialog({ open, onClose, onSuccess }: JoinTripDia
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const code = parseTripInviteInput(joinTripId);
-    if (!code) {
+    const invitation = parseTripInvitation(joinTripId);
+    if (!invitation) {
       setError(t('join.invalidInvite'));
       return;
     }
     setIsJoining(true);
 
     try {
-      const trip = (await confirmWebWrite(client, {
+      const joinedTrip = (await confirmWebWrite(client, {
         operation: 'trip.join',
-        body: { client_request_id: crypto.randomUUID(), invite_code: code },
-      })) as Pick<Trip, 'id'>;
+        body: { client_request_id: crypto.randomUUID(), invite_code: invitation.code },
+      })) as Pick<Trip, 'id'> & { alreadyMember?: boolean };
       clearTripAccessModes();
-      const joinedTrip = trip;
+      rememberNewJoin(client, joinedTrip, invitation.by);
       handleClose();
       onSuccess(joinedTrip);
     } catch (err: unknown) {

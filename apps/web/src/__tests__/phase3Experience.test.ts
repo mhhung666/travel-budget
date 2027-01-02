@@ -61,7 +61,8 @@ describe('Phase 3 information architecture contracts', () => {
     const tripsPage = readSource('app', '(app)', 'trips', 'page.tsx');
     const login = readSource('components', 'login', 'LoginForm.tsx');
 
-    expect(dialog).toContain('parseTripInviteInput');
+    expect(dialog).toContain('parseTripInvitation(joinTripId)');
+    expect(dialog).toContain('rememberNewJoin(client, joinedTrip, invitation.by)');
     expect(dialog).toContain('onSuccess(joinedTrip)');
     expect(tripsPage).toContain('ROUTES.TRIP_DETAIL(trip.id)');
     expect(login).toContain('window.location.assign(redirectTo ?? ROUTES.TRIPS)');
