@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
 import { MapPin, Loader2 } from 'lucide-react';
-import { pickLocalizedName } from '@/lib/utils';
+import { placeLabel } from '@/lib/places/labels';
 import { ROUTES } from '@/constants/routes';
 import { Button } from '@/components/ui/button';
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher';
@@ -96,7 +96,7 @@ function SharedFootprints({ data }: { data: PublicFootprints }) {
           tripName: '',
           startDate: null,
           endDate: null,
-          name: pickLocalizedName(point.names, locale, point.name),
+          name: placeLabel(point, locale),
           lat: point.lat,
           lon: point.lon,
           countryCode: point.countryCode,

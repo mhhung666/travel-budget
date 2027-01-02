@@ -12,7 +12,7 @@ import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { ArrowLeftRight, Camera, Plane, Plus, Globe2, Images } from 'lucide-react';
-import { pickLocalizedName } from '@/lib/utils';
+import { placeLabel } from '@/lib/places/labels';
 import { mapYears, mapInYear } from '@/lib/mapYears';
 import { localDateKey, isPlannedTrip } from '@/lib/tripStatus';
 import { useVisitedPlaces, useMapPhotos, useCollections, useAirports } from '@/hooks/queries';
@@ -162,10 +162,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
     setActivePin(null);
   }
   const photoPins = useMemo<PhotoPin[]>(
-    () =>
-      groupPhotoPins(
-        mapPhotos.map((p) => ({ ...p, name: pickLocalizedName(p.names, locale, p.name) }))
-      ),
+    () => groupPhotoPins(mapPhotos.map((p) => ({ ...p, name: placeLabel(p, locale) }))),
     [mapPhotos, locale]
   );
   // 地圖維持精細釘點；側欄另外按地名／鄰近區域彙整，避免同一城市出現許多碎片列。

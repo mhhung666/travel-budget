@@ -1,7 +1,7 @@
 import { validCoordinate, type MapPlace } from '@travel-budget/companion';
 import { dateFromLocalDateKey, isPlannedTrip } from '../tripStatus';
 import { cityForArea } from './cityAreas';
-import { placeLabel as label, placeSearchKey } from './labels';
+import { placeLabel as label, placeSearchKey, traditionalPlaceName } from './labels';
 import { findArea, knownArea, pickedAreaId } from './areaSearch';
 import type { VisitedPlace, VisitRecord } from '../memberFootprints';
 import type { TripWithMembers } from '@/types';
@@ -132,7 +132,14 @@ export type TripLeg = ReturnType<typeof tripLegs>[number];
 
 export function regionLabel(code: string, names: Intl.DisplayNames | null) {
   if (!names || !/^[A-Z]{2}$/.test(code)) return code;
-  const name = names.of(code) ?? code;
+  const raw = names.of(code) ?? code;
+  const traditional = traditionalPlaceName(raw);
+  // ICU can return a simplified short name even for a Traditional Chinese
+  // locale. Japanese and Simplified Chinese legitimately use 中国.
+  const name =
+    traditional !== raw && /^zh-(?:Hant|TW|HK|MO)(?:-|$)/i.test(names.resolvedOptions().locale)
+      ? traditional
+      : raw;
   // Some ICU versions return the long SAR form even with style: short.
   // Keep the country heading, the index and the reference labels identical.
   if (code === 'HK') {

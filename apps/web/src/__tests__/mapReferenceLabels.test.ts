@@ -6,6 +6,8 @@ import { controlBoxes, distinctPinLabels, overlap } from '@/components/map/atlas
 import { regions, regionAt } from '@/lib/places/regions';
 import coverage from '../../data/admin1-coverage.json';
 import { resolveLocation } from '@/lib/places/resolve';
+import { placeLabel, placeSearchKey } from '@/lib/places/labels';
+import { regionLabel } from '@/lib/places/footprints';
 import { ATLAS_MAX_ZOOM } from '@/components/map/basemaps';
 
 const names = new Intl.DisplayNames('zh-TW', { type: 'region', style: 'short' });
@@ -188,6 +190,35 @@ it('uses only the area containing the center for the breadcrumb', () => {
   const alternate = { of: () => '中國大陸', resolvedOptions: () => names.resolvedOptions() };
   expect(centerRegion(23.13, 113.27, alternate, 'zh')).toBe('中國 · 廣東省');
   expect(centerRegion(0, 0, names, 'zh')).toBe('');
+});
+
+it('keeps the region list, caption and atlas in Traditional Chinese even with a simplified ICU name', () => {
+  const alternate = { of: () => '中国大陆', resolvedOptions: () => names.resolvedOptions() };
+  expect(regionLabel('CN', alternate)).toBe('中國');
+  expect(centerRegion(34.26, 108.94, alternate, 'zh')).toBe('中國 · 陝西省');
+  const { labels } = layout(960, 640, 6, 34.26, 108.94, []);
+  expect(labels.map((p) => p.name)).toContain('陝西省');
+  for (const locale of ['zh-CN', 'ja']) {
+    const localized = new Intl.DisplayNames(locale, { type: 'region', style: 'short' });
+    expect(regionLabel('CN', localized)).toBe('中国');
+  }
+});
+
+it('recognizes both scripts of provincial names in saved picks and keeps proper names intact', () => {
+  for (const region of regions.filter((r) => r.code.startsWith('CN-'))) {
+    const { zh, 'zh-CN': simplified } = region.names;
+    const old = { name: simplified, names: { zh: simplified } };
+    expect(placeLabel(old, 'zh'), region.code).toBe(zh);
+    expect(placeLabel(old, 'zh-CN')).toBe(simplified);
+    expect(placeSearchKey(zh)).toBe(placeSearchKey(simplified));
+    expect(old.names.zh).toBe(simplified);
+  }
+  expect(placeLabel({ name: '富锦市、临江市、韩城市、海伦市、安陆市' }, 'zh')).toBe(
+    '富錦市、臨江市、韓城市、海倫市、安陸市'
+  );
+  expect(placeLabel({ name: '斗六市、朴子市、后里區、台北車站' }, 'zh')).toBe(
+    '斗六市、朴子市、后里區、台北車站'
+  );
 });
 
 it('matches the advertised coverage and keeps each label anchor within its own boundary', () => {
