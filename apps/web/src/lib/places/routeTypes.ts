@@ -37,6 +37,8 @@ export type RouteIssue = {
   /** Missing keys agree. Null means a ticket endpoint could not be identified. */
   alternativeFrom?: IssuePoint | null;
   alternativeTo?: IssuePoint | null;
+  /** Chronological slot among the confirmed legs. Never a drawable edge. */
+  pendingLeg?: { index: number; mode: RouteLeg['mode']; time?: string };
   /** Only the member map supplies personal dismissal controls. */
   fingerprint?: string;
   ignored?: boolean;

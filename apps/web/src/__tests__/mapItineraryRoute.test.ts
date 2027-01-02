@@ -219,10 +219,27 @@ describe('activity routes', () => {
         from: { code: 'TPE' },
         to: { code: 'KIX', name: '關西國際機場' },
         alternativeTo: { code: 'ITM', name: '大阪國際機場' },
+        pendingLeg: { index: 0, time: '08:00', mode: 'flight' },
       },
     ]);
     expect(route.issues[0]).not.toHaveProperty('alternativeFrom');
     expect(Object.keys(route.issues[0].to!).sort()).toEqual(['code', 'name', 'names']);
+  });
+
+  it('puts disputed flights in time order without counting, drawing or bridging them', () => {
+    const route = itineraryRoute([
+      day(1, [
+        flight('HND', 'TPE', '21:30'),
+        flight('KIX', 'HND', '10:45', 'ITM → HND'),
+        flight('TPE', 'KIX', '08:00'),
+        flight('ITM', 'HND', '11:00', 'KIX → HND'),
+      ]),
+    ]);
+    expect(route.legs.map((l) => l.time)).toEqual(['08:00', '21:30']);
+    expect(route.issues).toMatchObject([
+      { kind: 'conflict', pendingLeg: { index: 1, mode: 'flight', time: '10:45' } },
+      { kind: 'conflict', pendingLeg: { index: 1, mode: 'flight', time: '11:00' } },
+    ]);
   });
 
   it('identifies both disputed ends without passing through unrecognised ticket fields', () => {

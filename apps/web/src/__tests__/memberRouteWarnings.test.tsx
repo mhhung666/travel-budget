@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import zh from '@/i18n/messages/zh.json';
 import { MemberRouteWarnings } from '@/components/map/MemberRouteWarnings';
 import { RouteWarnings } from '@/components/map/RouteWarnings';
+import { RoutePanel } from '@/components/map/RoutePanel';
 import { tripKeys } from '@/hooks/queries/keys';
 import type { ItineraryRoute, RouteIssue } from '@/lib/places/routeTypes';
 
@@ -126,6 +127,101 @@ it('keeps a disputed movement visible and identifies the endpoint that needs rev
   expect(screen.getByText('關西國際機場 (KIX) → 桃園 (TPE)')).toBeVisible();
   expect(screen.getByText(/出發地.*大阪國際機場 \(ITM\)/)).toBeVisible();
   expect(screen.queryByText(/目的地/)).toBeNull();
+});
+
+it('orders unresolved legs with confirmed moves, keeping counts, gap notices and permissions separate', async () => {
+  const client = new QueryClient();
+  const user = userEvent.setup();
+  const endpoint = (code: string) => ({
+    name: code,
+    names: {},
+    id: 'iata:' + code,
+    type: 'airport' as const,
+    countryCode: 'JP',
+    lat: 34,
+    lon: 135,
+  });
+  const leg = {
+    from: endpoint('TPE'),
+    to: endpoint('KIX'),
+    id: '1-1',
+    day: 1,
+    title: 'Morning',
+    mode: 'flight' as const,
+    endDayOffset: 0,
+  };
+  const conflict: RouteIssue = {
+    kind: 'conflict',
+    day: 1,
+    title: '大阪轉機',
+    from: endpoint('KIX'),
+    to: endpoint('HND'),
+    alternativeFrom: endpoint('ITM'),
+    pendingLeg: { index: 1, time: '12:40', mode: 'flight' },
+    fingerprint: first.fingerprint,
+    ignored: false,
+  };
+  const route = {
+    ...original,
+    issues: [conflict, second],
+    legs: [leg, { ...leg, id: '1-3', title: 'Evening' }],
+  };
+  function Panel() {
+    const { data } = useQuery<ItineraryRoute>({
+      queryKey: key,
+      queryFn: async () => route,
+      initialData: route,
+      staleTime: Infinity,
+    });
+    return (
+      <RoutePanel
+        tripId={tripId}
+        route={data}
+        filtered={false}
+        error={false}
+        offline={false}
+        retry={vi.fn()}
+        onSelect={vi.fn()}
+      />
+    );
+  }
+  const { container } = render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
+        <Panel />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  expect(screen.getByText('查看 2 段移動')).toBeVisible();
+  expect(screen.getByText('1 段待核對')).toBeVisible();
+  const rows = [...container.querySelectorAll('ol > li')];
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toHaveTextContent('Morning');
+  expect(rows[1]).toHaveTextContent('待核對 · 航班 · 12:40');
+  expect(rows[1]).toHaveTextContent('KIX → HND');
+  expect(rows[1]).toHaveTextContent('出發地另記為「ITM」');
+  expect(rows[2]).toHaveTextContent('Evening');
+  expect(container.querySelectorAll('[data-leg]')).toHaveLength(2);
+  expect(screen.getAllByText(/大阪轉機/)).toHaveLength(1);
+  expect(screen.getByText(/回程/)).toBeVisible();
+  const ignored = { ...route, issues: [{ ...conflict, ignored: true }, second] };
+  setIgnored
+    .mockResolvedValueOnce({ success: true, data: ignored })
+    .mockResolvedValueOnce({ success: true, data: route });
+  await user.click(screen.getByRole('button', { name: /不需補.*大阪轉機/ }));
+  await user.click(await screen.findByText('已略過 1 筆'));
+  expect(container.querySelectorAll('ol > li')).toHaveLength(2);
+  await user.click(screen.getByRole('button', { name: /恢復提示.*大阪轉機/ }));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /不需補.*大阪轉機/ })).toHaveFocus()
+  );
+  client.setQueryData(key, {
+    ...original,
+    issues: [{ ...conflict, pendingLeg: { ...conflict.pendingLeg, index: 0 } }],
+  });
+  await waitFor(() => expect(screen.queryByText(/查看 .* 段移動/)).toBeNull());
+  expect(screen.getByText(/大阪轉機/)).toBeVisible();
+  expect(container.querySelectorAll('ol > li')).toHaveLength(1);
 });
 
 it('refreshes stale warnings without automatically resending an unknown result', async () => {

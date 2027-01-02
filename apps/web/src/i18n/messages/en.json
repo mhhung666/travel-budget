@@ -2701,6 +2701,8 @@
     "anyRegion": "All countries and regions",
     "routeToggle": "Show day-to-day route",
     "routeCount": "View {count, plural, one {# leg} other {# legs}}",
+    "routePending": "Needs review",
+    "routePendingCount": "{count, plural, one {# leg needs review} other {# legs need review}}",
     "stayOrder": "Stay order",
     "showStayOrder": "Show stay order",
     "routeFlight": "Flight",

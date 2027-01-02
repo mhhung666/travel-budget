@@ -1110,12 +1110,16 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   );
   await choice.selectOption({ label: '2023 · 大阪交通' });
   await list.getByText('查看 4 段移動').waitFor();
+  await list.getByText('1 段待核對').waitFor();
   await map.locator('.atlas-direction[title*="BR130"]').waitFor();
   assert.equal(await map.locator('path.atlas-day-route.by-air').count(), 2);
   assert.equal(await map.locator('.atlas-direction').count(), 4);
   assert.equal(await map.locator('.atlas-route-node[title*="KIX"]').count(), 1);
   assert.equal(await map.locator('.atlas-route-node[title*="ITM"]').count(), 0);
-  const conflict = list.getByRole('note').filter({ hasText: '大阪轉機' });
+  const conflict = list.locator('ol > li[data-pending-leg="2"]').getByRole('note');
+  await conflict.getByText('待核對 · 航班 · 08:00').waitFor();
+  assert.equal(await list.locator('button[data-leg]').count(), 4);
+  assert.equal(await list.getByRole('note').filter({ hasText: '大阪轉機' }).count(), 1);
   await conflict.getByText(/關西國際機場 \(KIX\) → .*\(HND\)/).waitFor();
   await conflict.getByText(/出發地.*大阪國際機場 \(ITM\)/).waitFor();
   assert.equal(await list.getByRole('button', { name: /不需補/ }).count(), 1);

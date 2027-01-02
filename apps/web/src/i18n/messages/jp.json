@@ -2690,6 +2690,8 @@
     "anyRegion": "すべての国・地域",
     "routeToggle": "日ごとのルートを表示",
     "routeCount": "移動区間を表示（{count} 件）",
+    "routePending": "要確認",
+    "routePendingCount": "要確認の区間 {count} 件",
     "stayOrder": "滞在順",
     "showStayOrder": "滞在順を表示",
     "routeFlight": "フライト",

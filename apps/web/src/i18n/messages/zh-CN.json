@@ -2690,6 +2690,8 @@
     "anyRegion": "所有国家与地区",
     "routeToggle": "显示逐日路线",
     "routeCount": "查看 {count} 段移动",
+    "routePending": "待核对",
+    "routePendingCount": "{count} 段待核对",
     "stayOrder": "停留顺序",
     "showStayOrder": "显示停留顺序",
     "routeFlight": "航班",

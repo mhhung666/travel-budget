@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { BusFront, Plane } from 'lucide-react';
 import type { ItineraryRoute } from '@/lib/places/routeTypes';
@@ -74,63 +74,77 @@ export function RoutePanel({
           {legs.some((_, i) => transferOrigin(legs, i)) && ' ' + t('routeTransferHint')}
         </p>
       )}
-      {legs.length > 0 && (
-        <details ref={list}>
-          <summary className="min-h-10 cursor-pointer py-2.5 font-semibold text-primary">
-            {t('routeCount', { count: legs.length })}
-          </summary>
-          <ol className="space-y-1">
-            {legs.map((leg, i) => {
-              const current = leg.id === selection?.id;
-              const before = transferOrigin(legs, i);
-              const Icon = leg.mode === 'flight' ? Plane : BusFront;
-              return (
-                <li key={leg.id}>
-                  {before && (
-                    <p className="mx-2 border-l-2 border-dotted border-muted-foreground py-1 pl-2 text-muted-foreground">
-                      {t('routeTransfer', {
-                        from: routePointName(before, locale),
-                        to: routePointName(leg.from, locale),
-                      })}
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    ref={current ? active : undefined}
-                    aria-pressed={current}
-                    data-active={current}
-                    data-leg={leg.id}
-                    onClick={() => onSelect(current ? undefined : leg.id)}
-                    className="w-full rounded-lg border border-transparent px-2 py-2 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary/10"
-                  >
-                    <span className="mb-0.5 flex items-start gap-1.5 font-medium">
-                      <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                      <span>
-                        {i + 1} · {t(leg.mode === 'flight' ? 'routeFlight' : 'routeGround')} ·{' '}
-                        {serviceName(leg)}
-                      </span>
-                    </span>
-                    <span className="block font-medium">
-                      {routePointName(leg.from, locale)} → {routePointName(leg.to, locale)}
-                    </span>
-                    <span className="block text-balance text-xs tabular-nums [overflow-wrap:anywhere]">
-                      {routeTimingLabel(leg, route.startDate, t)}
-                    </span>
-                    {leg.sameFlightTitles && (
-                      <span className="block text-muted-foreground">
-                        {t('sameFlight', { count: 1 + leg.sameFlightTitles.length })}
-                      </span>
-                    )}
-                    {(leg.from.approximate || leg.to.approximate) && (
-                      <span className="block text-muted-foreground">{t('routeApproximate')}</span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </details>
-      )}
+      <MemberRouteWarnings issues={issues} tripId={tripId} offline={offline} key={tripId}>
+        {(pending, count) =>
+          (legs.length > 0 || count > 0) && (
+            <details ref={list} open={count > 0 || undefined}>
+              <summary className="min-h-10 cursor-pointer py-2.5 font-semibold text-primary">
+                {legs.length > 0 && <span>{t('routeCount', { count: legs.length })}</span>}
+                {legs.length > 0 && count > 0 && ' · '}
+                {count > 0 && (
+                  <span className="text-foreground">{t('routePendingCount', { count })}</span>
+                )}
+              </summary>
+              <ol className="space-y-1">
+                {legs.map((leg, i) => {
+                  const current = leg.id === selection?.id;
+                  const before = transferOrigin(legs, i);
+                  const Icon = leg.mode === 'flight' ? Plane : BusFront;
+                  return (
+                    <Fragment key={leg.id}>
+                      {pending.get(i)}
+                      <li>
+                        {before && (
+                          <p className="mx-2 border-l-2 border-dotted border-muted-foreground py-1 pl-2 text-muted-foreground">
+                            {t('routeTransfer', {
+                              from: routePointName(before, locale),
+                              to: routePointName(leg.from, locale),
+                            })}
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          ref={current ? active : undefined}
+                          aria-pressed={current}
+                          data-active={current}
+                          data-leg={leg.id}
+                          onClick={() => onSelect(current ? undefined : leg.id)}
+                          className="w-full rounded-lg border border-transparent px-2 py-2 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary/10"
+                        >
+                          <span className="mb-0.5 flex items-start gap-1.5 font-medium">
+                            <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                            <span>
+                              {i + 1} · {t(leg.mode === 'flight' ? 'routeFlight' : 'routeGround')} ·{' '}
+                              {serviceName(leg)}
+                            </span>
+                          </span>
+                          <span className="block font-medium">
+                            {routePointName(leg.from, locale)} → {routePointName(leg.to, locale)}
+                          </span>
+                          <span className="block text-balance text-xs tabular-nums [overflow-wrap:anywhere]">
+                            {routeTimingLabel(leg, route.startDate, t)}
+                          </span>
+                          {leg.sameFlightTitles && (
+                            <span className="block text-muted-foreground">
+                              {t('sameFlight', { count: 1 + leg.sameFlightTitles.length })}
+                            </span>
+                          )}
+                          {(leg.from.approximate || leg.to.approximate) && (
+                            <span className="block text-muted-foreground">
+                              {t('routeApproximate')}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    </Fragment>
+                  );
+                })}
+                {pending.get(legs.length)}
+              </ol>
+            </details>
+          )
+        }
+      </MemberRouteWarnings>
       {stays.length > 0 && (
         <details open={!hasTransport}>
           <summary className="min-h-10 cursor-pointer py-2.5 font-medium">{t('stayOrder')}</summary>
@@ -146,7 +160,6 @@ export function RoutePanel({
       {!legs.length && !stays.length && !issues.length && (
         <p role="status">{t(filtered ? 'routeNoMatches' : 'routeEmpty')}</p>
       )}
-      {!!issues.length && <MemberRouteWarnings issues={issues} tripId={tripId} offline={offline} />}
     </div>
   );
 }

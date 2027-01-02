@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { setRouteIssueIgnored } from '@/actions/map.actions';
@@ -13,10 +13,12 @@ export function MemberRouteWarnings({
   issues,
   tripId,
   offline,
+  children,
 }: {
   issues: RouteIssue[];
   tripId: string;
   offline: boolean;
+  children?: (pending: Map<number, ReactNode[]>, count: number) => ReactNode;
 }) {
   const t = useTranslations('map');
   const client = useQueryClient();
@@ -40,7 +42,9 @@ export function MemberRouteWarnings({
     const next = container.current?.querySelector<HTMLButtonElement>(
       'button[data-issue="' + target.fingerprint + '"]'
     );
-    (next?.closest('details:not([open])') ? summary.current : next)?.focus();
+    const closed = next?.closest('details:not([open])');
+    if (closed && !target.ignored) closed.setAttribute('open', '');
+    (closed && target.ignored ? summary.current : next)?.focus();
     focus.current = null;
   }, [issues, saving]);
 
@@ -95,9 +99,31 @@ export function MemberRouteWarnings({
     );
   }
 
+  // Share the same preference controls with the timeline. Each warning
+  // belongs either to its chronological slot or to the list below it.
+  const pending = new Map<number, ReactNode[]>();
+  const remaining: RouteIssue[] = [];
+  for (const [i, issue] of active.entries()) {
+    if (!children || !issue.pendingLeg) {
+      remaining.push(issue);
+      continue;
+    }
+    const { index, mode, time } = issue.pendingLeg;
+    const rows = pending.get(index) ?? [];
+    const heading = [t('routePending'), t(mode === 'flight' ? 'routeFlight' : 'routeGround'), time]
+      .filter(Boolean)
+      .join(' · ');
+    rows.push(
+      <li key={issue.fingerprint ?? 'pending-' + i} data-pending-leg={index}>
+        <RouteWarnings issues={[issue]} action={action} heading={heading} />
+      </li>
+    );
+    pending.set(index, rows);
+  }
   return (
     <div ref={container} className="space-y-1 [overflow-wrap:anywhere]" aria-busy={!!saving}>
-      <RouteWarnings issues={active} action={action} />
+      {children?.(pending, active.length - remaining.length)}
+      <RouteWarnings issues={remaining} action={action} />
       {ignored.length > 0 && (
         <details className="rounded-lg border px-2">
           <summary ref={summary} className="min-h-11 cursor-pointer py-3 font-medium">
@@ -107,7 +133,9 @@ export function MemberRouteWarnings({
           <RouteIssueList issues={ignored} action={action} />
         </details>
       )}
-      {offline && <p className="text-muted-foreground">{t('routePreferenceOffline')}</p>}
+      {offline && issues.length > 0 && (
+        <p className="text-muted-foreground">{t('routePreferenceOffline')}</p>
+      )}
       {error && (
         <p role="alert" className="text-destructive">
           {t(error)}
