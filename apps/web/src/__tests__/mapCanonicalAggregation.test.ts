@@ -356,6 +356,47 @@ it('retains a flight home on the route without adding a city, stay, heat or revi
   expect(alsoStayed.past).toMatchObject({ days: 2, stays: 2 });
 });
 
+it('compares airports within the same trip, country, status and query before the type filter', () => {
+  const tpe = spot('桃園國際機場', 25.078, 121.233, 'TW');
+  const city = spot('臺中市', 24.15, 120.67, 'TW');
+  const flight = (id: string, passage: 'flight' | 'transfer' = 'flight') => {
+    const row = visits(city, [1, 5], id);
+    for (const record of row.records) record.passage = passage;
+    return row;
+  };
+  const trips = [
+    trip('a', null),
+    trip('b', null),
+    trip('c', city),
+    trip('d', null),
+    trip('e', null, null),
+  ];
+  const data = [
+    flight('a'),
+    visits(tpe, [1, 5], 'a', 'activity'),
+    flight('b'),
+    visits(airport, [1], 'b', 'activity'),
+    flight('c'),
+    flight('d'),
+    flight('d', 'transfer'),
+    flight('e'),
+  ];
+  const filter = { ...opts, filter: 'airports' as const };
+  const result = footprints(trips, data, filter);
+  expect(result.past.airportGaps).toEqual([{ code: 'TW', total: 2, matched: 1, missing: 1 }]);
+  expect(result.plans.airportGaps).toEqual([{ code: 'TW', total: 1, matched: 0, missing: 1 }]);
+  expect(result.past.places.map((p) => p.countryCode).sort()).toEqual(['TH', 'TW']);
+  expect(result.plans.places).toHaveLength(0);
+  for (const extra of [
+    { region: 'TH' },
+    { tripId: 'a' },
+    { search: '桃園' },
+    { filter: 'all' as const },
+  ]) {
+    expect(footprints(trips, data, { ...filter, ...extra }).past.airportGaps).toEqual([]);
+  }
+});
+
 it('uses the last actual visit for the pin, region and revisit multiplier even after a connection', () => {
   const hk = spot('香港', 22.28, 114.17, 'HK');
   const tr = visits(hk, [1, 5], 'a', 'activity');

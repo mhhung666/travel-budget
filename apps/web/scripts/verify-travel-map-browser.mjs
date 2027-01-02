@@ -518,6 +518,7 @@ async function verifyPassages({ db, page, origin, pass }) {
   await list.getByText(/包含 寬窄巷子/).waitFor();
   await list.getByRole('heading', { name: '已出發 1 趟 · 1 個地點' }).waitFor();
   await search.clear();
+  assert.match(await list.locator('[data-group="TW"]').innerText(), /僅機場或航班 3 趟/);
   const city = list.locator('button[data-place]').filter({ hasText: '臺中市' });
   await city.tap();
   assert.match(await city.innerText(), /1 趟 · 1 天 · 僅機場或航班 1 趟/);
@@ -536,6 +537,9 @@ async function verifyPassages({ db, page, origin, pass }) {
   await list.getByLabel('地點類型', { exact: true }).selectOption('airports');
   await filter.tap();
   await list.getByText('已出發 2 趟 · 1 座機場').waitFor();
+  await list
+    .getByText('台灣的「僅機場或航班」共 3 趟。其中 2 趟有相符的機場地點，另 1 趟只有航班紀錄。')
+    .waitFor();
   const filteredSheet = page.getByRole('button', { name: /篩選中 · 機場.*收合清單/ });
   await filteredSheet.waitFor();
   await list.locator('button[data-place]').filter({ hasText: '僅機場或航班 2 趟' }).tap();

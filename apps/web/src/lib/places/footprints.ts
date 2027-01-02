@@ -67,6 +67,32 @@ export function tripCounts(pins: FootprintPin[]) {
   return counts;
 }
 
+// Reconcile the country row's flight-only subtotal before the type filter.
+// A trip may have several airports, a flight home to a city, and a real
+// stay in another country. Subtracting global totals would count it wrong.
+function airportGaps(records: Observation[]) {
+  const countries = new Map<string, Observation[]>();
+  for (const record of records) {
+    const code = record.place.countryCode;
+    const group = countries.get(code);
+    if (group) group.push(record);
+    else countries.set(code, [record]);
+  }
+  const gaps = [];
+  for (const [code, group] of countries) {
+    const airports = new Set(group.filter((r) => r.place.type === 'airport').map((r) => r.tripId));
+    let total = 0;
+    let missing = 0;
+    for (const [tripId, kind] of tripKinds(group)) {
+      if (kind !== 'flight') continue;
+      total++;
+      if (!airports.has(tripId)) missing++;
+    }
+    if (missing) gaps.push({ code, total, matched: total - missing, missing });
+  }
+  return gaps;
+}
+
 export type ReviewItem = Pick<Observation, 'tripId' | 'dayNumber' | 'source' | 'areaId'> & {
   name: string;
   reason: PlaceReview;
@@ -103,6 +129,7 @@ export type FootprintPin = MapPlace & {
 };
 export interface FootprintScope {
   places: FootprintPin[];
+  airportGaps: ReturnType<typeof airportGaps>;
   trips: TripWithMembers[];
   missing: TripWithMembers[];
   review: ReviewItem[];
@@ -328,10 +355,12 @@ function total(
   places: FootprintPin[],
   trips: TripWithMembers[],
   reviewGroups: ReviewGroup[],
-  linked: Set<string>
+  linked: Set<string>,
+  gaps: FootprintScope['airportGaps']
 ): FootprintScope {
   return {
     places,
+    airportGaps: gaps,
     trips,
     review: reviewGroups.flatMap((g) => g.items),
     reviewGroups,
@@ -363,15 +392,18 @@ export function footprints(
   const matchTrip = (id: string) => !options.tripId || id === options.tripId;
   const named = (id: string) => !query || placeSearchKey(lookup.get(id)!.name).includes(query);
   const conditions = options.filter !== 'all' || !!options.region || !!query;
-  const chosen = records.filter(
+  const matching = records.filter(
     (r) =>
       matchTrip(r.tripId) &&
       (!options.region || options.region === r.place.countryCode) &&
-      (options.filter === 'all' || kindFilter(r.place.type) === options.filter) &&
       (named(r.tripId) ||
         matchesQuery(r.place, query, areaQuery, r.areaId) ||
         regionMatches(r.place.countryCode))
   );
+  const chosen =
+    options.filter === 'all'
+      ? matching
+      : matching.filter((r) => kindFilter(r.place.type) === options.filter);
   const pending = review.filter(
     (r) =>
       matchTrip(r.tripId) &&
@@ -482,7 +514,10 @@ export function footprints(
         options,
         future
       ),
-      linked
+      linked,
+      options.filter === 'airports'
+        ? airportGaps(matching.filter((r) => planned.has(r.tripId) === future))
+        : []
     );
   const past = forStatus(false),
     plans = forStatus(true);

@@ -2625,6 +2625,8 @@
     "flightOnlyCount": "空港・フライトのみ{count}件",
     "transferPin": "乗り継ぎ",
     "flightPin": "空港・フライト",
+    "airportFilterHint": "空港は場所の種類で絞り込みます。都市だけが登録されたフライトは「すべての種類」で確認できます。",
+    "airportGap": "{region}で「空港・フライトのみ」の旅行は{total}件です。このうち{matched}件は空港の場所が一致し、残り{missing}件はフライトの記録だけです。",
     "passageHint": "乗り継ぎ、空港、フライトの記録だけの旅行は、訪問や再訪の回数に含めません。同じ旅行で現地にも滞在した場合は、訪問1回として数えます。",
     "groupCount": "旅行{trips}件 · {days}日",
     "stayCount": "滞在{count}回",

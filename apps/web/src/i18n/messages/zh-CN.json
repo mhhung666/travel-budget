@@ -2625,6 +2625,8 @@
     "flightOnlyCount": "仅机场或航班 {count} 趟",
     "transferPin": "转机",
     "flightPin": "机场或航班",
+    "airportFilterHint": "“机场”只列出标为机场的地点。只标注了城市的航班可在“全部类型”中查看。",
+    "airportGap": "{region}的“仅机场或航班”共 {total} 趟。其中 {matched} 趟有匹配的机场地点，另 {missing} 趟只有航班记录。",
     "passageHint": "只有转机、机场或航班记录的旅行单独列出，不计入到访或重游。同一趟也在当地停留时，只算一次到访。",
     "groupCount": "{trips} 趟 · {days} 天",
     "stayCount": "{count} 段停留",

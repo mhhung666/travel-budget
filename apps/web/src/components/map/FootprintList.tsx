@@ -591,8 +591,19 @@ export default function FootprintList(props: ListProps) {
           )}
         </div>
       </div>
-      {passagesOnly && (
-        <p className="text-xs leading-relaxed text-muted-foreground">{t('passageHint')}</p>
+      {filters.filter === 'airports' ? (
+        <div className="space-y-1 text-xs leading-relaxed text-muted-foreground">
+          <p>{t('airportFilterHint')}</p>
+          {scope.airportGaps.map(({ code, total, matched, missing }) => (
+            <p key={code}>
+              {t('airportGap', { region: regionLabel(code, names), total, matched, missing })}
+            </p>
+          ))}
+        </div>
+      ) : (
+        passagesOnly && (
+          <p className="text-xs leading-relaxed text-muted-foreground">{t('passageHint')}</p>
+        )
       )}
       {heat && (
         <p className="text-xs leading-relaxed text-muted-foreground">
@@ -607,7 +618,7 @@ export default function FootprintList(props: ListProps) {
           </summary>
           <div className="space-y-1 rounded-lg bg-muted/50 px-3 py-2 leading-relaxed">
             <p>{t('placeCountHint')}</p>
-            {!passagesOnly && <p>{t('passageHint')}</p>}
+            {(!passagesOnly || filters.filter === 'airports') && <p>{t('passageHint')}</p>}
             <p>{t('tripScope', { count: allTrips.length })}</p>
             <p>{year === null ? t('tripDatesAll') : t('tripDatesYear', { year })}</p>
           </div>

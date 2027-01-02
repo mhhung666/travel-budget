@@ -2636,6 +2636,8 @@
     "flightOnlyCount": "Airport or flight only · {count, plural, one {# trip} other {# trips}}",
     "transferPin": "Connection",
     "flightPin": "Airport or flight",
+    "airportFilterHint": "The airport filter uses the saved place type. Choose “All types by area” to see flights marked only with a city.",
+    "airportGap": "In {region}, {total, plural, one {# trip has} other {# trips have}} only airport or flight records. {matched, plural, one {# matches} other {# match}} an airport location, and {missing, plural, one {# has} other {# have}} only flight records.",
     "passageHint": "Connections, airports and flights alone do not count as visits or revisits. A local stay on the same trip counts as one visit.",
     "groupCount": "{trips, plural, one {# trip} other {# trips}} · {days, plural, one {# day} other {# days}}",
     "stayCount": "{count, plural, one {# stay} other {# stays}}",

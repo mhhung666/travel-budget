@@ -414,6 +414,53 @@ it('labels airport results with airport and trip totals, even with collapsed fil
   expect(screen.queryByText('篩選中')).toBeNull();
 });
 
+it('explains the Taiwan airport subtotal without adding a pin for a flight home', async () => {
+  const user = userEvent.setup();
+  const airport = resolveLocation({
+    name: '桃園國際機場',
+    display_name: '桃園國際機場',
+    lat: 25.078,
+    lon: 121.233,
+    country_code: 'TW',
+  })!;
+  const city = resolveLocation({
+    name: '臺中市',
+    display_name: '臺中市',
+    lat: 24.15,
+    lon: 120.67,
+    country_code: 'TW',
+  })!;
+  const trips = ['a', 'b', 'c', 'd', 'e', 'home', 'visit'].map((id) => ({
+    ...trip,
+    id,
+    name: id,
+    destination_location: null,
+  }));
+  const home = row(city, [5], 'home');
+  visited.mockReturnValue({
+    data: [
+      ...trips.slice(0, 5).map(({ id }) => row(airport, [1, 4], id, 'activity')),
+      { ...home, records: home.records.map((r) => ({ ...r, passage: 'flight' })) },
+      row(city, [2], 'visit'),
+    ],
+  });
+  render(map(trips));
+  expect(screen.getByRole('button', { name: /台灣.*1 趟.*僅機場或航班 6 趟/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /排序方式/ }));
+  await user.selectOptions(screen.getByLabelText('地點類型'), 'airports');
+  expect(screen.getByRole('heading', { name: '已出發 5 趟 · 1 座機場' })).toBeVisible();
+  expect(
+    screen.getByText(
+      '台灣的「僅機場或航班」共 6 趟。其中 5 趟有相符的機場地點，另 1 趟只有航班紀錄。'
+    )
+  ).toBeVisible();
+  expect(document.querySelectorAll('button[data-place]')).toHaveLength(1);
+  await user.type(screen.getByRole('searchbox'), '桃園');
+  expect(screen.queryByText(/另 1 趟只有航班紀錄/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: '清除篩選' }));
+  expect(screen.queryByText(/只標了城市的航班/)).toBeNull();
+});
+
 it('counts distinct activity locations behind a single regional pin only for matching searches', async () => {
   const user = userEvent.setup();
   const trips = ['a', 'b', 'c'].map((id) => ({
