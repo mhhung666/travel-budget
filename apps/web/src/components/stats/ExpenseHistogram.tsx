@@ -191,14 +191,17 @@ export default function ExpenseHistogram({
   // range change. Reset the plot and tab stop together, keeping both viewports.
   const timeAxisKey = `${effectiveStart}:${effectiveEnd}:${interval}`;
   const valueKey = metric === 'amount' ? 'amount' : 'count';
-  const chartPointWidth = 24;
-  const minimumChartWidth = points.length * chartPointWidth;
   const hasPoints = points.length > 0;
   const scrollHintId = useId();
   const viewport = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
-  const chartWidth = Math.max(minimumChartWidth, viewportWidth);
-  const needsScroll = viewportWidth > 0 && minimumChartWidth > viewportWidth;
+  // Trim gaps before pushing the last month partly off screen. When even
+  // compact bars won't fit, keep the normal spacing and allow scrolling.
+  const normalWidth = points.length * 24;
+  const compactMonths =
+    interval === 'month' && viewportWidth < normalWidth && viewportWidth >= points.length * 16;
+  const chartWidth = compactMonths ? viewportWidth : Math.max(normalWidth, viewportWidth);
+  const needsScroll = viewportWidth > 0 && chartWidth > viewportWidth;
 
   // Cached ranges reuse both scroll containers. Keep the position for a new
   // metric or filtered result, but start each new time axis at its first date.
@@ -315,7 +318,7 @@ export default function ExpenseHistogram({
                     width={chartWidth}
                     height={CHART_HEIGHT}
                     data={points}
-                    barCategoryGap="20%"
+                    barCategoryGap={compactMonths ? '12%' : '20%'}
                     barGap={2}
                     margin={{ top: 24, right: 24, left: 8, bottom: 12 }}
                     onClick={(state) => {

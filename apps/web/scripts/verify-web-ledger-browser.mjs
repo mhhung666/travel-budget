@@ -364,10 +364,10 @@ export async function verifyWebLedgerBrowser({
   await page.goto(origin + '/stats?start=2022-10-01&end=2025-08-31&interval=month&currency=JPY');
   await dates.nth(34).waitFor();
   await page.getByRole('button', { name: en.stats.countMetric, exact: true }).click();
-  const checkMonths = async () => {
+  const checkMonths = async (lastMonth = '2025/Aug') => {
     await eventually(
       () =>
-        chart.evaluate((region) => {
+        chart.evaluate((region, expectedLast) => {
           const ticks = Array.from(
             region.querySelectorAll('.recharts-xAxis-tick-labels text, .recharts-xAxis text')
           );
@@ -375,7 +375,7 @@ export async function verifyWebLedgerBrowser({
           if (
             !svg ||
             ticks[0].textContent !== '2022/Oct' ||
-            ticks.at(-1).textContent !== '2025/Aug'
+            ticks.at(-1).textContent !== expectedLast
           )
             return false;
           const boxes = ticks.map((el) => el.getBoundingClientRect());
@@ -389,7 +389,7 @@ export async function verifyWebLedgerBrowser({
                 (i === 0 || box.left > boxes[i - 1].right)
             )
           );
-        }),
+        }, lastMonth),
       'The first and last month must render in full without overlapping adjacent dates'
     );
   };
@@ -402,6 +402,19 @@ export async function verifyWebLedgerBrowser({
   await checkMonths();
   await page.getByRole('button', { name: en.stats.amountMetric, exact: true }).click();
   await checkMonths();
+  await chart.evaluate((region) => (region.scrollLeft = region.scrollWidth));
+  await eventually(
+    () =>
+      chart.evaluate((region) => {
+        const bounds = region.getBoundingClientRect();
+        const last = Array.from(
+          region.querySelectorAll('.recharts-xAxis-tick-labels text, .recharts-xAxis text')
+        ).at(-1);
+        const tick = last?.getBoundingClientRect();
+        return tick && tick.left >= bounds.left && tick.right <= bounds.right;
+      }),
+    'The last month must be fully visible when the user scrolls to the end'
+  );
   const summary = page.getByRole('region', { name: en.stats.statsSummary });
   const checkAmounts = async () => {
     await dates
@@ -426,6 +439,20 @@ export async function verifyWebLedgerBrowser({
   await checkAmounts();
   await page.setViewportSize({ width: 1920, height: 1080 });
   await checkAmounts();
+  await page.goto(origin + '/stats?start=2022-10-01&end=2024-01-31&interval=month&currency=JPY');
+  await dates.nth(15).waitFor();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await eventually(
+      () =>
+        chart.evaluate(
+          (el) => el.clientWidth <= window.innerWidth && el.scrollWidth === el.clientWidth
+        ),
+      'A compact 16-month plot should show both dates before any horizontal scrolling'
+    );
+    await checkMonths('2024/Jan');
+    await checkAmounts();
+  }
   pass(
     'Monthly spending keeps both edge labels and complete amounts visible on desktop and narrow screens'
   );

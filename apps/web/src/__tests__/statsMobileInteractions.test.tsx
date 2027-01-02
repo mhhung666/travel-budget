@@ -421,6 +421,37 @@ describe('personal statistics mobile chart controls', () => {
     );
   });
 
+  it('fits both ends of a monthly plot on a phone without squeezing long ranges or the date cards', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const chart = (startDate: string) => (
+      <ExpenseHistogram
+        categoryStats={categoryStats}
+        startDate={startDate}
+        endDate="2027-01-31"
+        interval="month"
+        formatCurrency={String}
+        locale="zh-TW"
+        t={t}
+      />
+    );
+    const view = render(chart('2025-10-01'));
+    const plot = screen.getByRole('region', { name: 'expenseHistogram' });
+    const dates = screen.getByRole('region', { name: 'chartData' });
+    let width = 340;
+    Object.defineProperty(plot, 'clientWidth', { get: () => width });
+    Object.defineProperty(dates, 'clientWidth', { get: () => width });
+    Object.defineProperty(dates, 'scrollWidth', { get: () => dates.childElementCount * 110 });
+    for (width of [340, 270]) {
+      fireEvent.resize(window);
+      expect(screen.getByTestId('plot')).toHaveStyle({ width: width + 'px' });
+      expect(plot).not.toHaveAttribute('aria-describedby');
+      expect(dates).toHaveAccessibleDescription('chartDateScrollHint');
+    }
+    view.rerender(chart('2024-03-01'));
+    expect(screen.getByTestId('plot')).toHaveStyle({ width: 35 * 24 + 'px' });
+    expect(plot).toHaveAccessibleDescription('chartScrollHint');
+  });
+
   it('describes overflow only while the plot or date row exceeds its own viewport', async () => {
     const observers = new Set<() => void>();
     const resize = () =>
