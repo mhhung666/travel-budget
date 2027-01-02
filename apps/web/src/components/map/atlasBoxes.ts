@@ -1,5 +1,8 @@
 import type { PlacePin } from '@travel-budget/companion';
 
+// Keep neighbouring cities and administrative boundaries in the same frame.
+export const ATLAS_MAX_ZOOM = 7.5;
+
 export interface AtlasBox {
   x: number;
   y: number;
@@ -47,4 +50,50 @@ export function controlBoxes(w: number, h: number): AtlasBox[] {
     { x: 59, y: h - 16, w: 118, h: 32 },
     { x: w - 106, y: h - 10, w: 212, h: 20 },
   ];
+}
+
+// At the atlas ceiling reveal neighbours of the focused point without zooming
+// into a blank map. Keep true coordinates for selection and draw leader lines.
+export function spreadFocusedPin(pins: PlacePin[], selected: string, w: number, h: number) {
+  const focus = pins.find((p) => p.place.key === selected);
+  if (!focus || focus.members.length < 2) return pins;
+  const occupied = [
+    ...controlBoxes(w, h),
+    ...pins.flatMap((p) => [
+      { x: p.x, y: p.y, w: 44, h: 44 },
+      ...(p.side === 'none'
+        ? []
+        : [{ x: p.x, y: p.y + (p.side === 'above' ? -31 : 31), w: p.labelWidth, h: 26 }]),
+    ]),
+  ];
+  const expanded: PlacePin[] = [];
+  const remaining = focus.members.slice(1);
+  for (const [dx, dy] of [
+    [52, 0],
+    [-52, 0],
+    [52, 56],
+    [-52, 56],
+    [52, -56],
+    [-52, -56],
+    [0, 58],
+    [0, -58],
+  ]) {
+    if (!remaining.length) break;
+    const box = { x: focus.x + dx, y: focus.y + dy, w: 44, h: 44 };
+    if (
+      box.x < 22 ||
+      box.x > w - 22 ||
+      box.y < 22 ||
+      box.y > h - 22 ||
+      occupied.some((b) => overlap(b, box))
+    )
+      continue;
+    const place = remaining.shift()!;
+    expanded.push({ x: box.x, y: box.y, place, members: [place], side: 'none', labelWidth: 0 });
+    occupied.push(box);
+  }
+  if (!expanded.length) return pins;
+  // Keep overflow reachable from a cluster rather than dropping records.
+  expanded[expanded.length - 1].members.push(...remaining);
+  return [...pins.map((p) => (p === focus ? { ...p, members: [p.place] } : p)), ...expanded];
 }

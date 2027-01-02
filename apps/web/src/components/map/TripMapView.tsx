@@ -93,7 +93,6 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   // null = 全部年份；否則只看與該年（1/1–12/31）重疊的旅程。
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [requested, setRequested] = useState<MapMode | null>(null);
-  const [detail, setDetail] = useState<'off' | 'streets' | 'unavailable'>('off');
   const [collapsed, setCollapsed] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [filters, setFilters] = useState<RailFilters>(defaultFilters);
@@ -104,7 +103,6 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
   const chooseMode = (next: MapMode | null) => {
     if (listPanel.current) listPanel.current.scrollTop = 0;
     setFiltersOpen(false);
-    setDetail('off');
     setSelectedKeys([]);
     setSelectedFlightKey(null);
     setRequested(next);
@@ -224,7 +222,6 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
       : 'footprints';
   const mode: MapMode = requested ?? defaultMode;
   const isOverview = mode === 'footprints' || mode === 'planned' || mode === 'heat';
-  const canShowDetail = isOverview || (mode === 'photos' && photoPins.length > 0);
   const showingPlans = mode === 'planned';
   const scope = showingPlans ? plans : past;
   const places = scope.places;
@@ -328,8 +325,6 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           mode={mode}
           year={selectedYear}
           years={years}
-          detail={canShowDetail ? detail : undefined}
-          toggleDetail={() => setDetail(detail === 'streets' ? 'off' : 'streets')}
           routeActive={filters.route}
           toggleRoute={() => {
             // Routes use the same footprint/plan pins and respect active filters.
@@ -342,7 +337,6 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             if (listPanel.current) listPanel.current.scrollTop = 0;
             setSelectedYear(year);
             setFiltersOpen(false);
-            setDetail('off');
             setFilters(defaultFilters);
             setHovered(undefined);
             setSheet(true);
@@ -604,7 +598,6 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                   if (selectedTrip && next.tripId !== filters.tripId) {
                     const planned = isPlannedTrip(selectedTrip.start_date, selectedTrip.end_date);
                     if (planned !== showingPlans) {
-                      setDetail('off');
                       setFiltersOpen(false);
                     }
                     if (planned) setRequested('planned');
@@ -631,8 +624,6 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             hoveredPlace={hovered}
             onHoverPlace={isOverview ? setHovered : undefined}
             onSelectPlaces={isOverview || mode === 'countries' ? openPlaces : undefined}
-            detailed={canShowDetail && detail === 'streets'}
-            onDetailUnavailable={() => setDetail('unavailable')}
             flightSegments={flightSegments}
             selectedFlightKey={selectedFlightKey}
             onFlightSelect={(key) => {

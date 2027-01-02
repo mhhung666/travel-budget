@@ -6,8 +6,7 @@ import { label, regionLabel } from '@/lib/places/footprints';
 import type { PlacePin } from '@travel-budget/companion';
 import type { CanonicalPlace } from '@/types/common/location';
 
-import { type AtlasBox, controlBoxes, nearbyLabel, overlap } from './atlasBoxes';
-import { ATLAS_MAX_ZOOM } from './basemaps';
+import { ATLAS_MAX_ZOOM, type AtlasBox, controlBoxes, nearbyLabel, overlap } from './atlasBoxes';
 type Level = 'country' | 'admin1' | 'city' | 'locality';
 interface LabelPoint {
   lat: number;
@@ -26,6 +25,11 @@ function atlasName(names: Record<string, string>, locale: string) {
   return placeLabel({ names, name: names.zh }, locale);
 }
 
+// Give fixed inland anchors first choice before a movable neighbour takes their space.
+const administrative = regions
+  .filter((r) => r.code.length > 2)
+  .sort((a, b) => Number(!!b.fixedAnchor) - Number(!!a.fixedAnchor));
+
 function* candidates(
   zoom: number,
   locale: string,
@@ -37,8 +41,7 @@ function* candidates(
     if (r.code.length === 2 && zoom >= 4.75)
       yield { ...r, level: 'country', id: r.code, name: regionLabel(r.code, names) };
   }
-  for (const r of regions) {
-    if (r.code.length === 2) continue;
+  for (const r of administrative) {
     // South Korea is often viewed as a whole at the first boundary zooms.
     // Only use the inland anchors until there is room to move labels.
     const peninsula = r.code.startsWith('KR-') && zoom < 6.5;
@@ -47,7 +50,7 @@ function* candidates(
       : r.code.startsWith('CN')
         ? 4.75
         : r.code.startsWith('TW')
-          ? 7.5
+          ? ATLAS_MAX_ZOOM
           : 6.5;
     if (zoom < threshold) continue;
     for (const [lat, lon] of [[r.lat, r.lon], ...(r.alternateAnchors ?? [])])
@@ -71,7 +74,7 @@ function* candidates(
       if (c.code === 'HK' || c.code === 'MO' || zoom < Math.min(c.zoom + 1.3, ATLAS_MAX_ZOOM))
         continue;
       const small = /(區|鎮|町|村|縣|街道)$/.test(c.names.zh);
-      if (small && zoom < 8) continue;
+      if (small && zoom < ATLAS_MAX_ZOOM) continue;
       yield {
         ...c,
         name: atlasName(c.names, locale),
@@ -79,7 +82,7 @@ function* candidates(
       };
     }
   }
-  if (zoom >= 8)
+  if (zoom >= ATLAS_MAX_ZOOM)
     for (const p of localities) {
       yield { id: p.id, name: label(p, locale), level: 'locality', lat: p.lat, lon: p.lon };
     }
@@ -116,7 +119,8 @@ export function referenceLabels({
     drawn.set(name, items);
   }
   for (const pin of pins) {
-    taken.push({ x: pin.x, y: pin.y, w: 38, h: 38 });
+    const size = pin.members.length > 1 ? 38 : 26;
+    taken.push({ x: pin.x, y: pin.y, w: size, h: size });
     if (pin.side !== 'none') {
       // A provincial pin can be anchored at a visit far from its atlas
       // label. Suppress that same identity even outside the collision box.

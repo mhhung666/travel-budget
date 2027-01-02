@@ -2768,9 +2768,6 @@
     "revisited": "重游 · 共 {count} 趟旅行",
     "unlinked": "未找到相关旅行，请刷新。",
     "noCoordinates": "其中 {count} 趟还没有地点",
-    "streetDetail": "街道详图",
-    "localMap": "返回简图",
-    "detailUnavailable": "无法加载街道，已返回简图。",
     "noCountries": "这个范围没有标示国家或地区的地点。",
     "openAlbum": "查看旅行相册"
   },

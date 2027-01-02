@@ -2,13 +2,17 @@ import { expect, it } from 'vitest';
 import { CRS, latLng } from 'leaflet';
 import { layoutMapPins, type MapPlace } from '@travel-budget/companion';
 import { referenceLabels, centerRegion } from '@/components/map/referenceLabels';
-import { controlBoxes, distinctPinLabels, overlap } from '@/components/map/atlasBoxes';
+import {
+  ATLAS_MAX_ZOOM,
+  controlBoxes,
+  distinctPinLabels,
+  overlap,
+} from '@/components/map/atlasBoxes';
 import { regions, regionAt } from '@/lib/places/regions';
 import coverage from '../../data/admin1-coverage.json';
 import { resolveLocation } from '@/lib/places/resolve';
 import { placeLabel, placeSearchKey } from '@/lib/places/labels';
 import { regionLabel } from '@/lib/places/footprints';
-import { ATLAS_MAX_ZOOM } from '@/components/map/basemaps';
 
 const names = new Intl.DisplayNames('zh-TW', { type: 'region', style: 'short' });
 const points: MapPlace[] = [
@@ -82,9 +86,23 @@ it.each([
     const { labels } = layout(width, height, ATLAS_MAX_ZOOM, city.lat, city.lon, [city]);
     const names = labels.map((label) => label.name);
     expect(names).toContain('德陽市');
+    expect(names.length).toBeGreaterThan(1);
     expect(names).not.toContain('成都市');
   }
 );
+it.each([
+  [22.32, 114.17, '香港'],
+  [13.75, 100.5, '曼谷'],
+])('retains geographic context at maximum zoom around %s, %s', (lat, lon, name) => {
+  const city = { ...points[0], lat, lon, name, countryCode: name === '曼谷' ? 'TH' : 'HK' };
+  const { labels } = layout(364, 300, ATLAS_MAX_ZOOM, lat, lon, [city]);
+  expect(
+    labels.filter(
+      (l) =>
+        l.name !== name && (l.level === 'city' || l.level === 'admin1' || l.level === 'country')
+    ).length
+  ).toBeGreaterThan(0);
+});
 it('keeps both Hong Kong targets but only one label when a review marker separates at high zoom', () => {
   const city = { ...points[0], key: 'past/ne:1159151629' };
   const review = { ...city, key: 'review/trip/pick', lat: 22.28 };
@@ -239,6 +257,18 @@ it.each([
 ] as const)('displays the supported regional labels near %s, %s', (lat, lon, code, title) => {
   const { labels } = layout(1000, 760, 8, lat, lon);
   expect(labels.find((l) => l.id === code)?.name).toBe(title);
+});
+it('shows Taitung County on a focused city at the atlas limit', () => {
+  const city = {
+    ...points[0],
+    key: 'past/taitung',
+    lat: 22.755,
+    lon: 121.15,
+    name: '臺東市',
+    countryCode: 'TW',
+  };
+  const { labels } = layout(364, 300, ATLAS_MAX_ZOOM, city.lat, city.lon, [city]);
+  expect(labels.find((l) => l.id === 'TW-TTT')?.name).toBe('臺東縣');
 });
 it('anchors Taitung County inland even when a marker occupies its first choice', () => {
   const main = regions.find((r) => r.code === 'TW-TTT')!;

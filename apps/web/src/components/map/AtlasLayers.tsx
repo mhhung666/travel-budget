@@ -2,13 +2,13 @@
 
 import { lazy, memo, Suspense, useEffect, useReducer, useState, type ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
-import { GeoJSON, Marker, useMap } from 'react-leaflet';
+import { GeoJSON, Marker, Polyline, useMap } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { useTranslations } from 'next-intl';
 import { land } from '@travel-budget/companion/land';
 import { layoutMapPins, type MapPlace, type PlacePin } from '@travel-budget/companion';
 
-import { controlBoxes, distinctPinLabels } from './atlasBoxes';
+import { ATLAS_MAX_ZOOM, controlBoxes, distinctPinLabels, spreadFocusedPin } from './atlasBoxes';
 import type { CanonicalPlace } from '@/types/common/location';
 const ReferenceLayer = lazy(() => import('./ReferenceLayer'));
 const geography = { type: 'MultiPolygon' as const, coordinates: land };
@@ -31,8 +31,14 @@ function PlaceMarker({
   pin,
   highlighted,
   cluster,
+  displaced,
   ...marker
-}: ComponentProps<typeof Marker> & { pin: PlacePin; highlighted: boolean; cluster: boolean }) {
+}: ComponentProps<typeof Marker> & {
+  pin: PlacePin;
+  highlighted: boolean;
+  cluster: boolean;
+  displaced: boolean;
+}) {
   const [{ host, icon }] = useState(() => {
     const host = document.createElement('span');
     const icon = divIcon({
@@ -52,6 +58,13 @@ function PlaceMarker({
   ].join(' ');
   return (
     <>
+      {displaced && (
+        <Polyline
+          interactive={false}
+          positions={[[pin.place.lat, pin.place.lon], marker.position]}
+          pathOptions={{ color: 'currentColor', weight: 1.5, opacity: 0.6 }}
+        />
+      )}
       <Marker {...marker} icon={icon} />
       {createPortal(
         <span className={classes}>
@@ -71,7 +84,7 @@ function PlaceMarker({
 
 export function PlaceMarkers({
   places,
-  detailed = false,
+  reference,
   localities,
   hovered,
   onHover,
@@ -79,7 +92,7 @@ export function PlaceMarkers({
   onSelect,
 }: {
   places: MapPlace[];
-  detailed?: boolean;
+  reference?: boolean;
   localities?: CanonicalPlace[];
   hovered?: string;
   onHover?: (key?: string) => void;
@@ -105,7 +118,7 @@ export function PlaceMarkers({
     (p) => map.latLngToContainerPoint([p.lat, p.lon]),
     w,
     h,
-    hovered ?? selected,
+    selected ?? hovered,
     onSelect
       ? controlBoxes(w, h)
       : [
@@ -113,15 +126,19 @@ export function PlaceMarkers({
           { x: w - 61, y: h - 9, w: 122, h: 18 },
         ]
   );
-  const pins = onSelect ? distinctPinLabels(layout) : layout;
+  const focused =
+    selected && onSelect && map.getZoom() >= ATLAS_MAX_ZOOM
+      ? spreadFocusedPin(layout, selected, w, h)
+      : layout;
+  const pins = onSelect ? distinctPinLabels(focused) : layout;
   return (
     <>
-      {onSelect && (
+      {(onSelect || reference) && (
         <Suspense fallback={null}>
-          <ReferenceLayer pins={pins} localities={localities ?? []} detailed={detailed} />
+          <ReferenceLayer pins={pins} localities={localities ?? []} />
         </Suspense>
       )}
-      {pins.map((pin) => {
+      {pins.map((pin, index) => {
         const p = pin.place;
 
         const active = p.key === selected;
@@ -138,7 +155,10 @@ export function PlaceMarkers({
             key={p.key + '|' + label}
             title={label}
             alt={label}
-            position={[p.lat, p.lon]}
+            displaced={index >= layout.length}
+            position={
+              index >= layout.length ? map.containerPointToLatLng([pin.x, pin.y]) : [p.lat, p.lon]
+            }
             pin={pin}
             highlighted={highlighted}
             cluster={cluster}

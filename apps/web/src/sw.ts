@@ -8,7 +8,7 @@
  * - Document navigations: NetworkFirst, falling back to the precached
  *   `/offline.html` when both network and cache miss.
  * - Public and member map APIs: NetworkOnly. The Natural Earth overview ships with
- *   the app. Explicitly requested street tiles use CacheFirst.
+ *   the app.
  * - R2 avatars: CacheFirst. Signed files: NetworkOnly.
  *
  * Reads/writes go through Next.js server actions (POST RPC) which we
@@ -105,29 +105,6 @@ const runtimeCaching: RuntimeCaching[] = [
       plugins: [
         new CacheableResponsePlugin({ statuses: [200] }),
         new ExpirationPlugin({ maxEntries: 1, maxAgeSeconds: 7 * 24 * 60 * 60 }),
-      ],
-    }),
-  },
-  // Leaflet raster basemap tiles — keep the basemap available offline.
-  // Hosts must track src/components/map/basemaps.ts: Esri Gray Canvas (primary)
-  // and the OpenStreetMap standard tiles used as the fallback source.
-  {
-    matcher: ({ url }) =>
-      url.hostname === 'services.arcgisonline.com' ||
-      /(^|\.)tile\.openstreetmap\.org$/.test(url.hostname),
-    handler: new CacheFirst({
-      cacheName: 'map-tiles',
-      plugins: [
-        // Tiles are requested with crossOrigin="anonymous" (both hosts send
-        // Access-Control-Allow-Origin: *), so responses are CORS, not opaque.
-        // Status 0 stays allowed so a tile that somehow loads opaquely is still
-        // cached instead of silently skipping the offline basemap.
-        new CacheableResponsePlugin({ statuses: [0, 200] }),
-        new ExpirationPlugin({
-          maxEntries: 256,
-          maxAgeSeconds: 7 * 24 * 60 * 60,
-          purgeOnQuotaError: true,
-        }),
       ],
     }),
   },

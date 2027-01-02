@@ -182,6 +182,10 @@
 .travel-atlas .atlas-locality {
   font-size: 11px;
 }
+.atlas-breadcrumb:lang(zh-Hant) {
+  font-family: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', 'Noto Sans TC', sans-serif;
+  font-variant-east-asian: traditional;
+}
 .atlas-breadcrumb {
   position: absolute;
   z-index: 700;
@@ -195,7 +199,7 @@
   border: 1px solid hsl(var(--border));
   box-shadow: 0 2px 8px #09292212;
   border-radius: 9999px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: hsl(var(--foreground));
   white-space: nowrap;
@@ -231,9 +235,6 @@
    regional labels and leave room next to tile credits for the scale. */
 .travel-atlas.atlas-regions {
   container-type: inline-size;
-}
-.travel-atlas.atlas-regions:has(.leaflet-tile) .leaflet-control-attribution {
-  max-width: calc(100cqw - 110px);
 }
 @container (max-width: 440px) {
   .travel-atlas.atlas-regions .atlas-fit {

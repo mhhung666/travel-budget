@@ -4,25 +4,14 @@ import { LocateFixed } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { TripLeg } from '@/lib/places/footprints';
 import type { CanonicalPlace } from '@/types/common/location';
-import {
-  useRef,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useState,
-  useMemo,
-  Suspense,
-  lazy,
-} from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
+import { useRef, useEffect, useEffectEvent, useMemo, Suspense, lazy } from 'react';
+import { MapContainer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import {
   DomEvent,
   LatLngBounds,
   type Map as LeafletMap,
   divIcon,
-  type GridLayer,
-  type LeafletEventHandlerFnMap,
   type Marker as LeafletMarker,
   type LeafletMouseEvent,
 } from 'leaflet';
@@ -34,13 +23,7 @@ import { mergePhotoPins, type PhotoPin } from './photos';
 import { countryCodeToFlag } from './country';
 import { flightPaths } from './arc';
 import HeatLayer from './HeatLayer';
-import {
-  ATLAS_MAX_ZOOM,
-  STREET_MAX_ZOOM,
-  basemapFor,
-  TILE_ERROR_THRESHOLD,
-  TRANSPARENT_TILE,
-} from './basemaps';
+import { ATLAS_MAX_ZOOM } from './atlasBoxes';
 import { LandLayer, PlaceMarkers } from './AtlasLayers';
 import { groupMapPlaces, type MapPlace } from '@travel-budget/companion';
 import './atlas.css';
@@ -58,8 +41,6 @@ interface TripMapCanvasProps {
   onHoverPlace?: (key?: string) => void;
   selectedKeys?: string[];
   onSelectPlaces?: (keys: string[]) => void;
-  detailed?: boolean;
-  onDetailUnavailable?: () => void;
   /** 旅行主要目的地；國家模式顯示點位，不畫交通線。 */
   destinations?: TripDestinationPoint[];
   /** 飛行航段（mode === 'flights' 時使用；登入限定、不進公開分享）。 */
@@ -82,90 +63,13 @@ interface TripMapCanvasProps {
   onPhotoPinSelect?: (pin: PhotoPin) => void;
 }
 
-/**
- * 主題感應底圖（來源與理由見 ./basemaps）。
- * 圖磚連續載入失敗就換備援來源，別讓使用者對著空白或破圖的地圖。
- */
-function BasemapLayers({ isDark, onFail }: { isDark: boolean; onFail?: () => void }) {
-  const [tileErrors, setTileErrors] = useState(0);
-  const fallback = tileErrors >= TILE_ERROR_THRESHOLD;
-  const source = basemapFor(isDark, fallback);
-  const theme = isDark ? 'dark' : 'light';
-  // A burst of errors from a discarded source must not count against its successor.
-  const limit = TILE_ERROR_THRESHOLD * (fallback ? 2 : 1);
-  const eventHandlers: LeafletEventHandlerFnMap = {
-    tileerror: () => setTileErrors((n) => (n < limit ? n + 1 : n)),
-    load: ({ target }) => {
-      // A phone may need only four tiles. Once the entire layer has settled,
-      // don't leave an all-placeholder viewport below the error threshold.
-      const layer: GridLayer = target;
-      const tiles = layer.getContainer()?.querySelectorAll('img');
-      if (tiles?.length && Array.from(tiles).every((image) => image.src === TRANSPARENT_TILE)) {
-        setTileErrors((n) => Math.max(n, limit));
-      }
-    },
-  };
-  const unavailable = tileErrors >= 2 * TILE_ERROR_THRESHOLD;
-  useEffect(() => {
-    if (unavailable) onFail?.();
-  }, [unavailable, onFail]);
-  if (unavailable) return <LandLayer />;
-  return (
-    <>
-      <TileLayer
-        key={`base-${theme}-${fallback}`}
-        url={source.base}
-        attribution={source.attribution}
-        errorTileUrl={TRANSPARENT_TILE}
-        className={source.invert ? 'map-tiles-inverted' : undefined}
-        // 圖磚走 CORS 取得，回應才不是 opaque，SW 的 CacheFirst 才存得起來（離線可用）。
-        crossOrigin="anonymous"
-        eventHandlers={eventHandlers}
-      />
-      {source.reference && (
-        <TileLayer
-          key={`reference-${theme}-${fallback}`}
-          url={source.reference}
-          errorTileUrl={TRANSPARENT_TILE}
-          crossOrigin="anonymous"
-          zIndex={2}
-          eventHandlers={eventHandlers}
-        />
-      )}
-    </>
-  );
-}
-
 // Never give Leaflet a zero or negative drawing area during a sheet resize.
 function padding(map: LeafletMap, member: boolean): [number, number] {
   const { x, y } = map.getSize();
   return [Math.min(member && x <= 440 ? 76 : 38, x / 4), Math.min(52, y / 3)];
 }
 
-// Only make an exception to the atlas ceiling when focusing a pin can
-// actually separate it from a neighbour (e.g. a nearby review marker).
-function separationZoom(
-  map: LeafletMap,
-  places: MapPlace[],
-  key: string | undefined,
-  limit: number
-) {
-  const target = key && places.find((p) => p.key === key);
-  let zoom = 7;
-  if (!target) return zoom;
-  const origin = map.project([target.lat, target.lon], 7);
-  for (const point of places) {
-    if (point.key === key) continue;
-    const other = map.project([point.lat, point.lon], 7);
-    const gap = Math.max(Math.abs(origin.x - other.x), Math.abs(origin.y - other.y));
-    if (gap <= 0 || gap >= 48) continue;
-    const needed = 7 + Math.ceil(Math.log2(48 / gap));
-    if (needed <= limit) zoom = Math.max(zoom, needed);
-  }
-  return zoom;
-}
-
-function focusPlaces(map: LeafletMap, places: MapPlace[], keys: string[], focusZoom: number) {
+function focusPlaces(map: LeafletMap, places: MapPlace[], keys: string[]) {
   const targets = places.filter((p) => keys.includes(p.key));
   if (!targets.length) return;
   map.invalidateSize({ animate: false });
@@ -181,21 +85,18 @@ function focusPlaces(map: LeafletMap, places: MapPlace[], keys: string[], focusZ
     return;
   }
   const { lat, lon } = targets[0];
-  const zoom = Math.max(map.getZoom(), focusZoom);
-  map.flyTo([lat, lon], Math.min(map.getMaxZoom(), zoom), options);
+  map.flyTo([lat, lon], map.getMaxZoom(), options);
 }
 
 /** Initial framing, explicit reset and marker focus share one viewport. */
 function FitBounds({
   coords,
-  maxZoom,
   clear,
   singleTrip,
   places,
   selectedKeys,
 }: {
   singleTrip: boolean;
-  maxZoom: number;
   coords: [number, number][];
   places: MapPlace[];
   selectedKeys?: string[];
@@ -209,30 +110,6 @@ function FitBounds({
     if (button.current) DomEvent.disableClickPropagation(button.current);
   }, [enabled]);
   const map = useMap();
-  const focusZoom = separationZoom(
-    map,
-    places,
-    selectedKeys?.[0],
-    maxZoom === ATLAS_MAX_ZOOM ? 11 : maxZoom
-  );
-  const ceiling = Math.max(maxZoom, focusZoom);
-  // MapContainer options only apply on mount. Keep the current center and
-  // selection when switching maps, including when street tiles fail.
-  useLayoutEffect(() => {
-    const previous = map.getMaxZoom();
-    if (previous === ceiling) return;
-    const zoom = map.getZoom();
-    if (ceiling < previous) {
-      // Cancel a flyTo that could otherwise finish above the new ceiling.
-      map.setView(map.getCenter(), Math.min(zoom, ceiling), { animate: false });
-    }
-    map.setMaxZoom(ceiling);
-    // After focusing a city, open its streets directly. Keep a wider
-    // overview at its existing scale until the user chooses where to zoom.
-    if (ceiling === STREET_MAX_ZOOM && zoom >= 7) {
-      map.setZoom(12, { animate: false });
-    }
-  }, [map, ceiling]);
   // 以座標字串為依賴，避免每次 render 都重框。
   const key = coords
     .map((c) => c.join(','))
@@ -255,7 +132,7 @@ function FitBounds({
       else
         map.fitBounds(new LatLngBounds(coords), {
           padding: padding(map, enabled),
-          maxZoom: Math.min(singleTrip ? 10 : 6, maxZoom),
+          maxZoom: singleTrip ? ATLAS_MAX_ZOOM : 6,
           animate: false,
         });
     }
@@ -284,7 +161,7 @@ function FitBounds({
       observer?.disconnect();
     };
   }, [map, key, singleTrip, enabled]);
-  const focus = useEffectEvent((keys: string[]) => focusPlaces(map, places, keys, focusZoom));
+  const focus = useEffectEvent((keys: string[]) => focusPlaces(map, places, keys));
   useEffect(() => {
     if (selectedKeys?.length) focus(selectedKeys);
   }, [selectedKeys, key]);
@@ -475,8 +352,6 @@ export default function TripMapCanvas({
   hoveredPlace,
   onHoverPlace,
   onSelectPlaces,
-  detailed = false,
-  onDetailUnavailable,
   destinations = [],
   flightSegments = [],
   selectedFlightKey = null,
@@ -498,8 +373,6 @@ export default function TripMapCanvas({
   const isPhotos = mode === 'photos';
   const pins = places ?? groupMapPlaces([...destinations, ...heatPoints]);
   const isFlights = mode === 'flights';
-  const streets = detailed && (isPhotos || (!!onSelectPlaces && !isCountries && !isFlights));
-  const maxZoom = isPhotos ? 18 : streets ? STREET_MAX_ZOOM : onSelectPlaces ? ATLAS_MAX_ZOOM : 9;
   // 飛行模式的機場點（去重；tooltip / fit 視野用）。
   const flightAirports = (() => {
     if (!isFlights) return [];
@@ -545,7 +418,7 @@ export default function TripMapCanvas({
       center={[20, 0]}
       zoom={2}
       minZoom={0}
-      maxZoom={maxZoom}
+      maxZoom={isPhotos ? Math.floor(ATLAS_MAX_ZOOM) : ATLAS_MAX_ZOOM}
       // A queued Leaflet CSS zoom can finish after a reset, even after
       // stop(). Member selections use cancellable flyTo animations instead.
       zoomAnimation={isPhotos || !selectedKeys}
@@ -555,18 +428,11 @@ export default function TripMapCanvas({
         [85.05, 180],
       ]}
       scrollWheelZoom
-      className={
-        isPhotos ? 'travel-atlas h-full w-full' : 'travel-atlas atlas-regions h-full w-full'
-      }
+      className="travel-atlas atlas-regions h-full w-full"
     >
-      {streets ? (
-        <BasemapLayers key={String(isDark)} isDark={isDark} onFail={onDetailUnavailable} />
-      ) : (
-        <LandLayer />
-      )}
+      <LandLayer />
       <FitBounds
         coords={fitCoords}
-        maxZoom={maxZoom}
         clear={onSelectPlaces}
         singleTrip={singleTrip}
         places={pins}
@@ -600,6 +466,7 @@ export default function TripMapCanvas({
       )}
 
       {/* 相片釘點：縮圖卡片，近點聚合成同款卡片（radius 涵蓋卡片寬避免重疊），點擊開啟 gallery。 */}
+      {(isPhotos || isFlights) && <PlaceMarkers places={[]} reference />}
       {isPhotos && <PhotoPinsLayer pins={photoPins} onSelect={onPhotoPinSelect} />}
 
       {/* 飛行航線：預設保持低干擾，滑過或選取時才強調；往返已合併為單一路線。 */}
@@ -653,7 +520,6 @@ export default function TripMapCanvas({
       {!isFlights && !isPhotos && (!isHeat || !!onSelectPlaces) && (
         <PlaceMarkers
           places={pins}
-          detailed={streets}
           localities={localities}
           hovered={hoveredPlace}
           onHover={onHoverPlace}

@@ -2768,9 +2768,6 @@
     "revisited": "重遊 · 共 {count} 趟旅行",
     "unlinked": "未找到相關旅行，請重新整理。",
     "noCoordinates": "其中 {count} 趟還沒有地點",
-    "streetDetail": "街道詳圖",
-    "localMap": "回到簡圖",
-    "detailUnavailable": "無法載入街道，已回到簡圖。",
     "noCountries": "這個範圍沒有標示國家或地區的地點。",
     "openAlbum": "查看旅行相簿"
   },

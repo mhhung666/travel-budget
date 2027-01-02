@@ -68,6 +68,8 @@ function MapCenter({ names, visible }: { names: Intl.DisplayNames; visible: Set<
   return (
     <div
       className={visible.has(caption) ? 'sr-only' : 'atlas-breadcrumb'}
+      lang={locale === 'zh' ? 'zh-Hant-TW' : locale === 'jp' ? 'ja' : locale}
+      translate="no"
       role="status"
       aria-label={t('mapCenter')}
     >
@@ -79,11 +81,9 @@ function MapCenter({ names, visible }: { names: Intl.DisplayNames; visible: Set<
 export default function ReferenceLayer({
   pins,
   localities,
-  detailed,
 }: {
   pins: PlacePin[];
   localities: CanonicalPlace[];
-  detailed: boolean;
 }) {
   const map = useMap(),
     locale = useLocale();
@@ -105,10 +105,8 @@ export default function ReferenceLayer({
   const zoom = map.getZoom(),
     { x: width, y: height } = map.getSize(),
     bounds = map.getBounds();
-  // Street tiles supply their own boundaries and place labels. Keep the
-  // localized center caption, scale and interactive trip pins on both maps.
   const borders =
-    detailed || zoom < 4.5
+    zoom < 4.5
       ? []
       : regions.filter((region) => {
           const { west, east, north, south } = regionBounds(region);
@@ -117,18 +115,16 @@ export default function ReferenceLayer({
             [north, east],
           ]);
         });
-  const labels = detailed
-    ? []
-    : referenceLabels({
-        zoom,
-        width,
-        height,
-        locale,
-        names,
-        pins,
-        localities,
-        project: (p) => map.latLngToContainerPoint([p.lat, p.lon]),
-      });
+  const labels = referenceLabels({
+    zoom,
+    width,
+    height,
+    locale,
+    names,
+    pins,
+    localities,
+    project: (p) => map.latLngToContainerPoint([p.lat, p.lon]),
+  });
   const visible = new Set(labels.map((item) => item.name));
   for (const pin of pins) if (pin.side !== 'none') visible.add(pin.place.name);
   return (
