@@ -1,4 +1,5 @@
 import { airportPoint } from '../airports';
+import { haversineKm } from '../geo';
 import { regionalCities, otherCities } from './gazetteer';
 import { dayAreas, landmarks } from './landmarks';
 import { placeSearchKey } from './labels';
@@ -146,9 +147,6 @@ const airports: Record<string, [string, string, string, string, string, ...strin
     '名古屋中部国际机场',
     'Chubu Centrair International Airport',
     '中部国際空港',
-    '名古屋中部機場',
-    '中部機場',
-    '名古屋機場（NGO）',
   ],
   MFM: [
     'ne:1159149085',
@@ -233,6 +231,12 @@ export function pickedRoutePoint(point?: Location | null): RoutePoint | undefine
   const place = storedPlaceMetadata(point).place;
   if (!place) return;
   const { id, name, names, type, countryCode, city } = place;
+  // Draw one terminal for both a ticket and a verified pick. Keep the original
+  // coordinates and the administrative parent on the stored location itself.
+  if (type === 'airport' && id.startsWith('iata:')) {
+    const terminal = airport(id.slice(5));
+    if (terminal?.countryCode === countryCode) return terminal;
+  }
   return {
     id,
     name,
@@ -241,10 +245,7 @@ export function pickedRoutePoint(point?: Location | null): RoutePoint | undefine
     countryCode,
     lat: point.lat,
     lon: point.lon,
-    cityId:
-      id === taoyuan.district
-        ? taoyuan.city
-        : ((id.startsWith('iata:') ? airports[id.slice(5)]?.[0] : undefined) ?? city?.id),
+    cityId: id === taoyuan.district ? taoyuan.city : city?.id,
     approximate: type === 'city' || type === 'town' || type === 'admin1',
   };
 }
@@ -352,9 +353,31 @@ function buildDirectory() {
 let directory: ReturnType<typeof buildDirectory> | undefined;
 
 export function sameArea(a: RoutePoint, b: RoutePoint) {
-  if (a.id === b.id) return true;
   if (a.countryCode !== b.countryCode) return false;
-  return a.cityId === b.id || b.cityId === a.id || (!!a.cityId && a.cityId === b.cityId);
+  if (a.id === b.id) return true;
+  if (a.type === 'airport' && b.type === 'airport') {
+    // A city can serve multiple airports. A provider-only airport pin may
+    // refer to the terminal rather than the airfield's reference point.
+    if (a.id.startsWith('iata:') && b.id.startsWith('iata:')) return false;
+    return haversineKm([a.lat, a.lon], [b.lat, b.lon]) <= 2;
+  }
+  if (a.cityId === b.id || b.cityId === a.id || (a.cityId && a.cityId === b.cityId)) return true;
+  // A terminal can serve one city and be physically inside another (NGO).
+  const port = a.type === 'airport' ? a : b.type === 'airport' ? b : undefined;
+  if (port) {
+    const municipality = landmarks.find((l) => l.id === port.id)?.cityId;
+    const other = port === a ? b : a;
+    return !!municipality && (municipality === other.id || municipality === other.cityId);
+  }
+  // A provider pin at a station entrance can lack a city. Proximity is
+  // evidence for a connection only, never for merging the saved places.
+  return (
+    a.type === 'poi' &&
+    b.type === 'poi' &&
+    (!a.cityId || !b.cityId) &&
+    a.id.startsWith('station:') !== b.id.startsWith('station:') &&
+    haversineKm([a.lat, a.lon], [b.lat, b.lon]) <= 0.15
+  );
 }
 
 export function routeLookup(points: RoutePoint[]) {

@@ -3,6 +3,7 @@ import { itineraryRoute, type RouteDay } from '@/lib/places/itineraryRoute';
 import { catalogueLocation } from '@/lib/places/dayCatalogue';
 import { transportText } from '@/lib/places/transport';
 import { resolveLocation } from '@/lib/places/resolve';
+import { sameArea } from '@/lib/places/routePoints';
 
 const rail = (fromStation: string, toStation: string, time: string, trainNumber = 'G123') => ({
   type: 'ground_transport' as const,
@@ -39,6 +40,63 @@ const day = (
 const path = (days: RouteDay[]) => itineraryRoute(days).legs.map((l) => [l.from.name, l.to.name]);
 
 describe('activity routes', () => {
+  it('uses one NGO route node for localized ground picks, old OSM metadata, IATA and ticket names', () => {
+    const oldPick = {
+      name: 'Central Japan International Airport',
+      display_name: 'Central Japan International Airport, Tokoname',
+      country_code: 'JP',
+      lat: 34.86,
+      lon: 136.81,
+      picker: { kind: 'aerodrome', osm: 'way:123456' },
+    };
+    const original = resolveLocation({ ...oldPick, name: 'Terminal' })!;
+    expect(original.place?.id).toBe('osm:way:123456');
+    const omachi = catalogueLocation('jp:20212')!;
+    const route = itineraryRoute([
+      day(1, [
+        flight('TPE', 'NGO', '07:00'),
+        {
+          ...ride('', '10:00'),
+          fromLocation: { ...oldPick, place: original.place },
+          location: omachi,
+        },
+        ride('大町市 → 名古屋中部国际机场', '12:00'),
+        { type: 'flight', time: '18:00', title: 'Central Japan International Airport → TPE' },
+      ]),
+    ]);
+    expect(route.issues).toEqual([]);
+    expect(route.legs).toHaveLength(4);
+    const [out, drive, back, home] = route.legs;
+    expect(out.to).toMatchObject({ id: 'iata:NGO', name: '名古屋中部國際機場' });
+    expect([drive.from, back.to, home.from]).toEqual([out.to, out.to, out.to]);
+    expect(
+      itineraryRoute([day(1, [flight('TPE', 'NGO', '07:00')], catalogueLocation('jp:23216'))])
+        .issues
+    ).toEqual([]);
+  });
+  it('uses proximity only for compatible points lacking a shared directory identity', () => {
+    const [out, other] = itineraryRoute([
+      day(1, [flight('TPE', 'NGO', '07:00'), flight('NKM', 'TPE', '12:00')]),
+    ]).legs;
+    const nearby = {
+      ...out.to,
+      id: 'osm:way:1',
+      cityId: undefined,
+      lat: 34.861,
+      name: 'Airport terminal',
+    };
+    expect(sameArea(out.to, nearby)).toBe(true);
+    expect(sameArea(out.to, { ...nearby, countryCode: 'CN' })).toBe(false);
+    expect(sameArea(out.to, { ...nearby, lat: 35.26 })).toBe(false);
+    expect(sameArea(out.to, { ...nearby, type: 'poi' })).toBe(false);
+    expect(sameArea(out.to, other.from)).toBe(false);
+    expect(sameArea(out.to, { ...out.to, id: 'iata:NKM' })).toBe(false);
+    const [train] = itineraryRoute([day(1, [rail('信濃大町站', '白馬站', '09:00')])]).legs;
+    const entrance = { ...train.from, id: 'osm:node:1', cityId: undefined, lat: 36.5005 };
+    expect(sameArea(train.from, entrance)).toBe(true);
+    expect(sameArea(train.from, { ...entrance, lat: 36.51 })).toBe(false);
+    expect(sameArea(train.from, { ...entrance, cityId: train.to.cityId })).toBe(false);
+  });
   it.each([
     [
       '台中 桃園 香港 深圳 陽朔 廣州南 珠海 澳門 台中',

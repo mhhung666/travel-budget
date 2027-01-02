@@ -118,10 +118,7 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
   const explicit = origin && destination;
   const from = origin ?? start ?? fromText;
   const to = explicit ?? end ?? toText;
-  const clashes = (a?: RoutePoint, b?: RoutePoint) =>
-    a &&
-    b &&
-    (a.id.startsWith('iata:') && b.id.startsWith('iata:') ? a.id !== b.id : !sameArea(a, b));
+  const clashes = (a?: RoutePoint, b?: RoutePoint) => a && b && !sameArea(a, b);
   if (
     clashes(start, from) ||
     clashes(end, to) ||

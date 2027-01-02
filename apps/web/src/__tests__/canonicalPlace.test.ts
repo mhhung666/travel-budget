@@ -11,6 +11,22 @@ function point(name: string, lat: number, lon: number, country_code: string): Lo
   return { name, lat, lon, country_code, display_name: name };
 }
 describe('place identity at the write boundary', () => {
+  it.each([
+    'NGO',
+    '名古屋中部國際機場',
+    '名古屋中部国际机场',
+    'Central Japan International Airport',
+    '中部国際空港',
+  ])('identifies %s as Centrair only at the verified airport', (name) => {
+    expect(placeMetadata(point(name, 34.86, 136.81, 'JP')).place).toMatchObject({
+      id: 'iata:NGO',
+      originalName: name,
+      lat: 34.86,
+      parentId: 'jp:23216',
+    });
+    expect(placeMetadata(point(name, 35.256, 136.924, 'JP')).place).toBeUndefined();
+    expect(placeMetadata(point(name, 34.86, 136.81, 'TW')).place).toBeUndefined();
+  });
   it('shares an id across scripts and different picks without changing the chosen coordinates', () => {
     const a = placeMetadata(point('曼谷', 13.71, 100.5, 'TH')).place!;
     const b = placeMetadata({
