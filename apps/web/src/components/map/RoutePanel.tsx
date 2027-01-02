@@ -5,7 +5,7 @@ import { BusFront, Plane } from 'lucide-react';
 import type { ItineraryRoute, RouteLeg } from '@/lib/places/routeTypes';
 import { dayLabel } from './FootprintDetails';
 import { routePointName, serviceName } from './routeDisplay';
-import { RouteWarnings } from './RouteWarnings';
+import { MemberRouteWarnings } from './MemberRouteWarnings';
 
 function TimeLabel({ leg }: { leg: RouteLeg }) {
   const t = useTranslations('map');
@@ -26,6 +26,7 @@ function TimeLabel({ leg }: { leg: RouteLeg }) {
 }
 
 export function RoutePanel({
+  tripId,
   route,
   selection,
   onSelect,
@@ -34,6 +35,7 @@ export function RoutePanel({
   offline,
   retry,
 }: {
+  tripId: string;
   route?: ItineraryRoute;
   selection?: { id: string };
   onSelect: (id?: string) => void;
@@ -140,7 +142,7 @@ export function RoutePanel({
       {!legs.length && !stays.length && !issues.length && (
         <p role="status">{t(filtered ? 'routeNoMatches' : 'routeEmpty')}</p>
       )}
-      <RouteWarnings issues={issues} />
+      {!!issues.length && <MemberRouteWarnings issues={issues} tripId={tripId} offline={offline} />}
     </div>
   );
 }

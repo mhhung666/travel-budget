@@ -1,11 +1,44 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { TriangleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { placeLabel } from '@/lib/places/labels';
 import type { RouteIssue } from '@/lib/places/routeTypes';
 
-export function RouteWarnings({ issues }: { issues: RouteIssue[] }) {
+type IssueListProps = {
+  issues: RouteIssue[];
+  action?: (issue: RouteIssue, message: string) => ReactNode;
+};
+
+export function RouteIssueList({ issues, action }: IssueListProps) {
   const t = useTranslations('map');
   const locale = useLocale();
+  return (
+    <ul className={action ? 'divide-y divide-current/10' : 'space-y-1'}>
+      {issues.map((issue, index) => {
+        const { kind, day, fromDay, title, from, to } = issue;
+        const message = t(`routeIssue.${kind}`, {
+          day,
+          fromDay: fromDay ?? day,
+          title: title || '',
+          from: from ? placeLabel(from, locale) : '?',
+          to: to ? placeLabel(to, locale) : '?',
+        });
+        return (
+          <li
+            key={issue.fingerprint ?? index}
+            className={action ? 'flex flex-wrap items-center gap-x-2 py-1' : undefined}
+          >
+            <span className="min-w-0 flex-1 basis-36">{message}</span>
+            {action?.(issue, message)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function RouteWarnings({ issues, action }: IssueListProps) {
+  const t = useTranslations('map');
   if (!issues.length) return null;
   return (
     <div
@@ -16,19 +49,7 @@ export function RouteWarnings({ issues }: { issues: RouteIssue[] }) {
         <TriangleAlert className="size-4 shrink-0" aria-hidden />
         {t('routeWarnings')}
       </p>
-      <ul className="space-y-1">
-        {issues.map(({ kind, day, fromDay, title, from, to }, index) => (
-          <li key={index}>
-            {t(`routeIssue.${kind}`, {
-              day,
-              fromDay: fromDay ?? day,
-              title: title || '',
-              from: from ? placeLabel(from, locale) : '?',
-              to: to ? placeLabel(to, locale) : '?',
-            })}
-          </li>
-        ))}
-      </ul>
+      <RouteIssueList issues={issues} action={action} />
     </div>
   );
 }

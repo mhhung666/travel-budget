@@ -623,6 +623,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                 routePanel={
                   <RoutePanel
                     key={filters.tripId}
+                    tripId={filters.tripId}
                     route={dailyRoute}
                     selection={selectedLeg}
                     onSelect={selectLeg}

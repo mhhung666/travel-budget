@@ -711,13 +711,26 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     const map = page.locator('.leaflet-container');
     for (const title of ['廣西壯族自治區', '廣東省', '香港', '澳門'])
       await map.getByText(title, { exact: true }).waitFor();
-    await list.getByText(/第 5 天 陽朔縣 → 第 6 天 氹仔，待補交通活動/).waitFor();
+    const gap = /第 5 天 陽朔縣 → 第 6 天 氹仔，待補交通活動/;
+    const ignore = list.getByRole('button', { name: /不需補.*陽朔縣.*氹仔/ });
+    await list.getByText(gap).waitFor();
+    await ignore.tap();
+    const dismissed = list.getByText('已略過 1 筆');
+    await dismissed.waitFor();
+    assert.equal(await ignore.count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await trip.selectOption({ label: '2026 · 泰國自由行' });
     await list.getByText('第 4 天 · 素萬那普國際機場 (BKK)', { exact: true }).waitFor();
     await list.getByText('停留順序', { exact: true }).waitFor();
     await list.getByText(/第 4 天的「素萬那普國際機場」不適合作為每日地區/).waitFor();
     assert.equal(await page.locator('path.atlas-day-route').count(), 0);
     await checkAccessibility(page, 'Mobile daily route', '#map-list');
+    await trip.selectOption({ label: '2026 · 華南之旅' });
+    await dismissed.tap();
+    await list.getByRole('button', { name: /恢復提示.*陽朔縣.*氹仔/ }).tap();
+    await ignore.waitFor();
+    await dismissed.waitFor({ state: 'detached' });
+    pass('A member can dismiss, review and restore a single missing connection on a narrow map');
     await button('地圖圖層').tap();
     await menu(/城市熱點圖/).tap();
     await list.getByText(/熱力只計/).waitFor();
