@@ -1,9 +1,9 @@
 import type { LeanActivity, LeanDay } from '../itineraryRead';
 import { isLegType, primaryArea, legParts, ticketEnds } from './transport';
-import type { PlaceRef } from '@/types/common/location';
+import type { Location, PlaceRef } from '@/types/common/location';
 import { sortActivities } from '../itineraryActivities';
 import { pickedRoutePoint, routeLookup, sameArea } from './routePoints';
-import type { ItineraryRoute, RouteLeg, RoutePoint, RouteIssue } from './routeTypes';
+import type { ItineraryRoute, RouteLeg, RoutePoint, RouteIssue, RouteStay } from './routeTypes';
 
 // Shared read allowlist for the member map and admin proposal checks.
 export const routeTicketFields = [
@@ -38,10 +38,12 @@ type Movement = Pick<
   | 'time'
   | 'endTime'
   | 'endDayOffset'
->;
+> &
+  Partial<Pick<LeanActivity, '_id' | 'revision'>>;
 export type RouteDay = Pick<LeanDay, 'dayNumber' | 'location'> & {
   activities?: readonly Movement[];
 };
+type Report = (issue: RouteIssue, ...sources: (Movement | Location | RoutePoint)[]) => void;
 const label = ({ name, names }: PlaceRef) => ({ name, names });
 
 export function transportMode(a: Movement) {
@@ -133,23 +135,29 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
   return { from, to };
 }
 
-function connections(result: ItineraryRoute) {
-  const { issues, stays, legs } = result;
-  const gap = (fromDay: number, day: number, from: RoutePoint, to: RoutePoint) => {
+function connections(result: ItineraryRoute, activities: Map<RouteLeg, Movement>, report: Report) {
+  const { stays, legs } = result;
+  const arrivalDay = (l: RouteLeg) => l.day + (l.endDayOffset ?? 0);
+  const gap = (before: RouteStay | RouteLeg, after: RouteStay | RouteLeg) => {
+    const from = 'point' in before ? before.point : before.to;
+    const to = 'point' in after ? after.point : after.from;
+    const fromDay = 'point' in before ? before.day : arrivalDay(before);
     if (!sameArea(from, to))
-      issues.push({ kind: 'missing', fromDay, day, from: label(from), to: label(to) });
+      report(
+        { kind: 'missing', fromDay, day: after.day, from: label(from), to: label(to) },
+        'point' in before ? from : activities.get(before)!,
+        'point' in after ? to : activities.get(after)!
+      );
   };
   const arrivals = new Map<number, RouteLeg>();
-
   const departures = new Map<number, RouteLeg>();
-  const arrivalDay = (l: RouteLeg) => l.day + (l.endDayOffset ?? 0);
   for (const [index, leg] of legs.entries()) {
     const prev = legs[index - 1];
     const day = arrivalDay(leg);
     if (!departures.has(leg.day)) departures.set(leg.day, leg);
     if (!(leg.endDayOffset == null && leg.time && leg.endTime && leg.time > leg.endTime))
       arrivals.set(day, leg);
-    if (prev && arrivalDay(prev) === leg.day) gap(leg.day, leg.day, prev.to, leg.from);
+    if (prev && arrivalDay(prev) === leg.day) gap(prev, leg);
   }
   let cursor = 0,
     throughDay = 0;
@@ -166,26 +174,35 @@ function connections(result: ItineraryRoute) {
         arrival.to.countryCode !== point.countryCode) &&
       !sameArea(arrival.to, point)
     )
-      issues.push({
-        kind: 'arrival',
-        day,
-        from: label(arrival.to),
-        to: label(point),
-        title: arrival.title,
-      });
+      report(
+        {
+          kind: 'arrival',
+          day,
+          from: label(arrival.to),
+          to: label(point),
+          title: arrival.title,
+        },
+        activities.get(arrival)!,
+        point
+      );
     if (!previous || previous.day + 1 !== day) continue;
     while (cursor < legs.length && legs[cursor].day < day)
       throughDay = Math.max(throughDay, arrivalDay(legs[cursor++]));
     if (day <= throughDay) continue;
-    if (departure) gap(previous.day, day, previous.point, departure.from);
-    else if (!arrival) gap(previous.day, day, previous.point, point);
+    if (departure) gap(previous, departure);
+    else if (!arrival) gap(previous, stay);
   }
 }
 
 /** Only transport activities may create edges. Stays and warnings cannot
  * create flights, count visits, or supply a missing end of a journey. */
-export function itineraryRoute(input: readonly RouteDay[]): ItineraryRoute {
+export function itineraryRoute(input: readonly RouteDay[], onIssue?: Report): ItineraryRoute {
   const result: ItineraryRoute = { legs: [], stays: [], issues: [], hasTransport: false };
+  const sources = new Map<RouteLeg, Movement>();
+  const report: Report = (issue, ...evidence) => {
+    onIssue?.(issue, ...evidence);
+    result.issues.push(issue);
+  };
   const days = [...input].sort((a, b) => a.dayNumber - b.dayNumber);
   const points: RoutePoint[] = [];
   for (const { dayNumber: day, location, activities } of days) {
@@ -195,11 +212,14 @@ export function itineraryRoute(input: readonly RouteDay[]): ItineraryRoute {
       result.stays.push({ day, point });
     }
     if (location && !primaryArea(point))
-      result.issues.push({
-        kind: 'area',
-        day,
-        from: point ? label(point) : { name: location.name, names: {} },
-      });
+      report(
+        {
+          kind: 'area',
+          day,
+          from: point ? label(point) : { name: location.name, names: {} },
+        },
+        location
+      );
     for (const a of activities ?? []) {
       if (!transportMode(a)) continue;
       const pick = pickedRoutePoint(a.location);
@@ -223,19 +243,21 @@ export function itineraryRoute(input: readonly RouteDay[]): ItineraryRoute {
       result.hasTransport = true;
       const title = a.title;
       if (times.endDayOffset == null && times.time && times.endTime && times.endTime < times.time)
-        result.issues.push({ kind: 'offset', day, title });
+        report({ kind: 'offset', day, title }, a);
       const movement = resolveMovement(a, mode, find);
       if (movement.kind) {
         const issue: RouteIssue = { kind: movement.kind, day, title };
         if (movement.from) issue.from = label(movement.from);
         if (movement.to) issue.to = label(movement.to);
-        result.issues.push(issue);
+        report(issue, a);
       } else {
-        result.legs.push({ id: day + '-' + index, day, title, mode, ...times, ...movement });
+        const leg = { id: day + '-' + index, day, title, mode, ...times, ...movement };
+        sources.set(leg, a);
+        result.legs.push(leg);
       }
     }
   }
-  connections(result);
+  connections(result, sources, report);
   result.issues.sort((a, b) => a.day - b.day);
   return result;
 }

@@ -39,6 +39,8 @@ const TripMemberSchema = new Schema(
     archivedAt: { type: Date, default: null },
     // 個人預算：只由本人讀寫；DTO 僅輸出 viewer 自己這筆，公開 API 永不輸出。
     budget: { type: BudgetSchema, default: null },
+    // Private, optional map preference. Never part of trip or member DTOs.
+    ignoredRouteIssues: { type: [String], default: undefined, select: false },
   },
   { _id: false }
 );

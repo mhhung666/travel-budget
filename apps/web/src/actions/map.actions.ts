@@ -1,6 +1,6 @@
 'use server';
 
-import type { Types } from 'mongoose';
+import mongoose, { type Types } from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
 import { Trip, ItineraryDay, Photo } from '@/models';
 import { withLedgerAuth as withAuth } from './withAuth';
@@ -9,8 +9,12 @@ import { locationForViewer } from '@/lib/places/project';
 import { locationCountry } from '@/lib/places/labels';
 import type { Location, LocalizedNames, TripPhoto } from '@/types';
 import { getTripMembership } from '@/lib/permissions';
-import { tripIdOrCodeSchema } from '@/lib/validation';
-import { itineraryRoute, routeTicketFields, type RouteDay } from '@/lib/places/itineraryRoute';
+import {
+  tripIdOrCodeSchema,
+  routeIssuePreferenceSchema,
+  type RouteIssuePreference,
+} from '@/lib/validation';
+import { readMemberRoute, saveRouteIssuePreference } from '@/lib/places/memberRoute';
 import type { ItineraryRoute } from '@/lib/places/routeTypes';
 import { mapInYear } from '@/lib/mapYears';
 import { readVisitedPlaces, type VisitedPlace } from '@/lib/memberFootprints';
@@ -37,25 +41,33 @@ export const getVisitedPlaces = withAuth(
 // overview, public snapshots and native footprint DTO never contain them.
 export const getTripRoute = withAuth(
   async (session, tripIdOrCode: string): Promise<ActionResult<ItineraryRoute>> => {
-    try {
-      if (!tripIdOrCodeSchema.safeParse(tripIdOrCode).success)
-        return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
-      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+    const membership = await getTripMembership(
+      session.userId,
+      tripIdOrCodeSchema.parse(tripIdOrCode),
+      {
         validateChildren: false,
         excludeDeleting: true,
-      });
-      if (!membership) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
-      const days = await ItineraryDay.find({ trip: membership.tripId })
-        .select(
-          'dayNumber location activities.type activities.title activities.time activities.endTime activities.endDayOffset activities.locationName activities.fromLocation activities.location ' +
-            routeTicketFields.join(' ')
-        )
-        .lean<RouteDay[]>();
-      return { success: true, data: itineraryRoute(days) };
-    } catch (error) {
-      logger.error('Get trip route error', error);
-      return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
-    }
+      }
+    );
+    if (!membership) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
+    const data = await readMemberRoute(mongoose.connection.db!, session.userId, membership.tripId);
+    return { success: true, data };
+  }
+);
+
+export const setRouteIssueIgnored = withAuth(
+  async (session, input: RouteIssuePreference): Promise<ActionResult<ItineraryRoute>> => {
+    const preference = routeIssuePreferenceSchema.parse(input);
+    const membership = await getTripMembership(session.userId, preference.tripId, {
+      validateChildren: false,
+      excludeDeleting: true,
+    });
+    if (!membership) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
+    const data = await saveRouteIssuePreference(mongoose.connection.db!, session.userId, {
+      ...preference,
+      tripId: membership.tripId,
+    });
+    return { success: true, data };
   }
 );
 

@@ -29,6 +29,9 @@ export type RouteIssue = {
   title?: string;
   from?: Pick<PlaceRef, 'name' | 'names'>;
   to?: Pick<PlaceRef, 'name' | 'names'>;
+  /** Only the member map supplies personal dismissal controls. */
+  fingerprint?: string;
+  ignored?: boolean;
 };
 export type ItineraryRoute = {
   legs: RouteLeg[];

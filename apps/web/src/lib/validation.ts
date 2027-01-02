@@ -715,6 +715,13 @@ export const tripIdOrCodeSchema = z
   .string()
   .regex(/^([0-9a-fA-F]{24}|[a-z0-9]{6,10})$/, '無效的旅程識別碼');
 
+export const routeIssuePreferenceSchema = z.strictObject({
+  tripId: tripIdOrCodeSchema,
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  ignored: z.boolean(),
+});
+export type RouteIssuePreference = z.infer<typeof routeIssuePreferenceSchema>;
+
 export const confirmMapPlacesSchema = z.strictObject({
   tripId: tripIdOrCodeSchema,
   selections: z

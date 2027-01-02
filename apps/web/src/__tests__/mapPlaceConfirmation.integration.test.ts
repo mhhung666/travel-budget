@@ -2,7 +2,8 @@
 import mongoose, { Types } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest';
-import { getTripRoute } from '@/actions/map.actions';
+import { getTripRoute, setRouteIssueIgnored } from '@/actions/map.actions';
+import { readMemberRoute, saveRouteIssuePreference } from '@/lib/places/memberRoute';
 import { confirmMapPlaces } from '@/actions/mapPlace.actions';
 import { readVisitedPlaces } from '@/lib/memberFootprints';
 import { confirmTripPlaces } from '@/lib/places/confirm';
@@ -151,6 +152,123 @@ describe.skipIf(!uri || !optIn)('member map confirmation', () => {
       .collection('trips')
       .updateOne({ _id: trip }, { $set: { members: [] } });
     expect(await getTripRoute(tripId)).toMatchObject({ success: false, code: 'NOT_FOUND' });
+  });
+
+  it('dismisses just one warning for the current member, rechecks it on changes and restores it', async () => {
+    const other = new Types.ObjectId();
+    await db()
+      .collection('trips')
+      .updateOne(
+        { _id: trip },
+        {
+          $set: {
+            members: [
+              { user: other, role: 'admin' },
+              { user, role: 'member' },
+            ],
+          },
+        }
+      );
+    const activities = [1, 2].map(() => ({
+      _id: new Types.ObjectId(),
+      revision: 1,
+      type: 'ground_transport',
+      title: '還車',
+      note: 'PRIVATE',
+    }));
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: day }, { $set: { location: null, activities } });
+    const original = await readDay();
+    const issues = async () => {
+      const result = await getTripRoute('maptests');
+      if (!result.success) throw new Error(result.code);
+      return result.data.issues;
+    };
+    const [first, second] = await issues();
+    expect(first.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(first.fingerprint).not.toBe(second.fingerprint);
+    const preference = { tripId, fingerprint: first.fingerprint!, ignored: true };
+    expect(await setRouteIssueIgnored({ ...preference, fingerprint: 'anything' })).toMatchObject({
+      success: false,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(await setRouteIssueIgnored({ ...preference, tripId: 'maptests' })).toMatchObject({
+      success: true,
+    });
+    expect(await setRouteIssueIgnored(preference)).toMatchObject({ success: true });
+    expect(await issues()).toEqual([{ ...first, ignored: true }, second]);
+    expect((await readTrip())?.members[1].ignoredRouteIssues).toEqual([first.fingerprint]);
+    expect(await readDay()).toEqual(original);
+    const otherRoute = await readMemberRoute(db(), String(other), tripId);
+    expect(otherRoute.issues.every((i) => i.ignored === false)).toBe(true);
+    expect(JSON.stringify(otherRoute)).not.toContain(first.fingerprint);
+    expect(JSON.stringify(await issues())).not.toContain('PRIVATE');
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: day }, { $inc: { 'activities.1.revision': 1 } });
+    expect((await issues())[0]).toEqual({ ...first, ignored: true });
+    expect(await setRouteIssueIgnored({ ...preference, ignored: false })).toMatchObject({
+      success: true,
+    });
+    expect((await issues())[0]).toEqual(first);
+    expect((await readTrip())?.members[1]).not.toHaveProperty('ignoredRouteIssues');
+    await setRouteIssueIgnored(preference);
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: day }, { $inc: { 'activities.0.revision': 1 } });
+    const updated = await issues();
+    expect(updated[0].ignored).toBe(false);
+    expect(updated[0].fingerprint).not.toBe(first.fingerprint);
+    expect(await setRouteIssueIgnored(preference)).toMatchObject({
+      success: false,
+      code: 'CONFLICT',
+    });
+    const current = { ...preference, fingerprint: updated[0].fingerprint! };
+    await setRouteIssueIgnored(current);
+    expect((await readTrip())?.members[1].ignoredRouteIssues).toEqual([current.fingerprint]);
+    await db()
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { members: [] } });
+    expect(await setRouteIssueIgnored(current)).toMatchObject({
+      success: false,
+      code: 'NOT_FOUND',
+    });
+    await expect(saveRouteIssuePreference(db(), actor, current)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+  });
+
+  it('keeps concurrent dismissals independent and revives a gap when either adjacent leg changes', async () => {
+    const activities = ['TPE → HKG', 'NGO → TPE', 'HKG → NGO'].map((locationName, index) => ({
+      _id: new Types.ObjectId(),
+      revision: 1,
+      title: 'Flight',
+      type: 'flight',
+      locationName,
+      time: 10 + index + ':00',
+    }));
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: day }, { $set: { location: null, activities } });
+    const route = () => readMemberRoute(db(), actor, tripId);
+    const { issues } = await route();
+    expect(issues.map((i) => i.kind)).toEqual(['missing', 'missing']);
+    const results = await Promise.all(
+      issues.map(({ fingerprint }) =>
+        setRouteIssueIgnored({ tripId, fingerprint: fingerprint!, ignored: true })
+      )
+    );
+    expect(results.every((r) => r.success)).toBe(true);
+    expect((await route()).issues.map((i) => i.ignored)).toEqual([true, true]);
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: day }, { $inc: { 'activities.0.revision': 1 } });
+    expect((await route()).issues.map((i) => i.ignored)).toEqual([false, true]);
+    await db()
+      .collection('itinerarydays')
+      .updateOne({ _id: day }, { $inc: { 'activities.1.revision': 1 } });
+    expect((await route()).issues.map((i) => i.ignored)).toEqual([false, false]);
   });
 
   it('uses same-day flight evidence at the hub and returns only a passage label per pick', async () => {

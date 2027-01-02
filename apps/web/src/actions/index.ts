@@ -159,6 +159,7 @@ export {
 export { confirmMapPlaces } from './mapPlace.actions';
 export {
   getTripRoute,
+  setRouteIssueIgnored,
   getVisitedPlaces,
   getMapPhotos,
   type VisitedPlace,
