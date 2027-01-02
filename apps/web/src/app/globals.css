@@ -405,10 +405,9 @@
   /* Keep the longest word of each English label intact, including the active tab. */
   @container app-tabs (max-width: 17rem) {
     .app-tabs:lang(en) > .grid {
-      grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, 1.6fr) minmax(
-          min-content,
-          1fr
-        ) minmax(44px, 1fr);
+      grid-template-columns:
+        repeat(2, minmax(min-content, 1fr)) minmax(min-content, 1.6fr) minmax(min-content, 1fr)
+        minmax(44px, 1fr);
       overflow-wrap: normal;
     }
   }

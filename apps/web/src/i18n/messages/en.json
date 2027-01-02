@@ -119,7 +119,7 @@
       "assistantTitle": "Review assistant drafts and actions",
       "assistant": "Check the trip, dates, people and amounts before approving a draft. If you enable direct MCP actions, the assistant can add, edit or delete data within the permissions you selected without asking each time. Review the activity log and adjust permissions on the web.",
       "friendsTitle": "Friends and trip members",
-      "friends": "Open Friends from your profile menu. Search for the full @username, or share your friend link or QR code. After signing in, the person who opens it can send you a request. Open the notification or go to Requests received to accept, decline or block requests."
+      "friends": "After signing in, select Friends in the main navigation. On a phone, it’s in the bottom bar. Search for the full @username, or share your friend link or QR code. The recipient can sign in to send you a request. Open the notification or go to Requests received to accept, decline or block requests."
     }
   },
   "home": {
