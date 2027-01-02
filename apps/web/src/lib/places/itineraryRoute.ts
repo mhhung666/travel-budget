@@ -141,13 +141,37 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
   return { from, to };
 }
 
+// Two airports serving a confirmed city count as a return to that city,
+// but for a transfer they still need a separate ground leg.
+function returnedTo(point: RoutePoint, origin: RoutePoint) {
+  return (
+    sameArea(point, origin) ||
+    (point.type === 'airport' &&
+      origin.type === 'airport' &&
+      point.countryCode === origin.countryCode &&
+      !!point.cityId &&
+      point.cityId === origin.cityId)
+  );
+}
+
+function hasArrivalActivity(leg: RouteLeg, activities?: readonly Movement[]) {
+  return activities?.some((activity) => {
+    if (isLegType(activity.type) || activity.type === 'transport') return false;
+    if (leg.endTime && activity.time && activity.time < leg.endTime) return false;
+    const point = pickedRoutePoint(activity.location);
+    return point && sameArea(point, leg.to);
+  });
+}
+
 function connections(
   result: ItineraryRoute,
   activities: Map<RouteLeg, Movement>,
+  days: readonly RouteDay[],
   report: Report,
   finalDay?: number
 ) {
   const { stays, legs } = result;
+  const byDay = new Map(days.map((day) => [day.dayNumber, day.activities]));
   const arrivalDay = (l: RouteLeg) => l.day + (l.endDayOffset ?? 0);
   const gap = (before: RouteStay | RouteLeg, after: RouteStay | RouteLeg) => {
     const from = 'point' in before ? before.point : before.to;
@@ -171,8 +195,8 @@ function connections(
     leg === legs.at(-1) &&
     origin.day === 1 &&
     leg !== origin &&
-    (sameArea(leg.to, origin.from) ||
-      (outbound && leg !== outbound && sameArea(leg.to, outbound.from)));
+    (returnedTo(leg.to, origin.from) ||
+      (outbound && leg !== outbound && returnedTo(leg.to, outbound.from)));
   for (const [index, leg] of legs.entries()) {
     const prev = legs[index - 1];
     const day = arrivalDay(leg);
@@ -202,7 +226,10 @@ function connections(
       (arrival.to.type !== 'airport' ||
         arrival.to.cityId ||
         arrival.to.countryCode !== point.countryCode) &&
-      !sameArea(arrival.to, point)
+      !sameArea(arrival.to, point) &&
+      // A confirmed stop after a night flight can precede a different
+      // overnight city. It explains the arrival, never an extra route leg.
+      !(arrival.day !== day && hasArrivalActivity(arrival, byDay.get(day)))
     )
       report(
         {
@@ -296,7 +323,7 @@ export function itineraryRoute(
     end = toDateOnly(options.endDate);
   if (start) result.startDate = start;
   const finalDay = start && end && end >= start ? dayNumberForDate(start, end) : undefined;
-  connections(result, sources, report, finalDay);
+  connections(result, sources, days, report, finalDay);
   result.issues.sort((a, b) => a.day - b.day);
   return result;
 }

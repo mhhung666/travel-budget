@@ -6,6 +6,7 @@ import { getTripRoute, setRouteIssueIgnored } from '@/actions/map.actions';
 import { readMemberRoute, saveRouteIssuePreference } from '@/lib/places/memberRoute';
 import { confirmMapPlaces } from '@/actions/mapPlace.actions';
 import { readVisitedPlaces } from '@/lib/memberFootprints';
+import { catalogueLocation } from '@/lib/places/dayCatalogue';
 import { confirmTripPlaces } from '@/lib/places/confirm';
 import { locationForViewer } from '@/lib/places/project';
 import { resolveLocation } from '@/lib/places/resolve';
@@ -152,6 +153,52 @@ describe.skipIf(!uri || !optIn)('member map confirmation', () => {
       .collection('trips')
       .updateOne({ _id: trip }, { $set: { members: [] } });
     expect(await getTripRoute(tripId)).toMatchObject({ success: false, code: 'NOT_FOUND' });
+  });
+
+  it('checks the arrival city against a private stop without disclosing it or drawing a transfer', async () => {
+    const days = db().collection('itinerarydays');
+    await days.updateOne(
+      { _id: day },
+      {
+        $set: {
+          location: null,
+          activities: [
+            {
+              type: 'flight',
+              title: 'Night flight',
+              locationName: 'TPE → NGO',
+              time: '23:30',
+              endTime: '02:30',
+              endDayOffset: 1,
+            },
+          ],
+        },
+      }
+    );
+    const { insertedId } = await days.insertOne({
+      trip,
+      dayNumber: 2,
+      location: catalogueLocation('jp:20212'),
+      activities: [
+        {
+          type: 'food',
+          title: 'PRIVATE',
+          time: '08:00',
+          location: catalogueLocation('jp:23216'),
+        },
+      ],
+    });
+    const route = await getTripRoute(tripId);
+    expect(route).toMatchObject({
+      success: true,
+      data: { issues: [], legs: [{ title: 'Night flight' }], stays: [{ day: 2 }] },
+    });
+    expect(JSON.stringify(route)).not.toMatch(/PRIVATE|08:00|jp:23216|常滑市/);
+    await days.updateOne({ _id: insertedId }, { $unset: { 'activities.0.location': '' } });
+    expect(await getTripRoute(tripId)).toMatchObject({
+      success: true,
+      data: { issues: [{ day: 2, kind: 'arrival' }] },
+    });
   });
 
   it('dismisses just one warning for the current member, rechecks it on changes and restores it', async () => {

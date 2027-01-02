@@ -260,6 +260,40 @@ describe('activity routes', () => {
       ).issues
     ).toMatchObject([{ kind: 'arrival', day: 3 }]);
   });
+  it('recognizes a return to the departure city through another airport without merging transfers', () => {
+    const out = flight('BKK', 'NGO', '10:00');
+    const back = flight('NGO', 'DMK', '15:00');
+    const route = itineraryRoute([day(1, [out], nagoya), day(2, [back], nagoya)], {
+      startDate: '2026-02-01',
+      endDate: '2026-02-02',
+    });
+    expect(route.issues).toEqual([]);
+    expect(itineraryRoute([day(1, [back, { ...out, time: '22:00' }])]).issues).toMatchObject([
+      { kind: 'missing', from: { name: 'Bangkok' }, to: { name: '素萬那普國際機場' } },
+    ]);
+  });
+  it('checks an overnight arrival against verified activities on the arrival day only', () => {
+    const night = { ...flight('TPE', 'NGO', '23:30'), endTime: '02:30', endDayOffset: 1 };
+    const breakfast = { title: '早餐', type: 'food' as const, location: nagoya, time: '08:00' };
+    const omachi = catalogueLocation('jp:20212')!;
+    const arrive = (activity: typeof breakfast | undefined) =>
+      itineraryRoute([
+        day(1, [breakfast, night]),
+        day(2, activity ? [activity] : [], omachi),
+        day(3, [], omachi),
+      ]);
+    const route = arrive(breakfast);
+    expect(route.issues).toEqual([]);
+    expect(route.legs).toHaveLength(1);
+    expect(route.stays.map((stay) => stay.point.name)).toEqual(['大町市', '大町市']);
+    for (const activity of [
+      undefined,
+      { ...breakfast, time: '01:00' },
+      { ...breakfast, location: bkk },
+    ]) {
+      expect(arrive(activity).issues).toMatchObject([{ kind: 'arrival', day: 2 }]);
+    }
+  });
   it('does not expect a night transfer to stay at the hub or flag the departure area on arrival day', () => {
     const trip = [
       day(
