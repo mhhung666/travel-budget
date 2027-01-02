@@ -64,7 +64,10 @@ export function findItineraryPlaces(
   include(savedPlace(destination));
   for (const day of calendar) {
     include(savedPlace(day.location));
-    for (const a of day.activities ?? []) include(savedPlace(a.location));
+    for (const a of day.activities ?? []) {
+      include(savedPlace(a.fromLocation));
+      include(savedPlace(a.location));
+    }
   }
   // A full area name or alias should not be crowded out by eight activities
   // containing it. Keep the existing trip pick ahead of its catalogue alias.
@@ -90,7 +93,11 @@ export function tripPlaceLookup(calendar: CalendarLocation[], destination?: Loca
   add(destination);
   const sorted = [...calendar].sort((a, b) => a.dayNumber - b.dayNumber);
   for (const day of sorted) add(day.location);
-  for (const day of sorted) for (const activity of day.activities ?? []) add(activity.location);
+  for (const day of sorted)
+    for (const activity of day.activities ?? []) {
+      add(activity.fromLocation);
+      add(activity.location);
+    }
   return (id: string) => places.get(id) ?? catalogueLocation(id);
 }
 

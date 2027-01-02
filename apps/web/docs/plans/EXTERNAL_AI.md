@@ -369,6 +369,12 @@ P16 平台專屬附件匯入已移除。Muse 採用「帶外簽名 PUT（Presign
 
 更新時省略 `place` 和 `locationName` 就保留原地點，傳 `place: null` 清除圖釘及文字。純文字 `locationName` 會取代原定位，兩欄不可同傳。活動選點 ID 和[每日地區](#每日地區)的 `edits[].place` ID 不可混用，也不能自行填座標。
 
+### 交通活動的起訖
+
+- 每段航班、火車或接駁各建一筆 `flight` 或 `ground_transport`，保留轉機與換車。依當地出發日建立，`endDayOffset` 按當地抵達日填寫，跨夜不能只比較兩端時鐘。
+- 追加、批次追加及進階編輯都以 `fromPlace: {id}` 表示出發地，`place: {id}` 表示抵達地。兩端各使用一個不同的 `pick_` 選點，逐一核對同團、同連線及分店確認。只有使用者明確要求時才可逐次搜尋。無法選點就用 `locationName` 填寫「TPE → HKG」或「陽朔站 → 廣州南站」。[單趟路線](../../../../docs/design/TRAVEL_MAP.md#單趟路線)只連接可辨識的起訖。
+- `get_itinerary` 的活動只回傳選點識別碼與名稱，不能當作搜尋憑證。省略兩端會保留原選點，改成地點文字、單一地點或清除定位時會移除舊起點。編輯為非交通類型也會移除起點。審核可核對兩地名稱、城市與地址。
+
 ### 每日地區
 
 `day.place` 沿用三個行程工具。重新取得 `tools/list`，在 `get_itinerary` 的 [`outputSchema`](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#output-schema) 查看 `days[].place`，在 `propose_itinerary_edits` 和 `edit_itinerary` 的 `inputSchema` 查看 `edits[].place`。工具總數不變，工具可見性仍取決於該連線的授權。

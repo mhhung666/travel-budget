@@ -141,6 +141,7 @@ export function BatchReview({
                   field('title' + suffix, trip('activities.title'), item.title, 200, true)}
                 {item.place !== undefined && (
                   <ActivityPlaceReview
+                    origin={item.fromPlace ? (places[item.fromPlace.id] ?? null) : undefined}
                     point={item.place ? places[item.place.id] : null}
                     previous={
                       item.kind === 'update'

@@ -74,6 +74,11 @@ it('advertises the same six travel modes and eight selectable types for every it
     expect(description).toContain('travelTime');
     expect(description).toContain('search_itinerary_places');
     expect(description).toContain('itinerary:places:write');
+    expect(contract).toContain('"fromPlace"');
+    expect(description).toContain('fromPlace:{id}');
+    expect(description).toContain('ONE activity per leg');
+    expect(description).toContain('endDayOffset');
+    expect(description).toContain('locationName');
     expect(contract).toContain('"branchConfirmed"');
     expect(contract).toContain('pick_');
     expect(contract).not.toMatch(/"lat"|"lon"|"picker"|"display_name"/);
@@ -198,6 +203,8 @@ it('publishes day.place read, set, clear and preserve on the existing itinerary 
   for (const name of ['propose_itinerary_edits', 'edit_itinerary']) {
     const edit = find(name);
     expect(edit.description.slice(0, 150)).toContain('day.place');
+    expect(edit.description).toContain('overnight city');
+    expect(edit.description).toContain('transfer-only days');
     expect(edit.inputSchema.properties).toMatchObject({
       edits: {
         items: {

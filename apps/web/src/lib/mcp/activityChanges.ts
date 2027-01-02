@@ -74,6 +74,7 @@ export type ItineraryUndoActivity = {
     type?: LeanActivity['type'];
     locationName?: string;
     location?: LeanActivity['location'];
+    fromLocation?: LeanActivity['fromLocation'];
     note?: string;
     travelTime?: TravelTime | null;
     time?: string | null;
@@ -332,7 +333,7 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
         before: null,
         after: null,
       });
-    if (source.location && !after.location)
+    if ((source.location && !after.location) || (source.fromLocation && !after.fromLocation))
       changes.push({
         field: 'pinRemoved',
         summaryOnly: true,
@@ -371,6 +372,12 @@ export function batchChanges(day: PlannedDay, allowUndo = false) {
       previous.locationName = source.locationName ?? '';
       previous.location = source.location ?? null;
     }
+    if (
+      item.locationName !== undefined ||
+      item.place !== undefined ||
+      (item.type !== undefined && source.fromLocation)
+    )
+      previous.fromLocation = source.fromLocation ?? null;
     if (item.note !== undefined) previous.note = source.note ?? '';
     if (item.travelTime !== undefined) previous.travelTime = source.travelTime ?? null;
     if (item.time !== undefined) previous.time = source.time ?? null;

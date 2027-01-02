@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { idSchema } from '@travel-budget/contracts';
 import { placeSearchInput } from '@/lib/places/placeSearch';
 import { searchPlaces } from '@/lib/places/searchService';
+import { isLegType } from '@/lib/places/transport';
 import { resolveLocation } from '@/lib/places/resolve';
 import { locationSchema } from '@/lib/validation';
 import type { Location } from '@/types/common/location';
@@ -23,6 +24,23 @@ export const activityPlace = z.strictObject({
       'Only after the user chose this branch among multiple matches. Otherwise use a draft.'
     ),
 });
+export const departurePlace = activityPlace.describe(
+  'Departure pick_ ID for one flight or ground_transport leg. Also supply its arrival in place. Use separate activities for connections.'
+);
+type PlacePick = z.infer<typeof activityPlace>;
+export function validPlacePair(activity: {
+  type?: string;
+  place?: PlacePick | null;
+  fromPlace?: PlacePick;
+  locationName?: string | null;
+}) {
+  const { place, fromPlace, locationName, type } = activity;
+  if (place !== undefined && locationName !== undefined) return false;
+  return (
+    !fromPlace || (!!place && place.id !== fromPlace.id && (type === undefined || isLegType(type)))
+  );
+}
+
 export const searchItineraryPlacesInput = placeSearchInput.extend({
   tripId: idSchema.toLowerCase(),
   userInitiated: z

@@ -123,7 +123,10 @@ export function DayReview({
               <div className="grid gap-3 sm:grid-cols-2">
                 {field('title:' + i, trip('activities.title'), item.title, 'text', true)}
                 {item.place ? (
-                  <ActivityPlaceReview point={places[item.place.id]} />
+                  <ActivityPlaceReview
+                    origin={item.fromPlace ? (places[item.fromPlace.id] ?? null) : undefined}
+                    point={places[item.place.id]}
+                  />
                 ) : (
                   field(
                     'location:' + i,

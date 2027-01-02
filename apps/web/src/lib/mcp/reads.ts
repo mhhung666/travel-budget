@@ -97,6 +97,7 @@ function assistantDay(
   const activities = sortActivities(
     (day.activities ?? []).map((a) => {
       const stop = savedPlace(a.location);
+      const departure = savedPlace(a.fromLocation);
       const estimate = a.travelTime && travelTimeSchema.safeParse(a.travelTime);
       return {
         id: a._id.toString(),
@@ -107,6 +108,7 @@ function assistantDay(
         endTime: a.endTime ?? null,
         endDayOffset: a.endDayOffset ?? null,
         locationName: a.locationName ?? '',
+        ...(departure && { fromPlace: namedPlace(departure) }),
         ...(stop && { place: namedPlace(stop) }),
         ...(estimate?.success && { travelTime: estimate.data }),
         ...(details.ticketGrantId && {
@@ -256,6 +258,7 @@ export function getItinerary(db: mongo.Db, actorId: string, range: DayRange, gra
       // Picker fields are resolver input only. assistantDay always projects
       // an explicit allowlist, including in the local-day view.
       location: 1,
+      'activities.fromLocation': 1,
       'activities.location': 1,
       'activities.travelTime.mode': 1,
       'activities.travelTime.minutes': 1,

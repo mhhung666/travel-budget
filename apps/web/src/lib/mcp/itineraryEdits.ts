@@ -31,7 +31,8 @@ import {
 import { mergeTicketSuggestion } from '../ticketDetails';
 import { ticketId } from './itineraryTickets';
 import { savedPlace, tripPlaceLookup } from './itineraryPlaces';
-import { activityPlace } from './placeSearch';
+import { isLegType, sameEndpoint, transportText } from '@/lib/places/transport';
+import { activityPlace, departurePlace, validPlacePair } from './placeSearch';
 import type { Location } from '@/types/common/location';
 
 const id = idSchema.toLowerCase();
@@ -59,6 +60,7 @@ const fields = itineraryActivityInput
   .partial();
 const add = fields.extend({
   kind: z.literal('add'),
+  fromPlace: departurePlace.optional(),
   place: activityPlace.optional(),
   title: fields.shape.title.unwrap(),
   type: fields.shape.type.unwrap(),
@@ -67,6 +69,7 @@ const add = fields.extend({
 });
 const update = fields.extend({
   kind: z.literal('update'),
+  fromPlace: departurePlace.optional(),
   place: activityPlace.nullable().optional(),
   ...target,
   toDate: dateSchema.optional(),
@@ -108,7 +111,7 @@ const edit = z.strictObject({
     .nullable()
     .optional()
     .describe(
-      'Set day.place with {id} from get_itinerary, clear with null, or omit to preserve. Never send coordinates or free text.'
+      'Set day.place with {id} for the overnight city or town from get_itinerary, clear with null, or omit to preserve. Pure transfers stay blank. No airports, districts, POIs, coordinates or free text.'
     ),
   changes: z
     .array(change)
@@ -130,11 +133,7 @@ export const itineraryEditsSchema = z
     );
     const removals = ticketRemovalIds({ edits });
     return (
-      edits.every((day) =>
-        day.changes.every(
-          (c) => c.kind === 'delete' || c.place === undefined || c.locationName === undefined
-        )
-      ) &&
+      edits.every((day) => day.changes.every((c) => c.kind === 'delete' || validPlacePair(c))) &&
       new Set(removals).size === removals.length &&
       new Set(edits.map((d) => d.date)).size === edits.length &&
       edits.reduce((sum, d) => sum + d.changes.length, 0) <= limits.totalActivities &&
@@ -187,7 +186,11 @@ export function editScope(input: ItineraryEdits) {
 export function editScopes(input: ItineraryEdits): ExtraScope[] {
   const scopes: ExtraScope[] = [editScope(input)];
   if (
-    input.edits.some((day) => day.changes.some((c) => c.kind !== 'delete' && c.place !== undefined))
+    input.edits.some((day) =>
+      day.changes.some(
+        (c) => c.kind !== 'delete' && (c.place !== undefined || c.fromPlace !== undefined)
+      )
+    )
   )
     scopes.push('itinerary:places:write');
   if (editUploadIds(input).length) scopes.push('itinerary:attach');
@@ -334,9 +337,11 @@ export function planEdits(
   for (const day of byDate.values()) {
     for (const item of day.edit.changes) {
       if (item.kind === 'add') {
-        const { kind: _, uploadIds, place, ...fields } = item;
+        const { kind: _, uploadIds, place, fromPlace, locationName, ...fields } = item;
         const point = place && dates.points?.get(place.id);
-        if (place && !point) return stale;
+        const fromLocation = fromPlace && dates.points?.get(fromPlace.id);
+        if ((place && !point) || (fromPlace && !fromLocation)) return stale;
+        if (!validPlacePair(item) || sameEndpoint(fromLocation, point)) return invalid;
         const addedDocs = resolveAttachmentDocs(uploadIds);
         if (addedDocs.some((d) => d === null)) return invalid;
         const activity = {
@@ -345,8 +350,9 @@ export function planEdits(
           time: null,
           endTime: null,
           endDayOffset: null,
+          ...(fromLocation && { fromLocation }),
           location: point ?? null,
-          locationName: '',
+          locationName: transportText(locationName ?? '', fields.type),
           note: '',
           confirmationCode: '',
           attachments: addedDocs.filter((d): d is NonNullable<typeof d> => d !== null),
@@ -378,6 +384,7 @@ export function planEdits(
         uploadIds,
         removeAttachmentIds,
         ticketDetails,
+        fromPlace,
         place,
         ...patch
       } = item;
@@ -443,12 +450,21 @@ export function planEdits(
       if (travelTime === null) delete activity.travelTime;
       else if (travelTime) activity.travelTime = travelTime;
       // Plain text cannot supply coordinates. Never keep a pin at a replaced place.
+      if (!validPlacePair({ ...item, type: activity.type })) return invalid;
+      if (place !== undefined || patch.locationName !== undefined || !isLegType(activity.type))
+        delete activity.fromLocation;
       if (place !== undefined) {
         const point = place && dates.points?.get(place.id);
-        if (place && !point) return stale;
+        const origin = fromPlace && dates.points?.get(fromPlace.id);
+        if ((place && !point) || (fromPlace && !origin)) return stale;
+        if (sameEndpoint(origin, point)) return invalid;
+        if (origin) activity.fromLocation = origin;
         activity.location = point ?? null;
         activity.locationName = '';
-      } else if (patch.locationName !== undefined) activity.location = null;
+      } else if (patch.locationName !== undefined) {
+        activity.location = null;
+        activity.locationName = transportText(patch.locationName, activity.type);
+      }
       if (toDate || 'time' in patch || 'endTime' in patch || 'endDayOffset' in patch)
         timed.add(activity);
       if (destination === day) day.activities[index] = activity;

@@ -53,6 +53,11 @@ export const itineraryReadResult = z.strictObject({
             id: z.string(),
             title: z.string(),
             locationName: z.string(),
+            fromPlace: named
+              .optional()
+              .describe(
+                'Saved transport origin, if paired. place is the arrival. These IDs are not pick_ tokens.'
+              ),
             place: named.optional(),
           })
         ),

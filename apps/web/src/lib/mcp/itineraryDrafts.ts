@@ -21,6 +21,7 @@ import {
   type PlannedDay,
 } from './itineraryEdits';
 import { writeEdits } from './itineraryEditWrite';
+import { sameEndpoint } from '@/lib/places/transport';
 import { placeComparison, type PlaceComparison } from './itineraryPlaces';
 import { loadSelections, pointIndex, pointPreviews, type SelectedPoint } from './placeSearch';
 import { z } from 'zod';
@@ -135,13 +136,14 @@ function summary(draft: Draft, issuer: string) {
   };
 }
 function requestedPlaces(proposal: Draft['proposal']) {
-  return 'edits' in proposal
-    ? proposal.edits.flatMap((d) =>
-        d.changes.flatMap((c) => (c.kind !== 'delete' && c.place ? [c.place] : []))
-      )
-    : proposal.days.flatMap((d) =>
-        d.kind === 'append' ? d.activities.flatMap((a) => (a.place ? [a.place] : [])) : []
-      );
+  const activities =
+    'edits' in proposal
+      ? proposal.edits.flatMap((day) => day.changes.filter((c) => c.kind !== 'delete'))
+      : proposal.days.flatMap((day) => (day.kind === 'append' ? day.activities : []));
+  return activities.flatMap((a) => [
+    ...(a.fromPlace ? [a.fromPlace] : []),
+    ...(a.place ? [a.place] : []),
+  ]);
 }
 
 function extraScopes(proposal: Draft['proposal']): ExtraScope[] {
@@ -202,7 +204,11 @@ async function calendar(
           'activities.travelTime.minutes': 1,
           'activities.attachments.key': 1,
           ...(includeTickets && { 'activities.ticketDetails': 1 }),
-          ...(includePlaces && { location: 1, 'activities.location': 1 }),
+          ...(includePlaces && {
+            location: 1,
+            'activities.fromLocation': 1,
+            'activities.location': 1,
+          }),
         },
       }
     )
@@ -271,9 +277,11 @@ function previewEdits(
       const previousPlace =
         change?.kind === 'update' && change.place !== undefined
           ? a.location
-            ? [a.location.picker?.city ?? a.location.place?.city?.name, a.location.name]
-                .filter(Boolean)
-                .join(' · ')
+            ? a.fromLocation
+              ? a.fromLocation.name + ' → ' + a.location.name
+              : [a.location.picker?.city ?? a.location.place?.city?.name, a.location.name]
+                  .filter(Boolean)
+                  .join(' · ')
             : a.locationName
           : undefined;
       const offered = change?.kind === 'update' && change.ticketDetails;
@@ -428,6 +436,21 @@ export async function itineraryDraftTool(
     return guard.recover('RATE_LIMITED');
   const selected = await loadSelections(db, ref, requestedPlaces(proposal), direct);
   if (selected.error) return guard.recover(selected.error);
+  const points = pointIndex(selected.points);
+  if (
+    'days' in proposal &&
+    proposal.days.some(
+      (day) =>
+        day.kind === 'append' &&
+        day.activities.some(
+          (a) =>
+            a.fromPlace &&
+            a.place &&
+            sameEndpoint(points.get(a.fromPlace.id), points.get(a.place.id))
+        )
+    )
+  )
+    return guard.recover('INVALID_ARGUMENTS');
   const { readItineraryAdmin } = await import('@/lib/itineraryWrite');
   const preview = await readItineraryAdmin(db, actorId, tripId, async (_, parent, options) => {
     const days = await calendar(
@@ -443,12 +466,7 @@ export async function itineraryDraftTool(
         )
     );
     return 'edits' in proposal
-      ? previewEdits(
-          proposal,
-          { ...datesOf(parent), points: pointIndex(selected.points) },
-          days,
-          grantId
-        )
+      ? previewEdits(proposal, { ...datesOf(parent), points }, days, grantId)
       : inspectProposal(proposal, datesOf(parent), days, previewDays);
   });
   if ('error' in preview) return guard.recover(preview.error);
@@ -734,7 +752,11 @@ export async function decideItinerary(
           if (
             !datesMatch(draft.proposal, dates) ||
             (day.kind === 'append' &&
-              day.activities.some((a) => a.place && !points.has(a.place.id))) ||
+              day.activities.some(
+                (a) =>
+                  (a.place && !points.has(a.place.id)) ||
+                  (a.fromPlace && !points.has(a.fromPlace.id))
+              )) ||
             error === 'RESOURCE_CHANGED' ||
             error === 'ACTIVITY_LIMIT'
           )
@@ -755,8 +777,9 @@ export async function decideItinerary(
               );
             }
             const activities = day.activities.map(
-              ({ uploadIds: activityUploads, place, ...rest }) => ({
+              ({ uploadIds: activityUploads, place, fromPlace, ...rest }) => ({
                 ...rest,
+                ...(fromPlace && { fromLocation: points.get(fromPlace.id) }),
                 ...(place && { location: points.get(place.id) }),
                 ...(activityUploads?.length
                   ? {

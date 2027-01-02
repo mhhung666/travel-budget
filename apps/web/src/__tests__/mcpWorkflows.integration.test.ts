@@ -986,6 +986,102 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     };
   }
 
+  it('binds each leg endpoint to a pick and round-trips both through append, edit, review and undo', async () => {
+    await withProvider(
+      [
+        hotelPoint,
+        {
+          ...hotelPoint,
+          name: '成都東站',
+          type: 'station',
+          category: 'railway',
+          display_name: '成都東站, 成都市',
+          osm_id: 777,
+          lon: '104.14',
+          lat: '30.63',
+        },
+      ],
+      async (provider) => {
+        const [origin, arrival] = (await searchVenue()).places;
+        const fromPlace = { id: origin.id, branchConfirmed: true };
+        const place = { id: arrival.id, branchConfirmed: true };
+        const leg = { type: 'ground_transport', title: 'Taxi', fromPlace, place };
+        const append = (a: object) => ({
+          ...dates,
+          requestId: randomUUID(),
+          days: [
+            { kind: 'append', date: start, expectedDay: null, dayTitle: 'Day 1', activities: [a] },
+          ],
+        });
+        for (const bad of [
+          { ...leg, place: undefined },
+          { ...leg, type: 'food' },
+          { ...leg, fromPlace: place },
+          { ...leg, locationName: 'injected' },
+        ]) {
+          expect(await invoke(alice, 'propose_itinerary', append(bad))).toMatchObject({
+            error: 'INVALID_ARGUMENTS',
+          });
+        }
+        expect(
+          await invoke(alice, 'update_itinerary', append({ ...leg, fromPlace: { id: origin.id } }))
+        ).toMatchObject({ error: 'PLACE_CHOICE_REQUIRED' });
+        expect(
+          await invoke(
+            alice,
+            'propose_itinerary',
+            append({ ...leg, fromPlace: { id: 'pick_' + 'z'.repeat(24) } })
+          )
+        ).toMatchObject({ error: 'PLACE_SELECTION_EXPIRED' });
+        const req = append(leg);
+        expect(await invoke(alice, 'update_itinerary', req)).toMatchObject({ status: 'applied' });
+        const [day] = await webDays();
+        const stored = day.activities[0];
+        expect(stored).toMatchObject({
+          from_location: { name: origin.name },
+          location: { name: arrival.name },
+        });
+        const read = await invoke(alice, 'get_itinerary', {});
+        expect(read).toMatchObject({
+          days: [
+            { activities: [{ fromPlace: { id: 'osm:way:512' }, place: { id: 'osm:way:777' } }] },
+          ],
+        });
+        expect(JSON.stringify(read)).not.toMatch(/pick_|"lat"|"lon"|display_name|天府大道北段/);
+        const proposal = await ticketReview(venueEdit(day, { fromPlace: place, place: fromPlace }));
+        expect(Object.keys(proposal.review!.places).sort()).toEqual([origin.id, arrival.id].sort());
+        proposal.form.set('fromPlace:0:0', origin.id);
+        await db.collection('placesearches').deleteMany({});
+        expect(await proposal.decide()).toBe('applied');
+        const [changed] = await webDays();
+        expect(changed.activities[0]).toMatchObject({
+          from_location: stored.location,
+          location: stored.from_location,
+        });
+        const before = await history(alice);
+        expect(
+          await invoke(
+            alice,
+            'edit_itinerary',
+            venueEdit(changed, { locationName: '成都東站 -> 飯店' })
+          )
+        ).toMatchObject({ status: 'applied' });
+        const cleared = (await webDays())[0].activities[0];
+        expect(cleared).not.toHaveProperty('from_location');
+        expect(cleared).toMatchObject({ location: null, location_name: '成都東站 → 飯店' });
+        const entry = (await history(alice)).find(
+          (row) => !before.some((old) => row.key === old.key)
+        )!;
+        await undoActivity(db, alice.actorId, entry);
+        const restored = (await webDays())[0].activities[0];
+        expect(restored.from_location).toEqual(changed.activities[0].from_location);
+        expect(restored.location).toEqual(changed.activities[0].location);
+        expect(JSON.stringify(restored)).not.toContain('pick_');
+        expect(provider).toHaveBeenCalledTimes(1);
+      }
+    );
+  });
+
   it('saves the selected hotel to an activity, preserves it on text-free edits and clears or undoes only the pin', async () => {
     await withProvider([wrongBranch, hotelPoint], async (provider) => {
       const { id } = (await searchVenue()).places[0];

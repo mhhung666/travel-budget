@@ -14,7 +14,7 @@ import {
 import { dayDiff, dayNumberForDate, MAX_ITINERARY_DAY_NUMBER } from '@/lib/itineraryDayTarget';
 import type { LeanDay } from '@/lib/itineraryRead';
 import { uploadIdListSchema } from './attachmentSchemas';
-import { activityPlace } from './placeSearch';
+import { activityPlace, departurePlace, validPlacePair } from './placeSearch';
 
 export const confirmationCodeSchema = z
   .string()
@@ -46,12 +46,13 @@ const appendActivity = z
     type: z.enum(ITINERARY_APPEND_ACTIVITY_TYPES),
     travelTime: travelTimeSchema.optional(),
     locationName: z.string().trim().min(1).max(limits.locationNameCharacters).optional(),
+    fromPlace: departurePlace.optional(),
     place: activityPlace.optional(),
     confirmationCode: confirmationCodeSchema.optional(),
     uploadIds: ticketUploads.optional(),
   })
   .strict()
-  .refine((a) => a.place === undefined || a.locationName === undefined);
+  .refine(validPlacePair);
 export const appendDaySchema = z.strictObject({
   kind: z.literal('append'),
   date: dateSchema,
@@ -106,7 +107,10 @@ export type ItineraryProposal = z.infer<typeof itineraryProposalSchema>;
 export type DayProposal = ItineraryProposal['days'][number];
 export type DayDates = { startDate: string | null; endDate: string | null };
 type Time = { time?: string | null; endTime?: string | null; endDayOffset?: number | null };
-export type CalendarDay = Pick<LeanDay, '_id' | 'dayNumber' | 'revision' | 'activities'>;
+export type CalendarDay = Pick<
+  LeanDay,
+  '_id' | 'dayNumber' | 'revision' | 'location' | 'activities'
+>;
 
 export function checkDayVersion(
   day: Pick<DayProposal, 'date' | 'expectedDay'>,
