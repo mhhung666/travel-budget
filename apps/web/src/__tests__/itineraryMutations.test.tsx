@@ -5,11 +5,16 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { tripKeys } from '@/hooks/queries/keys';
 import { useItineraryMutations } from '@/hooks/queries/useItineraryMutations';
 
-const actions = vi.hoisted(() => ({ create: vi.fn(), remove: vi.fn(), activity: vi.fn() }));
+const actions = vi.hoisted(() => ({
+  create: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  activity: vi.fn(),
+}));
 vi.mock('@/actions', () => ({
   createItineraryDay: actions.create,
   deleteItineraryDay: actions.remove,
-  updateItineraryDay: vi.fn(),
+  updateItineraryDay: actions.update,
   mutateItineraryActivity: actions.activity,
 }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -21,6 +26,9 @@ function setup() {
   });
   const keys = [
     tripKeys.detail('trip'),
+    tripKeys.list,
+    tripKeys.visitedPlacesFor(null, '2027-01-01'),
+    tripKeys.mapRoute('member-trip-id'),
     tripKeys.itinerary('trip'),
     tripKeys.photos('trip'),
     tripKeys.expenses('trip'),
@@ -57,6 +65,8 @@ it('invalidates cached expense relations and statistics after deleting a day', a
     await result.current.remove.mutateAsync('day');
   });
   for (const key of [
+    tripKeys.mapRoute('member-trip-id'),
+    tripKeys.list,
     tripKeys.itinerary('trip'),
     tripKeys.photos('trip'),
     tripKeys.expenses('trip'),
@@ -65,6 +75,37 @@ it('invalidates cached expense relations and statistics after deleting a day', a
   ]) {
     expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   }
+});
+
+it('refreshes the map and the card when a day area changes, even from the code route', async () => {
+  const { client, result } = setup();
+  const day = { id: 'day', day_number: 2, revision: 2, location: null, activities: [] };
+  actions.update.mockResolvedValueOnce({ success: true, data: day });
+  await act(async () => {
+    await result.current.update.mutateAsync({
+      dayId: 'day',
+      data: { location: null, expected_revision: 1 },
+    });
+  });
+  expect(client.getQueryState(tripKeys.mapRoute('member-trip-id'))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(tripKeys.list)?.isInvalidated).toBe(true);
+});
+
+it('refreshes the movement and its warnings on activity edits without reloading card totals', async () => {
+  const { client, result } = setup();
+  const day = { id: 'day', day_number: 1, revision: 2, activities: [] };
+  actions.activity.mockResolvedValueOnce({ success: true, data: day });
+  await act(async () => {
+    await result.current.mutateActivity.mutateAsync({
+      dayId: 'day',
+      data: { operation: 'delete', activity_id: 'a', expected_activity_revision: 1 },
+    });
+  });
+  expect(client.getQueryState(tripKeys.mapRoute('member-trip-id'))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(tripKeys.visitedPlacesFor(null, '2027-01-01'))?.isInvalidated).toBe(
+    true
+  );
+  expect(client.getQueryState(tripKeys.list)?.isInvalidated).toBe(false);
 });
 
 it('publishes server revisions in day order before success, ignores late revisions and removes deleted days', async () => {

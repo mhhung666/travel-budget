@@ -90,13 +90,16 @@ export function useItineraryMutations(tripId: string) {
     invalidateOtherTripRoute(queryClient, tripId);
     void invalidateItinerary();
     void queryClient.invalidateQueries({ queryKey: tripKeys.activity(tripId) });
+    // An activity edit alone can change the route and revive an ignored issue.
+    // Map keys use member IDs even when the edit was made on the code route.
+    void queryClient.invalidateQueries({ queryKey: tripKeys.visitedPlaces });
   };
   const invalidateLinks = () => {
     void queryClient.invalidateQueries({ queryKey: tripKeys.expenses(tripId) });
     void queryClient.invalidateQueries({ queryKey: tripKeys.activityExpenses(tripId) });
   };
-  const invalidatePhotos = () => {
-    void queryClient.invalidateQueries({ queryKey: tripKeys.visitedPlaces });
+  const invalidateDayLocation = () => {
+    void queryClient.invalidateQueries({ queryKey: tripKeys.list });
     void queryClient.invalidateQueries({ queryKey: tripKeys.mapPhotos });
     return queryClient.invalidateQueries({ queryKey: tripKeys.photos(tripId) });
   };
@@ -139,7 +142,7 @@ export function useItineraryMutations(tripId: string) {
     onError: reportCreateError,
     onSuccess: async (day) => {
       await publishDay(day);
-      invalidatePhotos();
+      invalidateDayLocation();
     },
   });
 
@@ -152,8 +155,8 @@ export function useItineraryMutations(tripId: string) {
     onSuccess: async (day, { data }) => {
       await publishDay(day);
       if (data.activities !== undefined) invalidateLinks();
-      // 行程日地點變動會同步借用此地點的相片座標。
-      if (data.location !== undefined) invalidatePhotos();
+      // 行程日地點會影響旅行卡的地點行和借用此地點的相片座標。
+      if (data.location !== undefined) invalidateDayLocation();
     },
   });
 
@@ -176,7 +179,7 @@ export function useItineraryMutations(tripId: string) {
       ),
     onSuccess: async (_, id) => {
       await publishDay(id);
-      invalidatePhotos();
+      invalidateDayLocation();
       invalidateLinks();
       void queryClient.invalidateQueries({ queryKey: tripKeys.stats(tripId) });
     },
