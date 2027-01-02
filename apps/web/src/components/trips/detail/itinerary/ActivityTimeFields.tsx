@@ -155,13 +155,19 @@ export default function ActivityTimeFields({
           <Label htmlFor={`${id}-ends`}>{t('endsOn')}</Label>
           <Select value={mode} disabled={!supported} onValueChange={choose}>
             <SelectTrigger id={`${id}-ends`} className="min-w-0">
-              <SelectValue />
+              <SelectValue>
+                {text.endDate && (mode === '0' || mode === '1')
+                  ? t(mode === '0' ? 'sameDay' : 'nextDay') + ' · ' + text.endDate
+                  : undefined}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="0">{t('sameDay')}</SelectItem>
               <SelectItem value="1">{t('nextDay')}</SelectItem>
               <SelectItem value="other">{t(date ? 'otherDate' : 'otherDay')}</SelectItem>
-              <SelectItem value="unknown">{t('unconfirmed')}</SelectItem>
+              <SelectItem value="unknown">
+                {t(earlierEnd || text.unconfirmed ? 'unconfirmed' : 'noEndDate')}
+              </SelectItem>
             </SelectContent>
           </Select>
         </div>

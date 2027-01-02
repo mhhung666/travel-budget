@@ -74,6 +74,30 @@ it.each([null, undefined])('does not infer an unknown legacy end date %s', (offs
   expect(text.summary).not.toContain('2028-03-01');
   expect(text.warning).toBe(true);
 });
+it.each([en, zh, cn, jp])(
+  'shows ordinary older time ranges once without assigning a missing date',
+  (messages) => {
+    const labels = messages.itinerary.timing;
+    const range = { ...activity, time: '08:25', end_time: '10:45', end_day_offset: null };
+    for (const type of ['flight', 'sightseeing'] as const) {
+      const text = activityTimingText({ ...range, type }, 2, '2028-02-29', labels);
+      expect(text.startSummary).toContain('2028-02-29 08:25');
+      expect(text.endSummary).toBe((type === 'flight' ? labels.arrival : labels.end) + ' 10:45');
+      expect(text.summary).not.toContain(labels.unconfirmed);
+      expect(text.endDateLabel).toBe('');
+      expect(text.unconfirmed).toBe(false);
+      expect(text.warning).toBe(false);
+      expect(text.endDate).toBeNull();
+      const confirmed = activityTimingText(
+        { ...range, type, end_day_offset: 0 },
+        2,
+        '2028-02-29',
+        labels
+      );
+      expect(confirmed.endSummary).toContain('2028-02-29 10:45');
+    }
+  }
+);
 it('preserves signed dates, undated Day N and explicit same-day earlier clocks', () => {
   expect(
     activityTimingText({ ...activity, end_day_offset: -1 }, 2, '2028-02-29', en.itinerary.timing)
@@ -144,6 +168,21 @@ async function chooseEnd(label: string) {
   await user.click(screen.getByRole('combobox', { name: 'Ends on' }));
   await user.click(await screen.findByRole('option', { name: label }));
 }
+it('keeps a legacy time range undated until the editor picks a calendar date', async () => {
+  render(<Editor />);
+  const t = en.itinerary.timing;
+  fireEvent.change(screen.getByLabelText(t.endTime), { target: { value: '23:40' } });
+  expect(screen.getByRole('combobox')).not.toHaveTextContent(t.unconfirmed);
+  expect(screen.getByRole('status')).toHaveTextContent('null');
+  expect(screen.getByText(/Departure 2028-02-29/)).toHaveTextContent('Arrival 23:40');
+  await chooseEnd(t.sameDay);
+  expect(screen.getByRole('combobox')).toHaveTextContent('2028-02-29');
+  expect(screen.getByRole('status')).toHaveTextContent('0');
+  await chooseEnd(t.nextDay);
+  expect(screen.getByRole('combobox')).toHaveTextContent('2028-03-01');
+  expect(screen.getByRole('status')).toHaveTextContent('1');
+});
+
 it('requires adopting the next-day suggestion; other dates support negative offsets and reject invalid/oversized input', async () => {
   render(<Editor />);
   expect(screen.getByRole('combobox')).toHaveTextContent(en.itinerary.timing.unconfirmed);

@@ -36,10 +36,13 @@ export function activityTimingText(
   });
   const day = (n: number) => labels.day.replace('{n}', String(n));
   const startDate = timing.startDate ?? day(dayNumber);
+  // An ordinary legacy time range can be shown without asserting a date.
+  // Keep a missing start or a reversed clock explicit until it is confirmed.
+  const point = !activity.end_time && (timing.endDayOffset === null || timing.endDayOffset === 0);
+  const unconfirmed =
+    !point && timing.endDateUnconfirmed && (!activity.time || timing.needsEndDateConfirmation);
   const endDate =
-    timing.endDayOffset === null
-      ? labels.unconfirmed
-      : (timing.endDate ?? day(dayNumber + timing.endDayOffset));
+    timing.endDayOffset === null ? '' : (timing.endDate ?? day(dayNumber + timing.endDayOffset));
   const startTime = activity.time || labels.unknown;
   const endTime = activity.end_time || labels.unknown;
   const end =
@@ -49,11 +52,9 @@ export function activityTimingText(
         ? `${endDate} ${endTime}`
         : endTime;
   const transport = ['flight', 'ground_transport', 'transport'].includes(activity.type);
-  const finish =
-    timing.endDayOffset === null
-      ? `${labels.unconfirmed} ${endTime}`
-      : `${transport ? labels.arrival : labels.end} ${endDate} ${endTime}`;
-  const point = !activity.end_time && (timing.endDayOffset === null || timing.endDayOffset === 0);
+  const finish = unconfirmed
+    ? `${labels.unconfirmed} ${endTime}`
+    : [transport ? labels.arrival : labels.end, endDate, endTime].filter(Boolean).join(' ');
   const startSummary = point
     ? `${startDate}${activity.time ? ` ${activity.time}` : ''}`
     : `${transport ? labels.departure : labels.start} ${startDate} ${startTime}`;
@@ -70,7 +71,7 @@ export function activityTimingText(
     startSummary,
     endSummary,
     endDateLabel: !point && timing.endDayOffset !== 0 ? endDate : '',
-    unconfirmed: !point && timing.endDateUnconfirmed,
+    unconfirmed,
     warning: timing.needsEndDateConfirmation,
     showSummary:
       (timing.endDayOffset !== null && timing.endDayOffset !== 0) ||

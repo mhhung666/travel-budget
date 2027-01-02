@@ -43,7 +43,7 @@ export function routeTimingLabel(
       ? dateLabel(timing.endDayNumber, timing.endDate) || '(' + leg.endDayOffset + ')'
       : timing.needsEndDateConfirmation
         ? t('routeUnconfirmed')
-        : '';
+        : leg.endTime && timing.endDate;
   const arrival = [end, leg.endTime].filter(Boolean).join(' ');
   const departure = [start, leg.time || (leg.endTime && '—')].filter(Boolean).join(' ');
   return arrival ? departure + ' → ' + arrival : departure;

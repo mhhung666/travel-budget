@@ -33,10 +33,12 @@ const t = (key: string, values?: { day: number }) =>
   key === 'routeDay' ? '第 ' + values?.day + ' 天' : '到達日待確認';
 it('dates each movement from the actual trip start, including sparse days and leap days', () => {
   const train = { ...leg, day: 4, time: '10:00', endTime: '13:15' };
-  for (const endDayOffset of [null, 0])
-    expect(routeTimingLabel({ ...train, endDayOffset }, '2024-02-26', t)).toBe(
-      '第 4 天 · 2024-02-29 10:00 → 13:15'
-    );
+  expect(routeTimingLabel(train, '2024-02-26', t)).toBe(
+    '第 4 天 · 2024-02-29 10:00 → 2024-02-29 13:15'
+  );
+  expect(routeTimingLabel({ ...train, endDayOffset: null }, '2024-02-26', t)).toBe(
+    '第 4 天 · 2024-02-29 10:00 → 13:15'
+  );
   expect(routeTimingLabel(train, undefined, t)).toBe('第 4 天 10:00 → 13:15');
   expect(routeTimingLabel(leg, '2024-02-26', t)).toBe('第 1 天 · 2024-02-26');
   expect(routeTimingLabel({ ...leg, endTime: '21:10', endDayOffset: null }, undefined, t)).toBe(
@@ -50,7 +52,7 @@ it('shows both explicit calendar dates and only flags ambiguous reversed clocks'
   expect(label(1)).toBe('第 1 天 · 2026-12-31 23:20 → 第 2 天 · 2027-01-01 02:00');
   expect(label(2)).toContain('第 3 天 · 2027-01-02');
   expect(label(-1)).toBe('第 1 天 · 2026-12-31 23:20 → 2026-12-30 02:00');
-  expect(label(0)).toBe('第 1 天 · 2026-12-31 23:20 → 02:00');
+  expect(label(0)).toBe('第 1 天 · 2026-12-31 23:20 → 2026-12-31 02:00');
   expect(label(null)).toBe('第 1 天 · 2026-12-31 23:20 → 到達日待確認 02:00');
 });
 it('curves opposite flights on different sides of the same endpoints and keeps rail straight', () => {

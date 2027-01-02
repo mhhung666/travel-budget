@@ -2567,6 +2567,7 @@
       "arrival": "Arrival",
       "startTime": "Start time",
       "endTime": "End time",
+      "noEndDate": "Date not specified",
       "endsOn": "Ends on",
       "sameDay": "Same day",
       "otherDate": "Other date",

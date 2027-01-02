@@ -1052,7 +1052,8 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
     if (rect.top < panel.top || rect.bottom > panel.bottom)
       throw new Error('The selected movement scrolled outside the mobile sheet');
   });
-  assert.match(await active.innerText(), /第 4 天 · 2023-02-07 10:00 → 13:15/);
+  assert.match(await active.innerText(), /第 4 天 · 2023-02-07 10:00 → 2023-02-07 13:15/);
+  await map.locator('.atlas-direction[title*="2023-02-07 10:00 → 2023-02-07 13:15"]').waitFor();
   const buttons = list.locator('button[data-leg]');
   await list.getByText(/轉乘方式未記錄 · 香港國際機場 \(HKG\) → 香港西九龍站/).waitFor();
   assert.match(await buttons.filter({ hasText: 'G6524' }).innerText(), /香港西九龍站 → 深圳北站/);

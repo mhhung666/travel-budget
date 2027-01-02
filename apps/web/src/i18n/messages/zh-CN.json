@@ -2556,6 +2556,7 @@
       "arrival": "抵达",
       "startTime": "开始时间",
       "endTime": "结束时间",
+      "noEndDate": "未指定日期",
       "endsOn": "结束于",
       "sameDay": "当日",
       "otherDate": "其他日期",
