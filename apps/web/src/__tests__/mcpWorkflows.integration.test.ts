@@ -1568,7 +1568,16 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     const before = await invoke(alice, 'get_itinerary', { placeQuery: 'Sha Tin' });
     expect(before).toMatchObject({
       destinationPlace: { id: 'ne:1159151509', name: '曼谷' },
-      placeMatches: [{ id: 'hk:sha-tin', name: '沙田', countryCode: 'HK', city: { name: '香港' } }],
+      placeMatches: [
+        {
+          id: 'hk:sha-tin',
+          name: '沙田',
+          type: 'district',
+          countryCode: 'HK',
+          city: { id: 'ne:1159151629', name: '香港' },
+        },
+        { id: 'ne:1159151629', name: '香港', type: 'city', countryCode: 'HK' },
+      ],
       days: [
         {
           place: { id: day.location!.place!.id, name: '素萬那普國際機場' },
@@ -1618,6 +1627,17 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       await invoke(alice, 'edit_itinerary', { ...request, requestId: randomUUID() })
     ).toMatchObject({ error: 'INVALID_DAY_PLACE' });
     expect((await db.collection('itinerarydays').findOne({ trip }))!.location).toEqual(airport);
+    // Select the separately offered city, leaving the district on the activity.
+    const city = z.object({ placeMatches: z.array(z.object({ id: z.string() })) }).parse(before)
+      .placeMatches[1];
+    expect(
+      await invoke(alice, 'edit_itinerary', areaEdit((await webDays())[0], city))
+    ).toMatchObject({ status: 'applied' });
+    expect(await invoke(alice, 'get_itinerary', {})).toMatchObject({
+      days: [
+        { place: { id: city.id, name: '香港' }, activities: [{ place: { id: 'hk:sha-tin' } }, {}] },
+      ],
+    });
     expect(
       await invoke(alice, 'edit_itinerary', areaEdit((await webDays())[0], { id: 'ne:1159151509' }))
     ).toMatchObject({ status: 'applied' });

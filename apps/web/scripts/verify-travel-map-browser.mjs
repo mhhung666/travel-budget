@@ -794,6 +794,7 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     await verifyPassages({ db, page, origin, pass });
     await verifyLocalAtlas({ browser, origin, token, pass });
     await verifyActivityRoutes({ db, page, origin, pass });
+    await verifyTransportForm({ db, page, origin, pass });
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -924,5 +925,52 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   assert.equal(await active.count(), 0);
   pass(
     'Two separate Hakuba flight arcs, six direction markers, keyboard selection and reset work without any stay pins'
+  );
+}
+
+async function verifyTransportForm({ db, page, origin, pass }) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const trip = await db.collection('trips').findOne({ name: '花東鐵路' });
+  const day = await db.collection('itinerarydays').findOne({ trip: trip._id, dayNumber: 1 });
+  await page.goto(origin + '/trips/' + trip.hashCode);
+  const add = page.locator('#itinerary-add-activity-' + day._id);
+  await add.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await add.tap();
+  const dialog = page.getByRole('dialog').filter({ hasText: '新增活動' });
+  await dialog.getByLabel('活動名稱（必填）').fill('BR123');
+  await dialog.getByRole('button', { name: '更多選項', exact: true }).tap();
+  await dialog.getByRole('combobox', { name: '類型', exact: true }).click();
+  await page.getByRole('option', { name: '航班', exact: true }).click();
+  const save = dialog.getByRole('button', { name: '儲存', exact: true });
+  const from = dialog.getByRole('combobox', { name: '出發地', exact: true });
+  const to = dialog.getByRole('combobox', { name: '抵達地', exact: true });
+  await from.waitFor();
+  await to.waitFor();
+  assert.equal(await save.isDisabled(), true);
+  const route = dialog.getByLabel('找不到選點時，填寫起訖地名');
+  await route.fill('TPE-HKG-CTU');
+  await dialog.getByText(/每次轉乘請另外新增/).waitFor();
+  assert.equal(await save.isDisabled(), true);
+  await route.fill('tpe-hkg');
+  assert.equal(await save.isEnabled(), true);
+  await save.tap();
+  await dialog.waitFor({ state: 'hidden' });
+  const saved = await db.collection('itinerarydays').findOne({ _id: day._id });
+  assert.equal(saved.activities.length, 1);
+  assert.equal(saved.activities[0].locationName, 'TPE → HKG');
+  await page.goto(origin + '/map');
+  await page.getByLabel('選擇年份').selectOption('2025');
+  await page.getByRole('button', { name: '地圖圖層' }).tap();
+  await page.getByRole('menuitem', { name: /每日路線/ }).tap();
+  const list = page.locator('#map-list');
+  await list.getByLabel('篩選旅行', { exact: true }).selectOption({ label: '2025 · 花東鐵路' });
+  await list.getByText('查看 1 段移動').waitFor();
+  await list.getByText(/第 1 天「BR123」抵達香港/).waitFor();
+  await page.locator('.atlas-direction.by-air[title*="BR123"]').tap();
+  const detail = list.locator('button[data-leg][aria-pressed="true"]');
+  await detail.waitFor();
+  assert.match(await detail.innerText(), /TPE.*→.*HKG/);
+  pass(
+    'A mobile transport form rejects a through connection, saves a single normalized pair and shows its arrival warning and leg'
   );
 }
