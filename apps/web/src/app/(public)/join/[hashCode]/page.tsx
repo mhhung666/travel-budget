@@ -123,7 +123,7 @@ export default function QuickJoinPage() {
       : t('quickJoin.loadError');
 
     return (
-      <main className="mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-lg items-center px-4 py-10">
+      <div className="mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-lg items-center px-4 py-10">
         <section className="w-full border-y py-10 text-center sm:border sm:p-10">
           <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <Info className="h-6 w-6" />
@@ -138,13 +138,13 @@ export default function QuickJoinPage() {
             {t('detail.backToTrips')}
           </Button>
         </section>
-      </main>
+      </div>
     );
   }
 
   if (alreadyMember) {
     return (
-      <main className="mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-lg items-center px-4 py-10">
+      <div className="mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-lg items-center px-4 py-10">
         <section className="w-full text-center">
           <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-success">
             <Check className="h-7 w-7" />
@@ -154,12 +154,12 @@ export default function QuickJoinPage() {
           <Loader2 className="mx-auto mt-7 h-6 w-6 animate-spin text-primary" />
           <p className="mt-2 text-sm text-muted-foreground">{t('quickJoin.redirecting')}</p>
         </section>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto grid min-h-[calc(100vh-3.5rem)] w-full max-w-5xl items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16 lg:py-16">
+    <div className="mx-auto grid min-h-[calc(100vh-3.5rem)] w-full max-w-5xl grid-cols-1 items-center gap-10 px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16 lg:py-16">
       <section className="min-w-0">
         <div className="mb-7 flex items-center gap-3 text-sm font-medium text-primary">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10">
@@ -234,6 +234,7 @@ export default function QuickJoinPage() {
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
           {isLoggedIn ? t('quickJoin.joinHint') : t('quickJoin.loginHint')}
         </p>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">{t('join.friendHint')}</p>
 
         <div className="mt-5 flex items-start gap-2.5 text-sm text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
@@ -249,7 +250,12 @@ export default function QuickJoinPage() {
 
         <div className="mt-7 space-y-3">
           {isLoggedIn ? (
-            <Button size="lg" className="h-12 w-full" onClick={handleJoin} disabled={isJoining}>
+            <Button
+              size="lg"
+              className="h-auto min-h-12 w-full whitespace-normal px-3"
+              onClick={handleJoin}
+              disabled={isJoining}
+            >
               {isJoining ? (
                 <Loader2 className="mr-2 h-5 w-5 animate-spin" />
               ) : (
@@ -258,7 +264,11 @@ export default function QuickJoinPage() {
               {isJoining ? t('quickJoin.joining') : t('quickJoin.joinThisTrip')}
             </Button>
           ) : (
-            <Button size="lg" className="h-12 w-full" onClick={handleLoginToJoin}>
+            <Button
+              size="lg"
+              className="h-auto min-h-12 w-full whitespace-normal px-3"
+              onClick={handleLoginToJoin}
+            >
               <LogIn className="mr-2 h-5 w-5" />
               {t('quickJoin.loginToJoin')}
             </Button>
@@ -266,7 +276,7 @@ export default function QuickJoinPage() {
 
           <Button
             variant="ghost"
-            className="w-full text-muted-foreground"
+            className="h-auto w-full whitespace-normal text-muted-foreground"
             onClick={() => router.push(isLoggedIn ? '/trips' : ROUTES.TRIP_DETAIL(hashCode))}
           >
             {isLoggedIn ? <ArrowLeft className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}
@@ -274,13 +284,14 @@ export default function QuickJoinPage() {
           </Button>
         </div>
       </aside>
-    </main>
+    </div>
   );
 }
 
 function JoinPageSkeleton() {
   return (
-    <main
+    <div
+      role="status"
       className="mx-auto grid min-h-[calc(100vh-3.5rem)] w-full max-w-5xl items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16"
       aria-busy="true"
       aria-label="Loading"
@@ -302,6 +313,6 @@ function JoinPageSkeleton() {
         <Skeleton className="mt-2 h-5 w-4/5" />
         <Skeleton className="mt-8 h-12 w-full" />
       </div>
-    </main>
+    </div>
   );
 }

@@ -51,10 +51,9 @@ describe('Phase 4 critical flow interactions', () => {
       </QueryClientProvider>
     );
 
-    await user.type(
-      screen.getByRole('textbox', { name: 'join.tripId' }),
-      'https://budget.example/join/ABC123'
-    );
+    const input = screen.getByRole('textbox', { name: 'join.tripId' });
+    expect(input).toHaveAccessibleDescription('join.friendHint');
+    await user.type(input, 'https://budget.example/join/ABC123');
     await user.click(screen.getByRole('button', { name: 'join.joinButton' }));
 
     expect(joinTrip).toHaveBeenCalledWith('abc123');

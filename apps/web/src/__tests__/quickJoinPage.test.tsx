@@ -113,5 +113,18 @@ describe('QuickJoinPage query states', () => {
 
     expect(screen.getByRole('heading', { name: 'Tokyo 2026' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'quickJoin.loginToJoin' })).toBeTruthy();
+    expect(screen.getByText('join.friendHint')).toBeVisible();
+  });
+
+  it('explains optional friendship before joining but skips the hint for existing members', () => {
+    mocks.useCurrentUser.mockReturnValue({ data: { id: 'me' }, isPending: false });
+    const view = render(<QuickJoinPage />);
+    expect(screen.getByText('join.friendHint')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'quickJoin.joinThisTrip' })).toBeEnabled();
+    expect(mocks.joinTrip).not.toHaveBeenCalled();
+    mocks.useMembers.mockReturnValue({ data: [{ id: 'me' }], isPending: false });
+    view.rerender(<QuickJoinPage />);
+    expect(screen.queryByText('join.friendHint')).toBeNull();
+    expect(screen.getByText('quickJoin.alreadyMember')).toBeVisible();
   });
 });

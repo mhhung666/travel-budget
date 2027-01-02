@@ -77,13 +77,13 @@ export default function JoinTripDialog({ open, onClose, onSuccess }: JoinTripDia
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && handleClose()}>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
-          <DialogTitle>{t('join.title')}</DialogTitle>
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-24px)] grid-cols-1 overflow-y-auto rounded-2xl p-[min(1.5rem,5vw)] [overflow-wrap:anywhere] sm:max-w-[425px]">
+        <DialogHeader className="text-left">
+          <DialogTitle className="flex min-h-11 items-center pr-8">{t('join.title')}</DialogTitle>
           <DialogDescription>{t('join.description')}</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 py-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
             <Alert variant="destructive">
               <AlertTitle>{tCommon('errorTitle')}</AlertTitle>
@@ -95,19 +95,30 @@ export default function JoinTripDialog({ open, onClose, onSuccess }: JoinTripDia
             <Label htmlFor="tripId">{t('join.tripId')}</Label>
             <Input
               id="tripId"
+              aria-describedby="trip-friend-hint"
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
               value={joinTripId}
               onChange={(e) => setJoinTripId(e.target.value)}
               required
               placeholder={t('join.tripIdPlaceholder')}
             />
-            <p className="text-sm text-muted-foreground">{t('join.tripIdHelp')}</p>
+            <p id="trip-friend-hint" className="text-sm leading-relaxed text-muted-foreground">
+              {t('join.friendHint')}
+            </p>
           </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose}>
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto whitespace-normal"
+              onClick={handleClose}
+            >
               {tCommon('cancel')}
             </Button>
-            <Button type="submit" disabled={isJoining}>
+            <Button type="submit" className="h-auto whitespace-normal" disabled={isJoining}>
               {isJoining ? t('quickJoin.joining') : t('join.joinButton')}
             </Button>
           </DialogFooter>

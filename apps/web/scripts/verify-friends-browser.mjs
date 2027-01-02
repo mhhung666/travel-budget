@@ -119,7 +119,7 @@ export async function verifyFriendsBrowser({
     }, 'The current friend roster was not persisted');
   };
   const a = await makePage(1280, alice);
-  const b = await makePage(360, bob);
+  let b = await makePage(360, bob);
   const c = await makePage(360);
   const guest = await makePage(320);
   try {
@@ -344,10 +344,33 @@ export async function verifyFriendsBrowser({
     const invite = await a.evaluate(() => window.copiedLink);
     assert.ok(invite.startsWith(origin + '/join/' + linkTrip.hashCode + '?by='));
     assert.ok(!invite.includes(String(sender._id)));
+    // Start from an anonymous browser. Authentication must preserve the member's signed link.
+    await b.close();
+    b = await makePage(360);
     await b.goto(invite);
+    const hint = b.getByText(/加入旅行不會自動加好友/);
+    await hint.waitFor();
+    await button(b, '登入後加入').click();
+    await b.locator('#username').fill(bob);
+    await b.locator('#password').fill(password);
+    await b.locator('form button[type=submit]').click();
+    await button(b, '加入此旅行').waitFor();
+    assert.ok(b.url() === invite);
+    await hint.waitFor();
+    await fit(b);
     await button(b, '加入此旅行').click();
     await b.waitForURL(origin + '/trips/' + linkTrip.id);
     await b.getByText('要和分享連結的 小莉 成為好友嗎？').waitFor();
+    const visiblePrompt = () =>
+      button(b, '成為好友').evaluate((element) => {
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        return (
+          top >= 0 &&
+          bottom <= innerHeight &&
+          element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+        );
+      });
+    await eventually(visiblePrompt, 'The invitation prompt is outside the viewport after joining');
     await fit(b);
     await b.screenshot({ path: join(artifacts, 'friends-joined.png') });
     await button(b, '略過').click();
@@ -355,6 +378,13 @@ export async function verifyFriendsBrowser({
     // Let independent trip reads finish before deliberately tearing down the document.
     await b.waitForLoadState('networkidle');
     await b.reload({ waitUntil: 'networkidle' });
+    await b.getByText('尚未規劃行程', { exact: true }).waitFor();
+    assert.equal(await button(b, '成為好友').count(), 0);
+    const repeat = await fixture('金山一日遊', [sender]);
+    await b.goto(origin + '/join/' + repeat.hashCode);
+    await button(b, '加入此旅行').click();
+    await b.waitForURL(origin + '/trips/' + repeat.id);
+    await b.waitForLoadState('networkidle');
     await b.getByText('尚未規劃行程', { exact: true }).waitFor();
     assert.equal(await button(b, '成為好友').count(), 0);
     assert.equal(
@@ -366,10 +396,16 @@ export async function verifyFriendsBrowser({
     await b.goto(origin + '/trips');
     await button(b, '加入旅行').click();
     const joinDialog = b.getByRole('dialog');
+    await hint.waitFor();
+    await joinDialog.screenshot({ path: join(artifacts, 'friends-join-dialog.png') });
     await joinDialog.getByRole('textbox').fill(codeTrip.hashCode);
     await button(joinDialog, '加入').click();
     await b.waitForURL(origin + '/trips/' + codeTrip.id);
     await b.getByText('要和旅行管理員 阿晴 成為好友嗎？').waitFor();
+    await eventually(
+      visiblePrompt,
+      'The invitation prompt is outside the viewport after entering a code'
+    );
     await button(b, '成為好友').click();
     await button(b, '成為好友').waitFor({ state: 'hidden' });
     await c.goto(origin + '/settings/friends');

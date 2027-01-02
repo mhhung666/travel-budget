@@ -1162,10 +1162,10 @@
     },
     "join": {
       "title": "加入旅行",
-      "description": "貼上邀請連結，或直接輸入旅行代碼。",
+      "description": "貼上完整邀請連結，或輸入旅行代碼。",
       "tripId": "邀請連結或代碼",
-      "tripIdPlaceholder": "https://…/join/a7x9k2 或 a7x9k2",
-      "tripIdHelp": "可直接貼上旅行發起人分享的完整連結。",
+      "tripIdPlaceholder": "例如 a7x9k2",
+      "friendHint": "加入旅行不會自動加好友。若出現好友提示，你可以送出邀請或略過。",
       "invalidInvite": "請輸入有效的邀請連結或 6–10 位旅行代碼。",
       "joinButton": "加入",
       "success": "成功加入旅行！",
