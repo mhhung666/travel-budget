@@ -7,6 +7,7 @@ import type { PlacePin } from '@travel-budget/companion';
 import type { CanonicalPlace } from '@/types/common/location';
 
 import { type AtlasBox, controlBoxes, nearbyLabel, overlap } from './atlasBoxes';
+import { ATLAS_MAX_ZOOM } from './basemaps';
 type Level = 'country' | 'admin1' | 'city' | 'locality';
 interface LabelPoint {
   lat: number;
@@ -67,7 +68,8 @@ function* candidates(
   }
   if (zoom >= 5.25) {
     for (const c of cities) {
-      if (c.code === 'HK' || c.code === 'MO' || zoom < c.zoom + 1.3) continue;
+      if (c.code === 'HK' || c.code === 'MO' || zoom < Math.min(c.zoom + 1.3, ATLAS_MAX_ZOOM))
+        continue;
       const small = /(區|鎮|町|村|縣|街道)$/.test(c.names.zh);
       if (small && zoom < 8) continue;
       yield {

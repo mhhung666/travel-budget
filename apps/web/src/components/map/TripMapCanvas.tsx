@@ -4,7 +4,16 @@ import { LocateFixed } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { TripLeg } from '@/lib/places/footprints';
 import type { CanonicalPlace } from '@/types/common/location';
-import { useRef, useEffect, useEffectEvent, useState, useMemo, Suspense, lazy } from 'react';
+import {
+  useRef,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useState,
+  useMemo,
+  Suspense,
+  lazy,
+} from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import {
@@ -12,6 +21,8 @@ import {
   LatLngBounds,
   type Map as LeafletMap,
   divIcon,
+  type GridLayer,
+  type LeafletEventHandlerFnMap,
   type Marker as LeafletMarker,
   type LeafletMouseEvent,
 } from 'leaflet';
@@ -23,7 +34,13 @@ import { mergePhotoPins, type PhotoPin } from './photos';
 import { countryCodeToFlag } from './country';
 import { flightPaths } from './arc';
 import HeatLayer from './HeatLayer';
-import { basemapFor, TILE_ERROR_THRESHOLD, TRANSPARENT_TILE } from './basemaps';
+import {
+  ATLAS_MAX_ZOOM,
+  STREET_MAX_ZOOM,
+  basemapFor,
+  TILE_ERROR_THRESHOLD,
+  TRANSPARENT_TILE,
+} from './basemaps';
 import { LandLayer, PlaceMarkers } from './AtlasLayers';
 import { groupMapPlaces, type MapPlace } from '@travel-budget/companion';
 import './atlas.css';
@@ -76,7 +93,18 @@ function BasemapLayers({ isDark, onFail }: { isDark: boolean; onFail?: () => voi
   const theme = isDark ? 'dark' : 'light';
   // A burst of errors from a discarded source must not count against its successor.
   const limit = TILE_ERROR_THRESHOLD * (fallback ? 2 : 1);
-  const eventHandlers = { tileerror: () => setTileErrors((n) => (n < limit ? n + 1 : n)) };
+  const eventHandlers: LeafletEventHandlerFnMap = {
+    tileerror: () => setTileErrors((n) => (n < limit ? n + 1 : n)),
+    load: ({ target }) => {
+      // A phone may need only four tiles. Once the entire layer has settled,
+      // don't leave an all-placeholder viewport below the error threshold.
+      const layer: GridLayer = target;
+      const tiles = layer.getContainer()?.querySelectorAll('img');
+      if (tiles?.length && Array.from(tiles).every((image) => image.src === TRANSPARENT_TILE)) {
+        setTileErrors((n) => Math.max(n, limit));
+      }
+    },
+  };
   const unavailable = tileErrors >= 2 * TILE_ERROR_THRESHOLD;
   useEffect(() => {
     if (unavailable) onFail?.();
@@ -114,7 +142,30 @@ function padding(map: LeafletMap, member: boolean): [number, number] {
   return [Math.min(member && x <= 440 ? 76 : 38, x / 4), Math.min(52, y / 3)];
 }
 
-function focusPlaces(map: LeafletMap, places: MapPlace[], keys: string[]) {
+// Only make an exception to the atlas ceiling when focusing a pin can
+// actually separate it from a neighbour (e.g. a nearby review marker).
+function separationZoom(
+  map: LeafletMap,
+  places: MapPlace[],
+  key: string | undefined,
+  limit: number
+) {
+  const target = key && places.find((p) => p.key === key);
+  let zoom = 7;
+  if (!target) return zoom;
+  const origin = map.project([target.lat, target.lon], 7);
+  for (const point of places) {
+    if (point.key === key) continue;
+    const other = map.project([point.lat, point.lon], 7);
+    const gap = Math.max(Math.abs(origin.x - other.x), Math.abs(origin.y - other.y));
+    if (gap <= 0 || gap >= 48) continue;
+    const needed = 7 + Math.ceil(Math.log2(48 / gap));
+    if (needed <= limit) zoom = Math.max(zoom, needed);
+  }
+  return zoom;
+}
+
+function focusPlaces(map: LeafletMap, places: MapPlace[], keys: string[], focusZoom: number) {
   const targets = places.filter((p) => keys.includes(p.key));
   if (!targets.length) return;
   map.invalidateSize({ animate: false });
@@ -129,29 +180,22 @@ function focusPlaces(map: LeafletMap, places: MapPlace[], keys: string[]) {
     );
     return;
   }
-  const { lat, lon, key } = targets[0];
-  // Separate adjacent markers. Identical positions never separate, so keep
-  // those selectable from the rail without zooming to the maximum for them.
-  let zoom = Math.max(map.getZoom(), 7);
-  const origin = map.project([lat, lon], 7);
-  for (const point of places) {
-    if (point.key === key) continue;
-    const other = map.project([point.lat, point.lon], 7);
-    const gap = Math.max(Math.abs(origin.x - other.x), Math.abs(origin.y - other.y));
-    if (gap > 0 && gap < 48) zoom = Math.max(zoom, 7 + Math.ceil(Math.log2(48 / gap)));
-  }
+  const { lat, lon } = targets[0];
+  const zoom = Math.max(map.getZoom(), focusZoom);
   map.flyTo([lat, lon], Math.min(map.getMaxZoom(), zoom), options);
 }
 
 /** Initial framing, explicit reset and marker focus share one viewport. */
 function FitBounds({
   coords,
+  maxZoom,
   clear,
   singleTrip,
   places,
   selectedKeys,
 }: {
   singleTrip: boolean;
+  maxZoom: number;
   coords: [number, number][];
   places: MapPlace[];
   selectedKeys?: string[];
@@ -165,6 +209,30 @@ function FitBounds({
     if (button.current) DomEvent.disableClickPropagation(button.current);
   }, [enabled]);
   const map = useMap();
+  const focusZoom = separationZoom(
+    map,
+    places,
+    selectedKeys?.[0],
+    maxZoom === ATLAS_MAX_ZOOM ? 11 : maxZoom
+  );
+  const ceiling = Math.max(maxZoom, focusZoom);
+  // MapContainer options only apply on mount. Keep the current center and
+  // selection when switching maps, including when street tiles fail.
+  useLayoutEffect(() => {
+    const previous = map.getMaxZoom();
+    if (previous === ceiling) return;
+    const zoom = map.getZoom();
+    if (ceiling < previous) {
+      // Cancel a flyTo that could otherwise finish above the new ceiling.
+      map.setView(map.getCenter(), Math.min(zoom, ceiling), { animate: false });
+    }
+    map.setMaxZoom(ceiling);
+    // After focusing a city, open its streets directly. Keep a wider
+    // overview at its existing scale until the user chooses where to zoom.
+    if (ceiling === STREET_MAX_ZOOM && zoom >= 7) {
+      map.setZoom(12, { animate: false });
+    }
+  }, [map, ceiling]);
   // 以座標字串為依賴，避免每次 render 都重框。
   const key = coords
     .map((c) => c.join(','))
@@ -187,7 +255,7 @@ function FitBounds({
       else
         map.fitBounds(new LatLngBounds(coords), {
           padding: padding(map, enabled),
-          maxZoom: singleTrip ? 10 : 6,
+          maxZoom: Math.min(singleTrip ? 10 : 6, maxZoom),
           animate: false,
         });
     }
@@ -216,7 +284,7 @@ function FitBounds({
       observer?.disconnect();
     };
   }, [map, key, singleTrip, enabled]);
-  const focus = useEffectEvent((keys: string[]) => focusPlaces(map, places, keys));
+  const focus = useEffectEvent((keys: string[]) => focusPlaces(map, places, keys, focusZoom));
   useEffect(() => {
     if (selectedKeys?.length) focus(selectedKeys);
   }, [selectedKeys, key]);
@@ -430,6 +498,8 @@ export default function TripMapCanvas({
   const isPhotos = mode === 'photos';
   const pins = places ?? groupMapPlaces([...destinations, ...heatPoints]);
   const isFlights = mode === 'flights';
+  const streets = detailed && (isPhotos || (!!onSelectPlaces && !isCountries && !isFlights));
+  const maxZoom = isPhotos ? 18 : streets ? STREET_MAX_ZOOM : onSelectPlaces ? ATLAS_MAX_ZOOM : 9;
   // 飛行模式的機場點（去重；tooltip / fit 視野用）。
   const flightAirports = (() => {
     if (!isFlights) return [];
@@ -475,7 +545,7 @@ export default function TripMapCanvas({
       center={[20, 0]}
       zoom={2}
       minZoom={0}
-      maxZoom={isPhotos ? 18 : onSelectPlaces ? 11 : 9}
+      maxZoom={maxZoom}
       // A queued Leaflet CSS zoom can finish after a reset, even after
       // stop(). Member selections use cancellable flyTo animations instead.
       zoomAnimation={isPhotos || !selectedKeys}
@@ -489,13 +559,14 @@ export default function TripMapCanvas({
         isPhotos ? 'travel-atlas h-full w-full' : 'travel-atlas atlas-regions h-full w-full'
       }
     >
-      {isPhotos && detailed ? (
+      {streets ? (
         <BasemapLayers key={String(isDark)} isDark={isDark} onFail={onDetailUnavailable} />
       ) : (
         <LandLayer />
       )}
       <FitBounds
         coords={fitCoords}
+        maxZoom={maxZoom}
         clear={onSelectPlaces}
         singleTrip={singleTrip}
         places={pins}
@@ -582,6 +653,7 @@ export default function TripMapCanvas({
       {!isFlights && !isPhotos && (!isHeat || !!onSelectPlaces) && (
         <PlaceMarkers
           places={pins}
+          detailed={streets}
           localities={localities}
           hovered={hoveredPlace}
           onHover={onHoverPlace}

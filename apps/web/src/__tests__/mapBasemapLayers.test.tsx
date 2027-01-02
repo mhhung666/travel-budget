@@ -4,18 +4,27 @@ import type { ReactNode } from 'react';
 import type { DivIcon } from 'leaflet';
 import { PlaceMarkers } from '@/components/map/AtlasLayers';
 import TripMapCanvas from '@/components/map/TripMapCanvas';
-import { basemapFor, TILE_ERROR_THRESHOLD } from '@/components/map/basemaps';
+import { basemapFor, TILE_ERROR_THRESHOLD, TRANSPARENT_TILE } from '@/components/map/basemaps';
 
 /** 每個 TileLayer 的 props；tileerror 用來模擬圖磚載入失敗。 */
 interface TileProps {
   url: string;
   crossOrigin?: string;
   zIndex?: number;
-  eventHandlers?: { tileerror?: () => void };
+  eventHandlers?: {
+    tileerror?: () => void;
+    load?: (event: { target: { getContainer: () => HTMLElement } }) => void;
+  };
 }
 
 const tiles: TileProps[] = [];
 const icons: DivIcon[] = [];
+let zoom = 2;
+let maxZoom = 8;
+const center = { lat: 30.67, lng: 104.07 };
+const setView = vi.fn((_center, z: number) => {
+  zoom = z;
+});
 
 vi.mock('react-leaflet', () => ({
   MapContainer: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
@@ -38,18 +47,31 @@ vi.mock('react-leaflet', () => ({
     latLngToContainerPoint: () => ({ x: 180, y: 150 }),
     invalidateSize: () => {},
     getContainer: () => document.createElement('div'),
-    setView: () => {},
+    getCenter: () => center,
+    getZoom: () => zoom,
+    getMaxZoom: () => maxZoom,
+    setMaxZoom: (z: number) => {
+      maxZoom = z;
+    },
+    setZoom: (z: number) => {
+      zoom = z;
+    },
+    setView,
     fitBounds: () => {},
   }),
 }));
 vi.mock('react-leaflet-cluster', () => ({ default: () => null }));
 vi.mock('@/components/map/HeatLayer', () => ({ default: () => null }));
 vi.mock('@/components/map/CountriesLayer', () => ({ default: () => null }));
+vi.mock('@/components/map/ReferenceLayer', () => ({ default: () => null }));
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 
 beforeEach(() => {
   icons.length = 0;
   tiles.length = 0;
+  zoom = 2;
+  maxZoom = 8;
+  setView.mockClear();
 });
 afterEach(cleanup);
 
@@ -106,6 +128,37 @@ it('uses only local contours until street detail is requested', () => {
   expect(tiles).toHaveLength(0);
 });
 
+it.each(['footprints', 'planned', 'heat'] as const)(
+  'keeps %s local until a member opts in and restores the same center',
+  (mode) => {
+    const select = vi.fn();
+    const { rerender, getByTestId } = render(<TripMapCanvas mode={mode} onSelectPlaces={select} />);
+    expect(maxZoom).toBe(8);
+    expect(renderedTiles()).toHaveLength(0);
+    zoom = maxZoom;
+    rerender(<TripMapCanvas mode={mode} onSelectPlaces={select} detailed />);
+    expect(renderedTiles().map((layer) => layer.url)).toEqual([
+      basemapFor(false).base,
+      basemapFor(false).reference,
+    ]);
+    expect(zoom).toBe(12);
+    expect(maxZoom).toBe(16);
+    zoom = 15;
+    rerender(<TripMapCanvas mode={mode} onSelectPlaces={select} />);
+    expect(getByTestId('land')).toBeInTheDocument();
+    expect(setView).toHaveBeenCalledWith(center, 8, { animate: false });
+    expect(maxZoom).toBe(8);
+    expect(select).not.toHaveBeenCalled();
+  }
+);
+
+it('never requests street tiles for public, country or flight maps', () => {
+  const { rerender } = render(<TripMapCanvas detailed />);
+  rerender(<TripMapCanvas mode="countries" onSelectPlaces={vi.fn()} detailed />);
+  rerender(<TripMapCanvas mode="flights" detailed />);
+  expect(renderedTiles()).toHaveLength(0);
+});
+
 it('loads tiles with CORS so the service worker can cache them offline', () => {
   render(<TripMapCanvas mode="photos" detailed />);
   const layers = renderedTiles();
@@ -156,4 +209,28 @@ it('keeps the primary source while failures stay occasional', () => {
 
   expect(layers[0].url).toBe(basemapFor(false).base);
   expect(layers).toHaveLength(2);
+});
+
+it('only switches early if the complete visible layer is blank, ignoring late events from the old layer', () => {
+  const onFail = vi.fn();
+  render(<TripMapCanvas mode="photos" detailed onDetailUnavailable={onFail} />);
+  const first = renderedTiles()[0];
+  const container = document.createElement('div');
+  const layer = { target: { getContainer: () => container } };
+  const image = new Image();
+  image.src = TRANSPARENT_TILE;
+  container.append(image);
+  const visible = new Image();
+  visible.src = 'fixture.png';
+  container.append(visible);
+  act(() => first.eventHandlers?.load?.(layer));
+  expect(renderedTiles()).toHaveLength(0);
+  visible.src = TRANSPARENT_TILE;
+  act(() => first.eventHandlers?.load?.(layer));
+  const fallback = renderedTiles()[0];
+  expect(fallback.url).toBe(basemapFor(false, true).base);
+  act(() => first.eventHandlers?.load?.(layer));
+  expect(onFail).not.toHaveBeenCalled();
+  act(() => fallback.eventHandlers?.load?.(layer));
+  expect(onFail).toHaveBeenCalledOnce();
 });

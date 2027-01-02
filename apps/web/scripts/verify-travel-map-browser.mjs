@@ -560,6 +560,78 @@ async function verifyPassages({ db, page, origin, pass }) {
   );
 }
 
+// No provider traffic. Keep the tile fixtures outside the app's offline cache.
+async function verifyStreetDetail({ browser, origin, token, pass }) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    locale: 'zh-TW',
+    reducedMotion: 'reduce',
+    serviceWorkers: 'block',
+  });
+  const tiles = [];
+  let fail = true;
+  try {
+    await page.context().addCookies([
+      { name: 'session', value: token, url: origin, httpOnly: true, sameSite: 'Lax' },
+      { name: 'NEXT_LOCALE', value: 'zh', url: origin },
+    ]);
+    await page.route(
+      /^https:\/\/(services\.arcgisonline\.com|tile\.openstreetmap\.org)\//,
+      (route) => {
+        tiles.push(route.request().url());
+        if (fail) return route.abort();
+        return route.fulfill({
+          contentType: 'image/svg+xml',
+          headers: { 'access-control-allow-origin': '*' },
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><path stroke="gray" d="M0 128h256"/></svg>',
+        });
+      }
+    );
+    await page.goto(origin + '/map');
+    const list = page.locator('#map-list');
+    const map = page.locator('.leaflet-container');
+    const detail = page.getByRole('button', { name: '街道詳圖', exact: true });
+    const limit = map.locator('.leaflet-control-zoom-in[aria-disabled="true"]');
+    const nearby = map.locator('.atlas-reference').filter({ hasText: '德陽市' });
+    await list.getByRole('searchbox').fill('寬窄巷子');
+    await list.locator('button[data-place]').filter({ hasText: '寬窄巷子' }).tap();
+    await map.locator('.atlas-pin .is-selected').waitFor();
+    await map.locator('.leaflet-control-zoom-in').tap();
+    await limit.waitFor();
+    await nearby.waitFor();
+    assert.equal(tiles.length, 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await detail.tap();
+    await page.getByText('無法載入街道，已回到簡圖。').waitFor();
+    assert.ok(tiles.some((url) => url.startsWith('https://tile.openstreetmap.org/')));
+    await nearby.waitFor();
+    await limit.waitFor();
+    await map.locator('.atlas-pin .is-selected').waitFor();
+    assert.equal(await list.locator('[data-active=true]').count(), 1);
+    fail = false;
+    await detail.tap();
+    for (const layer of ['Base', 'Reference']) {
+      await map
+        .locator('img.leaflet-tile-loaded[src*="_' + layer + '/MapServer/tile/12/"]')
+        .first()
+        .waitFor();
+    }
+    assert.equal(await map.locator('.atlas-reference').count(), 0);
+    await map.getByText('Esri', { exact: true }).first().waitFor();
+    await page.getByRole('button', { name: '回到簡圖' }).tap();
+    await nearby.waitFor();
+    await limit.waitFor();
+    assert.equal(await map.locator('img.leaflet-tile').count(), 0);
+    pass(
+      'Chengdu retains local labels and selection before street opt-in and after both tile providers fail'
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, pass }) {
   const { token, pendingTrip } = await seed(db, jwtSecret);
   const page = await browser.newPage({
@@ -697,6 +769,7 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     );
     await verifyDayDirectory({ db, page, origin, pass });
     await verifyPassages({ db, page, origin, pass });
+    await verifyStreetDetail({ browser, origin, token, pass });
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

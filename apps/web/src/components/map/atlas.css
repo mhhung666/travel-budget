@@ -228,9 +228,12 @@
   box-shadow: 0 2px 8px #09292210;
 }
 /* On a narrow atlas keep the space under the zoom buttons available for
-   regional labels. The photos map uses this corner for its basemap switch. */
+   regional labels and leave room next to tile credits for the scale. */
 .travel-atlas.atlas-regions {
   container-type: inline-size;
+}
+.travel-atlas.atlas-regions:has(.leaflet-tile) .leaflet-control-attribution {
+  max-width: calc(100cqw - 110px);
 }
 @container (max-width: 440px) {
   .travel-atlas.atlas-regions .atlas-fit {

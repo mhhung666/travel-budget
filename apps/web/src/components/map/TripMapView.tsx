@@ -1,11 +1,5 @@
 'use client';
-import {
-  ChevronUp,
-  ChevronDown,
-  Map as MapIcon,
-  PanelRightClose,
-  PanelRightOpen,
-} from 'lucide-react';
+import { ChevronUp, ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { queryAccessChanged, queryRequiresLogin } from '@/lib/actionQuery';
 import { MapSignIn } from './MapSignIn';
 import { QueryStatus } from '@/components/common/QueryStatus';
@@ -231,6 +225,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
       : 'footprints';
   const mode: MapMode = requested ?? defaultMode;
   const isOverview = mode === 'footprints' || mode === 'planned' || mode === 'heat';
+  const canShowDetail = isOverview || (mode === 'photos' && photoPins.length > 0);
   const showingPlans = mode === 'planned';
   const scope = showingPlans ? plans : past;
   const places = scope.places;
@@ -334,6 +329,8 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           mode={mode}
           year={selectedYear}
           years={years}
+          detail={canShowDetail ? detail : undefined}
+          toggleDetail={() => setDetail(detail === 'streets' ? 'off' : 'streets')}
           routeActive={filters.route}
           toggleRoute={() => {
             // Routes use the same footprint/plan pins and respect active filters.
@@ -345,6 +342,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           changeYear={(year) => {
             if (listPanel.current) listPanel.current.scrollTop = 0;
             setSelectedYear(year);
+            setDetail('off');
             setFilters(defaultFilters);
             setHovered(undefined);
             setSheet(true);
@@ -602,8 +600,9 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
                   setFilters(next);
                   const selectedTrip = filteredTrips.find((trip) => trip.id === next.tripId);
                   if (selectedTrip && next.tripId !== filters.tripId) {
-                    if (isPlannedTrip(selectedTrip.start_date, selectedTrip.end_date))
-                      setRequested('planned');
+                    const planned = isPlannedTrip(selectedTrip.start_date, selectedTrip.end_date);
+                    if (planned !== showingPlans) setDetail('off');
+                    if (planned) setRequested('planned');
                     else if (mode !== 'heat') setRequested('footprints');
                   } else if (mode !== 'heat') setRequested(mode);
                 }}
@@ -627,7 +626,7 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
             hoveredPlace={hovered}
             onHoverPlace={isOverview ? setHovered : undefined}
             onSelectPlaces={isOverview || mode === 'countries' ? openPlaces : undefined}
-            detailed={mode === 'photos' && detail === 'streets'}
+            detailed={canShowDetail && detail === 'streets'}
             onDetailUnavailable={() => setDetail('unavailable')}
             flightSegments={flightSegments}
             selectedFlightKey={selectedFlightKey}
@@ -652,25 +651,6 @@ export default function TripMapView({ trips, loading, refreshingTrips, error }: 
           >
             {collapsed ? <PanelRightOpen /> : <PanelRightClose />}
           </Button>
-          {mode === 'photos' && photoPins.length > 0 && (
-            <div className="absolute top-3 right-3 flex max-w-[65%] flex-col items-end gap-1 lg:right-16">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-10 rounded-xl bg-card"
-                aria-pressed={detail === 'streets'}
-                onClick={() => setDetail(detail === 'streets' ? 'off' : 'streets')}
-              >
-                <MapIcon />
-                {t(detail === 'streets' ? 'localMap' : 'streetDetail')}
-              </Button>
-              {detail === 'unavailable' && (
-                <p role="status" className="rounded-lg bg-card px-2 py-1 text-xs shadow-sm">
-                  {t('detailUnavailable')}
-                </p>
-              )}
-            </div>
-          )}
         </div>
       </div>
 

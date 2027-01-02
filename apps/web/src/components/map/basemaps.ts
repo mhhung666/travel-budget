@@ -54,6 +54,11 @@ const FALLBACK_BASEMAPS: Record<'light' | 'dark', BasemapSource> = {
 /** 累積這麼多張圖磚載入失敗才換備援：單張失敗通常只是網路抖動或超出範圍。 */
 export const TILE_ERROR_THRESHOLD = 6;
 
+// The local atlas stops at regional labels. Beyond this scale inland cities
+// can fill the viewport with a single, featureless land polygon.
+export const ATLAS_MAX_ZOOM = 8;
+export const STREET_MAX_ZOOM = 16;
+
 /** 載入失敗的圖磚用透明 1×1 蓋掉，露出地圖的中性底色，不顯示破圖。 */
 export const TRANSPARENT_TILE =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';

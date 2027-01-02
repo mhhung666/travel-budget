@@ -6,6 +6,7 @@ import { controlBoxes, distinctPinLabels, overlap } from '@/components/map/atlas
 import { regions, regionAt } from '@/lib/places/regions';
 import coverage from '../../data/admin1-coverage.json';
 import { resolveLocation } from '@/lib/places/resolve';
+import { ATLAS_MAX_ZOOM } from '@/components/map/basemaps';
 
 const names = new Intl.DisplayNames('zh-TW', { type: 'region', style: 'short' });
 const points: MapPlace[] = [
@@ -69,6 +70,19 @@ function layout(
   });
   return { pins, labels, reserved };
 }
+it.each([
+  [364, 300],
+  [1050, 700],
+])(
+  'retains nearby city labels around Chengdu at the local zoom limit on %i × %i',
+  (width, height) => {
+    const city = { ...points[2], lat: 30.6719, lon: 104.0681, name: '成都市' };
+    const { labels } = layout(width, height, ATLAS_MAX_ZOOM, city.lat, city.lon, [city]);
+    const names = labels.map((label) => label.name);
+    expect(names).toContain('德陽市');
+    expect(names).not.toContain('成都市');
+  }
+);
 it('keeps both Hong Kong targets but only one label when a review marker separates at high zoom', () => {
   const city = { ...points[0], key: 'past/ne:1159151629' };
   const review = { ...city, key: 'review/trip/pick', lat: 22.28 };

@@ -71,6 +71,7 @@ function PlaceMarker({
 
 export function PlaceMarkers({
   places,
+  detailed = false,
   localities,
   hovered,
   onHover,
@@ -78,6 +79,7 @@ export function PlaceMarkers({
   onSelect,
 }: {
   places: MapPlace[];
+  detailed?: boolean;
   localities?: CanonicalPlace[];
   hovered?: string;
   onHover?: (key?: string) => void;
@@ -116,7 +118,7 @@ export function PlaceMarkers({
     <>
       {onSelect && (
         <Suspense fallback={null}>
-          <ReferenceLayer pins={pins} localities={localities ?? []} />
+          <ReferenceLayer pins={pins} localities={localities ?? []} detailed={detailed} />
         </Suspense>
       )}
       {pins.map((pin) => {

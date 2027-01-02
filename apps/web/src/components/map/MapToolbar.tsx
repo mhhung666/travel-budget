@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import coverage from '../../../data/admin1-coverage.json';
 import { regionLabel } from '@/lib/places/footprints';
 import { useTranslations } from 'next-intl';
-import { Check, Flame, Globe2, Images, Layers, Plane, Route } from 'lucide-react';
+import { Check, Flame, Globe2, Images, Layers, Map as MapIcon, Plane, Route } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -31,6 +31,8 @@ export function MapToolbar({
   years,
   changeMode,
   changeYear,
+  detail,
+  toggleDetail,
   routeActive,
   toggleRoute,
 }: {
@@ -40,10 +42,13 @@ export function MapToolbar({
   years: number[];
   changeMode: (mode: MapMode) => void;
   changeYear: (year: number | null) => void;
+  detail?: 'off' | 'streets' | 'unavailable';
+  toggleDetail: () => void;
   routeActive: boolean;
   toggleRoute: () => void;
 }) {
   const t = useTranslations('map');
+  const detailLabel = t(detail === 'streets' ? 'localMap' : 'streetDetail');
   const openingRoute = useRef(false);
   const active = routeActive
     ? { icon: Route, label: 'modeRoute' as const }
@@ -66,6 +71,20 @@ export function MapToolbar({
       </div>
       <MapYear years={years} year={year} onChange={changeYear} />
       <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+        {detail && (
+          <Button
+            type="button"
+            variant={detail === 'streets' ? 'default' : 'outline'}
+            size="sm"
+            className="size-11 p-0 min-[375px]:w-auto min-[375px]:px-2 sm:px-3"
+            aria-label={detailLabel}
+            title={detailLabel}
+            onClick={toggleDetail}
+          >
+            <MapIcon className="size-4 min-[375px]:max-sm:hidden" />
+            <span className="hidden min-[375px]:inline">{detailLabel}</span>
+          </Button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -126,6 +145,11 @@ export function MapToolbar({
         </DropdownMenu>
         <MapShareDialog year={year} compact />
       </div>
+      {detail === 'unavailable' && (
+        <p role="status" className="w-full text-sm text-muted-foreground">
+          {t('detailUnavailable')}
+        </p>
+      )}
     </div>
   );
 }
