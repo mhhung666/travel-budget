@@ -9,17 +9,19 @@ import { ActionQueryError, reportAccessChanged, unwrapActionResult } from '@/lib
 import type { ItineraryRoute, RouteIssue } from '@/lib/places/routeTypes';
 import { RouteIssueList, RouteWarnings } from './RouteWarnings';
 
-export function MemberRouteWarnings({
-  issues,
-  tripId,
-  offline,
-  children,
-}: {
+type WarningProps = {
   issues: RouteIssue[];
   tripId: string;
   offline: boolean;
   children?: (pending: Map<number, ReactNode[]>, count: number) => ReactNode;
-}) {
+};
+
+export function MemberRouteWarnings(props: WarningProps) {
+  if (!props.issues.length) return props.children?.(new Map(), 0) ?? null;
+  return <RouteIssuePreferences {...props} />;
+}
+
+function RouteIssuePreferences({ issues, tripId, offline, children }: WarningProps) {
   const t = useTranslations('map');
   const client = useQueryClient();
   const [saving, setSaving] = useState<string>();
@@ -133,9 +135,7 @@ export function MemberRouteWarnings({
           <RouteIssueList issues={ignored} action={action} />
         </details>
       )}
-      {offline && issues.length > 0 && (
-        <p className="text-muted-foreground">{t('routePreferenceOffline')}</p>
-      )}
+      {offline && <p className="text-muted-foreground">{t('routePreferenceOffline')}</p>}
       {error && (
         <p role="alert" className="text-destructive">
           {t(error)}
