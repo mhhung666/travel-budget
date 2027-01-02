@@ -173,13 +173,16 @@ export default function TripMembers({
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="min-w-0 font-medium">{choices[index].name}</span>
                     {member.role === 'admin' && (
-                      <Badge variant="default" className="gap-1 px-1.5 h-5 text-[10px]">
-                        <Shield className="h-3 w-3" />
+                      <Badge
+                        variant="default"
+                        className="min-h-5 max-w-full gap-1 px-1.5 hover:bg-primary"
+                      >
+                        <Shield aria-hidden className="size-3 shrink-0" />
                         {tMember('role.admin')}
                       </Badge>
                     )}
                     {member.is_virtual && (
-                      <Badge variant="outline" className="h-5 text-[10px]">
+                      <Badge variant="outline" className="min-h-5 max-w-full">
                         {tMember('role.virtual')}
                       </Badge>
                     )}

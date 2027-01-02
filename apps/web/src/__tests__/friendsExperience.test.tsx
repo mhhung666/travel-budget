@@ -305,6 +305,35 @@ it.each([true, false])(
     expect(screen.getByText(zh.friends.concepts)).toBeVisible();
   }
 );
+it.each([false, true])(
+  'handles an accepted friend arriving after an empty cache without stealing focus (typing=%s)',
+  async (typing) => {
+    client.setQueryData(friendKeys.all, data);
+    const refresh = Promise.withResolvers<unknown>();
+    api.getFriends.mockReturnValueOnce(refresh.promise);
+    show(
+      'zh',
+      <AddFriendsToTripDialog
+        open
+        existingMemberIds={[]}
+        tripHashCode="abc123"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />
+    );
+    const field = screen.getByLabelText(zh.friends.searchLabel);
+    if (typing) {
+      field.focus();
+      fireEvent.change(field, { target: { value: '@mika' } });
+    }
+    await act(async () =>
+      refresh.resolve(success({ ...data, friends: [{ ...request, status: 'accepted' }] }))
+    );
+    const choice = await screen.findByRole('checkbox');
+    await waitFor(() => expect(typing ? field : choice).toHaveFocus());
+    expect(field).toHaveValue(typing ? '@mika' : '');
+  }
+);
 it.each([true, false])(
   'offers to share the trip link only with someone outside the roster (member=%s)',
   async (member) => {

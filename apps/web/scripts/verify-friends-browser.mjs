@@ -59,6 +59,15 @@ export async function verifyFriendsBrowser({
       true
     );
   const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const onScreen = (locator) =>
+    locator.evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return (
+        top >= 0 &&
+        bottom <= innerHeight &&
+        element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+      );
+    });
   const checkFocus = async (locator, label) =>
     eventually(
       () => locator.evaluate((element) => document.activeElement === element),
@@ -71,6 +80,8 @@ export async function verifyFriendsBrowser({
     await menu(page).click();
     await page.getByRole('menuitem', { name: '好友', exact: true }).waitFor();
     await page.keyboard.press('Escape');
+    // Radix restores focus on unmount. Let that finish before typing in the search field.
+    await checkFocus(menu(page), 'the avatar after dismissing the friend count menu');
   };
   const checkGuide = async (page) => {
     const title = page.locator('#friends-heading');
@@ -361,15 +372,7 @@ export async function verifyFriendsBrowser({
     await button(b, '加入此旅行').click();
     await b.waitForURL(origin + '/trips/' + linkTrip.id);
     await b.getByText('要和分享連結的 小莉 成為好友嗎？').waitFor();
-    const visiblePrompt = () =>
-      button(b, '成為好友').evaluate((element) => {
-        const { left, right, top, bottom } = element.getBoundingClientRect();
-        return (
-          top >= 0 &&
-          bottom <= innerHeight &&
-          element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
-        );
-      });
+    const visiblePrompt = () => onScreen(button(b, '成為好友'));
     await eventually(visiblePrompt, 'The invitation prompt is outside the viewport after joining');
     await fit(b);
     await b.screenshot({ path: join(artifacts, 'friends-joined.png') });
@@ -467,15 +470,27 @@ export async function verifyFriendsBrowser({
     await openPicker();
     const friendChoice = picker.getByRole('checkbox', { name: /阿晴/ });
     await friendChoice.waitFor();
+    await checkFocus(friendChoice, 'the newly accepted friend');
+    await picker.screenshot({ path: join(artifacts, 'friends-picker.png') });
     await a.keyboard.press('Escape');
     await checkMenuClosed();
+    await a.setViewportSize({ width: 320, height: 760 });
+    await a.evaluate(() => (document.documentElement.style.fontSize = '200%'));
     await inviteTrigger.press('Enter');
     await button(a, '從好友加入').press('Enter');
     await checkFocus(friendChoice, 'the first available friend');
-    await picker.screenshot({ path: join(artifacts, 'friends-picker.png') });
+    await eventually(() => onScreen(friendChoice), 'The focused checkbox is clipped at 200%');
+    const friendName = picker.getByText('阿晴', { exact: true });
+    assert.ok(await onScreen(friendName));
+    assert.ok(
+      await friendName.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1)
+    );
+    await picker.screenshot({ path: join(artifacts, 'friends-picker-large.png') });
     await a.keyboard.press('Space');
     await button(picker, '加入 1 人').click();
     await checkMenuClosed();
+    await a.evaluate(() => (document.documentElement.style.fontSize = ''));
+    await a.setViewportSize({ width: 360, height: 850 });
     assert.equal(
       await db
         .collection('trips')

@@ -87,12 +87,23 @@ function Picker({
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
 
   // 尚未在旅程中的好友（可挑選對象）
   const candidates = useMemo(() => {
     const memberSet = new Set(existingMemberIds);
     return (data?.friends ?? []).filter((f) => !memberSet.has(f.user.id));
   }, [data, existingMemberIds]);
+
+  // An empty cached list can be stale. Only finish the initial focus move if the user
+  // hasn't already moved into search or another control while the roster refreshed.
+  const waitingForChoices = !candidates.length && query.isFetching;
+  useEffect(() => {
+    if (!waitingForChoices && document.activeElement === title.current) {
+      dialog.current?.querySelector<HTMLElement>('[role="checkbox"], input')?.focus();
+    }
+  }, [waitingForChoices]);
 
   // A concurrent acceptance, removal or direct addition can change the choices while open.
   const chosen = candidates.filter(({ user }) => selected.has(user.id)).map(({ user }) => user.id);
@@ -120,11 +131,25 @@ function Picker({
   return (
     <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
       <DialogContent
+        ref={dialog}
+        onOpenAutoFocus={(event) => {
+          if (!waitingForChoices) return;
+          event.preventDefault();
+          title.current?.focus();
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
-        className="w-[calc(100%-1.5rem)] max-h-[90dvh] overflow-y-auto rounded-2xl p-4 sm:max-w-lg sm:p-6 [overflow-wrap:anywhere]"
+        onFocusCapture={({ target }) => {
+          // Radix focuses without scrolling. At large text sizes the rules can fill the dialog.
+          if (target.matches('input, [role="checkbox"]')) {
+            (target.closest('label') ?? target).scrollIntoView?.({ block: 'nearest' });
+          }
+        }}
+        className="w-[calc(100%-24px)] max-h-[90dvh] grid-cols-1 overflow-y-auto rounded-2xl p-[min(1rem,5vw)] sm:max-w-lg sm:p-6 [overflow-wrap:anywhere]"
       >
-        <DialogHeader className="pr-6 text-left">
-          <DialogTitle>{t('addFriends')}</DialogTitle>
+        <DialogHeader className="text-left">
+          <DialogTitle ref={title} tabIndex={-1} className="flex min-h-11 items-center pr-8">
+            {t('addFriends')}
+          </DialogTitle>
           <DialogDescription className="leading-relaxed">{tFriends('rules')}</DialogDescription>
         </DialogHeader>
 
@@ -145,26 +170,30 @@ function Picker({
             </div>
           ) : (
             <div className="max-h-[min(18rem,30dvh)] overflow-y-auto">
-              <div className="space-y-2 pr-3">
+              <div className="space-y-2 pr-[min(0.75rem,2vw)]">
                 {candidates.map((f) => (
                   <label
                     key={f.user.id}
-                    className="flex cursor-pointer items-center gap-3 rounded-lg border bg-card p-3 transition-colors hover:bg-accent"
+                    className="flex cursor-pointer items-center gap-[min(0.75rem,3vw)] rounded-lg border bg-card p-[min(0.75rem,3vw)] transition-colors focus-within:border-primary hover:bg-accent"
                   >
                     <Checkbox
                       disabled={isSubmitting}
                       checked={selected.has(f.user.id)}
                       onCheckedChange={() => toggle(f.user.id)}
                     />
-                    <Avatar aria-hidden className="h-9 w-9">
+                    <Avatar aria-hidden className="size-[min(2.25rem,10vw)]">
                       <AvatarImage src={f.user.avatar_url ?? ''} alt={f.user.display_name} />
-                      <AvatarFallback className="bg-primary font-medium text-primary-foreground">
+                      <AvatarFallback className="bg-primary text-[min(1rem,18px)] font-medium text-primary-foreground">
                         {f.user.display_name.charAt(0).toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{f.user.display_name}</p>
-                      <p className="truncate text-xs text-muted-foreground">@{f.user.username}</p>
+                      <p dir="auto" className="line-clamp-2 font-medium">
+                        {f.user.display_name}
+                      </p>
+                      <p dir="ltr" className="text-xs text-muted-foreground">
+                        @{f.user.username}
+                      </p>
                     </div>
                   </label>
                 ))}
@@ -189,11 +218,21 @@ function Picker({
         <FriendGlossary />
 
         <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button
+            type="button"
+            className="h-auto whitespace-normal"
+            variant="outline"
+            onClick={onClose}
+          >
             {tCommon('cancel')}
           </Button>
           {candidates.length > 0 && (
-            <Button type="button" onClick={handleSubmit} disabled={disabled}>
+            <Button
+              type="button"
+              className="h-auto whitespace-normal"
+              onClick={handleSubmit}
+              disabled={disabled}
+            >
               {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {chosen.length > 0 ? t('addSelectedCount', { count: chosen.length }) : tCommon('add')}
             </Button>
