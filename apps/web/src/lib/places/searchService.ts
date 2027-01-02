@@ -2,14 +2,20 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { mongo } from 'mongoose';
 import type { z } from 'zod';
 import { getEnv } from '@/lib/env';
-import { placeSearchInput, prepareSearch, searchResults, type SearchResults } from './placeSearch';
+import {
+  airportResults,
+  placeSearchInput,
+  prepareSearch,
+  searchResults,
+  type SearchResults,
+} from './placeSearch';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const publicEndpoint = 'https://nominatim.openstreetmap.org/search';
 const timeoutMs = 6500;
 // Cached places have already passed city filtering. Keep earlier false negatives
 // out of new searches while the TTL index retires the old entries.
-const resultCacheVersion = 2;
+const resultCacheVersion = 3;
 type SearchState = {
   _id: string;
   expiresAt: Date;
@@ -89,9 +95,6 @@ export async function searchPlaces(
   input: z.infer<typeof placeSearchInput>
 ): Promise<Lookup> {
   try {
-    const search = prepareSearch(input);
-    const url = endpoint();
-    search.params.forEach((v, k) => url.searchParams.set(k, v));
     const now = Date.now();
     const minute = Math.floor(now / 60000);
     const quota = await state(db).findOneAndUpdate(
@@ -100,6 +103,11 @@ export async function searchPlaces(
       { upsert: true, returnDocument: 'after' }
     );
     if (!quota?.count || quota.count > 15) return { error: 'RATE_LIMITED' };
+    const search = prepareSearch(input);
+    const local = airportResults(input.query, search);
+    if (local) return local;
+    const url = endpoint();
+    search.params.forEach((v, k) => url.searchParams.set(k, v));
     // Never store the caller's raw query or trip context. Include the effective
     // city restriction even if two queries produce the same upstream URL.
     const _id = 'results:' + digest(JSON.stringify([resultCacheVersion, url.href, search.city]));

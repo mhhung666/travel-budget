@@ -58,6 +58,62 @@ describe.skipIf(!uri || !allowed)('shared place search on isolated Mongo', () =>
     );
   });
   afterEach(() => vi.unstubAllGlobals());
+  it('finds exact airport names and codes without a provider or an invented OSM ID', async () => {
+    for (const [query, city, code, countryCode] of [
+      ['HKG', undefined, 'HKG', 'HK'],
+      ['香港機場', '香港', 'HKG', 'HK'],
+      ['香港国际机场', 'Hong Kong', 'HKG', 'HK'],
+      ['Hong Kong International Airport (HKG)', undefined, 'HKG', 'HK'],
+      ['HKG 香港', undefined, 'HKG', 'HK'],
+      ['機場', '香港', 'HKG', 'HK'],
+      ['Airport', 'Hong Kong', 'HKG', 'HK'],
+      ['香港国際空港', '香港', 'HKG', 'HK'],
+      ['關西機場', '大阪', 'KIX', 'JP'],
+      ['ITM', 'Osaka', 'ITM', 'JP'],
+      ['桃園國際機場', '桃園', 'TPE', 'TW'],
+      ['BKK', undefined, 'BKK', 'TH'],
+      ['NGO', undefined, 'NGO', 'JP'],
+      ['CTU', undefined, 'CTU', 'CN'],
+    ]) {
+      const result = await searchLocations({ query, city, locale: 'zh' });
+      expect(result, query).toMatchObject({
+        success: true,
+        data: {
+          source: 'airports',
+          places: [
+            {
+              display_name: expect.stringContaining(code!),
+              place: { id: 'iata:' + code, type: 'airport', countryCode },
+            },
+          ],
+        },
+      });
+      if (result.success) expect(result.data.places[0]).not.toHaveProperty('picker');
+    }
+    expect(await searchLocations({ query: 'HKG', city: '深圳' })).toMatchObject({
+      success: true,
+      data: { places: [], city: '深圳' },
+    });
+    expect(await searchLocations({ query: '香港機場', catalogue: true })).toMatchObject({
+      success: true,
+      data: { places: [] },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await collection().findOne({ _id: 'provider' })).toBeNull();
+  });
+
+  it('keeps the per-user search limit for airport directory requests', async () => {
+    const search = () => searchLocations({ query: 'HKG' });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      for (let i = 0; i < 15; i++) expect(await search()).toMatchObject({ success: true });
+      expect(await search()).toMatchObject({ success: false, code: 'RATE_LIMITED' });
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('enforces one global lease for concurrent workers and shares successful cached results', async () => {
     const results = await Promise.all(
       [1, 2, 3].map((n) =>

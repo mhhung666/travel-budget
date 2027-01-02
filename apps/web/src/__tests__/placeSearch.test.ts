@@ -43,6 +43,29 @@ const park = {
   lon: '104.05',
 };
 describe('single place searches', () => {
+  it('allows a verified Hong Kong parent for a venue with CN in the address, never a Shenzhen branch', () => {
+    const hotel = {
+      ...beijing,
+      name: '富豪機場酒店',
+      display_name: '富豪機場酒店, 赤鱲角, 香港, 中國',
+      lat: '22.3193',
+      lon: '113.934',
+      address: { city: '赤鱲角', country_code: 'cn', state: '香港' },
+    };
+    const other = {
+      ...hotel,
+      osm_id: 56,
+      lat: '22.55',
+      lon: '114.06',
+      display_name: '富豪機場酒店, 深圳, 中國',
+      address: { city: '深圳', country_code: 'cn' },
+    };
+    const result = searchResults([other, hotel], search('富豪機場酒店', '香港'));
+    expect(result.places).toMatchObject([{ picker: { osm: 'way:11' } }]);
+    expect(resolveLocation(result.places[0])?.place?.countryCode).toBe('HK');
+    expect(searchResults([hotel], search('富豪機場酒店', '深圳')).places).toEqual([]);
+  });
+
   it.each([
     ['华尔道夫酒店 成都', undefined],
     ['成都 华尔道夫酒店', undefined],

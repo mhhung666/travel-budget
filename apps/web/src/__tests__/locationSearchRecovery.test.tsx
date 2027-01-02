@@ -31,6 +31,35 @@ afterEach(() => {
 const place = (name: string) => ({ name, display_name: name, lat: 35, lon: 139 });
 const result = (name: string) => ({ success: true, data: { places: [place(name)] } });
 
+it('selects a directory airport by code without showing provider attribution or a stale country', async () => {
+  const airport = {
+    ...place('香港國際機場'),
+    display_name: '香港國際機場 (HKG), Hong Kong, HK',
+    country: '中國',
+    country_code: 'CN',
+    place: {
+      name: '香港國際機場',
+      type: 'airport',
+      id: 'iata:HKG',
+      countryCode: 'HK',
+      city: { name: '香港' },
+    },
+  };
+  lookup.mockResolvedValueOnce({ success: true, data: { source: 'airports', places: [airport] } });
+  const onChange = vi.fn();
+  render(<LocationAutocomplete value={null} onChange={onChange} label="Arrival" />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox', { name: 'Arrival' }));
+  await user.keyboard('HKG{Enter}');
+  const option = await screen.findByRole('option');
+  expect(option).toHaveTextContent('HKG');
+  expect(option).not.toHaveTextContent('中國');
+  expect(screen.getByText('airportDirectory')).toBeVisible();
+  expect(screen.queryByText(/OpenStreetMap/)).toBeNull();
+  await user.click(option);
+  expect(onChange).toHaveBeenCalledWith(airport);
+});
+
 it('offers verified areas only in day settings and accepts an explicit keyboard selection', async () => {
   const option = {
     ...place('東港鎮'),

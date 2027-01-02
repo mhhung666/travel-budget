@@ -6,6 +6,8 @@ import { placeSearchInput } from '@/lib/places/placeSearch';
 import { searchPlaces } from '@/lib/places/searchService';
 import { isLegType } from '@/lib/places/transport';
 import { resolveLocation } from '@/lib/places/resolve';
+import { selectedAirport } from '@/lib/places/airportCatalogue';
+import { placeLabel } from '@/lib/places/labels';
 import { locationSchema } from '@/lib/validation';
 import type { Location } from '@/types/common/location';
 import type { OAuthGrant } from './access';
@@ -75,7 +77,7 @@ export function pointPreviews(points: SelectedPoint[] = []): Record<string, Poin
       id,
       {
         name: location.name,
-        city: location.picker?.city,
+        city: location.picker?.city ?? location.place?.city?.name,
         address: location.display_name,
       },
     ])
@@ -125,16 +127,24 @@ export async function searchItineraryPlaces(
     city: result.city,
     needsChoice,
     expiresAt: records.length ? expiresAt.toISOString() : null,
-    attribution,
-    places: records.map(({ _id, location: p }) => ({
-      id: _id,
-      name: p.name,
-      kind: p.picker!.kind,
-      address: p.display_name,
-      city: p.picker!.city,
-      region: p.picker!.region,
-      countryCode: p.country_code,
-    })),
+    attribution: result.source === 'airports' ? 'Travel Budget · Airport directory' : attribution,
+    places: records.map(({ _id, location: p }) => {
+      const place = resolveLocation(p)?.place;
+      const corrected = place && place.countryCode !== p.country_code;
+      return {
+        id: _id,
+        name: p.name,
+        kind: place?.type === 'airport' ? 'airport' : p.picker?.kind,
+        address: p.display_name,
+        city: place?.city ? placeLabel(place.city, locale) : p.picker?.city,
+        region: place?.admin1
+          ? placeLabel(place.admin1, locale)
+          : corrected
+            ? undefined
+            : p.picker?.region,
+        countryCode: place?.countryCode ?? p.country_code,
+      };
+    }),
   });
 }
 
@@ -165,8 +175,9 @@ export async function loadSelections(
     )
       return { error: 'PLACE_CHOICE_REQUIRED' } as const;
     const raw = locationSchema.safeParse(record.location);
-    const location = raw.success && raw.data.picker ? resolveLocation(raw.data) : null;
-    if (!location?.place) return { error: 'PLACE_SELECTION_EXPIRED' } as const;
+    const location =
+      raw.success && (raw.data.picker ? resolveLocation(raw.data) : selectedAirport(raw.data));
+    if (!location || !location.place) return { error: 'PLACE_SELECTION_EXPIRED' } as const;
     points.push({ id: record._id, location });
   }
   return { points };

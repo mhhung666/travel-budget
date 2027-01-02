@@ -3,7 +3,7 @@ import { landmarks } from './landmarks.ts';
 
 // Only the small, curated aliases belong in the member map. Coordinates for
 // new picks come from the server's airport directory, never these bounds.
-export const airportLandmarks = landmarks.filter((l) => l.type === 'airport');
+const airportLandmarks = landmarks.filter((l) => l.type === 'airport');
 type Airfield = (typeof airportLandmarks)[number];
 const byName = new Map<string, Airfield | null>();
 for (const port of airportLandmarks) {

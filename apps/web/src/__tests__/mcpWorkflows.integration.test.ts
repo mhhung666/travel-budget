@@ -248,6 +248,64 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
     });
   });
 
+  it('binds airport picks to this grant, checks ambiguous Osaka choices and rejects altered directory pins', async () => {
+    await withProvider([], async (provider) => {
+      const tool = 'search_itinerary_places';
+      const airport = { query: '香港機場', city: '香港', userInitiated: true, locale: 'zh' };
+      expect(await invoke(bob, tool, airport)).toMatchObject({ error: 'NOT_FOUND' });
+      const result = searchItineraryPlacesResult.parse(await invoke(alice, tool, airport));
+      expect(result).toMatchObject({
+        needsChoice: false,
+        places: [
+          {
+            name: '香港國際機場',
+            kind: 'airport',
+            city: '香港',
+            countryCode: 'HK',
+            address: expect.stringContaining('HKG'),
+          },
+        ],
+      });
+      expect(JSON.stringify(result)).not.toMatch(
+        /"lat"|"lon"|osm:|iata:|picker|binding|OpenStreetMap/
+      );
+      const ref = { ...alice, tripId };
+      const id = result.places[0].id;
+      expect(
+        await loadSelections(db, { ...ref, tripId: oid().toString() }, [{ id }], false)
+      ).toEqual({ error: 'PLACE_SELECTION_EXPIRED' });
+      expect(await loadSelections(db, ref, [{ id }], false)).toMatchObject({
+        points: [{ location: { place: { id: 'iata:HKG', countryCode: 'HK' } } }],
+      });
+      const osaka = searchItineraryPlacesResult.parse(
+        await invoke(alice, tool, {
+          query: '大阪機場',
+          userInitiated: true,
+        })
+      );
+      expect(osaka.needsChoice).toBe(true);
+      expect(osaka.places.map((p) => p.address)).toEqual([
+        expect.stringContaining('KIX'),
+        expect.stringContaining('ITM'),
+      ]);
+      const choice = { id: osaka.places[0].id };
+      expect(await loadSelections(db, ref, [choice], true)).toEqual({
+        error: 'PLACE_CHOICE_REQUIRED',
+      });
+      expect(
+        await loadSelections(db, ref, [{ ...choice, branchConfirmed: true }], true)
+      ).toMatchObject({ points: [{ location: { place: { id: 'iata:KIX' } } }] });
+      await db
+        .collection<{ _id: string }>('placesearches')
+        .updateOne({ _id: id }, { $inc: { 'location.lon': 0.001 } });
+      expect(await loadSelections(db, ref, [{ id }], false)).toEqual({
+        error: 'PLACE_SELECTION_EXPIRED',
+      });
+      expect(provider).not.toHaveBeenCalled();
+      expect(await db.collection('itinerarydays').countDocuments({ trip })).toBe(0);
+    });
+  });
+
   it('rechecks the live grant and admin role for external searches, including cached results', async () => {
     await withProvider([wrongBranch], async (provider) => {
       const tool = 'search_itinerary_places';
@@ -993,6 +1051,85 @@ describe.skipIf(!uri || !allowed)('MCP workflows on an isolated replica set', ()
       ],
     };
   }
+
+  it('keeps both airport directory picks in a draft until it is reviewed, then reads the saved leg', async () => {
+    await withProvider([], async (provider) => {
+      const lookup = async (query: string) =>
+        searchItineraryPlacesResult.parse(
+          await invoke(alice, 'search_itinerary_places', { query, userInitiated: true })
+        ).places[0];
+      const origin = await lookup('TPE');
+      const arrival = await lookup('香港機場');
+      const request = {
+        ...dates,
+        requestId: randomUUID(),
+        days: [
+          {
+            kind: 'append',
+            date: start,
+            expectedDay: null,
+            dayTitle: 'Day 1',
+            activities: [
+              {
+                type: 'flight',
+                title: 'Flight',
+                fromPlace: { id: origin.id },
+                place: { id: arrival.id },
+              },
+            ],
+          },
+        ],
+      };
+      const proposed = await invoke(alice, 'propose_itinerary', request);
+      const { draftId: id } = z
+        .object({ draftId: z.string(), status: z.literal('pending') })
+        .parse(proposed);
+      expect(await webDays()).toHaveLength(0);
+      await db.collection('placesearches').deleteMany({});
+      const review = await itineraryReview(db, alice.actorId, id);
+      expect(review!.places[arrival.id]).toMatchObject({ name: '香港國際機場', city: '香港' });
+      const form = new FormData();
+      for (const [key, value] of Object.entries({
+        decision: 'apply',
+        'dayTitle:0': 'Day 1',
+        'title:0': 'Flight',
+        'time:0': '08:00',
+        'endTime:0': '09:45',
+        'endDate:0': start,
+        'location:0': '',
+      }))
+        form.set(key, value);
+      const ref = {
+        actorId: alice.actorId,
+        tripId,
+        id,
+        operationId: review!.operationId,
+        date: start,
+      };
+      expect(await decideItinerary(db, ref, form)).toBe('applied');
+      expect((await webDays())[0].activities).toMatchObject([
+        {
+          from_location: { place: { id: 'iata:TPE', type: 'airport' } },
+          location: { place: { id: 'iata:HKG', type: 'airport', countryCode: 'HK' } },
+        },
+      ]);
+      const read = await invoke(alice, 'get_itinerary');
+      expect(read).toMatchObject({
+        days: [
+          {
+            activities: [
+              {
+                fromPlace: { id: 'iata:TPE' },
+                place: { id: 'iata:HKG' },
+              },
+            ],
+          },
+        ],
+      });
+      expect(JSON.stringify(read)).not.toMatch(/pick_|"lat"|"lon"|display_name/);
+      expect(provider).not.toHaveBeenCalled();
+    });
+  });
 
   it('binds each leg endpoint to a pick and round-trips both through append, edit, review and undo', async () => {
     await withProvider(

@@ -25,7 +25,7 @@ function PlaceName({ place, locale }: { place: Location; locale: string }) {
   const code = locationCountry(place);
   const corrected = code && place.country_code && code !== place.country_code.toUpperCase();
   const region = admin ? placeLabel(admin, locale) : corrected ? undefined : place.picker?.region;
-  const country = corrected ? code : place.country || code;
+  const country = corrected ? code : place.country || place.place?.countryCode;
   const area = [...new Set([city, region, country].filter((x) => x && x !== name))].join(' · ');
   return (
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 [overflow-wrap:anywhere]">
@@ -319,14 +319,18 @@ export default function LocationAutocomplete({
             )}
             {!catalogue && (
               <div className="border-t px-3 py-2 text-xs text-muted-foreground">
-                <a
-                  className="underline underline-offset-2"
-                  href="https://www.openstreetmap.org/copyright"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  © OpenStreetMap contributors
-                </a>
+                {typeof result === 'object' && result?.source === 'airports' ? (
+                  t('airportDirectory')
+                ) : (
+                  <a
+                    className="underline underline-offset-2"
+                    href="https://www.openstreetmap.org/copyright"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    © OpenStreetMap contributors
+                  </a>
+                )}
               </div>
             )}
           </PopoverContent>

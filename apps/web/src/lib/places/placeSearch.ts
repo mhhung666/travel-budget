@@ -4,6 +4,8 @@ import type { Location } from '@/types/common/location';
 import { regionalCities, otherCities, type GazetteerCity } from './gazetteer';
 import { regionAt } from './regions';
 import { placeMetadata } from './resolve';
+import { searchAirports } from './airportCatalogue';
+import { airportPoint } from '../airports';
 import { locationSchema } from '../validation';
 
 // Both callers submit a single, intentional query. Neither accepts an upstream
@@ -29,7 +31,7 @@ export const placeSearchInput = z.strictObject({
   locale: z.enum(locales).default(defaultLocale),
 });
 type Search = z.infer<typeof placeSearchInput>;
-export type SearchResults = { city?: string; places: Location[] };
+export type SearchResults = { city?: string; places: Location[]; source?: 'airports' };
 const languages: Record<Locale, string> = {
   zh: 'zh-Hant,zh-TW,zh,en',
   'zh-CN': 'zh-Hans,zh-CN,zh,en',
@@ -98,7 +100,9 @@ export function prepareSearch(input: Search) {
   // check the response. Never trust the provider's ordering or the POI name.
   if (targets.length === 1) {
     const { lat, lon, code } = targets[0];
-    params.set('countrycodes', code.toLowerCase());
+    // Some provider records for the SAR still carry CN. Verify the
+    // resolved parent independently below, including for those results.
+    params.set('countrycodes', code === 'HK' ? 'hk,cn' : code.toLowerCase());
     if (Math.abs(lon) < 179 && Math.abs(lat) < 89) {
       params.set(
         'viewbox',
@@ -107,9 +111,33 @@ export function prepareSearch(input: Search) {
       params.set('bounded', '1');
     }
   }
-  return { params, city, targets, aliases, locale: input.locale };
+  return { params, city, targets, aliases, locale: input.locale, subject };
 }
 type Prepared = ReturnType<typeof prepareSearch>;
+
+export function airportResults(query: string, search: Prepared): SearchResults | undefined {
+  const { city, aliases, subject, locale } = search;
+  const found =
+    searchAirports(query, locale) ??
+    (query === subject ? undefined : searchAirports(subject, locale)) ??
+    (city && /^(?:機場|机场|空港|airport)$/iu.test(subject)
+      ? searchAirports(city + ' ' + subject, locale)
+      : undefined);
+  if (!found) return;
+  const places = found.filter(({ place }) => {
+    if (!city) return true;
+    const serviceCity = airportPoint(place.id.slice(5))?.city;
+    return [
+      serviceCity,
+      ...Object.values(place.city?.names ?? {}),
+      ...Object.values(place.admin1?.names ?? {}),
+      ...(place.countryCode === 'HK'
+        ? ['HK', '香港特別行政區', '香港特别行政区', 'Hong Kong SAR']
+        : []),
+    ].some((name) => name && aliases.has(cityKey(name)));
+  });
+  return { source: 'airports', ...(city && { city }), places };
+}
 
 const position = z.union([
   z.number(),
@@ -188,13 +216,15 @@ function parentCity(p: z.infer<typeof providerPlace>) {
 
 function matchesCity(p: Location, search: Prepared, addressCity?: string) {
   if (!search.city) return true;
+  if (p.place?.countryCode === 'HK' && search.targets.some((t) => t.id === p.place?.city?.id))
+    return true;
   const locality = p.picker?.city;
   const region = p.picker?.region;
   const matches = (value?: string) => !!value && search.aliases.has(cityKey(value));
   if (!matches(locality) && !matches(addressCity) && (locality || !matches(region))) return false;
   if (!search.targets.length) return true;
   const code = regionAt(p.lat, p.lon)?.code;
-  return search.targets.some((t) => t.code === p.country_code && inCityBounds(p, t, code));
+  return search.targets.some((t) => t.code === p.place?.countryCode && inCityBounds(p, t, code));
 }
 
 export function searchResults(raw: unknown, search: Prepared): SearchResults {
@@ -239,10 +269,11 @@ export function searchResults(raw: unknown, search: Prepared): SearchResults {
     });
     if (!point.success || !point.data.name) continue;
     valid++;
-    if (unique.has(osm) || !matchesCity(point.data, search, a.city)) continue;
+    if (unique.has(osm)) continue;
     // Neither picker should offer a branch whose coordinates contradict its
     // administrative metadata or would fail validation when the pick is saved.
-    if (placeMetadata(point.data).place) unique.set(osm, point.data);
+    const { place } = placeMetadata(point.data);
+    if (place && matchesCity({ ...point.data, place }, search, a.city)) unique.set(osm, point.data);
   }
   if (raw.length && !valid) throw Error('Invalid search results');
   return { ...(search.city && { city: search.city }), places: [...unique.values()].slice(0, 8) };
