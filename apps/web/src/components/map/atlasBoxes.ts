@@ -53,7 +53,7 @@ export function controlBoxes(w: number, h: number): AtlasBox[] {
 }
 
 // At the atlas ceiling reveal neighbours of the focused point without zooming
-// into a blank map. Keep true coordinates for selection and draw leader lines.
+// into a blank map. Only the hit targets move, never the saved coordinates.
 export function spreadFocusedPin(pins: PlacePin[], selected: string, w: number, h: number) {
   const focus = pins.find((p) => p.place.key === selected);
   if (!focus || focus.members.length < 2) return pins;

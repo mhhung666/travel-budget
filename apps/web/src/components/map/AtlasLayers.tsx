@@ -2,7 +2,7 @@
 
 import { lazy, memo, Suspense, useEffect, useReducer, useState, type ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
-import { GeoJSON, Marker, Polyline, useMap } from 'react-leaflet';
+import { GeoJSON, Marker, useMap } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { useTranslations } from 'next-intl';
 import { land } from '@travel-budget/companion/land';
@@ -31,13 +31,11 @@ function PlaceMarker({
   pin,
   highlighted,
   cluster,
-  displaced,
   ...marker
 }: ComponentProps<typeof Marker> & {
   pin: PlacePin;
   highlighted: boolean;
   cluster: boolean;
-  displaced: boolean;
 }) {
   const [{ host, icon }] = useState(() => {
     const host = document.createElement('span');
@@ -58,13 +56,6 @@ function PlaceMarker({
   ].join(' ');
   return (
     <>
-      {displaced && (
-        <Polyline
-          interactive={false}
-          positions={[[pin.place.lat, pin.place.lon], marker.position]}
-          pathOptions={{ color: 'currentColor', weight: 1.5, opacity: 0.6 }}
-        />
-      )}
       <Marker {...marker} icon={icon} />
       {createPortal(
         <span className={classes}>
@@ -155,7 +146,6 @@ export function PlaceMarkers({
             key={p.key + '|' + label}
             title={label}
             alt={label}
-            displaced={index >= layout.length}
             position={
               index >= layout.length ? map.containerPointToLatLng([pin.x, pin.y]) : [p.lat, p.lon]
             }

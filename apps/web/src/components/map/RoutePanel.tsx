@@ -98,7 +98,7 @@ export function RoutePanel({
                     <span className="block font-medium">
                       {routePointName(leg.from, locale)} → {routePointName(leg.to, locale)}
                     </span>
-                    <span className="block text-xs tabular-nums [overflow-wrap:anywhere]">
+                    <span className="block text-balance text-xs tabular-nums [overflow-wrap:anywhere]">
                       {routeTimingLabel(leg, route.startDate, t)}
                     </span>
                     {(leg.from.approximate || leg.to.approximate) && (

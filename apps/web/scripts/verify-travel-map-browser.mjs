@@ -689,6 +689,10 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     assert.match(await hongKong.innerText(), /🇭🇰/u);
     await hongKong.tap();
     await page.locator('.atlas-pin[title="待確認 · 香港"]').waitFor();
+    const pinLeaders = page.locator(
+      '.travel-atlas .leaflet-overlay-pane path[stroke="currentColor"]'
+    );
+    assert.equal(await pinLeaders.count(), 0, 'Expanded pins must not draw a line out to sea');
     const hkLabels = page
       .locator('.atlas-label, .atlas-reference, .atlas-breadcrumb')
       .filter({ hasText: /^香港$/ });
