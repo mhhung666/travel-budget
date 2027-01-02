@@ -60,6 +60,26 @@ export async function verifyFriendsBrowser({
     );
   const button = (page, name) => page.getByRole('button', { name, exact: true });
   const menu = (page) => button(page, '開啟使用者選單');
+  const pendingBadge = (page) => page.locator('[aria-description="有 1 則待處理的好友邀請"]');
+  const checkBadgeCleared = async (page) => {
+    await pendingBadge(page).waitFor({ state: 'detached' });
+    await menu(page).click();
+    await page.getByRole('menuitem', { name: '好友', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+  };
+  const checkGuide = async (page) => {
+    const title = page.locator('#friends-heading');
+    await title.waitFor();
+    await eventually(
+      () =>
+        title.evaluate((heading) => {
+          const header = document.querySelector('header.sticky').getBoundingClientRect();
+          const { top, bottom } = heading.getBoundingClientRect();
+          return top > header.bottom && bottom < window.innerHeight;
+        }),
+      'The sticky header covers the friends guide'
+    );
+  };
   const share = (page) => page.getByRole('textbox', { name: '我的好友邀請連結' });
   const readLink = async (tab) => {
     assert.ok(!(await share(tab).inputValue()));
@@ -113,6 +133,7 @@ export async function verifyFriendsBrowser({
     await menu(a).click();
     await a.getByRole('menuitem', { name: '好友', exact: true }).click();
     await share(a).waitFor();
+    assert.equal(await a.getByLabel('輸入完整帳號').getAttribute('placeholder'), '例如 @mika');
     await a.getByText('目前沒有收到的好友邀請。').waitFor();
     assert.match(await a.locator('main').innerText(), /不用再傳邀請連結/);
     assert.ok(!(await share(a).inputValue()));
@@ -126,6 +147,12 @@ export async function verifyFriendsBrowser({
     await a.getByRole('dialog').locator('svg[role="img"]').waitFor();
     await a.getByRole('dialog').screenshot({ path: join(artifacts, 'friends-qr.png') });
     await a.keyboard.press('Escape');
+    await a.getByRole('link', { name: '使用說明', exact: true }).click();
+    await checkGuide(a);
+    await a.goBack();
+    await share(a).waitFor();
+    await guest.goto(origin + '/privacy#friends-heading');
+    await checkGuide(guest);
     await guest.goto(url);
     await guest.locator('#username').fill(bob);
     assert.equal(await guest.getByText('小莉').count(), 0);
@@ -168,14 +195,23 @@ export async function verifyFriendsBrowser({
       .collection('friendships')
       .updateOne(
         { _id: request._id },
-        { $set: { createdAt: new Date(Date.now() - 25 * 3600000) } }
+        { $set: { createdAt: new Date(Date.now() - 190 * 86400000) } }
       );
     await a.reload();
+    await a.getByText(/好友邀請不會自動過期/).waitFor();
+    await a.getByRole('region', { name: '送出的邀請' }).screenshot({
+      path: join(artifacts, 'friends-outgoing.png'),
+    });
     await button(a, '重送').click();
     await a.getByText(/上次重送於/).waitFor();
     assert.equal(await db.collection('friendships').countDocuments(pair), 1);
     await b.goto(origin + '/trips');
-    await b.locator('[aria-description="有 1 則待處理的好友邀請"]').waitFor();
+    await pendingBadge(b).waitFor();
+    await b.getByRole('button', { name: /^通知，\d+ 則未讀$/ }).click();
+    await button(b, '全部已讀').click();
+    await button(b, '通知').waitFor();
+    await b.keyboard.press('Escape');
+    await pendingBadge(b).waitFor();
     await menu(b).click();
     await b.getByRole('menuitem', { name: /好友.*1/ }).click();
     await button(b, '接受').waitFor();
@@ -184,11 +220,14 @@ export async function verifyFriendsBrowser({
     await b.screenshot({ path: join(artifacts, 'friends-narrow.png'), fullPage: true });
     await checkAccessibility(b, 'Incoming friend request', 'main');
     await b.getByRole('link', { name: '有 1 則待處理的好友邀請' }).click();
+    await b.screenshot({ path: join(artifacts, 'friends-incoming.png') });
     await b.evaluate(() => (document.documentElement.style.fontSize = '200%'));
     await fit(b);
     await b.evaluate(() => (document.documentElement.style.fontSize = ''));
     await button(b, '接受').click();
     await button(b, '刪除好友「小莉」').waitFor();
+    assert.equal(await button(b, '刪除好友「小莉」').innerText(), '刪除好友');
+    await checkBadgeCleared(b);
     assert.equal((await db.collection('friendships').findOne(pair)).status, 'accepted');
     assert.equal(await db.collection('trips').countDocuments({ 'members.user': sender._id }), 0);
     await find(b, alice);
@@ -204,8 +243,10 @@ export async function verifyFriendsBrowser({
     await button(b, '送出好友邀請').click();
     await b.getByText('邀請待回覆', { exact: true }).waitFor();
     await a.reload();
+    await pendingBadge(a).waitFor();
     await button(a, '拒絕').click();
     await a.getByText('目前沒有收到的好友邀請。').waitFor();
+    await checkBadgeCleared(a);
     assert.equal(
       await db
         .collection('friendships')
@@ -240,12 +281,15 @@ export async function verifyFriendsBrowser({
     await button(b, '送出好友邀請').click();
     await b.getByText('邀請待回覆', { exact: true }).waitFor();
     await a.reload();
+    await pendingBadge(a).waitFor();
     await button(a, '封鎖邀請').waitFor();
     await find(a, bob);
     await button(a, '接受好友邀請').waitFor();
     await button(a, '封鎖邀請').click();
     await button(a.getByRole('alertdialog'), '封鎖邀請').click();
     await a.getByText('目前沒有收到的好友邀請。').waitFor();
+    await a.getByRole('alertdialog').waitFor({ state: 'hidden' });
+    await checkBadgeCleared(a);
     assert.equal(await a.getByLabel('輸入完整帳號').inputValue(), '');
     await find(a, bob);
     await a.getByText(/找不到可邀請的帳號/).waitFor();

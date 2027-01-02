@@ -158,12 +158,12 @@ function FriendRows({
         <Button
           disabled={disabled}
           variant="ghost"
-          className="size-11 text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text"
-          title={t('remove')}
+          className={`${actionClass} text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text`}
           aria-label={t('removeName', { name: item.user.display_name })}
           onClick={() => onRemove(item)}
         >
           <UserMinus aria-hidden />
+          {t('remove')}
         </Button>
       </div>
     );
@@ -327,6 +327,7 @@ export function FriendsSection() {
 
       {outgoing.length > 0 && (
         <Group title={t('outgoingTitle')} count={outgoing.length}>
+          <p className="py-3 text-sm leading-relaxed text-muted-foreground">{t('pendingHint')}</p>
           {outgoing.map((item) => (
             <Outgoing
               key={item.id}

@@ -1569,7 +1569,7 @@
     "pendingCount": "有 {count} 条待处理的好友邀请",
     "self": "这是你的账号",
     "searchLabel": "输入完整用户名",
-    "placeholder": "@用户名",
+    "placeholder": "例如 @mika",
     "search": "搜索",
     "send": "发送好友邀请",
     "noMatch": "找不到可邀请的账号，请确认完整的用户名。",
@@ -1626,7 +1626,8 @@
     },
     "friendLabel": "好友",
     "showLink": "显示链接",
-    "hideLink": "隐藏链接"
+    "hideLink": "隐藏链接",
+    "pendingHint": "好友邀请不会自动过期。对方回复前，你可以随时收回。"
   },
   "settlement": {
     "title": "结算",

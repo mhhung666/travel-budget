@@ -62,6 +62,7 @@ for (const kind of ['privacy', 'terms'] as const) {
         const friends = container.querySelector('#friends');
         expect(friends).toHaveTextContent(catalogs[locale].friends.rules);
         expect(friends).toHaveTextContent(catalogs[locale].friends.definitions);
+        expect(friends).toHaveTextContent(catalogs[locale].friends.pendingHint);
         const offline = container.querySelector('#offline p');
         expect(offline).toHaveTextContent('TWD');
         expect(offline).toHaveTextContent('JPY');

@@ -1633,7 +1633,7 @@
     "pendingCount": "{count, plural, one {# pending friend request} other {# pending friend requests}}",
     "self": "This is your account",
     "searchLabel": "Exact username",
-    "placeholder": "@username",
+    "placeholder": "e.g. @mika",
     "search": "Search",
     "send": "Send friend request",
     "noMatch": "No matching account available. Check the full username.",
@@ -1663,7 +1663,7 @@
     "resend": "Resend",
     "resendAfter": "You can resend once every 24 hours. Next available {date}.",
     "resent": "Friend request resent",
-    "removeName": "Remove {name} from friends",
+    "removeName": "Remove friend “{name}”",
     "block": "Block requests",
     "blockHint": "Decline and block requests from {name}? Neither of you can find the other by username or send friend requests. Shared trips are unaffected.",
     "blocks": "Blocked accounts",
@@ -1690,7 +1690,8 @@
     },
     "friendLabel": "Friend",
     "showLink": "Show link",
-    "hideLink": "Hide link"
+    "hideLink": "Hide link",
+    "pendingHint": "Friend requests don’t expire. You can withdraw yours any time before the other person responds."
   },
   "settlement": {
     "title": "Settlement",

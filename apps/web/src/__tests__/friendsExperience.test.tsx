@@ -91,6 +91,9 @@ it.each(Object.keys(catalogs) as (keyof typeof catalogs)[])(
     expect(await screen.findByLabelText(t.linkTitle)).toHaveValue('');
     expect(document.body.innerHTML).not.toContain('a'.repeat(43));
     expect(button(t.showLink)).toBeVisible();
+    expect(screen.getByLabelText(t.searchLabel)).toHaveAttribute('placeholder', t.placeholder);
+    expect(t.placeholder).toContain('@mika');
+    expect(screen.queryByText(t.pendingHint)).toBeNull();
     expect(screen.getByText(t.value)).toBeVisible();
     expect(screen.getByText(t.noIncoming)).toBeVisible();
     expect(screen.getByText(t.rules)).toBeVisible();
@@ -188,6 +191,18 @@ it('discards late results for a changed username and describes a pending request
   expect(button('重送')).toBeDisabled();
   expect(screen.getByText(/每 24 小時/)).toBeVisible();
   expect(api.sendFriendRequest).not.toHaveBeenCalled();
+});
+it('explains that old pending requests stay valid and keeps their original date and actions', async () => {
+  const t = zh.friends;
+  data.outgoing = [{ ...request, requested_by_me: true }];
+  show();
+  const sent = within(await screen.findByRole('region', { name: t.outgoingTitle }));
+  expect(sent.getByText(t.pendingHint)).toBeVisible();
+  expect(sent.getByText(t.requestPending)).toBeVisible();
+  expect(sent.getByText(/送出$/)).toHaveAttribute('datetime', request.created_at);
+  expect(sent.getByRole('button', { name: t.resend })).toBeEnabled();
+  expect(sent.getByRole('button', { name: t.cancel })).toBeEnabled();
+  expect(api.resendFriendRequest).not.toHaveBeenCalled();
 });
 it('requires confirmation to block, clears the request count and never invites on unblock', async () => {
   data.incoming = [request];
@@ -329,6 +344,8 @@ it('hides empty history and shows only the shared count and trip of the matching
   );
   show();
   const shared = await screen.findByText(/共同旅行 2 趟.*小琉球/);
+  expect(button('刪除好友「Alice」')).toHaveTextContent(zh.friends.remove);
+  expect(button('刪除好友「Bob」')).toHaveTextContent(zh.friends.remove);
   expect(shared.closest('div')).toHaveTextContent('Alice');
   expect(screen.getAllByText(/共同旅行/)).toHaveLength(1);
   expect(screen.queryByText(/private/)).toBeNull();

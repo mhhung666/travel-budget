@@ -1569,7 +1569,7 @@
     "pendingCount": "未対応のフレンド申請 {count} 件",
     "self": "自分のアカウントです",
     "searchLabel": "ユーザー名で完全一致検索",
-    "placeholder": "@ユーザー名",
+    "placeholder": "例：@mika",
     "search": "検索",
     "send": "フレンド申請を送る",
     "noMatch": "招待できるアカウントが見つかりません。ユーザー名を確認してください。",
@@ -1599,7 +1599,7 @@
     "resend": "再送",
     "resendAfter": "再送は24時間に1回です。次回は {date} から再送できます。",
     "resent": "フレンド申請を再送しました",
-    "removeName": "「{name}」をフレンドから削除",
+    "removeName": "フレンド削除（{name}）",
     "block": "申請をブロック",
     "blockHint": "「{name}」の申請を拒否してブロックしますか？お互いに検索やフレンド申請ができなくなります。共通の旅行には影響しません。",
     "blocks": "ブロック中のアカウント",
@@ -1626,7 +1626,8 @@
     },
     "friendLabel": "フレンド",
     "showLink": "リンクを表示",
-    "hideLink": "リンクを隠す"
+    "hideLink": "リンクを隠す",
+    "pendingHint": "フレンド申請に有効期限はありません。相手が返事をするまで、いつでも取り消せます。"
   },
   "settlement": {
     "title": "清算",

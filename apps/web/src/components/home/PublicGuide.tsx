@@ -21,6 +21,9 @@ const topics = {
 
 type Guide = keyof typeof topics;
 
+// Both the section and its heading are fragment targets below the sticky public header.
+const anchorOffset = 'scroll-mt-[calc(max(72px,6rem)+env(safe-area-inset-top))]';
+
 export async function guideMetadata(kind: Guide): Promise<Metadata> {
   const t = await getTranslations();
   const title = t('guideLabels.' + kind) + ' · ' + t('nav.home');
@@ -44,11 +47,12 @@ export async function PublicGuide({ kind }: { kind: Guide }) {
       {topics[kind].map((topic) => (
         <section
           key={topic}
-          className="mt-7 scroll-mt-24"
+          className={`mt-7 ${anchorOffset}`}
           id={topic}
+          tabIndex={-1}
           aria-labelledby={topic + '-heading'}
         >
-          <h2 id={topic + '-heading'} className="text-lg font-semibold">
+          <h2 id={topic + '-heading'} className={`text-lg font-semibold ${anchorOffset}`}>
             {t(topic + 'Title')}
           </h2>
           <p className="mt-2 leading-7">{t(topic)}</p>
@@ -56,6 +60,7 @@ export async function PublicGuide({ kind }: { kind: Guide }) {
             <>
               <p className="mt-2 leading-7">{friends('definitions')}</p>
               <p className="mt-2 leading-7">{friends('rules')}</p>
+              <p className="mt-2 leading-7">{friends('pendingHint')}</p>
             </>
           )}
         </section>

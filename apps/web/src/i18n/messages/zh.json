@@ -1569,7 +1569,7 @@
     "pendingCount": "有 {count} 則待處理的好友邀請",
     "self": "這是你的帳號",
     "searchLabel": "輸入完整帳號",
-    "placeholder": "@使用者名稱",
+    "placeholder": "例如 @mika",
     "search": "搜尋",
     "send": "送出好友邀請",
     "noMatch": "找不到可邀請的帳號，請確認完整的使用者名稱。",
@@ -1626,7 +1626,8 @@
     },
     "friendLabel": "好友",
     "showLink": "顯示連結",
-    "hideLink": "隱藏連結"
+    "hideLink": "隱藏連結",
+    "pendingHint": "好友邀請不會自動過期。對方回覆前，你可以隨時收回。"
   },
   "settlement": {
     "title": "結算",
