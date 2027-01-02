@@ -261,7 +261,8 @@ export function FriendsSection() {
             </a>
           )}
         </div>
-        <FriendSearch />
+        {/* A confirmed block invalidates any open profile and in-flight search. */}
+        <FriendSearch key={block.submittedAt} />
         <div className="border-t pt-4">
           <FriendLinkControls />
         </div>

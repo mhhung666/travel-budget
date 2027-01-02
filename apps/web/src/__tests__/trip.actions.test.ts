@@ -2,6 +2,7 @@ vi.mock('@/lib/env', () => ({
   getEnv: () => ({ JWT_SECRET: 'b2-unit-tests-only-secret-32-characters' }),
 }));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { tripInviterMarker } from '@/lib/tripInviter';
 
 const getSession = vi.fn();
 const getTripMembership = vi.fn();
@@ -211,7 +212,10 @@ describe('admin-only trip mutations', () => {
   it('updates a trip through its resolved id', async () => {
     management.update.mockResolvedValueOnce(tripDoc({ name: 'Updated' }));
     const result = await updateTrip('oldcode1', { name: ' Updated ' });
-    expect(result.success).toBe(true);
+    expect(result).toMatchObject({
+      success: true,
+      data: { invite_by: tripInviterMarker('oldcode1', USER) },
+    });
     expect(management.update.mock.calls[0].slice(1)).toEqual([USER, TRIP, { name: 'Updated' }]);
     expect(revalidatePath).toHaveBeenCalledWith('/trips/oldcode1');
   });
@@ -236,7 +240,10 @@ describe('admin-only trip mutations', () => {
   it('replaces the share code and invalidates both trip routes', async () => {
     tripFindOneAndUpdate.mockReturnValue(lean(tripDoc({ hashCode: 'newcode1' })));
     const result = await regenerateHashCode('oldcode1');
-    expect(result.success).toBe(true);
+    expect(result).toMatchObject({
+      success: true,
+      data: { hash_code: 'newcode1', invite_by: tripInviterMarker('newcode1', USER) },
+    });
     expect(tripFindOneAndUpdate).toHaveBeenCalledWith(
       {
         _id: TRIP,
@@ -262,7 +269,10 @@ describe('joinTrip', () => {
   });
   it('uses the shared service and returns an already joined trip successfully', async () => {
     entry.enter.mockResolvedValue({ tripId: TRIP, alreadyMember: true });
-    expect((await joinTrip('oldcode1')).success).toBe(true);
+    expect(await joinTrip('oldcode1')).toMatchObject({
+      success: true,
+      data: { alreadyMember: true, invite_by: tripInviterMarker('oldcode1', USER) },
+    });
     expect(tripFindOne).toHaveBeenCalledWith({
       _id: TRIP,
       'members.user': USER,

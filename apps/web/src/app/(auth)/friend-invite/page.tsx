@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { UserRoundPlus } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
-import { useFriendLookup } from '@/hooks/queries/useFriends';
+import { useFriendPreview } from '@/hooks/queries/useFriends';
 import { useFriendFeedback } from '@/components/friends/friendFeedback';
 import { FriendIdentity } from '@/components/friends/FriendIdentity';
 import { AddFriendButton } from '@/components/friends/AddFriendButton';
@@ -22,15 +22,12 @@ function subscribe(onChange: () => void) {
 function Preview({ code }: { code: string }) {
   const { t, explain } = useFriendFeedback();
   const common = useTranslations('common');
-  const { mutate, data, isError, error } = useFriendLookup();
-  useEffect(() => {
-    mutate({ code });
-  }, [mutate, code]);
+  const { refetch, data, isError, error } = useFriendPreview(code);
   if (isError)
     return (
       <div className="space-y-3">
         <p role="alert">{explain(error)}</p>
-        <Button type="button" variant="outline" onClick={() => mutate({ code })}>
+        <Button type="button" variant="outline" onClick={() => void refetch()}>
           {common('retry')}
         </Button>
       </div>

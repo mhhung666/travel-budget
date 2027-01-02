@@ -25,9 +25,10 @@ export class FriendshipError extends Error {
 
 const hour = 3_600_000;
 const day = 24 * hour;
+type StoredLink = { code: string; expiresAt: Date } | null;
 type Preferences = {
   _id: mongo.ObjectId;
-  link?: { code: string; expiresAt: Date } | null;
+  link?: StoredLink;
   blocked?: mongo.ObjectId[];
   prompted?: mongo.ObjectId[];
 };
@@ -76,14 +77,23 @@ export async function ownFriendLink(
 ): Promise<FriendLink | null> {
   await dbConnect();
   const _id = new mongo.ObjectId(actorId);
+  const read = async (options?: TransactionOptions) =>
+    (await preferences().findOne({ _id }, { ...options?.(), projection: { link: 1 } }))?.link;
+  const reusable = (link?: StoredLink): link is StoredLink =>
+    link === null || (link !== undefined && link.expiresAt.getTime() > Date.now());
+  const dto = (link: StoredLink) =>
+    link && { code: link.code, expires_at: link.expiresAt.toISOString() };
+  // A tab regaining focus should not write to the account. Recheck after locking
+  // before issuing a first or replacement link in case another tab got there first.
+  if (!change) {
+    const link = await read();
+    if (reusable(link)) return dto(link);
+  }
   const result = await withAccountWrite([actorId], async (options) => {
-    const previous = (
-      await preferences().findOne({ _id }, { ...options(), projection: { link: 1 } })
-    )?.link;
+    const previous = await read(options);
     if (change && (previous?.code ?? null) !== change.previous)
       throw new FriendshipError('CONFLICT');
-    if (!change && (previous === null || (previous && previous.expiresAt.getTime() > Date.now())))
-      return { link: previous };
+    if (!change && reusable(previous)) return { link: previous };
     const link =
       change?.action === 'revoke'
         ? null
@@ -95,7 +105,7 @@ export async function ownFriendLink(
     return { link };
   });
   if (!result) throw new FriendshipError('NOT_FOUND');
-  return result.link && { code: result.link.code, expires_at: result.link.expiresAt.toISOString() };
+  return dto(result.link);
 }
 
 async function blocked(actor: mongo.ObjectId, peer: mongo.ObjectId, options?: TransactionOptions) {

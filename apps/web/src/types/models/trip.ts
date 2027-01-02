@@ -35,7 +35,7 @@ export interface Trip {
   end_date: string | null;
   destination_location: Location | null;
   hash_code: string;
-  /** Opaque sender hint from a private Web read. Never present in public or native DTOs. */
+  /** Opaque sender hint for the current Web member. Never present in public or native DTOs. */
   invite_by?: string;
   created_at: string;
   /** 軟性封存時間；null 代表未封存 */

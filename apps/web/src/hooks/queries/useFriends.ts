@@ -93,6 +93,18 @@ export function useFriendLookup() {
   });
 }
 
+export function useFriendPreview(code: string) {
+  const account = useExpectedAccount();
+  return useQuery({
+    ...onlineOnly,
+    queryKey: ['friend-private', 'preview', code],
+    queryFn: async () => unwrapActionResult(await findFriend({ code }, account)),
+    staleTime: 'static',
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
 export function useBlockedFriends() {
   const account = useExpectedAccount();
   return useQuery({

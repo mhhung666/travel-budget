@@ -208,7 +208,7 @@ function SplitFields({
                     {member.name}
                   </span>
                   {friends?.has(member.id) && (
-                    <span className="ml-1 max-w-[45%] shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs leading-tight text-primary [overflow-wrap:anywhere]">
+                    <span className="ml-1 max-w-[45%] shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs leading-tight text-foreground [overflow-wrap:anywhere]">
                       {tFriends('friendLabel')}
                     </span>
                   )}

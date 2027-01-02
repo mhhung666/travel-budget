@@ -39,6 +39,12 @@ import { TripWriteError } from '@/lib/tripWriteTransaction';
 /** 將 Mongoose Trip 文件映射為對外 DTO（維持 snake_case 以相容前端） */
 type LeanTrip = TripDoc & { _id: { toString(): string }; createdAt: Date };
 
+// Edits, archiving and code rotation can each replace the cached Web trip.
+// Always bind the sharing hint to the returned code and the current member.
+function toWebTrip(trip: LeanTrip, userId: string) {
+  return withInviter(toTripDto(trip, userId), userId);
+}
+
 /**
  * Get all trips for the current user
  */
@@ -77,7 +83,7 @@ export const getLedgerTrip = withAuth(async (session, id: string): Promise<Actio
 
     return {
       success: true,
-      data: withInviter(toTripDto(result.trip, session.userId), session.userId),
+      data: toWebTrip(result.trip, session.userId),
     };
   } catch (error) {
     const failure = ledgerActionFailure(error);
@@ -159,7 +165,7 @@ export const updateTrip = withAuth(
       } catch {
         logger.error('Trip cache refresh failed');
       }
-      return { success: true, data: toTripDto(trip as unknown as LeanTrip, session.userId) };
+      return { success: true, data: toWebTrip(trip as unknown as LeanTrip, session.userId) };
     } catch (error) {
       const failure = ledgerActionFailure(error);
       if (failure) return failure;
@@ -253,7 +259,7 @@ export const regenerateHashCode = withAuth(
 
       revalidatePath('/trips');
       revalidatePath(`/trips/${membership.tripId}`);
-      return { success: true, data: toTripDto(trip, session.userId) };
+      return { success: true, data: toWebTrip(trip, session.userId) };
     } catch (error) {
       const failure = ledgerActionFailure(error);
       if (failure) return failure;
@@ -293,7 +299,7 @@ async function setArchivedAt(
   } catch {
     logger.error('Trip cache refresh failed');
   }
-  return { success: true, data: toTripDto(trip as unknown as LeanTrip, session.userId) };
+  return { success: true, data: toWebTrip(trip as unknown as LeanTrip, session.userId) };
 }
 
 export const archiveTrip = withAuth(async (session, id: string): Promise<ActionResult<Trip>> => {
@@ -372,7 +378,7 @@ export const joinTrip = withAuth(
       }
       return {
         success: true,
-        data: { ...toTripDto(trip, session.userId), alreadyMember: result.alreadyMember },
+        data: { ...toWebTrip(trip, session.userId), alreadyMember: result.alreadyMember },
       };
     } catch (error) {
       const failure = ledgerActionFailure(error);

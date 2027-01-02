@@ -297,6 +297,28 @@ describe.skipIf(!uri || !allowed)('M4b relationships on an owned database', () =
     expect(h.notify).toHaveBeenCalledOnce();
   });
 
+  it('reads an active or deliberately revoked link without writing the account again', async () => {
+    const readFence = async () =>
+      (
+        await db()
+          .collection('users')
+          .findOne(
+            { _id: new mongoose.Types.ObjectId(h.actor) },
+            { projection: { expenseDeliveryFence: 1 } }
+          )
+      )?.expenseDeliveryFence;
+    const active = await link();
+    const issued = await readFence();
+    expect(issued).toBeGreaterThan(0);
+    expect(await link()).toEqual(active);
+    expect(await readFence()).toBe(issued);
+    await changeFriendLink({ action: 'revoke', previous: active.code }, h.actor);
+    const revoked = await readFence();
+    expect(revoked).toBeGreaterThan(issued);
+    expect(await getFriendLink(h.actor)).toEqual({ success: true, data: null });
+    expect(await readFence()).toBe(revoked);
+  });
+
   it('checks expiry without relying on the TTL sweep, including on reverse acceptance', async () => {
     const owner = h.actor;
     const { code } = await link();

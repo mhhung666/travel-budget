@@ -2,6 +2,7 @@ vi.mock('@/lib/env', () => ({
   getEnv: () => ({ JWT_SECRET: 'b2-unit-tests-only-secret-32-characters' }),
 }));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { tripInviterMarker } from '@/lib/tripInviter';
 
 // Cookie adapter delegates to the shared per-member transaction service.
 const getSession = vi.fn();
@@ -100,6 +101,7 @@ describe('archiveTrip', () => {
     expect(result.success).toBe(true);
     if (!result.success) throw new Error('expected success');
     expect(result.data.archived_at).toBe('2025-06-17T00:00:00.000Z');
+    expect(result.data.invite_by).toBe(tripInviterMarker('abcd1234', VIEWER));
 
     expect(management.archive.mock.calls[0].slice(1)).toEqual([VIEWER, TRIP_ID, true]);
   });
@@ -122,6 +124,7 @@ describe('unarchiveTrip', () => {
     expect(result.success).toBe(true);
     if (!result.success) throw new Error('expected success');
     expect(result.data.archived_at).toBeNull();
+    expect(result.data.invite_by).toBe(tripInviterMarker('abcd1234', VIEWER));
 
     expect(management.archive.mock.calls[0].slice(1)).toEqual([VIEWER, TRIP_ID, false]);
   });

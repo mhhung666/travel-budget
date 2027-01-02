@@ -965,8 +965,8 @@ try {
   const expensesUrl = `${origin}/trips/${tripId}/expenses`;
   const outboxKey = `travel-budget-expense-outbox:${encodeURIComponent(`user:${userId}`)}`;
   const cacheKey = `travel-budget-rq-cache:${encodeURIComponent(`user:${userId}`)}`;
-  async function idbRead(key) {
-    return page.evaluate(
+  async function idbRead(key, tab = page) {
+    return tab.evaluate(
       (key) =>
         new Promise((resolve, reject) => {
           const request = indexedDB.open('keyval-store');
@@ -1551,7 +1551,7 @@ try {
     matrix: process.argv.includes('--trip-matrix'),
   });
   await verifyTravelMapBrowser({ db, browser, origin, jwtSecret, pass });
-  await verifyFriendsBrowser({ db, browser, origin, artifacts, pass });
+  await verifyFriendsBrowser({ db, browser, origin, artifacts, pass, idbRead, eventually });
   assert.equal(pageErrors.length, 0, `Browser errors: ${pageErrors.join('; ')}`);
 
   await writeFile(

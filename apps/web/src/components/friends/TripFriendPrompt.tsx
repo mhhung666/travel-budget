@@ -31,7 +31,7 @@ export function TripFriendPrompt({ tripId }: { tripId: string }) {
   useEffect(() => {
     if (joined) client.removeQueries({ queryKey: joinedKey(joined.tripId), exact: true });
   }, [joined, client]);
-  return joined?.tripId === tripId ? <Suggestion joined={joined} /> : null;
+  return joined && joined.tripId === tripId ? <Suggestion joined={joined} /> : null;
 }
 
 function Suggestion({ joined }: { joined: NewJoin }) {

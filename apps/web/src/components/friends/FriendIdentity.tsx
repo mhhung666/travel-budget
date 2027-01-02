@@ -7,7 +7,7 @@ export function FriendIdentity({ user, children }: { user: FriendProfile; childr
     <div className="flex min-w-0 flex-1 basis-[11rem] items-center gap-3">
       <Avatar className="size-10 shrink-0">
         <AvatarImage src={user.avatar_url || undefined} alt="" />
-        <AvatarFallback className="bg-primary/10 font-semibold text-primary">
+        <AvatarFallback className="bg-primary/10 font-semibold text-foreground">
           {user.display_name.charAt(0).toUpperCase()}
         </AvatarFallback>
       </Avatar>

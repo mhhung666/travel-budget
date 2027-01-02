@@ -14,8 +14,8 @@ beforeEach(() => {
   vi.mocked(Analytics).mockClear();
 });
 
-it('does not mount monitoring scripts on the mailbox review route', () => {
-  vi.mocked(usePathname).mockReturnValueOnce('/email-change');
+it.each(['/email-change', '/friend-invite'])('leaves monitoring scripts off %s', (pathname) => {
+  vi.mocked(usePathname).mockReturnValueOnce(pathname);
   render(<WebVitals />);
   expect(Analytics).not.toHaveBeenCalled();
   expect(SpeedInsights).not.toHaveBeenCalled();

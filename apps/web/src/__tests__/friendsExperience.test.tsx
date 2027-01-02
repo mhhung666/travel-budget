@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import { PrivateScopeContext } from '@/components/providers/PrivateScope';
 import { StrictMode } from 'react';
+import FriendInvitePage from '@/app/(auth)/friend-invite/page';
 import { TripFriendPrompt, rememberNewJoin } from '@/components/friends/TripFriendPrompt';
 import AddFriendsToTripDialog from '@/components/trips/detail/dialogs/AddFriendsToTripDialog';
 import { FriendsSection } from '@/components/friends/FriendsSection';
@@ -34,6 +35,7 @@ const api = vi.hoisted(() => ({
 }));
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('@/actions', () => api);
+vi.mock('@/components/login/LoginForm', () => ({ default: () => null }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 vi.mock('@/hooks/queries', () => import('@/hooks/queries/useFriends'));
 const catalogs = { zh, 'zh-CN': cn, en, jp };
@@ -63,11 +65,11 @@ afterEach(() => {
   client.clear();
 });
 function show(locale: keyof typeof catalogs = 'zh', content = <FriendsSection />) {
-  const { friends, common, member, trip } = catalogs[locale];
+  const { friends, common, member, trip, auth } = catalogs[locale];
   return render(
     <NextIntlClientProvider
       locale={locale}
-      messages={{ friends, common, member, trip }}
+      messages={{ friends, common, member, trip, auth }}
       onError={(error) => {
         throw error;
       }}
@@ -99,6 +101,26 @@ it.each(Object.keys(catalogs) as (keyof typeof catalogs)[])(
     expect(api.sendFriendRequest).not.toHaveBeenCalled();
   }
 );
+it('previews an invitation once in Strict Mode without sending or accepting anything', async () => {
+  const url = location.href;
+  const code = 'v'.repeat(43);
+  history.replaceState(null, '', '/friend-invite#' + code);
+  try {
+    api.findFriend.mockResolvedValue(success(profile));
+    show(
+      'zh',
+      <StrictMode>
+        <FriendInvitePage />
+      </StrictMode>
+    );
+    expect(await screen.findByRole('button', { name: zh.friends.send })).toBeEnabled();
+    expect(api.findFriend).toHaveBeenCalledExactlyOnceWith({ code }, 'me');
+    expect(api.sendFriendRequest).not.toHaveBeenCalled();
+    expect(api.acceptFriendRequest).not.toHaveBeenCalled();
+  } finally {
+    history.replaceState(null, '', url);
+  }
+});
 it('discards late results for a changed username and describes a pending request without resending', async () => {
   data.outgoing = [{ ...request, requested_by_me: true, created_at: new Date().toISOString() }];
   show();
@@ -119,6 +141,7 @@ it('discards late results for a changed username and describes a pending request
 });
 it('requires confirmation to block, clears the request count and never invites on unblock', async () => {
   data.incoming = [request];
+  api.findFriend.mockResolvedValue(success(profile));
   api.blockFriendInvites.mockImplementation(async () => {
     data.incoming = [];
     return success({ blocked: true });
@@ -126,12 +149,20 @@ it('requires confirmation to block, clears the request count and never invites o
   api.getBlockedFriends.mockResolvedValue(success([profile]));
   api.unblockFriendInvites.mockResolvedValue(success({ blocked: false }));
   show();
+  fireEvent.change(await screen.findByLabelText(zh.friends.searchLabel), {
+    target: { value: '@alice' },
+  });
+  fireEvent.click(button(zh.friends.search));
+  expect(await screen.findByRole('button', { name: zh.friends.acceptRequest })).toBeVisible();
   fireEvent.click(await screen.findByRole('button', { name: '封鎖邀請' }));
   const confirm = within(await screen.findByRole('alertdialog'));
   expect(api.blockFriendInvites).not.toHaveBeenCalled();
   expect(client.getQueryData(notificationKeys.friendRequests)).toBe(1);
   fireEvent.click(confirm.getByRole('button', { name: '封鎖邀請' }));
   await screen.findByText(zh.friends.noIncoming);
+  expect(screen.getByLabelText(zh.friends.searchLabel)).toHaveValue('');
+  expect(screen.queryByText('@alice')).toBeNull();
+  expect(screen.queryByRole('button', { name: zh.friends.send })).toBeNull();
   expect(api.blockFriendInvites).toHaveBeenCalledWith('request', 'me');
   expect(client.getQueryData(notificationKeys.friendRequests)).toBe(0);
   fireEvent.click(screen.getByText('已封鎖的帳號'));

@@ -4,7 +4,15 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { checkAccessibility } from './browser-accessibility.mjs';
 
-export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pass }) {
+export async function verifyFriendsBrowser({
+  db,
+  browser,
+  origin,
+  artifacts,
+  pass,
+  idbRead,
+  eventually,
+}) {
   const id = randomUUID().slice(0, 8);
   const password = randomUUID();
   const alice = 'alice-' + id;
@@ -57,9 +65,27 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
     await page.getByLabel('輸入完整帳號').fill('@' + user);
     await button(page, '搜尋').click();
   };
+  const checkCache = async (tab, account, count) => {
+    const key = 'travel-budget-rq-cache:' + encodeURIComponent('user:' + account._id);
+    const code = new URL(await share(tab).inputValue()).hash.slice(1);
+    const navigation = await tab.evaluate(() => performance.timeOrigin);
+    await eventually(async () => {
+      const cached = await idbRead(key, tab);
+      if (!cached) return false;
+      const { queries } = JSON.parse(cached).clientState;
+      const roster = queries.find(({ queryKey }) => queryKey[0] === 'friends');
+      if (!roster || roster.state.dataUpdatedAt < navigation) return false;
+      const { friends, incoming } = roster.state.data;
+      if (friends.length !== count || incoming.length) return false;
+      assert.ok(!queries.some(({ queryKey }) => queryKey[0] === 'friend-private'));
+      assert.ok(!cached.includes(code));
+      assert.ok(!JSON.stringify(roster).includes('山城步道'));
+      return true;
+    }, 'The current friend roster was not persisted');
+  };
   const a = await makePage(1280, alice);
   const b = await makePage(360, bob);
-  const c = await makePage(360, carol);
+  const c = await makePage(360);
   const guest = await makePage(320);
   try {
     // Verify the actual payload without writing test secrets to the host clipboard.
@@ -72,7 +98,7 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
         },
       });
     });
-    await a.goto(origin + '/trips');
+    await a.goto(origin + '/');
     await button(a, '建立第一趟旅行').waitFor();
     await menu(a).click();
     await a.getByRole('menuitem', { name: '好友', exact: true }).click();
@@ -99,6 +125,24 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
     await fit(guest);
     assert.equal(await guest.getByText('小莉').count(), 1);
     await checkAccessibility(guest, 'Friend link after sign-in', 'main');
+    await c.goto(url);
+    await c.getByRole('tab', { name: '註冊' }).click();
+    await c.locator('#username').fill(carol);
+    await c.locator('#display_name').fill(profiles.get(carol));
+    await c.locator('#email').fill(carol + '@example.test');
+    await c.locator('#password').fill(password);
+    await c.locator('form button[type=submit]').click();
+    await button(c, '送出好友邀請').waitFor();
+    assert.ok(c.url() === url);
+    await fit(c);
+    const organizer = await db.collection('users').findOne({ username: carol });
+    assert.equal(
+      await db.collection('friendships').countDocuments({ requester: organizer._id }),
+      0
+    );
+    pass(
+      'Sign-in and registration preserve the invitation without automatically sending a request'
+    );
     await find(a, alice);
     await a.getByText('這是你的帳號').waitFor();
     await find(a, bob);
@@ -166,12 +210,39 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
     await guest.getByText(/好友連結已失效/).waitFor();
     await button(a, '建立邀請連結').click();
     await share(a).waitFor();
-    assert.notEqual(await share(a).inputValue(), url);
+    const renewed = await share(a).inputValue();
+    assert.ok(renewed !== url);
     assert.deepEqual(failures, []);
     pass(
       'Friends from an empty account, exact search, reminders, badge, accept, remove and decline via link'
     );
-    const organizer = await db.collection('users').findOne({ username: carol });
+    await b.goto(renewed);
+    await button(b, '送出好友邀請').click();
+    await b.getByText('邀請待回覆', { exact: true }).waitFor();
+    await a.reload();
+    await button(a, '封鎖邀請').waitFor();
+    await find(a, bob);
+    await button(a, '接受好友邀請').waitFor();
+    await button(a, '封鎖邀請').click();
+    await button(a.getByRole('alertdialog'), '封鎖邀請').click();
+    await a.getByText('目前沒有收到的好友邀請。').waitFor();
+    assert.equal(await a.getByLabel('輸入完整帳號').inputValue(), '');
+    await find(a, bob);
+    await a.getByText(/找不到可邀請的帳號/).waitFor();
+    await a.getByText('已封鎖的帳號').click();
+    await button(a, '解除封鎖').waitFor();
+    await b.reload();
+    await b.getByText(/好友連結已失效/).waitFor();
+    await checkCache(a, sender, 0);
+    await button(a, '解除封鎖').click();
+    await a.getByText('目前沒有封鎖的帳號。').waitFor();
+    assert.equal(
+      await db.collection('friendships').countDocuments({ requester: recipient._id }),
+      0
+    );
+    pass(
+      'Blocking clears search results, hides both identities and leaves no private link or block list in the offline cache'
+    );
     const fixture = async (name, users) => {
       const hashCode = randomUUID().slice(0, 8);
       const now = new Date();
@@ -291,6 +362,7 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
     await c.reload({ waitUntil: 'networkidle' });
     await c.getByText(/共同旅行 3 趟.*山城步道/).waitFor();
     await c.getByText(/共同旅行 2 趟.*南庄老街/).waitFor();
+    await checkCache(c, organizer, 2);
     await fit(c);
     await c.screenshot({ path: join(artifacts, 'friends-shared.png'), fullPage: true });
     await c.goto(origin + '/trips/' + linkTrip.id, { waitUntil: 'networkidle' });
