@@ -74,9 +74,12 @@ export async function verifyFriendsBrowser({
       'Expected focus on ' + label
     );
   const menu = (page) => button(page, '開啟使用者選單');
-  const pendingBadge = (page) => page.locator('[aria-description="有 1 則待處理的好友邀請"]');
+  const pendingBadge = (page) => page.locator('button[aria-description="有 1 則待處理的好友邀請"]');
+  const primaryFriends = (page) =>
+    page.getByRole('navigation').getByRole('link', { name: '好友', exact: true });
   const checkBadgeCleared = async (page) => {
     await pendingBadge(page).waitFor({ state: 'detached' });
+    assert.equal(await primaryFriends(page).getAttribute('aria-description'), null);
     await menu(page).click();
     await page.getByRole('menuitem', { name: '好友', exact: true }).waitFor();
     await page.keyboard.press('Escape');
@@ -146,9 +149,13 @@ export async function verifyFriendsBrowser({
     });
     await a.goto(origin + '/');
     await button(a, '建立第一趟旅行').waitFor();
+    assert.equal(await a.locator('nav a[href="/stats"]').count(), 0);
     await menu(a).click();
-    await a.getByRole('menuitem', { name: '好友', exact: true }).click();
+    await a.getByRole('menuitem', { name: '跨旅行統計' }).click();
+    await a.waitForURL((url) => url.pathname === '/stats');
+    await primaryFriends(a).click();
     await share(a).waitFor();
+    assert.equal(await primaryFriends(a).getAttribute('aria-current'), 'page');
     assert.equal(await a.getByLabel('輸入完整帳號').getAttribute('placeholder'), '例如 @mika');
     await a.getByText('目前沒有收到的好友邀請。').waitFor();
     assert.match(await a.locator('main').innerText(), /不用再傳邀請連結/);
@@ -228,9 +235,18 @@ export async function verifyFriendsBrowser({
     await button(b, '通知').waitFor();
     await b.keyboard.press('Escape');
     await pendingBadge(b).waitFor();
+    assert.equal(
+      await primaryFriends(b).getAttribute('aria-description'),
+      '有 1 則待處理的好友邀請'
+    );
     await menu(b).click();
-    await b.getByRole('menuitem', { name: /好友.*1/ }).click();
+    await b.getByRole('menuitem', { name: /好友.*1/ }).waitFor();
+    await b.keyboard.press('Escape');
+    await checkFocus(menu(b), 'the avatar before opening the bottom tab');
+    await primaryFriends(b).click();
     await button(b, '接受').waitFor();
+    assert.equal(await primaryFriends(b).getAttribute('aria-current'), 'page');
+    assert.equal(await b.locator('.app-tabs a[aria-current="page"]').count(), 1);
     await share(b).waitFor();
     await fit(b);
     await b.screenshot({ path: join(artifacts, 'friends-narrow.png'), fullPage: true });

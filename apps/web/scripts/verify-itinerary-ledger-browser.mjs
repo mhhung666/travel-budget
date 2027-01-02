@@ -83,8 +83,8 @@ export async function verifyItineraryLedgerBrowser({
     await walkTrip(tab, fixture, messages, eventually, check);
     if (largeText) {
       if (locale === 'en') {
-        const stats = tab.locator('.app-tabs a[href="/stats"] > span');
-        assert.equal(await stats.innerText(), messages.nav.statsTab);
+        const friends = tab.locator('.app-tabs a[href="/settings/friends"] > span:last-child');
+        assert.equal(await friends.innerText(), messages.friends.title);
         // WebKit can reserve 10px for the vertical scrollbar on a narrow window.
         for (const available of [width - 10, width]) {
           await tab.setViewportSize({ width: available, height });

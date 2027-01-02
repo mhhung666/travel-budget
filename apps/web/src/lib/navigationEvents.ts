@@ -1,7 +1,15 @@
 import { track } from '@vercel/analytics';
 
 export type NavigationTarget =
-  'trips' | 'map' | 'quick_add' | 'me' | 'stats' | 'collections' | 'wrapped' | 'settings';
+  | 'trips'
+  | 'map'
+  | 'friends'
+  | 'quick_add'
+  | 'me'
+  | 'stats'
+  | 'collections'
+  | 'wrapped'
+  | 'settings';
 
 export type NavigationSurface = 'desktop_header' | 'mobile_tab' | 'me_menu';
 

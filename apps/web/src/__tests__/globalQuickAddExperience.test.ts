@@ -15,12 +15,12 @@ describe('Phase 2B global quick-add contracts', () => {
     expect(source).toMatch(/<BottomTabBar\s+onQuickAdd=\{openQuickAdd\}/);
   });
 
-  it('keeps quick add centered alongside the personal stats tab', () => {
+  it('keeps quick add centered alongside the shared primary destinations', () => {
     const source = readSource('components', 'layout', 'BottomTabBar.tsx');
 
     expect(source).toContain('onQuickAdd');
     expect(source).toContain("t('quickAdd')");
-    expect(source).toContain("href: '/stats'");
+    expect(source).toContain('usePrimaryNavigation(requests)');
     expect(source).toContain('grid-cols-5');
   });
 

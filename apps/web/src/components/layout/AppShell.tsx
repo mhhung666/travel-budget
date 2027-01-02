@@ -1,13 +1,13 @@
 'use client';
 
 import { NavigationPreview } from '@/components/common/NavigationPreview';
-import { TravelIcon } from '@/components/TravelIcon';
+import { PrimaryNavIcon, usePrimaryNavigation } from './PrimaryNavigation';
 import { ExpenseDraftRecovery } from '@/components/expenses/ExpenseDraftRecovery';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { notificationKeys } from '@/hooks/queries/keys';
 import { useState } from 'react';
 import Image from 'next/image';
-import { LogOut, Settings, Sparkles, Medal, ReceiptText, Users } from 'lucide-react';
+import { BarChart3, LogOut, Settings, Sparkles, Medal, ReceiptText, Users } from 'lucide-react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { logger } from '@/lib/logger';
@@ -52,9 +52,9 @@ export interface ShellUser {
 
 /**
  * 登入後的 App Shell：由 (app)/layout.tsx 渲染一次，換頁只換內容區。
- * - 桌機（≥ md）：頂列 = logo + 旅行/地圖/統計 + 記一筆 + 鈴鐺 +「我的」選單。
+ * - 桌機（≥ md）：頂列 = logo + 旅行/地圖/好友 + 記一筆 + 鈴鐺 +「我的」選單。
  * - 行動（< md）：頂列只放 目前位置標題 + 鈴鐺與頭像選單；全域導覽走 BottomTabBar。
- *   個人統計在兩種尺寸皆為一級入口；成就、回顧與設定歸入「我的」。
+ *   跨旅行統計、成就、回顧與設定歸入「我的」。
  * - 頂列 sticky（非 fixed），內容不再需要 pt-24 魔術數字。
  */
 export function AppShell({
@@ -90,11 +90,7 @@ export function AppShell({
     }
   };
 
-  const primaryNavLinks = [
-    { href: '/trips', label: t('trips'), icon: 'trips', target: 'trips' },
-    { href: '/map', label: t('map'), icon: 'map', target: 'map' },
-    { href: '/stats', label: t('stats'), icon: 'stats', target: 'stats' },
-  ] as const;
+  const primaryNavLinks = usePrimaryNavigation(requests);
 
   const personalNavLinks = [
     { href: '/collections', label: t('collections'), icon: Medal, target: 'collections' },
@@ -140,6 +136,7 @@ export function AppShell({
   const mobileTitle = (() => {
     if (pending === ROUTES.STATS) return t('stats');
     if (pending === ROUTES.SETTINGS) return t('me');
+    if (isActive(ROUTES.SETTINGS_FRIENDS)) return friends('title');
     if (isActive('/map')) return t('map');
     if (isActive('/stats')) return t('stats');
     if (isActive('/collections')) return t('collections');
@@ -184,33 +181,35 @@ export function AppShell({
 
           {/* 中間：主導覽（桌機）。訪客（未登入）不顯示——連結皆指向需登入頁。 */}
           <nav aria-label={t('home')} className={cn('hidden gap-1', user && 'md:flex')}>
-            {primaryNavLinks.map((link) => (
-              <Button
-                key={link.href}
-                variant="ghost"
-                asChild
-                className={cn(
-                  'relative min-h-11 gap-2 text-muted-foreground hover:bg-transparent hover:text-foreground',
-                  isActive(link.href) &&
-                    'font-semibold text-primary after:absolute after:inset-x-3 after:bottom-0 after:h-[2px] after:rounded-full after:bg-current'
-                )}
-              >
-                <Link
-                  href={link.href}
-                  prefetch={prefetch(link.href)}
-                  aria-current={isActive(link.href) ? 'page' : undefined}
-                  onClick={() => trackNavigation(link.target, 'desktop_header')}
-                  onNavigate={pageLink(open, pathname, link.href)}
+            {user &&
+              primaryNavLinks.map((link) => (
+                <Button
+                  key={link.href}
+                  variant="ghost"
+                  asChild
+                  className={cn(
+                    'relative min-h-11 gap-2 text-muted-foreground hover:bg-transparent hover:text-foreground',
+                    isActive(link.href) &&
+                      'font-semibold text-primary after:absolute after:inset-x-3 after:bottom-0 after:h-[2px] after:rounded-full after:bg-current'
+                  )}
                 >
-                  <TravelIcon
-                    name={link.icon}
-                    accent={isActive(link.href) ? 'active' : 'none'}
-                    size={23}
-                  />
-                  {link.label}
-                </Link>
-              </Button>
-            ))}
+                  <Link
+                    href={link.href}
+                    prefetch={link.target === 'friends' ? false : prefetch(link.href)}
+                    aria-description={link.target === 'friends' ? link.description : undefined}
+                    aria-current={isActive(link.href) ? 'page' : undefined}
+                    onClick={() => trackNavigation(link.target, 'desktop_header')}
+                    onNavigate={pageLink(open, pathname, link.href)}
+                  >
+                    <PrimaryNavIcon
+                      target={link.target}
+                      active={isActive(link.href)}
+                      pending={requests > 0}
+                    />
+                    {link.label}
+                  </Link>
+                </Button>
+              ))}
           </nav>
 
           {/* 右側：鈴鐺（手機/桌機共用）+ 使用者選單。訪客改顯示登入按鈕。 */}
@@ -285,6 +284,17 @@ export function AppShell({
                           )}
                         </Link>
                       </DropdownMenuItem>
+                      <DropdownMenuItem asChild className="min-h-11">
+                        <Link
+                          href={ROUTES.STATS}
+                          prefetch={prefetch(ROUTES.STATS)}
+                          onClick={() => trackNavigation('stats', 'me_menu')}
+                          onNavigate={pageLink(open, pathname, ROUTES.STATS)}
+                        >
+                          <BarChart3 aria-hidden className="mr-2 size-4" />
+                          {t('stats')}
+                        </Link>
+                      </DropdownMenuItem>
                       {personalNavLinks.map((link) => (
                         <DropdownMenuItem
                           key={link.href}
@@ -332,6 +342,7 @@ export function AppShell({
         {user && (
           <BottomTabBar
             onQuickAdd={openQuickAdd}
+            requests={requests}
             onQuickAddIntent={warmQuickAdd}
             prefetch={prefetch}
           />

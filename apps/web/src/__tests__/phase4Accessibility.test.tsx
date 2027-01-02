@@ -96,6 +96,20 @@ describe('Phase 4 critical interaction accessibility', () => {
     expect(screen.getByRole('link', { name: 'trips' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it.each([
+    ['/settings/friends', '/settings/friends'],
+    ['/settings/notifications', '/settings'],
+    ['/stats', '/settings'],
+    ['/trips/abc123/stats', null],
+  ])('has one global destination at %s unless a trip owns the active tab', (route, current) => {
+    pathname.mockReturnValueOnce(route);
+    const { container } = render(<BottomTabBar onQuickAdd={vi.fn()} requests={2} />);
+    const links = [...container.querySelectorAll('[aria-current="page"]')];
+    expect(links.map((node) => node.getAttribute('href'))).toEqual(current ? [current] : []);
+    const friends = container.querySelector('a[href="/settings/friends"]');
+    expect(friends).toHaveAccessibleDescription('pendingCount');
+  });
+
   it('keeps global mobile navigation named and fires quick add once', async () => {
     const user = userEvent.setup();
     const onQuickAdd = vi.fn();
@@ -106,7 +120,7 @@ describe('Phase 4 critical interaction accessibility', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/trips',
       '/map',
-      '/stats',
+      '/settings/friends',
       '/settings',
     ]);
     const add = screen.getByRole('button', { name: 'quickAdd' });

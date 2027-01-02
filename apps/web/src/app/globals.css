@@ -402,17 +402,28 @@
     }
   }
 
-  /* Leave room for “Trips”, “stats” and “expense” without shrinking the last target. */
-  @container app-tabs (max-width: 14rem) {
+  /* Keep the longest word of each English label intact, including the active tab. */
+  @container app-tabs (max-width: 17rem) {
     .app-tabs:lang(en) > .grid {
-      grid-template-columns: 19% 16.5% 31.5% minmax(0, 1fr) max(44px, 14%);
+      grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, 1.6fr) minmax(
+          min-content,
+          1fr
+        ) minmax(44px, 1fr);
+      overflow-wrap: normal;
     }
   }
 
   /* A persistent scrollbar can take part of a 320px viewport at 200% text. */
-  @container app-tabs (width < 10rem) {
+  @container app-tabs (max-width: 11rem) {
     .app-tabs:lang(en) > .grid {
+      font-size: 0.68rem;
       letter-spacing: -0.02em;
+    }
+  }
+
+  @container app-tabs (max-width: 14rem) {
+    .app-tabs:lang(ja) > .grid {
+      grid-template-columns: 18% 16% 24% 18% 24%;
     }
   }
 

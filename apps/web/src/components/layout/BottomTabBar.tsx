@@ -4,24 +4,26 @@ import { useContext } from 'react';
 import { pageLink, PageNavigation } from './PageNavigation';
 import { ReceiptText, UserRound } from 'lucide-react';
 import { ROUTES } from '@/constants/routes';
-import { TravelIcon } from '@/components/TravelIcon';
+import { PrimaryNavIcon, usePrimaryNavigation } from './PrimaryNavigation';
 import { Link, usePathname } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
-import { trackNavigation, type NavigationTarget } from '@/lib/navigationEvents';
+import { trackNavigation } from '@/lib/navigationEvents';
 
 /**
  * 行動端底部分頁列（< md 顯示）。
- * - 高頻「記一筆」固定在五欄中央，個人統計作為右側一級入口。
- * - 「我的」涵蓋個人設定與年度回顧（Wrapped 為季節性功能，不佔一級入口）。
+ * - 高頻「記一筆」固定在五欄中央，好友可直接查看待處理邀請。
+ * - 「我的」涵蓋個人設定、跨旅行統計與年度回顧（Wrapped 為季節性功能，不佔一級入口）。
  * - safe-area：pb-[env(safe-area-inset-bottom)] 讓 iPhone Home Indicator 不壓內容。
  */
 export function BottomTabBar({
   onQuickAdd,
+  requests = 0,
   onQuickAddIntent,
   prefetch,
 }: {
   onQuickAdd: () => void;
+  requests?: number;
   onQuickAddIntent?: () => void;
   prefetch?: (href: string) => true | undefined;
 }) {
@@ -30,47 +32,31 @@ export function BottomTabBar({
   const open = useContext(PageNavigation);
 
   const tabs = [
-    {
-      href: '/trips',
-      label: t('trips'),
-      icon: 'trips',
-      match: ['/trips'],
-      target: 'trips',
-    },
-    { href: '/map', label: t('map'), icon: 'map', match: ['/map'], target: 'map' },
-    {
-      href: '/stats',
-      label: t('statsTab'),
-      icon: 'stats',
-      match: ['/stats'],
-      target: 'stats',
-    },
-    {
-      href: '/settings',
-      label: t('me'),
-      icon: 'me',
-      match: ['/settings', '/wrapped', '/collections'],
-      target: 'me',
-    },
-  ] satisfies {
-    href: string;
-    label: string;
-    icon: 'trips' | 'map' | 'stats' | 'me';
-    match: string[];
-    target: NavigationTarget;
-  }[];
+    ...usePrimaryNavigation(requests),
+    { href: ROUTES.SETTINGS, label: t('me'), target: 'me' },
+  ] as const;
 
-  const isActive = (match: readonly string[]) =>
-    match.some((m) => pathname === m || (m !== ROUTES.TRIPS && pathname.startsWith(`${m}/`)));
+  const matches = (href: string) => pathname === href || pathname.startsWith(href + '/');
+  // Friends keeps its original settings URL but owns the active tab exactly once.
+  const isActive = (href: string) => {
+    if (href === ROUTES.TRIPS) return pathname === href;
+    if (href === ROUTES.SETTINGS)
+      return (
+        !matches(ROUTES.SETTINGS_FRIENDS) &&
+        [ROUTES.SETTINGS, ROUTES.STATS, ROUTES.WRAPPED, ROUTES.COLLECTIONS].some(matches)
+      );
+    return matches(href);
+  };
 
-  const renderTabs = (items: typeof tabs) =>
+  const renderTabs = (items: readonly (typeof tabs)[number][]) =>
     items.map((tab) => {
-      const active = isActive(tab.match);
+      const active = isActive(tab.href);
       return (
         <Link
           key={tab.href}
           href={tab.href}
-          prefetch={prefetch?.(tab.href)}
+          prefetch={tab.target === 'friends' ? false : prefetch?.(tab.href)}
+          aria-description={tab.target === 'friends' ? tab.description : undefined}
           onNavigate={pageLink(open, pathname, tab.href)}
           onClick={() => trackNavigation(tab.target, 'mobile_tab')}
           aria-current={active ? 'page' : undefined}
@@ -81,10 +67,10 @@ export function BottomTabBar({
               : 'text-muted-foreground hover:text-foreground'
           )}
         >
-          {tab.icon === 'me' ? (
+          {tab.target === 'me' ? (
             <UserRound size={21} aria-hidden />
           ) : (
-            <TravelIcon name={tab.icon} accent={active ? 'active' : 'none'} size={22} />
+            <PrimaryNavIcon target={tab.target} active={active} pending={requests > 0} />
           )}
           <span className="max-w-full text-balance">{tab.label}</span>
         </Link>
