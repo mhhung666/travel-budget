@@ -8,9 +8,11 @@ import { tripKeys } from '@/hooks/queries/keys';
 import { ActionQueryError, reportAccessChanged, unwrapActionResult } from '@/lib/actionQuery';
 import type { ItineraryRoute, RouteIssue } from '@/lib/places/routeTypes';
 import { RouteIssueList, RouteWarnings } from './RouteWarnings';
+import { routeTimingLabel } from './routeDisplay';
 
 type WarningProps = {
   issues: RouteIssue[];
+  startDate?: string;
   tripId: string;
   offline: boolean;
   children?: (pending: Map<number, ReactNode[]>, count: number) => ReactNode;
@@ -21,7 +23,7 @@ export function MemberRouteWarnings(props: WarningProps) {
   return <RouteIssuePreferences {...props} />;
 }
 
-function RouteIssuePreferences({ issues, tripId, offline, children }: WarningProps) {
+function RouteIssuePreferences({ issues, startDate, tripId, offline, children }: WarningProps) {
   const t = useTranslations('map');
   const client = useQueryClient();
   const [saving, setSaving] = useState<string>();
@@ -110,14 +112,20 @@ function RouteIssuePreferences({ issues, tripId, offline, children }: WarningPro
       remaining.push(issue);
       continue;
     }
-    const { index, mode, time } = issue.pendingLeg;
+    const { index, mode } = issue.pendingLeg;
     const rows = pending.get(index) ?? [];
-    const heading = [t('routePending'), t(mode === 'flight' ? 'routeFlight' : 'routeGround'), time]
-      .filter(Boolean)
-      .join(' · ');
+    const timing = routeTimingLabel(
+      { day: issue.day, ...issue.pendingLeg },
+      startDate,
+      t,
+      'warning'
+    );
+    const heading = [t('routePending'), t(mode === 'flight' ? 'routeFlight' : 'routeGround')].join(
+      ' · '
+    );
     rows.push(
       <li key={issue.fingerprint ?? 'pending-' + i} data-pending-leg={index}>
-        <RouteWarnings issues={[issue]} action={action} heading={heading} />
+        <RouteWarnings issues={[issue]} action={action} heading={heading} timing={timing} />
       </li>
     );
     pending.set(index, rows);

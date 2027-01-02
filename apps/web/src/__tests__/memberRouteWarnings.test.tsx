@@ -157,12 +157,13 @@ it('orders unresolved legs with confirmed moves, keeping counts, gap notices and
     from: endpoint('KIX'),
     to: endpoint('HND'),
     alternativeFrom: endpoint('ITM'),
-    pendingLeg: { index: 1, time: '12:40', mode: 'flight' },
+    pendingLeg: { index: 1, time: '12:40', endTime: '01:20', endDayOffset: 1, mode: 'flight' },
     fingerprint: first.fingerprint,
     ignored: false,
   };
   const route = {
     ...original,
+    startDate: '2026-12-31',
     issues: [conflict, second],
     legs: [leg, { ...leg, id: '1-3', title: 'Evening' }],
   };
@@ -197,7 +198,8 @@ it('orders unresolved legs with confirmed moves, keeping counts, gap notices and
   const rows = [...container.querySelectorAll('ol > li')];
   expect(rows).toHaveLength(3);
   expect(rows[0]).toHaveTextContent('Morning');
-  expect(rows[1]).toHaveTextContent('待核對 · 航班 · 12:40');
+  expect(rows[1]).toHaveTextContent('待核對 · 航班');
+  expect(rows[1]).toHaveTextContent('2026-12-31 12:40 → 第 2 天 · 2027-01-01 01:20');
   expect(rows[1]).toHaveTextContent('KIX → HND');
   expect(rows[1]).toHaveTextContent('出發地另記為「ITM」');
   expect(rows[2]).toHaveTextContent('Evening');

@@ -38,7 +38,7 @@ export type RouteIssue = {
   alternativeFrom?: IssuePoint | null;
   alternativeTo?: IssuePoint | null;
   /** Chronological slot among the confirmed legs. Never a drawable edge. */
-  pendingLeg?: { index: number; mode: RouteLeg['mode']; time?: string };
+  pendingLeg?: Pick<RouteLeg, 'mode' | 'time' | 'endTime' | 'endDayOffset'> & { index: number };
   /** Only the member map supplies personal dismissal controls. */
   fingerprint?: string;
   ignored?: boolean;

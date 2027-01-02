@@ -230,14 +230,17 @@ describe('activity routes', () => {
     const route = itineraryRoute([
       day(1, [
         flight('HND', 'TPE', '21:30'),
-        flight('KIX', 'HND', '10:45', 'ITM → HND'),
+        { ...flight('KIX', 'HND', '10:45', 'ITM → HND'), endTime: '12:00', endDayOffset: 0 },
         flight('TPE', 'KIX', '08:00'),
         flight('ITM', 'HND', '11:00', 'KIX → HND'),
       ]),
     ]);
     expect(route.legs.map((l) => l.time)).toEqual(['08:00', '21:30']);
     expect(route.issues).toMatchObject([
-      { kind: 'conflict', pendingLeg: { index: 1, mode: 'flight', time: '10:45' } },
+      {
+        kind: 'conflict',
+        pendingLeg: { index: 1, mode: 'flight', time: '10:45', endTime: '12:00', endDayOffset: 0 },
+      },
       { kind: 'conflict', pendingLeg: { index: 1, mode: 'flight', time: '11:00' } },
     ]);
   });

@@ -393,7 +393,8 @@ export function itineraryRoute(
         if (movement.from) issue.from = describe(movement.from);
         if (movement.to) issue.to = describe(movement.to);
         if (movement.kind === 'conflict') {
-          issue.pendingLeg = { index: result.legs.length, mode, time: times.time };
+          const { time, endTime, endDayOffset } = times;
+          issue.pendingLeg = { index: result.legs.length, mode, time, endTime, endDayOffset };
           const { alternativeFrom, alternativeTo } = movement;
           if (alternativeFrom !== undefined)
             issue.alternativeFrom = alternativeFrom && conflictLabel(alternativeFrom);

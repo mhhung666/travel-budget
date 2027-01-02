@@ -1280,7 +1280,8 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   assert.equal(await map.locator('.atlas-route-node[title*="KIX"]').count(), 1);
   assert.equal(await map.locator('.atlas-route-node[title*="ITM"]').count(), 0);
   const conflict = list.locator('ol > li[data-pending-leg="2"]').getByRole('note');
-  await conflict.getByText('待核對 · 航班 · 08:00').waitFor();
+  await conflict.getByText('待核對 · 航班', { exact: true }).waitFor();
+  await conflict.getByText('2023-02-05 08:00 → 2023-02-05 09:00').waitFor();
   assert.equal(await list.locator('button[data-leg]').count(), 4);
   assert.equal(await list.getByRole('note').filter({ hasText: '大阪轉機' }).count(), 1);
   await conflict.getByText(/關西國際機場 \(KIX\) → .*\(HND\)/).waitFor();

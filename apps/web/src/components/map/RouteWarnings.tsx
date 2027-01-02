@@ -56,7 +56,12 @@ export function RouteIssueList({ issues, action }: IssueListProps) {
   );
 }
 
-export function RouteWarnings({ issues, action, heading }: IssueListProps & { heading?: string }) {
+export function RouteWarnings({
+  issues,
+  action,
+  heading,
+  timing,
+}: IssueListProps & { heading?: string; timing?: string }) {
   const t = useTranslations('map');
   if (!issues.length) return null;
   return (
@@ -68,6 +73,7 @@ export function RouteWarnings({ issues, action, heading }: IssueListProps & { he
         <TriangleAlert className="size-4 shrink-0" aria-hidden />
         {heading ?? t('routeWarnings')}
       </p>
+      {timing && <p className="text-pretty tabular-nums">{timing}</p>}
       <RouteIssueList issues={issues} action={action} />
     </div>
   );

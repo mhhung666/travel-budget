@@ -74,7 +74,13 @@ export function RoutePanel({
           {legs.some((_, i) => transferOrigin(legs, i)) && ' ' + t('routeTransferHint')}
         </p>
       )}
-      <MemberRouteWarnings issues={issues} tripId={tripId} offline={offline} key={tripId}>
+      <MemberRouteWarnings
+        issues={issues}
+        startDate={route.startDate}
+        tripId={tripId}
+        offline={offline}
+        key={tripId}
+      >
         {(pending, count) =>
           (legs.length > 0 || count > 0) && (
             <details ref={list} open={count > 0 || undefined}>

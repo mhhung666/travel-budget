@@ -26,9 +26,10 @@ export function transferOrigin(legs: RouteLeg[], index: number) {
 /** Use calendar days in both the list and arrow title. Older trips can have
  * times without an explicit arrival day. Never infer an overnight journey. */
 export function routeTimingLabel(
-  leg: RouteLeg,
+  leg: Pick<RouteLeg, 'day' | 'time' | 'endTime' | 'endDayOffset'>,
   startDate: string | undefined,
-  t: (key: 'routeDay' | 'routeUnconfirmed', values?: { day: number }) => string
+  t: (key: 'routeDay' | 'routeUnconfirmed', values?: { day: number }) => string,
+  context: 'leg' | 'warning' = 'leg'
 ) {
   const timing = itineraryActivityTiming({
     startDate: startDate ?? null,
@@ -39,7 +40,8 @@ export function routeTimingLabel(
   });
   const dateLabel = (day: number, date: string | null) =>
     [day > 0 && t('routeDay', { day }), date].filter(Boolean).join(' · ');
-  const start = dateLabel(leg.day, timing.startDate);
+  // The warning already includes the departure day number in its message.
+  const start = context === 'warning' ? timing.startDate : dateLabel(leg.day, timing.startDate);
   const end =
     timing.endDayNumber !== null && timing.endDayNumber !== leg.day
       ? dateLabel(timing.endDayNumber, timing.endDate) || '(' + leg.endDayOffset + ')'
