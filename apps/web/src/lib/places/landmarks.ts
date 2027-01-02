@@ -104,7 +104,7 @@ export const dayAreas = [
     'town',
     [137.66, 36.58, 137.97, 36.86],
     ['白馬村', '白马村', 'Hakuba', '白馬村'],
-    ['Hakuba Village']
+    ['白馬', '白马', 'Hakuba Village']
   ),
   area(
     [36.503, 137.852],

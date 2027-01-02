@@ -252,6 +252,9 @@ async function verifyDayDirectory({ db, page, origin, pass }) {
   await district.waitFor();
   assert.equal(await district.getAttribute('aria-disabled'), 'true');
   assert.match(await district.innerText(), /每日地區請選城市或鄉鎮/);
+  const city = page.getByRole('option', { name: /^香港/ });
+  await city.waitFor();
+  assert.equal(await city.getAttribute('aria-disabled'), null);
   await district.press('Enter');
   await input.waitFor();
   await input.fill('東港');

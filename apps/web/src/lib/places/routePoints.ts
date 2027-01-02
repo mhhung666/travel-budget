@@ -3,7 +3,7 @@ import { regionalCities, otherCities } from './gazetteer';
 import { dayAreas, landmarks } from './landmarks';
 import { placeSearchKey } from './labels';
 import { localityType, storedPlaceMetadata } from './resolve';
-import { regionIndex } from './regions';
+import { taoyuan } from './cityAreas';
 import type { Location } from '@/types/common/location';
 import type { RoutePoint } from './routeTypes';
 
@@ -24,7 +24,7 @@ const stations: [string, string, number, number, string, string, string, string,
   ],
   [
     'TW',
-    'admin:TW-TAO',
+    taoyuan.city,
     25.0132,
     121.2149,
     '高鐵桃園站',
@@ -170,7 +170,7 @@ const airports: Record<string, [string, string, string, string, string, ...strin
     '臺中清泉崗機場',
   ],
   TPE: [
-    'admin:TW-TAO',
+    taoyuan.city,
     '臺灣桃園國際機場',
     '台湾桃园国际机场',
     'Taiwan Taoyuan International Airport',
@@ -242,8 +242,8 @@ export function pickedRoutePoint(point?: Location | null): RoutePoint | undefine
     lat: point.lat,
     lon: point.lon,
     cityId:
-      id === 'ne:1159122805'
-        ? 'admin:TW-TAO'
+      id === taoyuan.district
+        ? taoyuan.city
         : ((id.startsWith('iata:') ? airports[id.slice(5)]?.[0] : undefined) ?? city?.id),
     approximate: type === 'city' || type === 'town' || type === 'admin1',
   };
@@ -276,45 +276,11 @@ function buildDirectory() {
   const cities: Lookup = new Map(),
     terminals: Lookup = new Map();
   const ambiguous: Ambiguous = new Map();
-  // The gazetteer has Taoyuan District. Use the existing municipality
-  // anchor for the unqualified name, retaining an explicit district pick.
-  const tao = regionIndex.get('TW-TAO')!;
-  register(
-    cities,
-    {
-      id: 'admin:TW-TAO',
-      name: tao.names.zh,
-      names: tao.names,
-      lat: tao.lat,
-      lon: tao.lon,
-      countryCode: 'TW',
-      type: 'city',
-      approximate: true,
-    },
-    ['桃園'],
-    ambiguous
-  );
   for (const { code, id, lat, lon, names } of directoryCities) {
-    if (id === 'ne:1159122805') {
-      register(
-        cities,
-        {
-          id,
-          name: names.zh,
-          names: { ...names, en: 'Taoyuan District' },
-          lat,
-          lon,
-          countryCode: code,
-          type: 'district',
-          cityId: 'admin:TW-TAO',
-          approximate: true,
-        },
-        [],
-        ambiguous
-      );
-      continue;
-    }
-    const short = ['TW', 'CN', 'JP'].includes(code) ? names.zh.replace(/[市區]$/u, '') : names.zh;
+    const short =
+      id !== taoyuan.district && ['TW', 'CN', 'JP'].includes(code)
+        ? names.zh.replace(/[市區]$/u, '')
+        : names.zh;
     register(
       cities,
       {
@@ -325,6 +291,7 @@ function buildDirectory() {
         lon,
         countryCode: code,
         type: localityType(names.zh),
+        ...(id === taoyuan.district && { cityId: taoyuan.city }),
         approximate: true,
       },
       short.length >= 2 ? [short] : [],

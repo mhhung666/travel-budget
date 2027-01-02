@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { locationSchema } from '@/lib/validation';
 import { catalogueLocation, searchDayCatalogue } from '@/lib/places/dayCatalogue';
+import { taoyuan } from '@/lib/places/cityAreas';
 import { dayAreas } from '@/lib/places/landmarks';
 import { resolveLocation, storedPlaceMetadata } from '@/lib/places/resolve';
 import { findItineraryPlaces, tripPlaceLookup } from '@/lib/mcp/itineraryPlaces';
@@ -69,6 +70,48 @@ describe('daily area directory', () => {
       }
     }
   );
+
+  it.each(['桃園', '桃园市', 'Taoyuan'])(
+    'separates the Taoyuan municipality from its district for %s',
+    (query) => {
+      expect(searchDayCatalogue(query)[0].location.place).toMatchObject({
+        id: taoyuan.city,
+        type: 'city',
+        name: '桃園市',
+        admin1: { id: taoyuan.area },
+      });
+      expect(findItineraryPlaces(query)[0].id).toBe(taoyuan.city);
+      const district = tripPlaceLookup([])(taoyuan.district)!;
+      expect(district.place).toMatchObject({
+        id: taoyuan.district,
+        type: 'district',
+        city: { id: taoyuan.city },
+      });
+      expect(resolveLocation(locationSchema.parse(district))).toEqual(district);
+    }
+  );
+  it.each([
+    ['灣仔', 'hk:wan-chai', '香港'],
+    ['陽朔', 'cn:450321', '桂林市'],
+    ['桃園區', taoyuan.district, '桃園市'],
+  ])(
+    'offers the parent city as a separate choice after an exact district match for %s',
+    (query, districtId, cityName) => {
+      const matches = searchDayCatalogue(query);
+      expect(matches).toMatchObject([
+        { exact: true, location: { place: { id: districtId, type: 'district' } } },
+        { exact: false, location: { place: { name: cityName, type: 'city' } } },
+      ]);
+      const mcp = findItineraryPlaces(query);
+      expect(mcp[0].city?.id).toBe(mcp[1].id);
+      expect(tripPlaceLookup([])(mcp[1].id)?.place?.name).toBe(cityName);
+    }
+  );
+  it('lists Hakuba before Whitehorse for 白馬 and never silently changes an existing ID', () => {
+    const list = findItineraryPlaces('白馬');
+    expect(list).toMatchObject([{ id: 'jp:20485', countryCode: 'JP' }, { countryCode: 'CA' }]);
+    expect(tripPlaceLookup([])(list[1].id)?.place?.countryCode).toBe('CA');
+  });
 
   it('keeps an actual pick in the trip, including when an alias promotes a partial match', () => {
     const id = 'tw:10013030';

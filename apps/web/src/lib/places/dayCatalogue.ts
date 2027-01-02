@@ -82,5 +82,18 @@ export function searchDayCatalogue(query: string) {
       if (matches.length === dayPlaceLimit) return matches;
     }
   }
+  // A district is a useful search term but cannot be the overnight
+  // municipality. Offer only its known parent as a separate, explicit pick.
+  const ids = new Set(matches.map(({ location }) => location.place.id));
+  for (const { location, exact } of matches.slice()) {
+    const parent = location.place.city;
+    if (!exact || location.place.type !== 'district' || !parent || ids.has(parent.id)) continue;
+    const city = catalogueLocation(parent.id);
+    if (city?.place.type !== 'city' || city.place.countryCode !== location.place.countryCode)
+      continue;
+    matches.push({ location: city, exact: false });
+    ids.add(parent.id);
+    if (matches.length === dayPlaceLimit) break;
+  }
   return matches;
 }

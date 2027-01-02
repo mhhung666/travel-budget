@@ -12,7 +12,7 @@ import type {
   PlaceReviewInfo,
   PlaceType,
 } from '../../types/common/location.ts';
-import { bangkok, closeToCity } from './cityAreas.ts';
+import { bangkok, closeToCity, taoyuan } from './cityAreas.ts';
 import { pickerFields } from './labels.ts';
 import { dayAreas, landmarks } from './landmarks.ts';
 import { regionAt, regionIndex } from './regions.ts';
@@ -103,6 +103,7 @@ for (const c of regionalCities) {
       id: c.id,
       region: region ?? c.code,
       type: localityType(name),
+      ...(c.id === taoyuan.district && { cityId: taoyuan.city }),
       name,
       names: c.names,
       // An exact, typed alias in the same administrative area is required first.
@@ -410,7 +411,7 @@ export function placeMetadata(point: Location): Resolution {
         // unspecified picker kind can inherit the landmark's narrower type.
         (picker?.kind === 'poi' && level(c.type) === 'poi') ||
         (kind === 'country' && sar(c.region)) ||
-        (c.id === bangkok.city && kind === 'admin1') ||
+        ((c.id === bangkok.city || c.id === taoyuan.city) && kind === 'admin1') ||
         (sar(c.region) && c.type === 'city' && kind === 'admin1') ||
         (c.type === 'district' && kind === 'town'))
   );
