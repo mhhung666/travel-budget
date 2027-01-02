@@ -53,8 +53,9 @@ function redactUrl<T extends { url: string; route?: string }>(event: T): T | nul
 }
 
 export function WebVitals() {
-  // No third-party scripts on the mailbox capability page.
-  if (usePathname() === ROUTES.EMAIL_CHANGE_REVIEW) return null;
+  // Do not load third-party scripts on pages with secrets in URL fragments.
+  const pathname = usePathname();
+  if (pathname === ROUTES.EMAIL_CHANGE_REVIEW || pathname === ROUTES.FRIEND_INVITE) return null;
   return (
     <>
       <SpeedInsights beforeSend={redactUrl} />

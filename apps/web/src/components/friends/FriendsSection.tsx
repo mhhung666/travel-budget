@@ -1,235 +1,331 @@
 'use client';
-import { QueryStatus } from '@/components/common/QueryStatus';
 
-import { Check, Loader2, UserMinus, Users, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowDown, Check, Clock, Send, UserMinus, UserPlus, Users } from 'lucide-react';
+import { Link } from '@/i18n/navigation';
+import { ROUTES } from '@/constants/routes';
+import { FRIEND_REMINDER_INTERVAL } from '@/constants/friends';
 import type { FriendItem } from '@/types';
 import { useFriends, useFriendMutations } from '@/hooks/queries';
+import { useBlockedFriends } from '@/hooks/queries/useFriends';
 import { useDialog } from '@/hooks/useDialog';
-import { useToast } from '@/hooks/use-toast';
-
-import { ConfirmDialog } from '@/components/common';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { QueryStatus } from '@/components/common/QueryStatus';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { FriendIdentity } from './FriendIdentity';
+import { FriendLinkControls } from './FriendLinkControls';
+import { FriendSearch } from './FriendSearch';
+import { useFriendFeedback } from './friendFeedback';
 
-/** 好友 / 邀請共用的一列：頭像 + 名稱 + 右側操作 */
-function FriendRow({ item, actions }: { item: FriendItem; actions: React.ReactNode }) {
+function Group({
+  title,
+  count,
+  children,
+  highlight,
+}: {
+  title: string;
+  count: number;
+  children: ReactNode;
+  highlight?: boolean;
+}) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
-      <Avatar className="h-10 w-10">
-        <AvatarImage src={item.user.avatar_url ?? ''} alt={item.user.display_name} />
-        <AvatarFallback className="bg-primary font-medium text-primary-foreground">
-          {item.user.display_name.charAt(0).toUpperCase()}
-        </AvatarFallback>
-      </Avatar>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{item.user.display_name}</p>
-        <p className="truncate text-xs text-muted-foreground">@{item.user.username}</p>
+    <section
+      aria-label={title}
+      {...(highlight && { id: 'incoming', tabIndex: -1, className: 'scroll-mt-24' })}
+    >
+      <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold">
+        {title}
+        <Badge
+          variant={highlight && count ? 'default' : 'secondary'}
+          className="min-w-6 justify-center px-2"
+        >
+          {count}
+        </Badge>
+      </h2>
+      <Card className="divide-y px-4 shadow-sm">{children}</Card>
+    </section>
+  );
+}
+
+const rowClass = 'flex min-w-0 flex-wrap items-center gap-3 py-3';
+const actionClass = 'h-auto max-w-full whitespace-normal px-3';
+const emptyClass = 'py-4 text-sm text-muted-foreground';
+
+function Outgoing({
+  item,
+  disabled,
+  onWithdraw,
+}: {
+  item: FriendItem;
+  disabled: boolean;
+  onWithdraw: () => void;
+}) {
+  const { t, formatDate, toast, onError } = useFriendFeedback();
+  const { resend } = useFriendMutations();
+  const after = Date.parse(item.last_sent_at ?? item.created_at) + FRIEND_REMINDER_INTERVAL;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (now >= after) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(1, after - Date.now()));
+    return () => clearTimeout(timer);
+  }, [after, now]);
+  return (
+    <div className={rowClass}>
+      <FriendIdentity user={item.user}>
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          <span className="inline-flex items-center gap-1">
+            <Clock aria-hidden className="size-3.5" />
+            {t('requestPending')}
+          </span>
+          <time dateTime={item.created_at}>
+            {t('sentOn', { date: formatDate(item.created_at) })}
+          </time>
+        </p>
+        {item.last_sent_at && (
+          <p className="text-xs text-muted-foreground">
+            {t('resentOn', { date: formatDate(item.last_sent_at, true) })}
+          </p>
+        )}
+      </FriendIdentity>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        <Button
+          className={actionClass}
+          variant="outline"
+          disabled={disabled || resend.isPending || now < after}
+          aria-describedby={now < after ? 'remind-' + item.id : undefined}
+          onClick={() =>
+            resend.mutate(item.id, { onSuccess: () => toast({ title: t('resent') }), onError })
+          }
+        >
+          <Send aria-hidden />
+          {t('resend')}
+        </Button>
+        <Button
+          className={actionClass}
+          variant="ghost"
+          disabled={disabled || resend.isPending}
+          onClick={onWithdraw}
+        >
+          {t('cancel')}
+        </Button>
       </div>
-      <div className="flex shrink-0 gap-1">{actions}</div>
+      {now < after && (
+        <p
+          id={'remind-' + item.id}
+          className="basis-full text-xs leading-relaxed text-muted-foreground"
+        >
+          {t('resendAfter', { date: formatDate(after, true) })}
+        </p>
+      )}
     </div>
   );
 }
 
-/**
- * 「我的」好友管理卡片（ROADMAP #12 Phase 1）：好友列表 + pending 收件匣
- * （接受 / 拒絕）+ 送出邀請（收回）。Phase 2 通知上線前，這裡是收件者
- * 唯一能看到邀請的地方。
- */
+function BlockedList() {
+  const query = useBlockedFriends();
+  const { unblock } = useFriendMutations();
+  const { t, toast, onError } = useFriendFeedback();
+  const online = useOnlineStatus();
+  return (
+    <div className="divide-y">
+      <QueryStatus query={query} />
+      {query.isLoading && <Skeleton className="h-14" />}
+      {query.data?.length === 0 && <p className={emptyClass}>{t('noBlocked')}</p>}
+      {query.data?.map((user) => (
+        <div key={user.id} className={rowClass}>
+          <FriendIdentity user={user} />
+          <Button
+            variant="outline"
+            className={actionClass}
+            disabled={unblock.isPending || !online}
+            onClick={() =>
+              unblock.mutate(user.id, {
+                onSuccess: () => toast({ title: t('unblocked') }),
+                onError,
+              })
+            }
+          >
+            {t('unblock')}
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function FriendsSection() {
-  const t = useTranslations('friends');
-  const { toast } = useToast();
-  const query = useFriends();
-  const { data, isLoading } = query;
-  const { accept, decline, remove } = useFriendMutations();
-  const removeDialog = useDialog<FriendItem>();
-
-  const errorToast = (err: unknown) => {
-    const key = err instanceof Error ? err.message : 'INTERNAL_ERROR';
-    toast({ title: t(`errors.${key}` as Parameters<typeof t>[0]), variant: 'destructive' });
-  };
-
-  const handleAccept = (item: FriendItem) => {
-    accept.mutate(item.id, {
-      onSuccess: () => toast({ title: t('accepted') }),
-      onError: errorToast,
-    });
-  };
-
-  // 拒絕（收到的邀請）與收回（送出的邀請）走同一個 action，只差在提示文字
-  const handleDecline = (item: FriendItem) => {
-    decline.mutate(item.id, {
-      onSuccess: () => toast({ title: item.requested_by_me ? t('canceled') : t('declined') }),
-      onError: errorToast,
-    });
-  };
-
-  const handleRemove = () => {
-    const item = removeDialog.data;
-    if (!item) return;
-    remove.mutate(item.id, {
-      onSuccess: () => {
-        toast({ title: t('removed') });
-        removeDialog.closeDialog();
-      },
-      onError: (err) => {
-        errorToast(err);
-        removeDialog.closeDialog();
-      },
-    });
-  };
-
-  if (query.data === undefined && !isLoading) return <QueryStatus query={query} />;
-  if (isLoading || !data) {
+  const { t, toast, onError } = useFriendFeedback();
+  const query = useFriends(true, true);
+  const online = useOnlineStatus();
+  const { accept, decline, remove, block } = useFriendMutations();
+  const dialog = useDialog<{ item: FriendItem; action: 'remove' | 'block' }>();
+  const [showBlocked, setShowBlocked] = useState(false);
+  const { data } = query;
+  if (!data && !query.isLoading) return <QueryStatus query={query} />;
+  if (!data)
     return (
       <div className="space-y-3">
-        <Skeleton className="h-16 w-full rounded-lg" />
-        <Skeleton className="h-16 w-full rounded-lg" />
+        <Skeleton className="h-48" />
+        <Skeleton className="h-24" />
       </div>
     );
-  }
 
   const { friends, incoming, outgoing } = data;
-
+  const disabled =
+    !online || accept.isPending || decline.isPending || remove.isPending || block.isPending;
+  const cancel = (item: FriendItem) =>
+    decline.mutate(item.id, {
+      onSuccess: () => toast({ title: t(item.requested_by_me ? 'canceled' : 'declined') }),
+      onError,
+    });
+  const blocking = dialog.data?.action === 'block';
+  const name = dialog.data?.item.user.display_name ?? '';
   return (
-    <div className="flex flex-col gap-6">
+    <div className="space-y-6 [overflow-wrap:anywhere]">
       <QueryStatus query={query} />
-      {/* 收到的邀請 */}
-      {incoming.length > 0 && (
-        <Card>
-          <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-4">
-            <div className="flex items-center gap-2">
-              <CardTitle className="text-lg font-semibold">{t('incomingTitle')}</CardTitle>
-              <Badge variant="default" className="min-w-[1.5rem] justify-center px-2 py-0.5">
-                {incoming.length}
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3 p-4 pt-0 sm:p-6 sm:pt-0">
-            {incoming.map((item) => (
-              <FriendRow
-                key={item.id}
-                item={item}
-                actions={
-                  <>
-                    <Button
-                      size="sm"
-                      className="gap-1"
-                      disabled={accept.isPending || decline.isPending}
-                      onClick={() => handleAccept(item)}
-                    >
-                      <Check className="h-4 w-4" />
-                      {t('accept')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1"
-                      disabled={accept.isPending || decline.isPending}
-                      onClick={() => handleDecline(item)}
-                    >
-                      <X className="h-4 w-4" />
-                      {t('decline')}
-                    </Button>
-                  </>
-                }
-              />
-            ))}
-          </CardContent>
-        </Card>
-      )}
+      <div className="space-y-1.5">
+        <p className="text-base font-medium leading-relaxed">{t('value')}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {t('rules')}{' '}
+          <Link
+            className="font-medium text-primary underline underline-offset-4"
+            href={ROUTES.TERMS + '#friends'}
+          >
+            {t('learn')}
+          </Link>
+        </p>
+      </div>
 
-      {/* 好友列表 */}
-      <Card>
-        <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-4">
-          <div className="flex items-center gap-2">
-            <CardTitle className="text-lg font-semibold">{t('listTitle')}</CardTitle>
-            <Badge variant="secondary" className="min-w-[1.5rem] justify-center px-2 py-0.5">
-              {friends.length}
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-3 p-4 pt-0 sm:p-6 sm:pt-0">
-          {friends.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-muted-foreground">
-              <Users className="h-8 w-8" />
-              <p>{t('empty')}</p>
-            </div>
-          ) : (
-            friends.map((item) => (
-              <FriendRow
-                key={item.id}
-                item={item}
-                actions={
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    aria-label={t('remove')}
-                    onClick={() => removeDialog.openDialog(item)}
-                  >
-                    <UserMinus className="h-4 w-4" />
-                  </Button>
-                }
-              />
-            ))
+      <Card className="space-y-4 border-primary/20 p-4 pb-2 shadow-sm sm:p-5 sm:pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <UserPlus className="size-5 text-primary" aria-hidden />
+            {t('addFriend')}
+          </h2>
+          {incoming.length > 0 && (
+            <a
+              href="#incoming"
+              className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline underline-offset-4"
+            >
+              {t('pendingCount', { count: incoming.length })}
+              <ArrowDown aria-hidden className="size-4 shrink-0" />
+            </a>
           )}
-        </CardContent>
+        </div>
+        <FriendSearch />
+        <div className="border-t pt-4">
+          <FriendLinkControls />
+        </div>
       </Card>
 
-      {/* 送出的邀請 */}
-      {outgoing.length > 0 && (
-        <Card>
-          <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-4">
-            <div className="flex items-center gap-2">
-              <CardTitle className="text-lg font-semibold">{t('outgoingTitle')}</CardTitle>
-              <Badge variant="secondary" className="min-w-[1.5rem] justify-center px-2 py-0.5">
-                {outgoing.length}
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3 p-4 pt-0 sm:p-6 sm:pt-0">
-            {outgoing.map((item) => (
-              <FriendRow
-                key={item.id}
-                item={item}
-                actions={
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="gap-1"
-                    disabled={decline.isPending}
-                    onClick={() => handleDecline(item)}
-                  >
-                    {decline.isPending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <X className="h-4 w-4" />
-                    )}
-                    {t('cancel')}
-                  </Button>
+      <Group title={t('incomingTitle')} count={incoming.length} highlight>
+        {!incoming.length && <p className={emptyClass}>{t('noIncoming')}</p>}
+        {incoming.map((item) => (
+          <div key={item.id} className={rowClass}>
+            <FriendIdentity user={item.user} />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                disabled={disabled}
+                className={actionClass}
+                onClick={() =>
+                  accept.mutate(item.id, {
+                    onSuccess: () => toast({ title: t('accepted') }),
+                    onError,
+                  })
                 }
-              />
-            ))}
-          </CardContent>
-        </Card>
+              >
+                <Check aria-hidden />
+                {t('accept')}
+              </Button>
+              <Button
+                disabled={disabled}
+                className={actionClass}
+                variant="outline"
+                onClick={() => cancel(item)}
+              >
+                {t('decline')}
+              </Button>
+              <Button
+                disabled={disabled}
+                className={actionClass}
+                variant="ghost"
+                onClick={() => dialog.openDialog({ item, action: 'block' })}
+              >
+                {t('block')}
+              </Button>
+            </div>
+          </div>
+        ))}
+      </Group>
+
+      <Group title={t('listTitle')} count={friends.length}>
+        {!friends.length && (
+          <div className="flex items-center gap-3 py-5 text-sm text-muted-foreground">
+            <Users aria-hidden className="size-6 shrink-0" />
+            <p>{t('empty')}</p>
+          </div>
+        )}
+        {friends.map((item) => (
+          <div key={item.id} className={rowClass}>
+            <FriendIdentity user={item.user} />
+            <Button
+              disabled={disabled}
+              variant="ghost"
+              className="size-11 text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text"
+              title={t('remove')}
+              aria-label={t('removeName', { name: item.user.display_name })}
+              onClick={() => dialog.openDialog({ item, action: 'remove' })}
+            >
+              <UserMinus aria-hidden />
+            </Button>
+          </div>
+        ))}
+      </Group>
+
+      {outgoing.length > 0 && (
+        <Group title={t('outgoingTitle')} count={outgoing.length}>
+          {outgoing.map((item) => (
+            <Outgoing
+              key={item.id}
+              item={item}
+              disabled={disabled}
+              onWithdraw={() => cancel(item)}
+            />
+          ))}
+        </Group>
       )}
 
+      <details className="border-t text-sm" onToggle={(e) => setShowBlocked(e.currentTarget.open)}>
+        <summary className="min-h-11 cursor-pointer py-3 font-medium text-muted-foreground">
+          {t('blocks')}
+        </summary>
+        {showBlocked && <BlockedList />}
+      </details>
+
       <ConfirmDialog
-        open={removeDialog.open}
-        title={t('confirmRemove.title')}
-        message={t('confirmRemove.message', {
-          name: removeDialog.data?.user.display_name ?? '',
-        })}
+        open={dialog.open}
         severity="error"
-        confirmText={t('remove')}
+        title={t(blocking ? 'block' : 'confirmRemove.title')}
+        message={t(blocking ? 'blockHint' : 'confirmRemove.message', { name })}
+        confirmText={t(blocking ? 'block' : 'remove')}
         cancelText={t('confirmRemove.cancel')}
-        loading={remove.isPending}
-        onConfirm={handleRemove}
-        onCancel={removeDialog.closeDialog}
+        loading={remove.isPending || block.isPending}
+        onConfirm={() => {
+          if (!dialog.data || disabled) return;
+          const id = dialog.data.item.id;
+          const callbacks = {
+            onSuccess: () => toast({ title: t(blocking ? 'blocked' : 'removed') }),
+            onError,
+            onSettled: dialog.closeDialog,
+          };
+          if (blocking) block.mutate(id, callbacks);
+          else remove.mutate(id, callbacks);
+        }}
+        onCancel={dialog.closeDialog}
       />
     </div>
   );

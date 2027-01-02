@@ -23,9 +23,15 @@ interface LoginFormProps {
   hideBackToHome?: boolean;
   /** 登入/註冊成功後的站內導向目標（已在伺服端驗證過），預設 /trips */
   redirectTo?: string;
+  /** Keep a friend invitation fragment in this document through authentication. */
+  friendInvite?: boolean;
 }
 
-export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginFormProps) {
+export default function LoginForm({
+  hideBackToHome = false,
+  redirectTo,
+  friendInvite = false,
+}: LoginFormProps) {
   const t = useTranslations('auth');
 
   const username = useRef<HTMLInputElement>(null);
@@ -85,7 +91,12 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
         }
       }
       // Rebuild RootLayout with the authenticated user's isolated query cache.
-      window.location.assign(redirectTo ?? ROUTES.TRIPS);
+      // A hash-only navigation would retain the guest QueryClient on a friend invitation.
+      if (friendInvite) {
+        window.location.reload();
+      } else {
+        window.location.assign(redirectTo ?? ROUTES.TRIPS);
+      }
     } catch {
       setLoading(false);
       setError(isLogin ? t('login.error') : t('register.error'));
@@ -225,7 +236,9 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
       {!isLogin && hideBackToHome && (
         <a
           className="mt-2 flex min-h-11 items-center justify-center text-center text-sm text-primary underline underline-offset-4"
-          href="#sharing"
+          href={friendInvite ? ROUTES.PRIVACY + '#friends' : '#sharing'}
+          target={friendInvite ? '_blank' : undefined}
+          rel={friendInvite ? 'noreferrer' : undefined}
         >
           {t('register.sharing')}
         </a>
@@ -235,20 +248,22 @@ export default function LoginForm({ hideBackToHome = false, redirectTo }: LoginF
 
   return (
     <>
-      <div className="mt-5 flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 lg:justify-start">
-        {hideBackToHome && (
-          <Button
-            type="button"
-            disabled={loading}
-            onClick={startRegistration}
-            className="h-auto min-h-12 max-w-full whitespace-normal rounded-xl px-5 py-3 font-semibold [overflow-wrap:anywhere]"
-          >
-            {t(redirectTo ? 'register.title' : 'register.startTrip')}
-            <ArrowRight aria-hidden />
-          </Button>
-        )}
-        <JourneyDemo disabled={loading} onFinish={startRegistration} />
-      </div>
+      {!friendInvite && (
+        <div className="mt-5 flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 lg:justify-start">
+          {hideBackToHome && (
+            <Button
+              type="button"
+              disabled={loading}
+              onClick={startRegistration}
+              className="h-auto min-h-12 max-w-full whitespace-normal rounded-xl px-5 py-3 font-semibold [overflow-wrap:anywhere]"
+            >
+              {t(redirectTo ? 'register.title' : 'register.startTrip')}
+              <ArrowRight aria-hidden />
+            </Button>
+          )}
+          <JourneyDemo disabled={loading} onFinish={startRegistration} />
+        </div>
+      )}
       <aside
         id="account"
         tabIndex={-1}

@@ -9,6 +9,7 @@ export const ROUTES = {
   TERMS: '/terms',
   LOGIN: '/login',
   WEB_SESSION: '/session',
+  FRIEND_INVITE: '/friend-invite',
   EMAIL_CHANGE_REVIEW: '/email-change',
 
   // Protected routes

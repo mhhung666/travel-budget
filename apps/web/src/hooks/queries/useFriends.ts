@@ -1,69 +1,130 @@
 'use client';
-import { unwrapActionResult } from '@/lib/actionQuery';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getFriends,
+  getFriendLink,
+  changeFriendLink,
+  findFriend,
+  blockFriendInvites,
+  getBlockedFriends,
+  unblockFriendInvites,
+  resendFriendRequest,
   sendFriendRequest,
   acceptFriendRequest,
   declineFriendRequest,
   removeFriend,
 } from '@/actions';
-import type { ActionResult } from '@/actions';
-import type { FriendsData } from '@/types';
-import { friendKeys } from './keys';
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
+import { unwrapActionResult } from '@/lib/actionQuery';
+import type { FriendLinkChange, FriendLookup } from '@/types';
+import { friendKeys, notificationKeys } from './keys';
 
-async function unwrap<T>(p: Promise<ActionResult<T>>): Promise<T> {
-  const result = await p;
-  // error 字串是穩定代碼（ALREADY_FRIENDS / REQUEST_PENDING / NOT_FOUND …），
-  // 前端拿 message 對 friends.errors.* i18n 表
-  if (!result.success) throw new Error(result.error);
-  return result.data;
-}
-
-/**
- * 我的好友總覽（好友 + 收到 / 送出的 pending 邀請）。
- * 設定頁好友卡片與旅程成員頁的加好友按鈕共用同一個 key，
- * 任一處的 mutation 都會讓兩邊一起更新。
- */
-export function useFriends(enabled = true) {
+export function useFriends(enabled = true, live = false) {
+  const account = useExpectedAccount();
+  const client = useQueryClient();
   return useQuery({
     queryKey: friendKeys.all,
-    queryFn: async (): Promise<FriendsData> => {
-      const res = await getFriends();
-      return unwrapActionResult(res);
+    queryFn: async ({ signal }) => {
+      const data = unwrapActionResult(await getFriends(account));
+      if (!signal.aborted)
+        client.setQueryData(notificationKeys.friendRequests, data.incoming.length);
+      return data;
     },
     enabled,
+    refetchOnMount: live ? 'always' : true,
+    refetchOnWindowFocus: live ? 'always' : false,
+    refetchInterval: live ? 60_000 : false,
   });
 }
 
-/**
- * 好友狀態機 mutations（邀請 / 接受 / 拒絕或收回 / 刪除）。
- * 成功後一律整包重抓：好友資料量小，不值得做細粒度快取手術。
- */
-export function useFriendMutations() {
-  const queryClient = useQueryClient();
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: friendKeys.all });
+// These queries are never persisted. In particular, the link stays out of the offline cache.
+const linkKey = ['friend-private', 'link'] as const;
+const blocksKey = ['friend-private', 'blocks'] as const;
+const onlineOnly = { networkMode: 'always', retry: false, gcTime: 0 } as const;
 
+export function useFriendLink() {
+  const account = useExpectedAccount();
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: linkKey,
+    gcTime: 0,
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    queryFn: async () => unwrapActionResult(await getFriendLink(account)),
+  });
+  const change = useMutation({
+    ...onlineOnly,
+    mutationFn: async (input: FriendLinkChange) =>
+      unwrapActionResult(await changeFriendLink(input, account)),
+    onMutate: () => client.cancelQueries({ queryKey: linkKey }),
+    onSuccess: (link) => client.setQueryData(linkKey, link),
+    onError: () => client.invalidateQueries({ queryKey: linkKey }),
+  });
+  return { query, change };
+}
+
+export function useFriendLookup() {
+  const account = useExpectedAccount();
+  return useMutation({
+    ...onlineOnly,
+    mutationFn: async (lookup: FriendLookup) =>
+      unwrapActionResult(await findFriend(lookup, account)),
+  });
+}
+
+export function useBlockedFriends() {
+  const account = useExpectedAccount();
+  return useQuery({
+    queryKey: blocksKey,
+    gcTime: 0,
+    staleTime: 0,
+    queryFn: async () => unwrapActionResult(await getBlockedFriends(account)),
+  });
+}
+
+export function useFriendMutations(code?: string) {
+  const account = useExpectedAccount();
+  const client = useQueryClient();
+  // A lost response may hide a committed change. Re-read, never replay a friend operation.
+  const options = {
+    ...onlineOnly,
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: notificationKeys.all });
+      void client.invalidateQueries({ queryKey: blocksKey });
+      return client.invalidateQueries({ queryKey: friendKeys.all });
+    },
+  };
   const send = useMutation({
-    mutationFn: (targetUserId: string) => unwrap(sendFriendRequest(targetUserId)),
-    onSuccess: invalidate,
+    ...options,
+    mutationFn: async (id: string) =>
+      unwrapActionResult(await sendFriendRequest(id, account, code)),
   });
-
   const accept = useMutation({
-    mutationFn: (friendshipId: string) => unwrap(acceptFriendRequest(friendshipId)),
-    onSuccess: invalidate,
+    ...options,
+    mutationFn: async (id: string) => unwrapActionResult(await acceptFriendRequest(id, account)),
   });
-
   const decline = useMutation({
-    mutationFn: (friendshipId: string) => unwrap(declineFriendRequest(friendshipId)),
-    onSuccess: invalidate,
+    ...options,
+    mutationFn: async (id: string) => unwrapActionResult(await declineFriendRequest(id, account)),
   });
-
   const remove = useMutation({
-    mutationFn: (friendshipId: string) => unwrap(removeFriend(friendshipId)),
-    onSuccess: invalidate,
+    ...options,
+    mutationFn: async (id: string) => unwrapActionResult(await removeFriend(id, account)),
+  });
+  const resend = useMutation({
+    ...options,
+    mutationFn: async (id: string) => unwrapActionResult(await resendFriendRequest(id, account)),
+  });
+  const block = useMutation({
+    ...options,
+    mutationFn: async (id: string) => unwrapActionResult(await blockFriendInvites(id, account)),
+  });
+  const unblock = useMutation({
+    ...options,
+    mutationFn: async (id: string) => unwrapActionResult(await unblockFriendInvites(id, account)),
   });
 
-  return { send, accept, decline, remove };
+  return { send, accept, decline, remove, resend, block, unblock };
 }

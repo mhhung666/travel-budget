@@ -50,7 +50,17 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function MenuLink({ icon: Icon, href, label }: { icon: LucideIcon; href: string; label: string }) {
+function MenuLink({
+  icon: Icon,
+  href,
+  label,
+  hint,
+}: {
+  icon: LucideIcon;
+  href: string;
+  label: string;
+  hint?: string;
+}) {
   // Avoid speculative requests for network-only account pages.
   const destructive = href === ROUTES.SETTINGS_DELETE_ACCOUNT;
   const privatePage =
@@ -65,7 +75,14 @@ function MenuLink({ icon: Icon, href, label }: { icon: LucideIcon; href: string;
       )}
     >
       <Icon className={cn('size-[16px] shrink-0', !destructive && 'text-primary')} aria-hidden />
-      {label}
+      {hint ? (
+        <span>
+          {label}
+          <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{hint}</span>
+        </span>
+      ) : (
+        label
+      )}
       <ChevronRight className="ml-auto size-[16px] shrink-0 text-muted-foreground" aria-hidden />
     </Link>
   );
@@ -182,7 +199,12 @@ export default function SettingsPage() {
         <MenuLink icon={Palette} label={t('appearance.title')} href={ROUTES.SETTINGS_APPEARANCE} />
       </Group>
       <Group title={t('more')}>
-        <MenuLink icon={Users} label={tFriends('title')} href={ROUTES.SETTINGS_FRIENDS} />
+        <MenuLink
+          icon={Users}
+          label={tFriends('title')}
+          hint={tFriends('value')}
+          href={ROUTES.SETTINGS_FRIENDS}
+        />
         <Button
           variant="ghost"
           className={menuAction}

@@ -4,7 +4,7 @@ import mongoose, { Types } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inboxSchema, inboxResultSchema, type InboxCommand } from '@travel-budget/contracts';
-import { Notification, Trip, User, type NotificationType } from '@/models';
+import { Friendship, Notification, Trip, User, type NotificationType } from '@/models';
 import { loginMobile } from '@/lib/mobile/session';
 import { GET, PATCH } from '@/app/api/v2/me/notifications/route';
 import { GET as count } from '@/app/api/v2/me/notifications/unread-count/route';
@@ -96,6 +96,19 @@ describe.skipIf(!uri || !allowed)('shared notification inbox on an owned databas
   const list = async () => inboxSchema.parse((await (await GET(req())).json()).data);
   const read = async (body: InboxCommand) =>
     inboxResultSchema.parse((await (await PATCH(req(body))).json()).data);
+  it('keeps the friend badge independent of read and historical notification counts', async () => {
+    const id = await item('friend_request');
+    const relation = await Friendship.create({ requester: peer, recipient: h.actor });
+    await markNotificationRead(id);
+    expect(await getUnreadNotificationCount(h.actor)).toMatchObject({
+      data: { count: 0, friendRequests: 1 },
+    });
+    await Friendship.updateOne({ _id: relation._id }, { $set: { status: 'accepted' } });
+    await item('friend_request');
+    expect(await getUnreadNotificationCount(h.actor)).toMatchObject({
+      data: { count: 1, friendRequests: 0 },
+    });
+  });
   it('shares summaries and read state in both directions without delivery metadata', async () => {
     const id = await item('expense_comment_added');
     const friend = await item('friend_request');
@@ -128,7 +141,10 @@ describe.skipIf(!uri || !allowed)('shared notification inbox on an owned databas
       target: 'expenses',
       tripId: trip.toString(),
     });
-    expect(await getUnreadNotificationCount()).toEqual({ success: true, data: { count: 1 } });
+    expect(await getUnreadNotificationCount()).toEqual({
+      success: true,
+      data: { count: 1, friendRequests: 0 },
+    });
     expect(await markNotificationRead(friend)).toEqual({
       success: true,
       data: { target: 'friends' },

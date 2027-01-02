@@ -12,6 +12,8 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { SignJWT } from 'jose';
 import { createLocalMailbox } from './local-mailbox.mjs';
+import { verifyFriendsBrowser } from './verify-friends-browser.mjs';
+import { up as migrateFriendInvitations } from '../migrations/20270102120000-friend-invitations.js';
 import { verifyEmailBrowser } from './verify-email-browser.mjs';
 import { checkAccessibility } from './browser-accessibility.mjs';
 import { verifyWebLedgerBrowser } from './verify-web-ledger-browser.mjs';
@@ -826,6 +828,7 @@ try {
   });
   await migrateRequests(db);
   await migrateDeletions(db);
+  await migrateFriendInvitations(db);
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const jwtSecret = randomBytes(48).toString('hex');
@@ -1548,6 +1551,7 @@ try {
     matrix: process.argv.includes('--trip-matrix'),
   });
   await verifyTravelMapBrowser({ db, browser, origin, jwtSecret, pass });
+  await verifyFriendsBrowser({ db, browser, origin, artifacts, pass });
   assert.equal(pageErrors.length, 0, `Browser errors: ${pageErrors.join('; ')}`);
 
   await writeFile(

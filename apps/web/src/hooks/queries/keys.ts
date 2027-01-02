@@ -111,4 +111,5 @@ export const notificationKeys = {
   all: ['notifications'] as const,
   list: ['notifications', 'list'] as const,
   unreadCount: ['notifications', 'unreadCount'] as const,
+  friendRequests: ['notifications', 'friendRequests'] as const,
 } as const;

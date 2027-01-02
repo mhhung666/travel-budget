@@ -14,7 +14,12 @@ let current: keyof typeof catalogs = 'zh';
 vi.mock('next-intl/server', () => ({
   getTranslations: async (namespace?: string) => {
     const { publicGuides, guideLabels, nav } = catalogs[current];
-    const messages: AbstractIntlMessages = { publicGuides, guideLabels, nav: { home: nav.home } };
+    const messages: AbstractIntlMessages = {
+      publicGuides,
+      guideLabels,
+      friends: catalogs[current].friends,
+      nav: { home: nav.home },
+    };
     return createTranslator({
       locale: current,
       messages,
@@ -54,6 +59,9 @@ for (const kind of ['privacy', 'terms'] as const) {
         );
         expect(instructions).toHaveTextContent(deletion.remove);
       } else {
+        const friends = container.querySelector('#friends');
+        expect(friends).toHaveTextContent(catalogs[locale].friends.rules);
+        expect(friends).toHaveTextContent(catalogs[locale].friends.definitions);
         const offline = container.querySelector('#offline p');
         expect(offline).toHaveTextContent('TWD');
         expect(offline).toHaveTextContent('JPY');

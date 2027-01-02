@@ -9,13 +9,14 @@ const topics = {
     'account',
     'deletion',
     'members',
+    'friends',
     'public',
     'local',
     'assistant',
     'services',
     'metrics',
   ],
-  terms: ['account', 'sharing', 'ledger', 'settle', 'offline', 'assistant'],
+  terms: ['account', 'friends', 'sharing', 'ledger', 'settle', 'offline', 'assistant'],
 } as const;
 
 type Guide = keyof typeof topics;
@@ -31,6 +32,7 @@ export async function PublicGuide({ kind }: { kind: Guide }) {
   const labels = await getTranslations('guideLabels');
   const t = await getTranslations('publicGuides.' + kind);
   const privacy = kind === 'privacy';
+  const friends = await getTranslations('friends');
   return (
     <article className="mx-auto max-w-3xl px-4 py-8 [overflow-wrap:anywhere] sm:px-8 sm:py-12">
       <header className="border-b pb-6">
@@ -50,6 +52,12 @@ export async function PublicGuide({ kind }: { kind: Guide }) {
             {t(topic + 'Title')}
           </h2>
           <p className="mt-2 leading-7">{t(topic)}</p>
+          {!privacy && topic === 'friends' && (
+            <>
+              <p className="mt-2 leading-7">{friends('definitions')}</p>
+              <p className="mt-2 leading-7">{friends('rules')}</p>
+            </>
+          )}
         </section>
       ))}
       <footer className="mt-10 flex flex-wrap justify-between gap-x-4 border-t pt-4 text-sm font-medium [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:gap-2 [&_a:hover]:underline">

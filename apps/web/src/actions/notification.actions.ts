@@ -2,6 +2,8 @@
 
 import { inboxCommandInput, type InboxCommand, type InboxResult } from '@travel-budget/contracts';
 import { countUnreadNotifications, readInbox, markInboxRead } from '@/lib/notificationInbox';
+import { Friendship } from '@/models';
+import { dbConnect } from '@/lib/mongodb';
 import { logger } from '@/lib/logger';
 import { accountMismatch } from './accountScope';
 import { withAuth } from './withAuth';
@@ -23,7 +25,15 @@ export const getNotifications = withAuth(
 export const getUnreadNotificationCount = withAuth(
   async (session, expectedAccount?: string) =>
     accountMismatch(session, expectedAccount) ??
-    getResult(() => countUnreadNotifications(session.userId))
+    getResult(async () => {
+      // Reading a notification does not resolve the friend request.
+      await dbConnect();
+      const [unread, friendRequests] = await Promise.all([
+        countUnreadNotifications(session.userId),
+        Friendship.countDocuments({ recipient: session.userId, status: 'pending' }),
+      ]);
+      return { ...unread, friendRequests };
+    })
 );
 
 async function mark(user: string, command: InboxCommand): Promise<ActionResult<InboxResult>> {

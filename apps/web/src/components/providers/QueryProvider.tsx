@@ -89,6 +89,7 @@ function shouldPersistQuery(query: { queryKey: readonly unknown[]; state: { stat
     'expenseOutbox',
     'confirmedWebWrites',
     'notifications',
+    'friend-private',
     'mapPhotos',
     'personal-budget',
     'trip-ai-drafts',

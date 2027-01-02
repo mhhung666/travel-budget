@@ -101,7 +101,9 @@
       "servicesTitle": "Files, notifications and lookups",
       "services": "Uploads use Cloudflare R2. Resend processes the recipient address and message when email is sent. Turning on push notifications creates a device subscription. Map providers may receive search terms or the area you view. Rate lookups use currencies and dates.",
       "metricsTitle": "Site usage and performance",
-      "metrics": "The site uses Vercel Analytics and Speed Insights to measure page views, selected interactions and loading performance. Before sending a page URL, the site removes query parameters and fragments and uses a route template or section for dynamic paths."
+      "metrics": "The site uses Vercel Analytics and Speed Insights to measure page views, selected interactions and loading performance. Before sending a page URL, the site removes query parameters and fragments and uses a route template or section for dynamic paths.",
+      "friendsTitle": "Friend search and requests",
+      "friends": "Signed-in users who know your exact username or open your friend link can see your display name, username and avatar. Links expire in seven days and you can revoke them anytime. Blocking a request prevents both of you from finding or inviting each other as friends. Member information remains visible on shared trips."
     },
     "terms": {
       "intro": "Use this guide to check what changes when you plan a trip, record spending and split costs with others.",
@@ -116,7 +118,9 @@
       "offlineTitle": "Work offline and retry",
       "offline": "Only ledgers with TWD as their base currency support offline entries. Open the ledger online first. You can then record expenses offline even if you paid in another currency, such as JPY. Other ledgers require a connection to post expenses. Check the sync result when you reconnect. If an entry is pending, check the ledger and drafts before adding it again. Clearing browser data can remove unsynced work.",
       "assistantTitle": "Review assistant drafts and actions",
-      "assistant": "Check the trip, dates, people and amounts before approving a draft. If you enable direct MCP actions, the assistant can add, edit or delete data within the permissions you selected without asking each time. Review the activity log and adjust permissions on the web."
+      "assistant": "Check the trip, dates, people and amounts before approving a draft. If you enable direct MCP actions, the assistant can add, edit or delete data within the permissions you selected without asking each time. Review the activity log and adjust permissions on the web.",
+      "friendsTitle": "Friends and trip members",
+      "friends": "Open Friends from your profile menu. Search for the full @username, or share your friend link or QR code. After signing in, the person who opens it can send you a request. Open the notification or go to Requests received to accept, decline or block requests."
     }
   },
   "home": {
@@ -1600,7 +1604,7 @@
     "incomingTitle": "Requests received",
     "outgoingTitle": "Requests sent",
     "listTitle": "My friends",
-    "empty": "No friends yet. Tap \"Add friend\" next to a travel buddy in a trip's member list!",
+    "empty": "No friends yet. Search for a username or share your link above.",
     "accept": "Accept",
     "decline": "Decline",
     "cancel": "Withdraw",
@@ -1611,7 +1615,7 @@
     "removed": "Friend removed",
     "confirmRemove": {
       "title": "Remove friend",
-      "message": "Remove {name} from your friends?",
+      "message": "Remove {name} from your friends? They will stay in every trip they have already joined.",
       "cancel": "Cancel"
     },
     "errors": {
@@ -1620,8 +1624,57 @@
       "NOT_FOUND": "Friend request not found",
       "VALIDATION_ERROR": "Cannot send a friend request to this user",
       "UNAUTHORIZED": "Please log in first",
-      "INTERNAL_ERROR": "Something went wrong. Please try again later."
-    }
+      "INTERNAL_ERROR": "Something went wrong. Please try again later.",
+      "RATE_LIMITED": "Too many requests. Please try again later.",
+      "INVITATION_INVALID": "This link has expired or is unavailable. Ask for a new link.",
+      "CONFLICT": "The link changed. Check the latest link.",
+      "ACCOUNT_CHANGED": "Your account changed. Reload the page."
+    },
+    "value": "Add friends directly to a trip without sending another invitation link.",
+    "rules": "Becoming friends does not add anyone to a trip. Adding someone from your friends list makes them a member without asking for their approval again. Removing a friend leaves existing trip memberships unchanged.",
+    "learn": "How it works",
+    "pendingCount": "{count, plural, one {# pending friend request} other {# pending friend requests}}",
+    "self": "This is your account",
+    "searchLabel": "Exact username",
+    "placeholder": "@username",
+    "search": "Search",
+    "send": "Send friend request",
+    "noMatch": "No matching account available. Check the full username.",
+    "alreadyMember": "This person is already a member of this trip.",
+    "linkTitle": "My friend link",
+    "expires": "Expires {date}",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "copyFailed": "Select the full link above and copy it manually.",
+    "qr": "QR code",
+    "qrTitle": "Scan to add a friend",
+    "qrHint": "Have them scan with their camera, sign in and send you a request. You can accept or decline it here.",
+    "manageLink": "Manage link and expiry",
+    "linkHint": "The link lasts seven days. Anyone it’s forwarded to can sign in to see your name, username and avatar and send a request. Share it only with people you know.",
+    "rotate": "Generate new link",
+    "revoke": "Revoke link",
+    "invalidate": "The old link and QR code will stop working immediately. Existing requests and friendships will stay in place.",
+    "rotated": "New link generated",
+    "revoked": "Your friend link is disabled",
+    "createLink": "Create friend link",
+    "inviteTitle": "Friend invitation",
+    "loginHint": "Sign in or register to see who shared this link and decide whether to send a friend request.",
+    "manage": "Go to friends",
+    "noIncoming": "No incoming friend requests.",
+    "sentOn": "Sent {date}",
+    "resentOn": "Last reminder sent {date}",
+    "resend": "Resend",
+    "resendAfter": "You can resend once every 24 hours. Next available {date}.",
+    "resent": "Friend request resent",
+    "removeName": "Remove {name} from friends",
+    "block": "Block requests",
+    "blockHint": "Decline and block requests from {name}? Neither of you can find the other by username or send friend requests. Shared trips are unaffected.",
+    "blocks": "Blocked accounts",
+    "noBlocked": "No blocked accounts.",
+    "blocked": "Friend requests blocked",
+    "unblock": "Unblock",
+    "unblocked": "Account unblocked",
+    "definitions": "Friends stay connected across trips. Members, also called travel companions, can view the itinerary and record and split expenses for a specific trip. A virtual member takes part in splits by name, without a sign-in account."
   },
   "settlement": {
     "title": "Settlement",

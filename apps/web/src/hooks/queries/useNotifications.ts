@@ -21,7 +21,7 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
 } from '@/actions';
-import { notificationKeys, tripKeys } from './keys';
+import { friendKeys, notificationKeys, tripKeys } from './keys';
 
 /**
  * Unread notification count for the navbar bell badge.
@@ -36,6 +36,7 @@ export function useUnreadNotificationCount(enabled = true) {
   // The first trip read resolves membership before the remaining tab reads
   // can start. Let those reads enter the serial action queue before the badge.
   const expectedAccount = useExpectedAccount();
+  const client = useQueryClient();
   const path = usePathname();
   const tripId = tripIdFromPath(path);
   const map = useContext(MapWait);
@@ -51,9 +52,11 @@ export function useUnreadNotificationCount(enabled = true) {
   const openingMap = path === ROUTES.MAP && (!ready || map.waiting);
   return useQuery({
     queryKey: notificationKeys.unreadCount,
-    queryFn: async (): Promise<number> => {
-      const res = await getUnreadNotificationCount(expectedAccount);
-      return unwrapActionResult(res).count;
+    queryFn: async ({ signal }): Promise<number> => {
+      const data = unwrapActionResult(await getUnreadNotificationCount(expectedAccount));
+      if (!signal.aborted)
+        client.setQueryData(notificationKeys.friendRequests, data.friendRequests);
+      return data.count;
     },
     enabled:
       enabled &&
@@ -80,6 +83,7 @@ export function useNotificationPushSync() {
     const handler = (event: MessageEvent) => {
       if ((event.data as { type?: string } | undefined)?.type === 'notification-received') {
         queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+        queryClient.invalidateQueries({ queryKey: friendKeys.all });
       }
     };
     navigator.serviceWorker.addEventListener('message', handler);

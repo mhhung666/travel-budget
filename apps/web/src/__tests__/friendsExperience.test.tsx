@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { NextIntlClientProvider } from 'next-intl';
+import { PrivateScopeContext } from '@/components/providers/PrivateScope';
+import { FriendsSection } from '@/components/friends/FriendsSection';
+import { notificationKeys } from '@/hooks/queries/keys';
+import type { FriendItem, FriendsData } from '@/types';
+import { expectNoSeriousAxeViolations } from '@/test/axe';
+import zh from '@/i18n/messages/zh.json';
+import cn from '@/i18n/messages/zh-CN.json';
+import en from '@/i18n/messages/en.json';
+import jp from '@/i18n/messages/jp.json';
+
+vi.unmock('next-intl');
+const api = vi.hoisted(() => ({
+  getFriends: vi.fn(),
+  getFriendLink: vi.fn(),
+  changeFriendLink: vi.fn(),
+  findFriend: vi.fn(),
+  blockFriendInvites: vi.fn(),
+  getBlockedFriends: vi.fn(),
+  unblockFriendInvites: vi.fn(),
+  sendFriendRequest: vi.fn(),
+  acceptFriendRequest: vi.fn(),
+  declineFriendRequest: vi.fn(),
+  resendFriendRequest: vi.fn(),
+  removeFriend: vi.fn(),
+}));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('@/actions', () => api);
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
+vi.mock('@/hooks/queries', () => import('@/hooks/queries/useFriends'));
+const catalogs = { zh, 'zh-CN': cn, en, jp };
+const profile = { id: 'peer', username: 'alice', display_name: 'Alice' };
+const request: FriendItem = {
+  user: profile,
+  id: 'request',
+  created_at: '2025-01-01T00:00:00Z',
+  requested_by_me: false,
+  status: 'pending',
+};
+const success = <T,>(data: T) => ({ success: true, data });
+let data: FriendsData;
+let client: QueryClient;
+beforeEach(() => {
+  vi.resetAllMocks();
+  data = { friends: [], incoming: [], outgoing: [] };
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  api.getFriends.mockImplementation(async () => success({ ...data }));
+  api.getFriendLink.mockResolvedValue(
+    success({ code: 'a'.repeat(43), expires_at: new Date(Date.now() + 86400000).toISOString() })
+  );
+});
+afterEach(() => {
+  cleanup();
+  client.clear();
+});
+function show(locale: keyof typeof catalogs = 'zh') {
+  const { friends, common } = catalogs[locale];
+  return render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={{ friends, common }}
+      onError={(error) => {
+        throw error;
+      }}
+    >
+      <PrivateScopeContext.Provider value="user:me">
+        <QueryClientProvider client={client}>
+          <FriendsSection />
+        </QueryClientProvider>
+      </PrivateScopeContext.Provider>
+    </NextIntlClientProvider>
+  );
+}
+const button = (name: string) => screen.getByRole('button', { name });
+it.each(Object.keys(catalogs) as (keyof typeof catalogs)[])(
+  'keeps empty discovery and incoming requests visible in %s',
+  async (locale) => {
+    const t = catalogs[locale].friends;
+    const { container } = show(locale);
+    expect(await screen.findByLabelText(t.linkTitle)).toHaveValue(
+      window.location.origin + '/friend-invite#' + 'a'.repeat(43)
+    );
+    expect(screen.getByText(t.value)).toBeVisible();
+    expect(screen.getByText(t.noIncoming)).toBeVisible();
+    expect(screen.getByText(t.rules)).toBeVisible();
+    expect(screen.getByRole('link', { name: t.learn })).toHaveAttribute('href', '/terms#friends');
+    expect(api.getFriendLink).toHaveBeenCalledWith('me');
+    expect(api.findFriend).not.toHaveBeenCalled();
+    if (locale === 'zh') await act(() => expectNoSeriousAxeViolations(container));
+    fireEvent.click(button(t.qr));
+    expect(await screen.findByRole('img', { name: t.qrTitle })).toBeVisible();
+    expect(api.sendFriendRequest).not.toHaveBeenCalled();
+  }
+);
+it('discards late results for a changed username and describes a pending request without resending', async () => {
+  data.outgoing = [{ ...request, requested_by_me: true, created_at: new Date().toISOString() }];
+  show();
+  const field = await screen.findByLabelText(zh.friends.searchLabel);
+  const waiting = Promise.withResolvers<unknown>();
+  api.findFriend.mockReturnValueOnce(waiting.promise).mockResolvedValueOnce(success(profile));
+  fireEvent.change(field, { target: { value: '@late' } });
+  fireEvent.click(button('搜尋'));
+  await waitFor(() => expect(api.findFriend).toHaveBeenCalledOnce());
+  fireEvent.change(field, { target: { value: '@alice' } });
+  fireEvent.click(button('搜尋'));
+  await waitFor(() => expect(screen.getAllByText('邀請待回覆')).toHaveLength(2));
+  await act(async () => waiting.resolve(success({ ...profile, display_name: 'stale' })));
+  expect(screen.queryByText('stale')).toBeNull();
+  expect(button('重送')).toBeDisabled();
+  expect(screen.getByText(/每 24 小時/)).toBeVisible();
+  expect(api.sendFriendRequest).not.toHaveBeenCalled();
+});
+it('requires confirmation to block, clears the request count and never invites on unblock', async () => {
+  data.incoming = [request];
+  api.blockFriendInvites.mockImplementation(async () => {
+    data.incoming = [];
+    return success({ blocked: true });
+  });
+  api.getBlockedFriends.mockResolvedValue(success([profile]));
+  api.unblockFriendInvites.mockResolvedValue(success({ blocked: false }));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: '封鎖邀請' }));
+  const confirm = within(await screen.findByRole('alertdialog'));
+  expect(api.blockFriendInvites).not.toHaveBeenCalled();
+  expect(client.getQueryData(notificationKeys.friendRequests)).toBe(1);
+  fireEvent.click(confirm.getByRole('button', { name: '封鎖邀請' }));
+  await screen.findByText(zh.friends.noIncoming);
+  expect(api.blockFriendInvites).toHaveBeenCalledWith('request', 'me');
+  expect(client.getQueryData(notificationKeys.friendRequests)).toBe(0);
+  fireEvent.click(screen.getByText('已封鎖的帳號'));
+  fireEvent.click(await screen.findByRole('button', { name: '解除封鎖' }));
+  await waitFor(() => expect(api.unblockFriendInvites).toHaveBeenCalledWith('peer', 'me'));
+  expect(api.sendFriendRequest).not.toHaveBeenCalled();
+});
+it('re-reads the relationship after a lost response without replaying the invitation', async () => {
+  api.findFriend.mockResolvedValue(success(profile));
+  api.sendFriendRequest.mockImplementation(async () => {
+    data.outgoing = [{ ...request, requested_by_me: true }];
+    throw new Error('private error');
+  });
+  show();
+  fireEvent.change(await screen.findByLabelText(zh.friends.searchLabel), {
+    target: { value: '@alice' },
+  });
+  fireEvent.click(button('搜尋'));
+  fireEvent.click(await screen.findByRole('button', { name: '送出好友邀請' }));
+  await screen.findByRole('button', { name: '收回' });
+  expect(api.sendFriendRequest).toHaveBeenCalledExactlyOnceWith('peer', 'me', undefined);
+  expect(toast).toHaveBeenCalledWith({
+    title: zh.friends.errors.INTERNAL_ERROR,
+    variant: 'destructive',
+  });
+  expect(button('重送')).toBeEnabled();
+});

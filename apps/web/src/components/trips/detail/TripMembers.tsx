@@ -188,8 +188,8 @@ export default function TripMembers({
 
                 {/* 加好友（ROADMAP #12）- 已登入、非虛擬成員、不是自己 */}
                 {currentUser && !member.is_virtual && member.id !== currentUser.id && (
-                  <div className="shrink-0">
-                    <AddFriendButton targetUserId={member.id} />
+                  <div className="min-w-0 max-w-full">
+                    <AddFriendButton targetUserId={member.id} member />
                   </div>
                 )}
 
