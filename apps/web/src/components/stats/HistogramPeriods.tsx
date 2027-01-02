@@ -57,8 +57,11 @@ export function HistogramPeriods({
     .join(' ');
 
   useLayoutEffect(() => {
+    viewport.current!.scrollLeft = 0;
+  }, [axisKey, count]);
+
+  useLayoutEffect(() => {
     const row = viewport.current!;
-    row.scrollLeft = 0;
     const update = () => {
       // A touch bounce can move scrollLeft outside the actual scroll range.
       const max = row.scrollWidth - row.clientWidth;
@@ -74,7 +77,12 @@ export function HistogramPeriods({
       // The labels use rem. WebKit can still report the row's inherited
       // font size from before a text-size change during layout.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const minWidth = 5.5 * rem;
+      // Measure the formatted values before writing any styles. The widest
+      // amount plus two edges and at most 1rem of padding sets the page size.
+      let minWidth = 5.5 * rem;
+      for (const value of row.querySelectorAll<HTMLElement>('[data-period-value]')) {
+        minWidth = Math.max(minWidth, value.scrollWidth + rem + 3);
+      }
       const slots = Math.max(1, Math.floor((row.clientWidth + gap) / (minWidth + gap)));
       row.style.gridAutoColumns = `calc((100% + ${gap}px) / ${slots} - ${gap}px)`;
       update();
@@ -100,7 +108,7 @@ export function HistogramPeriods({
       window.removeEventListener('resize', measure);
       row.removeEventListener('scroll', update);
     };
-  }, [axisKey, count]);
+  }, [children]);
 
   function page(direction: number) {
     const row = viewport.current!;

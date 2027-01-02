@@ -192,7 +192,10 @@ describe('server timeline aggregation', () => {
     const timeline = aggregateTimeline([], 'month', `${year - 1}-12-01`, `${year}-01-31`);
     const { dataPoints } = localizeTimeline(timeline, locale);
 
-    expect(dataPoints.map((point) => point.period)).toEqual([`${year - 1}/${december}`, january]);
+    expect(dataPoints.map((point) => point.period)).toEqual([
+      `${year - 1}/${december}`,
+      `${year}/${january}`,
+    ]);
   });
 
   it('falls back to a valid interval when a URL requests an unavailable one', () => {

@@ -166,12 +166,8 @@ function formatPeriodLabel(
       const monthLabel = new Intl.DateTimeFormat(intlLocale(locale), { month: 'short' }).format(
         startDate
       );
-      // 如果是跨年數據，加上年份
-      const currentYear = new Date().getFullYear();
-      if (startDate.getFullYear() !== currentYear) {
-        return `${startDate.getFullYear()}/${monthLabel}`;
-      }
-      return monthLabel;
+      // The same period should keep its year when the viewer's calendar changes.
+      return `${startDate.getFullYear()}/${monthLabel}`;
     case 'week': {
       // 顯示日期範圍：如 "1/1-1/7" 或跨月時 "12/25-1/7"
       const startMonth = startDate.getMonth() + 1;

@@ -82,12 +82,20 @@ function TimelinePoints({
     const detail = (
       <>
         <span className="block font-medium">{point.period}</span>
-        <span className="text-muted-foreground">{labels[index]}</span>
+        <span
+          data-period-value
+          className="block w-max max-w-full overflow-x-auto whitespace-nowrap text-muted-foreground tabular-nums"
+        >
+          {labels[index]}
+        </span>
       </>
     );
     if (!onPeriodSelect)
       return (
-        <div key={key} className="min-w-0 snap-start rounded-lg bg-muted/50 px-2 py-2 text-sm">
+        <div
+          key={key}
+          className="min-w-0 snap-start rounded-lg bg-muted/50 px-[min(0.5rem,2vw)] py-2 text-sm"
+        >
           {detail}
         </div>
       );
@@ -104,7 +112,7 @@ function TimelinePoints({
           onPeriodSelect(selected ? null : { startDate: point.startDate, endDate: point.endDate });
         }}
         className={cn(
-          'min-h-11 min-w-0 snap-start scroll-mt-20 scroll-mb-24 rounded-lg border px-2 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+          'min-h-11 min-w-0 snap-start scroll-mt-20 scroll-mb-24 rounded-lg border px-[min(0.5rem,2vw)] text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
           selected && 'border-primary bg-primary/10'
         )}
       >

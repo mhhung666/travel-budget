@@ -348,6 +348,16 @@ export async function verifyWebLedgerBrowser({
   const viewport = page.viewportSize();
   const periods = page.getByRole('toolbar', { name: en.stats.chartData });
   const dates = periods.getByRole('button');
+  const amount = 1234567.89;
+  await db.collection('expenses').insertOne({
+    ...sample[1],
+    _id: new mongoose.Types.ObjectId(),
+    date: new Date('2022-10-15'),
+    description: 'Monthly card width',
+    amount,
+    originalAmount: amount,
+    splits: [{ user: userId, shareAmount: amount }],
+  });
   // A short value axis leaves little room for a long first month. Check the
   // rendered text, including the end of a horizontally scrollable plot.
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -392,7 +402,33 @@ export async function verifyWebLedgerBrowser({
   await checkMonths();
   await page.getByRole('button', { name: en.stats.amountMetric, exact: true }).click();
   await checkMonths();
-  pass('Monthly spending keeps both edge labels visible on desktop and narrow screens');
+  const summary = page.getByRole('region', { name: en.stats.statsSummary });
+  const checkAmounts = async () => {
+    await dates
+      .first()
+      .getByText(/1,234,567\.89/)
+      .waitFor();
+    const fits = (cells) =>
+      cells.length > 0 &&
+      cells.every((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const lines = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top)));
+        return lines.size === 1 && cell.scrollWidth <= cell.clientWidth + 1;
+      });
+    await eventually(
+      async () =>
+        (await periods.locator('[data-period-value]').evaluateAll(fits)) &&
+        (await summary.locator('.tabular-nums').evaluateAll(fits)),
+      'Timeline cards and overview amounts must fit on one line without clipping cents'
+    );
+  };
+  await checkAmounts();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await checkAmounts();
+  pass(
+    'Monthly spending keeps both edge labels and complete amounts visible on desktop and narrow screens'
+  );
   // A month of bars fits on desktop, but its date cards need their own controls.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin + '/stats?start=2024-02-01&end=2024-02-29&interval=day&currency=JPY');

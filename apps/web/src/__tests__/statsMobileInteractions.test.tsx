@@ -178,6 +178,34 @@ const serverTimeline: StatsTimelineData = {
 };
 
 describe('personal statistics mobile chart controls', () => {
+  it('sizes a page for the widest formatted value and preserves the date position on amount changes', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const chart = (formatCurrency: (amount: number) => string) => (
+      <ExpenseHistogram
+        categoryStats={categoryStats}
+        startDate="2026-07-01"
+        endDate="2026-07-12"
+        formatCurrency={formatCurrency}
+        locale="zh"
+        t={t}
+      />
+    );
+    const view = render(chart(String));
+    const dates = screen.getByRole('region', { name: 'chartData' });
+    Object.defineProperty(dates, 'clientWidth', { value: 360 });
+    const value = dates.children[2].querySelector('span:last-child')!;
+    Object.defineProperty(value, 'scrollWidth', {
+      get: () => (value.textContent?.length ?? 0) * 9,
+    });
+    fireEvent.resize(window);
+    const initial = dates.style.gridAutoColumns;
+    dates.scrollLeft = 360;
+    view.rerender(chart(() => '≈ NT$1,234,567.89'));
+    expect(dates.style.gridAutoColumns).not.toBe(initial);
+    expect(dates.scrollLeft).toBe(360);
+    expect(value).toHaveTextContent('≈ NT$1,234,567.89');
+  });
+
   it('visits the whole year in one Tab stop and only filters on activation', async () => {
     const user = userEvent.setup();
     const onPeriodSelect = vi.fn();
