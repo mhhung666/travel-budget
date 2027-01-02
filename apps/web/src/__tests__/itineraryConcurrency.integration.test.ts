@@ -28,6 +28,8 @@ import { planNote } from '@/actions/note.actions';
 import { buildPhotoObjectKeys } from '@/lib/uploads';
 import { PHOTO_LIMIT_PER_TRIP } from '@/lib/validation';
 import { readItinerary } from '@/lib/itineraryRead';
+import { catalogueLocation } from '@/lib/places/dayCatalogue';
+import { pickerFields } from '@/lib/places/labels';
 import {
   up as dayUp,
   down as dayDown,
@@ -76,6 +78,8 @@ const activity = (
   attachments,
 });
 const metadata = { size: 100, contentType: 'application/pdf' };
+// Use a valid city pick so day writes reach the photo transaction.
+const dayArea = pickerFields(catalogueLocation('jp:20212')!);
 
 // Pause real action requests at external HEAD, after their snapshot reads but before Mongo writes.
 function headBarrier(count: number) {
@@ -100,6 +104,9 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
   let owned = false;
   let tripId: string;
   beforeAll(async () => {
+    // The trip DTO signs the updated settings revision after a successful write.
+    vi.stubEnv('MONGODB_URI', uri);
+    vi.stubEnv('JWT_SECRET', randomUUID());
     await mongoose.connect(uri!, {
       dbName: `tb_itinerary_verify_${randomUUID().replaceAll('-', '')}`,
       autoIndex: false,
@@ -118,6 +125,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
     try {
       if (owned) await mongoose.connection.db!.dropDatabase();
     } finally {
+      vi.unstubAllEnvs();
       await mongoose.disconnect();
     }
   });
@@ -776,7 +784,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
       activities: [],
       title: 'Changed',
       day_number: 2,
-      location: { name: 'Tokyo', display_name: 'Tokyo', lat: 35, lon: 139 },
+      location: dayArea,
     };
     const original = mongo.Collection.prototype.bulkWrite;
     const spy = vi.spyOn(mongo.Collection.prototype, 'bulkWrite').mockImplementation(function (
@@ -807,7 +815,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
     expect(auto?.location).toBeNull();
     const manual = await db.collection('photos').findOne({ caption: 'manual' });
     expect(manual?.itineraryDay.toString()).toBe(day.id);
-    expect(manual?.location).toEqual({ lat: 35, lon: 139, source: 'itinerary' });
+    expect(manual?.location).toEqual({ lat: dayArea.lat, lon: dayArea.lon, source: 'itinerary' });
     expect((await db.collection('photos').findOne({ caption: 'gps' }))?.location).toEqual({
       lat: 1,
       lon: 2,
@@ -1088,7 +1096,7 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
       expect(
         await createItineraryDay(tripId, {
           title: 'New',
-          location: { name: 'Tokyo', display_name: 'Tokyo', lat: 35, lon: 139 },
+          location: dayArea,
         })
       ).toMatchObject({ success: false, code: 'INTERNAL_ERROR' });
       expect(await ItineraryDay.countDocuments({ trip })).toBe(0);
@@ -1100,13 +1108,13 @@ describe.skipIf(!uri || !allowed)('itinerary actions against isolated MongoDB', 
     }
     const result = await createItineraryDay(tripId, {
       title: 'New',
-      location: { name: 'Tokyo', display_name: 'Tokyo', lat: 35, lon: 139 },
+      location: dayArea,
     });
     expect(result.success).toBe(true);
     if (!result.success) throw new Error('create failed');
     const auto = await db.collection('photos').findOne({ trip, caption: 'auto' });
     expect(auto?.itineraryDay.toString()).toBe(result.data.id);
-    expect(auto?.location).toEqual({ lat: 35, lon: 139, source: 'itinerary' });
+    expect(auto?.location).toEqual({ lat: dayArea.lat, lon: dayArea.lon, source: 'itinerary' });
     expect((await db.collection('photos').findOne({ trip, caption: 'gps' }))?.location).toEqual({
       lat: 1,
       lon: 2,
