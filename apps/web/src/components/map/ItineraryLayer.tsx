@@ -184,6 +184,22 @@ export default function ItineraryLayer({
       <Suspense fallback={null}>
         <ReferenceLayer pins={[]} localities={[]} reserved={taken} routeLabels={labels} />
       </Suspense>
+      {segments.map(({ leg, transfer }) =>
+        transfer ? (
+          <Polyline
+            key={'transfer-' + leg.id}
+            className="atlas-transfer"
+            positions={transfer}
+            interactive={false}
+            pathOptions={{
+              color: 'hsl(var(--foreground))',
+              weight: 2.5,
+              dashArray: '1 5',
+              opacity: selected && selected !== leg.id ? 0.4 : 0.85,
+            }}
+          />
+        ) : null
+      )}
       {ordered.toReversed().map(({ leg, paths }) => {
         const active = leg.id === selected;
         const flight = leg.mode === 'flight';

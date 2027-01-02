@@ -3,7 +3,13 @@ import { isLegType, primaryArea, legParts, ticketEnds } from './transport';
 import type { Location, PlaceRef } from '@/types/common/location';
 import { sortActivities } from '../itineraryActivities';
 import { dayNumberForDate, toDateOnly } from '../itineraryDayTarget';
-import { pickedRoutePoint, routeLookup, sameArea, sameFlightEndpoint } from './routePoints';
+import {
+  differentTerminals,
+  pickedRoutePoint,
+  routeLookup,
+  sameArea,
+  sameFlightEndpoint,
+} from './routePoints';
 import type { ItineraryRoute, RouteLeg, RoutePoint, RouteIssue, RouteStay } from './routeTypes';
 
 // Shared read allowlist for the member map and admin proposal checks.
@@ -45,6 +51,7 @@ export type RouteDay = Pick<LeanDay, 'dayNumber' | 'location'> & {
   activities?: readonly Movement[];
 };
 type Report = (issue: RouteIssue, ...sources: (Movement | Location | RoutePoint)[]) => void;
+type Step = { day: number; leg?: RouteLeg };
 type RouteOptions = {
   startDate?: Date | string | null;
   endDate?: Date | string | null;
@@ -74,6 +81,14 @@ function timing(a: Movement) {
 }
 
 type Lookup = ReturnType<typeof routeLookup>;
+function ambiguousArrival({
+  time,
+  endTime,
+  endDayOffset,
+}: Pick<RouteLeg, 'time' | 'endTime' | 'endDayOffset'>) {
+  return endDayOffset == null && time && endTime && endTime < time;
+}
+
 function textPoint(text: string, flight: boolean, find: Lookup, country?: string) {
   // Strip service numbers and annotations only at the edges. A substring
   // match inside an unknown station/venue is not reliable location evidence.
@@ -132,7 +147,10 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
       ? (values.find((point) => point.id.startsWith('iata:')) ??
         values.find((point) => point.type === 'airport') ??
         values[0])
-      : values[0];
+      : values[0]?.approximate
+        ? (values.find((point) => point.id.startsWith('station:') || point.type === 'airport') ??
+          values[0])
+        : values[0];
     const agrees = flight ? sameFlightEndpoint : sameArea;
     return { point: first, conflict: values.some((other) => !agrees(first, other)) };
   }
@@ -169,6 +187,7 @@ function hasArrivalActivity(leg: RouteLeg, activities?: readonly Movement[]) {
 
 function connections(
   result: ItineraryRoute,
+  steps: Step[],
   activities: Map<RouteLeg, Movement>,
   days: readonly RouteDay[],
   report: Report,
@@ -187,6 +206,14 @@ function connections(
         'point' in before ? from : activities.get(before)!,
         'point' in after ? to : activities.get(after)!
       );
+    else if (
+      'mode' in before &&
+      'mode' in after &&
+      !ambiguousArrival(before) &&
+      differentTerminals(from, to) &&
+      (!before.endTime || !after.time || before.endTime <= after.time)
+    )
+      after.transferFrom = before.id;
   };
   const arrivals = new Map<number, RouteLeg>();
   const departures = new Map<number, RouteLeg>();
@@ -201,15 +228,23 @@ function connections(
     leg !== origin &&
     (returnedTo(leg.to, origin.from) ||
       (outbound && leg !== outbound && returnedTo(leg.to, outbound.from)));
-  for (const [index, leg] of legs.entries()) {
-    const prev = legs[index - 1];
+  const incomplete = new Set<number>();
+  for (const [index, step] of steps.entries()) {
+    const { leg } = step;
+    // An unresolved activity is already identified. Don't compare its neighbours
+    // as if it didn't exist or report another gap from the day's stay.
+    if (!leg) {
+      incomplete.add(step.day);
+      arrivals.delete(step.day);
+      continue;
+    }
+    const prev = steps[index - 1];
     const day = arrivalDay(leg);
-    if (!departures.has(leg.day)) departures.set(leg.day, leg);
+    if (prev?.day !== leg.day) departures.set(leg.day, leg);
     // Continuing overnight means the preceding transfer is not a stay.
     if (day > leg.day) arrivals.delete(leg.day);
-    if (!(leg.endDayOffset == null && leg.time && leg.endTime && leg.time > leg.endTime))
-      arrivals.set(day, leg);
-    if (prev && arrivalDay(prev) === leg.day) gap(prev, leg);
+    if (!ambiguousArrival(leg)) arrivals.set(day, leg);
+    if (prev?.leg && arrivalDay(prev.leg) === leg.day) gap(prev.leg, leg);
   }
   let cursor = 0,
     throughDay = 0;
@@ -252,7 +287,7 @@ function connections(
     if (day <= throughDay) continue;
     const prior = overnight.get(previous.day) ?? previous;
     if (departure) gap(prior, departure);
-    else if (!arrival) gap(prior, stay);
+    else if (!arrival && !incomplete.has(day)) gap(prior, stay);
   }
 }
 
@@ -264,6 +299,7 @@ export function itineraryRoute(
 ): ItineraryRoute {
   const result: ItineraryRoute = { legs: [], stays: [], issues: [], hasTransport: false };
   const sources = new Map<RouteLeg, Movement>();
+  const steps: Step[] = [];
   const report: Report = (issue, ...evidence) => {
     options.onIssue?.(issue, ...evidence);
     result.issues.push(issue);
@@ -307,16 +343,17 @@ export function itineraryRoute(
     for (const { a, mode, index, ...times } of sortActivities(movements)) {
       result.hasTransport = true;
       const title = a.title;
-      if (times.endDayOffset == null && times.time && times.endTime && times.endTime < times.time)
-        report({ kind: 'offset', day, title }, a);
+      if (ambiguousArrival(times)) report({ kind: 'offset', day, title }, a);
       const movement = resolveMovement(a, mode, find);
       if (movement.kind) {
+        steps.push({ day });
         const issue: RouteIssue = { kind: movement.kind, day, title };
         if (movement.from) issue.from = label(movement.from);
         if (movement.to) issue.to = label(movement.to);
         report(issue, a);
       } else {
-        const leg = { id: day + '-' + index, day, title, mode, ...times, ...movement };
+        const leg: RouteLeg = { id: day + '-' + index, day, title, mode, ...times, ...movement };
+        steps.push({ day, leg });
         sources.set(leg, a);
         result.legs.push(leg);
       }
@@ -327,7 +364,7 @@ export function itineraryRoute(
     end = toDateOnly(options.endDate);
   if (start) result.startDate = start;
   const finalDay = start && end && end >= start ? dayNumberForDate(start, end) : undefined;
-  connections(result, sources, days, report, finalDay);
+  connections(result, steps, sources, days, report, finalDay);
   result.issues.sort((a, b) => a.day - b.day);
   return result;
 }

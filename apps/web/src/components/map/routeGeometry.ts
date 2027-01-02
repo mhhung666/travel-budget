@@ -27,7 +27,7 @@ export function legPaths(leg: RouteLeg): Coord[][] {
   }
   return [[...path, to]];
 }
-export type DrawnLeg = { leg: RouteLeg; paths: Coord[][] };
+export type DrawnLeg = { leg: RouteLeg; paths: Coord[][]; transfer?: Coord[] };
 type XY = { x: number; y: number };
 
 // Find an unobstructed point along the path. In a tight cluster move

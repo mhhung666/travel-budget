@@ -205,6 +205,42 @@ describe('activity routes', () => {
     expect(path([day(1, [ride('白馬 → 溫哥華', '09:00')])])).toEqual([]);
     expect(path([day(1, [{ type: 'flight', title: '白馬 → 名古屋' }])])).toEqual([]);
   });
+  it('keeps the cross-border train and distinguishes an unrecorded Hong Kong interchange', () => {
+    const plane = { ...flight('TPE', 'HKG', '07:30', 'CX489'), endTime: '09:05' };
+    const train = {
+      ...rail('香港西九龙高铁站', '深圳北站', '11:30', 'G6524'),
+      fromLocation: catalogueLocation('ne:1159151629'),
+      location: catalogueLocation('ne:1159151215'),
+    };
+    const onward = rail('深圳北', '陽朔站', '13:00');
+    const route = itineraryRoute([day(1, [train, plane, onward])]);
+    expect(route.legs).toHaveLength(3);
+    expect(route.legs[1]).toMatchObject({
+      from: { name: '香港西九龍站', countryCode: 'HK' },
+      to: { name: '深圳北站', countryCode: 'CN' },
+      transferFrom: route.legs[0].id,
+      service: 'G6524',
+    });
+    expect(route.legs[2].transferFrom).toBeUndefined();
+    expect(route.issues).toEqual([]);
+    const connected = itineraryRoute([day(1, [plane, ride('HKG → 西九龍', '10:00'), train])]);
+    expect(connected.legs).toHaveLength(3);
+    expect(connected.legs.every((leg) => !leg.transferFrom)).toBe(true);
+    expect(connected.issues).toEqual([]);
+    const missing = itineraryRoute([day(1, [plane, onward])]);
+    expect(missing.legs[1].transferFrom).toBeUndefined();
+    expect(missing.issues).toMatchObject([
+      { kind: 'missing', from: { name: '香港國際機場' }, to: { name: '深圳北站' } },
+    ]);
+    const interrupted = itineraryRoute([day(1, [plane, ride('接駁車', '09:45'), train])]);
+    expect(interrupted.legs[1].transferFrom).toBeUndefined();
+    expect(interrupted.issues.map((i) => i.kind)).toEqual(['endpoints']);
+    const ambiguous = itineraryRoute([day(1, [{ ...plane, endTime: '01:05' }, train])]);
+    expect(ambiguous.legs[1].transferFrom).toBeUndefined();
+    expect(ambiguous.issues.map((i) => i.kind)).toEqual(['offset']);
+    expect(itineraryRoute([day(1, [plane]), day(2, [train])]).legs[1].transferFrom).toBeUndefined();
+  });
+
   it('keeps all eight legs in Yangshuo, including short rail changes, in chronological order', () => {
     const trip = [
       day(5, [flight('MFM', 'RMQ', '12:35')], catalogueLocation('ne:1159150461')),

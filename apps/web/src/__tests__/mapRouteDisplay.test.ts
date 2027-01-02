@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest';
 import { arrowLayout, legPaths } from '@/components/map/routeGeometry';
-import { filterRoute, routePointName, routeTimingLabel } from '@/components/map/routeDisplay';
+import {
+  filterRoute,
+  routePointName,
+  routeTimingLabel,
+  transferOrigin,
+} from '@/components/map/routeDisplay';
 import type { RouteLeg, RoutePoint } from '@/lib/places/routeTypes';
 import { overlap } from '@/components/map/atlasBoxes';
 
@@ -115,6 +120,13 @@ it('keeps a direction arrow when only the last part of a leg is on screen', () =
   expect(arrow?.x).toBeCloseTo(90);
   expect(arrow).toMatchObject({ y: 160, angle: 0 });
 });
+it('never connects a train to a hidden or unrelated preceding flight', () => {
+  const train = { ...leg, id: '1-1', transferFrom: leg.id, mode: 'ground_transport' as const };
+  expect(transferOrigin([leg, train], 1)).toBe(leg.to);
+  expect(transferOrigin([train], 0)).toBeUndefined();
+  expect(transferOrigin([{ ...leg, id: 'other' }, train], 1)).toBeUndefined();
+});
+
 it('filters real endpoints without linking across hidden activities or counting stays', () => {
   const mid = point('松本市', 36, 137.9, 'JP');
   const route = {

@@ -2731,6 +2731,8 @@
       "offset": "Day {day} · {title} ends at an earlier clock time. Confirm the arrival date.",
       "conflict": "Day {day} · Check the locations and ticket for {title}. The endpoints disagree."
     },
+    "routeTransferHint": "Dotted lines show transfers without a travel record. They do not count as legs.",
+    "routeTransfer": "Transfer not recorded · {from} → {to}",
     "routeHelp": "Curves show flights, straight lines show ground travel and squares mark stays. Select an arrow or a list entry for details.",
     "routeEmpty": "Add transport endpoints or daily areas to see them here.",
     "fitMap": "Fit all places",

@@ -2720,6 +2720,8 @@
       "offset": "第 {day} 天「{title}」到達時間較早，請確認結束日期。",
       "conflict": "第 {day} 天「{title}」的起訖資料不一致，請核對選點與票券。"
     },
+    "routeTransferHint": "點線表示兩站之間未記錄的轉乘，不計入移動段數。",
+    "routeTransfer": "轉乘方式未記錄 · {from} → {to}",
     "routeHelp": "弧線為航班，直線為地面交通，方形為停留地。點箭頭或清單查看班次。",
     "routeEmpty": "加入交通活動的起訖或選取每日地區，就能在這裡查看。",
     "fitMap": "查看全部足跡",

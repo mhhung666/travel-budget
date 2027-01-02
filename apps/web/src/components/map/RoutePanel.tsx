@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { BusFront, Plane } from 'lucide-react';
 import type { ItineraryRoute } from '@/lib/places/routeTypes';
 import { dayLabel } from './FootprintDetails';
-import { routePointName, routeTimingLabel, serviceName } from './routeDisplay';
+import { routePointName, routeTimingLabel, serviceName, transferOrigin } from './routeDisplay';
 import { MemberRouteWarnings } from './MemberRouteWarnings';
 
 export function RoutePanel({
@@ -68,7 +68,12 @@ export function RoutePanel({
           {t('routeFiltered')}
         </p>
       )}
-      {legs.length > 0 && <p className="text-muted-foreground">{t('routeHelp')}</p>}
+      {legs.length > 0 && (
+        <p className="text-muted-foreground">
+          {t('routeHelp')}
+          {legs.some((_, i) => transferOrigin(legs, i)) && ' ' + t('routeTransferHint')}
+        </p>
+      )}
       {legs.length > 0 && (
         <details ref={list}>
           <summary className="min-h-10 cursor-pointer py-2.5 font-semibold text-primary">
@@ -77,9 +82,18 @@ export function RoutePanel({
           <ol className="space-y-1">
             {legs.map((leg, i) => {
               const current = leg.id === selection?.id;
+              const before = transferOrigin(legs, i);
               const Icon = leg.mode === 'flight' ? Plane : BusFront;
               return (
                 <li key={leg.id}>
+                  {before && (
+                    <p className="mx-2 border-l-2 border-dotted border-muted-foreground py-1 pl-2 text-muted-foreground">
+                      {t('routeTransfer', {
+                        from: routePointName(before, locale),
+                        to: routePointName(leg.from, locale),
+                      })}
+                    </p>
+                  )}
                   <button
                     type="button"
                     ref={current ? active : undefined}

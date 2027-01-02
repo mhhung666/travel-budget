@@ -45,6 +45,11 @@ const stations: [string, string, number, number, string, string, string, string,
     'Hong Kong West Kowloon',
     '香港西九龍駅',
     '香港西九龍',
+    '香港西九龍高鐵站',
+    '西九龍高鐵站',
+    '高鐵香港西九龍站',
+    'West Kowloon Station',
+    'West Kowloon',
     '西九龍站',
     '西九龍',
   ],
@@ -58,6 +63,8 @@ const stations: [string, string, number, number, string, string, string, string,
     'Shenzhen North',
     '深圳北駅',
     '深圳北',
+    '深圳北高鐵站',
+    '高鐵深圳北站',
   ],
   [
     'CN',
@@ -389,6 +396,18 @@ export function sameFlightEndpoint(a: RoutePoint, b: RoutePoint) {
   return (
     (airport.id === 'iata:TPE' && city.id === 'ne:1159151567') ||
     (airport.id === 'iata:NRT' && city.id === 'ne:1159151609')
+  );
+}
+
+/** Only distinguish known, separate interchange points, not two pins at the same entrance. */
+export function differentTerminals(a: RoutePoint, b: RoutePoint) {
+  const terminal = (p: RoutePoint) => p.type === 'airport' || p.id.startsWith('station:');
+  return (
+    a.id !== b.id &&
+    !a.approximate &&
+    !b.approximate &&
+    (terminal(a) || terminal(b)) &&
+    haversineKm([a.lat, a.lon], [b.lat, b.lon]) > 0.3
   );
 }
 

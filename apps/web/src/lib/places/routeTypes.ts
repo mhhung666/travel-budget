@@ -11,6 +11,8 @@ export type RoutePoint = PlaceRef & {
 
 export type RouteLeg = {
   id: string;
+  /** Adjacent leg at a different terminal in the same area. No journey is inferred. */
+  transferFrom?: string;
   day: number;
   endDayOffset: number | null;
   time?: string;

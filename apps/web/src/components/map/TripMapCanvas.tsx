@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { ItineraryRoute } from '@/lib/places/routeTypes';
 import ItineraryLayer from './ItineraryLayer';
 import { legPaths, position } from './routeGeometry';
+import { transferOrigin } from './routeDisplay';
 import type { CanonicalPlace } from '@/types/common/location';
 import { useRef, useEffect, useEffectEvent, useMemo, Suspense, lazy } from 'react';
 import { MapContainer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
@@ -400,7 +401,15 @@ export default function TripMapCanvas({
     [isFlights, flightSegments]
   );
   const segments = useMemo(
-    () => dailyRoute?.legs.map((leg) => ({ leg, paths: legPaths(leg) })) ?? [],
+    () =>
+      dailyRoute?.legs.map((leg, index, legs) => {
+        const before = transferOrigin(legs, index);
+        return {
+          leg,
+          paths: legPaths(leg),
+          transfer: before ? [position(before), position(leg.from)] : undefined,
+        };
+      }) ?? [],
     [dailyRoute]
   );
   const activeLeg = segments.find((seg) => seg.leg.id === selectedLeg);
@@ -412,7 +421,7 @@ export default function TripMapCanvas({
     singleTrip &&
     (mode === 'footprints' || mode === 'planned');
   const routeFrame = activeLeg
-    ? activeLeg.paths.flat()
+    ? [...(activeLeg.transfer ?? []), ...activeLeg.paths.flat()]
     : showRoute
       ? [
           ...segments.flatMap((s) => s.paths.flat()),

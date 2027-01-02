@@ -15,6 +15,12 @@ export function serviceName(leg: RouteLeg) {
     : leg.title;
 }
 
+// Only the original, still-visible pair may share an interchange.
+export function transferOrigin(legs: RouteLeg[], index: number) {
+  const previous = legs[index - 1];
+  return previous && previous.id === legs[index]?.transferFrom ? previous.to : undefined;
+}
+
 /** Use calendar days in both the list and arrow title. Older trips can have
  * times without an explicit arrival day. Never infer an overnight journey. */
 export function routeTimingLabel(

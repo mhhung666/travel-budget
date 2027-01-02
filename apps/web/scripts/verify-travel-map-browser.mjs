@@ -925,7 +925,7 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
       [
         [
           fly('CX101 TPE → HKG', '11:15', '13:10'),
-          ride('接駁車', 'HKG → 深圳北站', '14:00', '15:30'),
+          ride('G6524', '香港西九龍站 → 深圳北站', '14:00', '15:30'),
           ride('客運', '台中 → 桃園機場', '06:00', '08:30'),
         ],
         [{ ...ride('G321', '深圳北 → 陽朔站', '23:10', '01:10'), endDayOffset: 1 }],
@@ -991,7 +991,9 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   await map.locator('.atlas-direction').nth(7).waitFor();
   assert.equal(await map.locator('path.atlas-day-route.by-air').count(), 2);
   assert.equal(await map.locator('path.atlas-day-route.by-ground').count(), 6);
-  for (const name of ['香港國際機場', '廣州南站', '珠海站'])
+  await map.locator('path.atlas-transfer').waitFor({ state: 'attached' });
+  assert.equal(await map.locator('path.atlas-transfer').count(), 1);
+  for (const name of ['香港國際機場', '香港西九龍站', '深圳北站', '廣州南站', '珠海站'])
     await map.locator('.atlas-route-node[title*="' + name + '"]').waitFor();
   const overnight = '第 2 天 · 2023-02-05 23:10 → 第 3 天 · 2023-02-06 01:10';
   await map.locator('.atlas-direction[title*="' + overnight + '"]').waitFor();
@@ -1009,10 +1011,12 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   });
   assert.match(await active.innerText(), /第 4 天 · 2023-02-07 10:00 → 13:15/);
   const buttons = list.locator('button[data-leg]');
+  await list.getByText(/轉乘方式未記錄 · 香港國際機場 \(HKG\) → 香港西九龍站/).waitFor();
+  assert.match(await buttons.filter({ hasText: 'G6524' }).innerText(), /香港西九龍站 → 深圳北站/);
   assert.ok((await buttons.filter({ hasText: 'G321' }).innerText()).includes(overnight));
   assert.deepEqual(
     (await buttons.allInnerTexts()).map((x) => x.split('\n')[0].split(' · ').at(-1)),
-    ['客運', 'CX101 TPE → HKG', '接駁車', 'G321', 'D128', 'G998', '珠澳接送', 'JX332 MFM → RMQ']
+    ['客運', 'CX101 TPE → HKG', 'G6524', 'G321', 'D128', 'G998', '珠澳接送', 'JX332 MFM → RMQ']
   );
   await buttons.filter({ hasText: 'CX101' }).tap();
   await map.locator('.atlas-direction.active[title*="CX101"]').waitFor();
@@ -1031,6 +1035,7 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   await list.getByText('查看 6 段移動').waitFor();
   await map.locator('.atlas-direction[title*="BR127"]').waitFor();
   assert.equal(await map.locator('.atlas-direction').count(), 6);
+  assert.equal(await map.locator('path.atlas-transfer').count(), 0);
   assert.equal(await map.locator('.atlas-route-node[title*="NGO"]').count(), 1);
   assert.equal(await list.getByRole('button', { name: '不需補' }).count(), 0);
   const flights = await map
