@@ -1,0 +1,177 @@
+import { describe, it, expect } from 'vitest';
+import { itineraryRoute, type RouteDay } from '@/lib/places/itineraryRoute';
+import { catalogueLocation } from '@/lib/places/dayCatalogue';
+import { resolveLocation } from '@/lib/places/resolve';
+
+const rail = (fromStation: string, toStation: string, time: string, trainNumber = 'G123') => ({
+  type: 'ground_transport' as const,
+  title: '高鐵',
+  time,
+  ticketDetails: { kind: 'rail' as const, fields: { fromStation, toStation, trainNumber } },
+});
+const flight = (from: string, to: string, time: string, title = 'Flight') => ({
+  type: 'flight' as const,
+  title,
+  time,
+  ticketDetails: { kind: 'flight' as const, fields: { from, to, flightNumber: 'BR180' } },
+});
+const ride = (locationName: string, time: string) => ({
+  type: 'ground_transport' as const,
+  title: '接駁',
+  time,
+  locationName,
+});
+const airport = resolveLocation({
+  name: '桃園機場',
+  lat: 25.078,
+  lon: 121.233,
+  country_code: 'TW',
+  display_name: '桃園機場',
+})!;
+const bkk = catalogueLocation('ne:1159151509')!;
+const nagoya = catalogueLocation('ne:1159149959')!;
+const day = (
+  dayNumber: number,
+  activities: RouteDay['activities'],
+  location?: RouteDay['location']
+) => ({ dayNumber, activities, location });
+const path = (days: RouteDay[]) => itineraryRoute(days).legs.map((l) => [l.from.name, l.to.name]);
+
+describe('activity routes', () => {
+  it('keeps all eight legs in Yangshuo, including short rail changes, in chronological order', () => {
+    const trip = [
+      day(5, [flight('MFM', 'RMQ', '12:35')], catalogueLocation('ne:1159150461')),
+      day(
+        4,
+        [
+          ride('珠海站 → 澳門機場', '15:00'),
+          rail('广州南', '珠海站', '13:00'),
+          rail('阳朔站', '廣州南站', '09:00'),
+        ],
+        catalogueLocation('ne:1159149085')
+      ),
+      day(
+        1,
+        [
+          ride('HKG → 深圳北站', '18:00'),
+          flight('TPE', 'HKG', '15:30'),
+          ride('台中 → 桃園機場', '09:00'),
+        ],
+        catalogueLocation('ne:1159151215')
+      ),
+      day(2, [rail('深圳北站', '陽朔站', '11:00')], catalogueLocation('ne:1159150821')),
+    ];
+    const route = itineraryRoute(trip);
+    expect(route.issues).toEqual([]);
+    expect(route.legs.map((l) => l.day)).toEqual([1, 1, 1, 2, 4, 4, 4, 5]);
+    expect(route.legs.map((l) => l.mode === 'flight')).toEqual([
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(path(trip)).toEqual([
+      ['臺中市', '臺灣桃園國際機場'],
+      ['臺灣桃園國際機場', '香港國際機場'],
+      ['香港國際機場', '深圳北站'],
+      ['深圳北站', '陽朔站'],
+      ['陽朔站', '廣州南站'],
+      ['廣州南站', '珠海站'],
+      ['珠海站', '澳門國際機場'],
+      ['澳門國際機場', '臺中國際機場'],
+    ]);
+    expect(route.legs[3].service).toBe('G123');
+    expect(route.legs[0].from.approximate).toBe(true);
+  });
+  it('connects both Hakuba flights with an unpinned transfer and multiple stops outside the overnight cities', () => {
+    const days = [
+      day(1, [
+        { type: 'flight', title: 'BR128 桃園 (TPE) → 名古屋 (NGO)', time: '08:00' },
+        ride('NGO → 信濃大町站', '13:10'),
+      ]),
+      day(2, [rail('信濃大町駅', '白馬駅', '10:12')], catalogueLocation('jp:20485')),
+      day(5, [ride('白馬站 → 松本站', '11:12'), rail('松本站', '名古屋站', '15:20')]),
+      day(6, [{ type: 'flight', title: '回程 NGO-TPE' }]),
+    ] satisfies RouteDay[];
+    expect(path(days)).toEqual([
+      ['臺灣桃園國際機場', '名古屋中部國際機場'],
+      ['名古屋中部國際機場', '信濃大町站'],
+      ['信濃大町站', '白馬站'],
+      ['白馬站', '松本站'],
+      ['松本站', '名古屋站'],
+      ['名古屋中部國際機場', '臺灣桃園國際機場'],
+    ]);
+    expect(itineraryRoute(days).issues).toEqual([]);
+  });
+  it('does not manufacture a route out of stay or destination evidence', () => {
+    const r = itineraryRoute([day(1, [], bkk), day(2, [], nagoya), day(4, [], airport)]);
+    expect(r.legs).toEqual([]);
+    expect(r.hasTransport).toBe(false);
+    expect(r.stays.map((s) => s.day)).toEqual([1, 2, 4]);
+    expect(r.issues).toMatchObject([
+      { kind: 'missing', fromDay: 1, day: 2 },
+      { kind: 'area', day: 4 },
+    ]);
+  });
+  it('respects explicit arrival day, reports contradictory destinations and never treats a cancelled ticket as a leg', () => {
+    const cancelled = {
+      ...flight('HKG', 'TPE', '05:00'),
+      ticketDetails: {
+        kind: 'flight' as const,
+        fields: { from: 'HKG', to: 'TPE', status: 'cancelled' as const },
+      },
+    };
+    const route = itineraryRoute([
+      day(1, [{ ...flight('TPE', 'NGO', '23:00'), endTime: '02:00', endDayOffset: 1 }, cancelled]),
+      day(2, [], bkk),
+    ]);
+    expect(route.legs).toHaveLength(1);
+    expect(route.legs[0]).toMatchObject({
+      day: 1,
+      endDayOffset: 1,
+      time: '23:00',
+      endTime: '02:00',
+    });
+    expect(route.issues).toMatchObject([
+      { kind: 'arrival', day: 2, from: { name: '名古屋中部國際機場' }, to: { name: '曼谷' } },
+    ]);
+  });
+  it('warns about missing endpoints, spliced connections, partial tickets, clock ambiguity and same-day gaps', () => {
+    const route = itineraryRoute([
+      day(1, [
+        { ...flight('TPE', 'HKG', '08:00'), endTime: '06:00' },
+        flight('NGO', 'TPE', '10:00'),
+        { type: 'flight', title: 'TPE → HKG → BKK' },
+        {
+          type: 'flight',
+          title: 'HKG → BKK',
+          ticketDetails: { kind: 'flight', fields: { from: 'TPE' } },
+        },
+        { type: 'ground_transport', title: 'Taxi', location: airport },
+        { type: 'food', title: 'HKG → BKK' },
+      ]),
+    ]);
+    expect(route.legs).toHaveLength(2);
+    expect(route.issues.map((i) => i.kind)).toEqual([
+      'offset',
+      'multiple',
+      'conflict',
+      'endpoints',
+      'missing',
+    ]);
+  });
+  it('accepts only two authorized picks or explicit transport evidence', () => {
+    const trip = [
+      day(1, [{ type: 'ground_transport', title: 'Bus', fromLocation: bkk, location: nagoya }]),
+    ];
+    expect(itineraryRoute(trip).legs[0]).toMatchObject({
+      from: { id: bkk.place.id },
+      to: { id: nagoya.place.id },
+    });
+    expect(itineraryRoute([day(1, [ride('A random pier → Osaka', '09:00')])]).legs).toEqual([]);
+  });
+});

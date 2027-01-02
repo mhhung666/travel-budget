@@ -1,0 +1,38 @@
+import type { PlaceRef, PlaceType } from '@/types/common/location';
+
+export type RoutePoint = PlaceRef & {
+  lat: number;
+  lon: number;
+  countryCode: string;
+  type: PlaceType;
+  cityId?: string;
+  approximate?: boolean;
+};
+
+export type RouteLeg = {
+  id: string;
+  day: number;
+  endDayOffset: number | null;
+  time?: string;
+  endTime?: string;
+  title: string;
+  service?: string;
+  mode: 'flight' | 'ground_transport';
+  from: RoutePoint;
+  to: RoutePoint;
+};
+export type RouteStay = { day: number; point: RoutePoint };
+export type RouteIssue = {
+  kind: 'area' | 'arrival' | 'missing' | 'endpoints' | 'multiple' | 'offset' | 'conflict';
+  day: number;
+  fromDay?: number;
+  title?: string;
+  from?: Pick<PlaceRef, 'name' | 'names'>;
+  to?: Pick<PlaceRef, 'name' | 'names'>;
+};
+export type ItineraryRoute = {
+  legs: RouteLeg[];
+  stays: RouteStay[];
+  issues: RouteIssue[];
+  hasTransport: boolean;
+};

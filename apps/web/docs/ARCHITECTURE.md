@@ -89,6 +89,8 @@ Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/rou
 
 [會員地圖](../src/lib/memberFootprints.ts)先限定成員與年份，Web 逐日核對[航班接續](../src/lib/places/flightPassages.ts)與[區縣名稱](../src/lib/places/areaSearch.ts)，再依地點 ID 和出發狀態分組。利用已查得的旅行起訖日判斷最後一天，核對末段航班的抵達城市與其他活動後，在讀取時標記只有航班的每日地區。每筆保留所屬旅行、行程日、來源及適用的轉機或航班分類、區縣代碼。活動標題只在資料庫內比對，活動地址、票券與航段資料不進入會員足跡回應。目的地、行程日及活動圖釘由[共用彙整](../src/lib/places/footprints.ts)產生城市、停留段和熱力權重。地點識別是可重建的選點註記。[地點比對](../src/lib/places/resolve.ts)供寫入、會員讀取及[遷移](archive/details/MIGRATIONS.md#旅行地圖地點識別)共用，回填前也能彙整。待確認的地點不自動合併。原生版回應和公開分享不傳入識別碼、選點資料或待確認清單。
 
+[單趟路線](../../../docs/design/TRAVEL_MAP.md#單趟路線)由獨立的 [getTripRoute](../src/actions/map.actions.ts) 重新核對旅行成員，只讀該團的地區、活動類別、標題、時間及交通起訖與班次白名單。[路線判定](../src/lib/places/itineraryRoute.ts)與助理草稿共用。回應不含完整地址、票券內容、訂位代碼或無關活動標題，不加入公開地圖、原生地圖和足跡總覽。
+
 [查詢快取](../src/lib/queryPersister.ts)從 IndexedDB 還原時，將旅行清單、地點與相片標為需更新。[會員地圖](../src/components/map/TripMapView.tsx)連線開啟時先等旅行清單，再等目前圖層，兩者就緒才顯示第一組統計與圖釘。後續背景更新保留已開啟的地圖。離線與更新失敗時的顯示規則見[地圖規格](../../../docs/design/TRAVEL_MAP.md#進階圖層)。
 
 `/api/public/map/` 與 `/api/v2/me/map` 由 Service Worker 依路徑強制連線，不接受離線 API 快取。公開頁對每次讀取加上獨立查詢值並使用 `no-store`，避開舊版已儲存的連結內容。公開頁的讀取失敗和分享失效分開顯示。

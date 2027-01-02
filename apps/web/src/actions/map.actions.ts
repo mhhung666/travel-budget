@@ -8,6 +8,10 @@ import type { ActionResult } from './types';
 import { locationForViewer } from '@/lib/places/project';
 import { locationCountry } from '@/lib/places/labels';
 import type { Location, LocalizedNames, TripPhoto } from '@/types';
+import { getTripMembership } from '@/lib/permissions';
+import { tripIdOrCodeSchema } from '@/lib/validation';
+import { itineraryRoute, type RouteDay } from '@/lib/places/itineraryRoute';
+import type { ItineraryRoute } from '@/lib/places/routeTypes';
 import { mapInYear } from '@/lib/mapYears';
 import { readVisitedPlaces, type VisitedPlace } from '@/lib/memberFootprints';
 import { presignGetStable } from '@/lib/storage';
@@ -24,6 +28,48 @@ export const getVisitedPlaces = withAuth(
       return { success: true, data: await readVisitedPlaces(session.userId, options) };
     } catch (error) {
       logger.error('Get visited places error', error);
+      return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
+    }
+  }
+);
+
+// Activity titles and times are private to a selected member trip. The
+// overview, public snapshots and native footprint DTO never contain them.
+export const getTripRoute = withAuth(
+  async (session, tripIdOrCode: string): Promise<ActionResult<ItineraryRoute>> => {
+    try {
+      if (!tripIdOrCodeSchema.safeParse(tripIdOrCode).success)
+        return { success: false, error: 'VALIDATION_ERROR', code: 'VALIDATION_ERROR' };
+      const membership = await getTripMembership(session.userId, tripIdOrCode, {
+        validateChildren: false,
+        excludeDeleting: true,
+      });
+      if (!membership) return { success: false, error: 'NOT_FOUND', code: 'NOT_FOUND' };
+      const days = await ItineraryDay.find({ trip: membership.tripId })
+        .select(
+          'dayNumber location activities.type activities.title activities.time activities.endTime activities.endDayOffset activities.locationName activities.fromLocation activities.location activities.ticketDetails.kind ' +
+            [
+              'from',
+              'to',
+              'fromStation',
+              'toStation',
+              'pickup',
+              'dropoff',
+              'flightNumber',
+              'trainNumber',
+              'status',
+              'departure',
+              'arrival',
+              'railDeparture',
+              'railArrival',
+            ]
+              .map((f) => 'activities.ticketDetails.fields.' + f)
+              .join(' ')
+        )
+        .lean<RouteDay[]>();
+      return { success: true, data: itineraryRoute(days) };
+    } catch (error) {
+      logger.error('Get trip route error', error);
       return { success: false, error: 'INTERNAL_ERROR', code: 'INTERNAL_ERROR' };
     }
   }

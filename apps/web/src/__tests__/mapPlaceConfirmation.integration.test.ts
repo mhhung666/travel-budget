@@ -2,6 +2,7 @@
 import mongoose, { Types } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest';
+import { getTripRoute } from '@/actions/map.actions';
 import { confirmMapPlaces } from '@/actions/mapPlace.actions';
 import { readVisitedPlaces } from '@/lib/memberFootprints';
 import { confirmTripPlaces } from '@/lib/places/confirm';
@@ -110,6 +111,47 @@ describe.skipIf(!uri || !optIn)('member map confirmation', () => {
       ],
     };
   }
+
+  it('reads a single member route even without pins, and never sends bookings or unrelated titles', async () => {
+    await db()
+      .collection('itinerarydays')
+      .updateOne(
+        { _id: day },
+        {
+          $set: {
+            location: null,
+            activities: [
+              {
+                type: 'flight',
+                title: 'Return',
+                ticketDetails: {
+                  kind: 'flight',
+                  fields: { flightNumber: 'BR123', from: 'NGO', to: 'TPE', gate: 'PRIVATE' },
+                },
+                note: 'PRIVATE',
+                confirmationCode: 'PRIVATE',
+              },
+              { type: 'food', title: 'PRIVATE' },
+            ],
+          },
+        }
+      );
+    const route = await getTripRoute(tripId);
+    expect(route).toMatchObject({
+      success: true,
+      data: {
+        legs: [
+          { title: 'Return', service: 'BR123', from: { id: 'iata:NGO' }, to: { id: 'iata:TPE' } },
+        ],
+      },
+    });
+    expect(JSON.stringify(route)).not.toContain('PRIVATE');
+    expect(await getTripRoute('maptests')).toEqual(route);
+    await db()
+      .collection('trips')
+      .updateOne({ _id: trip }, { $set: { members: [] } });
+    expect(await getTripRoute(tripId)).toMatchObject({ success: false, code: 'NOT_FOUND' });
+  });
 
   it('uses same-day flight evidence at the hub and returns only a passage label per pick', async () => {
     const hk = resolveLocation({
