@@ -108,6 +108,26 @@ it('does not queue offline changes or hide the details in an assistant review', 
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it('keeps a disputed movement visible and identifies the endpoint that needs review', () => {
+  const issue: RouteIssue = {
+    kind: 'conflict',
+    title: '大阪回程',
+    day: 5,
+    from: { name: 'Kansai', names: { zh: '關西國際機場' }, code: 'KIX' },
+    to: { name: '桃園', names: {}, code: 'TPE' },
+    alternativeFrom: { name: '大阪國際機場', names: {}, code: 'ITM' },
+  };
+  render(
+    <NextIntlClientProvider locale="zh" messages={zh} timeZone="Asia/Taipei">
+      <RouteWarnings issues={[issue]} />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getByText(/大阪回程.*暫不畫線/)).toBeVisible();
+  expect(screen.getByText('關西國際機場 (KIX) → 桃園 (TPE)')).toBeVisible();
+  expect(screen.getByText(/出發地.*大阪國際機場 \(ITM\)/)).toBeVisible();
+  expect(screen.queryByText(/目的地/)).toBeNull();
+});
+
 it('refreshes stale warnings without automatically resending an unknown result', async () => {
   const user = userEvent.setup();
   const { refresh } = mount();

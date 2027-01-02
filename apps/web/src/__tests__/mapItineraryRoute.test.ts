@@ -108,7 +108,37 @@ describe('activity routes', () => {
       ]),
     ]);
     expect(route.legs).toEqual([]);
-    expect(route.issues).toMatchObject([{ kind: 'conflict', day: 1 }]);
+    expect(route.issues).toMatchObject([
+      {
+        kind: 'conflict',
+        day: 1,
+        from: { code: 'TPE' },
+        to: { code: 'KIX', name: '關西國際機場' },
+        alternativeTo: { code: 'ITM', name: '大阪國際機場' },
+      },
+    ]);
+    expect(route.issues[0]).not.toHaveProperty('alternativeFrom');
+    expect(Object.keys(route.issues[0].to!).sort()).toEqual(['code', 'name', 'names']);
+  });
+
+  it('identifies both disputed ends without passing through unrecognised ticket fields', () => {
+    const { issues, legs } = itineraryRoute([
+      day(1, [
+        flight('KIX', 'TPE', '08:00', 'ITM → HKG'),
+        flight('private-field', 'HKG', '19:00', 'KIX → HKG'),
+      ]),
+    ]);
+    expect(legs).toEqual([]);
+    expect(issues).toMatchObject([
+      {
+        from: { code: 'KIX' },
+        to: { code: 'TPE' },
+        alternativeFrom: { code: 'ITM' },
+        alternativeTo: { code: 'HKG' },
+      },
+      { kind: 'conflict', from: { code: 'KIX' }, alternativeFrom: null },
+    ]);
+    expect(JSON.stringify(issues)).not.toContain('private-field');
   });
 
   it('uses one NGO route node for localized ground picks, old OSM metadata, IATA and ticket names', () => {

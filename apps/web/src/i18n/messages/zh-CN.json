@@ -2718,8 +2718,11 @@
       "endpoints": "第 {day} 天“{title}”起讫资料不足（{from} → {to}），请补上两地。",
       "multiple": "第 {day} 天“{title}”有多段移动，请按换乘点分开创建活动。",
       "offset": "第 {day} 天“{title}”到达时间较早，请确认结束日期。",
-      "conflict": "第 {day} 天“{title}”的起讫信息不一致，请核对选点与票券。"
+      "conflict": "第 {day} 天“{title}”的起讫信息不一致，暂不画线。请核对选点与票券。"
     },
+    "routeConflictFrom": "出发地另记为“{place}”。",
+    "routeConflictTo": "目的地另记为“{place}”。",
+    "routeUnknownEndpoint": "无法识别的票券地点",
     "routeTransferHint": "点线表示两站之间未记录的换乘，不计入移动段数。",
     "routeTransfer": "换乘方式未记录 · {from} → {to}",
     "routeHelp": "弧线为航班，直线为地面交通，方形为停留地。点箭头或清单查看班次。",

@@ -58,6 +58,10 @@ type RouteOptions = {
   onIssue?: Report;
 };
 const label = ({ name, names }: PlaceRef) => ({ name, names });
+function conflictLabel(point: RoutePoint) {
+  const code = /^iata:([A-Z]{3})$/.exec(point.id)?.[1];
+  return code ? { ...label(point), code } : label(point);
+}
 
 export function transportMode(a: Movement) {
   if (isLegType(a.type)) return a.type;
@@ -152,12 +156,18 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
           values[0])
         : values[0];
     const agrees = flight ? sameFlightEndpoint : sameArea;
-    return { point: first, conflict: values.some((other) => !agrees(first, other)) };
+    return { point: first, conflict: values.find((other) => !agrees(first, other)) };
   }
   const { point: from, conflict: fromConflict } = endpoint(origin, start, fromText);
   const { point: to, conflict: toConflict } = endpoint(explicit, end, toText);
   if (fromConflict || toConflict || (airportCodes[0] && !start) || (airportCodes[1] && !end))
-    return { kind: 'conflict' } as const;
+    return {
+      kind: 'conflict',
+      from,
+      to,
+      alternativeFrom: fromConflict ?? (airportCodes[0] && !start ? null : undefined),
+      alternativeTo: toConflict ?? (airportCodes[1] && !end ? null : undefined),
+    } as const;
   if (!from || !to || from.id === to.id || (from.lat === to.lat && from.lon === to.lon))
     return { kind: 'endpoints', from, to } as const;
   return { from, to };
@@ -348,8 +358,16 @@ export function itineraryRoute(
       if (movement.kind) {
         steps.push({ day });
         const issue: RouteIssue = { kind: movement.kind, day, title };
-        if (movement.from) issue.from = label(movement.from);
-        if (movement.to) issue.to = label(movement.to);
+        const describe = movement.kind === 'conflict' ? conflictLabel : label;
+        if (movement.from) issue.from = describe(movement.from);
+        if (movement.to) issue.to = describe(movement.to);
+        if (movement.kind === 'conflict') {
+          const { alternativeFrom, alternativeTo } = movement;
+          if (alternativeFrom !== undefined)
+            issue.alternativeFrom = alternativeFrom && conflictLabel(alternativeFrom);
+          if (alternativeTo !== undefined)
+            issue.alternativeTo = alternativeTo && conflictLabel(alternativeTo);
+        }
         report(issue, a);
       } else {
         const leg: RouteLeg = { id: day + '-' + index, day, title, mode, ...times, ...movement };

@@ -953,6 +953,32 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
         [{ ...fly('BR127 NGO → TPE', '17:10', '19:35'), endDayOffset: null }],
       ],
     ],
+    [
+      '大阪交通',
+      [
+        [
+          {
+            ...fly('臺北 → 大阪', '09:30', '13:00'),
+            ticketDetails: {
+              kind: 'flight',
+              fields: { from: 'TPE', to: 'KIX', flightNumber: 'BR130' },
+            },
+          },
+          ride('機場快線', '大阪關西機場 → 大阪市', '14:00', '15:00'),
+        ],
+        [
+          {
+            ...fly('大阪轉機', '08:00', '09:00'),
+            locationName: '伊丹空港 → 羽田空港',
+            ticketDetails: { kind: 'flight', fields: { from: 'KIX', to: 'HND' } },
+          },
+        ],
+        [
+          ride('機場快線', '大阪 → 関西国際空港', '11:00', '12:00'),
+          fly('BR129 KIX → TPE', '14:30', '16:45'),
+        ],
+      ],
+    ],
   ];
   for (const [name, days] of trips) {
     const trip = new mongo.ObjectId();
@@ -1048,6 +1074,23 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   await active.filter({ hasText: 'BR127' }).waitFor();
   assert.match(await active.innerText(), /第 4 天 · 2023-02-07 17:10 → 19:35/);
   assert.doesNotMatch(await list.innerText(), /到達日待確認|待補交通活動/);
+  await choice.selectOption({ label: '2023 · 大阪交通' });
+  await list.getByText('查看 4 段移動').waitFor();
+  await map.locator('.atlas-direction[title*="BR130"]').waitFor();
+  assert.equal(await map.locator('path.atlas-day-route.by-air').count(), 2);
+  assert.equal(await map.locator('.atlas-direction').count(), 4);
+  assert.equal(await map.locator('.atlas-route-node[title*="KIX"]').count(), 1);
+  assert.equal(await map.locator('.atlas-route-node[title*="ITM"]').count(), 0);
+  const conflict = list.getByRole('note').filter({ hasText: '大阪轉機' });
+  await conflict.getByText(/關西國際機場 \(KIX\) → .*\(HND\)/).waitFor();
+  await conflict.getByText(/出發地.*大阪國際機場 \(ITM\)/).waitFor();
+  assert.equal(await list.getByRole('button', { name: /不需補/ }).count(), 1);
+  await checkAccessibility(page, 'Disputed route endpoints', '#map-list');
+  pass(
+    'Osaka aliases share an airport node and a disputed flight shows both airports without a spurious line'
+  );
+  await map.locator('.atlas-direction[title*="BR130"]').press('Enter');
+  await active.filter({ hasText: 'BR130' }).waitFor();
   await page.getByRole('button', { name: '查看全部足跡' }).click();
   assert.equal(await active.count(), 0);
   pass(

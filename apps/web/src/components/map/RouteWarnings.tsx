@@ -12,6 +12,11 @@ type IssueListProps = {
 export function RouteIssueList({ issues, action }: IssueListProps) {
   const t = useTranslations('map');
   const locale = useLocale();
+  const pointName = (point: RouteIssue['from'] | null) => {
+    if (!point) return point === null ? t('routeUnknownEndpoint') : '?';
+    const name = placeLabel(point, locale);
+    return point.code && !name.includes(point.code) ? name + ' (' + point.code + ')' : name;
+  };
   return (
     <ul className={action ? 'divide-y divide-current/10' : 'space-y-1'}>
       {issues.map((issue, index) => {
@@ -20,16 +25,30 @@ export function RouteIssueList({ issues, action }: IssueListProps) {
           day,
           fromDay: fromDay ?? day,
           title: title || '',
-          from: from ? placeLabel(from, locale) : '?',
-          to: to ? placeLabel(to, locale) : '?',
+          from: pointName(from),
+          to: pointName(to),
         });
+        const route =
+          kind === 'conflict' && (from || to) ? pointName(from) + ' → ' + pointName(to) : '';
+        const detail = [
+          issue.alternativeFrom !== undefined &&
+            t('routeConflictFrom', { place: pointName(issue.alternativeFrom) }),
+          issue.alternativeTo !== undefined &&
+            t('routeConflictTo', { place: pointName(issue.alternativeTo) }),
+        ]
+          .filter(Boolean)
+          .join(' ');
         return (
           <li
             key={issue.fingerprint ?? index}
             className={action ? 'flex flex-wrap items-center gap-x-2 py-1' : undefined}
           >
-            <span className="min-w-0 flex-1 basis-36">{message}</span>
-            {action?.(issue, message)}
+            <span className="min-w-0 flex-1 basis-36">
+              {message}
+              {route && <strong className="block font-medium">{route}</strong>}
+              {detail && <span className="block">{detail}</span>}
+            </span>
+            {action?.(issue, [message, route, detail].filter(Boolean).join(' '))}
           </li>
         );
       })}

@@ -24,13 +24,17 @@ export type RouteLeg = {
   to: RoutePoint;
 };
 export type RouteStay = { day: number; point: RoutePoint };
+type IssuePoint = Pick<PlaceRef, 'name' | 'names'> & { code?: string };
 export type RouteIssue = {
   kind: 'area' | 'arrival' | 'missing' | 'endpoints' | 'multiple' | 'offset' | 'conflict';
   day: number;
   fromDay?: number;
   title?: string;
-  from?: Pick<PlaceRef, 'name' | 'names'>;
-  to?: Pick<PlaceRef, 'name' | 'names'>;
+  from?: IssuePoint;
+  to?: IssuePoint;
+  /** Missing keys agree. Null means a ticket endpoint could not be identified. */
+  alternativeFrom?: IssuePoint | null;
+  alternativeTo?: IssuePoint | null;
   /** Only the member map supplies personal dismissal controls. */
   fingerprint?: string;
   ignored?: boolean;

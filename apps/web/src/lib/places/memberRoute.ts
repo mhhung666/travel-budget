@@ -57,7 +57,11 @@ export async function readMemberRoute(
         tripId,
         ids.get(issue.day),
         ids.get(issue.fromDay ?? issue.day),
-        issue,
+        // Additional conflict labels are display-only. The same activity and
+        // revision must still respect a member's earlier dismissal.
+        issue.kind === 'conflict'
+          ? { kind: issue.kind, day: issue.day, title: issue.title }
+          : issue,
         sources,
       ];
       const key = createHash('sha256').update(JSON.stringify(evidence)).digest('hex');

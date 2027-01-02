@@ -2729,8 +2729,11 @@
       "endpoints": "Day {day} · Add both endpoints for {title} ({from} → {to}).",
       "multiple": "Day {day} · Split {title} into one activity per leg.",
       "offset": "Day {day} · {title} ends at an earlier clock time. Confirm the arrival date.",
-      "conflict": "Day {day} · Check the locations and ticket for {title}. The endpoints disagree."
+      "conflict": "Day {day} · {title} is off the map because its endpoints disagree. Check the locations and ticket."
     },
+    "routeConflictFrom": "Another departure is listed as “{place}”.",
+    "routeConflictTo": "Another destination is listed as “{place}”.",
+    "routeUnknownEndpoint": "Unrecognized ticket location",
     "routeTransferHint": "Dotted lines show transfers without a travel record. They do not count as legs.",
     "routeTransfer": "Transfer not recorded · {from} → {to}",
     "routeHelp": "Curves show flights, straight lines show ground travel and squares mark stays. Select an arrow or a list entry for details.",
