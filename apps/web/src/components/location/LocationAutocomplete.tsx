@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { MapPin, Loader2, ChevronsUpDown, Check, Search, X } from 'lucide-react';
 
 import { searchLocations } from '@/actions/placeSearch.actions';
-import { locationName, placeLabel } from '@/lib/places/labels';
+import { locationCountry, locationName, placeLabel } from '@/lib/places/labels';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,12 +22,11 @@ function PlaceName({ place, locale }: { place: Location; locale: string }) {
   const known = place.place?.city;
   const city = known?.names?.[locale] || known?.name || place.picker?.city;
   const admin = place.place?.admin1;
-  const region = admin ? placeLabel(admin, locale) : place.picker?.region;
-  const area = [
-    ...new Set(
-      [city, region, place.country || place.place?.countryCode].filter((x) => x && x !== name)
-    ),
-  ].join(' · ');
+  const code = locationCountry(place);
+  const corrected = code && place.country_code && code !== place.country_code.toUpperCase();
+  const region = admin ? placeLabel(admin, locale) : corrected ? undefined : place.picker?.region;
+  const country = corrected ? code : place.country || code;
+  const area = [...new Set([city, region, country].filter((x) => x && x !== name))].join(' · ');
   return (
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 [overflow-wrap:anywhere]">
       <span className="font-medium">{name}</span>

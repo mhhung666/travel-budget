@@ -52,6 +52,120 @@ function visits(
 }
 const bangkok = spot('曼谷', 13.71, 100.5, 'TH');
 const airport = spot('素万那普国际机场', 13.69, 100.75, 'TH');
+it('groups the airport hotel under Hong Kong on a planned trip, independently of an HKG flight', () => {
+  const raw: Location = {
+    name: '富豪機場酒店',
+    display_name: '富豪機場酒店, 暢達路, 赤鱲角, 離島區, 香港, 中國',
+    lat: 22.3193,
+    lon: 113.934,
+    country_code: 'CN',
+    picker: { kind: 'hotel', category: 'tourism', city: '赤鱲角', osm: 'way:720' },
+  };
+  const old = {
+    ...raw,
+    place: {
+      ...spot('香港', 22.32, 114.17, 'HK').place!,
+      id: 'osm:way:720',
+      type: 'poi' as const,
+      level: 'poi' as const,
+      name: raw.name,
+      names: {},
+      lat: raw.lat,
+      lon: raw.lon,
+      countryCode: 'CN',
+      parentId: 'country:CN',
+    },
+  };
+  const hotel = locationForViewer(old, true)!;
+  const legacy = locationForViewer(
+    { ...raw, picker: undefined, name: '赤鱲角', names: { en: 'Regal Airport Hotel' } },
+    true
+  )!;
+  expect(hotel.place).toMatchObject({
+    id: 'hk:regal-airport-hotel',
+    countryCode: 'HK',
+    type: 'poi',
+    city: { name: '香港' },
+    lat: raw.lat,
+    lon: raw.lon,
+  });
+  expect(legacy.place?.id).toBe(hotel.place?.id);
+  expect(
+    locationForViewer(
+      {
+        ...old,
+        picker: undefined,
+        name: '赤鱲角',
+        display_name: '富豪機場酒店 Regal Airport Hotel, 赤鱲角, 香港, 中國',
+        place: { ...old.place, id: 'saved:manual' },
+      },
+      true
+    )?.place
+  ).toMatchObject({
+    id: 'saved:manual',
+    type: 'poi',
+    countryCode: 'HK',
+    city: { name: '香港' },
+  });
+  expect(
+    locationForViewer({ ...old, place: { ...old.place, id: 'geo:old' } }, true)?.place
+  ).toEqual(hotel.place);
+  expect(locationForViewer(old)).toMatchObject({ country_code: 'CN', name: raw.name });
+  expect(old.place.countryCode).toBe('CN');
+  const trips = [trip('a', legacy, '2030-02-01')];
+  const data = [
+    visits(hotel, [1], 'a', 'activity'),
+    visits(spot('HKG', 22.312, 113.915, 'HK'), [1], 'a', 'activity'),
+  ];
+  const model = footprints(trips, data, opts);
+  expect(model.plans).toMatchObject({
+    cities: 0,
+    days: 0,
+    stays: 0,
+    places: [{ countryCode: 'HK', name: '香港', tripIds: ['a'] }],
+  });
+  expect(model.countries).toMatchObject([{ code: 'HK', planned: true }]);
+  expect(footprints(trips, data, { ...opts, region: 'CN' }).plans.trips).toEqual([]);
+  expect(
+    footprints(trips, data, { ...opts, search: '富豪机场酒店', filter: 'sights' }).plans.places
+  ).toMatchObject([{ name: '富豪機場酒店', countryCode: 'HK', records: [{}, {}] }]);
+});
+
+it('uses a verified Hong Kong parent on the reclaimed island without treating nearby venues as the airport', () => {
+  const raw: Location = {
+    name: 'Harbour café',
+    lat: 22.312,
+    lon: 113.932,
+    country_code: 'CN',
+    display_name: 'Harbour café, Chek Lap Kok, Hong Kong, China',
+    picker: { kind: 'cafe', osm: 'node:209', region: '香港特別行政區' },
+  };
+  expect(resolveLocation(raw)?.place).toMatchObject({
+    countryCode: 'HK',
+    id: 'osm:node:209',
+    type: 'poi',
+    city: { name: '香港' },
+  });
+  const pending = locationForViewer({ ...raw, picker: undefined, name: '另存' }, true)!;
+  expect(pending.reviewInfo?.countryCode).toBe('HK');
+  expect(pending.reviewInfo?.choices[0].countryCode).toBe('HK');
+  expect(
+    resolveLocation({
+      ...raw,
+      name: '香港機場咖啡',
+      display_name: '香港機場咖啡',
+      picker: { kind: 'cafe', osm: 'node:9' },
+    })?.place?.countryCode
+  ).toBe('CN');
+  expect(
+    resolveLocation({ ...raw, lat: 22.55, lon: 114.06, name: '富豪機場酒店' })?.place?.countryCode
+  ).not.toBe('HK');
+  expect(resolveLocation({ ...raw, country_code: 'JP' })?.place?.countryCode).not.toBe('HK');
+  expect(
+    resolveLocation({ ...raw, picker: { ...raw.picker!, regionCode: 'CN-GD' } })?.placeReview
+  ).toBe('conflict');
+});
+
 it('combines verified Shuangliu airport aliases without losing separate returns or inventing city stays', () => {
   const arrival = spot('成都双流国际机场', 30.58, 103.9483, 'CN');
   const old = locationForViewer(

@@ -264,6 +264,22 @@ export const landmarks = [
     ['桃園國際機場', '桃园国际机场', '桃園機場', '桃园机场', 'Taoyuan International Airport', 'TPE']
   ),
   entry(
+    'hk:regal-airport-hotel',
+    'HK',
+    'poi',
+    [113.925, 22.312, 113.944, 22.327],
+    ['富豪機場酒店', '富豪机场酒店', 'Regal Airport Hotel', 'リーガル エアポート ホテル'],
+    [
+      '香港富豪機場酒店',
+      '香港富豪机场酒店',
+      'Regal Airport Hotel Hong Kong',
+      'Hong Kong Regal Airport Hotel',
+      '富豪機場酒店 Regal Airport Hotel',
+      'Regal Airport Hotel 富豪機場酒店',
+    ],
+    'ne:1159151629'
+  ),
+  entry(
     'iata:HKG',
     'HK',
     'airport',

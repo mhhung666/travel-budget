@@ -12,7 +12,7 @@ import type {
   PlaceReviewInfo,
   PlaceType,
 } from '../../types/common/location.ts';
-import { bangkok, closeToCity, taoyuan } from './cityAreas.ts';
+import { bangkok, cityForArea, closeToCity, taoyuan } from './cityAreas.ts';
 import { pickerFields } from './labels.ts';
 import { dayAreas, landmarks } from './landmarks.ts';
 import { regionAt, regionIndex } from './regions.ts';
@@ -346,6 +346,23 @@ function regionMatches(candidate: Candidate, region?: string) {
   );
 }
 
+const onAirportIsland = byId.get('iata:HKG')!.accepts;
+const hongKong = byId.get(cityForArea.get('country:HK')!)!;
+// Simplified coastlines omit parts of Chek Lap Kok. Only recover the parent
+// from an exact administrative component inside the airport's bounds. Keep
+// the identity of the actual hotel, shop or terminal at the original pin.
+function pickRegion(point: Location) {
+  const region = regionAt(point.lat, point.lon)?.code;
+  if (region || !onAirportIsland(point)) return region;
+  const { picker } = point;
+  const parents = [picker?.region, picker?.city, ...addressParts(point).slice(1)];
+  if (
+    picker?.regionCode === 'CN-HK' ||
+    parents.some((p) => p && regional.get(normalize(p))?.includes(hongKong))
+  )
+    return 'HK';
+}
+
 export function placeMetadata(point: Location): Resolution {
   if (
     !Number.isFinite(point.lat) ||
@@ -371,7 +388,7 @@ export function placeMetadata(point: Location): Resolution {
         Object.values(picker).some((s) => s != null && typeof s !== 'string')))
   )
     return review('invalid');
-  const located = regionAt(point.lat, point.lon);
+  const region = pickRegion(point);
   const provided = typeof point.country_code === 'string' ? point.country_code.toUpperCase() : '';
   const index = indexFor(point);
   const names = terms(point, index);
@@ -381,7 +398,6 @@ export function placeMetadata(point: Location): Resolution {
   const sar = (code: string) => code === 'HK' || code === 'MO';
   const agrees = (code: string) =>
     !provided || provided === code || (provided === 'CN' && sar(code));
-  const region = located?.code;
   if (region && !agrees(region.slice(0, 2))) return review('conflict');
   if (
     picker?.regionCode &&
@@ -559,6 +575,21 @@ export function storedPlaceMetadata(point: Location): Resolution {
     // Only recheck those automatic results. A manual choice clears both markers.
     if ('placeBackfill' in point && point.placeBackfill && !('placeReconciliation' in point))
       return placeMetadata(point);
+    // Early confirmations on the island could only offer CN as a parent.
+    // Correct that specific error without replacing an unrelated manual pick.
+    if (saved.countryCode === 'CN' && onAirportIsland(point)) {
+      const next = placeMetadata(point).place;
+      if (
+        saved.id.startsWith('saved:') &&
+        saved.level === 'poi' &&
+        (next?.countryCode === 'HK' ||
+          (!point.picker &&
+            (!point.country_code || /^(CN|HK)$/i.test(point.country_code)) &&
+            pickRegion(point) === 'HK'))
+      )
+        return make(point, saved, saved.type, 'HK', undefined, hongKong);
+      if (next?.countryCode === 'HK' && next.type === saved.type) return { place: next };
+    }
     // Legacy addresses generated different geo IDs for different entrances.
     // Only promote automatic picks of the same type and country, never a
     // manually confirmed point or a venue with an area's name.
@@ -619,7 +650,7 @@ export function unchangedPick(point?: Location | null, previous?: Location | nul
 export function placeReviewInfo(point: Location, reason: PlaceReview): PlaceReviewInfo {
   const info: PlaceReviewInfo = { fingerprint: fingerprint(point), choices: [] };
   if (reason === 'invalid') return info;
-  const region = regionAt(point.lat, point.lon)?.code;
+  const region = pickRegion(point);
   const index = indexFor(point);
   const labels = terms(point, index);
   const candidates = [...matches(labels, index)];
