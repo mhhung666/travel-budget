@@ -30,6 +30,74 @@ export function legPaths(leg: RouteLeg): Coord[][] {
 export type DrawnLeg = { leg: RouteLeg; paths: Coord[][]; transfer?: Coord[] };
 type XY = { x: number; y: number };
 
+// Airports used for a connection have no overnight pin. Give their labels
+// a slot before the arrows, which can move along their own paths.
+export function transferAirports(segments: DrawnLeg[]) {
+  const ports = new Set<string>();
+  for (const [i, { leg }] of segments.entries()) {
+    const previous = segments[i - 1]?.leg;
+    if (!previous || (leg.transferFrom !== previous.id && previous.to.id !== leg.from.id)) continue;
+    for (const p of [previous.to, leg.from]) if (p.type === 'airport') ports.add(p.id);
+  }
+  return ports;
+}
+
+export function nodeLabel(
+  p: XY,
+  texts: string[],
+  taken: AtlasBox[],
+  width: number,
+  height: number,
+  connection = false
+) {
+  if (p.x < 0 || p.y < 0 || p.x > width || p.y > height) return;
+  for (const text of texts) {
+    const w = Math.min(
+      128,
+      Array.from(text).reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 12 : 7), 14)
+    );
+    const side = w / 2 + 13;
+    for (const [dx, dy] of [
+      [0, -21],
+      [0, 21],
+      [side, 0],
+      [-side, 0],
+      [w / 2, -21],
+      [-w / 2, -21],
+      [w / 2, 21],
+      [-w / 2, 21],
+      // Adjacent transfer stations can be only a few pixels apart at
+      // whole-trip zoom. Place the name just outside that cluster.
+      ...(connection
+        ? [
+            [side + 12, 0],
+            [-side - 12, 0],
+            [0, 29],
+            [0, -29],
+            [w / 2, 29],
+            [-w / 2, 29],
+            [w / 2, -29],
+            [-w / 2, -29],
+            [0, 38],
+            [0, -38],
+          ]
+        : []),
+    ]) {
+      const box = { x: p.x + dx, y: p.y + dy, w, h: 20 };
+      if (
+        box.x < w / 2 + 3 ||
+        box.y < 12 ||
+        box.x > width - w / 2 - 3 ||
+        box.y > height - 12 ||
+        taken.some((b) => overlap(b, box))
+      )
+        continue;
+      taken.push(box);
+      return { text, w, dx, dy };
+    }
+  }
+}
+
 // Find an unobstructed point along the path. In a tight cluster move
 // the arrow off the line with a leader, keeping its tangent and target.
 export function arrowLayout(

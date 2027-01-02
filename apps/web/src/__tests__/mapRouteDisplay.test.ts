@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { arrowLayout, legPaths } from '@/components/map/routeGeometry';
+import { arrowLayout, legPaths, nodeLabel, transferAirports } from '@/components/map/routeGeometry';
 import {
   filterRoute,
   routePointName,
@@ -107,6 +107,57 @@ it('retains a directed target even on crowded, opposing short journeys', () => {
   expect(overlap(a, taken[0])).toBe(false);
   expect(a.origin.x).toBe(160);
 });
+it('reserves an on-screen transfer label without hiding the selectable direction of a short ride', () => {
+  const hk = point('iata:HKG', 22.31, 113.92, 'HK');
+  const flight = { ...leg, to: hk };
+  const ride = {
+    ...leg,
+    id: '1-1',
+    transferFrom: flight.id,
+    mode: 'ground_transport' as const,
+    from: point('West Kowloon', 22.3, 114.16, 'HK'),
+    to: point('Shenzhen', 22.61, 114.02, 'CN'),
+  };
+  const draw = (leg: RouteLeg) => ({ leg, paths: legPaths(leg) });
+  expect([...transferAirports([draw(flight), draw(ride)])]).toEqual([hk.id]);
+  expect(transferAirports([draw(ride)]).size).toBe(0);
+  const taken = [
+    { x: 18, y: 90, w: 14, h: 14 },
+    { x: 29, y: 91, w: 14, h: 14 },
+  ];
+  const label = nodeLabel(taken[0], ['香港 (HKG)', 'HKG'], taken, 320, 280);
+  expect(label?.text).toBe('香港 (HKG)');
+  const arrow = arrowLayout(
+    [
+      [
+        [29, 91],
+        [31, 89],
+      ],
+    ],
+    ([x, y]) => ({ x, y }),
+    taken,
+    320,
+    280
+  )!;
+  expect(overlap(taken[2], arrow)).toBe(false);
+  expect(nodeLabel({ x: -1, y: 85 }, ['HKG'], taken, 320, 280)).toBeUndefined();
+});
+
+it('keeps a readable airport label beside the West Kowloon, Shenzhen, Zhuhai and Macau cluster', () => {
+  const taken = [
+    [138, 179],
+    [147, 179],
+    [142, 166],
+    [122, 182],
+    [124, 184],
+  ].map(([x, y]) => ({ x, y, w: 14, h: 14 }));
+  const slot = nodeLabel(taken[0], ['香港 (HKG)', 'HKG'], taken, 365, 303, true);
+  expect(slot?.text).toBe('香港 (HKG)');
+  const shenzhen = nodeLabel(taken[2], ['深圳北站'], taken, 365, 303, true);
+  expect(shenzhen?.text).toBe('深圳北站');
+  expect(overlap(taken[5], taken[6])).toBe(false);
+});
+
 it('keeps a direction arrow when only the last part of a leg is on screen', () => {
   const arrow = arrowLayout(
     [

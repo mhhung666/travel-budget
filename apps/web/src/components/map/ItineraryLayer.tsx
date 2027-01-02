@@ -4,9 +4,10 @@ import { divIcon } from 'leaflet';
 import { Marker, Polyline, useMap } from 'react-leaflet';
 import { useLocale, useTranslations } from 'next-intl';
 import type { RoutePoint, RouteStay } from '@/lib/places/routeTypes';
-import { controlBoxes, overlap } from './atlasBoxes';
+import { controlBoxes } from './atlasBoxes';
+import { placeLabel } from '@/lib/places/labels';
 import { routePointName, routeTimingLabel, serviceName } from './routeDisplay';
-import { arrowLayout, position, type DrawnLeg } from './routeGeometry';
+import { arrowLayout, nodeLabel, position, transferAirports, type DrawnLeg } from './routeGeometry';
 
 const ReferenceLayer = lazy(() => import('./ReferenceLayer'));
 
@@ -79,6 +80,35 @@ export default function ItineraryLayer({
   };
   const taken = controlBoxes(w, h);
   for (const { point } of nodes.values()) taken.push({ ...project(position(point)), w: 14, h: 14 });
+  const labels = new Set<string>();
+  const connections = transferAirports(segments);
+  const reserved = new Map<string, ReturnType<typeof nodeLabel>>();
+  for (const { point } of nodes.values()) {
+    if (!connections.has(point.id) || !point.id.startsWith('iata:')) continue;
+    const code = point.id.slice(5);
+    const short = placeLabel(point, locale).replace(
+      /(?:國際機場|国际机场|国際空港|(?: International)? Airport)$/iu,
+      ''
+    );
+    const text = short && short !== code && short.length <= 10 ? short + ' (' + code + ')' : code;
+    const slot = nodeLabel(project(position(point)), [text, code], taken, w, h, true);
+    if (slot) {
+      reserved.set(point.id, slot);
+      if (slot.text !== code) labels.add(short);
+    }
+  }
+  for (const { leg, transfer } of segments) {
+    if (!transfer || reserved.has(leg.to.id) || !leg.to.id.startsWith('station:')) continue;
+    const slot = nodeLabel(
+      project(position(leg.to)),
+      [routePointName(leg.to, locale)],
+      taken,
+      w,
+      h,
+      true
+    );
+    if (slot) reserved.set(leg.to.id, slot);
+  }
   const directions = ordered.map(({ leg, paths }) => {
     const arrow = arrowLayout(paths, project, taken, w, h);
     if (!arrow) return null;
@@ -127,39 +157,20 @@ export default function ItineraryLayer({
       </Fragment>
     );
   });
-  const labels = new Set<string>();
   const markers = [...nodes.values()].map(({ point, stay, endpoint }) => {
     const p = project(position(point));
     const name = routePointName(point, locale);
     const text = point.id.startsWith('iata:') ? point.id.slice(5) : name;
     const html = document.createElement('span');
-    const width = Math.min(
-      128,
-      Array.from(text).reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 12 : 7), 14)
-    );
-    for (const [dx, dy] of [
-      [0, -20],
-      [0, 20],
-      [width / 2 + 13, 0],
-      [-width / 2 - 13, 0],
-    ]) {
-      const box = { x: p.x + dx, y: p.y + dy, w: width, h: 20 };
-      if (
-        box.x < width / 2 + 3 ||
-        box.y < 12 ||
-        box.x > w - width / 2 - 3 ||
-        box.y > h - 12 ||
-        taken.some((b) => overlap(b, box))
-      )
-        continue;
+    const slot = reserved.get(point.id) ?? nodeLabel(p, [text], taken, w, h);
+    if (slot) {
+      const { dx, dy } = slot;
       const label = document.createElement('span');
-      label.textContent = text;
-      label.style.width = width + 'px';
+      label.textContent = slot.text;
+      label.style.width = slot.w + 'px';
       label.style.transform = 'translate(calc(-50% + ' + dx + 'px),calc(-50% + ' + dy + 'px))';
       html.append(label);
-      taken.push(box);
-      labels.add(text);
-      break;
+      labels.add(slot.text);
     }
     const icon = divIcon({
       className: 'atlas-route-node' + (stay ? ' is-stay' : '') + (endpoint ? ' is-endpoint' : ''),

@@ -363,14 +363,15 @@ function regionMatches(candidate: Candidate, region?: string) {
   );
 }
 
-const onAirportIsland = byId.get('iata:HKG')!.accepts;
+const nearHongKongTerminal = (p: Location) =>
+  byId.get('iata:HKG')!.accepts(p) || byId.get('station:HK:hongkongwestkowloon')!.accepts(p);
 const hongKong = byId.get(cityForArea.get('country:HK')!)!;
-// Simplified coastlines omit parts of Chek Lap Kok. Only recover the parent
-// from an exact administrative component inside the airport's bounds. Keep
+// Simplified coastlines omit parts of Chek Lap Kok and West Kowloon. Only
+// recover the parent from an exact component inside the terminal bounds. Keep
 // the identity of the actual hotel, shop or terminal at the original pin.
 function pickRegion(point: Location) {
   const region = regionAt(point.lat, point.lon)?.code;
-  if (region || !onAirportIsland(point)) return region;
+  if (region || !nearHongKongTerminal(point)) return region;
   const { picker } = point;
   const parents = [picker?.region, picker?.city, ...addressParts(point).slice(1)];
   if (
@@ -432,6 +433,9 @@ export function placeMetadata(point: Location): Resolution {
       agrees(c.region.slice(0, 2)) &&
       regionMatches(c, region) &&
       c.accepts(point) &&
+      (!c.id.startsWith('station:') ||
+        !picker ||
+        ['poi', 'station', 'train_station', 'railway_station'].includes(picker.kind)) &&
       // A single typed catalogue entity plus administrative/spatial evidence.
       (region ||
         c.region === provided ||
@@ -593,9 +597,9 @@ export function storedPlaceMetadata(point: Location): Resolution {
     // Only recheck those automatic results. A manual choice clears both markers.
     if ('placeBackfill' in point && point.placeBackfill && !('placeReconciliation' in point))
       return placeMetadata(point);
-    // Early confirmations on the island could only offer CN as a parent.
+    // Early confirmations around these terminals could only offer CN as a parent.
     // Correct that specific error without replacing an unrelated manual pick.
-    if (saved.countryCode === 'CN' && onAirportIsland(point)) {
+    if (saved.countryCode === 'CN' && nearHongKongTerminal(point)) {
       const next = placeMetadata(point).place;
       if (
         saved.id.startsWith('saved:') &&
@@ -606,11 +610,16 @@ export function storedPlaceMetadata(point: Location): Resolution {
             pickRegion(point) === 'HK'))
       )
         return make(point, saved, saved.type, 'HK', undefined, hongKong);
-      if (next?.countryCode === 'HK' && next.type === saved.type) return { place: next };
+      if (
+        next?.countryCode === 'HK' &&
+        (next.type === saved.type ||
+          (saved.id.startsWith('geo:') && saved.type === 'poi' && next.type === 'airport'))
+      )
+        return { place: next };
     }
     // Legacy addresses generated different geo IDs for different entrances.
-    // Only promote automatic picks of the same type and country, never a
-    // manually confirmed point or a venue with an area's name.
+    // Promote only verified automatic matches. Some named terminals were
+    // previously generic POIs. Keep explicit manual identities.
     if (
       saved.id.startsWith('geo:') &&
       ['airport', 'poi', 'town', 'district', 'water'].includes(saved.type)
@@ -621,7 +630,9 @@ export function storedPlaceMetadata(point: Location): Resolution {
         next &&
         (next.type === saved.type || (saved.type === 'poi' && next.type === 'airport')) &&
         next.countryCode === saved.countryCode &&
-        (next.id.startsWith('iata:') || dayAreas.some((area) => area.id === next.id))
+        (next.id.startsWith('iata:') ||
+          next.id.startsWith('station:') ||
+          dayAreas.some((area) => area.id === next.id))
       )
         return updated;
     }

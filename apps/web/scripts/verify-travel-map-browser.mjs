@@ -921,13 +921,22 @@ async function verifyTripCardPlaces({ db, page, origin, pass }) {
   pass('The selected year and individual planned trip reconcile with the two status totals');
 }
 
-// Transport-only trips have no day or activity pins. The overview must not
-// count transfers as visits, while the route must include every intermediate stop.
+// No overnight pins. Exercise both explicit picks and text-only transfers
+// without using a city stay as evidence for an intermediate stop.
 async function verifyActivityRoutes({ db, page, origin, pass }) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
   const { members } = await db.collection('trips').findOne({ name: '華南之旅' });
   const fly = (title, time, endTime) => ({ type: 'flight', title, time, endTime, endDayOffset: 0 });
+  const terminal = (name, lat, lon, country_code, kind, city, id) => ({
+    name,
+    lat,
+    lon,
+    country_code,
+    display_name: name + ', ' + city,
+    picker: { osm: 'way:' + id, kind, category: kind === 'station' ? 'railway' : 'aeroway', city },
+  });
+  const tpe = terminal('桃園機場', 25.078, 121.233, 'TW', 'aerodrome', '桃園市', 801);
   const ride = (title, locationName, time, endTime) => ({
     type: 'ground_transport',
     title,
@@ -941,8 +950,40 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
       '陽朔交通',
       [
         [
-          fly('CX101 TPE → HKG', '11:15', '13:10'),
-          ride('G6524', '香港西九龍站 → 深圳北站', '14:00', '15:30'),
+          {
+            ...fly('CX101 TPE → HKG', '11:15', '13:10'),
+            fromLocation: tpe,
+            location: terminal(
+              '香港机场 1号航站楼',
+              22.312,
+              113.935,
+              'CN',
+              'terminal',
+              '香港',
+              802
+            ),
+            ticketDetails: {
+              kind: 'flight',
+              fields: { from: 'TPE', to: 'HKG', flightNumber: 'CX101' },
+            },
+          },
+          {
+            ...ride('G6524', '香港 → 深圳', '14:00', '15:30'),
+            fromLocation: terminal(
+              '香港西九龙站',
+              22.304,
+              114.165,
+              'CN',
+              'station',
+              '油尖旺區',
+              803
+            ),
+            location: terminal('深圳北站', 22.6135, 114.025, 'CN', 'station', '龙华区', 804),
+            ticketDetails: {
+              kind: 'rail',
+              fields: { fromStation: '西九龍', toStation: '深圳北', trainNumber: 'G6524' },
+            },
+          },
           ride('客運', '台中 → 桃園機場', '06:00', '08:30'),
         ],
         [{ ...ride('G321', '深圳北 → 陽朔站', '23:10', '01:10'), endDayOffset: 1 }],
@@ -976,6 +1017,16 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
         [
           {
             ...fly('臺北 → 大阪', '09:30', '13:00'),
+            fromLocation: tpe,
+            location: terminal(
+              '関西国際空港 第2ターミナル',
+              34.436,
+              135.228,
+              'JP',
+              'terminal',
+              '泉佐野市',
+              805
+            ),
             ticketDetails: {
               kind: 'flight',
               fields: { from: 'TPE', to: 'KIX', flightNumber: 'BR130' },
@@ -1051,6 +1102,23 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   assert.equal(await map.locator('path.atlas-transfer').count(), 1);
   for (const name of ['香港國際機場', '香港西九龍站', '深圳北站', '廣州南站', '珠海站'])
     await map.locator('.atlas-route-node[title*="' + name + '"]').waitFor();
+  const hkg = map
+    .locator('.atlas-route-node[title*="HKG"]')
+    .getByText('香港 (HKG)', { exact: true });
+  const checkConnection = async () => {
+    await hkg.waitFor();
+    await map.locator('.atlas-route-node[title*="深圳北站"]').getByText('深圳北站').waitFor();
+    const label = await hkg.boundingBox();
+    const view = await map.boundingBox();
+    assert.ok(label && label.x >= view.x && label.x + label.width <= view.x + view.width);
+    assert.ok(label.y >= view.y && label.y + label.height <= view.y + view.height);
+    assert.ok(
+      await hkg.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      'Hong Kong label must fit'
+    );
+    assert.equal(await list.getByRole('button', { name: /不需補/ }).count(), 0);
+  };
+  await checkConnection();
   const overnight = '第 2 天 · 2023-02-05 23:10 → 第 3 天 · 2023-02-06 01:10';
   await map.locator('.atlas-direction[title*="' + overnight + '"]').waitFor();
   await map.locator('.atlas-direction[title*="D128"]').tap();
@@ -1088,6 +1156,7 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   );
   await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 1920, height: 1080 });
+  await checkConnection();
   await choice.selectOption({ label: '2023 · 白馬交通' });
   await list.getByText('查看 6 段移動').waitFor();
   await map.locator('.atlas-direction[title*="BR127"]').waitFor();

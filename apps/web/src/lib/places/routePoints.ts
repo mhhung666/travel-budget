@@ -1,7 +1,7 @@
 import { airportPoint } from '../airports';
 import { haversineKm } from '../geo';
 import { regionalCities, otherCities } from './gazetteer';
-import { dayAreas, landmarks } from './landmarks';
+import { dayAreas, landmarks, railStations } from './landmarks';
 import { placeSearchKey } from './labels';
 import { namedAirport } from './airportNames';
 import { localityType, storedPlaceMetadata } from './resolve';
@@ -35,37 +35,6 @@ const stations: [string, string, number, number, string, string, string, string,
     '高鉄桃園駅',
     '桃園高鐵站',
     'THSR Taoyuan',
-  ],
-  [
-    'HK',
-    'ne:1159151629',
-    22.30361,
-    114.165,
-    '香港西九龍站',
-    '香港西九龙站',
-    'Hong Kong West Kowloon',
-    '香港西九龍駅',
-    '香港西九龍',
-    '香港西九龍高鐵站',
-    '西九龍高鐵站',
-    '高鐵香港西九龍站',
-    'West Kowloon Station',
-    'West Kowloon',
-    '西九龍站',
-    '西九龍',
-  ],
-  [
-    'CN',
-    'ne:1159151215',
-    22.61194,
-    114.02389,
-    '深圳北站',
-    '深圳北站',
-    'Shenzhen North',
-    '深圳北駅',
-    '深圳北',
-    '深圳北高鐵站',
-    '高鐵深圳北站',
   ],
   [
     'CN',
@@ -213,6 +182,12 @@ function airport(code: string): RoutePoint | undefined {
 }
 
 const directoryCities = [...regionalCities, ...otherCities];
+const railPoints = new Map<string, RoutePoint>(
+  railStations.map(({ id, name, names, lat, lon, type, region, cityId }) => [
+    id,
+    { id, name, names, lat, lon, type, cityId, countryCode: region.slice(0, 2) },
+  ])
+);
 
 // Only a unique, same-country airport city is evidence for a stay.
 function airportCity(city: string | undefined, country: string) {
@@ -235,6 +210,8 @@ export function pickedRoutePoint(point?: Location | null): RoutePoint | undefine
     const terminal = airport(id.slice(5));
     if (terminal?.countryCode === countryCode) return terminal;
   }
+  const station = railPoints.get(id);
+  if (station?.countryCode === countryCode && type === station.type) return station;
   return {
     id,
     name,
@@ -315,6 +292,8 @@ function buildDirectory() {
       ambiguous
     );
   }
+  for (const { id, aliases, routeAliases } of railStations)
+    register(terminals, railPoints.get(id)!, [...aliases, ...routeAliases]);
   for (const [countryCode, cityId, lat, lon, zh, cn, en, jp, ...aliases] of stations) {
     register(
       terminals,

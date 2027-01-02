@@ -203,8 +203,49 @@ export const dayAreas = [
   ),
 ];
 
+// Border-crossing rail stations share an identity between a geocoded pin
+// and the rail ticket. Short district names are for explicit journeys only.
+export const railStations = [
+  {
+    ...area(
+      [22.30361, 114.165],
+      'station:HK:hongkongwestkowloon',
+      'HK',
+      'poi',
+      [114.158, 22.297, 114.171, 22.31],
+      ['香港西九龍站', '香港西九龙站', 'Hong Kong West Kowloon', '香港西九龍駅'],
+      [
+        '香港西九龍高鐵站',
+        '香港西九龙高铁站',
+        '西九龍高鐵站',
+        '高鐵香港西九龍站',
+        'West Kowloon Station',
+        'Hong Kong West Kowloon Station',
+        '西九龍站',
+        '西九龙站',
+      ],
+      'ne:1159151629'
+    ),
+    routeAliases: ['香港西九龍', 'West Kowloon', '西九龍'],
+  },
+  {
+    ...area(
+      [22.61194, 114.02389],
+      'station:CN:shenzhennorth',
+      'CN-GD',
+      'poi',
+      [114.018, 22.605, 114.032, 22.62],
+      ['深圳北站', '深圳北站', 'Shenzhen North', '深圳北駅'],
+      ['深圳北高鐵站', '深圳北高铁站', '高鐵深圳北站', 'Shenzhen North Station'],
+      'ne:1159151215'
+    ),
+    routeAliases: ['深圳北'],
+  },
+];
+
 export const landmarks = [
   ...dayAreas,
+  ...railStations,
   entry(
     'iata:CTU',
     'CN-SC',

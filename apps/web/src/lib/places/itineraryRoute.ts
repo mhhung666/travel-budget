@@ -140,33 +140,36 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
     flight && ticket?.kind === 'flight' ? [ticket.fields?.from, ticket.fields?.to] : [];
   const parts = [a.locationName, a.title].filter((s): s is string => !!s).map(legParts);
   if (parts.some((p) => p.length > 2)) return { kind: 'multiple' } as const;
-  const text = parts.find((p) => p.length === 2);
+  const pairs = parts.filter((p) => p.length === 2);
   const lookup = (index: number, country?: string) => {
-    const s = pair[index],
-      t = text?.[index];
+    const s = pair[index];
     return {
       ticket: s ? find(s, flight, country) : undefined,
-      text: t ? textPoint(t, flight, find, country) : undefined,
+      text: pairs.map((p) => textPoint(p[index], flight, find, country)),
     };
   };
   let departure = lookup(0),
     arrival = lookup(1);
   if (!flight) {
-    const first = origin ?? departure.ticket ?? departure.text;
-    const last = (origin && destination) ?? arrival.ticket ?? arrival.text;
+    const first = origin ?? departure.ticket ?? departure.text.find(Boolean);
+    const last = (origin && destination) ?? arrival.ticket ?? arrival.text.find(Boolean);
     if (!first && last) departure = lookup(0, last.countryCode);
     if (!last && first) arrival = lookup(1, first.countryCode);
   }
-  const { ticket: start, text: fromText } = departure;
-  const { ticket: end, text: toText } = arrival;
+  const { ticket: start } = departure;
+  const { ticket: end } = arrival;
+  // An explicit station pair in the title can refine generic city picks.
+  // Never splice an origin and destination from two incomplete labels.
+  const complete = pairs.some((_, i) => departure.text[i] && arrival.text[i]);
+  const evidence = (text: (RoutePoint | undefined)[]) => (complete ? text : text.slice(0, 1));
   if (origin && !destination) return { kind: 'endpoints' } as const;
   // A paired pick designates both ends. A pre-existing single pin might
   // describe either terminal. Never use its position to invent a second end.
   const explicit = origin && destination;
   // For flights an airport is more precise than the city that it serves.
   // Compare every source to it, so a city between two IATA codes cannot hide a conflict.
-  function endpoint(pick?: RoutePoint, ticket?: RoutePoint, text?: RoutePoint) {
-    const values = [pick, ticket, text].filter((point): point is RoutePoint => !!point);
+  function endpoint(...candidates: (RoutePoint | undefined)[]) {
+    const values = candidates.filter((point): point is RoutePoint => !!point);
     const first = flight
       ? (values.find((point) => point.id.startsWith('iata:')) ??
         values.find((point) => point.type === 'airport') ??
@@ -178,8 +181,12 @@ export function resolveMovement(a: Movement, mode: RouteLeg['mode'], find: Looku
     const agrees = flight ? sameFlightEndpoint : sameArea;
     return { point: first, conflict: values.find((other) => !agrees(first, other)) };
   }
-  const { point: from, conflict: fromConflict } = endpoint(origin, start, fromText);
-  const { point: to, conflict: toConflict } = endpoint(explicit, end, toText);
+  const { point: from, conflict: fromConflict } = endpoint(
+    origin,
+    start,
+    ...evidence(departure.text)
+  );
+  const { point: to, conflict: toConflict } = endpoint(explicit, end, ...evidence(arrival.text));
   if (fromConflict || toConflict || (airportCodes[0] && !start) || (airportCodes[1] && !end))
     return {
       kind: 'conflict',

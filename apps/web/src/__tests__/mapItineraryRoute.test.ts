@@ -356,6 +356,99 @@ describe('activity routes', () => {
     expect(path([day(1, [ride('白馬 → 溫哥華', '09:00')])])).toEqual([]);
     expect(path([day(1, [{ type: 'flight', title: '白馬 → 名古屋' }])])).toEqual([]);
   });
+  it('joins the airport and train even with legacy mainland station picks and no day in Hong Kong', () => {
+    const west = {
+      name: '香港西九龙站',
+      display_name: '香港西九龙站, 油尖旺區, 香港, 中国',
+      country_code: 'CN',
+      lat: 22.304,
+      lon: 114.165,
+      picker: { osm: 'node:81', kind: 'station', city: '油尖旺區', category: 'railway' },
+    };
+    const north = {
+      name: '深圳北站',
+      display_name: '深圳北站, 龙华区, 深圳市, 广东省, 中国',
+      country_code: 'CN',
+      lat: 22.6135,
+      lon: 114.025,
+      picker: { osm: 'way:82', kind: 'station', city: '龙华区', category: 'railway' },
+    };
+    const old = {
+      ...west,
+      place: {
+        ...airport.place!,
+        id: 'osm:node:81',
+        type: 'poi' as const,
+        name: west.name,
+        lat: west.lat,
+        lon: west.lon,
+        countryCode: 'CN',
+      },
+    };
+    const start = resolveLocation(west, old)!;
+    const hkg = {
+      ...west,
+      name: '香港機場',
+      display_name: '香港機場, 香港, 中國',
+      picker: undefined,
+      lat: 22.312,
+      lon: 113.915,
+    };
+    expect(
+      resolveLocation(hkg, {
+        ...hkg,
+        place: { ...old.place, id: 'geo:old', lat: hkg.lat, lon: hkg.lon },
+      })?.place
+    ).toMatchObject({ id: 'iata:HKG', type: 'airport', countryCode: 'HK' });
+    expect(start.place).toMatchObject({ countryCode: 'HK', city: { name: '香港' }, lat: west.lat });
+    expect(resolveLocation(north)?.place?.city?.name).toBe('深圳市');
+    const train = {
+      ...rail('西九龍', '深圳北', '11:30', 'G6524'),
+      fromLocation: old,
+      location: north,
+    };
+    const legs = [flight('TPE', 'HKG', '07:00'), train, rail('深圳北站', '陽朔站', '14:00')];
+    const result = itineraryRoute([day(1, legs)]);
+    expect(result.stays).toEqual([]);
+    expect(result.issues).toEqual([]);
+    expect(result.legs).toHaveLength(3);
+    expect(result.legs[1]).toMatchObject({
+      transferFrom: result.legs[0].id,
+      from: { name: '香港西九龍站', countryCode: 'HK' },
+      to: { name: '深圳北站', countryCode: 'CN' },
+    });
+    expect(result.legs[1].to).toEqual(result.legs[2].from);
+    const connected = itineraryRoute([day(1, [...legs, ride('香港機場 → 西九龍站', '09:30')])]);
+    expect(connected.issues).toEqual([]);
+    expect(connected.legs[1].to).toEqual(connected.legs[2].from);
+    expect(connected.legs.some((l) => l.transferFrom)).toBe(false);
+    expect(resolveLocation({ ...west, picker: { ...west.picker, kind: 'cafe' } })?.place?.id).toBe(
+      'osm:node:81'
+    );
+    expect(resolveLocation({ ...west, lat: 22.55, lon: 114.06 })?.place?.countryCode).toBe('CN');
+  });
+
+  it('retains explicit station names in the title alongside a generic city pair and checks incompatible sources', () => {
+    const train = { ...ride('香港 → 深圳', '11:30'), title: 'G6524 香港西九龍站 → 深圳北站' };
+    const result = itineraryRoute([day(1, [flight('TPE', 'HKG', '07:00'), train])]);
+    expect(result.issues).toEqual([]);
+    expect(result.legs[1]).toMatchObject({
+      transferFrom: result.legs[0].id,
+      from: { name: '香港西九龍站' },
+      to: { name: '深圳北站' },
+    });
+    const partial = { ...train, locationName: '出發地 → 深圳北' };
+    expect(itineraryRoute([day(1, [partial])]).legs[0].from.name).toBe('香港西九龍站');
+    const different = { ...train, locationName: '廣州南 → 深圳北' };
+    expect(itineraryRoute([day(1, [different])]).issues[0].kind).toBe('conflict');
+    const unknown = { ...partial, title: '香港西九龍站 → 未知終點' };
+    expect(itineraryRoute([day(1, [unknown])]).legs).toEqual([]);
+    const disputed = { ...flight('TPE', 'KIX', '11:10', 'TPE → ITM'), locationName: '台北 → 大阪' };
+    expect(itineraryRoute([day(1, [disputed])]).issues).toMatchObject([
+      { kind: 'conflict', to: { code: 'KIX' }, alternativeTo: { code: 'ITM' } },
+    ]);
+  });
+
   it('keeps the cross-border train and distinguishes an unrecorded Hong Kong interchange', () => {
     const plane = { ...flight('TPE', 'HKG', '07:30', 'CX489'), endTime: '09:05' };
     const train = {
