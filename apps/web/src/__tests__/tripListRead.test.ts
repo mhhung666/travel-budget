@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   trips: vi.fn(),
   find: vi.fn(),
   probe: vi.fn(),
+  days: vi.fn(),
   expenses: vi.fn(),
   payments: vi.fn(),
 }));
@@ -36,7 +37,10 @@ beforeEach(() => {
   vi.resetAllMocks();
   Object.defineProperty(mongoose.connection, 'db', {
     configurable: true,
-    value: { collection: () => ({ findOne: h.probe }) },
+    value: {
+      collection: (name: string) =>
+        name === 'itinerarydays' ? { find: h.days } : { findOne: h.probe },
+    },
   });
   h.find.mockReturnValue({ sort: () => ({ lean: h.trips }) });
   h.probe.mockResolvedValue(null);
@@ -86,6 +90,80 @@ it('keeps mobile load-more validation constant and preserves each trip unit', as
   }
   expect(h.probe).toHaveBeenCalledTimes(4);
   expect(h.expenses).toHaveBeenCalledTimes(2);
+  expect(h.days).not.toHaveBeenCalled();
+});
+it('batches only missing Web destinations and returns the first usable day area without coordinates', async () => {
+  const south = fixture(1),
+    empty = fixture(2);
+  const japan = {
+    ...fixture(3),
+    destinationLocation: {
+      name: '日本',
+      display_name: '日本',
+      lat: 36,
+      lon: 138,
+      country_code: 'JP',
+    },
+  };
+  h.trips.mockResolvedValue([south, empty, japan]);
+  const area = {
+    name: '臺南市',
+    display_name: '臺南市, 臺灣',
+    names: { zh: '臺南市', en: 'Tainan' },
+    lat: 22.99,
+    lon: 120.2,
+    country_code: 'TW',
+    picker: { osm: 'relation:123', kind: 'city' },
+  };
+  const airport = {
+    name: '桃園國際機場',
+    display_name: '桃園國際機場',
+    lat: 25.078,
+    lon: 121.233,
+    country_code: 'TW',
+  };
+  const sort = vi.fn(() => [
+    { trip: south._id, dayNumber: 1, location: airport },
+    { trip: south._id, dayNumber: 2, location: area },
+    { trip: south._id, dayNumber: 3, location: { ...area, name: '高雄市', names: {} } },
+    { trip: empty._id, dayNumber: 1, location: { ...area, lat: 99 } },
+    { trip: empty._id, dayNumber: 2, location: airport },
+  ]);
+  h.days.mockReturnValue({ sort });
+  const rows = await withLedgerV2(() =>
+    readMemberTrips(viewer.toString(), { includeItineraryArea: true })
+  );
+  expect(h.days).toHaveBeenCalledOnce();
+  expect(h.days).toHaveBeenCalledWith(
+    expect.objectContaining({ trip: { $in: [empty._id, south._id] } }),
+    { projection: { _id: 0, trip: 1, dayNumber: 1, location: 1 } }
+  );
+  expect(sort).toHaveBeenCalledWith({ trip: 1, dayNumber: 1 });
+  expect(rows[0].destination_location?.name).toBe('日本');
+  expect(rows[0].itinerary_area).toBeUndefined();
+  expect(rows[1].itinerary_area).toBeUndefined();
+  expect(rows[2].destination_location).toBeNull();
+  expect(rows[2].itinerary_area).toEqual({
+    name: '臺南市',
+    names: expect.objectContaining(area.names),
+    day_number: 2,
+  });
+});
+it('skips the day read when every Web trip has a destination', async () => {
+  h.trips.mockResolvedValue([
+    {
+      ...fixture(1),
+      destinationLocation: {
+        name: '日本',
+        display_name: '日本',
+        lat: 36,
+        lon: 138,
+        country_code: 'JP',
+      },
+    },
+  ]);
+  await withLedgerV2(() => readMemberTrips(viewer.toString(), { includeItineraryArea: true }));
+  expect(h.days).not.toHaveBeenCalled();
 });
 it.each(['expenses', 'payments'])(
   'refuses a corrupted %s unit before computing summaries',

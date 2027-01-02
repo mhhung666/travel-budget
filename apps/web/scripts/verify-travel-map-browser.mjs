@@ -813,10 +813,76 @@ export async function verifyTravelMapBrowser({ db, browser, origin, jwtSecret, p
     await verifyLocalAtlas({ browser, origin, token, pass });
     await verifyActivityRoutes({ db, page, origin, pass });
     await verifyTransportForm({ db, page, origin, pass });
+    await verifyTripCardPlaces({ db, page, origin, pass });
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }
+}
+
+async function verifyTripCardPlaces({ db, page, origin, pass }) {
+  const { members } = await db.collection('trips').findOne({ name: '華南之旅' });
+  const trips = ['南部', '滑雪', '未排行程'].map((name) => ({
+    _id: new mongo.ObjectId(),
+    name,
+    hashCode: randomUUID().slice(0, 8),
+    members,
+    baseCurrency: 'TWD',
+    startDate: new Date('2030-02-01'),
+    endDate: new Date('2030-02-03'),
+    createdAt: new Date('2026-12-01'),
+  }));
+  trips[1].destinationLocation = {
+    name: 'Japan',
+    names: { zh: '日本' },
+    display_name: 'Japan',
+    country_code: 'JP',
+    lat: 36,
+    lon: 138,
+  };
+  await db.collection('trips').insertMany(trips);
+  await db.collection('itinerarydays').insertOne({
+    trip: trips[0]._id,
+    dayNumber: 2,
+    title: 'Day 2',
+    location: {
+      name: '臺南市',
+      display_name: '臺南市, 臺灣',
+      country_code: 'TW',
+      lat: 22.99,
+      lon: 120.2,
+      names: { en: 'Tainan' },
+      picker: { osm: 'relation:123', kind: 'city' },
+    },
+    activities: [],
+    revision: 0,
+    createdAt: trips[0].createdAt,
+    updatedAt: trips[0].createdAt,
+  });
+  await page.goto(origin + '/trips');
+  const cards = trips.map(({ _id }) => page.locator('[data-trip-card="' + _id + '"]'));
+  const labels = ['臺南市 · 第 2 天', '日本', '尚未設定目的地'];
+  for (const width of [390, 1920]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1080 });
+    for (const [i, card] of cards.entries()) {
+      await card.getByText(labels[i], { exact: true }).waitFor();
+      assert.ok(
+        (await card.locator('.trip-card-main').getAttribute('aria-label')).includes(labels[i])
+      );
+      assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    }
+  }
+  const search = page.getByRole('searchbox', { name: '搜尋旅行或目的地' });
+  for (const term of ['台南', 'Tainan']) {
+    await search.fill(term);
+    await cards[1].waitFor({ state: 'detached' });
+    await cards[0].getByText(labels[0], { exact: true }).waitFor();
+  }
+  const south = await db.collection('trips').findOne({ _id: trips[0]._id });
+  assert.equal(south.destinationLocation, undefined);
+  pass(
+    'Trip cards show and search a localized destination or first known day without creating a destination'
+  );
 }
 
 // Transport-only trips have no day or activity pins. The overview must not

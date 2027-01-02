@@ -46,7 +46,7 @@ export const getLedgerTrips = withAuth(
     const mismatch = accountMismatch(session, expectedAccount);
     if (mismatch) return mismatch;
     try {
-      const formattedTrips = await readMemberTrips(session.userId);
+      const formattedTrips = await readMemberTrips(session.userId, { includeItineraryArea: true });
       return { success: true, data: formattedTrips };
     } catch (error) {
       const failure = ledgerActionFailure(error);

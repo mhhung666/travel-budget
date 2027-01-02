@@ -1,5 +1,5 @@
 import type { Ledger } from '@travel-budget/contracts';
-import type { Location } from '../common/location';
+import type { Location, PlaceRef } from '../common/location';
 import type { TripRole } from './user';
 import type { Budget } from './budget';
 
@@ -52,6 +52,8 @@ export interface Trip {
 export interface TripWithMembers extends Trip {
   member_count: number;
   role?: TripRole;
+  /** Web 卡片無目的地時顯示的首筆行程地區，不作為旅行目的地或地圖來源。 */
+  itinerary_area?: Pick<PlaceRef, 'name' | 'names'> & { day_number: number };
   /** 我的分攤花費（TWD），供旅行列表卡片摘要。 */
   my_spent: number;
   /** 我的結算餘額（TWD，已抵銷還款）；正＝應收、負＝應付。 */

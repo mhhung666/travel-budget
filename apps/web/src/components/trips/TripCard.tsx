@@ -7,6 +7,7 @@ import {
   ArchiveRestore,
   ChevronRight,
   Copy,
+  MapPin,
   MoreHorizontal,
   ReceiptText,
   WalletCards,
@@ -23,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { dateFromLocalDateKey, getTripListPhase } from '@/lib/tripStatus';
-import { locationName } from '@/lib/places/labels';
+import { locationName, placeLabel } from '@/lib/places/labels';
 import { TripCardFrame, TripCardLayout, TripCardSummary } from './TripCardLayout';
 import { cardDates, cardNumber, tripEstimate } from './tripCardFormat';
 
@@ -67,9 +68,14 @@ export default function TripCard({
   const status = isArchived
     ? `${t('tabArchived')}${phase === 'past' ? '' : ` · ${t(`card.phase.${phase}`)}`}`
     : t(`card.phase.${phase}`);
-  const destination = trip.destination_location
-    ? locationName(trip.destination_location, locale)
-    : '';
+  const destination =
+    (trip.destination_location && locationName(trip.destination_location, locale)?.trim()) ||
+    (trip.itinerary_area
+      ? t('card.itineraryArea', {
+          place: placeLabel(trip.itinerary_area, locale),
+          day: trip.itinerary_area.day_number,
+        })
+      : t('card.destinationUnset'));
   const balance =
     trip.my_balance === 0
       ? t('card.noBalance')
@@ -131,7 +137,7 @@ export default function TripCard({
         onBlur={() => setMainPressed(false)}
         onContextMenu={() => setMainPressed(false)}
         title={trip.name}
-        aria-label={`${trip.name}, ${period}, ${destination ? `${destination} · ` : ''}${trip.member_count} ${t('members')}, ${t('card.myShare')}: ${money(trip.my_spent)}${equivalent ? ' ' + equivalent : ''}, ${balance}, ${t('card.openTrip')}`}
+        aria-label={`${trip.name}, ${period}, ${trip.member_count} ${t('members')}, ${destination}, ${t('card.myShare')}: ${money(trip.my_spent)}${equivalent ? ' ' + equivalent : ''}, ${balance}, ${t('card.openTrip')}`}
         className="trip-card-main absolute inset-0 z-0 rounded-[14px] focus-visible:outline-none"
       />
       <TripCardLayout
@@ -152,6 +158,12 @@ export default function TripCard({
           </span>
         }
         dates={dates}
+        destination={
+          <>
+            <MapPin size={14} className="shrink-0" aria-hidden />
+            <span className="min-w-0">{destination}</span>
+          </>
+        }
         members={
           <span className="break-words">
             {trip.member_count} {t('members')}

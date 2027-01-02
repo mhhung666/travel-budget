@@ -24,6 +24,7 @@ export function TripCardLayout({
   status,
   dates,
   members,
+  destination,
   summary,
   open,
   shortcut,
@@ -33,6 +34,7 @@ export function TripCardLayout({
   status: ReactNode;
   dates: ReactNode;
   members: ReactNode;
+  destination: ReactNode;
   summary: ReactNode;
   open: ReactNode;
   shortcut?: ReactNode;
@@ -46,10 +48,13 @@ export function TripCardLayout({
         </div>
         <div className="pointer-events-auto relative z-10 shrink-0">{more}</div>
       </div>
-      <div className="trip-card-meta flex flex-wrap content-center items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
-        <div>{status}</div>
-        {dates && <div>{dates}</div>}
-        <div>{members}</div>
+      <div className="space-y-1 text-sm text-muted-foreground">
+        <div className="trip-card-meta flex flex-wrap content-center items-baseline gap-x-2 gap-y-1">
+          <div>{status}</div>
+          {dates && <div>{dates}</div>}
+          <div>{members}</div>
+        </div>
+        <div className="flex min-w-0 items-center gap-1.5">{destination}</div>
       </div>
       <div className="mt-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pt-1">
         <div className="trip-card-amounts min-w-0 flex-[1_1_18rem]">{summary}</div>
@@ -90,6 +95,7 @@ export function TripCardSkeleton({ archived = false }: { archived?: boolean }) {
         status={line('w-12')}
         dates={line('w-32')}
         members={line('w-16')}
+        destination={line('w-24')}
         summary={
           <TripCardSummary
             share={

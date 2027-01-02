@@ -4,12 +4,44 @@ import { dbConnect } from '@/lib/mongodb';
 import { Trip as TripModel, type TripDoc } from '@/models';
 import { toTripDto } from '@/lib/dto';
 import { readTripListSummaries } from '@/lib/tripListSummary';
-import type { TripWithMembers } from '@/types';
+import { storedPlaceMetadata } from '@/lib/places/resolve';
+import { primaryArea } from '@/lib/places/transport';
+import type { Location, TripWithMembers } from '@/types';
 
 type LeanTrip = TripDoc & { _id: { toString(): string }; createdAt: Date };
 
+// Read only the already authorized trips without a destination, in index
+// order. Never send day coordinates, activities or picker metadata to a card.
+async function readItineraryAreas(tripIds: string[]) {
+  const areas = new Map<string, NonNullable<TripWithMembers['itinerary_area']>>();
+  if (!tripIds.length) return areas;
+  const days = mongoose.connection
+    .db!.collection<{ trip: mongoose.Types.ObjectId; dayNumber: number; location: Location }>(
+      'itinerarydays'
+    )
+    .find(
+      {
+        trip: { $in: tripIds.map((id) => new mongoose.Types.ObjectId(id)) },
+        'location.name': { $type: 'string' },
+      },
+      { projection: { _id: 0, trip: 1, dayNumber: 1, location: 1 } }
+    )
+    .sort({ trip: 1, dayNumber: 1 });
+  for await (const { trip, location, dayNumber } of days) {
+    const key = trip.toString();
+    if (areas.has(key)) continue;
+    const { place } = storedPlaceMetadata(location);
+    const area = place?.type === 'district' ? place.city : primaryArea(place) ? place : undefined;
+    if (area) areas.set(key, { day_number: dayNumber, name: area.name, names: area.names });
+  }
+  return areas;
+}
+
 /** Member-only list used by both Web and mobile adapters. */
-export async function readMemberTrips(viewerId: string): Promise<TripWithMembers[]> {
+export async function readMemberTrips(
+  viewerId: string,
+  { includeItineraryArea = false } = {}
+): Promise<TripWithMembers[]> {
   await dbConnect();
   const trips = await TripModel.find({ 'members.user': viewerId })
     .sort({ createdAt: -1 })
@@ -34,14 +66,23 @@ export async function readMemberTrips(viewerId: string): Promise<TripWithMembers
   });
 
   // 卡片狀態摘要（我的花費／結算餘額）：整批兩次查詢，不隨旅行數增加往返次數。
-  const summaries = await readTripListSummaries(
-    trips.map((trip) => trip._id.toString()),
-    viewerId
-  );
+  const [summaries, areas] = await Promise.all([
+    readTripListSummaries(
+      trips.map((trip) => trip._id.toString()),
+      viewerId
+    ),
+    readItineraryAreas(
+      includeItineraryArea
+        ? trips.filter((trip) => !trip.destinationLocation).map((trip) => trip._id.toString())
+        : []
+    ),
+  ]);
   const formattedTrips: TripWithMembers[] = trips.map((trip) => {
     const summary = summaries.get(trip._id.toString());
+    const area = areas.get(trip._id.toString());
     return {
       ...toTripDto(trip, viewerId),
+      ...(area && { itinerary_area: area }),
       ledger: ledgerOf(trip),
       member_count: trip.members.length,
       role:

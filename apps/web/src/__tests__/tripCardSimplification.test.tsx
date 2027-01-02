@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import TripCard from '@/components/trips/TripCard';
 import { TripsPageSkeleton } from '@/components/skeletons';
 import { cardDates, cardNumber } from '@/components/trips/tripCardFormat';
+import { defaultTripView, matchesTripView } from '@/lib/tripListOrder';
 import type { TripWithMembers } from '@/types';
 afterEach(() => {
   cleanup();
@@ -26,6 +27,38 @@ const trip: TripWithMembers = {
   my_balance: 0,
   ledger: { baseCurrency: 'TWD', moneyScale: 2 },
 };
+it('shows the same destination visually and on the link, with an explicit empty state', () => {
+  const card = (data: TripWithMembers) => <TripCard trip={data} onCopyCode={vi.fn()} />;
+  const { rerender } = render(card({ ...trip, name: '南部' }));
+  expect(screen.getByText('card.destinationUnset')).toBeVisible();
+  expect(screen.getByRole('link', { name: /card.openTrip/ })).toHaveAccessibleName(
+    /card.destinationUnset/
+  );
+  const area = { day_number: 2, name: '臺南市', names: { en: 'Tainan', zh: '臺南市' } };
+  const south = { ...trip, name: '南部', itinerary_area: area };
+  rerender(card(south));
+  expect(screen.getByText('card.itineraryArea')).toBeVisible();
+  expect(screen.queryByText('card.destinationUnset')).toBeNull();
+  for (const search of ['Tainan', '台南'])
+    expect(matchesTripView([south], { ...defaultTripView, search })).toEqual([south]);
+  const ski = {
+    ...south,
+    name: '滑雪',
+    archived_at: '2026-01-01',
+    destination_location: {
+      name: 'Japan',
+      display_name: 'Japan',
+      names: { zh: '日本' },
+      lat: 36,
+      lon: 138,
+    },
+  };
+  rerender(card(ski));
+  expect(screen.getByText('日本')).toBeVisible();
+  expect(screen.getByRole('link', { name: /card.openTrip/ })).toHaveAccessibleName(/日本/);
+  expect(screen.queryByText('card.itineraryArea')).toBeNull();
+  expect(matchesTripView([ski], { ...defaultTripView, search: '臺南' })).toEqual([]);
+});
 it('adds an estimate exclusively to my share and keeps the settlement amount in the ledger', () => {
   render(
     <TripCard

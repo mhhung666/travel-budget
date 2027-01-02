@@ -1,5 +1,6 @@
 import type { TripWithMembers } from '@/types';
 import { getTripCardStatus, getTripListPhase } from './tripStatus';
+import { placeSearchKey } from './places/labels';
 
 /** Stable across equal dates and database return order. */
 export function compareTripIdentity(a: TripWithMembers, b: TripWithMembers): number {
@@ -36,10 +37,20 @@ export function matchesTripView(trips: TripWithMembers[], view: TripView, now = 
   const normalize = (text: string) => text.normalize('NFKC').toLowerCase().trim();
   const query = normalize(view.search);
   if (!query && view.phase === 'all') return trips;
+  const placeQuery = placeSearchKey(query);
   return trips.filter((trip) => {
     if (view.phase !== 'all' && getTripListPhase(trip, now) !== view.phase) return false;
     if (!query) return true;
     const place = trip.destination_location;
+    const area = place?.place ?? place ?? trip.itinerary_area;
+    if (
+      area &&
+      placeQuery &&
+      [area.name, ...Object.values(area.names ?? {})].some(
+        (text) => typeof text === 'string' && placeSearchKey(text).includes(placeQuery)
+      )
+    )
+      return true;
     return [
       trip.name,
       place?.name,
