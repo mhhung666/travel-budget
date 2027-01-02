@@ -888,6 +888,8 @@ async function verifyTripCardPlaces({ db, page, origin, pass }) {
 // Transport-only trips have no day or activity pins. The overview must not
 // count transfers as visits, while the route must include every intermediate stop.
 async function verifyActivityRoutes({ db, page, origin, pass }) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
   const { members } = await db.collection('trips').findOne({ name: '華南之旅' });
   const fly = (title, time, endTime) => ({ type: 'flight', title, time, endTime, endDayOffset: 0 });
   const ride = (title, locationName, time, endTime) => ({
@@ -977,6 +979,15 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   await map.locator('.atlas-direction[title*="D128"]').tap();
   const active = list.locator('button[data-leg][aria-pressed=true]');
   await active.filter({ hasText: 'D128' }).waitFor();
+  // Both the map selection and the native details toggle can scroll the
+  // sheet. The active row must still be readable after both have settled.
+  await active.evaluate(async (row) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const panel = row.closest('#map-list').getBoundingClientRect();
+    const rect = row.getBoundingClientRect();
+    if (rect.top < panel.top || rect.bottom > panel.bottom)
+      throw new Error('The selected movement scrolled outside the mobile sheet');
+  });
   assert.match(await active.innerText(), /第 4 天 · 2023-02-07 10:00 → 13:15/);
   const buttons = list.locator('button[data-leg]');
   assert.ok((await buttons.filter({ hasText: 'G321' }).innerText()).includes(overnight));
@@ -995,6 +1006,7 @@ async function verifyActivityRoutes({ db, page, origin, pass }) {
   pass(
     'Eight ordered Yangshuo legs include intermediate stations and synchronize map and list selection'
   );
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 1920, height: 1080 });
   await choice.selectOption({ label: '2023 · 白馬交通' });
   await list.getByText('查看 6 段移動').waitFor();

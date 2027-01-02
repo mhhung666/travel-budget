@@ -330,7 +330,8 @@ export default function FootprintList(props: ListProps) {
       if (block instanceof HTMLDetailsElement && block.open) {
         requestAnimationFrame(() => {
           if (!block.open) return;
-          // Selecting a pin can open a long queue. Keep the chosen row in view.
+          // Selecting a pin or route opens the enclosing details. Reveal the
+          // selected row, or scrolling the whole list hides later movements.
           const active = block.querySelector<HTMLElement>('[data-active="true"]');
           // A mixed cluster already revealed its first confirmed row.
           if (

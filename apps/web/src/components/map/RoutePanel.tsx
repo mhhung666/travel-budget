@@ -84,6 +84,7 @@ export function RoutePanel({
                     type="button"
                     ref={current ? active : undefined}
                     aria-pressed={current}
+                    data-active={current}
                     data-leg={leg.id}
                     onClick={() => onSelect(current ? undefined : leg.id)}
                     className="w-full rounded-lg border border-transparent px-2 py-2 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary/10"
