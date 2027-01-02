@@ -212,6 +212,8 @@ Web 鈴鐺與 [Mobile 通知 API](../../mobile/docs/BACKEND_CONTRACT.md#通知�
 
 ## M4b 好友
 
+[好友與旅行邀請](../../../docs/design/FRIENDS.md)的封鎖與發送額度在共用服務執行。封鎖回 404，超限回 429 和 `Retry-After`。帳號搜尋、連結、重送與共同旅行屬 Web 功能，未增加 v2 欄位或端點。
+
 GET／POST `/api/v2/me/friends` 及 POST `/api/v2/me/friends/{friendshipId}` 提供本人關係與邀請／接受／拒絕／收回／移除；兩端共用服務及唯一 pair 狀態機，公開身分投影、bearer／角色隔離及 no-store。未知操作先查目前關係，不自動重送，不授予旅行權限；詳細欄位及錯誤見 [M4b 契約](../../mobile/docs/BACKEND_CONTRACT.md#m4b-好友)。工程案例列於 `test:mobile-api` 的真 HTTP 與六項隔離 DB 回歸；iOS 與真通知仍待他人驗收。
 
 ## 2A 行程維護

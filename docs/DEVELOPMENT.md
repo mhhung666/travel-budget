@@ -35,6 +35,8 @@ CI 保留共用契約測試（`packages/contracts/test/*.test.ts`）、Web 的�
 
 [跨平台驗收](../apps/mobile/docs/LOCAL_ACCEPTANCE.md#p5-跨平台流程)共用隔離旅行。Web 從根目錄執行 `pnpm --filter @travel-budget/web test:offline-browser --trip-matrix`，需要 Docker 與 Google Chrome。腳本會建置 PWA 並啟動獨立本機服務。省略 `--trip-matrix` 仍會檢查離線流程、無快取直接開啟支出與分析、鍵盤與觸控切頁、慢速地圖的等待和重載，以及[會員地圖](../apps/web/scripts/verify-travel-map-browser.mjs)的首次統計、離線重開、舊選點、路線、篩選及批次確認。
 
+同一套腳本會用三個測試帳號驗證[好友與旅行邀請](design/FRIENDS.md)，涵蓋窄版搜尋、連結登入與註冊、接受與重送、封鎖、加入旅行、共同旅行及分帳列順序。好友測試在頁內攔截複製動作，並檢查 IndexedDB 離線名單不含邀請碼、封鎖清單與共同旅行名稱。
+
 加上 `--webkit-login` 可在同一個隔離環境以 Playwright WebKit 驗證登入、登出、註冊及不同帳號的離線頁面隔離。測試也會模擬個人資料讀取失敗，確認放大字級後仍能核對建置、重試並保留登入狀態。首次使用先執行 `pnpm --filter @travel-budget/web exec playwright install webkit`。
 
 App 和後端獨立發布，既有已安裝 App 不會跟 repository 更新同步。原生契約為 `/api/v2`（`/api/v1` 已於 B5d-2 退役），契約更動保持 v2 向下相容；先部署相容後端，再發布需要該能力的 App。Native bundle 匯出不能取代 iOS／Android 模擬器與真機驗收。

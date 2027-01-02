@@ -235,6 +235,10 @@ Web `getCurrentUser`／名稱版 `updateProfile` 與 Mobile `/api/v2/me/profile`
 
 `friends.ts` 抽出 Web RPC／Native v2 的讀取與原子狀態機，沿用 Friendship 唯一 pair、兩側索引與公開姓名／帳號／頭像投影。查詢採兩個固定批次 populate，沒有逐人成員／旅行查詢。相向接受固定原關係 ID 及 pending／收件人條件，確認成功才通知；唯一鍵競態重讀勝出關係，通知失敗不改已提交結果。Web RPC 回傳形狀與 pending 任一方取消保持相容，Native 拒絕與收回分別限收件／寄件人。契約與原生重讀策略見 [M4b](../../mobile/docs/BACKEND_CONTRACT.md#m4b-好友)。
 
+[好友搜尋與連結](../src/lib/friendInvitations.ts)使用私人集合 `friendpreferences`，以帳號為主鍵存放七天有效的隨機連結、封鎖清單和已詢問對象。撤銷以空值保留停用狀態。重產與撤銷比對上一個連結。發邀請在帳號交易內重驗連結與封鎖，`friendlimits` 的雜湊計數以時間窗判定，TTL 只負責清理。部署前請套用[好友邀請索引](archive/details/MIGRATIONS.md#好友邀請)。
+
+好友連結的憑證放在網址片段，登入後才透過 Server Action 驗證。另有[旅行分享者簽章](../src/lib/tripInviter.ts)供 Web 成員分享時識別對象，加入權限仍由原本的旅行邀請流程決定。首次加入結果只在當前分頁觸發詢問，交易內再核對當前名冊及關係。[共同旅行](../src/lib/sharedFriendTrips.ts)只批次讀取本人與已成立好友的交集。`friend-private` 不寫入離線快取。詳見[產品規則與平台界線](../../../docs/design/FRIENDS.md)。
+
 ## T1 旅行列表排序
 
 Web TripList 與 Native list 模式共用 tripListOrder 的日曆日、封存置頂與穩定日期鍵。quickAdd 的群組、唯一候選決策也供 Native 全量 metadata 使用，同日結束以日曆日判斷。HTTP 明確篩選／排序後才切頁，舊無參數列表保留既有順序。完整契約及讀取成本限制見 [T1](../../mobile/docs/BACKEND_CONTRACT.md#t1-旅行列表篩選與排序)。
