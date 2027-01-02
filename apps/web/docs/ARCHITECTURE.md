@@ -89,7 +89,9 @@ Web 登入、註冊和登出由 [`POST /session`](<../src/app/(auth)/session/rou
 
 [會員地圖](../src/lib/memberFootprints.ts)先限定成員與年份，Web 逐日核對[航班接續](../src/lib/places/flightPassages.ts)與[區縣名稱](../src/lib/places/areaSearch.ts)，再依地點 ID 和出發狀態分組。利用已查得的旅行起訖日判斷最後一天，核對末段航班的抵達城市與其他活動後，在讀取時標記只有航班的每日地區。每筆保留所屬旅行、行程日、來源及適用的轉機或航班分類、區縣代碼。活動標題只在資料庫內比對，活動地址、票券與航段資料不進入會員足跡回應。目的地、行程日及活動圖釘由[共用彙整](../src/lib/places/footprints.ts)產生城市、停留段和熱力權重。地點識別是可重建的選點註記。[地點比對](../src/lib/places/resolve.ts)供寫入、會員讀取及[遷移](archive/details/MIGRATIONS.md#旅行地圖地點識別)共用，回填前也能彙整。待確認的地點不自動合併。原生版回應和公開分享不傳入識別碼、選點資料或待確認清單。
 
-[單趟路線](../../../docs/design/TRAVEL_MAP.md#單趟路線)由獨立的 [getTripRoute](../src/actions/map.actions.ts) 重新核對旅行成員，只讀該團的地區、活動類別、標題、時間及交通起訖與班次白名單。[路線判定](../src/lib/places/itineraryRoute.ts)與助理草稿共用。回應不含完整地址、票券內容、訂位代碼或無關活動標題，不加入公開地圖、原生地圖和足跡總覽。
+[單趟路線](../../../docs/design/TRAVEL_MAP.md#單趟路線)由 [getTripRoute](../src/actions/map.actions.ts) 核對成員，讀取該趟起訖日、每日地區、活動識別碼與版本、類別、標題、地點、時間及交通起訖與班次白名單。[路線判定](../src/lib/places/itineraryRoute.ts)與助理草稿共用。回應不含完整地址、票券內容、訂位代碼或無關活動資料，不加入公開地圖、原生地圖和足跡總覽。
+
+[個人路線提示](../src/lib/places/memberRoute.ts)只在會員地圖產生識別碼，依本人、旅行、相關行程日、問題和來源資料計算。略過或恢復時，在旅行寫入交易內重查成員與最新提示，只在本人 `members[].ignoredRouteIssues` 儲存仍有效的識別碼。未設定時欄位可省略，無需回填。其他成員、助理草稿和公開分享都不使用這份設定。
 
 [查詢快取](../src/lib/queryPersister.ts)從 IndexedDB 還原時，將旅行清單、地點與相片標為需更新。[會員地圖](../src/components/map/TripMapView.tsx)連線開啟時先等旅行清單，再等目前圖層，兩者就緒才顯示第一組統計與圖釘。後續背景更新保留已開啟的地圖。離線與更新失敗時的顯示規則見[地圖規格](../../../docs/design/TRAVEL_MAP.md#進階圖層)。
 
@@ -235,7 +237,9 @@ Web `getCurrentUser`／名稱版 `updateProfile` 與 Mobile `/api/v2/me/profile`
 
 ## T1 旅行列表排序
 
-Web TripList 與 Native list 模式共用 tripListOrder 的日曆日／封存置頂與穩定日期鍵；quickAdd 的群組、唯一候選決策也供 Native 全量 metadata 使用，同日結束以日曆日判斷。readMemberTrips 原批次帳本驗證及財務摘要保留，不新增逐趟查詢、索引或 migration。HTTP 明確篩選／排序後才切頁，舊無參數列表保留既有順序；完整契約及 reader 成本限制見 [T1](../../mobile/docs/BACKEND_CONTRACT.md#t1-旅行列表篩選與排序)。
+Web TripList 與 Native list 模式共用 tripListOrder 的日曆日、封存置頂與穩定日期鍵。quickAdd 的群組、唯一候選決策也供 Native 全量 metadata 使用，同日結束以日曆日判斷。HTTP 明確篩選／排序後才切頁，舊無參數列表保留既有順序。完整契約及讀取成本限制見 [T1](../../mobile/docs/BACKEND_CONTRACT.md#t1-旅行列表篩選與排序)。
+
+[readMemberTrips](../src/lib/tripListRead.ts)保留批次帳本驗證及財務摘要。只有 Web [旅行卡片](../../../docs/design/MY_TRIPS.md)針對已授權且缺少目的地的旅行，沿用旅行與行程日索引批次讀取地區。每趟最多附上第一個可確認地區的名稱、多語標籤與行程日，不含座標和活動。原生列表不執行這筆查詢。
 
 ## 行程延續提示
 
