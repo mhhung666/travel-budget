@@ -8,7 +8,7 @@ import FriendInvitePage from '@/app/(auth)/friend-invite/page';
 import { TripFriendPrompt, rememberNewJoin } from '@/components/friends/TripFriendPrompt';
 import AddFriendsToTripDialog from '@/components/trips/detail/dialogs/AddFriendsToTripDialog';
 import { FriendsSection } from '@/components/friends/FriendsSection';
-import { notificationKeys } from '@/hooks/queries/keys';
+import { friendKeys, notificationKeys } from '@/hooks/queries/keys';
 import type { FriendItem, FriendsData } from '@/types';
 import { expectNoSeriousAxeViolations } from '@/test/axe';
 import zh from '@/i18n/messages/zh.json';
@@ -283,6 +283,28 @@ it('consumes a new join exactly once under Strict Mode, with no request on skip,
   expect(api.sendFriendRequest).not.toHaveBeenCalled();
 });
 
+it.each([true, false])(
+  'focuses the first available friend or the search input (member=%s)',
+  async (member) => {
+    data.friends = [{ ...request, status: 'accepted' }];
+    client.setQueryData(friendKeys.all, data);
+    show(
+      'zh',
+      <AddFriendsToTripDialog
+        open
+        existingMemberIds={member ? ['peer'] : []}
+        tripHashCode="abc123"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />
+    );
+    const target = member
+      ? screen.getByLabelText(zh.friends.searchLabel)
+      : screen.getByRole('checkbox');
+    await waitFor(() => expect(target).toHaveFocus());
+    expect(screen.getByText(zh.friends.concepts)).toBeVisible();
+  }
+);
 it.each([true, false])(
   'offers to share the trip link only with someone outside the roster (member=%s)',
   async (member) => {

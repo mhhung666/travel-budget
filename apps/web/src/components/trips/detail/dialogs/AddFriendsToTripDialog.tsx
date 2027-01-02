@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 interface AddFriendsToTripDialogProps {
   open: boolean;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   /** 已在旅程中的成員 id，用來過濾掉已是成員的好友 */
   existingMemberIds: string[];
   tripHashCode: string;
@@ -72,6 +73,7 @@ function InviteNext({
 function Picker({
   open,
   onClose,
+  onCloseAutoFocus,
   existingMemberIds,
   tripHashCode,
   inviteBy,
@@ -117,11 +119,13 @@ function Picker({
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
-      <DialogContent className="w-[calc(100%-1.5rem)] max-h-[90dvh] overflow-y-auto rounded-2xl p-4 sm:max-w-lg sm:p-6 [overflow-wrap:anywhere]">
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="w-[calc(100%-1.5rem)] max-h-[90dvh] overflow-y-auto rounded-2xl p-4 sm:max-w-lg sm:p-6 [overflow-wrap:anywhere]"
+      >
         <DialogHeader className="pr-6 text-left">
           <DialogTitle>{t('addFriends')}</DialogTitle>
           <DialogDescription className="leading-relaxed">{tFriends('rules')}</DialogDescription>
-          <FriendGlossary />
         </DialogHeader>
 
         <div className="min-w-0">
@@ -180,6 +184,9 @@ function Picker({
             }
           />
         </section>
+
+        {/* Keep the first available checkbox or search input first in the tab order. */}
+        <FriendGlossary />
 
         <DialogFooter className="gap-2">
           <Button type="button" variant="outline" onClick={onClose}>

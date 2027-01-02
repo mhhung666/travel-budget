@@ -22,6 +22,7 @@ interface AddVirtualMemberDialogProps {
   open: boolean;
   existingNames: string[];
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onSubmit: (name: string) => Promise<void>;
 }
 
@@ -29,6 +30,7 @@ export default function AddVirtualMemberDialog({
   open,
   existingNames,
   onClose,
+  onCloseAutoFocus,
   onSubmit,
 }: AddVirtualMemberDialogProps) {
   const tMember = useTranslations('member');
@@ -67,7 +69,10 @@ export default function AddVirtualMemberDialog({
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && !isAdding && onClose()}>
-      <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto p-[min(1.5rem,5vw)] [overflow-wrap:anywhere] sm:max-w-[425px]">
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="max-h-[90dvh] grid-cols-1 overflow-y-auto p-[min(1.5rem,5vw)] [overflow-wrap:anywhere] sm:max-w-[425px]"
+      >
         <DialogHeader>
           <DialogTitle className="mx-auto px-10 sm:mx-0 sm:pl-0">
             {tMember('addVirtualMember')}

@@ -1,6 +1,7 @@
 'use client';
 import { QueryStatus } from '@/components/common/QueryStatus';
 
+import { useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
@@ -39,6 +40,11 @@ export default function TripSettingsPage() {
   const tripId = params.id as string;
   const tTrip = useTranslations('trip');
   const tTrips = useTranslations('trips');
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const restoreInviteFocus = (event: Event) => {
+    event.preventDefault();
+    inviteButton.current?.focus();
+  };
 
   const {
     trip,
@@ -107,6 +113,7 @@ export default function TripSettingsPage() {
           className="scroll-mt-[calc(var(--trip-space-header-height,0px)+1rem)] md:scroll-mt-[calc(var(--trip-space-header-height,0px)+5rem)]"
         >
           <TripMembers
+            inviteButtonRef={inviteButton}
             tripHashCode={trip.hash_code}
             inviteBy={trip.invite_by}
             members={members}
@@ -150,12 +157,14 @@ export default function TripSettingsPage() {
       {/* Dialogs */}
       <AddVirtualMemberDialog
         open={addVirtualMemberDialog.open}
+        onCloseAutoFocus={restoreInviteFocus}
         existingNames={members.map((member) => member.display_name)}
         onClose={addVirtualMemberDialog.closeDialog}
         onSubmit={handleAddVirtualMember}
       />
 
       <AddFriendsToTripDialog
+        onCloseAutoFocus={restoreInviteFocus}
         tripHashCode={trip.hash_code}
         inviteBy={trip.invite_by}
         open={addFriendsDialog.open}

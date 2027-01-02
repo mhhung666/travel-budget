@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ShareCode } from '@/components/trips/ShareCode';
 import TripMembers from '@/components/trips/detail/TripMembers';
 import TripDangerZone from '@/components/trips/detail/TripDangerZone';
-import type { User } from '@/types';
+import type { Member, User } from '@/types';
 import { ROUTES } from '@/constants/routes';
 
 const mocks = vi.hoisted(() => ({ trackProductEvent: vi.fn(), toast: vi.fn() }));
@@ -79,15 +79,56 @@ it.each([true, false])(
     expect(virtual).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'addFriends' }));
     expect(friends).toHaveBeenCalledOnce();
+    expect(invite).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('copyInviteLink')).toBeNull();
+    fireEvent.click(invite);
+    expect(screen.getByRole('button', { name: 'inviteByLink' })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
     if (isAdmin) {
       fireEvent.click(screen.getByRole('button', { name: 'addVirtualMember' }));
       expect(virtual).toHaveBeenCalledOnce();
-    } else expect(screen.queryByText('addVirtualMember')).toBeNull();
-    fireEvent.click(invite);
-    expect(screen.queryByText('copyInviteLink')).toBeNull();
+      expect(invite).toHaveAttribute('aria-expanded', 'false');
+    } else {
+      expect(screen.queryByText('addVirtualMember')).toBeNull();
+    }
   }
 );
 
+it('labels roster actions and keeps role changes exclusive to real accounts', () => {
+  const peer: Member = {
+    id: 'member',
+    display_name: 'Alice',
+    username: 'alice',
+    role: 'member',
+    joined_at: '2026-01-01',
+  };
+  const virtual = { ...peer, id: 'guest', display_name: 'Kim', is_virtual: true };
+  const remove = vi.fn(),
+    toggle = vi.fn(),
+    copy = vi.fn();
+  render(
+    <TripMembers
+      tripHashCode="invite123"
+      currentUser={{ id: 'me' } as User}
+      members={[peer, virtual]}
+      isCurrentUserAdmin
+      onAddVirtualMember={vi.fn()}
+      onRemoveMember={remove}
+      onToggleAdmin={toggle}
+      onCopyInviteLink={copy}
+    />
+  );
+  fireEvent.click(screen.getByText('promoteToAdmin'));
+  expect(toggle).toHaveBeenCalledExactlyOnceWith(peer);
+  fireEvent.click(screen.getByText('copyClaimLink'));
+  expect(copy).toHaveBeenCalledExactlyOnceWith(virtual);
+  const actions = screen.getAllByText('remove');
+  expect(actions).toHaveLength(2);
+  fireEvent.click(actions[1]);
+  expect(remove).toHaveBeenCalledExactlyOnceWith(virtual);
+});
 it('keeps destructive actions separate and only requests confirmation for the chosen action', () => {
   const remove = vi.fn();
   const regenerate = vi.fn();

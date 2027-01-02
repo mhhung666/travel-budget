@@ -1,7 +1,7 @@
 'use client';
 
 import { ShareCode } from '../ShareCode';
-import { useEffect, useId, useState } from 'react';
+import { type Ref, useEffect, useId, useState } from 'react';
 import { ChevronDown, UserPlus, Users, Shield, UserMinus, ShieldCheck, Link } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Member, User } from '@/types';
@@ -14,10 +14,10 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface TripMembersProps {
   tripHashCode: string;
+  inviteButtonRef?: Ref<HTMLButtonElement>;
   inviteBy?: string;
   members: Member[];
   currentUser: User | null;
@@ -32,6 +32,7 @@ interface TripMembersProps {
 
 export default function TripMembers({
   tripHashCode,
+  inviteButtonRef,
   inviteBy,
   members,
   currentUser,
@@ -44,10 +45,14 @@ export default function TripMembers({
   onVirtualMemberClick,
 }: TripMembersProps) {
   const tMember = useTranslations('member');
-  const tCommon = useTranslations('common');
   const [invite, setInvite] = useState(false);
   const [share, setShare] = useState(false);
   const actionsId = useId();
+  const openMemberDialog = (open: () => void) => {
+    setInvite(false);
+    setShare(false);
+    open();
+  };
 
   // A cold settings page may still be a skeleton when the router handles the
   // fragment. Only act on arrival, never on subsequent member list refreshes.
@@ -81,6 +86,7 @@ export default function TripMembers({
         {currentUser && (
           <>
             <Button
+              ref={inviteButtonRef}
               type="button"
               className="mb-3 h-auto min-h-11 w-full gap-2 whitespace-normal"
               aria-expanded={invite}
@@ -101,7 +107,7 @@ export default function TripMembers({
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={onAddFriends}
+                      onClick={() => openMemberDialog(onAddFriends)}
                       className={actionStyle}
                     >
                       <Users aria-hidden className="size-4 shrink-0" />
@@ -122,7 +128,7 @@ export default function TripMembers({
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={onAddVirtualMember}
+                      onClick={() => openMemberDialog(onAddVirtualMember)}
                       className={actionStyle}
                     >
                       <UserPlus aria-hidden className="size-4 shrink-0" />
@@ -198,79 +204,52 @@ export default function TripMembers({
                 {/* 管理員操作按鈕 - 僅管理員且不是自己 */}
                 {isCurrentUserAdmin && member.id !== currentUser?.id && (
                   <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-                    <TooltipProvider>
-                      {/* 切換管理員權限 - 僅限非虛擬成員 */}
-                      {!member.is_virtual && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-11"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onToggleAdmin(member);
-                              }}
-                              aria-label={
-                                member.role === 'admin'
-                                  ? tMember('demoteFromAdmin')
-                                  : tMember('promoteToAdmin')
-                              }
-                            >
-                              {member.role === 'admin' ? (
-                                <Shield className="h-4 w-4 text-warning" />
-                              ) : (
-                                <ShieldCheck className="h-4 w-4 text-primary" />
-                              )}
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>
-                              {member.role === 'admin'
-                                ? tMember('demoteFromAdmin')
-                                : tMember('promoteToAdmin')}
-                            </p>
-                          </TooltipContent>
-                        </Tooltip>
+                    {!member.is_virtual ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className={actionStyle}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onToggleAdmin(member);
+                        }}
+                      >
+                        {member.role === 'admin' ? (
+                          <Shield aria-hidden className="text-warning" />
+                        ) : (
+                          <ShieldCheck aria-hidden className="text-primary" />
+                        )}
+                        {tMember(member.role === 'admin' ? 'demoteFromAdmin' : 'promoteToAdmin')}
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className={actionStyle}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onCopyInviteLink(member);
+                        }}
+                      >
+                        <Link aria-hidden />
+                        {tMember('copyClaimLink')}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className={cn(
+                        actionStyle,
+                        'text-destructive-text hover:bg-destructive/10 hover:text-destructive-text'
                       )}
-
-                      {/* 複製邀請連結 - 僅限虛擬成員 */}
-                      {member.is_virtual && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-auto min-h-11 max-w-full whitespace-normal text-sm"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onCopyInviteLink(member);
-                          }}
-                        >
-                          <Link aria-hidden className="size-4" />
-                          {tMember('copyClaimLink')}
-                        </Button>
-                      )}
-
-                      {/* 移除成員 */}
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-11 text-destructive-text hover:text-destructive-text hover:bg-destructive/10"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onRemoveMember(member);
-                            }}
-                            aria-label={tMember('remove')}
-                          >
-                            <UserMinus className="h-4 w-4" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>{tCommon('delete')}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onRemoveMember(member);
+                      }}
+                    >
+                      <UserMinus aria-hidden />
+                      {tMember('remove')}
+                    </Button>
                   </div>
                 )}
               </div>

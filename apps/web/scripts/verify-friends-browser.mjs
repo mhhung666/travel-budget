@@ -59,6 +59,11 @@ export async function verifyFriendsBrowser({
       true
     );
   const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const checkFocus = async (locator, label) =>
+    eventually(
+      () => locator.evaluate((element) => document.activeElement === element),
+      'Expected focus on ' + label
+    );
   const menu = (page) => button(page, '開啟使用者選單');
   const pendingBadge = (page) => page.locator('[aria-description="有 1 則待處理的好友邀請"]');
   const checkBadgeCleared = async (page) => {
@@ -258,10 +263,7 @@ export async function verifyFriendsBrowser({
     await button(a.getByRole('alertdialog'), '取消').click();
     await a.getByRole('alertdialog').waitFor({ state: 'hidden' });
     await button(a, '重新產生').waitFor({ state: 'hidden' });
-    await eventually(
-      () => a.getByText('連結效期與管理').evaluate((el) => el === document.activeElement),
-      'Cancelling link management did not restore focus'
-    );
+    await checkFocus(a.getByText('連結效期與管理'), 'the link management disclosure');
     assert.ok((await readLink(a)) === url);
     await a.getByText('連結效期與管理').click();
     await button(a, '撤銷連結').click();
@@ -377,15 +379,31 @@ export async function verifyFriendsBrowser({
 
     const solo = await fixture('南庄老街', [sender]);
     await a.setViewportSize({ width: 360, height: 850 });
+    await a.goto(solo.settings);
+    const inviteTrigger = button(a, '邀請成員');
+    const picker = a.getByRole('dialog');
     const openPicker = async () => {
-      if (a.url() === solo.settings) await a.reload();
-      else await a.goto(solo.settings);
-      await button(a, '邀請成員').click();
+      await inviteTrigger.click();
       await button(a, '從好友加入').click();
+      await picker.getByText(/成為好友不會自動加入旅行/).waitFor();
+    };
+    const checkMenuClosed = async () => {
+      await picker.waitFor({ state: 'hidden' });
+      await checkFocus(inviteTrigger, 'the invite button');
+      assert.equal(await inviteTrigger.getAttribute('aria-expanded'), 'false');
+      assert.equal(await button(a, '從好友加入').count(), 0);
     };
     await openPicker();
-    const picker = a.getByRole('dialog');
-    await picker.getByText(/成為好友不會自動加入旅行/).waitFor();
+    await checkFocus(picker.getByLabel('輸入完整帳號'), 'friend search when the list is empty');
+    await button(picker, '取消').click();
+    await checkMenuClosed();
+    await inviteTrigger.click();
+    await button(a, '邀請連結').click();
+    await button(a, '新增虛擬成員').click();
+    await picker.getByLabel('成員名稱').waitFor();
+    await a.keyboard.press('Escape');
+    await checkMenuClosed();
+    await openPicker();
     await find(a, carol);
     await button(picker, '送出好友邀請').click();
     await button(picker, '邀請加入這趟旅行').click();
@@ -409,10 +427,19 @@ export async function verifyFriendsBrowser({
     await c.reload();
     await button(c, '接受').click();
     await button(c, '刪除好友「小莉」').waitFor();
+    await a.reload();
     await openPicker();
-    await picker.getByRole('checkbox', { name: /阿晴/ }).click();
+    const friendChoice = picker.getByRole('checkbox', { name: /阿晴/ });
+    await friendChoice.waitFor();
+    await a.keyboard.press('Escape');
+    await checkMenuClosed();
+    await inviteTrigger.press('Enter');
+    await button(a, '從好友加入').press('Enter');
+    await checkFocus(friendChoice, 'the first available friend');
+    await picker.screenshot({ path: join(artifacts, 'friends-picker.png') });
+    await a.keyboard.press('Space');
     await button(picker, '加入 1 人').click();
-    await picker.waitFor({ state: 'hidden' });
+    await checkMenuClosed();
     assert.equal(
       await db
         .collection('trips')
@@ -420,6 +447,10 @@ export async function verifyFriendsBrowser({
       1
     );
     await a.getByText('已是好友', { exact: true }).waitFor();
+    assert.equal(await button(a, '設為管理員').innerText(), '設為管理員');
+    assert.equal(await button(a, '移除成員').innerText(), '移除成員');
+    await fit(a);
+    await a.screenshot({ path: join(artifacts, 'friends-roster.png') });
     await a.waitForLoadState('networkidle');
     pass('Search in trip settings, optional trip link, explicit direct addition after acceptance');
     await fixture('山城步道', [organizer, recipient]);
