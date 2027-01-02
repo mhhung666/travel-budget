@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getFriends,
+  getSharedFriendTrips,
   getFriendLink,
   changeFriendLink,
   findFriend,
@@ -16,6 +17,7 @@ import {
   removeFriend,
 } from '@/actions';
 import { useExpectedAccount } from '@/components/providers/PrivateScope';
+import { toLocalDateInputValue } from '@/lib/dateInput';
 import { unwrapActionResult } from '@/lib/actionQuery';
 import type { FriendLinkChange, FriendLookup } from '@/types';
 import { friendKeys, notificationKeys } from './keys';
@@ -40,8 +42,25 @@ export function useFriends(enabled = true, live = false) {
 
 // These queries are never persisted. In particular, the link stays out of the offline cache.
 const linkKey = ['friend-private', 'link'] as const;
+const sharedTripsKey = ['friend-private', 'trips'] as const;
 const blocksKey = ['friend-private', 'blocks'] as const;
 const onlineOnly = { networkMode: 'always', retry: false, gcTime: 0 } as const;
+
+// Never persist private trip titles alongside the offline friend roster.
+export function useSharedFriendTrips(enabled = true, live = false) {
+  const account = useExpectedAccount();
+  return useQuery({
+    queryKey: sharedTripsKey,
+    enabled: enabled && !!account,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: live,
+    refetchInterval: live ? 60_000 : false,
+    retry: false,
+    queryFn: async () =>
+      unwrapActionResult(await getSharedFriendTrips(toLocalDateInputValue(), account)),
+  });
+}
 
 export function useFriendLink() {
   const account = useExpectedAccount();
@@ -93,6 +112,7 @@ export function useFriendMutations(code?: string) {
     onSettled: () => {
       void client.invalidateQueries({ queryKey: notificationKeys.all });
       void client.invalidateQueries({ queryKey: blocksKey });
+      void client.invalidateQueries({ queryKey: sharedTripsKey });
       return client.invalidateQueries({ queryKey: friendKeys.all });
     },
   };

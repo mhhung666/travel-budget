@@ -1617,7 +1617,14 @@
     "tripFollowUp": "已送出好友邀請。{name} 還沒加入這趟旅行，要邀請對方加入嗎？",
     "inviteToTrip": "邀請加入這趟旅行",
     "searchInTrip": "還不是好友？",
-    "directAdd": "勾選的好友會直接成為旅行成員，不需對方再次同意。"
+    "directAdd": "勾選的好友會直接成為旅行成員，不需對方再次同意。",
+    "sharedCount": "共同旅行 {count} 趟",
+    "shared": {
+      "latest": "最近一趟「{name}」",
+      "next": "下一趟「{name}」",
+      "undated": "「{name}」"
+    },
+    "friendLabel": "好友"
   },
   "settlement": {
     "title": "結算",

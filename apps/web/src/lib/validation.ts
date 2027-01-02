@@ -404,7 +404,7 @@ export const activitySchema = z
   );
 
 // 嚴格日曆日：擋掉 2026-02-30 這類格式正確但不存在的日期。
-const calendarDateSchema = z.string().refine(isCalendarDate, '日期格式錯誤');
+export const calendarDateSchema = z.string().refine(isCalendarDate, '日期格式錯誤');
 
 const statsRange = {
   offsetMinutes: utcOffsetMinutes.optional(),

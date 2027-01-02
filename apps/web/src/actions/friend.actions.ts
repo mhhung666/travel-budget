@@ -4,6 +4,7 @@ import { withAuth } from './withAuth';
 import { accountMismatch } from './accountScope';
 import type { ActionResult } from './types';
 import type { FriendLinkChange, FriendLookup } from '@/types';
+import { readSharedFriendTrips } from '@/lib/sharedFriendTrips';
 import { getTripMembership } from '@/lib/permissions';
 import { logger } from '@/lib/logger';
 import {
@@ -23,6 +24,7 @@ import {
   unblockFriend,
 } from '@/lib/friendInvitations';
 import {
+  calendarDateSchema,
   friendLinkChangeSchema,
   friendLinkCodeSchema,
   friendLookupSchema,
@@ -58,6 +60,12 @@ async function run<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
 export const getFriends = withAuth(
   async (session, expectedAccount?: string) =>
     accountMismatch(session, expectedAccount) ?? run(() => readFriends(session.userId))
+);
+
+export const getSharedFriendTrips = withAuth(
+  async (session, today: string, expectedAccount: string) =>
+    accountMismatch(session, expectedAccount) ??
+    run(() => readSharedFriendTrips(session.userId, parse(calendarDateSchema, today)))
 );
 
 export const getFriendLink = withAuth(

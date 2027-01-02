@@ -37,3 +37,13 @@ export interface FriendsData {
   incoming: FriendItem[];
   outgoing: FriendItem[];
 }
+
+/** Only accepted friends with a current shared membership, keyed by the friend's user ID. */
+export type SharedFriendTrips = Record<
+  string,
+  {
+    count: number;
+    name: string;
+    when: 'latest' | 'next' | 'undated';
+  }
+>;

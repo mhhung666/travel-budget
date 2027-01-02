@@ -61,6 +61,7 @@ export type {
   FriendshipStatus,
   FriendItem,
   FriendsData,
+  SharedFriendTrips,
   FriendProfile,
   FriendLookup,
   FriendLink,

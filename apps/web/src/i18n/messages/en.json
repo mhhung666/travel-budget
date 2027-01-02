@@ -1681,7 +1681,14 @@
     "tripFollowUp": "Friend request sent. {name} hasn’t joined this trip yet. Invite them now?",
     "inviteToTrip": "Invite to this trip",
     "searchInTrip": "Not friends yet?",
-    "directAdd": "Selected friends will join as members without another approval."
+    "directAdd": "Selected friends will join as members without another approval.",
+    "sharedCount": "{count, plural, one {# shared trip} other {# shared trips}}",
+    "shared": {
+      "latest": "Most recent trip “{name}”",
+      "next": "Next trip “{name}”",
+      "undated": "“{name}”"
+    },
+    "friendLabel": "Friend"
   },
   "settlement": {
     "title": "Settlement",

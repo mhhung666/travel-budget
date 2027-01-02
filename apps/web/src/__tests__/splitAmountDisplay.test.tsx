@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { PrivateScopeContext } from '@/components/providers/PrivateScope';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { formatCurrency } from '@/constants/currencies';
 import { computeSplits, reconstructOriginalShares } from '@/lib/expenseSplit';
@@ -11,6 +13,8 @@ vi.mock('next-intl', () => ({
     params ? `${key}(${Object.values(params).join('|')})` : key,
   useLocale: () => 'zh',
 }));
+const sharedTrips = vi.hoisted(() => vi.fn());
+vi.mock('@/actions', () => ({ getSharedFriendTrips: sharedTrips }));
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => true }));
 vi.mock('@/components/trips/detail/ReceiptAttachments', () => ({
   ReceiptUploader: () => null,
@@ -74,7 +78,7 @@ describe('split allocation', () => {
   });
 });
 
-function renderForm(props: Partial<Parameters<typeof ExpenseFormSheet>[0]>) {
+function renderForm(props: Partial<Parameters<typeof ExpenseFormSheet>[0]>, client?: QueryClient) {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -87,7 +91,7 @@ function renderForm(props: Partial<Parameters<typeof ExpenseFormSheet>[0]>) {
     'fetch',
     vi.fn().mockResolvedValue({ json: async () => ({ success: true, rates: {} }) })
   );
-  return render(
+  const form = (
     <ExpenseFormSheet
       mode="add"
       tripId={`trip-${Math.random()}`}
@@ -98,6 +102,15 @@ function renderForm(props: Partial<Parameters<typeof ExpenseFormSheet>[0]>) {
       currentUser={{ id: 'amy' }}
       {...props}
     />
+  );
+  return render(
+    client ? (
+      <PrivateScopeContext.Provider value="user:amy">
+        <QueryClientProvider client={client}>{form}</QueryClientProvider>
+      </PrivateScopeContext.Provider>
+    ) : (
+      form
+    )
   );
 }
 
@@ -241,6 +254,68 @@ describe('expense form split display', () => {
       'NT$33.33',
     ]);
     expect(screen.getByText('split.allocated(NT$100|NT$100)')).toBeInTheDocument();
+  });
+
+  const rowOrder = () =>
+    [...document.querySelectorAll('[data-split-name]')].map((el) => el.textContent);
+  it('ranks frequent friends first while keeping the original payer, selected members, residual cent and submitted order', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient();
+    sharedTrips.mockResolvedValueOnce({
+      success: true,
+      data: {
+        cat: { count: 7, name: 'recent', when: 'latest' },
+        ben: { count: 2, name: 'earlier', when: 'latest' },
+        other: { count: 30, name: 'unrelated', when: 'latest' },
+      },
+    });
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const view = renderForm({ members: three, onSubmit }, client);
+    await user.type(screen.getByLabelText('amount'), '100');
+    await openSplit(user);
+    await waitFor(() => expect(rowOrder()).toEqual(['Cat', 'Ben', 'Amy']));
+    expect(shareOf('Amy')).toEqual('NT$33.34');
+    expect(
+      screen
+        .getAllByRole('checkbox')
+        .filter((el) => el.id.startsWith('split-'))
+        .every((el) => el.getAttribute('aria-checked') === 'true')
+    ).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'add' }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        payer_id: 'amy',
+        splits: [
+          { user_id: 'amy', share_amount: 33.34 },
+          { user_id: 'ben', share_amount: 33.33 },
+          { user_id: 'cat', share_amount: 33.33 },
+        ],
+      })
+    );
+    expect(three.map((member) => member.id)).toEqual(['amy', 'ben', 'cat']);
+    view.unmount();
+    client.clear();
+  });
+  it('keeps the roster stable on ties and when a late result follows interaction', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient();
+    const delayed = Promise.withResolvers<unknown>();
+    sharedTrips.mockReturnValueOnce(delayed.promise);
+    const view = renderForm({ members: three }, client);
+    await openSplit(user);
+    await user.click(screen.getByLabelText('Amy'));
+    const response = { success: true, data: { cat: { count: 1 }, ben: { count: 1 } } };
+    await act(async () => delayed.resolve(response));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(rowOrder()).toEqual(['Amy', 'Ben', 'Cat']);
+    expect(screen.getByLabelText('Amy')).not.toBeChecked();
+    sharedTrips.mockResolvedValueOnce(response);
+    await user.click(screen.getByRole('button', { name: /form\.splitWith/ }));
+    await openSplit(user);
+    await waitFor(() => expect(rowOrder()).toEqual(['Ben', 'Cat', 'Amy']));
+    expect(screen.getByLabelText('Amy')).not.toBeChecked();
+    view.unmount();
+    client.clear();
   });
 
   it('shows the saved shares unchanged when editing', async () => {

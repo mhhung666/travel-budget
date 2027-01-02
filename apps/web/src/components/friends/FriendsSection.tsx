@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowDown, Check, Clock, Send, UserMinus, UserPlus, Users } from 'lucide-react';
+import { ArrowDown, Check, Clock, MapPin, Send, UserMinus, UserPlus, Users } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { ROUTES } from '@/constants/routes';
 import { FRIEND_REMINDER_INTERVAL } from '@/constants/friends';
 import type { FriendItem } from '@/types';
 import { useFriends, useFriendMutations } from '@/hooks/queries';
-import { useBlockedFriends } from '@/hooks/queries/useFriends';
+import { useBlockedFriends, useSharedFriendTrips } from '@/hooks/queries/useFriends';
 import { useDialog } from '@/hooks/useDialog';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { QueryStatus } from '@/components/common/QueryStatus';
@@ -124,6 +124,50 @@ function Outgoing({
       )}
     </div>
   );
+}
+
+function FriendRows({
+  friends,
+  showTrips,
+  disabled,
+  onRemove,
+}: {
+  friends: FriendItem[];
+  showTrips: boolean;
+  disabled: boolean;
+  onRemove: (item: FriendItem) => void;
+}) {
+  const { t } = useFriendFeedback();
+  const summaries = useSharedFriendTrips(showTrips, true);
+  const shared = showTrips && !summaries.isError ? summaries.data : undefined;
+  return friends.map((item) => {
+    const summary = shared?.[item.user.id];
+    return (
+      <div key={item.id} className={rowClass}>
+        <FriendIdentity user={item.user}>
+          {summary && (
+            <p className="mt-1 flex items-start gap-1 text-sm leading-relaxed text-muted-foreground">
+              <MapPin aria-hidden className="mt-1 size-3.5 shrink-0 text-primary" />
+              <span>
+                {t('sharedCount', { count: summary.count })} ·{' '}
+                {t(`shared.${summary.when}`, { name: summary.name })}
+              </span>
+            </p>
+          )}
+        </FriendIdentity>
+        <Button
+          disabled={disabled}
+          variant="ghost"
+          className="size-11 text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text"
+          title={t('remove')}
+          aria-label={t('removeName', { name: item.user.display_name })}
+          onClick={() => onRemove(item)}
+        >
+          <UserMinus aria-hidden />
+        </Button>
+      </div>
+    );
+  });
 }
 
 function BlockedList() {
@@ -270,21 +314,14 @@ export function FriendsSection() {
             <p>{t('empty')}</p>
           </div>
         )}
-        {friends.map((item) => (
-          <div key={item.id} className={rowClass}>
-            <FriendIdentity user={item.user} />
-            <Button
-              disabled={disabled}
-              variant="ghost"
-              className="size-11 text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text"
-              title={t('remove')}
-              aria-label={t('removeName', { name: item.user.display_name })}
-              onClick={() => dialog.openDialog({ item, action: 'remove' })}
-            >
-              <UserMinus aria-hidden />
-            </Button>
-          </div>
-        ))}
+        {friends.length > 0 && (
+          <FriendRows
+            friends={friends}
+            showTrips={online && !query.isError}
+            disabled={disabled}
+            onRemove={(item) => dialog.openDialog({ item, action: 'remove' })}
+          />
+        )}
       </Group>
 
       {outgoing.length > 0 && (

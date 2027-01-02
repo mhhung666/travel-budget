@@ -1617,7 +1617,14 @@
     "tripFollowUp": "フレンド申請を送りました。{name} さんはまだこの旅行に参加していません。招待しますか？",
     "inviteToTrip": "この旅行に招待",
     "searchInTrip": "まだフレンドではない場合",
-    "directAdd": "選んだフレンドは再承認なしで旅行のメンバーに追加されます。"
+    "directAdd": "選んだフレンドは再承認なしで旅行のメンバーに追加されます。",
+    "sharedCount": "一緒の旅行 {count} 回",
+    "shared": {
+      "latest": "直近の旅行「{name}」",
+      "next": "次の旅行「{name}」",
+      "undated": "「{name}」"
+    },
+    "friendLabel": "フレンド"
   },
   "settlement": {
     "title": "清算",

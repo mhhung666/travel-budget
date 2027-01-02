@@ -287,6 +287,31 @@ export async function verifyFriendsBrowser({ db, browser, origin, artifacts, pas
     await a.getByText('已是好友', { exact: true }).waitFor();
     await a.waitForLoadState('networkidle');
     pass('Search in trip settings, optional trip link, explicit direct addition after acceptance');
+    await fixture('山城步道', [organizer, recipient]);
+    await c.reload({ waitUntil: 'networkidle' });
+    await c.getByText(/共同旅行 3 趟.*山城步道/).waitFor();
+    await c.getByText(/共同旅行 2 趟.*南庄老街/).waitFor();
+    await fit(c);
+    await c.screenshot({ path: join(artifacts, 'friends-shared.png'), fullPage: true });
+    await c.goto(origin + '/trips/' + linkTrip.id, { waitUntil: 'networkidle' });
+    await button(c, '記支出').click();
+    await c.locator('#expense-amount').fill('100');
+    const splitButton = c.getByRole('button', { name: /分帳對象/ });
+    await splitButton.waitFor();
+    if ((await splitButton.getAttribute('aria-expanded')) !== 'true') await splitButton.click();
+    const rows = c.locator('[data-split-name]');
+    await rows.first().filter({ hasText: '阿波' }).waitFor();
+    assert.deepEqual(await rows.allTextContents(), ['阿波', '小莉', '阿晴']);
+    const choice = c.locator('#split-' + organizer._id);
+    assert.equal(await choice.getAttribute('aria-checked'), 'true');
+    const amount = await choice.evaluate((el) => el.closest('div.rounded-lg').innerText);
+    assert.match(amount, /33\.34/);
+    await choice.scrollIntoViewIfNeeded();
+    await fit(c);
+    await c.screenshot({ path: join(artifacts, 'friends-split.png') });
+    pass(
+      'Shared trip names and counts, frequent friends first, unchanged remainder in quick entry'
+    );
     assert.deepEqual(failures, []);
   } catch (error) {
     for (const [name, tab] of [

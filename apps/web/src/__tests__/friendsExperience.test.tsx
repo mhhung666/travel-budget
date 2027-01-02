@@ -18,6 +18,7 @@ import jp from '@/i18n/messages/jp.json';
 vi.unmock('next-intl');
 const api = vi.hoisted(() => ({
   getFriends: vi.fn(),
+  getSharedFriendTrips: vi.fn(),
   takeTripFriendPrompt: vi.fn(),
   getFriendLink: vi.fn(),
   changeFriendLink: vi.fn(),
@@ -51,6 +52,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   data = { friends: [], incoming: [], outgoing: [] };
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  api.getSharedFriendTrips.mockResolvedValue(success({}));
   api.getFriends.mockImplementation(async () => success({ ...data }));
   api.getFriendLink.mockResolvedValue(
     success({ code: 'a'.repeat(43), expires_at: new Date(Date.now() + 86400000).toISOString() })
@@ -227,3 +229,26 @@ it.each([true, false])(
     expect(submit).not.toHaveBeenCalled();
   }
 );
+
+it('hides empty history and shows only the shared count and trip of the matching accepted friend', async () => {
+  data.friends = [
+    { ...request, status: 'accepted' },
+    {
+      ...request,
+      id: 'second',
+      user: { ...profile, id: 'second', display_name: 'Bob' },
+      status: 'accepted',
+    },
+  ];
+  api.getSharedFriendTrips.mockResolvedValue(
+    success({
+      peer: { name: '小琉球', count: 2, when: 'latest' },
+      outsider: { name: 'private', count: 5, when: 'next' },
+    })
+  );
+  show();
+  const shared = await screen.findByText(/共同旅行 2 趟.*小琉球/);
+  expect(shared.closest('div')).toHaveTextContent('Alice');
+  expect(screen.getAllByText(/共同旅行/)).toHaveLength(1);
+  expect(screen.queryByText(/private/)).toBeNull();
+});

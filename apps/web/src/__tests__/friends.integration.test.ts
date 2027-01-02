@@ -10,6 +10,7 @@ import { tripInviterMarker } from '@/lib/tripInviter';
 import { inviteFriend, acceptFriend, deleteFriend } from '@/lib/friends';
 import {
   getFriends,
+  getSharedFriendTrips,
   takeTripFriendPrompt,
   getFriendLink,
   changeFriendLink,
@@ -482,6 +483,61 @@ describe.skipIf(!uri || !allowed)('M4b relationships on an owned database', () =
     expect(await prompt()).toEqual({ success: true, data: null });
     await blockFriendInvites((await Friendship.findOne())!.id, h.actor);
     expect(await prompt()).toEqual({ success: true, data: null });
+  });
+
+  it('returns only accepted, still mutual trips and prioritizes the most recent start date over creation order or future plans', async () => {
+    const day = '2027-01-02';
+    expect(await getSharedFriendTrips(day, peer)).toMatchObject({ error: 'ACCOUNT_CHANGED' });
+    expect(await getSharedFriendTrips('2027-02-31', h.actor)).toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    await inviteFriend(h.actor, peer);
+    await inviteFriend(peer, h.actor);
+    await inviteFriend(outsider, h.actor);
+    const trip = (name: string, date: string, ids: string[], deleting = false) => ({
+      name,
+      hashCode: randomUUID().slice(0, 8),
+      createdAt: new Date(),
+      startDate: date ? new Date(date) : null,
+      expenseDeliveryDeleting: deleting,
+      members: ids.map((id) => ({ user: new mongoose.mongo.ObjectId(id), archivedAt: new Date() })),
+    });
+    const both = [h.actor, peer];
+    await db()
+      .collection('trips')
+      .insertMany([
+        trip('Today', day, both),
+        trip('Earlier', '2026-12-31', both),
+        trip('Future', '2027-01-20', both),
+        trip('Undated', '', both),
+        trip('Only theirs', day, [peer]),
+        trip('Only mine', day, [h.actor]),
+        trip('Deleting', day, both, true),
+        trip('Pending', day, [h.actor, outsider]),
+        trip('Not mine', day, [peer, outsider]),
+      ]);
+    const expected = { [peer]: { count: 4, name: 'Today', when: 'latest' } };
+    expect(await getSharedFriendTrips(day, h.actor)).toEqual({ success: true, data: expected });
+    expect(await getSharedFriendTrips('2026-01-01', h.actor)).toEqual({
+      success: true,
+      data: { [peer]: { count: 4, name: 'Earlier', when: 'next' } },
+    });
+    const roster = await GET(req());
+    expect(JSON.stringify(await roster.json())).not.toContain('Today');
+    await db()
+      .collection('trips')
+      .deleteMany({ startDate: { $ne: null } });
+    expect(await getSharedFriendTrips(day, h.actor)).toEqual({
+      success: true,
+      data: { [peer]: { count: 1, name: 'Undated', when: 'undated' } },
+    });
+    await Trip.updateMany({}, { $pull: { members: { user: peer } } });
+    expect(await getSharedFriendTrips(day, h.actor)).toEqual({ success: true, data: {} });
+    await createSharedTrip('afteradd');
+    const row = await Friendship.findOne({ status: 'accepted' });
+    await removeFriend(row!.id);
+    expect(await getSharedFriendTrips(day, h.actor)).toEqual({ success: true, data: {} });
+    expect(await Trip.countDocuments({ hashCode: 'afteradd', 'members.user': peer })).toBe(1);
   });
 
   it('can reapply and roll back the indexes without reactivating a revoked invite', async () => {

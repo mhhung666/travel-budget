@@ -1,7 +1,9 @@
 'use client';
 import { useLedgerCurrency } from '@/components/trips/space/LedgerCurrency';
 
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useExpectedAccount } from '@/components/providers/PrivateScope';
+import { useSharedFriendTrips } from '@/hooks/queries/useFriends';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { MemberChoice } from '@/lib/memberNames';
 import type { SplitComputation, SplitMode } from '@/lib/expenseSplit';
@@ -31,8 +33,41 @@ interface SplitSectionProps {
 }
 
 /** 分帳對象：模式切換（均分／金額／百分比／份數）＋成員列＋分配摘要。 */
-export function SplitSection({
+export function SplitSection(props: SplitSectionProps) {
+  const account = useExpectedAccount();
+  return account && props.members.length > 1 ? (
+    <FriendSplitSection {...props} />
+  ) : (
+    <SplitFields {...props} />
+  );
+}
+
+// Personalize only the rendered rows. The original member order in useExpenseForm
+// continues to determine rounding, the payer, selection, draft values and the write.
+function FriendSplitSection(props: SplitSectionProps) {
+  const query = useSharedFriendTrips();
+  const [fixed, setFixed] = useState<Map<string, number>>();
+  const counts = useMemo(() => {
+    if (fixed) return fixed;
+    const summaries = !query.isError && !query.isPaused ? query.data : undefined;
+    return new Map(Object.entries(summaries ?? {}).map(([id, entry]) => [id, entry.count]));
+  }, [fixed, query.data, query.isError, query.isPaused]);
+  const ordered = useMemo(
+    () =>
+      counts.size
+        ? [...props.members].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))
+        : props.members,
+    [props.members, counts]
+  );
+  // A late read must never move a choice under a finger or keyboard focus.
+  const keepOrder = fixed ? undefined : () => setFixed(counts);
+  return <SplitFields {...props} members={ordered} friends={counts} keepOrder={keepOrder} />;
+}
+
+function SplitFields({
   members,
+  friends,
+  keepOrder,
   splitMode,
   splitState,
   split,
@@ -44,10 +79,11 @@ export function SplitSection({
   onToggle,
   onValueChange,
   onSelectAll,
-}: SplitSectionProps) {
+}: SplitSectionProps & { friends?: Map<string, number>; keepOrder?: () => void }) {
   const baseCurrency = useLedgerCurrency();
   const tExpense = useTranslations('expense');
   const tCommon = useTranslations('common');
+  const tFriends = useTranslations('friends');
   const locale = useLocale();
   const hintId = useId();
   const listId = useId();
@@ -125,7 +161,13 @@ export function SplitSection({
         </p>
       )}
 
-      <div ref={list} id={listId} className="space-y-2">
+      <div
+        ref={list}
+        id={listId}
+        className="space-y-2"
+        onPointerDownCapture={keepOrder}
+        onFocusCapture={keepOrder}
+      >
         {members.map((member) => {
           const state = splitState[member.id] || { selected: false, value: '' };
           const twdShare = split.twd[member.id] || 0;
@@ -165,6 +207,11 @@ export function SplitSection({
                   >
                     {member.name}
                   </span>
+                  {friends?.has(member.id) && (
+                    <span className="ml-1 max-w-[45%] shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs leading-tight text-primary [overflow-wrap:anywhere]">
+                      {tFriends('friendLabel')}
+                    </span>
+                  )}
                 </Label>
               </div>
 

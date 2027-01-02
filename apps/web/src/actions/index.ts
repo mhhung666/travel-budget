@@ -191,6 +191,7 @@ export {
 // Friend actions（好友系統）
 export {
   getFriends,
+  getSharedFriendTrips,
   getFriendLink,
   takeTripFriendPrompt,
   changeFriendLink,
